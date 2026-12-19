@@ -1,11 +1,4 @@
-import {
-  Copy,
-  Link2Off,
-  PencilLine,
-  Printer,
-  RotateCcwClock,
-  Trash,
-} from "lucide-react";
+import { PencilLine, Printer, RotateCcwClock, Trash } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { challanRowWeights } from "@kataria-syntex/shared/packing-challan-core";
@@ -29,8 +22,6 @@ type ChallanDetailsPageProps = {
   onEdit: () => void;
   onPrint: () => void;
   onPrintTriplicate: () => void;
-  onCopyLink: () => void;
-  onTurnOffLink: () => void;
   onHistory: () => void;
   onDelete: (record: ChallanRecord) => void;
 };
@@ -38,7 +29,7 @@ type ChallanDetailsPageProps = {
 /**
  * The read-first challan page: the document's net weight beside its row count,
  * the dispatch facts it actually holds, then one card per delivered row. The
- * print and link actions sit behind More; deleting waits alone at the end.
+ * print actions sit behind More; deleting waits alone at the end.
  */
 export function ChallanDetailsPage({
   record,
@@ -48,8 +39,6 @@ export function ChallanDetailsPage({
   onEdit,
   onPrint,
   onPrintTriplicate,
-  onCopyLink,
-  onTurnOffLink,
   onHistory,
   onDelete,
 }: ChallanDetailsPageProps) {
@@ -91,23 +80,6 @@ export function ChallanDetailsPage({
       icon: Printer,
       onSelect: onPrintTriplicate,
     },
-    ...(canManage
-      ? [
-          {
-            id: "copy-link",
-            label: "Copy link",
-            icon: Copy,
-            onSelect: onCopyLink,
-          },
-          {
-            id: "turn-off-link",
-            label: "Turn off link",
-            icon: Link2Off,
-            destructive: true,
-            onSelect: onTurnOffLink,
-          },
-        ]
-      : []),
     {
       id: "change-history",
       label: "Change history",

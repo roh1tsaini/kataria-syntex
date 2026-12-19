@@ -5,7 +5,6 @@ const KEYS = {
   contrast: "kataria-contrast.v1",
   borderContrast: "kataria-border-contrast.v1",
   contrastColor: "kataria-contrast-color.v1",
-  solidSurfaces: "kataria-solid-surfaces.v1",
 } as const;
 const MODES = ["light", "dark"] as const;
 type Rgb = [number, number, number];
@@ -254,8 +253,6 @@ for (const mode of MODES) {
   }) => {
     await openContrast(page, mode);
     const standard = await contrastReport(page);
-    const solid = page.getByRole("switch", { name: "Solid surfaces" });
-    await expect(solid).toHaveAttribute("aria-checked", "false");
 
     await choose(page, "App contrast", "High");
     await expect(root(page)).toHaveAttribute("data-contrast", "high");
@@ -267,12 +264,6 @@ for (const mode of MODES) {
     expect(high.input).toBeGreaterThan(standard.input);
     expect(high.canvas).toBeGreaterThan(standard.canvas);
     expect(high.tokens["--background"]).toEqual(high.tokens["--sidebar"]);
-    expect(await rootToken(page, "--navigation-control-backdrop-filter")).toBe(
-      "none",
-    );
-    expect(await rootToken(page, "--popover-backdrop-filter")).toBe("none");
-    await expect(solid).toHaveAttribute("aria-checked", "true");
-    await expect(solid).toBeDisabled();
 
     await choose(page, "App contrast", "Maximum");
     await expect(root(page)).toHaveAttribute("data-contrast", "max");
@@ -288,7 +279,6 @@ for (const mode of MODES) {
     await expect(root(page)).not.toHaveAttribute("data-contrast", /.*/);
     expect(await stored(page, KEYS.contrast)).toBeNull();
     expect((await contrastReport(page)).tokens).toEqual(standard.tokens);
-    await expect(solid).toBeEnabled();
   });
 
   test(`${mode}: Border contrast steps from Subtle to Bold`, async ({
@@ -333,24 +323,41 @@ for (const mode of MODES) {
         "--navigation-control-border",
         "--chip-active-border",
         "--border",
+        "--card",
         "--primary",
         "--foreground",
       ]);
 
-    // Resting controls draw an alpha step of the foreground, never an opaque
-    // edge, and the selected chip's edge is a crisp 70% primary tint: faint
-    // enough to stay a tint on a card, strong enough that a chosen chip still
-    // reads as chosen on a busy register.
-    const resting = await edges();
-    expect(resting["--control-border"][3]).toBeLessThan(60);
-    expect(resting["--navigation-control-border"][3]).toBeLessThan(60);
-    expect(
-      resting["--chip-active-border"][3] / 255,
-      "the selected chip wears a 70% primary edge",
-    ).toBeCloseTo(0.7, 2);
+    // The selected chip wears a 42% primary mix into the current --border
+    // edge, opaque, at every step that does not restate the chip edge.
+    const expectChipMix = (
+      edge: Record<string, [number, number, number, number]>,
+      label: string,
+    ) => {
+      for (let channel = 0; channel < 3; channel += 1) {
+        const expected = Math.round(
+          edge["--primary"][channel] * 0.42 + edge["--border"][channel] * 0.58,
+        );
+        expect(
+          Math.abs(edge["--chip-active-border"][channel] - expected),
+          `${label} chip edge channel ${channel}`,
+        ).toBeLessThanOrEqual(1);
+      }
+      expect(edge["--chip-active-border"][3], `${label} chip edge`).toBe(255);
+    };
 
-    // High and Maximum swap that hairline for the calibrated edge, and
-    // Maximum takes the selected chip all the way to the primary ink.
+    // Resting controls wear the shared opaque --border hairline, and the
+    // selected chip mixes 42% primary into that same edge, so one recipe
+    // reads the same on every skin in both modes.
+    const resting = await edges();
+    expect(resting["--control-border"]).toEqual(resting["--border"]);
+    expect(resting["--navigation-control-border"]).toEqual(resting["--border"]);
+    expect(resting["--control-border"][3]).toBe(255);
+    expectChipMix(resting, "resting");
+
+    // High and Maximum step the shared edge up and the control hairlines
+    // follow it, and Maximum takes the selected chip all the way to the
+    // primary ink.
     for (const level of ["High", "Maximum"] as const) {
       await choose(page, "App contrast", level);
       const stepped = await edges();
@@ -361,9 +368,7 @@ for (const mode of MODES) {
       if (level === "Maximum") {
         expect(stepped["--chip-active-border"]).toEqual(stepped["--primary"]);
       } else {
-        expect(stepped["--chip-active-border"][3]).toBeGreaterThan(
-          resting["--chip-active-border"][3],
-        );
+        expectChipMix(stepped, level);
       }
     }
     await choose(page, "App contrast", "Standard");
@@ -375,12 +380,16 @@ for (const mode of MODES) {
     expect(bold["--navigation-control-border"]).toEqual(bold["--border"]);
     await choose(page, "Border contrast", "Standard");
 
-    // Subtle only lowers the alpha step and keeps the navigation circles on
-    // the control edge.
+    // Subtle only weakens the shared edge toward the card and keeps the
+    // navigation circles on the control edge.
     await choose(page, "Border contrast", "Subtle");
     const subtle = await edges();
-    expect(subtle["--control-border"][3]).toBeLessThan(
-      resting["--control-border"][3],
+    expect(subtle["--control-border"]).toEqual(subtle["--border"]);
+    expect(
+      ratio(rgb(subtle["--control-border"]), rgb(subtle["--card"])),
+      "Subtle weakens the shared edge toward the card",
+    ).toBeLessThan(
+      ratio(rgb(resting["--control-border"]), rgb(resting["--card"])),
     );
     expect(subtle["--navigation-control-border"]).toEqual(
       subtle["--control-border"],
@@ -505,84 +514,42 @@ for (const mode of MODES) {
   });
 }
 
-test("Solid surfaces turns off frosted glass on its own", async ({ page }) => {
+test("surfaces are solid by default with no Solid surfaces switch", async ({
+  page,
+}) => {
   await page.goto("/settings?section=contrast");
-  const solid = page.getByRole("switch", { name: "Solid surfaces" });
-  const frosted = await rootToken(page, "--navigation-control-backdrop-filter");
-  expect(frosted).not.toBe("none");
-
-  await solid.click();
-  await expect(solid).toHaveAttribute("aria-checked", "true");
-  await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
-  expect(await stored(page, KEYS.solidSurfaces)).toBe("true");
-  expect(await rootToken(page, "--navigation-control-backdrop-filter")).toBe(
-    "none",
-  );
-  expect(await rootToken(page, "--overlay-popover-tint")).toBe("100%");
-  // Edges and text stay at the theme's own contrast.
-  await expect(root(page)).not.toHaveAttribute("data-contrast", /.*/);
-  // Solid surfaces closes the control edges too: circles, chips and fields
-  // draw one opaque outline instead of a translucent hairline over a flat fill.
-  const edgeTokens = [
-    "--control-border",
-    "--navigation-control-border",
-    "--chip-active-border",
-  ] as const;
-  const solidEdges = await colors(page, edgeTokens);
-  for (const name of edgeTokens) {
-    expect(solidEdges[name][3], name).toBe(255);
-  }
-
-  await solid.click();
-  await expect(solid).toHaveAttribute("aria-checked", "false");
+  // The Solid surfaces switch is gone: solid opaque surfaces are the
+  // unconditional default, so no toggle exists to turn them on or off.
+  await expect(
+    page.getByRole("switch", { name: "Solid surfaces" }),
+  ).toHaveCount(0);
   await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
-  expect(await stored(page, KEYS.solidSurfaces)).toBeNull();
-  expect(await rootToken(page, "--navigation-control-backdrop-filter")).toBe(
-    frosted,
-  );
+  // No backdrop-filter blur token carries a blur value: every surface is
+  // solid and opaque without an opt-in.
+  for (const token of [
+    "--navigation-control-backdrop-filter",
+    "--overlay-backdrop-filter",
+    "--popover-backdrop-filter",
+    "--phone-header-scroll-backdrop-filter",
+  ]) {
+    const value = await rootToken(page, token);
+    expect(value, `${token} carries no blur`).not.toMatch(/blur\(/);
+  }
 });
 
-test("the Appearance sample bar drops its glass with every fallback", async ({
+test("the Appearance sample bar paints no backdrop filter in any mode", async ({
   page,
-  context,
 }) => {
   await openAppearance(page, "light");
   const bar = page.locator(".appearance-preview-bar");
   await expect(bar).toBeVisible();
   const barFilter = () =>
     bar.evaluate((element) => getComputedStyle(element).backdropFilter);
-  const barFill = () =>
-    bar.evaluate((element) => getComputedStyle(element).backgroundColor);
-  // The bar floats on the preview's own flat gradient, so it keeps only the
-  // saturation stage of the glass its host family wears.
-  expect(await barFilter()).toBe("saturate(1.5)");
-  expect(await rootToken(page, "--navigation-control-saturation-filter")).toBe(
-    "saturate(150%)",
-  );
-  const glassFill = await barFill();
-
-  // The fallback controls live in the Contrast section while the sample bar
-  // lives in Appearance, so each fallback is set there and read back here.
-  const solid = page.getByRole("switch", { name: "Solid surfaces" });
-
-  // Solid surfaces drops that stage with the rest of the glass and closes the
-  // bar's fill, on the same tokens the floating chrome reads.
-  await page.goto("/settings?section=contrast");
-  await solid.click();
-  await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
-  await page.goto("/settings?section=appearance");
+  // The bar paints a solid fill with no backdrop filter: surfaces are opaque
+  // by default, so no fallback setting changes a filter that no longer exists.
   expect(await barFilter()).toBe("none");
-  expect(await rootToken(page, "--navigation-control-saturation-filter")).toBe(
-    "none",
-  );
-  expect(await barFill()).not.toBe(glassFill);
-  await page.goto("/settings?section=contrast");
-  await solid.click();
-  await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
-  await page.goto("/settings?section=appearance");
-  expect(await barFilter()).toBe("saturate(1.5)");
 
-  // App contrast reaches the same fallback on its own.
+  // App contrast levels keep the same solid surface.
   for (const level of ["High", "Maximum"] as const) {
     await page.goto("/settings?section=contrast");
     await choose(page, "App contrast", level);
@@ -592,41 +559,21 @@ test("the Appearance sample bar drops its glass with every fallback", async ({
   await page.goto("/settings?section=contrast");
   await choose(page, "App contrast", "Standard");
   await page.goto("/settings?section=appearance");
-  expect(await barFilter()).toBe("saturate(1.5)");
+  expect(await barFilter()).toBe("none");
 
-  // The OS level contrast and reduced transparency settings reach it too.
+  // The OS level contrast and reduced transparency settings reach the same
+  // solid surface.
   await page.emulateMedia({ contrast: "more" });
   expect(await barFilter()).toBe("none");
   await page.emulateMedia({ forcedColors: "active" });
   expect(await barFilter()).toBe("none");
   await page.emulateMedia({ forcedColors: "none", contrast: "no-preference" });
-  expect(await barFilter()).toBe("saturate(1.5)");
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
-  });
   expect(await barFilter()).toBe("none");
-  await cdp.send("Emulation.setEmulatedMedia", {
-    features: [
-      { name: "prefers-reduced-transparency", value: "no-preference" },
-    ],
-  });
-  expect(await barFilter()).toBe("saturate(1.5)");
 
-  // Dark keeps the same stage and drops it on the same fallback.
+  // Dark keeps the same solid surface.
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root(page)).toHaveClass(/\bdark\b/);
-  expect(await barFilter()).toBe("saturate(1.5)");
-  await page.goto("/settings?section=contrast");
-  await solid.click();
-  await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
-  await page.goto("/settings?section=appearance");
   expect(await barFilter()).toBe("none");
-  await page.goto("/settings?section=contrast");
-  await solid.click();
-  await expect(root(page)).not.toHaveAttribute("data-solid-surfaces", /.*/);
-  await page.goto("/settings?section=appearance");
-  expect(await barFilter()).toBe("saturate(1.5)");
 });
 
 test("contrast choices survive reload and Reset contrast clears them", async ({
@@ -635,7 +582,6 @@ test("contrast choices survive reload and Reset contrast clears them", async ({
   await page.goto("/settings?section=contrast");
   const reset = page.getByRole("button", { name: "Reset contrast" });
   await expect(reset).toBeDisabled();
-  await page.getByRole("switch", { name: "Solid surfaces" }).click();
   await choose(page, "App contrast", "High");
   await choose(page, "Border contrast", "Bold");
   await choose(page, "Contrast color", "Rose");
@@ -645,7 +591,6 @@ test("contrast choices survive reload and Reset contrast clears them", async ({
   await expect(root(page)).toHaveAttribute("data-contrast", "high");
   await expect(root(page)).toHaveAttribute("data-border-contrast", "bold");
   await expect(root(page)).toHaveAttribute("data-contrast-color", "rose");
-  await expect(root(page)).toHaveAttribute("data-solid-surfaces", "true");
   await expect(
     group(page, "App contrast").getByRole("radio", { name: "High" }),
   ).toBeChecked();
@@ -661,15 +606,9 @@ test("contrast choices survive reload and Reset contrast clears them", async ({
     "data-contrast",
     "data-border-contrast",
     "data-contrast-color",
-    "data-solid-surfaces",
   ])
     await expect(root(page)).not.toHaveAttribute(name, /.*/);
-  for (const key of [
-    KEYS.contrast,
-    KEYS.borderContrast,
-    KEYS.contrastColor,
-    KEYS.solidSurfaces,
-  ])
+  for (const key of [KEYS.contrast, KEYS.borderContrast, KEYS.contrastColor])
     expect(await stored(page, key)).toBeNull();
   await expect(reset).toBeDisabled();
   await expect(
@@ -694,13 +633,11 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         [KEYS.contrast]: "max",
         [KEYS.borderContrast]: "bold",
         [KEYS.contrastColor]: "primary",
-        [KEYS.solidSurfaces]: "true",
       },
       expected: {
         "data-contrast": "max",
         "data-border-contrast": "bold",
         "data-contrast-color": "primary",
-        "data-solid-surfaces": "true",
       },
       bootBackground: "var(--background, #eef0f5)",
     },
@@ -711,13 +648,11 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         [KEYS.contrast]: "standard",
         [KEYS.borderContrast]: "thick",
         [KEYS.contrastColor]: "purple",
-        [KEYS.solidSurfaces]: "1",
       },
       expected: {
         "data-contrast": null,
         "data-border-contrast": null,
         "data-contrast-color": null,
-        "data-solid-surfaces": null,
       },
       bootBackground: "var(--background, #f5f6fa)",
     },
@@ -728,13 +663,11 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         [KEYS.contrast]: "HIGH",
         [KEYS.borderContrast]: "subtle",
         [KEYS.contrastColor]: "default",
-        [KEYS.solidSurfaces]: null,
       },
       expected: {
         "data-contrast": null,
         "data-border-contrast": "subtle",
         "data-contrast-color": null,
-        "data-solid-surfaces": null,
       },
       bootBackground: "var(--background, #f5f6fa)",
     },
@@ -745,13 +678,11 @@ test("saved contrast agrees before paint and after the theme store starts", asyn
         [KEYS.contrast]: "high",
         [KEYS.borderContrast]: null,
         [KEYS.contrastColor]: null,
-        [KEYS.solidSurfaces]: null,
       },
       expected: {
         "data-contrast": "high",
         "data-border-contrast": null,
         "data-contrast-color": null,
-        "data-solid-surfaces": null,
       },
       bootBackground: "var(--background, #0a0e0b)",
     },
@@ -1146,7 +1077,6 @@ for (const mode of MODES) {
       const width = page.viewportSize()?.width ?? 1280;
       if (width < 768) {
         for (const target of [
-          page.getByRole("switch", { name: "Solid surfaces" }),
           page.locator(".contrast-color-option").first(),
           page.locator(".contrast-choice").first(),
         ]) {

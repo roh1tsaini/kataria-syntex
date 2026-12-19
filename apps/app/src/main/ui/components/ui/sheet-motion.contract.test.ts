@@ -101,18 +101,23 @@ test("the old per-slot travel and timing have one owner", () => {
   );
 });
 
-test("a scrim keeps its glass until the exit ends", () => {
-  // `data-closed` is the closed state from the first exit frame, so the blur
-  // has to keep applying while `data-ending-style` is still present.
+test("a scrim paints a flat dim with no backdrop blur", () => {
+  // `data-closed` is the closed state from the first exit frame, so the dim
+  // has to keep applying while `data-ending-style` is still present. The scrim
+  // is a flat tint now: no backdrop-filter blur is stated anywhere in the
+  // global stylesheet, on the open state, the exit frames or the closed state.
   expect(globalsCss).toContain(
     "):is(:not([data-closed]), [data-ending-style]) {",
   );
-  expect(globalsCss).toContain(
-    "-webkit-backdrop-filter: var(--overlay-backdrop-filter);",
-  );
-  expect(globalsCss).toContain(
-    "backdrop-filter: var(--overlay-backdrop-filter);",
-  );
+  const withoutComments = globalsCss.replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(
+    withoutComments,
+    "globals.css states no backdrop-filter blur",
+  ).not.toMatch(/(?:-webkit-)?backdrop-filter\s*:\s*[^;]*blur\(/);
+  expect(
+    withoutComments,
+    "globals.css states no overlay backdrop filter token with a blur",
+  ).not.toMatch(/--overlay-backdrop-filter\s*:\s*[^;]*blur\(/);
 });
 
 /**

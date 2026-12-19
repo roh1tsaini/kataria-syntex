@@ -13,7 +13,7 @@ import { useAuth, type Device } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { LoadingButton } from "@/ui/components/loading-button";
+import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
@@ -87,7 +87,6 @@ function DeviceRow({
   onDelete,
   revoking,
   revokeLocked,
-  expanded,
   onInspect,
 }: {
   device: Device;
@@ -98,13 +97,33 @@ function DeviceRow({
   revoking: boolean;
   /** A revoke is in flight on another row; this one waits its turn. */
   revokeLocked: boolean;
-  /** This device's details popup is open. */
-  expanded: boolean;
   onInspect: () => void;
 }) {
   const lastSeen = lastActive(device);
+  const menuItems: MoreMenuItem[] = [
+    {
+      id: "details",
+      label: "Details",
+      onSelect: onInspect,
+    },
+    ...(!device.isCurrent
+      ? [
+          {
+            id: "revoke",
+            label: "Revoke",
+            destructive: true,
+            disabled: revokeLocked,
+            onSelect: onDelete,
+          } satisfies MoreMenuItem,
+        ]
+      : []),
+  ];
   return (
-    <li className="settings-list-row" data-index={index}>
+    <li
+      className="settings-list-row"
+      data-index={index}
+      data-device-open={device.id}
+    >
       <div className="settings-list-main">
         <p className="settings-list-title flex flex-wrap items-center gap-x-(--space-inline) gap-y-(--space-unit)">
           <span className="min-w-0">{device.label}</span>
@@ -122,33 +141,16 @@ function DeviceRow({
         </p>
       </div>
       <div className="settings-list-actions">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
+        <span
           onPointerEnter={preloadDeviceInfoDialog}
           onFocus={preloadDeviceInfoDialog}
-          onClick={onInspect}
-          aria-label={`View ${device.label}`}
-          aria-haspopup="dialog"
-          aria-expanded={expanded}
-          data-device-open={device.id}
         >
-          Details
-        </Button>
-        {!device.isCurrent && (
-          <LoadingButton
-            type="button"
-            size="sm"
-            variant="destructive-outline"
-            onClick={onDelete}
-            disabled={revokeLocked}
-            loading={revoking}
-            aria-label={`Revoke ${device.label}`}
-          >
-            Revoke
-          </LoadingButton>
-        )}
+          <MoreMenu
+            items={menuItems}
+            label={`Actions for ${device.label}`}
+            disabled={revoking}
+          />
+        </span>
       </div>
     </li>
   );
@@ -177,14 +179,14 @@ function deviceFocusTarget(
 
 /**
  * The Connected devices section of Settings: one signed-in session per row,
- * the current device first. Details opens the device popup; Revoke ends a
- * session after one confirmation. The owner's Sign in device action hands
- * back to Settings, which opens the QR approval dialog over this pane.
+ * the current device first. A 3-dot menu on each row opens Details or Revoke;
+ * Revoke ends a session after one confirmation. The Sign in device action
+ * hands back to Settings, which opens the QR approval dialog over this pane.
  */
 export function DevicesPanel({
   onSignInDevice,
 }: {
-  /** Owner-only action; Settings wires it to the QR approval dialog. */
+  /** Wired by Settings to the QR approval dialog. */
   onSignInDevice?: () => void;
 }) {
   const devices = useAuth((s) => s.devices);
@@ -289,7 +291,6 @@ export function DevicesPanel({
                 index={index}
                 revoking={revokingId === device.id}
                 revokeLocked={revokingId !== null}
-                expanded={infoOpen && selectedId === device.id}
                 onDelete={() => {
                   void revoke(device).then((revoked) => {
                     if (revoked) recoverRowFocus(device.id);

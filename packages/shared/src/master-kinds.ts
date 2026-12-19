@@ -9,7 +9,7 @@ export const MASTER_LISTS = [
     label: "Companies",
     singular: "company",
     emptyTitle: "No companies yet",
-    description: "Your company details and challan terms.",
+    description: "Your company details.",
   },
   {
     kind: "party",

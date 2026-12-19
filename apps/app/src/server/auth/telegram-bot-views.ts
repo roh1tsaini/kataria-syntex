@@ -4,7 +4,7 @@ import type { WorkRole } from "@kataria-syntex/shared/work-role";
 import type { TelegramInlineButton } from "../lib/telegram";
 import { managementRead } from "./management";
 import { listStaff, staffDevices } from "./staff";
-import { activeStaffCodes } from "./staff-login";
+import { activeStaffCodes } from "./otp-login";
 import { listWorkRoles } from "./work-roles";
 import { listTelegramAdmins } from "./telegram-admins";
 import { listManagementEvents } from "./management-events";
@@ -294,7 +294,7 @@ export async function botAdminList(
   );
   await botReply(
     context,
-    `Primary owner: ${page.primaryOwnerId}\nOwner recovery stays with this ID.\n\n${page.admins.length ? page.admins.map((row) => `${row.telegramId} · ${row.enabled ? "Allowed" : "Removed"}`).join("\n") : "No other Telegram administrators."}\n\nOnly the primary owner manages this allowlist. Group readers have no command authority.`,
+    `Primary owner: ${page.primaryOwnerId}\nOwner setup and owner codes stay with this ID.\n\n${page.admins.length ? page.admins.map((row) => `${row.telegramId} · ${row.enabled ? "Allowed" : "Removed"}`).join("\n") : "No other Telegram administrators."}\n\nOnly the primary owner manages this allowlist. Group membership grants no command authority.`,
     keyboard,
   );
 }

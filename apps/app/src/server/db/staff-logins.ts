@@ -1,6 +1,11 @@
 import { index, int, mysqlTable, text, varchar } from "drizzle-orm/mysql-core";
 
-/** Short-lived sign-in challenges, separate from owner enrollment/approval. */
+/**
+ * Short-lived code sign-in challenges for the unified login (owner and
+ * staff), kept separate from the QR approval rows in qr_logins. Staff codes
+ * are delivered to the staff group, owner codes only to the owner's private
+ * chat; the encryptedOtp column lets the owner view a live staff code.
+ */
 export const staffLogins = mysqlTable(
   "staff_logins",
   {

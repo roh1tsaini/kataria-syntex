@@ -53,7 +53,7 @@ export async function botReply(
   for (const [index, chunk] of chunks.slice(0, 4).entries()) {
     const sent = await sendTelegramMessage(
       context.env,
-      context.actor.groupId,
+      context.actor.chatId,
       chunk,
       index === Math.min(chunks.length, 4) - 1 ? keyboard : undefined,
     );
@@ -169,11 +169,12 @@ export function botHelpText(primaryOwner: boolean): string {
     ...(primaryOwner
       ? [
           "Bot administrators: /admins, /allow, /remove_admin",
-          "Owner recovery: /recover in your private chat with this bot.",
+          "Owner setup: /setup MOBILE in this private chat (empty database only).",
         ]
       : []),
     "",
     "Use buttons for common actions. Send a command without details for its input format. Separate fields with |; use \\| for a literal pipe.",
+    "Commands run only in your private chat with this bot; the group chat delivers staff codes and alerts and grants no command authority.",
     "Stock changes stay in the app.",
   ].join("\n");
 }

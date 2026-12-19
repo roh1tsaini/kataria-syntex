@@ -1,5 +1,6 @@
 import { test, expect, registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+import { DEMO_CODE } from "../../scripts/demo/content/records";
 
 /** Opens a new packing draft and fills a lot plus one valid box. */
 async function newPacking(page: import("@playwright/test").Page) {
@@ -56,61 +57,77 @@ async function guest(page: import("@playwright/test").Page) {
   });
 }
 
-test("staff sign-in preserves a rejected code without creating another request", async ({
+test("code sign-in preserves a rejected code without creating another request", async ({
   page,
 }) => {
   await guest(page);
   let starts = 0;
-  await page.route("**/api/auth/staff-login/start", (route) => {
+  let startBody: Record<string, unknown> = {};
+  await page.route("**/api/auth/login/start", (route) => {
     starts++;
-    const proof = route.request().postDataJSON() as Record<string, unknown>;
+    startBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        requestId: proof.requestId,
+        requestId: startBody.requestId,
         ticket: "private-ticket",
         expiresAt: new Date(Date.now() + 60000).toISOString(),
       },
     });
   });
-  await page.route("**/api/auth/staff-login/claim", (route) =>
-    route.fulfill({ status: 400, json: { error: "invalid_code" } }),
-  );
+  let claimBody: Record<string, unknown> = {};
+  await page.route("**/api/auth/login/claim", (route) => {
+    claimBody = route.request().postDataJSON();
+    return route.fulfill({ status: 401, json: { error: "invalid_code" } });
+  });
   await page.goto("/auth");
-  await page.getByLabel("Username, mobile or email").fill("operator");
+  await page
+    .getByLabel("Username, email or phone", { exact: true })
+    .fill("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByText("private-ticket")).toHaveCount(0);
+  // The challenge answer and the code step stay neutral: no ticket, no
+  // delivery channel, no authenticator named anywhere on the screen.
   await expect(
-    page.getByText("Ask the owner for your 8-digit sign-in code.", {
-      exact: true,
-    }),
+    page.getByText("Enter the 8-digit code to continue.", { exact: true }),
   ).toBeVisible();
-  const code = page.getByLabel("Sign-in code", { exact: true });
-  await code.fill("12345678");
+  const screen = await page.evaluate(
+    () => document.querySelector("main")?.innerText ?? "",
+  );
+  expect(screen).not.toMatch(/telegram|authenticator/i);
+  expect(screen).not.toContain("private-ticket");
+  const code = page.getByLabel("Code", { exact: true });
+  await code.fill(DEMO_CODE);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.getByText("That code was not accepted. Check it and try again.", {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(code).toHaveValue("12345678");
+  await expect(code).toHaveValue(DEMO_CODE);
   expect(starts).toBe(1);
+  // The rejected claim presented the same request identity the start issued.
+  expect(claimBody.code).toBe(DEMO_CODE);
+  expect(claimBody.requestId).toBe(startBody.requestId);
+  expect(claimBody.claimSecret).toBe(startBody.claimSecret);
 });
 
-test("staff sign-in offers owner access without a public signup flow", async ({
+test("the one sign-in screen offers no public signup or owner setup flow", async ({
   page,
 }) => {
   await guest(page);
   await page.goto("/auth");
-  await expect(page.getByLabel("Username, mobile or email")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Create account" }),
-  ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Owner sign in", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Continue as owner", exact: true }),
+    page.getByLabel("Username, email or phone", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^(Owner|Staff)$/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /create account|owner sign in/i }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: /owner setup|enroll|create account/i }),
+  ).toHaveCount(0);
 });
 
 test("connection loss blocks work, retains the draft and recovery requires an explicit retry", async ({

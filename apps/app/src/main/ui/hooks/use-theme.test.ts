@@ -11,7 +11,6 @@ import {
   parseContrast,
   parseContrastColor,
   parseSkin,
-  parseSolidSurfaces,
   parseTextSize,
   parseThemePreference,
   resolveTheme,
@@ -134,7 +133,6 @@ stored.set(APPEARANCE_KEYS.textSize, "125");
 stored.set(APPEARANCE_KEYS.contrast, "max");
 stored.set(APPEARANCE_KEYS.borderContrast, "loud");
 stored.set(APPEARANCE_KEYS.contrastColor, "rose");
-stored.set(APPEARANCE_KEYS.solidSurfaces, "yes");
 
 const theme = await import("./use-theme");
 const { normalizeColorHex } = await import("@/lib/platform");
@@ -186,9 +184,6 @@ describe("appearance values", () => {
     expect(parseBorderContrast("thick")).toBe("standard");
     expect(parseContrastColor("primary")).toBe("primary");
     expect(parseContrastColor("purple")).toBe("default");
-    expect(parseSolidSurfaces("true")).toBe(true);
-    expect(parseSolidSurfaces("1")).toBe(false);
-    expect(parseSolidSurfaces(null)).toBe(false);
     expect(parseThemePreference("dark")).toBe("dark");
     expect(parseThemePreference("light")).toBe("light");
     expect(parseThemePreference("auto")).toBe("system");
@@ -231,7 +226,6 @@ describe("appearance values", () => {
       contrast: "high",
       borderContrast: "bold",
       contrastColor: "amber",
-      solidSurfaces: true,
     });
     expect(target.dataset).toEqual({ skin: "nord", textSize: "130" });
     expect(vars.get("--text-scale")).toBe("1.3");
@@ -239,7 +233,6 @@ describe("appearance values", () => {
     expect(attrs.get("data-contrast")).toBe("high");
     expect(attrs.get("data-border-contrast")).toBe("bold");
     expect(attrs.get("data-contrast-color")).toBe("amber");
-    expect(attrs.get("data-solid-surfaces")).toBe("true");
     expect(cls.has("dark")).toBe(true);
     expect(target.style.colorScheme).toBe("dark");
 
@@ -250,7 +243,6 @@ describe("appearance values", () => {
       contrast: "standard",
       borderContrast: "standard",
       contrastColor: "default",
-      solidSurfaces: false,
     });
     expect(attrs.size).toBe(0);
     expect(cls.has("dark")).toBe(false);
@@ -272,45 +264,37 @@ describe("theme store", () => {
     expect(bootAttributes.get("data-contrast")).toBe("max");
     expect(bootAttributes.has("data-border-contrast")).toBe(false);
     expect(bootAttributes.get("data-contrast-color")).toBe("rose");
-    expect(bootAttributes.has("data-solid-surfaces")).toBe(false);
   });
 
   test("each contrast choice persists and its default removes the key", () => {
     actions.setContrast("high");
     actions.setBorderContrast("strong");
     actions.setContrastColor("blue");
-    actions.setSolidSurfaces(true);
     expect(stored.get(APPEARANCE_KEYS.contrast)).toBe("high");
     expect(stored.get(APPEARANCE_KEYS.borderContrast)).toBe("strong");
     expect(stored.get(APPEARANCE_KEYS.contrastColor)).toBe("blue");
-    expect(stored.get(APPEARANCE_KEYS.solidSurfaces)).toBe("true");
     expect(attributes.get("data-contrast")).toBe("high");
     expect(attributes.get("data-border-contrast")).toBe("strong");
     expect(attributes.get("data-contrast-color")).toBe("blue");
-    expect(attributes.get("data-solid-surfaces")).toBe("true");
     expect(theme.getAppearance()).toMatchObject({
       contrast: "high",
       borderContrast: "strong",
       contrastColor: "blue",
-      solidSurfaces: true,
     });
 
     actions.setContrast("standard");
     actions.setBorderContrast("standard");
     actions.setContrastColor("default");
-    actions.setSolidSurfaces(false);
     for (const key of [
       APPEARANCE_KEYS.contrast,
       APPEARANCE_KEYS.borderContrast,
       APPEARANCE_KEYS.contrastColor,
-      APPEARANCE_KEYS.solidSurfaces,
     ])
       expect(stored.has(key)).toBe(false);
     for (const name of [
       "data-contrast",
       "data-border-contrast",
       "data-contrast-color",
-      "data-solid-surfaces",
     ])
       expect(attributes.has(name)).toBe(false);
   });
@@ -319,18 +303,15 @@ describe("theme store", () => {
     actions.setContrast("max");
     actions.setBorderContrast("subtle");
     actions.setContrastColor("neutral");
-    actions.setSolidSurfaces(true);
     actions.resetContrast();
     expect(theme.getAppearance()).toMatchObject({
       contrast: "standard",
       borderContrast: "standard",
       contrastColor: "default",
-      solidSurfaces: false,
     });
     expect(
       [...stored.keys()].filter((key) => key.includes("contrast")),
     ).toEqual([]);
-    expect(stored.has(APPEARANCE_KEYS.solidSurfaces)).toBe(false);
   });
 
   test("text size snaps, persists and resets to 100% by removing the key", () => {
@@ -351,11 +332,9 @@ describe("theme store", () => {
     fireStorage(APPEARANCE_KEYS.contrast, "high");
     fireStorage(APPEARANCE_KEYS.borderContrast, "bold");
     fireStorage(APPEARANCE_KEYS.contrastColor, "green");
-    fireStorage(APPEARANCE_KEYS.solidSurfaces, "true");
     expect(attributes.get("data-contrast")).toBe("high");
     expect(attributes.get("data-border-contrast")).toBe("bold");
     expect(attributes.get("data-contrast-color")).toBe("green");
-    expect(attributes.get("data-solid-surfaces")).toBe("true");
 
     fireStorage(APPEARANCE_KEYS.contrastColor, "purple");
     expect(attributes.has("data-contrast-color")).toBe(false);
@@ -368,7 +347,6 @@ describe("theme store", () => {
       contrast: "standard",
       borderContrast: "standard",
       contrastColor: "default",
-      solidSurfaces: false,
     });
     expect(attributes.has("data-contrast")).toBe(false);
   });

@@ -8,8 +8,6 @@
 | --------------------------------------------------- | ------------------------------------- |
 | Business app, screens, API, auth, Electron, Android | `apps/app` plus `apps/android` parity |
 | Public website, SEO, inquiries                      | `apps/web`                            |
-| Shared document links site                          | `apps/docs`                           |
-| Service status page, probes, status schedule        | `apps/status`                         |
 | Docs or tooling                                     | Repo root                             |
 | Unclear target                                      | `apps/app`                            |
 
@@ -75,7 +73,7 @@
 - Prefer app-owned UI with minimal component dependencies; implementation: `apps/app/design.md` Section 3.
 - Phone navigation can follow iOS visual patterns; the iOS platform stays excluded.
 - UI, UX, code structure, naming and tooling choices are delegated.
-- For whole-app UI polish, proceed with minor consistency fixes without asking first, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and labelled table actions are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
+- For whole-app UI polish, proceed with minor consistency fixes without asking first, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and three-dot row action menus listing all row options are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
 - Read `AI-MODELS.md` before starting work; it owns coordinator and sub-agent roles, model selection, sub-agent count, local compute and per-task thinking levels.
@@ -167,7 +165,7 @@
 - Run full root gates (`bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`) for releases or broad changes.
 - Run builds, browser tests and other heavy checks locally whenever the change needs them, alongside sub-agents.
 - Check changed-file formatting with `bunx prettier --check`; report unrelated failures.
-- Android sync and APK builds (`apps/android`), Electron packaging (`electron:package`), and the Playwright browser suites (`bun run test:e2e` and `bun run test:all` at the root, `test:ui` in `apps/status`) run locally on this machine. Install the Playwright Chromium browser, Android SDK and Electron packaging tools a run needs, and report anything that cannot run here.
+- Android sync and APK builds (`apps/android`), Electron packaging (`electron:package`), and the Playwright browser suites (`bun run test:e2e` and `bun run test:all` at the root) run locally on this machine. Install the Playwright Chromium browser, Android SDK and Electron packaging tools a run needs, and report anything that cannot run here.
 - When Electron or Android shells are affected, run local `typecheck`, `lint`, `apps/app` `build:electron` (for Electron main and preload bundles), packaging, Android sync and APK assembly, and the Playwright browser tests for those shells.
 - Device motion, camera, install and physical layout: report `user-verified pending`.
 - Docs-only: check formatting, scope and edited tooling config, and verify that:
@@ -181,47 +179,43 @@
 
 **3. Commands**
 
-| Directory      | Command                                                                 | Purpose                                                         |
-| -------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Root           | `bun install`                                                           | Install and refresh lockfile                                    |
-| Root           | `bun run dev`                                                           | All dev servers                                                 |
-| Root           | `bun run dev:web` / `bun run dev:app`                                   | Targeted dev server                                             |
-| Root           | `bun run dev:docs` / `bun run build:docs`                               | Shared-document site dev server / build                         |
-| Root           | `bun run dev:demo`                                                      | Local app UI demo without sign-in                               |
-| Root           | `bun run build`                                                         | Production build gate                                           |
-| Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                                  |
-| Root           | `bun run typecheck` / `bun run lint`                                    | Type and lint gates                                             |
-| Root           | `bun run test` / `bun run test:coverage`                                | Every workspace suite / app unit, API, coverage                 |
-| Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all tests                                       |
-| Root           | `bun run format:check`                                                  | Formatting gate                                                 |
-| Root           | `bun run format`                                                        | Format repo; only when scope permits                            |
-| Root           | `bun run check:text`                                                    | Reject the em dash (U+2014) in tracked files                    |
-| Root           | `bun run check:updates`                                                 | Check for package updates when requested                        |
-| Root           | `bun run prepare`                                                       | Install Husky hooks                                             |
-| `apps/app`     | `bun run dev`                                                           | Vite port 1420; API proxy port 3000                             |
-| `apps/app`     | `bun run dev:demo`                                                      | Sample-data UI demo, port 1421                                  |
-| `apps/app`     | `bun run dev:server`                                                    | Workerd API port 3000                                           |
-| `apps/app`     | `bun run electron:dev`                                                  | Electron with Vite                                              |
-| `apps/app`     | `bun run electron:demo`                                                 | Electron with the sample-data demo, no sign-in                  |
-| `apps/app`     | `bun run build`                                                         | Renderer bundle                                                 |
-| `apps/app`     | `bun run build:electron`                                                | Main and preload bundles                                        |
-| `apps/app`     | `bun run electron:package`                                              | Desktop installers                                              |
-| `apps/app`     | `bun run typecheck` / `bun run lint`                                    | App, server and Electron checks                                 |
-| `apps/app`     | `bun run db:generate` / `bun run db:migrate`                            | Generate or apply TiDB migrations                               |
-| `apps/app`     | `bun run test:db`                                                       | Database and auth driver contract tests                         |
-| `apps/app`     | `bun run test:e2e`                                                      | Playwright UI and E2E checks                                    |
-| `apps/app`     | `bun run icons`                                                         | Generate app icons                                              |
-| `apps/web`     | `bun run dev` / `bun run preview`                                       | Next.js dev port 3000 / Wrangler Worker preview                 |
-| `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` / `bun run test` | Website static export, gates and tests                          |
-| `apps/status`  | `bun run dev` / `bun run build`                                         | Status page dev server / static build                           |
-| `apps/status`  | `bun run test` / `bun run test:ui`                                      | Collector, summary, Worker and D1 tests / Playwright page tests |
-| `apps/status`  | `bun run typecheck` / `bun run lint`                                    | Worker, page and test project checks                            |
-| `apps/android` | `bun run build:web:apk`                                                 | Renderer with APK API origin                                    |
-| `apps/android` | `bun run build:web`                                                     | Plain renderer build                                            |
-| `apps/android` | `bun run sync`                                                          | APK renderer build and sync                                     |
-| `apps/android` | `bun run open`                                                          | Android Studio                                                  |
-| `apps/android` | `bun run build:apk`                                                     | Sync and release Gradle APK build                               |
-| `apps/android` | `bun run typecheck` / `bun run lint`                                    | Android shell checks                                            |
+| Directory      | Command                                                                 | Purpose                                         |
+| -------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| Root           | `bun install`                                                           | Install and refresh lockfile                    |
+| Root           | `bun run dev`                                                           | All dev servers                                 |
+| Root           | `bun run dev:web` / `bun run dev:app`                                   | Targeted dev server                             |
+| Root           | `bun run dev:demo`                                                      | Local app UI demo without sign-in               |
+| Root           | `bun run build`                                                         | Production build gate                           |
+| Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                  |
+| Root           | `bun run typecheck` / `bun run lint`                                    | Type and lint gates                             |
+| Root           | `bun run test` / `bun run test:coverage`                                | Every workspace suite / app unit, API, coverage |
+| Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all tests                       |
+| Root           | `bun run format:check`                                                  | Formatting gate                                 |
+| Root           | `bun run format`                                                        | Format repo; only when scope permits            |
+| Root           | `bun run check:text`                                                    | Reject the em dash (U+2014) in tracked files    |
+| Root           | `bun run check:updates`                                                 | Check for package updates when requested        |
+| Root           | `bun run prepare`                                                       | Install Husky hooks                             |
+| `apps/app`     | `bun run dev`                                                           | Vite port 1420; API proxy port 3000             |
+| `apps/app`     | `bun run dev:demo`                                                      | Sample-data UI demo, port 1421                  |
+| `apps/app`     | `bun run dev:server`                                                    | Workerd API port 3000                           |
+| `apps/app`     | `bun run electron:dev`                                                  | Electron with Vite                              |
+| `apps/app`     | `bun run electron:demo`                                                 | Electron with the sample-data demo, no sign-in  |
+| `apps/app`     | `bun run build`                                                         | Renderer bundle                                 |
+| `apps/app`     | `bun run build:electron`                                                | Main and preload bundles                        |
+| `apps/app`     | `bun run electron:package`                                              | Desktop installers                              |
+| `apps/app`     | `bun run typecheck` / `bun run lint`                                    | App, server and Electron checks                 |
+| `apps/app`     | `bun run db:generate` / `bun run db:migrate`                            | Generate or apply TiDB migrations               |
+| `apps/app`     | `bun run test:db`                                                       | Database and auth driver contract tests         |
+| `apps/app`     | `bun run test:e2e`                                                      | Playwright UI and E2E checks                    |
+| `apps/app`     | `bun run icons`                                                         | Generate app icons                              |
+| `apps/web`     | `bun run dev` / `bun run preview`                                       | Next.js dev port 3000 / Wrangler Worker preview |
+| `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` / `bun run test` | Website static export, gates and tests          |
+| `apps/android` | `bun run build:web:apk`                                                 | Renderer with APK API origin                    |
+| `apps/android` | `bun run build:web`                                                     | Plain renderer build                            |
+| `apps/android` | `bun run sync`                                                          | APK renderer build and sync                     |
+| `apps/android` | `bun run open`                                                          | Android Studio                                  |
+| `apps/android` | `bun run build:apk`                                                     | Sync and release Gradle APK build               |
+| `apps/android` | `bun run typecheck` / `bun run lint`                                    | Android shell checks                            |
 
 - Website and API dev servers share a port; run separately when needed.
 - Husky pre-commit: the em dash guard, lint-staged; typecheck unless only Markdown or hook scripts changed.
@@ -303,8 +297,6 @@
 | `ASSUMPTIONS.md`             | Decisions taken without the owner, for later review                               |
 | `apps/web/APP.md`            | Website routes, content, inquiry flow and SEO                                     |
 | `apps/web/design.md`         | Website UI values and identity                                                    |
-| `apps/docs/APP.md`           | Shared-document site routes and headers                                           |
-| `apps/status/APP.md`         | Status page probes, routes, bindings and cache headers                            |
 | `design-compare/README.md`   | Scratch identity, visiting-card and print galleries                               |
 | `DEPLOY.md`                  | Operations, CI, secrets setup and backups                                         |
 

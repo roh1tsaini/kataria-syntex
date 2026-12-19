@@ -4,8 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
  * The shared phone action sheet motion.
  *
  * Every check reads the real CSS transitions the browser created, pauses them
- * and steps them to fixed points, so the geometry, scrim opacity and backdrop
- * filter below are measured on painted intermediate frames instead of on the
+ * and steps them to fixed points, so the geometry, scrim opacity and scrim
+ * surface below are measured on painted intermediate frames instead of on the
  * resting styles alone. `[data-sheet-surface]` and `[data-sheet-scrim]` are the
  * shared markers (`sheet-motion.ts`); the rules they read live in
  * `sheet-motion.css`.
@@ -342,7 +342,7 @@ test.describe("phone action sheets", () => {
       expect(timings.scrim.map((entry) => entry.duration)).toEqual([220]);
     });
 
-    test(`${kind} sheet reverses fully below the viewport and keeps its glass`, async ({
+    test(`${kind} sheet reverses fully below the viewport and keeps a flat scrim`, async ({
       page,
     }) => {
       await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
@@ -351,11 +351,11 @@ test.describe("phone action sheets", () => {
 
       const first = await measure(page, kind, 0, timings);
       expect(first.opacity).toBe(1);
-      expect(first.scrimBlur).toMatch(/^blur\(/);
+      expect(first.scrimBlur).toBe("none");
       expect(first.scrimOpacity).toBeCloseTo(1, 1);
 
       const half = await measure(page, kind, 0.5, timings);
-      expect(half.scrimBlur).toMatch(/^blur\(/);
+      expect(half.scrimBlur).toBe("none");
       expect(half.top).toBeGreaterThan(first.top);
       expect(half.opacity).toBeLessThan(first.opacity);
 
@@ -364,7 +364,7 @@ test.describe("phone action sheets", () => {
       // of sight instead of vanishing its last visible strip.
       expect(last.top).toBeGreaterThanOrEqual(last.viewportHeight - 0.5);
       expect(last.opacity).toBeLessThan(0.01);
-      expect(last.scrimBlur).toMatch(/^blur\(/);
+      expect(last.scrimBlur).toBe("none");
 
       // A tall island leaves on the sheet's own longer exit, on both the
       // surface and the scrim, so it clears the screen before the portal

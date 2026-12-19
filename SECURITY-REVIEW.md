@@ -14,25 +14,24 @@ Review date: 29 October 2026. Status: approved local implementation in progress;
 - Reviewed the current working tree, including pre-existing uncommitted changes: both Worker configurations, server routes, auth modules, database schema, shared client authentication, Electron boundaries, Android credential/update capabilities, website inquiries, deployment workflow and owning docs.
 - Used source inspection, a read-only lockfile advisory audit and official provider documentation. Findings describe this working tree, not necessarily a deployed release.
 - Did not inspect secret files, access provider dashboards, contact staff, send OTPs, change registrations, deploy, migrate, install packages or run attack traffic.
-- Local server/API tests, the static status build and browser fixtures have run. Live route exposure, edge rules, CPU/RU consumption, deployed headers, database privileges and recovery behavior remain unverified.
+- Local server/API tests and browser fixtures have run. Live route exposure, edge rules, CPU/RU consumption, deployed headers, database privileges and recovery behavior remain unverified.
 - **Confirmed** means supported by inspected source or the linked provider documentation. **Conditional** means a missing control has stated prerequisites. **Unverified** means deployment or runtime measurement is required. This is a repository review, not a certification that every vulnerability has been found.
 - Contract owners remain [business spec](apps/app/spec.md), [website reference](apps/web/APP.md) and [operations](DEPLOY.md). Recommendations here do not replace their approved behavior.
 
 ## Current request paths
 
-| Surface                                               | Existing behavior                                                                                                                        | Resource exposure                                                                                  |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Business HTML, JS, CSS, SPA navigation                | Workers Static Assets; API and release prefixes run the Worker first                                                                     | Direct asset serving avoids script invocations; bundles are public                                 |
-| Business data, masters and recycle bin                | Version gate, joined session/role checks and locked write authorization                                                                  | Worker invocation; valid-looking credentials reach TiDB; permitted sessions reach business queries |
-| Controlled enrollment, owner proof and staff approval | Generic waiting requests; owner-bound proofs and strict send/guess counters                                                              | Worker, TiDB and authorized optional messaging                                                     |
-| QR start, info and status                             | Public; claims need a secret and approval                                                                                                | Worker and TiDB; status/info rely on isolate-local limits                                          |
-| Session and QR approval actions                       | Session required; own-device revoke checks ownership                                                                                     | Worker and TiDB                                                                                    |
-| Telegram webhook                                      | Secret header, owner numeric ID and private-chat checks                                                                                  | Invalid secret rejected before DB; still invokes Worker                                            |
-| Health and unknown API URLs                           | Public health; unknown API paths return errors                                                                                           | Still invoke Worker, including error responses                                                     |
-| Release objects                                       | Public Worker reads the R2 bucket                                                                                                        | HEAD costs a read; ordinary GET performs HEAD plus GET; missing keys still perform HEAD            |
-| Public website                                        | Next.js 16 static export (13 public pages plus `/404`) as Workers Static Assets; small Worker for `/api/inquiry` and `/api/health/ready` | Direct page and asset serving avoids script invocations; `/api/*` invokes Worker                   |
-| Website inquiries                                     | Bounded input, honeypot, mandatory Turnstile and atomic D1 admission                                                                     | Worker and separate D1; complete static routing/inquiry verification remains in progress           |
-| Public status                                         | Static page plus materialized, sanitized D1 summary and scheduled probes                                                                 | Public API still invokes Worker; cached summary reads reduce D1 work; no live setup verified       |
+| Surface                                               | Existing behavior                                                                                                | Resource exposure                                                                                  |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Business HTML, JS, CSS, SPA navigation                | Workers Static Assets; API and release prefixes run the Worker first                                             | Direct asset serving avoids script invocations; bundles are public                                 |
+| Business data, masters and recycle bin                | Version gate, joined session/role checks and locked write authorization                                          | Worker invocation; valid-looking credentials reach TiDB; permitted sessions reach business queries |
+| Controlled enrollment, owner proof and staff approval | Generic waiting requests; owner-bound proofs and strict send/guess counters                                      | Worker, TiDB and authorized optional messaging                                                     |
+| QR start, info and status                             | Public; claims need a secret and approval                                                                        | Worker and TiDB; status/info rely on isolate-local limits                                          |
+| Session and QR approval actions                       | Session required; own-device revoke checks ownership                                                             | Worker and TiDB                                                                                    |
+| Telegram webhook                                      | Secret header, owner numeric ID and private-chat checks                                                          | Invalid secret rejected before DB; still invokes Worker                                            |
+| Health and unknown API URLs                           | Public health; unknown API paths return errors                                                                   | Still invoke Worker, including error responses                                                     |
+| Release objects                                       | Public Worker reads the R2 bucket                                                                                | HEAD costs a read; ordinary GET performs HEAD plus GET; missing keys still perform HEAD            |
+| Public website                                        | Next.js 16 static export (13 public pages plus `/404`) as Workers Static Assets; small Worker for `/api/inquiry` | Direct page and asset serving avoids script invocations; `/api/*` invokes Worker                   |
+| Website inquiries                                     | Bounded input, honeypot, mandatory Turnstile and atomic D1 admission                                             | Worker and separate D1; complete static routing/inquiry verification remains in progress           |
 
 Evidence: [app routing](apps/app/src/server/worker.ts), [middleware](apps/app/src/server/index.ts), [app config](apps/app/wrangler.jsonc), [website config](apps/web/wrangler.jsonc), [inquiries](apps/web/src/server/inquiry.ts).
 
@@ -53,9 +52,9 @@ Evidence: [app routing](apps/app/src/server/worker.ts), [middleware](apps/app/sr
 
 Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (Workers, TiDB Starter Free, R2 Standard, Pingram) and [backlog.md](apps/app/backlog.md) (D1). They are published allowances, not measured usage or perpetual free guarantees.
 
-- **Shared Workers Free quota:** the website, internal app, shared-document viewer and status Worker share one account daily request allowance (exhaustion returns error 1027). Direct static-asset serving avoids script invocations, while any request reaching Worker code (including 401/404/429 responses) spends a request. Per-invocation CPU limits can fail individual requests independently.
+- **Shared Workers Free quota:** the website and internal app share one account daily request allowance (exhaustion returns error 1027). Direct static-asset serving avoids script invocations, while any request reaching Worker code (including 401/404/429 responses) spends a request. Per-invocation CPU limits can fail individual requests independently.
 - **TiDB Starter Free:** one free MySQL-compatible instance without payment setup or paid scaling; quota exhaustion restricts new connections and throttles work. Confirm the actual account state privately; no dashboard settings have been inspected. [TiDB FAQ](https://docs.pingcap.com/tidbcloud/serverless-faqs/)
-- **D1 and R2:** website inquiries and planned diagnostics/status share account D1 read/write/storage limits (including index writes). R2 Standard has free Internet egress, while storage and operations beyond free allowances are billable; verify existing account usage and billing settings privately.
+- **D1 and R2:** website inquiries and planned diagnostics share account D1 read/write/storage limits (including index writes). R2 Standard has free Internet egress, while storage and operations beyond free allowances are billable; verify existing account usage and billing settings privately.
 - **No unlimited allowance:** there is no unlimited authenticated-user allowance on Workers Free. The goal is generous normal use, efficient requests and safeguards against compromised accounts. A new Worker, API subdomain, CORS rule, app-version header or secret embedded in a client bundle cannot create a separate account quota.
 
 ## Findings: access and authentication
@@ -64,7 +63,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 - [Session authority](apps/app/src/server/auth/session.ts) reads current user status, role, work role, permission version, device and session together. Every business route checks explicit work permissions (`stock.view`, `orders.view`, `orders.manage`, `masters.manage`, `packing.manage`, `challans.manage`, `history.restore`); business writes lock and recheck authority before changing stock.
 - [Staff management](apps/app/src/server/auth/staff.ts) restricts account creation, activation, role changes, disabling and administrative device revocation to the configured owner (and explicitly allowed Telegram administrators under [spec.md](apps/app/spec.md#telegram)). Role changes preserve sessions and immediately change server permissions.
-- [Owner setup](apps/app/src/server/auth/owner-login.ts) requires the configured private Telegram authority to select the original mobile account explicitly. An empty database may receive a pending owner account; public requests and row order never select Super Admin.
+- [Owner setup](apps/app/src/server/auth/telegram-owner.ts) requires the configured private Telegram authority to select the original mobile account explicitly. An empty database may receive a pending owner account; public requests and row order never select Super Admin.
 - Remaining: complete live TiDB migration and runtime acceptance for the unified sign-in, and verify packaged-shell cache isolation. The wider company model stays open in [backlog.md](apps/app/backlog.md).
 
 ### S02 - Locally addressed: public registration retired
@@ -96,7 +95,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ### S07 - Locally implemented: independent Telegram delivery and deferred SMS
 
-- [Staff login](apps/app/src/server/auth/staff-login.ts) generates single-use OTPs for active owner-created accounts, delivers staff codes to the configured private Telegram group (with the owner's protected central view as fallback), and sends owner codes only to the primary owner's private chat. A Telegram delivery failure keeps the central code valid until its original expiry and never rolls back or resends an uncertain message.
+- [Staff login](apps/app/src/server/auth/otp-login.ts) generates single-use OTPs for active owner-created accounts, delivers staff codes to the configured private Telegram group (with the owner's protected central view as fallback), and sends owner codes only to the primary owner's private chat. A Telegram delivery failure keeps the central code valid until its original expiry and never rolls back or resends an uncertain message.
 - Email and SMS senders are deferred ([spec.md](apps/app/spec.md#deferred-email-and-sms)); no SMS or email provider is wired in the current server. If optional SMS is enabled later, keep one removable adapter with no fixed daily/monthly app quota and no paid fallback, after verifying India eligibility, remaining credit and zero-billing setup.
 
 ### S08 - Locally implemented: session continuity, revocation and owner access
@@ -154,7 +153,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 ### S15 - Locally implemented: static public website
 
 - The website build exports thirteen routes to static assets, with generated metadata and static security headers. Product selection and opening hours update in the browser.
-- Production uses a small separate Worker for inquiry and private readiness API routes. The build-time framework Worker is not the production entry.
+- Production uses a small separate Worker for the inquiry route. The build-time framework Worker is not the production entry.
 - Local exported-page browser checks cover contact selection, keyboard focus, overflow, missing challenge configuration and the opening-hours transition. Full deployed asset routing and metrics remain acceptance checks; Astro remains deferred.
 
 ### S16 - Budget verification gap: bound R2 storage and operations within the free allowance
@@ -218,7 +217,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ### S24 - Locally implemented: capped private diagnostics
 
-- [Diagnostics](apps/app/src/server/lib/diagnostics.ts) use the separate shared diagnostics/status D1 database, strict field allowlists, hourly aggregation, bounded listing/cleanup and a rolling thirty-day visibility limit.
+- [Diagnostics](apps/app/src/server/lib/diagnostics.ts) use the separate diagnostics D1 database, strict field allowlists, hourly aggregation, bounded listing/cleanup and a rolling thirty-day visibility limit.
 - Admission permits at most 1,000 persistence actions per UTC day and 10,000 rows. Excess reports and D1 failures are discarded; diagnostics do not join stock transactions.
 - Reports retain a build, approved area/category/code, correlation reference and known source filenames with line/column numbers. Raw exception text, private paths, credentials, identifiers, form data and client stacks are excluded.
 - Report reads require configured Super Admin authority. Error capture and grouped Telegram notification are connected; full client capture/viewing and outage/recovery notification integration remain outstanding.
@@ -227,7 +226,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 ### S25 - High dependency findings; exploitability varies
 
 - A read-only `bun --no-env-file audit --json` returned exit 1 with advisory matches. Full inventory, locked versions, all reported ranges and triage are in [SECURITY-DEPENDENCIES.md](SECURITY-DEPENDENCIES.md).
-- Electron has a maintainer-confirmed TLS certificate mitigation affecting the locked runtime. Hono's reported static-middleware advisory does **not** match this app's Workers Static Assets path. Next.js server-runtime advisories must be checked against `apps/web` and `apps/docs` static-export builds rather than assumed directly reachable.
+- Electron has a maintainer-confirmed TLS certificate mitigation affecting the locked runtime. Hono's reported static-middleware advisory does **not** match this app's Workers Static Assets path. Next.js server-runtime advisories must be checked against `apps/web` static-export builds rather than assumed directly reachable.
 - The owner selected targeted supported security updates for the final plan, with route/runtime reachability review and native rebuild/release verification. Include the root `sharp` override and nested copies in that plan; justify any unreachable advisory left unchanged. Exact compatible versions still need selection from official maintainer evidence. The working dependency graph and lockfile have changed, including removal of the unused password hasher and the selected TanStack packages. A fresh advisory audit and native/release verification remain outstanding.
 
 ### S26 - Requirement clarification: frontend code cannot be kept secret from its recipient
@@ -238,7 +237,7 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ### S27 - Locally addressed: TypeScript and TSX ESLint coverage
 
-- [App ESLint config](apps/app/eslint.config.mjs), [website ESLint config](apps/web/eslint.config.mjs) and [docs ESLint config](apps/docs/eslint.config.mjs) now configure TypeScript and TSX linting through `@babel/eslint-parser` from root `eslint.config.mjs`, alongside React, hooks and accessibility rules. `bun run typecheck` owns type checking and TypeScript name resolution.
+- [App ESLint config](apps/app/eslint.config.mjs) and [website ESLint config](apps/web/eslint.config.mjs) now configure TypeScript and TSX linting through `@babel/eslint-parser` from root `eslint.config.mjs`, alongside React, hooks and accessibility rules. `bun run typecheck` owns type checking and TypeScript name resolution.
 - Keep typechecking, security/behavioral tests and direct source review alongside lint; static linting is not an authorization or abuse test.
 
 ### S28 - Optimization requirement: combine related work without creating oversized requests
@@ -253,13 +252,13 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 
 ### S29 - Observability requirement: actionable alerts have a shared failure boundary
 
-- The owner wants failure evidence and notifications for later repair. [API error reporting](apps/app/src/server/index.ts), [diagnostic alerts](apps/app/src/server/lib/diagnostic-alert.ts) and [Worker observability](apps/app/wrangler.jsonc) connect server failure capture and grouped Telegram alerts locally; client capture/viewing UI and `apps/status` outage alerts remain in [backlog.md](apps/app/backlog.md).
-- The owner selected grouped serious/repeated-failure Telegram alerts and recovery messages for the plan, with sufficient sanitized diagnostic context for agents to investigate. Separate capped D1 storage, public status with scheduled Cloudflare checks and the no-external-monitor boundary are in `spec.md` Section 7; budgets and verification work are tracked in the backlog. This does not authorize automatic code changes or deployment in response to an alert.
+- The owner wants failure evidence and notifications for later repair. [API error reporting](apps/app/src/server/index.ts), [diagnostic alerts](apps/app/src/server/lib/diagnostic-alert.ts) and [Worker observability](apps/app/wrangler.jsonc) connect server failure capture and grouped Telegram alerts locally; client capture/viewing UI remains in [backlog.md](apps/app/backlog.md).
+- The owner selected grouped serious/repeated-failure Telegram alerts and recovery messages for the plan, with sufficient sanitized diagnostic context for agents to investigate. Separate capped D1 storage is in `spec.md` Section 7; budgets and verification work are tracked in the backlog. This does not authorize automatic code changes or deployment in response to an alert.
 - **Recommended:** structured sanitized error codes, request/incident IDs, route and failure stage in logs; send brief owner Telegram alerts for serious failures or repeated failure clusters and a recovery message. Bound retries, rate-limit notifications, deduplicate repeats, and use a circuit breaker so a broken logger/Telegram does not break a stock save or recursively log its own failure. Ordinary validation errors and individual rejected bot requests should not page the owner.
 - Current published Workers Free logs include 200,000 written events/day and three-day retention. Cloudflare announces a pricing-model change beginning 1 December 2026; reverify the free allowance before implementation rather than promise indefinite retention. Provider logs alone do not establish the selected diagnostic history. Verify the capped D1 design against account-level allowances, including website inquiry headroom, rather than treating another database as a separate free quota. [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/).
 - Never send raw OTPs, bearer tokens, connection strings or full customer/stock payloads in diagnostic alerts. OTP delivery is an explicitly separate trusted purpose. Keep diagnostic storage out of the TiDB stock database under the selected contract; logging and alert failures must not fail or replay a business save.
 - Alternative: logs only, manually checked; less notification work but does not meet the owner's notification goal. An alert for every event is immediate but can be flooded and become a new resource-abuse path. [Telegram send limits](https://core.telegram.org/bots/faq#how-do-i-avoid-hitting-limits)
-- The owner chose Cloudflare-hosted alerts and scheduled status checks, accepting no automatic alert when that infrastructure cannot execute. Do not add an external monitor or reopen provider selection without a new owner request. The separate status hostname and selected checker still share provider/account failure risks; neither establishes independent outage detection. Status-page accuracy and stale data are addressed in S34. Alert delivery also depends on Telegram availability.
+- The owner chose Cloudflare-hosted alerts, accepting no automatic alert when that infrastructure cannot execute. Do not add an external monitor or reopen provider selection without a new owner request. Alert delivery also depends on Telegram availability.
 
 ### S30 - Resilience proposal: three-host automatic failover is not a zero-downtime guarantee
 
@@ -301,15 +300,6 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - The selected web-only Turnstile scope leaves native-capable public entry points available without that challenge. Protect staff session/code issuance with Super Admin authority and device-bound proofs; keep anonymous setup cheap and bounded. An attacker imitating a native request still cannot be granted business access, but can consume public Worker requests. Hostname separation does not resolve this residual risk.
 - Acceptance: direct static delivery/invocation metrics; API-root/unknown API responses without SQL or SPA fallback; denial of unauthenticated and wrong-role business calls; no privilege from forged platform/origin headers. A future split would additionally need browser login/cookie/preflight/CSRF and Electron/Android API/update compatibility checks.
 
-### S34 - Reliability gap: status history needs live deployment and honest coverage
-
-- The owner selected public unauthenticated status, approximately five-minute Cloudflare checks and coverage of both the business app and `apps/web`. The D1-backed status contract is in `spec.md` Section 7; visual rules live in [website design](apps/web/design.md) Section 8.
-- **Current code:** [app health](apps/app/src/server/routes/health.ts) and [website health](apps/web/src/server/health.ts) now expose authenticated `GET /api/health/ready` readiness probes (`STATUS_PROBE_TOKEN`) that run bounded database reads, alongside the unauthenticated liveness route (`GET /api/health`). The `apps/status` workspace implements the static page, 5-minute scheduled probe Worker (`apps/status/wrangler.jsonc`), materialized public summary and prepared D1 migrations. Live D1 provisioning, deployment, Telegram outage alerts and root deploy integration remain in [backlog.md](apps/app/backlog.md).
-- **Architecture boundaries:** free hostnames support `status.<account-subdomain>.workers.dev`. Five-minute checks give an arithmetic estimate of 288 runs per 24 hours (`288 × probe count` probes before retries) and do not establish exact outage boundaries or continuous uptime. Cloudflare Free allows up to five Cron Triggers per account; available account headroom remains unverified. [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/), [limits](https://developers.cloudflare.com/workers/platform/limits/).
-- Missing checks, delayed scheduling, write failures or unavailable status data must render as unknown, never green. Show measurement start and coverage; never invent history or count missing intervals as healthy.
-- Bound D1 writes, rows/bytes and indexed rollups separately from private raw-error retention. Public reads return a bounded cached summary without probing TiDB per visitor, pause refresh while hidden and back off on failure. Even a cached Worker summary spends a Worker invocation; direct static assets bypass script execution, while dynamic API endpoints remain a shared quota surface. [Static Asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/).
-- A separate Cloudflare hostname does not reserve request capacity or survive a shared account/provider outage. If the static shell loads while its data endpoint fails, current status stays unknown and any retained snapshot displays its age. Status failures must never block or replay business writes.
-
 ## Approved implementation direction
 
 - Preserve one shared business bundle, existing providers and no email requirement for staff. Do not add Cloudflare Access.
@@ -323,8 +313,8 @@ Published free-tier numbers live in [spec.md](apps/app/spec.md#11-infra-facts) (
 - **Covered by local automated suites (no live providers):**
   - Route-level access classification across all registered business and auth endpoints (`apps/app/tests/api/route-permissions.test.ts`), including Packing, Challans, Color recipes, Search and Overview.
   - Auth, session, CSRF origin checks, bounded JSON limits, wrong-attempt compare-and-set, timing-safe ticket claims, non-secret `management_events` audit entries, device burst protection, raw-create save receipts, expired-intent `not_saved` lookup, Android CORS preflight and stored job-history evidence (scripted HTTP/SQL driver contracts).
-  - Browser integration suites against local demo fixtures covering wide, phone and narrow-phone viewports, light/dark modes, staff creation, owner setup flows, uncertain/rate-limited stock saves, context/permission changes and `apps/status` / `apps/web` / `apps/docs` static outputs.
-  - SQLite-backed Drizzle query contracts for `apps/status` observations, rollups, caps and sanitization, and `apps/web` atomic inquiry admission.
+  - Browser integration suites against local demo fixtures covering wide, phone and narrow-phone viewports, light/dark modes, staff creation, owner setup flows, uncertain/rate-limited stock saves, context/permission changes and the `apps/web` static output.
+  - SQLite-backed Drizzle query contracts for diagnostics admission, caps and sanitization, and `apps/web` atomic inquiry admission.
 - **Unverified until authorized live setup and real devices:**
   - Live TiDB concurrency, locking, interactive transactions, query plans, request-unit usage and provider-managed backup restoration (migrations are prepared, not applied).
   - Live Cloudflare Worker CPU time, subrequests, static-asset routing metrics, D1 index/row costs, Cron Triggers, R2 account usage/headroom and live Turnstile/Telegram delivery.

@@ -44,12 +44,9 @@ const REPO_ROOT = join(import.meta.dir, "../..");
 const CACHE_KEYS = {
   checks: "1111111111111111",
   web: "2222222222222222",
-  docs: "3333333333333333",
 };
 
 const WEB_FILTER = "@kataria-syntex/web...";
-const DOCS_FILTER = "@kataria-syntex/docs...";
-const STATUS_FILTER = "@kataria-syntex/status...";
 const APP_FILTER = "@kataria-syntex/biz-app...";
 const ANDROID_FILTER = "@kataria-syntex/android...";
 
@@ -81,8 +78,6 @@ function lanes(result: PipelinePlan): string[] {
   if (result.checkHooks) names.push("hooks");
   if (result.checkCi) names.push("ci");
   if (result.runWeb) names.push("web");
-  if (result.runDocs) names.push("docs");
-  if (result.runStatus) names.push("status");
   if (result.runAppTests) names.push("app-tests");
   if (result.runAppBrowser) names.push("app-browser");
   if (result.runAppBuild) names.push("app-build");
@@ -94,7 +89,6 @@ function deploys(result: PipelinePlan): string[] {
   const names: string[] = [];
   if (result.deployWeb) names.push("web");
   if (result.deployApp) names.push("app");
-  if (result.deployDocs) names.push("docs");
   if (result.runDesktop) names.push("desktop");
   if (result.runAndroid) names.push("android");
   if (result.publishReleases) names.push("releases");
@@ -177,27 +171,13 @@ describe("workflow trigger", () => {
   });
 });
 
-describe("website, docs, status and Android changes", () => {
+describe("website and Android changes", () => {
   test("a website change builds, validates and deploys the website", () => {
     const result = plan(["apps/web/src/app/page.tsx"]);
     expect(lanes(result)).toEqual(["checks", "web"]);
     expect(deploys(result)).toEqual(["web"]);
     expect(result.turboFilters).toEqual([WEB_FILTER]);
     expect(result.changedFilesJson).toBe('["apps/web/src/app/page.tsx"]');
-  });
-
-  test("the shared-documents site deploys only its own Worker", () => {
-    const result = plan(["apps/docs/app/doc/route.ts"]);
-    expect(lanes(result)).toEqual(["checks", "docs"]);
-    expect(deploys(result)).toEqual(["docs"]);
-    expect(result.turboFilters).toEqual([DOCS_FILTER]);
-  });
-
-  test("the status page validates without a deploy job", () => {
-    const result = plan(["apps/status/src/app/page.tsx"]);
-    expect(lanes(result)).toEqual(["checks", "status"]);
-    expect(deploys(result)).toEqual([]);
-    expect(result.turboFilters).toEqual([STATUS_FILTER]);
   });
 
   test("an Android change checks the live version first", () => {
@@ -291,18 +271,6 @@ describe("business app changes", () => {
     expect(result.usesHandoffArtifacts).toBe(true);
   });
 
-  test("the Worker and its docs contract redeploy the docs site", () => {
-    for (const file of [
-      "apps/app/src/server/worker.ts",
-      "apps/app/src/server/modules/shared-documents/read.ts",
-    ]) {
-      const result = plan([file]);
-      expect(result.runDocs).toBe(true);
-      expect(result.deployDocs).toBe(true);
-      expect(result.turboFilters).toEqual([APP_FILTER, DOCS_FILTER]);
-    }
-  });
-
   test("database and Worker configuration follow the server lane", () => {
     for (const file of [
       "apps/app/drizzle/0012_orders.sql",
@@ -381,7 +349,7 @@ describe("business app changes", () => {
 });
 
 describe("shared packages", () => {
-  test("packages/shared fans out to the website, docs and app", () => {
+  test("packages/shared fans out to the website and app", () => {
     const result = plan(["packages/shared/src/orders/create.ts"], {
       appVersion: "0.72",
       minAppVersion: "0.71",
@@ -390,14 +358,11 @@ describe("shared packages", () => {
     expect(result.turboFilters).toEqual([
       ANDROID_FILTER,
       APP_FILTER,
-      DOCS_FILTER,
       WEB_FILTER,
     ]);
     expect(lanes(result)).toContain("web");
-    expect(lanes(result)).toContain("docs");
     expect(lanes(result)).toContain("app-browser");
     expect(result.deployWeb).toBe(true);
-    expect(result.deployDocs).toBe(true);
     expect(result.deployApp).toBe(true);
     expect(result.isRelease).toBe(true);
   });
@@ -418,7 +383,6 @@ describe("shared packages", () => {
       "electron",
     ]);
     expect(result.deployWeb).toBe(false);
-    expect(result.deployDocs).toBe(false);
     expect(result.deployApp).toBe(true);
     expect(result.isRelease).toBe(true);
   });
@@ -427,7 +391,6 @@ describe("shared packages", () => {
     const result = plan(["packages/theme/src/tokens.ts"]);
     expect(result.checkPackages).toBe(true);
     expect(result.runWeb).toBe(true);
-    expect(result.runDocs).toBe(true);
     expect(result.runAppTests).toBe(true);
   });
 });
@@ -439,19 +402,12 @@ describe("tooling changes", () => {
       "checks",
       "ci",
       "web",
-      "docs",
-      "status",
       "app-tests",
       "app-build",
       "electron",
     ]);
     expect(deploys(result)).toEqual([]);
-    expect(result.turboFilters).toEqual([
-      APP_FILTER,
-      DOCS_FILTER,
-      STATUS_FILTER,
-      WEB_FILTER,
-    ]);
+    expect(result.turboFilters).toEqual([APP_FILTER, WEB_FILTER]);
   });
 
   test("the workspace action follows the pipeline lane", () => {
@@ -525,8 +481,6 @@ describe("tooling changes", () => {
       const result = plan([file]);
       expect(turboFilterOutput(result)).toBe("ALL");
       expect(result.runWeb).toBe(true);
-      expect(result.runDocs).toBe(true);
-      expect(result.runStatus).toBe(true);
       expect(result.runAppTests).toBe(true);
       expect(result.runAppBuild).toBe(true);
       expect(result.runElectronBuild).toBe(true);
@@ -547,7 +501,6 @@ describe("tooling changes", () => {
       expect(result.formatFull).toBe(true);
       expect(result.runAppBrowser).toBe(true);
       expect(result.deployWeb).toBe(true);
-      expect(result.deployDocs).toBe(true);
       expect(result.deployApp).toBe(true);
       expect(result.isRelease).toBe(true);
       expect(result.changedFilesJson).toBe("[]");
@@ -561,8 +514,6 @@ describe("tooling changes", () => {
       "checks",
       "packages",
       "web",
-      "docs",
-      "status",
       "app-tests",
       "app-build",
       "electron",
@@ -672,8 +623,6 @@ describe("live release comparison", () => {
       [["apps/app/tests/ui/navigation.spec.ts"], false],
       [["apps/app/src/server/modules/orders/create.ts"], false],
       [["apps/web/src/app/page.tsx"], false],
-      [["apps/docs/app/doc/route.ts"], false],
-      [["apps/status/src/app/page.tsx"], false],
     ];
     for (const [files, expected] of cases) {
       expect(
@@ -728,8 +677,6 @@ describe("unknown change sets", () => {
       "hooks",
       "ci",
       "web",
-      "docs",
-      "status",
       "app-tests",
       "app-browser",
       "app-build",
@@ -738,7 +685,6 @@ describe("unknown change sets", () => {
     expect(deploys(result)).toEqual([
       "web",
       "app",
-      "docs",
       "desktop",
       "android",
       "releases",
@@ -790,13 +736,6 @@ describe("workflow_dispatch targets", () => {
     expect(web.turboFilters).toEqual([WEB_FILTER]);
     expect(web.changedFilesJson).toBe("[]");
 
-    const docs = plan(null, {
-      event: "workflow_dispatch",
-      dispatchTarget: "docs",
-    });
-    expect(lanes(docs)).toEqual(["checks", "docs"]);
-    expect(deploys(docs)).toEqual(["docs"]);
-
     const app = plan(null, {
       event: "workflow_dispatch",
       dispatchTarget: "app",
@@ -835,7 +774,7 @@ describe("workflow_dispatch targets", () => {
     expect(android.isRelease).toBe(false);
   });
 
-  test("native packages the shells without deploying web or docs", () => {
+  test("native packages the shells without deploying web", () => {
     const result = plan(null, {
       event: "workflow_dispatch",
       dispatchTarget: "native",
@@ -847,8 +786,6 @@ describe("workflow_dispatch targets", () => {
     expect(result.deployApp).toBe(true);
     expect(result.runWeb).toBe(false);
     expect(result.deployWeb).toBe(false);
-    expect(result.runDocs).toBe(false);
-    expect(result.deployDocs).toBe(false);
   });
 
   test("all releases and deploys every workspace", () => {
@@ -859,9 +796,6 @@ describe("workflow_dispatch targets", () => {
     expect(result.isRelease).toBe(true);
     expect(result.runWeb).toBe(true);
     expect(result.deployWeb).toBe(true);
-    expect(result.runDocs).toBe(true);
-    expect(result.deployDocs).toBe(true);
-    expect(result.runStatus).toBe(true);
     expect(turboFilterOutput(result)).toBe("ALL");
     expect(result.checkPackages).toBe(true);
     expect(result.checkCi).toBe(true);
@@ -870,7 +804,6 @@ describe("workflow_dispatch targets", () => {
     expect(deploys(result)).toEqual([
       "web",
       "app",
-      "docs",
       "desktop",
       "android",
       "releases",
@@ -897,7 +830,7 @@ describe("workflow_dispatch targets", () => {
   });
 
   test("deploy and release targets require main", () => {
-    for (const target of ["all", "native", "web", "app", "docs"] as const) {
+    for (const target of ["all", "native", "web", "app"] as const) {
       expect(() =>
         plan(null, {
           event: "workflow_dispatch",
@@ -930,11 +863,11 @@ describe("workflow_dispatch targets", () => {
   });
 
   test("a dispatch target is ignored for a push", () => {
-    const result = plan(["apps/docs/app/doc/route.ts"], {
-      dispatchTarget: "web",
+    const result = plan(["apps/web/src/app/page.tsx"], {
+      dispatchTarget: "app",
     });
-    expect(lanes(result)).toEqual(["checks", "docs"]);
-    expect(deploys(result)).toEqual(["docs"]);
+    expect(lanes(result)).toEqual(["checks", "web"]);
+    expect(deploys(result)).toEqual(["web"]);
   });
 
   test("unknown targets and events fail loudly", () => {
@@ -1072,8 +1005,6 @@ describe("output rendering", () => {
       "changed_files_json",
       "turbo_filters",
       "run_web",
-      "run_docs",
-      "run_status",
       "run_app_tests",
       "run_app_browser",
       "run_app_build",
@@ -1082,7 +1013,6 @@ describe("output rendering", () => {
       "upload_app_electron",
       "deploy_web",
       "deploy_app",
-      "deploy_docs",
       "is_release",
       "run_desktop",
       "run_android",
@@ -1092,7 +1022,6 @@ describe("output rendering", () => {
       "app_version",
       "cache_key_checks",
       "cache_key_web",
-      "cache_key_docs",
       "plan_summary",
     ]);
   });
@@ -1132,11 +1061,11 @@ describe("output rendering", () => {
     try {
       const file = join(directory, "output");
       writePlanOutputs(file, plan(["apps/web/src/app/page.tsx"]));
-      writePlanOutputs(file, plan(["apps/docs/app/doc/route.ts"]));
+      writePlanOutputs(file, plan(["apps/app/src/main/App.tsx"]));
       const lines = readFileSync(file, "utf8").trimEnd().split("\n");
-      expect(lines).toHaveLength(60);
+      expect(lines).toHaveLength(52);
       expect(lines[0]).toBe("run_checks=true");
-      expect(lines).toContain("deploy_docs=true");
+      expect(lines).toContain("deploy_app=true");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -1159,16 +1088,16 @@ describe("turbo filter output", () => {
   test("every pattern carries the --filter= flag the workflow splats", () => {
     const result = plan([
       "apps/web/src/app/page.tsx",
-      "apps/docs/app/doc/route.ts",
+      "apps/app/src/main/App.tsx",
     ]);
-    expect(result.turboFilters).toEqual([DOCS_FILTER, WEB_FILTER]);
+    expect(result.turboFilters).toEqual([APP_FILTER, WEB_FILTER]);
     expect(turboFilterOutput(result)).toBe(
-      `--filter=${DOCS_FILTER} --filter=${WEB_FILTER}`,
+      `--filter=${APP_FILTER} --filter=${WEB_FILTER}`,
     );
     // The workflow word-splits the output into Turbo's argument list, which
     // rejects a bare pattern as a missing task.
     expect(turboFilterOutput(result).split(" ")).toEqual([
-      `--filter=${DOCS_FILTER}`,
+      `--filter=${APP_FILTER}`,
       `--filter=${WEB_FILTER}`,
     ]);
   });
@@ -1215,7 +1144,6 @@ describe("cache keys", () => {
       "apps/web",
     ]);
     expect(CACHE_KEY_PATHS.web).toContain("apps/web");
-    expect(CACHE_KEY_PATHS.docs).toContain("apps/docs");
   });
 
   test("tree SHAs hash into a key per workspace", () => {
@@ -1228,9 +1156,6 @@ describe("cache keys", () => {
     const keys = computeCacheKeys(git, "abcdef0123456789abcdef", ["app"]);
     expect(keys.web).toBe(
       hashCacheKey(CACHE_KEY_PATHS.web.map((path) => `tree-HEAD:${path}`)),
-    );
-    expect(keys.docs).toBe(
-      hashCacheKey(CACHE_KEY_PATHS.docs.map((path) => `tree-HEAD:${path}`)),
     );
     expect(calls).toContain("rev-parse HEAD:apps/app");
   });
@@ -1255,11 +1180,11 @@ describe("cache keys", () => {
     const git: GitRunner = (args) => {
       calls.push(args.join(" "));
       if (args[0] === "ls-tree") {
-        return { ok: true, stdout: "apps/web\napps/app\napps/docs\n" };
+        return { ok: true, stdout: "apps/web\napps/app\n" };
       }
       return { ok: true, stdout: `tree-${args[1] ?? ""}` };
     };
-    expect(readAppDirectoriesFromGit(git)).toEqual(["app", "docs", "web"]);
+    expect(readAppDirectoriesFromGit(git)).toEqual(["app", "web"]);
     // The trailing slash is what makes git list the children of apps/ instead
     // of the apps tree itself.
     expect(calls).toEqual(["ls-tree --name-only HEAD apps/"]);
@@ -1274,12 +1199,16 @@ describe("cache keys", () => {
     const appDirectories = readAppDirectoriesFromGit(git, () =>
       readAppDirectories(process.cwd()),
     );
-    expect(appDirectories).toEqual(["android", "app", "docs", "status", "web"]);
+    // The git HEAD may lag the working tree during a removal wave, so assert
+    // the mechanism (real directories, real tree hashes) rather than a fixed
+    // list that a pending commit would invalidate.
+    expect(appDirectories.length).toBeGreaterThan(0);
+    expect(appDirectories).toContain("app");
+    expect(appDirectories).toContain("web");
     const keys = computeCacheKeys(git, "0123456789abcdef", appDirectories);
     expect(keys.checks).not.toBe("0123456789abcdef");
     expect(keys.checks).toMatch(/^[0-9a-f]{16}$/);
     expect(keys.web).not.toBe("0123456789abcdef");
-    expect(keys.docs).not.toBe("0123456789abcdef");
   });
 
   test("an untracked apps directory never reaches the cache key", () => {
@@ -1287,10 +1216,10 @@ describe("cache keys", () => {
     const git: GitRunner = (args) => {
       calls.push(args.join(" "));
       if (args[0] === "ls-tree") {
-        return { ok: true, stdout: "apps/app\napps/web\napps/docs\n" };
+        return { ok: true, stdout: "apps/app\napps/web\n" };
       }
       if (args[0] === "rev-parse") {
-        // The clone tracks app, web and docs only; a stray local directory
+        // The clone tracks app and web only; a stray local directory
         // under apps/ would fail here and drop every key to the commit SHA.
         if (args[1] === "HEAD:apps/ghost") return { ok: false, stdout: "" };
         return { ok: true, stdout: `tree-${args[1] ?? ""}` };
@@ -1300,7 +1229,7 @@ describe("cache keys", () => {
     const appDirectories = readAppDirectoriesFromGit(git, () => {
       throw new Error("the committed tree is authoritative");
     });
-    expect(appDirectories).toEqual(["app", "docs", "web"]);
+    expect(appDirectories).toEqual(["app", "web"]);
     const keys = computeCacheKeys(
       git,
       "abcdef0123456789abcdef",
@@ -1308,9 +1237,7 @@ describe("cache keys", () => {
     );
     expect(keys.checks).toBe(
       hashCacheKey(
-        checksCacheKeyPaths(["app", "docs", "web"]).map(
-          (path) => `tree-HEAD:${path}`,
-        ),
+        checksCacheKeyPaths(["app", "web"]).map((path) => `tree-HEAD:${path}`),
       ),
     );
     expect(calls.some((call) => call.includes("apps/ghost"))).toBe(false);
@@ -1375,7 +1302,7 @@ describe("changed file resolution", () => {
     const paths = [
       "apps/app/Docs Template/readme.tsx",
       'apps/web/src/it\'s "quoted".tsx',
-      "apps/docs/naïve notes.md",
+      "apps/web/naïve notes.md",
     ];
     const { git, calls } = fakeGit({
       [`cat-file -e ${before}^{commit}`]: { ok: true },
@@ -1442,7 +1369,7 @@ describe("changed file resolution", () => {
       [`merge-base ${before} ${after}`]: { ok: true, stdout: "cccc" },
       [`diff --name-only -z ${before}...${after}`]: {
         ok: true,
-        stdout: "apps/docs/app/doc/route.ts\0",
+        stdout: "apps/web/src/app/page.tsx\0",
       },
     });
     const result = resolveChangedFiles(
@@ -1454,7 +1381,7 @@ describe("changed file resolution", () => {
       },
       git,
     );
-    expect(result.changedFiles).toEqual(["apps/docs/app/doc/route.ts"]);
+    expect(result.changedFiles).toEqual(["apps/web/src/app/page.tsx"]);
     expect(calls).toContain(`diff --name-only -z ${before}...${after}`);
   });
 
@@ -1480,7 +1407,7 @@ describe("changed file resolution", () => {
       "cat-file -e HEAD~1^{commit}": { ok: true },
       "diff --name-only -z HEAD~1 HEAD": {
         ok: true,
-        stdout: "apps/status/src/app/page.tsx\0",
+        stdout: "apps/web/src/app/page.tsx\0",
       },
     });
     const result = resolveChangedFiles(
@@ -1492,7 +1419,7 @@ describe("changed file resolution", () => {
       },
       git,
     );
-    expect(result.changedFiles).toEqual(["apps/status/src/app/page.tsx"]);
+    expect(result.changedFiles).toEqual(["apps/web/src/app/page.tsx"]);
     expect(calls).toContain("diff --name-only -z HEAD~1 HEAD");
   });
 
@@ -1911,7 +1838,6 @@ describe("path classification details", () => {
     expect(effects.needsR2Check).toBe(true);
     expect(effects.deployWeb).toBe(true);
     expect(effects.deployApp).toBe(true);
-    expect(effects.deployDocs).toBe(true);
     expect(effects.formatFull).toBe(true);
   });
 
@@ -1925,7 +1851,7 @@ describe("path classification details", () => {
   });
 
   test("a code change always runs checks", () => {
-    expect(classifyPaths(["apps/docs/app/doc/route.ts"]).runChecks).toBe(true);
+    expect(classifyPaths(["apps/web/src/app/page.tsx"]).runChecks).toBe(true);
     expect(classifyPaths(["README.md"]).runChecks).toBe(true);
     expect(classifyPaths(["demos/a.html"]).runChecks).toBe(false);
   });

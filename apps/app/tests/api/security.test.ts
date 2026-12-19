@@ -76,7 +76,6 @@ describe("real Hono API boundary without database credentials", () => {
   );
   test.each([
     ["GET", "/api/auth/staff"],
-    ["POST", "/api/auth/staff"],
     ["PATCH", "/api/auth/staff/staff-id"],
     ["GET", "/api/auth/staff/staff-id/devices"],
     ["DELETE", "/api/auth/staff/staff-id/devices/device-id"],
@@ -88,12 +87,11 @@ describe("real Hono API boundary without database credentials", () => {
     ["POST", "/api/auth/telegram-admins"],
     ["DELETE", "/api/auth/telegram-admins/12345"],
     ["GET", "/api/auth/management-events"],
-    ["GET", "/api/auth/qr/info?id=00000000-0000-4000-8000-000000000001"],
-    ["POST", "/api/auth/qr/approve"],
-    ["GET", "/api/auth/staff-login/codes"],
+    ["GET", "/api/auth/login/codes"],
     ["GET", "/api/auth/devices"],
     ["DELETE", "/api/auth/devices/device-id"],
-    ["POST", "/api/auth/owner/totp/verify"],
+    ["POST", "/api/auth/owner/proof/start"],
+    ["POST", "/api/auth/owner/proof/verify"],
   ])(
     "authenticated security-admin %s %s below the floor receives 426",
     async (method, path) => {
@@ -107,26 +105,47 @@ describe("real Hono API boundary without database credentials", () => {
   );
   test.each([
     ["GET", "/api/health", 200],
-    ["GET", "/api/health/ready", 401],
     ["GET", "/api/auth/config", 200],
     ["GET", "/api/auth/me", 401],
     ["POST", "/api/auth/logout", 401],
-    ["POST", "/api/auth/staff-login/start", 400],
-    ["POST", "/api/auth/staff-login/claim", 400],
-    ["POST", "/api/auth/owner/enrollment/start", 400],
-    ["POST", "/api/auth/owner/enrollment/confirm", 400],
-    ["POST", "/api/auth/owner/prove", 400],
+    ["POST", "/api/auth/login/start", 400],
+    ["POST", "/api/auth/login/claim", 400],
     ["POST", "/api/auth/qr/start", 400],
     ["POST", "/api/auth/qr/status", 400],
   ])(
     "login, health and session-check %s %s stay reachable below the floor",
     async (method, path, expected) => {
-      const env =
-        path === "/api/health/ready" ? { STATUS_PROBE_TOKEN: "probe" } : {};
-      const response = await app.request(path, { method }, env as Env);
+      const response = await app.request(path, { method }, {} as Env);
       expect(response.status).toBe(expected);
     },
   );
+  test.each([
+    ["POST", "/api/auth/staff-login/start"],
+    ["POST", "/api/auth/staff-login/claim"],
+    ["GET", "/api/auth/staff-login/codes"],
+    ["POST", "/api/auth/owner/enrollment/start"],
+    ["POST", "/api/auth/owner/enrollment/confirm"],
+    ["POST", "/api/auth/owner/prove"],
+    ["POST", "/api/auth/owner/totp/verify"],
+  ])(
+    "retired auth route %s %s is absent (404) on current builds",
+    async (method, path) => {
+      const response = await app.request(path, { method, headers });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "not_found" });
+    },
+  );
+  test("POST /api/auth/staff is retired: no create handler, middleware still guards the path", async () => {
+    // Staff registration is Telegram-only; the /staff middleware still
+    // requires auth, so an unauthenticated POST is rejected with 401 and an
+    // authenticated one would hit no handler (404).
+    const response = await app.request("/api/auth/staff", {
+      method: "POST",
+      headers,
+    });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+  });
   test("unknown API paths return JSON rather than the SPA document", async () => {
     const response = await app.request("/api/not-a-route", { headers });
     expect(response.status).toBe(404);
@@ -170,10 +189,11 @@ describe("real Hono API boundary without database credentials", () => {
     },
   );
   test.each([
-    "/api/auth/lookup",
-    "/api/auth/otp/request",
-    "/api/auth/otp/verify",
-    "/api/auth/signup",
+    "/api/auth/login/start",
+    "/api/auth/login/claim",
+    "/api/auth/qr/start",
+    "/api/auth/qr/status",
+    "/api/auth/owner/proof/verify",
   ])(
     "malformed JSON on %s is a client error, including for stale builds",
     async (path) => {
@@ -199,7 +219,7 @@ describe("auth session revocation and UUID parameter normalization", () => {
     "X-App-Version": APP_VERSION,
   };
 
-  function ownerSessionTransport() {
+  function ownerSessionTransport(totpVerifiedAt?: string | null) {
     const queries: string[] = [];
     const now = new Date();
     const nowIso = now.toISOString();
@@ -226,7 +246,7 @@ describe("auth session revocation and UUID parameter normalization", () => {
       revoked_at: null,
       expires_at: futureIso,
       last_seen_at: nowIso,
-      totp_verified_at: nowIso,
+      totp_verified_at: totpVerifiedAt === undefined ? nowIso : totpVerifiedAt,
       // The session read joins the configured owner setting and compares the
       // stored value with this user in JavaScript.
       key: "super_admin_user_id",
@@ -325,7 +345,7 @@ describe("auth session revocation and UUID parameter normalization", () => {
     mock.restore();
     const codeQueries = ownerSessionTransport();
     const codeRes = await app.request(
-      `/api/auth/staff-login/codes?cursor=${upper}`,
+      `/api/auth/login/codes?cursor=${upper}`,
       { headers: authHeaders },
       databaseEnv,
     );
@@ -336,4 +356,77 @@ describe("auth session revocation and UUID parameter normalization", () => {
     expect(codeSelect).toContain(upper.toLowerCase());
     expect(codeSelect).not.toContain(upper);
   });
+
+  test("a stale owner proof returns owner_proof_required (403) on sensitive actions", async () => {
+    // Six minutes old: past the 5-minute OWNER_PROOF_RECENCY_MS window.
+    const staleIso = new Date(Date.now() - 6 * 60_000).toISOString();
+    ownerSessionTransport(staleIso);
+    const res = await app.request(
+      "/api/auth/staff/00000000-0000-4000-8000-000000000002",
+      {
+        method: "PATCH",
+        headers: { ...authHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Renamed" }),
+      },
+      databaseEnv,
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "owner_proof_required" });
+  });
+
+  test("a missing owner proof returns owner_proof_required (403) on sensitive actions", async () => {
+    ownerSessionTransport(null);
+    const res = await app.request(
+      "/api/auth/staff/00000000-0000-4000-8000-000000000002",
+      {
+        method: "PATCH",
+        headers: { ...authHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Renamed" }),
+      },
+      databaseEnv,
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "owner_proof_required" });
+  });
+});
+
+describe("auth error responses stay neutral", () => {
+  const databaseEnv = {
+    DATABASE_URL: "mysql://test:test@database.example.invalid/test",
+  } as Env;
+
+  test.each([
+    ["POST", "/api/auth/login/start", 400],
+    ["POST", "/api/auth/login/claim", 400],
+    ["POST", "/api/auth/qr/start", 400],
+    ["POST", "/api/auth/qr/status", 400],
+    ["GET", "/api/auth/me", 401],
+    ["POST", "/api/auth/logout", 401],
+    ["GET", "/api/auth/staff", 401],
+    ["GET", "/api/auth/login/codes", 401],
+    ["POST", "/api/auth/owner/proof/start", 401],
+    ["POST", "/api/auth/owner/proof/verify", 401],
+  ])(
+    "%s %s error response names no delivery channel or authenticator",
+    async (method, path, expectedStatus) => {
+      const response = await app.request(
+        path,
+        {
+          method,
+          headers: {
+            "X-App-Version": APP_VERSION,
+            "Content-Type": "application/json",
+          },
+          body: method === "GET" ? undefined : "{}",
+        },
+        databaseEnv,
+      );
+      expect(response.status).toBe(expectedStatus);
+      const body = await response.text();
+      expect(body.toLowerCase()).not.toContain("telegram");
+      expect(body.toLowerCase()).not.toContain("authenticator");
+      expect(body.toLowerCase()).not.toContain("totp");
+      expect(body.toLowerCase()).not.toContain("sms");
+    },
+  );
 });

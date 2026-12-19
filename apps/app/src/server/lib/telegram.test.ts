@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   answerTelegramCallback,
   editTelegramMessage,
-  sendOwnerMessage,
+  sendOwnerPrivateMessage,
   sendPrivateGroupMessage,
   sendTelegramMessage,
 } from "./telegram";
@@ -87,13 +87,13 @@ describe("Telegram inline-button transport", () => {
     expect(String(init?.body)).not.toContain("parse_mode");
   });
 
-  test("sends a message to the configured owner", async () => {
+  test("sends a message only to the configured owner's private chat", async () => {
     const send = spyOn(globalThis, "fetch").mockResolvedValueOnce(
       Response.json({ ok: true }),
     );
 
     expect(
-      await sendOwnerMessage(
+      await sendOwnerPrivateMessage(
         { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_ADMIN_ID: "12345" },
         "Owner notice",
       ),
@@ -107,6 +107,26 @@ describe("Telegram inline-button transport", () => {
       text: "Owner notice",
       link_preview_options: { is_disabled: true },
     });
+  });
+
+  test("owner private delivery refuses a group-shaped admin id and invalid configuration", async () => {
+    const send = spyOn(globalThis, "fetch");
+    const logs = spyOn(console, "error").mockImplementation(() => undefined);
+    // A negative (group) id can never receive owner codes.
+    expect(
+      await sendOwnerPrivateMessage(
+        { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_ADMIN_ID: "-100123" },
+        "Owner notice",
+      ),
+    ).toBe(false);
+    expect(
+      await sendOwnerPrivateMessage(
+        { TELEGRAM_BOT_TOKEN: "test-token" },
+        "Owner notice",
+      ),
+    ).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(logs).toHaveBeenCalled();
   });
 
   test("edits a message using Telegram's edit result format", async () => {

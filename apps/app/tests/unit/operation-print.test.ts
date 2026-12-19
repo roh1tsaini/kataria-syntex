@@ -641,7 +641,7 @@ describe("sales challan report", () => {
       expect(html).toContain(word);
   });
 
-  test("renders stored reference fields and QR SVG", () => {
+  test("renders stored reference fields", () => {
     const testSources = {
       company,
       companyName: "Fallback",
@@ -654,21 +654,14 @@ describe("sales challan report", () => {
       buyersOrderNo: "PO-445",
       invoiceNo: "G-712",
     });
-    const view = deliveryChallanView(filled, testSources, {
-      qrSvg: '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
-    });
+    const view = deliveryChallanView(filled, testSources);
     expect(view.broker).toBe("Mehta Agency");
     expect(view.buyersOrderNo).toBe("PO-445");
     expect(view.invoiceNo).toBe("G-712");
     expect(view.hsnCode).toBe("54023300");
 
     const html = deliveryChallanHtml(view);
-    for (const text of [
-      "Mehta Agency",
-      "PO-445",
-      "G-712",
-      "Scan for electronic copy",
-    ]) {
+    for (const text of ["Mehta Agency", "PO-445", "G-712"]) {
       expect(html).toContain(text);
     }
   });

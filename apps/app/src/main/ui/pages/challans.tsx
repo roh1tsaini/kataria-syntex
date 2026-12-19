@@ -13,9 +13,7 @@ import {
 import { Link } from "react-router-dom";
 import {
   Building2,
-  Copy,
   FileSpreadsheet,
-  Link2Off,
   Plus,
   Printer,
   RotateCcwClock,
@@ -52,12 +50,6 @@ const ChallanSeriesDialog = lazy(loadChallanSeriesDialog);
 const prefetchChallanSeriesDialog = () => {
   void loadChallanSeriesDialog().catch(() => {});
 };
-import {
-  createOperationChallanLink,
-  revokeOperationChallanLink,
-} from "@/lib/business-api";
-import { copyText } from "@/lib/platform";
-
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 import {
   invalidateOperations,
@@ -612,30 +604,10 @@ export function ChallansPage() {
   const [seriesDialogOpen, setSeriesDialogOpen] = useState(false);
   const printChallan = (row: ChallanDraft, triplicate: boolean) => {
     void import("@/lib/operation-print")
-      .then(({ printChallanRecord }) =>
-        printChallanRecord(row, { triplicate }).then(({ withQr }) => {
-          if (!withQr) {
-            toast.warning("Challan printed without QR code", {
-              description: "Print again to add the QR code.",
-            });
-          }
-        }),
-      )
+      .then(({ printChallanRecord }) => printChallanRecord(row, { triplicate }))
       .catch((error: unknown) =>
         toast.error("Could not print the challan", {
           description: friendlyError(error),
-        }),
-      );
-  };
-  const copyChallanLink = (id: string) => {
-    void createOperationChallanLink(id)
-      .then(async (url) => {
-        await copyText(url);
-        toast.success("Link copied");
-      })
-      .catch((error: unknown) =>
-        toast.error("Could not copy the link", {
-          description: friendlyError(error, "Try again in a moment."),
         }),
       );
   };
@@ -649,26 +621,6 @@ export function ChallansPage() {
           description: friendlyError(error),
         }),
       );
-  };
-  const turnOffChallanLink = (row: ChallanDraft) => {
-    void confirm({
-      title: "Turn off this challan link?",
-      description:
-        "The shared link and every printed QR code stop working at once. The next print or Copy link makes a new link.",
-      confirmLabel: "Turn off link",
-      destructive: true,
-      onConfirm: async () => {
-        try {
-          await revokeOperationChallanLink(row.id);
-          toast.success("Link turned off");
-        } catch (error) {
-          toast.error("Could not turn off the link", {
-            description: friendlyError(error),
-          });
-          throw error;
-        }
-      },
-    });
   };
   const [reportPrinting, setReportPrinting] = useState(false);
   const printReport = () => {
@@ -740,22 +692,6 @@ export function ChallansPage() {
       title: "Print Original, Duplicate and Triplicate",
       onSelect: () => printChallan(row, true),
     },
-    ...(companyId && canSave
-      ? [
-          {
-            label: "Copy link",
-            name: "Copy link for " + row.challanNo,
-            icon: Copy,
-            onSelect: () => copyChallanLink(row.id),
-          },
-          {
-            label: "Turn off link",
-            name: "Turn off link for " + row.challanNo,
-            icon: Link2Off,
-            onSelect: () => turnOffChallanLink(row),
-          },
-        ]
-      : []),
     {
       label: "History",
       name: "Change history for " + row.challanNo,
@@ -768,6 +704,7 @@ export function ChallansPage() {
             label: "Delete",
             name: "Delete " + row.challanNo,
             icon: Trash,
+            destructive: true,
             onSelect: () => deleteChallan(row),
           },
         ]
@@ -1065,8 +1002,6 @@ export function ChallansPage() {
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
                     onPrint={() => printChallan(record, false)}
                     onPrintTriplicate={() => printChallan(record, true)}
-                    onCopyLink={() => copyChallanLink(record.id)}
-                    onTurnOffLink={() => turnOffChallanLink(record)}
                     onHistory={() =>
                       appendLayer({ kind: "history", id: record.id })
                     }
@@ -1089,7 +1024,6 @@ export function ChallansPage() {
                     onBack={back}
                     onSaved={() => closeLayers(index)}
                     onPrintSaved={printSavedChallan}
-                    onCopySavedLink={copyChallanLink}
                   />
                 )}
               </OperationRecordPage>
@@ -1103,7 +1037,6 @@ export function ChallansPage() {
                 onBack={back}
                 onSaved={() => closeLayers(index)}
                 onPrintSaved={printSavedChallan}
-                onCopySavedLink={copyChallanLink}
               />
             )}
           </div>

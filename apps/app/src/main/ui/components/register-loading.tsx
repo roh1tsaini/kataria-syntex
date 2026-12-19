@@ -1,22 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  ArrowRightLeft,
-  Check,
-  Copy,
-  Ellipsis,
-  Link2Off,
-  Plus,
-  Printer,
-  RotateCcw,
-  RotateCcwClock,
-  Trash,
-  type LucideIcon,
-} from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { Button } from "@/ui/components/ui/button";
 import { Skeleton } from "@/ui/components/motion";
 import {
-  REGISTER_ACTION,
   RegisterCardActions,
   RegisterCardHeader,
 } from "@/ui/components/register-chrome";
@@ -151,67 +138,24 @@ export function clearRegisterColumnWidths() {
 
 registerDataCache(clearRegisterColumnWidths);
 
-/** One row action a register renders, held as a disabled control until rows land. */
-type RowActionPreview = { label: string; icon?: LucideIcon };
-
 /**
- * The row action group every loaded row shows, with the labels and icons its
- * rows use, so the loading frame asks for the width the common rows need. A row
- * that adds an action of its own waits for the column widths a register has
- * already painted, which this module stores after the first load. The route
- * skeleton mounts before any page chunk loads, so the list lives beside the
- * skeleton's own column set instead of travelling from the pages.
+ * The one control a loaded row's action cell holds, rendered disabled while
+ * the rows have not landed: the same three-dot trigger the loaded row shows,
+ * so the table column and the card foot hold the width the rows will keep.
+ * Every action lives inside that menu now, so no labelled button placeholders
+ * are needed at any width.
  */
-const ROW_ACTIONS: Record<RegisterKind, readonly RowActionPreview[]> = {
-  orders: [
-    { label: "Complete", icon: Check },
-    { label: "Change status", icon: ArrowRightLeft },
-    { label: "History", icon: RotateCcwClock },
-  ],
-  overview: [{ label: "Change status", icon: ArrowRightLeft }],
-  masters: [{ label: "History", icon: RotateCcwClock }],
-  colorRecipes: [
-    { label: "Add recipe", icon: Plus },
-    { label: "History", icon: RotateCcwClock },
-  ],
-  recycle: [{ label: "Restore", icon: RotateCcw }],
-  packing: [
-    { label: "Stickers", icon: Printer },
-    { label: "History", icon: RotateCcwClock },
-    { label: "Delete", icon: Trash },
-  ],
-  challan: [
-    { label: "Print", icon: Printer },
-    { label: "Print 3 copies", icon: Printer },
-    { label: "Copy link", icon: Copy },
-    { label: "Turn off link", icon: Link2Off },
-    { label: "History", icon: RotateCcwClock },
-    { label: "Delete", icon: Trash },
-  ],
-};
-
-/**
- * One register action, real but disabled while its rows have not landed. A row
- * group states which of the two groups it paints, so the frame mirrors the
- * loaded row's choice through the same stylesheet rule.
- */
-function LoadingActionButton({
-  action,
-  group,
-}: {
-  action: RowActionPreview;
-  group?: "full" | "compact";
-}) {
-  const Icon = action.icon;
+function LoadingMoreButton() {
   return (
     <Button
       type="button"
-      {...REGISTER_ACTION}
-      className={group ? `register-row-action-${group}` : undefined}
+      variant="outline"
+      size="icon"
+      shape="circle"
+      className="register-more-button"
       disabled
     >
-      {Icon && <Icon aria-hidden />}
-      {action.label}
+      <Ellipsis aria-hidden />
     </Button>
   );
 }
@@ -237,7 +181,6 @@ export function RegisterRowsSkeleton({
 }) {
   const phone = useFormFactor();
   const columns = COLUMNS[kind];
-  const rowActions = ROW_ACTIONS[kind];
   const columnClasses = COLUMN_CLASSES[kind];
   const tableScrollRef = useRef<HTMLDivElement>(null);
   // A register that has painted its rows once keeps the widths those rows gave
@@ -293,19 +236,9 @@ export function RegisterRowsSkeleton({
                   ) : undefined
                 }
               >
-                {/* The card shows its real next action and its More menu,
-                    disabled, so the footer holds the loaded width. */}
-                <LoadingActionButton action={rowActions[0]} />
-                {rowActions.length > 1 && (
-                  <Button
-                    type="button"
-                    {...REGISTER_ACTION}
-                    className="register-more-button"
-                    disabled
-                  >
-                    <Ellipsis aria-hidden />
-                  </Button>
-                )}
+                {/* The card foot holds its one three-dot trigger, disabled,
+                    so the footer keeps the loaded width. */}
+                <LoadingMoreButton />
               </RegisterCardActions>
             </div>
           ))}
@@ -356,33 +289,11 @@ export function RegisterRowsSkeleton({
                       data-actions={column === "Actions" ? "" : undefined}
                     >
                       {column === "Actions" ? (
-                        // Both groups, exactly as a loaded row renders them:
-                        // the stylesheet paints whichever group the table's
-                        // container and the text size call for, so the column
-                        // lands at the width the rows will keep.
+                        // One three-dot trigger, exactly as a loaded row
+                        // renders it, disabled, so the column lands at the
+                        // width the rows will keep.
                         <div className="register-row-actions">
-                          {rowActions.map((action) => (
-                            <LoadingActionButton
-                              key={`full:${action.label}`}
-                              action={action}
-                              group="full"
-                            />
-                          ))}
-                          <LoadingActionButton
-                            key={`compact:${rowActions[0].label}`}
-                            action={rowActions[0]}
-                            group="compact"
-                          />
-                          {rowActions.length > 1 && (
-                            <Button
-                              type="button"
-                              {...REGISTER_ACTION}
-                              className="register-more-button"
-                              disabled
-                            >
-                              <Ellipsis aria-hidden />
-                            </Button>
-                          )}
+                          <LoadingMoreButton />
                         </div>
                       ) : (
                         // Bars sit inside real text-line boxes, so rows measure

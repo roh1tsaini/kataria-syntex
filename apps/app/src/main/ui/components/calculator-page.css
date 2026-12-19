@@ -182,10 +182,9 @@
   padding: 0 var(--gutter);
 }
 
-/* The same capsule the phone header floats when a title scrolls away: opaque
-   `--card` on a hairline, which is the fallback that pill rests at. It sits on
-   the page's own canvas here, so it spends no backdrop filter on a surface that
-   never moves behind it. */
+/* The same capsule the phone header floats when a title scrolls away: a solid
+   `--card` fill on a hairline, the same opaque surface every card paints. It
+   sits on the page's own canvas here, so it reads as one flat solid pill. */
 .calculator-page-title-pill {
   display: flex;
   max-inline-size: 100%;

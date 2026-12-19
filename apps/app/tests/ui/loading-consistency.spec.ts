@@ -355,8 +355,12 @@ type TableColumns = {
   actionColumn: number;
   /** The first body row's action cell, the column the audit measured. */
   action: number;
-  /** Which action group that cell paints, so the frame is compared on it. */
-  group: "full" | "compact" | null;
+  /** Painted controls in that cell: the one three-dot trigger, nothing else. */
+  controls: number;
+  /** How many of those controls are the three-dot trigger. */
+  triggers: number;
+  /** How many of those triggers are disabled (the loading frame's). */
+  disabledTriggers: number;
 };
 
 async function tableColumns(page: Page): Promise<TableColumns | null> {
@@ -377,23 +381,25 @@ async function tableColumns(page: Page): Promise<TableColumns | null> {
     const cells = header ? Array.from(header.children) : [];
     const actionCell = table.querySelector("tbody td[data-actions]");
     if (!actionCell || !actionCell.getClientRects().length) return null;
+    // Every row action lives inside one three-dot trigger now, so the cell
+    // paints exactly that trigger and no labelled action button beside it.
     const painted = [
       ...actionCell.querySelectorAll(".register-row-actions .ui-button"),
-    ].find((button) => button.getBoundingClientRect().width > 0);
-    const group = painted
-      ? painted.classList.contains("register-row-action-full")
-        ? "full"
-        : painted.classList.contains("register-row-action-compact")
-          ? "compact"
-          : null
-      : null;
+    ].filter((button) => button.getBoundingClientRect().width > 0);
+    const triggers = painted.filter((button) =>
+      button.classList.contains("register-more-button"),
+    );
     return {
       headers,
       actionColumn: cells.findIndex((cell) =>
         cell.classList.contains("register-col-actions"),
       ),
       action: round(actionCell.getBoundingClientRect().width),
-      group,
+      controls: painted.length,
+      triggers: triggers.length,
+      disabledTriggers: triggers.filter((button) =>
+        button.hasAttribute("disabled"),
+      ).length,
     };
   });
 }
@@ -419,15 +425,15 @@ async function requestGate(page: Page, request: string) {
   };
 }
 
-// The loading frame renders each register's real row action group, disabled, so
-// the action column asks for the width its loaded group does and no column
+// The loading frame renders each register's real three-dot trigger, disabled,
+// so the action column asks for the width its loaded trigger does and no column
 // moves as the rows land (design.md Section 4, "Register loading").
 for (const { path, request } of [
   { path: "/orders", request: "**/api/orders?**" },
 ]) {
-  // A row carries both action groups and CSS paints one, so the frame holds the
-  // loaded width at the content column's cap (the full labelled group) and
-  // under it (the compact first action and its More menu) alike.
+  // A row carries one three-dot trigger with every action inside it, so the
+  // frame holds the loaded width at the content column's cap and under it
+  // alike.
   for (const [width, height] of [
     [1440, 900],
     [1024, 768],
@@ -462,17 +468,32 @@ for (const { path, request } of [
       expect(loaded, "the loaded rows paint their own table").not.toBeNull();
       if (!skeleton || !loaded) return;
 
-      // The frame paints the group the rows share, disabled, and the action
-      // column takes exactly that group's width at every container width
-      // (design.md, Register chrome), so the frame lands on the loaded box and
-      // no column moves as the rows arrive. The frame lists the actions a
-      // register's rows can show, while one row narrows to the actions its own
-      // status allows (a cancelled order offers Reopen and History only), so
-      // the group is compared and the column width, never the button count.
+      // The frame paints the same single three-dot trigger the rows share,
+      // disabled, and the action column takes exactly that trigger's width at
+      // every container width (design.md, Register chrome), so the frame lands
+      // on the loaded box and no column moves as the rows arrive. No stray
+      // inline action button renders beside the trigger in either frame.
       expect(
-        skeleton.group,
-        "the frame paints the group the loaded rows share",
-      ).toBe(loaded.group);
+        skeleton.triggers,
+        "the frame paints the one three-dot trigger",
+      ).toBe(1);
+      expect(
+        skeleton.controls,
+        "the frame paints no stray inline action button",
+      ).toBe(1);
+      expect(
+        skeleton.disabledTriggers,
+        "the frame's trigger waits disabled",
+      ).toBe(1);
+      expect(
+        loaded.triggers,
+        "the loaded row paints the same one trigger",
+      ).toBe(1);
+      expect(
+        loaded.controls,
+        "the loaded row paints no stray inline action button",
+      ).toBe(1);
+      expect(loaded.disabledTriggers, "the loaded trigger is live").toBe(0);
       expect(
         Math.abs(loaded.action - skeleton.action),
         "the action column keeps the loaded width",

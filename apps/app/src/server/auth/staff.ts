@@ -31,6 +31,7 @@ import {
   lockDevices,
   lockSessionAuthority,
   lockUsers,
+  requireRecentOwnerProof,
 } from "./authority";
 import { AuthFlowError, AuthorizationError } from "./errors";
 import {
@@ -38,7 +39,6 @@ import {
   managementMutation,
   type ManagementActor,
 } from "./management";
-import { requireRecentOwnerProof } from "./owner-login";
 import {
   requireStaffCreateInput,
   requireStaffId,
@@ -181,6 +181,11 @@ export async function createStaff(
   actor: ManagementActor,
   rawInput: CreateStaffInput,
 ) {
+  // Registration is Telegram-only: staff accounts are created exclusively by
+  // an authorized private-chat Telegram actor whose same-actor, same-chat
+  // confirmation is consumed inside managementMutation. HTTP session actors
+  // cannot create staff here even if a route still reaches this function.
+  if (!isTelegramManagementActor(actor)) throw new AuthorizationError();
   const input = requireStaffCreateInput(rawInput);
   const action = staffCreateActionFor(input);
   try {

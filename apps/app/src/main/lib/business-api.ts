@@ -37,14 +37,6 @@ import {
 } from "@kataria-syntex/shared/recycle-bin";
 import { searchResponseSchema } from "@kataria-syntex/shared/search";
 import type { ServerSearchCategory } from "@kataria-syntex/shared/search-core";
-import {
-  SHARED_DOCS_ORIGIN,
-  SHARED_LINK_CODE_PATTERN,
-} from "@kataria-syntex/shared/shared-documents";
-import { literal, strictObject, string } from "zod";
-
-const okEnvelopeSchema = strictObject({ ok: literal(true) });
-const urlEnvelopeSchema = strictObject({ url: string() });
 
 export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
   const search = new URLSearchParams({ q: query });
@@ -53,45 +45,6 @@ export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
     { signal },
   );
   return suggestions;
-}
-
-/**
- * Checks the answer a link call must carry: our document site, with the link
- * code after `#`. Anything else is refused, so a wrong answer reaches neither
- * the clipboard nor the printed challan.
- */
-export function verifyChallanLink(url: string): string {
-  const code = url.startsWith(SHARED_DOCS_ORIGIN + "/#")
-    ? url.slice(SHARED_DOCS_ORIGIN.length + 2)
-    : "";
-  if (!SHARED_LINK_CODE_PATTERN.test(code))
-    throw new Error("The challan link answer could not be checked.");
-  return url;
-}
-
-/** One active share link for a saved challan; reused until turned off. */
-export async function createOperationChallanLink(
-  challanId: string,
-): Promise<string> {
-  const { url } = urlEnvelopeSchema.parse(
-    await api<unknown>(
-      `/challans/${encodeURIComponent(challanId)}/share-link`,
-      { method: "POST" },
-    ),
-  );
-  return verifyChallanLink(url);
-}
-
-/** Turns a challan's active share link off so previous links/QRs stop working. */
-export async function revokeOperationChallanLink(
-  challanId: string,
-): Promise<void> {
-  okEnvelopeSchema.parse(
-    await api<unknown>(
-      `/challans/${encodeURIComponent(challanId)}/share-link`,
-      { method: "DELETE" },
-    ),
-  );
 }
 
 export {

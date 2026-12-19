@@ -373,9 +373,9 @@ export function RegisterToolbar<Key extends string>({
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
-  // Phone's Filter / Sort control is a frosted circle beside the bottom-left
-  // Search circle, portalled into the shell's host outside the animated page
-  // frame. The hidden anchor in this toolbar keeps the circle tied to the
+  // Phone's Filter / Sort control is a solid circle with a crisp hairline
+  // border beside the bottom-left Search circle, portalled into the shell's
+  // host outside the animated page frame. The hidden anchor in this toolbar keeps the circle tied to the
   // page that owns it, so a background work layer, an inactive layer or a
   // transition ghost clone never hijacks the floating circle.
   const filterHost = useContext(PhoneFilterActionHostContext);
@@ -503,8 +503,8 @@ export function RegisterToolbar<Key extends string>({
       {filters.length > 0 && <CountPill>{filters.length}</CountPill>}
     </Button>
   );
-  // Phone's own control: the frosted circle that floats beside the bottom-left
-  // Search circle and opens the same sheet. The badge states the active
+  // Phone's own control: the solid circle with a crisp hairline border that
+  // floats beside the bottom-left Search circle and opens the same sheet. The badge states the active
   // filter count as a figure, so the active state never reads by colour alone.
   const filterCircle = (
     <Button

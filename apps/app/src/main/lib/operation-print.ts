@@ -19,7 +19,6 @@ import type {
 import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/packing-challan-core";
 import { useMasters } from "@/store/masters";
 import { cartonStickersHtml } from "./carton-sticker-html";
-import { operationChallanQrSvg } from "./challan-qr";
 import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
 import { dispatchReportHtml } from "./dispatch-report-html";
 import {
@@ -94,15 +93,12 @@ export async function seriesTerms(
 
 export async function printChallanRecord(
   record: ChallanRecord,
-  options: { triplicate?: boolean; includeQr?: boolean } = {},
-): Promise<{ withQr: boolean }> {
-  const [companies, parties, colors, qrSvg, terms] = await Promise.all([
+  options: { triplicate?: boolean } = {},
+): Promise<void> {
+  const [companies, parties, colors, terms] = await Promise.all([
     masters("company"),
     masters("party"),
     masters("color"),
-    options.includeQr === false
-      ? Promise.resolve(null)
-      : operationChallanQrSvg(record.id),
     seriesTerms(record.companyId, record.seriesCode, record.date),
   ]);
   const partyById = new Map(parties.map((row) => [row.id, row]));
@@ -118,14 +114,13 @@ export async function printChallanRecord(
       // company terms (server-side shared documents) then the standard lines.
       seriesTerms: terms || null,
     },
-    { triplicate: options.triplicate, qrSvg },
+    { triplicate: options.triplicate },
   );
   await printDocument(
     deliveryChallanHtml(view),
     `Challan ${record.challanNo}`,
     "a5-landscape",
   );
-  return { withQr: qrSvg !== null };
 }
 
 /** A party choice for stickers, with its "name will go" flag resolved. */

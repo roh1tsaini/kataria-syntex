@@ -56,34 +56,63 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
     "Challans",
   );
 
-  // Every lane card offers its next step, with the rest one tap away.
+  // Every lane card keeps all of its actions inside one three-dot menu now:
+  // no labelled action button renders on the card itself, and the menu holds
+  // every action whatever the count.
   const orderCard = orders
     .locator(".register-board-card")
     .filter({ hasText: "ORD-1" })
     .first();
   await expect(
     orderCard.getByRole("button", { name: /^Pack for / }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await orderCard.getByRole("button", { name: /^More actions for / }).click();
-  const orderMenu = page.getByRole("group", { name: /^Shah Textiles · ORD-1/ });
+  const orderMenu = page.locator(".register-menu-popover");
   await expect(
-    orderMenu.getByRole("button", { name: /^Send .* to a job worker$/ }),
+    orderMenu.getByRole("menuitem", { name: /^Pack for / }),
   ).toBeVisible();
   await expect(
-    orderMenu.getByRole("button", { name: /^Make a challan for / }),
+    orderMenu.getByRole("menuitem", { name: /^Send .* to a job worker$/ }),
   ).toBeVisible();
   await expect(
-    orderMenu.getByRole("button", { name: /^Change status for / }),
+    orderMenu.getByRole("menuitem", { name: /^Make a challan for / }),
+  ).toBeVisible();
+  await expect(
+    orderMenu.getByRole("menuitem", { name: /^Change status for / }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   const jobWork = await openColumn(page, isMobile, "With job workers");
   await expect(
-    jobWork.getByRole("button", { name: /^Receive back / }).first(),
+    jobWork.getByRole("button", { name: /^Receive back / }),
+  ).toHaveCount(0);
+  await jobWork
+    .locator(".register-board-card")
+    .first()
+    .getByRole("button", { name: /^More actions for / })
+    .click();
+  await expect(
+    page
+      .locator(".register-menu-popover")
+      .getByRole("menuitem", { name: /^Receive back / })
+      .first(),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
   const packing = await openColumn(page, isMobile, "Available packed stock");
   await expect(
-    packing.getByRole("button", { name: /^Send .* to a job worker$/ }).first(),
+    packing.getByRole("button", { name: /^Send .* to a job worker$/ }),
+  ).toHaveCount(0);
+  await packing
+    .locator(".register-board-card")
+    .first()
+    .getByRole("button", { name: /^More actions for / })
+    .click();
+  await expect(
+    page
+      .locator(".register-menu-popover")
+      .getByRole("menuitem", { name: /^Send .* to a job worker$/ })
+      .first(),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Why? states what the board holds and that quantities stay per source.
   await page.getByRole("button", { name: "Why?", exact: true }).click();

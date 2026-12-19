@@ -28,23 +28,21 @@ const databaseEnv = {
 /** Anonymous entry points: each one has its own proof, secret or budget. */
 const PUBLIC_ROUTES = new Set([
   "GET /api/health",
-  "GET /api/health/ready",
   "GET /api/auth/config",
-  "POST /api/auth/staff-login/start",
-  "POST /api/auth/staff-login/claim",
-  "POST /api/auth/owner/enrollment/start",
-  "POST /api/auth/owner/enrollment/confirm",
-  "POST /api/auth/owner/prove",
+  "POST /api/auth/login/start",
+  "POST /api/auth/login/claim",
   "POST /api/auth/qr/start",
   "POST /api/auth/qr/status",
 ]);
 
-/** Any signed-in account: own profile, own devices, sign-out and error reports. */
+/** Any signed-in account: own profile, own devices, sign-out, QR approval and error reports. */
 const SESSION_ROUTES = new Set([
   "GET /api/auth/me",
   "POST /api/auth/logout",
   "GET /api/auth/devices",
   "DELETE /api/auth/devices/:id",
+  "GET /api/auth/qr/info",
+  "POST /api/auth/qr/approve",
   "POST /api/diagnostics",
   // Search runs only the categories the caller's work role can read.
   "GET /api/search",

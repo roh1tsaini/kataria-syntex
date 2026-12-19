@@ -10,10 +10,10 @@ import {
   configuredOwnerId,
   lockSuperAdmin,
   lockUsers,
+  requireRecentOwnerProof,
   type LockedUser,
 } from "./authority";
 import { AuthorizationError } from "./errors";
-import { requireRecentOwnerProof } from "./owner-login";
 import type { AuthContext } from "./session";
 import {
   authorizeTelegramAdmin,

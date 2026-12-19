@@ -126,7 +126,7 @@ function backCircle(page: Page) {
   return page.locator('.mobile-shell-circle[aria-label="Back"]');
 }
 
-/** The frosted frame the header circles share, read live so open and closed are
+/** The frame the header circles share, read live so open and closed are
  *  compared against each other instead of against a token copy. */
 async function circleGlass(page: Page) {
   return phoneCircle(page).evaluate((element) => {
@@ -765,7 +765,7 @@ test("phone: the header keeps the Menu circle, the centered Calculator title and
     Math.abs(pillBox.left - menuBox.right - (closeBox.left - pillBox.right)),
     "the title sits centred between the two circles",
   ).toBeLessThanOrEqual(1);
-  // The title is plain typography with no pill container or glass.
+  // The title is plain typography with no pill container or filter.
   const topicStyle = await pill.evaluate((element) => {
     const style = getComputedStyle(element);
     return {

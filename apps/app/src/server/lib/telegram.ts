@@ -303,12 +303,6 @@ export async function sendOwnerPrivateMessage(
 }
 
 /**
- * @deprecated Use `sendOwnerPrivateMessage`. Kept while Wave 1 routes
- * migrate; remove once none remain.
- */
-export const sendOwnerMessage = sendOwnerPrivateMessage;
-
-/**
  * Staff sign-in codes and staff notices go only to the explicitly configured
  * private group (TELEGRAM_GROUP_ID must be a negative group id), never to an
  * inferred recipient. Owner sign-in codes and owner step-up proof codes must

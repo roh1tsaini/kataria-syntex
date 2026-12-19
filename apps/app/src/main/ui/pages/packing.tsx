@@ -717,6 +717,7 @@ export function PackingPage() {
             label: "Delete",
             name: "Delete " + packingTitle(row),
             icon: Trash,
+            destructive: true,
             onSelect: () => deletePacking(row),
           },
         ]

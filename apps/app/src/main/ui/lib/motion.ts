@@ -117,16 +117,11 @@ const timingCache = new Map<MotionKind, MotionTiming>();
 let cacheObserver: MutationObserver | null = null;
 
 /** Root attributes the motion tokens resolve from. */
-const THEME_ATTRIBUTES = [
-  "class",
-  "data-skin",
-  "data-contrast",
-  "data-solid-surfaces",
-];
+const THEME_ATTRIBUTES = ["class", "data-skin", "data-contrast"];
 
 /**
- * Watches the root element's appearance attributes once, so a skin, contrast
- * or surface change re-reads the tokens instead of serving a stale timing.
+ * Watches the root element's appearance attributes once, so a skin or
+ * contrast change re-reads the tokens instead of serving a stale timing.
  */
 function watchThemeAttributes() {
   if (cacheObserver || typeof MutationObserver !== "function") return;

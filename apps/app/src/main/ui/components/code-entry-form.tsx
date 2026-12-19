@@ -9,9 +9,9 @@ import {
   ScanLine,
   ShieldCheck,
 } from "lucide-react";
-import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type { QrApproveOutcome } from "@kataria-syntex/shared/auth";
 import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 const loadQrScannerDialog = () =>
@@ -36,10 +36,6 @@ import {
 } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
 import "@/ui/styles/device-approval.css";
-
-type ApprovalOutcome = Awaited<
-  ReturnType<ReturnType<typeof useAuth.getState>["approveQrLoginByCode"]>
->;
 
 const CODE_PLACEHOLDER = "XXXX-XXXX-XXXX-XXXX";
 const CODE_LENGTH = 16;
@@ -71,9 +67,8 @@ export function CodeEntryForm({
   onDone: () => void;
 }) {
   const user = useAuth((s) => s.user);
-  const owner = user?.role === "super_admin";
-  const approveCode = useAuth((s) => s.approveQrLoginByCode);
-  const approveScanned = useAuth((s) => s.approveQrLoginBySuffix);
+  const getQrLoginInfo = useAuth((s) => s.getQrLoginInfo);
+  const approveQrLogin = useAuth((s) => s.approveQrLogin);
   const scanSupported = useCameraScanSupported();
   // Camera scanning is phone-only. On PC and Electron the form starts on code
   // entry instead of offering a dead Scan QR code choice.
@@ -90,7 +85,7 @@ export function CodeEntryForm({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [approved, setApproved] = useState<ApprovalOutcome | null>(null);
+  const [approved, setApproved] = useState<QrApproveOutcome | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [info, setInfo] = useState<QrLoginInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
@@ -123,15 +118,15 @@ export function CodeEntryForm({
   useEffect(() => {
     const lookup =
       method === "scanned" && scannedId
-        ? `id=${encodeURIComponent(scannedId)}`
+        ? ({ id: scannedId } as const)
         : method === "code" && code.replace(/-/g, "").length === CODE_LENGTH
-          ? `code=${encodeURIComponent(code.replace(/-/g, ""))}`
+          ? ({ code: code.replace(/-/g, "") } as const)
           : null;
     setInfo(null);
     setInfoError(null);
-    if (!owner || !lookup) return;
+    if (!lookup) return;
     let cancelled = false;
-    api<QrLoginInfo>(`/auth/qr/info?${lookup}`)
+    getQrLoginInfo(lookup)
       .then((result) => {
         if (!cancelled) setInfo(result);
       })
@@ -141,7 +136,7 @@ export function CodeEntryForm({
     return () => {
       cancelled = true;
     };
-  }, [scannedId, code, method, owner, infoAttempt]);
+  }, [scannedId, code, method, infoAttempt, getQrLoginInfo]);
 
   function chooseCode() {
     interactedRef.current = true;
@@ -159,15 +154,7 @@ export function CodeEntryForm({
     setScannerOpen(true);
   }
   async function submit() {
-    const target = user?.id;
-    if (
-      busyRef.current ||
-      !owner ||
-      !target ||
-      info?.status !== "pending" ||
-      (info.purpose === "owner" && !info.ownerProofReady)
-    )
-      return;
+    if (busyRef.current || info?.status !== "pending") return;
     busyRef.current = true;
     setError(null);
     setBusy(true);
@@ -175,8 +162,8 @@ export function CodeEntryForm({
     try {
       const result =
         method === "scanned" && scannedId
-          ? await approveScanned(scannedId, suffix, target, "qr")
-          : await approveCode(canonicalCode(code), target, "qr");
+          ? await approveQrLogin({ id: scannedId, suffix })
+          : await approveQrLogin({ code: canonicalCode(code) });
       setApproved(result);
       onSubStepChange(false);
     } catch (err) {
@@ -190,12 +177,8 @@ export function CodeEntryForm({
 
   const scanned = method === "scanned";
   const requestReady = info?.status === "pending";
-  const targetReady =
-    info?.purpose === "owner" && !!info.ownerProofReady && !!user?.id;
   const canSubmit =
-    owner &&
     requestReady &&
-    targetReady &&
     (scanned
       ? suffix.length === 4
       : code.replace(/-/g, "").length === CODE_LENGTH);
@@ -204,7 +187,12 @@ export function CodeEntryForm({
     onCanSubmitChange?.(canSubmit);
   }, [canSubmit, onCanSubmitChange]);
 
-  if (!owner) return <p>Only the owner can approve a sign-in.</p>;
+  // Who the waiting device signs in as: the signed-in user for their own
+  // request, or the named staff member for an owner-approved staff request.
+  const signsInAs =
+    info?.purpose === "staff"
+      ? (info.requestedName ?? info.targetName)
+      : user?.name;
 
   if (approved) {
     return (
@@ -215,19 +203,13 @@ export function CodeEntryForm({
         <h2 ref={successRef} tabIndex={-1}>
           Device approved
         </h2>
-        {approved.otp ? (
-          <p>
-            Give this code to the staff member: <strong>{approved.otp}</strong>
-          </p>
-        ) : (
-          <p>
-            The other device can now sign in{" "}
-            {approved.grantedSelf
-              ? "as you"
-              : `as ${approved.grantedName ?? "the account"}`}
-            .
-          </p>
-        )}
+        <p>
+          The other device can now sign in{" "}
+          {approved.grantedSelf
+            ? "as you"
+            : `as ${approved.grantedName ?? "the account"}`}
+          .
+        </p>
         <Button size="lg" onClick={onDone}>
           Done
         </Button>
@@ -338,28 +320,11 @@ export function CodeEntryForm({
                       </dt>
                       <dd>{info.deviceLabel || "Unknown device"}</dd>
                     </div>
-                    {info.purpose === "owner" && (
-                      <div>
-                        <dt>Signs in as</dt>
-                        <dd>{user?.name}</dd>
-                      </div>
-                    )}
+                    <div>
+                      <dt>Signs in as</dt>
+                      <dd>{signsInAs}</dd>
+                    </div>
                   </dl>
-                  {info.purpose !== "owner" && (
-                    <p>
-                      This sign-in request cannot be approved here. Staff sign
-                      in with an 8-digit code.
-                    </p>
-                  )}
-                  {info.purpose === "owner" && !info.ownerProofReady && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setInfoAttempt((value) => value + 1)}
-                    >
-                      Check verification again
-                    </Button>
-                  )}
 
                   <Field>
                     <FieldLabel htmlFor={`${id}-suffix`}>
@@ -452,29 +417,16 @@ export function CodeEntryForm({
                 This code is no longer valid. Ask for a new code.
               </p>
             ) : (
-              <>
-                <dl className="device-approval-request">
-                  <div>
-                    <dt>Claims to be</dt>
-                    <dd>{info.deviceLabel || "Unknown device"}</dd>
-                  </div>
-                </dl>
-                {info.purpose !== "owner" && (
-                  <p role="status">
-                    This sign-in request cannot be approved here. Staff sign in
-                    with an 8-digit code.
-                  </p>
-                )}
-                {info.purpose === "owner" && !info.ownerProofReady && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setInfoAttempt((value) => value + 1)}
-                  >
-                    Check verification again
-                  </Button>
-                )}
-              </>
+              <dl className="device-approval-request">
+                <div>
+                  <dt>Claims to be</dt>
+                  <dd>{info.deviceLabel || "Unknown device"}</dd>
+                </div>
+                <div>
+                  <dt>Signs in as</dt>
+                  <dd>{signsInAs}</dd>
+                </div>
+              </dl>
             ))}
           {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
           {!approveInBar && (!scanned || requestReady) && (

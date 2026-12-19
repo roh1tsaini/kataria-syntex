@@ -19,17 +19,13 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 export function GuestRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   const [params] = useSearchParams();
-  const role = useAuth((s) => s.user?.role);
   // While auth resolves, the page itself renders the sign-in skeleton, so
   // the boot shows one skeleton tree: a second skeleton here would keep the
   // Suspense fallback tree mounted beside it during the reveal.
   if (status === "loading") {
     return <>{children}</>;
   }
-  if (
-    status === "authed" &&
-    !(role === "super_admin" && params.get("mode") === "owner-setup")
-  ) {
+  if (status === "authed") {
     return <Navigate to={safeNextPath(params.get("next"))} replace />;
   }
   return <>{children}</>;

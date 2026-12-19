@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 import type { ReactNode } from "react";
 import { SHELL_ROUTES, SHELL_SKELETONS } from "./page-skeletons";
-import { STEP_COPY } from "./public-skeletons";
 import { RegisterCardFacts } from "./register-chrome";
 
 /**
@@ -509,7 +508,7 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
 test("phone registers carry no field of their own and keep the wide inline search", () => {
   const controls = readSource("register-controls.tsx");
   const toolbar = componentSource(controls, "export function RegisterToolbar");
-  // Phone's Filter / Sort control is the frosted circle portalled into the
+  // Phone's Filter / Sort control is the circle portalled into the
   // shell's bottom-left host beside the Search circle, guarded by the hidden
   // anchor, never an inline button on the heading row or in the toolbar.
   expect(
@@ -899,31 +898,30 @@ test("public pages and the Android permission list keep their chrome real", () =
     auth,
     "the sign-in frame paints its real heading copy, never a bar",
   ).not.toContain("<Skeleton");
-  expect(auth).toContain("{copy.title}");
-  expect(auth).toContain("{copy.description}");
-  // The boot frame and the loaded card read one map, so the two steps a URL
-  // can open read exactly the same words and cannot drift apart. auth.tsx
-  // imports STEP_COPY from the boot module instead of stating its own copy.
-  const loadedSteps = readSource("..", "pages", "auth.tsx");
-  expect(
-    loadedSteps,
-    "the sign-in page imports the boot module's step copy",
-  ).toContain("STEP_COPY");
-  expect(
-    countOf(loadedSteps, 'description: "'),
-    "the sign-in page adds no second copy of the step words",
-  ).toBe(0);
-  for (const step of ["staff", "owner", "setup"] as const) {
-    expect(STEP_COPY[step].title, `${step} states a step title`).not.toBe("");
-    expect(
-      STEP_COPY[step].description,
-      `${step} states its step copy`,
-    ).not.toBe("");
+  // One sign-in screen for every role: the frame and the loaded card state
+  // the same title and description, so the handoff swaps like for like.
+  const loadedAuth = readSource("..", "pages", "auth.tsx");
+  for (const copy of [
+    "Sign in",
+    "Use your username, email or phone to continue.",
+  ]) {
+    expect(auth, `the sign-in frame paints "${copy}"`).toContain(copy);
+    expect(loadedAuth, `the loaded sign-in page paints "${copy}"`).toContain(
+      copy,
+    );
   }
-  expect(
-    auth,
-    "the sign-in frame paints the words the loaded card paints",
-  ).toContain("const copy = STEP_COPY[step]");
+  // No step-copy map and no role tabs survive: the server derives everything
+  // from the identifier, so neither file may name a staff, owner or setup
+  // step again.
+  for (const [name, source] of [
+    ["the boot module", publicSource],
+    ["the sign-in page", loadedAuth],
+  ] as const) {
+    expect(source, `${name} keeps no step-copy map`).not.toContain("STEP_COPY");
+  }
+  expect(auth, "the sign-in frame paints no role or setup steps").not.toMatch(
+    /staff|owner|setup/,
+  );
   // The waiting line is the page's own first frame, so the spinner size and
   // the token spacing are the loaded block's, not a second style that jumps on
   // handoff.
@@ -931,7 +929,7 @@ test("public pages and the Android permission list keep their chrome real", () =
     'className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"';
   for (const [frame, source] of [
     ["the sign-in frame", auth],
-    ["the loaded sign-in page", loadedSteps],
+    ["the loaded sign-in page", loadedAuth],
   ] as const) {
     expect(source, `${frame} waits in the shared status block`).toContain(
       waitingBlock,
@@ -1131,7 +1129,7 @@ test("the pending toolbar's phone control follows the register's filters", () =>
   );
   expect(toolbar.length).toBeGreaterThan(0);
 
-  // Phone's control is the icon-only frosted circle beside the bottom-left
+  // Phone's control is the icon-only circle beside the bottom-left
   // Search circle, holding sort and the register's filter fields: a register
   // with filter fields names it "Filter and sort" behind the filter icon, a
   // sort-only register names it "Sort" behind the arrows. Both branches must

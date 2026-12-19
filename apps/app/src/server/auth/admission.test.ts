@@ -144,43 +144,39 @@ describe("pending login admission", () => {
     },
   );
   test.each([
-    "/api/auth/qr/status",
-    "/api/auth/owner/prove",
-    "/api/auth/owner/enrollment/confirm",
-  ])("invalid admission proof on %s is rejected before SQL", async (path) => {
-    const transport = spyOn(globalThis, "fetch");
-    const body = path.endsWith("/confirm")
-      ? {
-          identifier: "+919987654321",
-          code: "123456",
-          claimSecret: secret,
-          requestId: "a9d9a6b0-8cc8-4dbc-94be-d83e75b92b83",
-          totp: "123456",
-          ticket: "invalid",
-        }
-      : {
-          code: context,
-          claimSecret: secret,
-          ticket: "invalid",
-          ...(path.endsWith("/prove")
-            ? { totp: "123456", method: "telegram" }
-            : {}),
-        };
-    const response = await app.request(
-      path,
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: {
-          "Content-Type": "application/json",
-          "X-Device-Fingerprint": installation,
-        },
+    {
+      path: "/api/auth/qr/status",
+      body: { code: context, claimSecret: secret, ticket: "invalid" },
+    },
+    {
+      path: "/api/auth/login/claim",
+      body: {
+        requestId: "a9d9a6b0-8cc8-4dbc-94be-d83e75b92b83",
+        claimSecret: secret,
+        code: "12345678",
+        ticket: "invalid",
       },
-      { TOTP_ENCRYPTION_KEY: key } as Env,
-    );
-    expect(response.status).toBe(400);
-    expect(transport).not.toHaveBeenCalled();
-  });
+    },
+  ])(
+    "invalid admission proof on $path is rejected before SQL",
+    async ({ path, body }) => {
+      const transport = spyOn(globalThis, "fetch");
+      const response = await app.request(
+        path,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: {
+            "Content-Type": "application/json",
+            "X-Device-Fingerprint": installation,
+          },
+        },
+        { TOTP_ENCRYPTION_KEY: key } as Env,
+      );
+      expect(response.status).toBe(400);
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("web-only Turnstile validation", () => {

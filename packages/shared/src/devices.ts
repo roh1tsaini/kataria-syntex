@@ -11,15 +11,29 @@ export const DEVICE_LABELS = {
   desktop: "Desktop app",
 } as const;
 
-/** Private request details shown only to the configured Super Admin. */
+/**
+ * The kind of a QR sign-in request, assigned by the server, never supplied by
+ * the client: "owner" and "self" are the approver's own sign-in, "staff" is a
+ * staff member's named request the configured owner approves, and
+ * "owner_proof" is an owner step-up proof code request.
+ */
+export type QrLoginPurpose = "owner" | "self" | "staff" | "owner_proof";
+
+/** Approve-screen lookup: by request id (the QR URL carries it) or by full code. */
+export type QrLoginInfoQuery = { id: string } | { code: string };
+
+/**
+ * Request details on the approve screen: shown to the signed-in user for
+ * their own new device, and to the configured owner for a staff member's
+ * named request. Never exposes the claim secret or the full code.
+ */
 export type QrLoginInfo = {
   status: "pending" | "approved" | "expired" | "not_found";
   targetName: string | null;
   deviceLabel: string | null;
-  purpose?: "staff" | "owner";
+  purpose?: QrLoginPurpose;
   requestedName?: string | null;
   identifier?: string | null;
-  ownerProofReady?: boolean;
 };
 
 /** Display name for a stored platform token; unknown tokens read as "App". */

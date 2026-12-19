@@ -4,11 +4,11 @@ import { expect, test } from "./fixtures/app";
 /**
  * Menu and popover lists keep their own scroll containment through an inner
  * viewport ([primitives.css](../src/main/ui/components/ui/primitives.css),
- * `.ui-popup-scroll`). A popup paints its own fill and glass, so the viewport
+ * `.ui-popup-scroll`). A popup paints its own solid fill, so the viewport
  * is the one scroller and the popup itself only clips. No popup or viewport
- * paints a vignette mask or a drop shadow any more; these checks read both on
- * a real cut-off list, then the phone sheet, which keeps its body as the only
- * scroller.
+ * paints a vignette mask, a drop shadow or a backdrop blur any more; these
+ * checks read both on a real cut-off list, then the phone sheet, which keeps
+ * its body as the only scroller.
  */
 
 type EdgeState = {
@@ -56,7 +56,7 @@ test("a cut-off select list scrolls inside the popup with no fade or shadow", as
   await expect(popup).toHaveCSS("overflow-y", "hidden");
   await expect(popup).toHaveCSS("mask-image", "none");
   await expect(popup).toHaveCSS("box-shadow", "none");
-  await expect(popup).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(popup).toHaveCSS("backdrop-filter", "none");
   expect(
     await popup.evaluate(
       (node) =>
@@ -124,7 +124,7 @@ test("the filter popover clips its panel and keeps its title flat", async ({
   await expect(popover).toHaveCSS("overflow-y", "hidden");
   await expect(popover).toHaveCSS("mask-image", "none");
   await expect(popover).toHaveCSS("box-shadow", "none");
-  await expect(popover).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(popover).toHaveCSS("backdrop-filter", "none");
 
   await expect(viewport).not.toHaveClass(/scroll-edge-fade/);
   await expect
@@ -204,7 +204,7 @@ test("the calendar popover keeps its grid scrolling with no fade or shadow", asy
   await expect(popover).toHaveCSS("overflow-y", "hidden");
   await expect(popover).toHaveCSS("mask-image", "none");
   await expect(popover).toHaveCSS("box-shadow", "none");
-  await expect(popover).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(popover).toHaveCSS("backdrop-filter", "none");
   await expect(viewport).toHaveCSS("scrollbar-width", "thin");
 
   await expect

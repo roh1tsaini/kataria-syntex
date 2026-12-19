@@ -424,11 +424,26 @@ test("company details validate, survive a failed save, update the switcher and r
   await form.getByRole("button", { name: "Close", exact: true }).click();
   await expect(form).not.toBeVisible();
   await expectCompanySwitcher(page, "Kataria Syntex Trading");
+  // Every row action lives inside the row's three-dot menu now: open it
+  // first, then choose the action from the menu (wide) or the sheet (phone).
   await page
     .getByRole("button", {
+      name: "More actions for Kataria Syntex Trading",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", {
       name: "Change history for Kataria Syntex Trading",
       exact: true,
     })
+    .or(
+      page.getByRole("button", {
+        name: "Change history for Kataria Syntex Trading",
+        exact: true,
+      }),
+    )
+    .first()
     .click();
   const history = page.locator('[data-work-page="master-history"]');
   const version1 = history.getByRole("listitem").filter({
@@ -692,8 +707,20 @@ test("color recipes retain revisions and party shades can share a name", async (
   await edit.getByRole("button", { name: "Close", exact: true }).click();
   await expect(edit).not.toBeVisible();
 
+  // Every row action lives inside the row's three-dot menu now: open it
+  // first, then choose the action from the menu (wide) or the sheet (phone).
   await record
-    .getByRole("button", { name: "Change history for Maroon", exact: true })
+    .getByRole("button", { name: "More actions for Maroon", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Change history for Maroon", exact: true })
+    .or(
+      page.getByRole("button", {
+        name: "Change history for Maroon",
+        exact: true,
+      }),
+    )
+    .first()
     .click();
   const history = page.locator('[data-work-page="master-history"]');
   const version3 = history.getByRole("listitem").filter({
@@ -866,7 +893,7 @@ async function expectActiveMasterTabVisible(page: Page, label: string) {
     });
 }
 
-test("narrow 320px dark 150% text keeps active master tab visible on direct load and Back and wraps card Change history cleanly", async ({
+test("narrow 320px dark 150% text keeps active master tab visible on direct load and Back and wraps the card three-dot menu cleanly", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -879,7 +906,7 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
     localStorage.setItem("kataria-text-size.v1", "150");
   });
 
-  // Direct load Color book: active tab is visible and Maroon's 8016 stays unbroken with Change history on the next row.
+  // Direct load Color book: active tab is visible and Maroon's 8016 stays unbroken with the three-dot menu on the next row.
   await page.goto("/masters?list=color");
   await expect(
     page.getByRole("button", { name: "Edit Maroon", exact: true }),
@@ -890,10 +917,13 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
     const cards = [...document.querySelectorAll(".receipt-card")];
     const maroon = cards.find((card) => card.textContent?.includes("Maroon"));
     const info = maroon?.querySelector(".master-card-info");
-    const history = maroon?.querySelector(".master-card-history");
+    // Every card action lives inside the one three-dot trigger now.
+    const more = maroon?.querySelector(
+      ".receipt-actions .register-more-button",
+    );
     const cardRect = maroon?.getBoundingClientRect();
     const infoRect = info?.getBoundingClientRect();
-    const historyRect = history?.getBoundingClientRect();
+    const moreRect = more?.getBoundingClientRect();
     let codeLineCount = 0;
     if (info?.firstChild && info.firstChild.nodeType === Node.TEXT_NODE) {
       const text = info.firstChild.textContent ?? "";
@@ -918,11 +948,9 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
       infoWidth: infoRect?.width ?? 0,
       cardWidth: cardRect?.width ?? 0,
       codeLineCount,
-      historyBelowInfo:
-        historyRect && infoRect
-          ? historyRect.top >= infoRect.bottom - 1
-          : false,
-      historyHeight: historyRect?.height ?? 0,
+      menuBelowInfo:
+        moreRect && infoRect ? moreRect.top >= infoRect.bottom - 1 : false,
+      menuHeight: moreRect?.height ?? 0,
       overlaps,
     };
   });
@@ -930,8 +958,8 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
   expect(colorLayout.cardOverflow).toBe(false);
   expect(colorLayout.codeLineCount).toBe(1);
   expect(colorLayout.infoWidth).toBeGreaterThan(colorLayout.cardWidth * 0.7);
-  expect(colorLayout.historyBelowInfo).toBe(true);
-  expect(colorLayout.historyHeight).toBeGreaterThanOrEqual(44);
+  expect(colorLayout.menuBelowInfo).toBe(true);
+  expect(colorLayout.menuHeight).toBeGreaterThanOrEqual(44);
   expect(colorLayout.overlaps).toBe(false);
 
   // Scroll the main view down, open Edit Maroon, then close it: main scroll stays restored and Color book stays visible.
@@ -971,9 +999,10 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
     const cards = [...document.querySelectorAll(".receipt-card")];
     const first = cards[0];
     const info = first?.querySelector(".master-card-info");
-    const history = first?.querySelector(".master-card-history");
+    // Every card action lives inside the one three-dot trigger now.
+    const more = first?.querySelector(".receipt-actions .register-more-button");
     const infoRect = info?.getBoundingClientRect();
-    const historyRect = history?.getBoundingClientRect();
+    const moreRect = more?.getBoundingClientRect();
     const cardRects = cards
       .map((card) => card.getBoundingClientRect())
       .sort((a, b) => a.top - b.top);
@@ -981,10 +1010,8 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
       pageOverflow:
         document.documentElement.scrollWidth > window.innerWidth + 1,
       cardOverflow: first ? first.scrollWidth > first.clientWidth + 1 : true,
-      historyBelowInfo:
-        historyRect && infoRect
-          ? historyRect.top >= infoRect.bottom - 1
-          : false,
+      menuBelowInfo:
+        moreRect && infoRect ? moreRect.top >= infoRect.bottom - 1 : false,
       overlaps: cardRects.some(
         (rect, idx) => idx > 0 && rect.top < cardRects[idx - 1].bottom - 1,
       ),
@@ -993,7 +1020,7 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
   expect(tareLayout).toEqual({
     pageOverflow: false,
     cardOverflow: false,
-    historyBelowInfo: true,
+    menuBelowInfo: true,
     overlaps: false,
   });
 
@@ -1001,7 +1028,7 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
   await expectActiveMasterTabVisible(page, "Color book");
 });
 
-test("master tabs stay visible across viewports and keyboard navigation and keep phone Change history right-aligned in card footer", async ({
+test("master tabs stay visible across viewports and keyboard navigation and keep the phone three-dot trigger right-aligned in the card footer", async ({
   page,
 }, testInfo) => {
   await page.goto("/masters?list=color");
@@ -1016,32 +1043,31 @@ test("master tabs stay visible across viewports and keyboard navigation and keep
         (card) => card.textContent?.includes("Maroon"),
       );
       const info = maroon?.querySelector(".master-card-info");
-      const history = maroon?.querySelector(".master-card-history");
+      // Every card action lives inside the one three-dot trigger now.
+      const more = maroon?.querySelector(
+        ".receipt-actions .register-more-button",
+      );
       const cardRect = maroon?.getBoundingClientRect();
       const infoRect = info?.getBoundingClientRect();
-      const historyRect = history?.getBoundingClientRect();
+      const moreRect = more?.getBoundingClientRect();
       return {
         pageOverflow:
           document.documentElement.scrollWidth > window.innerWidth + 1,
         cardOverflow: maroon
           ? maroon.scrollWidth > maroon.clientWidth + 1
           : true,
-        historyBelowInfo:
-          historyRect && infoRect
-            ? historyRect.top >= infoRect.bottom - 1
-            : false,
-        historyRightAligned:
-          historyRect && cardRect
-            ? cardRect.right - historyRect.right <= 16
-            : false,
-        historyHeight: historyRect?.height ?? 0,
+        menuBelowInfo:
+          moreRect && infoRect ? moreRect.top >= infoRect.bottom - 1 : false,
+        menuRightAligned:
+          moreRect && cardRect ? cardRect.right - moreRect.right <= 16 : false,
+        menuHeight: moreRect?.height ?? 0,
       };
     });
     expect(phoneCard.pageOverflow).toBe(false);
     expect(phoneCard.cardOverflow).toBe(false);
-    expect(phoneCard.historyBelowInfo).toBe(true);
-    expect(phoneCard.historyRightAligned).toBe(true);
-    expect(phoneCard.historyHeight).toBeGreaterThanOrEqual(44);
+    expect(phoneCard.menuBelowInfo).toBe(true);
+    expect(phoneCard.menuRightAligned).toBe(true);
+    expect(phoneCard.menuHeight).toBeGreaterThanOrEqual(44);
   }
 
   // Keyboard navigation between Color book and Tare items keeps the active tab visible.

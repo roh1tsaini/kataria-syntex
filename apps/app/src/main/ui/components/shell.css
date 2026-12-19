@@ -991,7 +991,7 @@
 }
 /* The Close circle sits on the page toggle's own coordinates, one `--control-h`
    circle at full radius, but it wears the flat control surface rather than the
-   toggle's frosted glass: an opaque `--card` fill over the drawer's own
+   toggle's own family fill: an opaque `--card` fill over the drawer's own
    `--sidebar-border` hairline, matching the company pill beside it, with the
    neutral hover and press steps. It leads the header, so exactly one circle is
    on screen whether the drawer is closed or open. */
@@ -1109,29 +1109,6 @@
   flex-direction: column;
   gap: var(--space-group);
 }
-/* A pending or unconfirmed save locks the submitted values but keeps them
-   readable: the muted fill marks the lock instead of faded text. Field
-   actions such as scan or calendar buttons stay dimmed as unavailable. */
-.work-page-form[data-save-locked]
-  :is(
-    .ui-input-group:has([data-slot="input-group-control"]:disabled),
-    [data-slot="input-group-addon"],
-    input:disabled,
-    textarea:disabled,
-    .ui-select-trigger:disabled
-  ) {
-  opacity: 1;
-}
-.work-page-form[data-save-locked]
-  :is(input:disabled, textarea:disabled, .ui-select-trigger:disabled) {
-  color: var(--foreground);
-  -webkit-text-fill-color: var(--foreground);
-}
-.work-page-form[data-save-locked]
-  :is(input:disabled, textarea:disabled)::placeholder {
-  color: var(--muted-foreground);
-  -webkit-text-fill-color: var(--muted-foreground);
-}
 
 .work-loading-fields {
   display: grid;
@@ -1163,13 +1140,6 @@
     z-index: var(--z-sticky);
     padding-bottom: var(--space-grid);
     background: var(--background);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .work-page-actions {
-      background: var(--phone-bar-surface);
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
   }
   .shell-scroll[data-work-actions="true"],
   .shell-tab-pane.shell-scroll,
@@ -2703,8 +2673,9 @@
       var(--shell-header-padding-inline-start);
     pointer-events: none;
   }
-  /* Header circles and the title pill share one surface order: opaque
-     --card first, frosted glass only where backdrop blur works (below). */
+  /* Header circles and the title pill share one surface order: an opaque
+     --card fill first, then the family surface tokens below, so every circle
+     wears one solid fill in both modes. */
   .mobile-shell-circle[data-slot="button"] {
     width: var(--control-h);
     height: var(--control-h);
@@ -2714,7 +2685,7 @@
     background-clip: padding-box;
     color: var(--foreground);
   }
-  /* `aria-expanded` restates the resting glass instead of restyling it: the
+  /* `aria-expanded` restates the resting fill instead of restyling it: the
      button primitive paints an expanded fill of its own, and opening Calculator
      or the navigation drawer must leave the circle a person just tapped exactly
      as it was. It sits ahead of `:hover` and `:active` at the same (0,3,0)
@@ -2730,7 +2701,7 @@
       background: var(--surface-hover);
     }
   }
-  /* A press is one neutral step deeper than the resting glass on every circle in
+  /* A press is one neutral step deeper than the resting fill on every circle in
      the family, the pinned navigation circle and the drawer's Close included: no
      blue fill and no primary glyph on the way down. */
   .mobile-shell-circle[data-slot="button"]:active {
@@ -2738,31 +2709,26 @@
     background: var(--surface-active);
     color: var(--foreground);
   }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .mobile-shell-circle[data-slot="button"] {
-      background: var(--navigation-control-surface);
-    }
-    .mobile-shell-circle[data-slot="button"][aria-expanded="true"] {
-      background: var(--navigation-control-surface);
-    }
-    @media (hover: hover) {
-      .mobile-shell-circle[data-slot="button"]:hover {
-        background: var(--navigation-control-hover);
-      }
-    }
-    .mobile-shell-circle[data-slot="button"]:active {
+  /* The family surface layer restates the same states on the shared navigation
+     tokens, opaque in both modes: a dark circle lifts on the popover step, and
+     an open, hovered or pressed circle answers on the neutral steps above. */
+  .mobile-shell-circle[data-slot="button"] {
+    background: var(--navigation-control-surface);
+  }
+  .mobile-shell-circle[data-slot="button"][aria-expanded="true"] {
+    background: var(--navigation-control-surface);
+  }
+  @media (hover: hover) {
+    .mobile-shell-circle[data-slot="button"]:hover {
       background: var(--navigation-control-hover);
     }
+  }
+  .mobile-shell-circle[data-slot="button"]:active {
+    background: var(--navigation-control-hover);
   }
   .mobile-shell-circle[data-slot="button"]:focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);
     outline-offset: var(--focus-outline-offset);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .mobile-shell-circle[data-slot="button"] {
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
   }
   .mobile-shell-header .shell-page-topic {
     display: grid;
@@ -2787,8 +2753,6 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
   .mobile-shell-header .shell-page-topic-label {
     display: block;
@@ -2804,86 +2768,31 @@
   .mobile-shell-header .shell-page-topic-label-leaving {
     pointer-events: none;
   }
-  /* Behind-header scroll veil: transparent at rest at the top of the page,
-     fading in a soft blur and canvas vignette once content scrolls under it. */
+  /* Behind-header scroll veil: hidden at rest at the top of the page, fading
+     in a solid canvas bar with a bottom hairline once content scrolls under
+     it. The fill sits on the base rule too, so the fade back out at the top
+     stays smooth instead of snapping the bar away. */
   .mobile-shell-header-backdrop {
     position: absolute;
     top: 0;
     inset-inline: 0;
-    height: calc(100% + 20px);
+    height: 100%;
     z-index: -1;
     pointer-events: none;
     opacity: 0;
-    background: linear-gradient(
-      to bottom,
-      var(--background) 0%,
-      var(--background) 62%,
-      transparent 100%
-    );
+    background: var(--background);
+    border-bottom: var(--border-w) solid var(--border);
     transition: opacity var(--duration-morph-open) var(--ease-surface);
   }
   .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
     opacity: 1;
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
-      background: linear-gradient(
-        to bottom,
-        color-mix(in srgb, var(--background) 88%, transparent) 0%,
-        color-mix(in srgb, var(--background) 68%, transparent) 62%,
-        transparent 100%
-      );
-      -webkit-backdrop-filter: var(--phone-header-scroll-backdrop-filter);
-      backdrop-filter: var(--phone-header-scroll-backdrop-filter);
-      -webkit-mask-image: linear-gradient(
-        to bottom,
-        black 0%,
-        black 62%,
-        transparent 100%
-      );
-      mask-image: linear-gradient(
-        to bottom,
-        black 0%,
-        black 62%,
-        transparent 100%
-      );
-    }
-  }
-  :root:is(
-      [data-solid-surfaces="true"],
-      [data-contrast="high"],
-      [data-contrast="max"]
-    )
-    .mobile-shell-header[data-scrolled="true"]
-    .mobile-shell-header-backdrop {
-    height: 100%;
     background: var(--background);
     border-bottom: var(--border-w) solid var(--border);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
-      height: 100%;
-      background: var(--background);
-      border-bottom: var(--border-w) solid var(--border);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      -webkit-mask-image: none;
-      mask-image: none;
-    }
   }
   @media (forced-colors: active) {
-    .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
-      height: 100%;
+    .mobile-shell-header[data-scrolled] .mobile-shell-header-backdrop {
       background: Canvas;
       border-bottom: var(--border-w) solid var(--border);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      -webkit-mask-image: none;
-      mask-image: none;
     }
   }
   .shell-scroll {
@@ -2936,10 +2845,8 @@
     justify-content: flex-start;
     margin-inline-start: 0;
   }
-  /* Long phone forms pin their save bar to the bottom edge with the shared
-     frosted bar surface over scrolling fields, falling back to opaque
-     --background under Solid surfaces, higher contrast, reduced transparency,
-     forced colors or unsupported browsers. */
+  /* Long phone forms pin their save bar to the bottom edge with an opaque
+     --background fill and a top hairline over the scrolling fields. */
   .work-page-actions {
     position: sticky;
     /* The bar rides above the soft keyboard instead of being covered by it:
@@ -2959,13 +2866,6 @@
       max(var(--gutter), var(--safe-area-inset-left));
     border-top: var(--border-w) solid var(--border);
     background: var(--background);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .work-page-actions {
-      background: var(--phone-bar-surface);
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
   }
   /* One phone rule for every work page: labelled actions share the bar in
      equal parts, so a single save spans the width. Circles such as More keep
@@ -3404,19 +3304,8 @@
       var(--ease-surface), var(--ease-surface), var(--ease-surface),
       var(--ease-surface), var(--ease-surface);
   }
-  .mobile-shell-header:is(
-      [data-search-open="true"],
-      [data-search-closing="true"]
-    )
-    .mobile-shell-header-backdrop,
-  .mobile-shell-header[data-scrolled="true"]:is(
-      [data-search-open="true"],
-      [data-search-closing="true"]
-    )
-    .mobile-shell-header-backdrop {
+  .mobile-shell-header[data-search-open="true"] .mobile-shell-header-backdrop {
     opacity: 0;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     transition-duration: var(--duration-morph-exit);
     transition-timing-function: var(--ease-exit);
   }
@@ -3427,12 +3316,10 @@
     opacity: 0;
     transform: scale(0.96);
     pointer-events: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
   /* The title keeps its own opacity, transform and delayed visibility
      transition; circles keep the shared quick press feedback and use the
-     slower morph only while search opens, hands off or closes. */
+     slower morph only while search opens or hands off. */
   .mobile-header-controls > .mobile-shell-circle[data-slot="button"] {
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -3474,7 +3361,7 @@
      complement - the trigger is painted in every other state, the drawer's Close
      only in the settled one - so exactly one circle is on screen on every frame
      of an open, a close and an edge swipe, with no fade at either end. Both wear
-     the family's frosted glass and neutral press unchanged, so the swap never
+     the family's solid fill and neutral press unchanged, so the swap never
      repaints the corner. Opacity stays out of this circle's transition list for
      that handoff: only the Search morph fades it (below). */
   .mobile-nav-trigger[data-slot="button"] {
@@ -3503,16 +3390,14 @@
     opacity: 1;
     transform: scaleX(1);
   }
-  /* Search owns the screen: the pinned circle steps back with the header controls
-     and unblurs, then returns on the handoff's own curve, so the Search morph
+  /* Search owns the screen: the pinned circle steps back with the header controls,
+     then returns on the handoff's own curve, so the Search morph
      reads the same on all three circles and the title pill. */
   .mobile-nav-host[data-search-open="true"]
     .mobile-nav-trigger[data-slot="button"] {
     opacity: 0;
     transform: scale(0.96);
     pointer-events: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     transition:
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
@@ -3521,7 +3406,7 @@
       transform var(--duration-morph-exit) var(--ease-exit);
   }
   /* The handoff back from Search only times the return: the circle comes back as
-     the frosted glass it left as, so no opaque fill snaps to glass on the way. */
+     the solid fill it left as, so no second fill snaps in on the way. */
   .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
     .mobile-nav-trigger[data-slot="button"] {
     transition-property:
@@ -3536,19 +3421,16 @@
   /* Settled open hands the spot to the drawer's Close on one frame. Placing it
      after the Search handoff at (0,5,0) guarantees the atomic swap drops any
      morph-length opacity transition instead of cross-fading two circles. The
-     trigger is invisible on this frame, so its blur is off too; the base
-     glass returns with it in every other state. */
+     trigger is invisible on this frame and keeps no fill of its own. */
   .app-shell-root[data-drawer-settled="true"]
     .mobile-nav-host
     .mobile-nav-trigger[data-slot="button"] {
     opacity: 0;
     pointer-events: none;
     transition: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
   /* The bottom-left search circle is the top-left navigation circle's twin:
-     the same 44px frosted circle fixed at the bottom edge, level with the
+     the same 44px circle fixed at the bottom edge, level with the
      bottom-right primary action to the pixel, so the two sit on one line. */
   .mobile-search-host {
     display: contents;
@@ -3567,7 +3449,7 @@
      Search circle smeared along the 70px edge. They are siblings of the column
      now, so this rule only fades them where they stand and restores them when
      the drawer lands closed. `scale` is a composited property, so the fade never
-     re-rasterises a frosted fill, and reduced motion zeroes both durations. */
+     re-rasterises the circle's fill, and reduced motion zeroes both durations. */
   .app-shell-root:is(
       [data-drawer-open="true"],
       [data-drawer-moving="true"],
@@ -3664,7 +3546,7 @@
       var(--ease-exit), var(--ease-exit);
   }
   /* The Filter / Sort circle is the Search circle's neighbour on the same
-     bottom line: the same frosted `--mobile-shell-circle` recipe, the same
+     bottom line: the same `--mobile-shell-circle` recipe, the same
      baseline, one circle width plus the shared 10px gap further along the
      left rail, so the pair reads as one bottom-left cluster. */
   .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"] {
@@ -3708,23 +3590,18 @@
       var(--ease-exit), var(--ease-exit);
   }
   /* An active filter set never states itself by hue alone: the circle keeps a
-     crisp `--primary` edge, a tinted glass fill and a count badge that states
+     crisp `--primary` edge, a tinted fill and a count badge that states
      the number of active filters, so the state reads as a shape and a figure
      as well as a colour. */
   .mobile-filter-action-host
     > .mobile-filter-circle[data-slot="button"][data-active="true"] {
     border-color: var(--primary);
     color: var(--foreground);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .mobile-filter-action-host
-      > .mobile-filter-circle[data-slot="button"][data-active="true"] {
-      background: color-mix(
-        in srgb,
-        var(--accent) 60%,
-        var(--navigation-control-surface)
-      );
-    }
+    background: color-mix(
+      in srgb,
+      var(--accent) 60%,
+      var(--navigation-control-surface)
+    );
   }
   /* The badge rides the circle's top-right corner, outside its edge so the
      glyph stays centred, and takes no pointer of its own. */
@@ -3796,22 +3673,8 @@
     padding-inline: var(--surface-padding);
     border: var(--border-w) solid var(--navigation-control-border);
     border-radius: var(--radius-full);
-    background: var(--card);
+    background: var(--navigation-control-surface);
     background-clip: padding-box;
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .phone-search-pill {
-      background: var(--navigation-control-surface);
-    }
-    /* The pill and its Exit circle are frosted glass on every frame of the open,
-       the close and the morph back to Search, so neither one starts sharp and
-       snaps to blur once the clip-path and scale settle. Both are mounted only
-       while Search is on screen, so this costs nothing at rest. */
-    .phone-search-pill,
-    .phone-search-exit[data-slot="button"] {
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
   }
   .phone-search-pill input {
     min-width: 0;
@@ -3953,10 +3816,10 @@
       transform var(--duration-morph-open) var(--ease-surface);
   }
   /* Opening and closing ride `transform` and `opacity` only. An animated
-     `clip-path` over a backdrop-filtered pill re-rasterises the blur on every
-     frame, which is the one thing a mid-range Android phone cannot pay for; a
-     composited translate and fade costs the compositor nothing extra and the
-     capsule keeps its true radius at every frame. */
+     `clip-path` re-rasterises the pill on every frame, which is the one thing a
+     mid-range Android phone cannot pay for; a composited translate and fade
+     costs the compositor nothing extra and the capsule keeps its true radius at
+     every frame. */
   .phone-search-pill {
     overflow: hidden;
     transition:
@@ -4054,16 +3917,7 @@
     .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
       .mobile-nav-trigger[data-slot="button"],
     .mobile-shell-header-backdrop,
-    .mobile-shell-header:is(
-        [data-search-open="true"],
-        [data-search-closing="true"]
-      )
-      .mobile-shell-header-backdrop,
-    .mobile-shell-header[data-scrolled="true"]:is(
-        [data-search-open="true"],
-        [data-search-closing="true"]
-      )
-      .mobile-shell-header-backdrop,
+    .mobile-shell-header[data-search-open="true"] .mobile-shell-header-backdrop,
     :root[data-keyboard-animated="false"] .phone-search-bar {
       transition: none;
     }

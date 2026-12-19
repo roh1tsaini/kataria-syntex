@@ -7,8 +7,6 @@
 | `apps/app`          | Internal stock app, web and Electron renderer              | React 19, Vite, Tailwind v4, Zustand; Hono Worker, TiDB and Drizzle            |
 | `apps/android`      | Capacitor shell over the same app bundle                   | Capacitor 8; native Kotlin capability code                                     |
 | `apps/web`          | Public website and inquiries                               | Next.js 16 static export, React 19, Tailwind v4, Cloudflare Worker, inquiry D1 |
-| `apps/docs`         | Shared job-work challan viewer                             | Next.js 16 static export, React 19, Tailwind v4, Cloudflare Worker             |
-| `apps/status`       | Public service health, sampled history and fixed probes    | Static TypeScript/Vite page; scheduled Worker and diagnostic D1                |
 | `packages/shared`   | Domain types, content, formatting and validation           | TypeScript                                                                     |
 | `packages/app-core` | Shared client API, stores, reachability and cache registry | TypeScript and React                                                           |
 | `packages/tsconfig` | TypeScript configuration presets                           | TypeScript                                                                     |
@@ -32,8 +30,6 @@
 | [Backlog](apps/app/backlog.md)                               | Planned work, implementation gaps and open decisions                              |
 | [Assumptions](ASSUMPTIONS.md)                                | Decisions taken without the owner, for later review                               |
 | [Website reference](apps/web/APP.md)                         | Pages, inquiries, content and SEO                                                 |
-| [Document viewer reference](apps/docs/APP.md)                | Shared challan links, headers and the app Worker binding                          |
-| [Status page reference](apps/status/APP.md)                  | Probes, schedule, bindings and cache headers                                      |
 | [Website design](apps/web/design.md)                         | Public-site identity and responsive rules                                         |
 | [Brand and print comparison index](design-compare/README.md) | Scratch identity, visiting-card and print galleries                               |
 

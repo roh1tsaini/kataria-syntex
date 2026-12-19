@@ -1,9 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtTime } from "@kataria-syntex/app-core/format-date";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import type { ActiveStaffCode } from "@kataria-syntex/shared/staff-login";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import { ScreenNotice } from "./screen-notice";
@@ -13,13 +11,11 @@ import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 
 export function StaffLoginCodes() {
   const ownerId = useAuth((s) => s.user?.id);
+  const listLoginCodes = useAuth((s) => s.listLoginCodes);
   const codes = useInfiniteQuery({
     queryKey: ["owner-security", ownerId, "staff-login-codes"],
     initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      api<{ codes: ActiveStaffCode[]; nextCursor: string | null }>(
-        `/auth/staff-login/codes${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`,
-      ),
+    queryFn: ({ pageParam }) => listLoginCodes(pageParam || null),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 0,
     gcTime: 0,

@@ -399,7 +399,7 @@ function ContrastChoices<T extends string>({
   );
 }
 
-/** App contrast, border contrast, contrast color and solid surfaces. */
+/** App contrast, border contrast and contrast color. */
 export function ContrastSettings() {
   const {
     contrast,
@@ -408,18 +408,13 @@ export function ContrastSettings() {
     setBorderContrast,
     contrastColor,
     setContrastColor,
-    solidSurfaces,
-    setSolidSurfaces,
     resetContrast,
   } = useTheme();
   const id = useId();
   const changed =
     contrast !== DEFAULT_CONTRAST ||
     borderContrast !== DEFAULT_BORDER_CONTRAST ||
-    contrastColor !== DEFAULT_CONTRAST_COLOR ||
-    solidSurfaces;
-  // High and Maximum always use solid surfaces; the switch shows that.
-  const solidFromContrast = contrast !== DEFAULT_CONTRAST;
+    contrastColor !== DEFAULT_CONTRAST_COLOR;
   const selectedColor = CONTRAST_COLORS.find(
     (option) => option.value === contrastColor,
   );
@@ -505,30 +500,6 @@ export function ContrastSettings() {
             {selectedColor?.description}
           </p>
         </fieldset>
-        <div className="contrast-group contrast-switch-row">
-          <div className="min-w-0 flex-1">
-            <p id={`${id}-solid`} className="contrast-group-title">
-              Solid surfaces
-            </p>
-            <p id={`${id}-solid-hint`} className="contrast-group-hint">
-              {solidFromContrast
-                ? "Always on with High and Maximum contrast."
-                : "Turns off see-through glass on bars, menus and popups."}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            className="appearance-switch"
-            aria-checked={solidSurfaces || solidFromContrast}
-            aria-labelledby={`${id}-solid`}
-            aria-describedby={`${id}-solid-hint`}
-            disabled={solidFromContrast}
-            onClick={() => setSolidSurfaces(!solidSurfaces)}
-          >
-            <span className="appearance-switch-thumb" aria-hidden="true" />
-          </button>
-        </div>
       </div>
     </section>
   );

@@ -7,8 +7,8 @@
  * its resting place. That puts its top edge exactly at the viewport bottom, so
  * no pixel, gap or safe-area strip shows before the first frame, and the exit
  * reverses to that same place before the portal unmounts. The scrim fades on
- * the surface's own timing, in and out, and the shared backdrop keeps its glass
- * for the whole exit instead of sharpening on its first frame.
+ * the surface's own timing, in and out, and the shared backdrop keeps its flat
+ * dim for the whole exit instead of sharpening on its first frame.
  *
  * A phone alert and a phone form island also mount on wide layouts, where they
  * are centered dialogs. Only a marked surface slides: the wide popup keeps its

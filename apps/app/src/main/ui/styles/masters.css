@@ -211,22 +211,6 @@
   width: 32%;
 }
 
-/* History uses the shared phone register pill (screens.css .receipt-actions)
-   and sits above the card's stretched name link. */
-.master-card-history {
-  position: relative;
-  z-index: var(--z-base);
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-}
-
-/* Keep the phone touch minimum on its own, whatever list holds the card. */
-@media (width < 768px) {
-  .master-card-history {
-    min-height: var(--touch-min);
-  }
-}
-
 .master-card-info {
   margin-top: var(--space-unit);
   color: var(--muted-foreground);

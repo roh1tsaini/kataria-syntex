@@ -1,8 +1,8 @@
 name: Pipeline
 
-# plan -> [checks, web-ci, docs-ci, status-ci, app-tests, app-build, browser] -> gate
+# plan -> [checks, web-ci, app-tests, app-build, browser] -> gate
 # gate -> [deploy-web, desktop matrix, android]
-# [desktop, android] -> publish-releases -> deploy-app -> deploy-docs
+# [desktop, android] -> publish-releases -> deploy-app
 #
 # The plan job reads the changed paths and decides which lanes run, so a push
 # that only touches the website never waits for Android, and a pull request
@@ -10,9 +10,7 @@ name: Pipeline
 # unplanned lane did, so routing can never hide a broken target. Deploys keep
 # `gate` as an ancestor: nothing reaches Cloudflare or R2 with a failed lane.
 # Routine main pushes deploy the app without native publication; release
-# pushes require successful publication first. The docs Worker deploys last
-# because its private service binding targets the app Worker. See DEPLOY.md
-# Section 4.
+# pushes require successful publication first. See DEPLOY.md Section 4.
 
 on:
   workflow_dispatch:
@@ -24,7 +22,6 @@ on:
           - auto
           - web
           - app
-          - docs
           - desktop
           - android
           - native
@@ -77,8 +74,6 @@ jobs:
       changed_files_json: ${{ steps.plan.outputs.changed_files_json }}
       turbo_filters: ${{ steps.plan.outputs.turbo_filters }}
       run_web: ${{ steps.plan.outputs.run_web }}
-      run_docs: ${{ steps.plan.outputs.run_docs }}
-      run_status: ${{ steps.plan.outputs.run_status }}
       run_app_tests: ${{ steps.plan.outputs.run_app_tests }}
       run_app_browser: ${{ steps.plan.outputs.run_app_browser }}
       run_app_build: ${{ steps.plan.outputs.run_app_build }}
@@ -87,7 +82,6 @@ jobs:
       upload_app_electron: ${{ steps.plan.outputs.upload_app_electron }}
       deploy_web: ${{ steps.plan.outputs.deploy_web }}
       deploy_app: ${{ steps.plan.outputs.deploy_app }}
-      deploy_docs: ${{ steps.plan.outputs.deploy_docs }}
       is_release: ${{ steps.plan.outputs.is_release }}
       run_desktop: ${{ steps.plan.outputs.run_desktop }}
       run_android: ${{ steps.plan.outputs.run_android }}
@@ -97,7 +91,6 @@ jobs:
       app_version: ${{ steps.plan.outputs.app_version }}
       cache_key_checks: ${{ steps.plan.outputs.cache_key_checks }}
       cache_key_web: ${{ steps.plan.outputs.cache_key_web }}
-      cache_key_docs: ${{ steps.plan.outputs.cache_key_docs }}
       plan_summary: ${{ steps.plan.outputs.plan_summary }}
     steps:
       # Full history so the planner can diff a push or pull request against
@@ -289,77 +282,6 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
 
-  docs-ci:
-    name: "Docs site build and tests"
-    needs: plan
-    if: ${{ needs.plan.outputs.run_docs == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          workspace: "@kataria-syntex/docs"
-
-      - name: Cache the Next.js build output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: apps/docs/.next/cache
-          key: docs-build-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.cache_key_docs }}
-          restore-keys: docs-build-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Build the docs static export
-        working-directory: apps/docs
-        run: bun run build
-
-      - name: Docs site tests
-        working-directory: apps/docs
-        run: bun run test
-
-      - name: Upload the docs static export
-        if: ${{ needs.plan.outputs.deploy_docs == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ks-docs-out
-          path: apps/docs/out
-          if-no-files-found: error
-          retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
-
-  status-ci:
-    name: "Status app build and tests"
-    needs: plan
-    if: ${{ needs.plan.outputs.run_status == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          workspace: "@kataria-syntex/status"
-
-      - name: Status app tests
-        working-directory: apps/status
-        run: bun run test
-
-      - name: Build the status app
-        working-directory: apps/status
-        run: bun run build
-
-      - name: Install Chromium for the status page checks
-        uses: ./.github/actions/setup-playwright
-        with:
-          working-directory: apps/status
-
-      # The suite serves the page itself with Vite on port 1430, so it needs no
-      # deployed Worker.
-      - name: Status page browser checks
-        working-directory: apps/status
-        run: bun --no-env-file run test:ui
-
   app-tests:
     name: "App unit, API and database contracts"
     needs: plan
@@ -504,8 +426,7 @@ jobs:
     # reports this check as failed.
     name: "Gate: tests, typecheck, lint, format, build"
     if: ${{ always() && !cancelled() }}
-    needs:
-      [plan, checks, web-ci, docs-ci, status-ci, app-tests, app-build, browser]
+    needs: [plan, checks, web-ci, app-tests, app-build, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -545,8 +466,6 @@ jobs:
           done <<'LANES'
           checks:run_checks
           web-ci:run_web
-          docs-ci:run_docs
-          status-ci:run_status
           app-tests:run_app_tests
           app-build:run_app_build
           browser:run_app_browser
@@ -1108,45 +1027,6 @@ jobs:
             --data "$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$TELEGRAM_WEBHOOK_SECRET" '{url:$url,secret_token:$secret}')")
           echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
 
-  deploy-docs:
-    name: "Deploy docs site to Cloudflare"
-    # The docs Worker reaches the app Worker through a service binding that
-    # names its SharedDocuments entrypoint, and Cloudflare rejects a deploy
-    # whose binding target is missing. Deploying after deploy-app also keeps
-    # the viewer on the same release as the app it reads from.
-    needs: [plan, gate, deploy-app]
-    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.deploy_docs == 'true' && ((needs.plan.outputs.deploy_app == 'true' && needs['deploy-app'].result == 'success') || (needs.plan.outputs.deploy_app == 'false' && needs['deploy-app'].result == 'skipped')) }}
-    concurrency:
-      group: deploy-docs-${{ github.ref }}
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          workspace: "@kataria-syntex/docs"
-
-      # docs-ci built and tested this export; the deploy never rebuilds it.
-      # The export must exist as apps/docs/out before wrangler uploads the
-      # assets directory that wrangler.jsonc names.
-      - name: Download the docs static export
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ks-docs-out
-          path: apps/docs/out
-
-      # No extra secrets: the Worker has no database, R2 bucket or Telegram
-      # binding, and the service binding needs no credential of its own.
-      - name: Deploy docs worker
-        working-directory: apps/docs
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx wrangler deploy
-
   cleanup-artifacts:
     name: "Clean up this run and older Pipeline runs"
     # Runs even after a failed lane, because the artifacts are already spent.
@@ -1157,8 +1037,6 @@ jobs:
         prune-artifacts,
         checks,
         web-ci,
-        docs-ci,
-        status-ci,
         app-tests,
         app-build,
         browser,
@@ -1168,7 +1046,6 @@ jobs:
         android,
         publish-releases,
         deploy-app,
-        deploy-docs,
       ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

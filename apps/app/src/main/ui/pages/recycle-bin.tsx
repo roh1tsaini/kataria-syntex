@@ -35,12 +35,13 @@ import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
-  REGISTER_ACTION,
+  RegisterActions,
   RegisterCard,
   RegisterCardActions,
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
+  type RegisterAction,
 } from "@/ui/components/register-card";
 import {
   REGISTER_PERIOD_OPTIONS,
@@ -134,8 +135,8 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   isLast = false,
   start,
   measure,
-  disabled,
-  loading,
+  restorable,
+  restoreBusy,
   deletedLabel,
   onRestore,
 }: {
@@ -144,11 +145,26 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   isLast?: boolean;
   start?: number;
   measure: (element: HTMLElement | null) => void;
-  disabled: boolean;
-  loading: boolean;
+  /** Whether this record may be restored at all; otherwise no menu shows. */
+  restorable: boolean;
+  /** Whether any restore is in flight, so a second tap never double-fires. */
+  restoreBusy: boolean;
   deletedLabel: string;
   onRestore: (item: RecycleItem) => Promise<void>;
 }) {
+  const actions: RegisterAction[] = restorable
+    ? [
+        {
+          label: "Restore",
+          name: `Restore ${item.title}`,
+          icon: RotateCcw,
+          onSelect: () => {
+            if (restoreBusy) return;
+            void onRestore(item);
+          },
+        },
+      ]
+    : [];
   if (start !== undefined) {
     return (
       <li
@@ -175,7 +191,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
         />
         <RegisterCardActions
           status={
-            // Wraps under enlarged text instead of pushing the Restore pill
+            // Wraps under enlarged text instead of pushing the row action
             // out of the footer.
             <span className="tabular-nums text-(length:--text-meta) text-muted-foreground">
               {item.purgeAt === null
@@ -184,16 +200,11 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
             </span>
           }
         >
-          <LoadingButton
-            {...REGISTER_ACTION}
-            disabled={disabled}
-            loading={loading}
-            aria-label={`Restore ${item.title}`}
-            onClick={() => void onRestore(item)}
-          >
-            <RotateCcw aria-hidden />
-            Restore
-          </LoadingButton>
+          <RegisterActions
+            record={item.title}
+            actions={actions}
+            layout="card"
+          />
         </RegisterCardActions>
       </li>
     );
@@ -222,16 +233,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
       </td>
       <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
-          <LoadingButton
-            {...REGISTER_ACTION}
-            disabled={disabled}
-            loading={loading}
-            aria-label={`Restore ${item.title}`}
-            onClick={() => void onRestore(item)}
-          >
-            <RotateCcw aria-hidden />
-            <span>Restore</span>
-          </LoadingButton>
+          <RegisterActions record={item.title} actions={actions} layout="row" />
         </div>
       </td>
     </tr>
@@ -279,8 +281,8 @@ const RecycleCardList = memo(function RecycleCardList({
             isLast={virtualRow.index === rows.length - 1}
             start={virtualRow.start}
             measure={cardsWindow.measureElement}
-            disabled={!canRestore(item) || restoringId !== null}
-            loading={restoringId === item.id}
+            restorable={canRestore(item)}
+            restoreBusy={restoringId !== null}
             deletedLabel={fmtRelative(item.deletedAt, relativeTimeOptions)}
             onRestore={onRestore}
           />
@@ -365,8 +367,8 @@ const RecycleTableList = memo(function RecycleTableList({
                   item={item}
                   index={virtualRow.index}
                   measure={tableWindow.measureElement}
-                  disabled={!canRestore(item) || restoringId !== null}
-                  loading={restoringId === item.id}
+                  restorable={canRestore(item)}
+                  restoreBusy={restoringId !== null}
                   deletedLabel={fmtRelative(
                     item.deletedAt,
                     relativeTimeOptions,

@@ -22,7 +22,7 @@ import {
   staffUpdateInputSchema,
   staffIdSchema,
 } from "./staff-inputs";
-import { resetStaffAccess } from "./staff-login";
+import { resetStaffAccess } from "./otp-login";
 import {
   createWorkRole,
   updateWorkRole,
@@ -98,9 +98,9 @@ export function botCommandGuide(name: TelegramCommandName): string {
     case "edit_role":
       return `Edit a reusable work role\n/edit_role Current role name | name=New name | permissions=view,orders\nInclude only changes needed. Use all or none for permissions.\n\n${BOT_PERMISSION_HELP}\nChanges affect everyone assigned the role without signing them out.`;
     case "allow":
-      return "Allow a Telegram administrator\n/allow NUMERIC_ID\nOr reply /allow to their message in this group.\n\nThey receive full staff, role, code and log management. Owner recovery stays with the primary owner. Only the primary owner can allow/remove administrators.";
+      return "Allow a Telegram administrator\n/allow NUMERIC_ID\n\nThey manage staff, roles, codes and logs from their own private chat with this bot. Owner setup and owner codes stay with the primary owner. Only the primary owner can allow or remove administrators.";
     case "remove_admin":
-      return "/remove_admin NUMERIC_ID\nRemoves command authority and invalidates their pending confirmations. Group-message access is controlled separately by group membership.";
+      return "/remove_admin NUMERIC_ID\nRemoves command authority and invalidates their pending confirmations.";
     default:
       return "Use /help for management commands and buttons.";
   }
@@ -213,7 +213,7 @@ export async function botChangeAdmin(
   await botPropose(
     context,
     action,
-    `${enabled ? "Allow" : "Remove"} Telegram administrator ${telegramId}?\n${enabled ? "They can manage staff, roles, delivery codes and logs. Owner recovery stays with you." : "Command authority and pending confirmations will be removed. Group membership controls who can read group messages."}`,
+    `${enabled ? "Allow" : "Remove"} Telegram administrator ${telegramId}?\n${enabled ? "They can manage staff, roles, delivery codes and logs from their private chat. Owner setup and owner codes stay with you." : "Command authority and pending confirmations will be removed."}`,
   );
 }
 
@@ -221,7 +221,6 @@ export async function botPrepareCommand(
   context: BotContext,
   name: TelegramCommandName,
   argument: string,
-  replyUserId?: number,
 ): Promise<boolean> {
   if (
     ![
@@ -241,7 +240,7 @@ export async function botPrepareCommand(
     return false;
   const fields = telegramFields(argument);
   const first = fields[0] ?? "";
-  if (!first && !(name === "allow" && replyUserId)) {
+  if (!first) {
     await botReply(context, botCommandGuide(name));
     return true;
   }
@@ -364,11 +363,7 @@ export async function botPrepareCommand(
     return true;
   }
   if (name === "allow" || name === "remove_admin") {
-    await botChangeAdmin(
-      context,
-      first || String(replyUserId ?? ""),
-      name === "allow",
-    );
+    await botChangeAdmin(context, first, name === "allow");
     return true;
   }
   return false;

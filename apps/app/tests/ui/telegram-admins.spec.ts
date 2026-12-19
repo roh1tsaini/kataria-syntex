@@ -1,9 +1,28 @@
 import { test, expect } from "./fixtures/app";
 import { signInAsStaff } from "./fixtures/staff-route";
+import { DEMO_CODE } from "../../scripts/demo/content/records";
+import type { Page } from "@playwright/test";
 
 const primaryOwnerId = "900000001";
 const enabledAdminId = "712345678";
 const ownerUserId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+/**
+ * Opens one administrator row's 3-dot menu and picks an action. Wide layouts
+ * open a menu; phone opens a sheet of buttons.
+ */
+async function pickAdminAction(page: Page, id: string, action: string) {
+  const label = `Actions for Telegram administrator ${id}`;
+  await page.getByRole("button", { name: label, exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: action, exact: true })
+    .or(
+      page
+        .getByRole("dialog", { name: label, exact: true })
+        .getByRole("button", { name: action, exact: true }),
+    )
+    .click();
+}
 
 const viewports = [
   { name: "wide", width: 1280, height: 900 },
@@ -44,7 +63,9 @@ for (const viewport of viewports) {
         page.getByText(primaryOwnerId, { exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByText(`Telegram · ${enabledAdminId}`, { exact: true }),
+        page
+          .locator("#setting-telegram")
+          .getByText(enabledAdminId, { exact: true }),
       ).toBeVisible();
       await expect(
         page.getByText("App · Demo user", { exact: true }).first(),
@@ -150,23 +171,34 @@ test("an uncertain Telegram administrator write is not retried and keeps its dra
   expect(attempts).toBe(1);
 });
 
-test("the same Telegram administrator add resumes once after authenticator proof", async ({
+test("the same Telegram administrator add resumes once after the owner code proof", async ({
   page,
 }) => {
-  const writes: { method: string; body: unknown }[] = [];
+  const writes: { method: string; path: string; body: unknown }[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/auth/") && request.method() !== "GET") {
+      const raw = request.postData();
+      writes.push({
+        method: request.method(),
+        path: url.pathname,
+        body: raw ? JSON.parse(raw) : null,
+      });
+    }
+  });
   let codeReads = 0;
-  await page.route("**/api/auth/staff-login/codes", async (route) => {
+  await page.route("**/api/auth/login/codes", async (route) => {
     if (route.request().method() === "GET") codeReads++;
     return route.fallback();
   });
+  let attempts = 0;
   await page.route("**/api/auth/telegram-admins", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    const body: unknown = route.request().postDataJSON();
-    writes.push({ method: route.request().method(), body });
-    if (writes.length === 1)
+    attempts++;
+    if (attempts === 1)
       return route.fulfill({
         status: 403,
-        json: { error: "recent_totp_required" },
+        json: { error: "owner_proof_required" },
       });
     return route.fallback();
   });
@@ -175,12 +207,17 @@ test("the same Telegram administrator add resumes once after authenticator proof
   await idField.fill("745671239");
   await page.getByRole("button", { name: "Allow Telegram ID" }).click();
 
-  const proof = page.getByRole("dialog", {
-    name: "Confirm with authenticator",
-  });
+  // The write answers owner_proof_required: a fresh code goes to the owner
+  // and the neutral Enter code prompt asks for it before the retry.
+  const proof = page.getByRole("dialog", { name: "Enter code", exact: true });
   await expect(proof).toBeVisible();
+  const proofText = await proof.evaluate(
+    (element) => (element as HTMLElement).innerText,
+  );
+  expect(proofText).toContain("Enter the 8-digit code to continue.");
+  expect(proofText).not.toMatch(/telegram|authenticator/i);
   await expect(idField).toHaveValue("745671239");
-  await proof.getByLabel("Authenticator code").fill("123456");
+  await proof.getByLabel("Code", { exact: true }).fill(DEMO_CODE);
   await proof.getByRole("button", { name: "Confirm", exact: true }).click();
 
   await expect(
@@ -191,8 +228,22 @@ test("the same Telegram administrator add resumes once after authenticator proof
   ).toBeVisible();
   await expect.poll(() => codeReads).toBeGreaterThan(1);
   expect(writes).toEqual([
-    { method: "POST", body: { telegramId: "745671239" } },
-    { method: "POST", body: { telegramId: "745671239" } },
+    {
+      method: "POST",
+      path: "/api/auth/telegram-admins",
+      body: { telegramId: "745671239" },
+    },
+    { method: "POST", path: "/api/auth/owner/proof/start", body: null },
+    {
+      method: "POST",
+      path: "/api/auth/owner/proof/verify",
+      body: { code: DEMO_CODE },
+    },
+    {
+      method: "POST",
+      path: "/api/auth/telegram-admins",
+      body: { telegramId: "745671239" },
+    },
   ]);
   await expect(idField).toHaveValue("");
 });
@@ -218,11 +269,7 @@ test("the primary Telegram owner ID cannot be added and cancel keeps an admin", 
   await expect(idField).toHaveValue(primaryOwnerId);
   expect(writes).toEqual([]);
 
-  await page
-    .getByRole("button", {
-      name: `Remove Telegram administrator ${enabledAdminId}`,
-    })
-    .click();
+  await pickAdminAction(page, enabledAdminId, "Remove");
   const confirmation = page.getByRole("alertdialog", {
     name: `Remove Telegram administrator ${enabledAdminId}?`,
   });

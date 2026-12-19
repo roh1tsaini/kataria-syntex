@@ -657,6 +657,19 @@ function OrdersSkeleton() {
           searchLabel="Search orders"
           placeholder="Search orders"
         />
+        {/* The loaded phone register's own status chips, disabled: the strip
+         * sits above the card, where the loaded screen renders it, so the boot
+         * frame reserves the row or the handoff drops the card by its height.
+         * Wide keeps the List/Board switch instead and paints no strip. */}
+        {phone && (
+          <div className="section-chips register-section-chips">
+            <span className="section-chip">All</span>
+            <span className="section-chip">Open</span>
+            <span className="section-chip">In progress</span>
+            <span className="section-chip">Completed</span>
+            <span className="section-chip">Cancelled</span>
+          </div>
+        )}
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="orders"

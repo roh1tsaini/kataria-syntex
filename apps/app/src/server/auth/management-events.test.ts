@@ -79,14 +79,13 @@ function database(steps: Step[]) {
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "management-events-test-secret".padEnd(32, "x"),
 };
 const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
   updateId: 55,
   actorId: 67890,
-  chatId: -1001234567890,
-  chatType: "supergroup",
+  chatId: 67890,
+  chatType: "private",
   messageTimestamp: Math.floor(Date.now() / 1000),
 });
 if (!actor) throw new Error("test_telegram_actor_failed");

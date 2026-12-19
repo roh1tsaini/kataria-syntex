@@ -599,12 +599,12 @@ function SecurityPane({
 }
 
 /**
- * The Connected devices pane. The panel lists the sessions; the owner's Sign
- * in device action opens the QR approval dialog here, over the Settings
- * window, so the dialog never replaces the pane underneath it.
+ * The Connected devices pane. The panel lists the sessions; the Sign in
+ * device action opens the QR approval dialog here, over the Settings
+ * window, so the dialog never replaces the pane underneath it. Every
+ * signed-in user can approve their own new device.
  */
 function DevicesPane() {
-  const isOwner = useAuth((state) => state.user?.role === "super_admin");
   const [qrApproveOpen, setQrApproveOpen] = useState(false);
   return (
     <>
@@ -620,18 +620,11 @@ function DevicesPane() {
           </DelayedSkeleton>
         }
       >
-        <DevicesPanel
-          onSignInDevice={isOwner ? () => setQrApproveOpen(true) : undefined}
-        />
+        <DevicesPanel onSignInDevice={() => setQrApproveOpen(true)} />
       </Suspense>
-      {isOwner && (
-        <Suspense fallback={null}>
-          <QrApproveDialog
-            open={qrApproveOpen}
-            onOpenChange={setQrApproveOpen}
-          />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <QrApproveDialog open={qrApproveOpen} onOpenChange={setQrApproveOpen} />
+      </Suspense>
     </>
   );
 }
@@ -715,7 +708,7 @@ const SETTING_CATALOG: SettingEntry[] = [
     id: "setting-contrast",
     title: "Contrast",
     section: "contrast",
-    keywords: "border color solid surfaces display",
+    keywords: "border color display",
   },
   {
     id: "setting-haptics",
@@ -753,13 +746,12 @@ const SETTING_CATALOG: SettingEntry[] = [
     title: "Sign in device",
     section: "devices",
     keywords: "qr approve link pair new device code",
-    ownerOnly: true,
   },
   {
     id: "setting-account",
     title: "Account",
     section: "security",
-    keywords: "access role authenticator",
+    keywords: "access role",
   },
   {
     id: "setting-sign-out",

@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowRight, Download, Monitor, ShieldCheck } from "lucide-react";
 import { isPlainBrowser } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
@@ -58,44 +58,11 @@ function PublicHeaderSkeleton() {
 }
 
 /**
- * One line of context per sign-in step, so a first visit explains itself.
- *
- * The map lives in this boot module because the loading frame paints these
- * words before the sign-in page's own lazy chunk exists; `pages/auth.tsx`
- * imports it, so the loaded card and its loading frame can never drift apart.
- * It states all three steps, including the owner step a URL never opens, so a
- * new step cannot land with copy the frame cannot show.
+ * The sign-in loading frame. One screen for every role: the brand row, the
+ * card heading and the waiting block the loaded page paints while settings
+ * load. No step tabs, no role split: the copy is the same for everyone.
  */
-export type AuthStep = "staff" | "owner" | "setup";
-
-export const STEP_COPY: Record<
-  AuthStep,
-  { title: string; description: string }
-> = {
-  staff: {
-    title: "Sign in",
-    description: "Use the account your owner set up for you.",
-  },
-  owner: {
-    title: "Owner sign in",
-    description: "Only the owner can approve a new device.",
-  },
-  setup: {
-    title: "Owner setup or recovery",
-    description:
-      "Set up or recover the owner account from the private Telegram chat.",
-  },
-};
-
-/** The steps a URL can open: `?mode=owner-setup` lands on setup, otherwise
- *  staff. The owner step is reached by its button, never by a link. */
-type AuthSkeletonStep = Extract<AuthStep, "staff" | "setup">;
-
 export function AuthSkeleton() {
-  const [params] = useSearchParams();
-  const step: AuthSkeletonStep =
-    params.get("mode") === "owner-setup" ? "setup" : "staff";
-  const copy = STEP_COPY[step];
   const demo = import.meta.env.MODE === "demo";
   return (
     <main className="auth-page" role="status" aria-label="Loading sign-in…">
@@ -105,15 +72,13 @@ export function AuthSkeleton() {
           <Card className="auth-card">
             <CardHeader>
               <CardTitle className="auth-title" role="heading" aria-level={1}>
-                {copy.title}
+                Sign in
               </CardTitle>
-              <CardDescription>{copy.description}</CardDescription>
+              <CardDescription>
+                Use your username, email or phone to continue.
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              {/* The card body mirrors the page's own first frame while the
-               * sign-in settings load: the waiting line, then the footer
-               * with the step switch. The switch stays disabled because
-               * only the loaded page can move steps. */}
               <div className="flex flex-col gap-4">
                 <div className="auth-step">
                   {/* The page's own waiting block. The frame's `main` already
@@ -126,27 +91,13 @@ export function AuthSkeleton() {
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-col gap-2 border-t border-border pt-4">
-                  {demo && (
+                {demo && (
+                  <div className="flex flex-col gap-2 border-t border-border pt-4">
                     <Button variant="outline" disabled>
                       Open the sample workspace
                     </Button>
-                  )}
-                  {step === "staff" ? (
-                    <Button variant="ghost" disabled>
-                      Owner sign in
-                    </Button>
-                  ) : (
-                    <>
-                      <Button variant="outline" disabled>
-                        Back to owner sign in
-                      </Button>
-                      <Button variant="ghost" disabled>
-                        Staff sign in
-                      </Button>
-                    </>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>

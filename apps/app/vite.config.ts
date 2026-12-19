@@ -37,10 +37,6 @@ const UI_TEST_MODULES: Record<string, { source: string; output: string }> = {
     source: "tests/ui/fixtures/account-caches.ts",
     output: "tests/ui/fixtures/account-caches.ts",
   },
-  "challan-qr": {
-    source: "src/main/lib/challan-qr.ts",
-    output: "src/main/lib/challan-qr.ts",
-  },
   "toast-store": {
     source: "src/main/ui/components/toast-store.ts",
     output: "src/main/ui/components/toast-store.ts",

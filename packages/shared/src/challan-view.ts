@@ -149,7 +149,7 @@ function resolveDeliveryAt(
 export function deliveryChallanView(
   record: ChallanRecord,
   sources: ChallanPrintSources,
-  options: { triplicate?: boolean; qrSvg?: string | null } = {},
+  options: { triplicate?: boolean } = {},
 ): DeliveryChallanView {
   const party = sources.party?.kind === "party" ? sources.party : null;
   const brokerParty = sources.broker?.kind === "party" ? sources.broker : null;
@@ -176,7 +176,6 @@ export function deliveryChallanView(
     remarks: record.remarks,
     rows: challanViewRows(record.rows, sources.colors),
     copies,
-    qrSvg: options.qrSvg ?? null,
   };
 }
 
@@ -200,7 +199,7 @@ export type JobWorkSendPrintSources = {
 export function jobWorkSendView(
   record: JobWorkSendRecord,
   sources: JobWorkSendPrintSources,
-  options: { triplicate?: boolean; qrSvg?: string | null } = {},
+  options: { triplicate?: boolean } = {},
 ): DeliveryChallanView {
   const jobWorker =
     sources.jobWorker?.kind === "party" ? sources.jobWorker : null;
@@ -226,6 +225,5 @@ export function jobWorkSendView(
     remarks: record.remarks,
     rows: challanViewRows(record.rows, sources.colors),
     copies,
-    qrSvg: options.qrSvg ?? null,
   };
 }

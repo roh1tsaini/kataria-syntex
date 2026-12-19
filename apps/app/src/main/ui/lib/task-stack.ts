@@ -45,7 +45,6 @@ export function withTaskStack<T>(
 
 /** Layers for Settings > Security. */
 export type SecurityTaskLayer =
-  | { kind: "staff-new" }
   | { kind: "staff-detail"; id: string }
   | { kind: "staff-edit"; id: string }
   | { kind: "role-new" }
@@ -53,7 +52,7 @@ export type SecurityTaskLayer =
   | { kind: "staff-devices"; id: string };
 
 function parseSecurityTaskLayer(part: string): SecurityTaskLayer | null {
-  if (part === "staff-new" || part === "role-new") return { kind: part };
+  if (part === "role-new") return { kind: part };
   const separator = part.indexOf(":");
   if (separator === -1) return null;
   const kind = part.slice(0, separator);
@@ -75,7 +74,6 @@ function parseSecurityTaskLayer(part: string): SecurityTaskLayer | null {
 
 export function serializeSecurityTaskLayer(layer: SecurityTaskLayer): string {
   switch (layer.kind) {
-    case "staff-new":
     case "role-new":
       return layer.kind;
     default:

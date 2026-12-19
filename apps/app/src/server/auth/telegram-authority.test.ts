@@ -14,7 +14,6 @@ import {
 
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "fixed-test-secret".padEnd(32, "x"),
 };
 
@@ -25,8 +24,8 @@ function metadata(
   return {
     updateId: 987654321,
     actorId: 12345,
-    chatId: -1001234567890,
-    chatType: "supergroup",
+    chatId: 12345,
+    chatType: "private",
     messageTimestamp: Math.floor(now / 1000),
     ...changes,
   };
@@ -36,7 +35,7 @@ function makeActor(actorId: number, now = Date.now()) {
   return createTelegramActor(
     env,
     env.TELEGRAM_WEBHOOK_SECRET,
-    metadata(now, { actorId }),
+    metadata(now, { actorId, chatId: actorId }),
     now,
   );
 }
@@ -77,15 +76,16 @@ describe("Telegram actors", () => {
     expect(validTelegramWebhookSecret(env, "x".repeat(32))).toBe(false);
   });
 
-  test("requires the timing-safe webhook secret, configured group, and a fresh message", () => {
+  test("requires the timing-safe webhook secret, a private sender-own chat, and a fresh message", () => {
     const now = 1_800_000_000_000;
     const fresh = metadata(now);
     expect(createTelegramActor(env, "wrong-secret", fresh, now)).toBeNull();
+    // Group chats grant no command authority: no actor is ever created.
     expect(
       createTelegramActor(
         env,
         env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { chatId: -1001234567891 }),
+        metadata(now, { chatId: -1001234567890, chatType: "supergroup" }),
         now,
       ),
     ).toBeNull();
@@ -93,7 +93,16 @@ describe("Telegram actors", () => {
       createTelegramActor(
         env,
         env.TELEGRAM_WEBHOOK_SECRET,
-        metadata(now, { chatType: "private" }),
+        metadata(now, { chatId: -1001234567890, chatType: "group" }),
+        now,
+      ),
+    ).toBeNull();
+    // Private chat but sender id != chat id: rejected.
+    expect(
+      createTelegramActor(
+        env,
+        env.TELEGRAM_WEBHOOK_SECRET,
+        metadata(now, { chatId: 99999 }),
         now,
       ),
     ).toBeNull();
@@ -121,6 +130,19 @@ describe("Telegram actors", () => {
         now,
       ),
     ).toBeNull();
+  });
+
+  test("a valid private-chat update from the sender's own chat creates an actor", () => {
+    const now = 1_800_000_000_000;
+    const actor = createTelegramActor(
+      env,
+      env.TELEGRAM_WEBHOOK_SECRET,
+      metadata(now),
+      now,
+    );
+    expect(actor).not.toBeNull();
+    expect(actor?.actorId).toBe("12345");
+    expect(actor?.chatId).toBe("12345");
   });
 
   test("accepts the five-minute boundary and requires the original callback message timestamp", () => {

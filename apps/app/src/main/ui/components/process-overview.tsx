@@ -550,7 +550,12 @@ const ProcessOverviewCardList = memo(function ProcessOverviewCardList({
       {revealStart}
       <div
         ref={listRef}
-        className="process-list register-virtual-list"
+        // `receipt-cards` is the class the shell's register detector reads
+        // (app-shell.tsx `hasRegisterContent`), the same class the Orders
+        // card list carries: without it Home never states `data-register`,
+        // so the page keeps the smaller float clearance and the last card can
+        // slide under the bottom-left Search circle.
+        className="receipt-cards process-list register-virtual-list"
         style={{ height: cardsHeight }}
         role="region"
         aria-label="Company process list"

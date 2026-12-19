@@ -36,11 +36,6 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** 6-digit code for the legacy owner enrollment flows; unified login uses the 8-digit generator below. */
-export function generateOtpCode(): string {
-  return randomNumericCode(6);
-}
-
 /**
  * Unified sign-in code for every role (8 digits, see LOGIN_OTP_LENGTH in
  * packages/shared). Staff codes permit owner relay without a pre-approved
@@ -50,7 +45,7 @@ export function generateStaffOtpCode(): string {
   return randomNumericCode(8);
 }
 
-function randomNumericCode(digits: 6 | 8): string {
+function randomNumericCode(digits: 8): string {
   // Reject the incomplete range above the largest multiple to avoid modulo bias.
   const possibilities = 10 ** digits;
   const max = Math.floor(0x100000000 / possibilities) * possibilities;

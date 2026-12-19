@@ -90,7 +90,6 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 4      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
 | 4      | Colour recipe version         | implicit | `colors.recipes` JSON plus `history`                                                                               | current, retained revision                                                        |
 | 4      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
-| 4      | Shared document link          | explicit | `shared_document_links.revoked_at`                                                                                 | `active`, `revoked`                                                               |
 | 4      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
 | 5      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
 | 5      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
@@ -186,8 +185,8 @@ States: issued, consumed, expired, exhausted, stored on `staff_logins` with `exp
 | issued                       | issued    | repeat start with the same request id and secret | same claim secret, identifier and installation                  |
 | issued                       | consumed  | correct code within 5 minutes                    | compare-and-set on `consumed_at IS NULL` and `attempts` below 5 |
 | issued                       | issued    | wrong code                                       | `attempts` incremented under the row lock                       |
-| issued                       | exhausted | fifth wrong code                                 | `STAFF_CODE_ATTEMPTS` is 5                                      |
-| issued                       | expired   | `expires_at` passes                              | `STAFF_CODE_TTL_MS` is 5 minutes                                |
+| issued                       | exhausted | fifth wrong code                                 | `LOGIN_CODE_ATTEMPTS` is 5                                      |
+| issued                       | expired   | `expires_at` passes                              | `LOGIN_CODE_TTL_MS` is 5 minutes                                |
 | consumed, expired, exhausted | terminal  | repeat start                                     | rejected as `invalid_code`                                      |
 
 Unknown, disabled and ineligible identifiers get an indistinguishable expiring challenge with no code and no delivery, so probing any identifier costs the same.
@@ -363,7 +362,7 @@ One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and l
 
 `purgeExpiredBin` in [bin-maintenance.ts](src/server/lib/bin-maintenance.ts) is the scheduled, finite purge hook. Physical purge stays disabled until its history and rollout prerequisites pass, so it currently deletes nothing. When enabled, it commits per row: lock one candidate, recheck its expiry, delete it, then commit. A scheduled run handles at most three rows every five minutes, so one bad row cannot discard another row's purge.
 
-## Domain 4 - Orders, operation registers, masters, shared documents and diagnostics
+## Domain 4 - Orders, operation registers, masters and diagnostics
 
 ### Order and line status
 
@@ -408,11 +407,9 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 
 | From   | To     | Trigger                         | Guard                                          |
 | ------ | ------ | ------------------------------- | ---------------------------------------------- |
-| live   | binned | `changeOperationDeletion`       | stock released and shared links revoked in it  |
+| live   | binned | `changeOperationDeletion`       | stock released in it                           |
 | binned | live   | Recycle bin restore             | `history.restore` plus the register permission |
 | live   | edited | save, with a reason when issued | revision matches                               |
-
-A challan's printed shared link is part of the record's blast radius: binning revokes it in the same transaction, so a restore cannot revive a code that already left the office.
 
 ### Challan series numbering
 
@@ -446,28 +443,6 @@ A challan's printed shared link is part of the record's blast radius: binning re
 | live | binned    | delete                             | **Open:** not implemented, because no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
 
 Only `quality` has a duplicate-name rule today; see `SM-12` and `SM-D2`.
-
-### Shared document links
-
-`shared_document_links` is a bearer code with a revocation timestamp.
-
-| From    | To      | Trigger            | Guard                                         |
-| ------- | ------- | ------------------ | --------------------------------------------- |
-| none    | active  | print or copy link | challan locked and live                       |
-| active  | active  | print again        | the same code is returned, never a second one |
-| active  | revoked | turn off link      | idempotent update                             |
-| active  | revoked | challan binned     | revoked in the same transaction as the bin    |
-| revoked | active  | not allowed        | a new code is the only way back               |
-
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> Active : print or copy creates the code
-  Active --> Active : print again returns the same code
-  Active --> Revoked : turn off link
-  Active --> Revoked : challan binned, revoked in the same transaction
-  Revoked --> [*]
-```
 
 ### D1 diagnostics alerting
 
@@ -860,23 +835,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 - Guard now: [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts) line 37 `userId: string | null` on `SaveIntent`, line 66 `createOperationSaveController`, line 99 `function sameUser`, line 104 `function drop`, line 113 `if (!sameUser(intent.userId))`, line 211 `if (sameUser(pending.userId) && recovery) return;` with line 212 `drop(pending)`, line 239 `unmount()` clearing `busy` at line 246.
 - Regression test: [use-operation-save.test.ts](src/main/ui/hooks/use-operation-save.test.ts) line 120 "a committed write clears the intent, unlocks the guard and reports the save", line 267 "signing out mid-write drops the intent instead of locking the guard", line 333 "a stale intent from another user never blocks this user's first save", line 357 "an unmount during an in-flight write cannot leave busy stuck after a remount", line 402 "a remount republishes the unresolved save instead of losing it".
 
-### Issue 3 (P1 Medium) - Challan shared-link resurrection and order lifecycle guards
-
-#### SM-09 - Binning a challan left its bearer link alive
-
-- Status: `Fixed`
-- Defect: binning a challan set `deleted_at` without revoking `shared_document_links`, so the public link 404d while binned, revoke answered 404 because the challan was binned, and a later restore silently brought the code back.
-- Evidence: [operation-records.ts](src/server/modules/operation-records.ts) `changeOperationDeletion` deleted the record and left the link row untouched.
-- Trace:
-  1. A challan is printed, so an active code is created and handed to a party.
-  2. Staff bin the challan. The record leaves the register and the public page 404s.
-  3. Staff press Turn off link. `lockOperationChallan` excludes deleted rows, so the request answers 404.
-  4. Someone restores the challan from the Recycle bin.
-  5. The old code is active again, with no prompt and no reprint.
-- Invariant: a bearer code may never become live again without a person asking for it.
-- Fix: revoke active links in the same transaction as the bin, so a restore starts from `revoked` and a fresh print issues a new code.
-- Guard now: [operation-records.ts](src/server/modules/operation-records.ts) line 1030 `if (edit && kind === "challan")` revokes in the same transaction, with the update at line 1035 and `isNull(sharedDocumentLinks.revokedAt)` at line 1040. [shared-documents.ts](src/server/modules/shared-documents.ts) line 131 `lockOperationChallan` still refuses a binned row, which is now harmless because no live link can exist for one.
-- Regression test: [shared-documents.test.ts](src/server/modules/shared-documents.test.ts) line 551 "binning a challan turns its link off for good, so a restore issues a fresh code"; [operation-registers.test.ts](tests/api/operation-registers.test.ts) line 699 "deleting a challan retires its share link inside the same request".
+### Issue 3 (P1 Medium) - Order lifecycle guards
 
 #### SM-10 - Order status timestamp overwritten by a line-only change
 
@@ -940,8 +899,8 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
   4. The client shows a code entry screen for a code that cannot succeed.
 - Invariant: a terminal request is indistinguishable from a wrong secret.
 - Fix: reject a terminal request with the generic `invalid_code` 400 answer, the same one a wrong claim secret gets, so eligibility stays indistinguishable.
-- Guard now: [staff-login.ts](src/server/auth/staff-login.ts) line 119 tests `row.consumedAt || row.expiresAt <= nowIso || row.attempts >= STAFF_CODE_ATTEMPTS`, throwing `invalid_code` at line 123 with the 400 default from [errors.ts](src/server/auth/errors.ts) line 13.
-- Regression test: [staff-login.test.ts](src/server/auth/staff-login.test.ts) line 189 `test.each` over consumed, expired and guess-exhausted: "repeating the start of a %s request is rejected instead of reported as issued".
+- Guard now: [otp-login.ts](src/server/auth/otp-login.ts) lines 239-243 test `existingStaff.consumedAt || existingStaff.expiresAt <= nowIso || existingStaff.attempts >= LOGIN_CODE_ATTEMPTS`, throwing `invalid_code` with the 400 default from [errors.ts](src/server/auth/errors.ts) line 21.
+- Regression test: [otp-login.test.ts](src/server/auth/otp-login.test.ts) line 377 `test.each` over consumed, expired and guess-exhausted: "repeating the start of a %s staff request is rejected".
 
 #### SM-15b - Client-chosen request id could collide on insert
 
@@ -955,8 +914,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
   4. The route maps an unknown error to 500.
 - Invariant: a client-chosen identifier may not turn a race into a server error.
 - Fix: catch the duplicate key and answer in the same generic `invalid_code` 400 shape as a wrong secret.
-- Guard now: [staff-login.ts](src/server/auth/staff-login.ts) line 168 `if (isDuplicateKey(error)) throw new AuthFlowError("invalid_code");`.
-- Regression test: [staff-login.test.ts](src/server/auth/staff-login.test.ts) line 216 "a lost request-id race reports the generic failure instead of an unhandled error", asserting `{ code: "invalid_code", status: 400 }`.
+- Guard now: [otp-login.ts](src/server/auth/otp-login.ts) line 310 `if (isDuplicateKey(error)) throw new AuthFlowError("invalid_code");`.
 
 #### SM-15c - Display-name edits invalidated live OTPs
 
@@ -1028,7 +986,7 @@ Line numbers were re-checked against the current tree. Re-grep the quoted expres
 | --------- | ------- | -------------------------- | ------------------------------------------------- | ------- |
 | P0 High   | Issue 1 | SM-04, SM-05, SM-06, SM-07 | Client auth store, session validity, session hint | `Fixed` |
 | P0 High   | Issue 2 | SM-08                      | Safe save                                         | `Fixed` |
-| P1 Medium | Issue 3 | SM-09, SM-10, SM-11        | Shared document link, order status                | `Fixed` |
+| P1 Medium | Issue 3 | SM-10, SM-11               | Order status                                      | `Fixed` |
 | P1 Medium | Issue 4 | SM-12                      | Quality master                                    | `Fixed` |
 | P1 Medium | Issue 5 | SM-15a, SM-15b, SM-15c     | Staff login OTP, staff account                    | `Fixed` |
 | P1 Medium | Issue 6 | SM-16, SM-17, SM-18        | WhatsApp queue, Android installer, work tabs      | `Fixed` |

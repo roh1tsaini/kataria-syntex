@@ -412,17 +412,30 @@ export function ChallanSeriesDialog({
                       >
                         {termsOpen ? "Hide terms" : "Terms"}
                       </Button>
-                      <Checkbox
-                        checked={checked}
-                        disabled={saving}
-                        aria-label={`Reset ${row.series} every 1 April`}
-                        onChange={(event) =>
-                          setResetOverrides((current) => ({
-                            ...current,
-                            [row.series]: event.target.checked,
-                          }))
-                        }
-                      />
+                      {/* A bare checkbox hides its purpose from sighted
+                          users; the visible label names it while the
+                          aria-label keeps the full sentence for screen
+                          readers. */}
+                      <label
+                        htmlFor={`series-reset-${row.series}`}
+                        className="flex cursor-pointer items-center gap-(--space-2)"
+                      >
+                        <Checkbox
+                          id={`series-reset-${row.series}`}
+                          checked={checked}
+                          disabled={saving}
+                          aria-label={`Reset ${row.series} every 1 April`}
+                          onChange={(event) =>
+                            setResetOverrides((current) => ({
+                              ...current,
+                              [row.series]: event.target.checked,
+                            }))
+                          }
+                        />
+                        <span className="whitespace-nowrap text-(length:--text-meta) text-muted-foreground">
+                          1 Apr reset
+                        </span>
+                      </label>
                     </div>
                   </div>
                   {termsOpen && (

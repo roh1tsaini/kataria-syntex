@@ -14,9 +14,9 @@ import { answerTelegramCallback, editTelegramMessage } from "../lib/telegram";
 import { consumeFastBudget } from "../lib/fast-budget";
 import { recordDiagnostic } from "../lib/diagnostics";
 import {
-  createTelegramActor,
   authorizeTelegramAdmin,
   isTelegramPrimaryOwner,
+  type TelegramActor,
 } from "./telegram-authority";
 import { managementRead } from "./management";
 import { AuthFlowError, AuthorizationError } from "./errors";
@@ -78,7 +78,7 @@ async function confirmAction(
         and(
           eq(telegramPendingActions.nonce, nonce),
           eq(telegramPendingActions.actorId, context.actor.actorId),
-          eq(telegramPendingActions.groupId, context.actor.groupId),
+          eq(telegramPendingActions.groupId, context.actor.chatId),
         ),
       )
       .limit(1)
@@ -123,7 +123,7 @@ async function confirmAction(
     : `${MANAGEMENT_ACTION_LABELS[action.kind]}.\nCompleted by Telegram user ${context.actor.actorId}.\nUse /staff, /roles or /events to view the result.`;
   const edited = await editTelegramMessage(
     context.env,
-    context.actor.groupId,
+    context.actor.chatId,
     messageId,
     text,
     [],
@@ -146,7 +146,7 @@ async function status(context: BotContext): Promise<void> {
   } catch {
     await botReply(
       context,
-      "Bot reachable. Business database access is unavailable. Staff changes and new sign-in codes need the database to respond. Existing group messages remain available.",
+      "Bot reachable. Business database access is unavailable. Staff changes and new sign-in codes need the database to respond.",
       BOT_MAIN_KEYBOARD,
     );
   }
@@ -156,7 +156,6 @@ async function command(
   context: BotContext,
   name: TelegramCommandName,
   argument: string,
-  replyUserId?: number,
 ): Promise<void> {
   const primary = isTelegramPrimaryOwner(context.env, context.actor);
   if (name === "help" || name === "start") {
@@ -176,7 +175,7 @@ async function command(
   if (name === "whoami") {
     await botReply(
       context,
-      `Your Telegram ID: ${context.actor.actorId}\n${primary ? "Primary owner" : "Allowed Telegram administrator"}\nGroup ID: ${context.actor.groupId}`,
+      `Your Telegram ID: ${context.actor.actorId}\n${primary ? "Primary owner" : "Allowed Telegram administrator"}\nPrivate chat with this bot. Commands run only here; the group chat grants no command authority.`,
     );
     return;
   }
@@ -220,14 +219,7 @@ async function command(
     await botDiagnosticList(context);
     return;
   }
-  if (name === "setup" || name === "recover") {
-    await botReply(
-      context,
-      "Owner setup and recovery are available only to the primary owner in their private chat with this bot.",
-    );
-    return;
-  }
-  if (!(await botPrepareCommand(context, name, argument, replyUserId)))
+  if (!(await botPrepareCommand(context, name, argument)))
     await botReply(context, botHelpText(primary), BOT_MAIN_KEYBOARD);
 }
 
@@ -348,38 +340,22 @@ async function callback(
   throw new AuthFlowError("invalid_request");
 }
 
-/** Called only after the route verifies the webhook secret and parses a bounded update. */
-export async function handleTelegramGroupUpdate(
+/**
+ * Runs the shared bot commands and buttons for an already-verified private-chat
+ * actor (the caller checked the webhook secret, sender==chat and freshness).
+ * The primary owner and enabled allowlisted administrators are authorized
+ * here; group chats never reach this handler because they grant no command
+ * authority.
+ */
+export async function handleTelegramBotUpdate(
   env: Env,
-  secretHeader: string,
+  actor: TelegramActor,
   update: TelegramUpdate,
 ): Promise<void> {
   const incoming = update.callback_query;
   const message = incoming?.message ?? update.message;
   const sender = incoming?.from ?? update.message?.from;
-  if (
-    !message ||
-    !sender ||
-    sender.is_bot ||
-    update.message?.sender_chat !== undefined
-  )
-    return;
-  const actor = createTelegramActor(env, secretHeader, {
-    updateId: update.update_id,
-    actorId: sender.id,
-    chatId: message.chat.id,
-    chatType: message.chat.type,
-    messageTimestamp: message.date,
-  });
-  if (!actor) {
-    if (incoming && String(message.chat.id) === env.TELEGRAM_GROUP_ID)
-      await answerTelegramCallback(
-        env,
-        incoming.id,
-        "This menu expired. Send /help for a fresh menu.",
-      );
-    return;
-  }
+  if (!message || !sender || sender.is_bot) return;
   let db: Database | undefined;
   const context: BotContext = {
     env,
@@ -392,7 +368,7 @@ export async function handleTelegramGroupUpdate(
   const parsedCommand = update.message?.text
     ? parseTelegramCommand(update.message.text)
     : null;
-  if (!incoming && !parsedCommand) return;
+  if (!incoming && !parsedCommand && !update.message?.text) return;
   let acknowledgement = Promise.resolve(false);
   let authorized = false;
   try {
@@ -413,20 +389,16 @@ export async function handleTelegramGroupUpdate(
       if (incoming.data)
         await callback(context, incoming.data, message.message_id);
     } else if (parsedCommand) {
-      const replied = update.message?.reply_to_message?.from;
-      await command(
-        context,
-        parsedCommand.name,
-        parsedCommand.argument,
-        replied && !replied.is_bot ? replied.id : undefined,
-      );
+      await command(context, parsedCommand.name, parsedCommand.argument);
+    } else {
+      await command(context, "help", "");
     }
   } catch (error) {
     if (error instanceof AuthorizationError) {
       if (authorized)
         await botReply(
           context,
-          `This action is not available for Telegram user ${actor.actorId}. Only the requesting person can confirm; only the primary owner can manage the bot allowlist and owner recovery.`,
+          `This action is not available for Telegram user ${actor.actorId}. Only the requesting person can confirm; only the primary owner can manage the bot allowlist and owner setup.`,
         );
       else if (incoming)
         await answerTelegramCallback(

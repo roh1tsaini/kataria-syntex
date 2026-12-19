@@ -178,22 +178,6 @@
   visibility: hidden;
 }
 
-/* Front notices share the frosted popover surface while open; folded deck
-   edges and dismissing notices skip the backdrop pass. Solid surfaces, high
-   contrast and reduced transparency collapse these tokens back to opaque. */
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  :where(.toast-slot:not([data-tier="deck"], [data-closing="true"]))
-    .toast-card {
-    background: color-mix(
-      in srgb,
-      var(--popover) var(--overlay-popover-tint),
-      transparent
-    );
-    -webkit-backdrop-filter: var(--popover-backdrop-filter);
-    backdrop-filter: var(--popover-backdrop-filter);
-  }
-}
-
 .toast-badge {
   display: grid;
   width: var(--toast-tile);

@@ -1,8 +1,7 @@
 import { test, expect } from "./fixtures/app";
+import { DEMO_LOGIN } from "../../scripts/demo/content/records";
 
-const owner = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-
-test("manual device proof approves only the owner without fetching staff targets", async ({
+test("manual code approval grants the waiting device without fetching staff targets", async ({
   page,
 }, testInfo) => {
   let body: unknown;
@@ -70,7 +69,11 @@ test("manual device proof approves only the owner without fetching staff targets
   }
   const code = page.getByLabel("Login code");
   if (!wide) await expect(code).toBeFocused();
-  await code.fill("KSYNDEMK2226ABCD");
+  await code.fill(DEMO_LOGIN.code.replace(/-/g, ""));
+  // The waiting request resolves by code alone: the approver is the signed-in
+  // session, so no target account is chosen here.
+  await expect(page.getByText("Claims to be", { exact: true })).toBeVisible();
+  await expect(page.getByText("Signs in as", { exact: true })).toBeVisible();
   const submit = page.getByRole("button", {
     name: "Approve device",
     exact: true,
@@ -81,52 +84,65 @@ test("manual device proof approves only the owner without fetching staff targets
   await expect(
     page.getByRole("heading", { name: "Device approved", exact: true }),
   ).toBeVisible();
-  expect(body).toEqual({
-    code: "KSYN-DEMK-2226-ABCD",
-    targetUserId: owner,
-    claimMethod: "qr",
-  });
+  // One code, nothing else: no target account, no method, no otp or delivery.
+  expect(body).toEqual({ code: DEMO_LOGIN.code });
   expect(privateReads).toEqual([]);
 });
 
-test("owner scan rejects a wrong suffix and preserves the typed value", async ({
+test("scan approval rejects a wrong suffix and preserves the typed value", async ({
   page,
 }) => {
-  await page.goto("/login/scan/demo-login-request");
+  const bodies: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/auth/qr/approve"))
+      bodies.push(request.postDataJSON());
+  });
+  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
   const suffix = page.getByLabel("Code ends in");
   await suffix.fill("ZZZZ");
   await page.getByRole("button", { name: "Approve login" }).click();
   await expect(page.locator("#code-suffix-error")).toBeVisible();
   await expect(suffix).toHaveValue("ZZZZ");
-  await suffix.fill("ABCD");
+  await suffix.fill(DEMO_LOGIN.code.slice(-4));
   await page.getByRole("button", { name: "Approve login" }).click();
   await expect(
     page.getByRole("heading", { name: "Approved", exact: true }),
   ).toBeVisible();
+  // The approve call carries the request id and suffix only: no otp, no
+  // delivery channel, no chosen target account.
+  expect(bodies).toEqual([
+    { id: DEMO_LOGIN.id, suffix: "ZZZZ" },
+    { id: DEMO_LOGIN.id, suffix: DEMO_LOGIN.code.slice(-4) },
+  ]);
 });
 
-test("owner request waits for verification on the other device", async ({
+test("a pending request waits for the code suffix before it can be approved", async ({
   page,
 }) => {
-  await page.route("**/api/auth/qr/info?**", (route) =>
-    route.fulfill({
+  const infoQueries: string[] = [];
+  await page.route("**/api/auth/qr/info?**", (route) => {
+    infoQueries.push(new URL(route.request().url()).search);
+    return route.fulfill({
       json: {
         status: "pending",
-        purpose: "owner",
-        ownerProofReady: false,
         targetName: null,
         deviceLabel: "Waiting computer",
       },
-    }),
-  );
-  await page.goto("/login/scan/demo-login-request");
+    });
+  });
+  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+  // The lookup rides the new unified qr info endpoint by request id.
+  await expect.poll(() => infoQueries.length).toBeGreaterThan(0);
+  expect(infoQueries[0]).toBe(`?id=${DEMO_LOGIN.id}`);
+  const approve = page.getByRole("button", { name: "Approve login" });
+  await expect(approve).toBeDisabled();
+  // No separate verification state exists any more: the typed suffix is the
+  // proof, so there is no Check verification again control.
   await expect(
     page.getByRole("button", { name: "Check verification again" }),
-  ).toBeVisible();
-  await page.getByLabel("Code ends in").fill("ABCD");
-  await expect(
-    page.getByRole("button", { name: "Approve login" }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  await page.getByLabel("Code ends in").fill(DEMO_LOGIN.code.slice(-4));
+  await expect(approve).toBeEnabled();
 });
 
 test("expired request cannot be approved", async ({ page }) => {
@@ -135,60 +151,68 @@ test("expired request cannot be approved", async ({ page }) => {
       json: { status: "expired", targetName: null, deviceLabel: null },
     }),
   );
-  await page.goto("/login/scan/demo-login-request");
+  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
   await expect(
     page.getByRole("heading", { name: "Code no longer valid" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Ask the other device to show a fresh QR code.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve login" })).toHaveCount(
     0,
   );
 });
 
-test("a staff-purpose response cannot enable retired device approval", async ({
+test("a named staff request names who signs in as and approves without otp or delivery", async ({
   page,
-}, testInfo) => {
-  let approvals = 0;
+}) => {
+  let body: unknown;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/auth/qr/approve"))
+      body = request.postDataJSON();
+  });
   await page.route("**/api/auth/qr/info?**", (route) =>
     route.fulfill({
       json: {
         status: "pending",
         purpose: "staff",
-        targetName: "Operator",
-        deviceLabel: "Computer",
+        targetName: "Packing operator",
+        requestedName: "Packing operator",
+        deviceLabel: "Factory tablet",
       },
     }),
   );
-  page.on("request", (request) => {
-    if (request.url().endsWith("/api/auth/qr/approve")) approvals++;
+  await page.route("**/api/auth/qr/approve", (route) =>
+    route.fulfill({
+      json: {
+        grantedTo: "11111111-1111-4111-8111-111111111111",
+        grantedName: "Packing operator",
+        grantedSelf: false,
+      },
+    }),
+  );
+  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+  // The owner sees the named staff member the waiting device signs in as.
+  await expect(page.getByText("Claims to be", { exact: true })).toBeVisible();
+  await expect(page.getByText("Factory tablet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Signs in as", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Packing operator", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Code ends in").fill(DEMO_LOGIN.code.slice(-4));
+  await page.getByRole("button", { name: "Approve login" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Approved", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/can now sign in as Packing operator\./),
+  ).toBeVisible();
+  expect(body).toEqual({
+    id: DEMO_LOGIN.id,
+    suffix: DEMO_LOGIN.code.slice(-4),
   });
-  await page.goto("/login/scan/demo-login-request");
-  await page.getByLabel("Code ends in").fill("ABCD");
-  await expect(
-    page.getByRole("button", { name: "Approve login" }),
-  ).toBeDisabled();
-  await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(
-    page.getByText(
-      "This sign-in request cannot be approved here. Staff sign in with an 8-digit code.",
-    ),
-  ).toBeVisible();
-  await expect(page.getByText("Signs in as")).toHaveCount(0);
-  await expect(page.getByText("Choose an account below")).toHaveCount(0);
-  await page.goto("/settings?section=devices");
-  await page.getByRole("button", { name: "Sign in device" }).click();
-  // Wide PC web opens code entry directly; phone shows the method chooser.
-  if (testInfo.project.name !== "wide")
-    await page.getByRole("button", { name: /Enter login code/ }).click();
-  await page.getByLabel("Login code").fill("KSYNDEMK2226ABCD");
-  await expect(
-    page.getByText(
-      "This sign-in request cannot be approved here. Staff sign in with an 8-digit code.",
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Approve device", exact: true }),
-  ).toBeDisabled();
-  expect(approvals).toBe(0);
 });
 
 test("unavailable request details cannot be approved", async ({ page }) => {
@@ -199,7 +223,7 @@ test("unavailable request details cannot be approved", async ({ page }) => {
   page.on("request", (request) => {
     if (request.url().endsWith("/api/auth/qr/approve")) approvals++;
   });
-  await page.goto("/login/scan/demo-login-request");
+  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve login" })).toHaveCount(
     0,

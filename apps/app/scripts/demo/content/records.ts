@@ -8,6 +8,7 @@ import {
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
 import type {
+  ActiveLoginCode,
   Company,
   Party,
   Quality,
@@ -36,7 +37,19 @@ export const DEMO_LOGIN = {
   id: "demo-login-request",
   code: "KSYN-DEMK-2226-ABCD",
   deviceLabel: "Demo computer",
+  claimSecret: "demo-claim-secret-0123456789abcdefghij01234",
+  ticket: "demo-qr-ticket",
 };
+
+/**
+ * The one 8-digit code every demo code prompt accepts, for sign-in claims and
+ * owner step-up proofs alike. The sample workspace holds a single account, so
+ * one well-known code keeps each flow drivable without any delivery channel.
+ */
+export const DEMO_CODE = "12345678";
+
+/** The sample session token every demo sign-in answer carries. */
+export const DEMO_TOKEN = "demo-session-token-0123456789abcdefghij0123";
 
 /** A seeded order; its fixed id lets packing, job work and challans link to it. */
 export type DemoOrderSeed = OrderInput & { id: string; companyId: string };
@@ -123,6 +136,28 @@ export function createDemoRecords() {
       workRoleName: "All work permissions",
       status: "active",
       permissionVersion: 1,
+    },
+  ];
+  // Live sample sign-in codes for the owner's protected code view. Only staff
+  // codes are ever listed; the owner's own codes stay private and never appear.
+  const loginCodes: ActiveLoginCode[] = [
+    {
+      requestId: "b2000000-0000-4000-8000-000000000001",
+      userId: "11111111-1111-4111-8111-111111111111",
+      name: "Packing operator",
+      username: "packing.operator",
+      deviceLabel: "Android phone",
+      expiresAt: new Date(now + 4 * 60_000).toISOString(),
+      code: "48151623",
+    },
+    {
+      requestId: "b2000000-0000-4000-8000-000000000002",
+      userId: "22222222-2222-4222-8222-222222222222",
+      name: "Stock manager",
+      username: "stock.manager",
+      deviceLabel: "Factory computer",
+      expiresAt: new Date(now + 2 * 60_000).toISOString(),
+      code: "90210947",
     },
   ];
   const telegramAdmins: TelegramAdministrator[] = [
@@ -1155,6 +1190,7 @@ export function createDemoRecords() {
     primaryTelegramOwnerId,
     workRoles,
     staff,
+    loginCodes,
     telegramAdmins,
     managementEvents,
     companies,

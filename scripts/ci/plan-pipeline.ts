@@ -37,7 +37,6 @@ export const DISPATCH_TARGETS = [
   "auto",
   "web",
   "app",
-  "docs",
   "desktop",
   "android",
   "native",
@@ -51,7 +50,7 @@ export type DispatchTarget = (typeof DISPATCH_TARGETS)[number];
 export type VersionedRelease =
   { kind: "missing" } | { kind: "live"; version: string };
 
-export type CacheKeyKind = "checks" | "web" | "docs";
+export type CacheKeyKind = "checks" | "web";
 
 export type PlanFlags = {
   runChecks: boolean;
@@ -60,15 +59,12 @@ export type PlanFlags = {
   checkCi: boolean;
   formatFull: boolean;
   runWeb: boolean;
-  runDocs: boolean;
-  runStatus: boolean;
   runAppTests: boolean;
   runAppBrowser: boolean;
   runAppBuild: boolean;
   runElectronBuild: boolean;
   deployWeb: boolean;
   deployApp: boolean;
-  deployDocs: boolean;
   isRelease: boolean;
   runDesktop: boolean;
   runAndroid: boolean;
@@ -122,15 +118,12 @@ export type ChangeEffects = {
   allWorkspaces: boolean;
   turboFilters: string[];
   runWeb: boolean;
-  runDocs: boolean;
-  runStatus: boolean;
   runAppTests: boolean;
   runAppBrowser: boolean;
   runAppBuild: boolean;
   runElectronBuild: boolean;
   deployWeb: boolean;
   deployApp: boolean;
-  deployDocs: boolean;
   needsR2Check: boolean;
 };
 
@@ -143,8 +136,6 @@ export class PlanError extends Error {
 }
 
 const WEB_FILTER = "@kataria-syntex/web...";
-const DOCS_FILTER = "@kataria-syntex/docs...";
-const STATUS_FILTER = "@kataria-syntex/status...";
 const APP_FILTER = "@kataria-syntex/biz-app...";
 const ANDROID_FILTER = "@kataria-syntex/android...";
 
@@ -176,7 +167,6 @@ const MAIN_ONLY_TARGETS = new Set<DispatchTarget>([
   "native",
   "web",
   "app",
-  "docs",
 ]);
 
 export const CACHE_KEY_PATHS: Record<
@@ -189,13 +179,6 @@ export const CACHE_KEY_PATHS: Record<
     "packages/shared",
     "packages/tsconfig",
     "apps/web",
-  ],
-  docs: [
-    "bun.lock",
-    "turbo.json",
-    "packages/shared",
-    "packages/tsconfig",
-    "apps/docs",
   ],
 };
 
@@ -299,15 +282,12 @@ function emptyEffects(): EffectsDraft {
     allWorkspaces: false,
     turboFilters: [],
     runWeb: false,
-    runDocs: false,
-    runStatus: false,
     runAppTests: false,
     runAppBrowser: false,
     runAppBuild: false,
     runElectronBuild: false,
     deployWeb: false,
     deployApp: false,
-    deployDocs: false,
     needsR2Check: false,
     filters: new Set<string>(),
   };
@@ -335,15 +315,12 @@ function applyFullFallback(draft: EffectsDraft): void {
   draft.formatFull = true;
   draft.allWorkspaces = true;
   draft.runWeb = true;
-  draft.runDocs = true;
-  draft.runStatus = true;
   draft.runAppTests = true;
   draft.runAppBrowser = true;
   draft.runAppBuild = true;
   draft.runElectronBuild = true;
   draft.deployWeb = true;
   draft.deployApp = true;
-  draft.deployDocs = true;
   draft.needsR2Check = true;
 }
 
@@ -391,8 +368,6 @@ function applyPath(draft: EffectsDraft, file: string): void {
     // Task graph and shared TypeScript settings reach every workspace build.
     draft.allWorkspaces = true;
     draft.runWeb = true;
-    draft.runDocs = true;
-    draft.runStatus = true;
     draft.runAppTests = true;
     draft.runAppBuild = true;
     draft.runElectronBuild = true;
@@ -411,7 +386,7 @@ function applyPath(draft: EffectsDraft, file: string): void {
     return;
   }
   if (file.startsWith("packages/")) {
-    // An unlisted shared package reaches the web, docs and app bundles alike.
+    // An unlisted shared package reaches the web and app bundles alike.
     applySharedPackageChange(draft);
     return;
   }
@@ -419,18 +394,6 @@ function applyPath(draft: EffectsDraft, file: string): void {
     draft.runWeb = true;
     draft.deployWeb = true;
     addFilters(draft, WEB_FILTER);
-    return;
-  }
-  if (file.startsWith("apps/docs/")) {
-    draft.runDocs = true;
-    draft.deployDocs = true;
-    addFilters(draft, DOCS_FILTER);
-    return;
-  }
-  if (file.startsWith("apps/status/")) {
-    // The status Worker has no deploy job in the pipeline yet.
-    draft.runStatus = true;
-    addFilters(draft, STATUS_FILTER);
     return;
   }
   if (file.startsWith("apps/android/")) {
@@ -447,8 +410,6 @@ function applyPath(draft: EffectsDraft, file: string): void {
   draft.allWorkspaces = true;
   draft.checkPackages = true;
   draft.runWeb = true;
-  draft.runDocs = true;
-  draft.runStatus = true;
   draft.runAppTests = true;
   draft.runAppBuild = true;
   draft.runElectronBuild = true;
@@ -478,12 +439,10 @@ function applyCiPath(draft: EffectsDraft, file: string): void {
     // The pipeline itself changed: prove every lane still builds, without
     // deploying unchanged Workers and without ten browser shards.
     draft.runWeb = true;
-    draft.runDocs = true;
-    draft.runStatus = true;
     draft.runAppTests = true;
     draft.runAppBuild = true;
     draft.runElectronBuild = true;
-    addFilters(draft, WEB_FILTER, DOCS_FILTER, STATUS_FILTER, APP_FILTER);
+    addFilters(draft, WEB_FILTER, APP_FILTER);
   }
 }
 
@@ -492,34 +451,29 @@ function applyDependencyChange(draft: EffectsDraft): void {
   draft.checkPackages = true;
   draft.formatFull = true;
   draft.runWeb = true;
-  draft.runDocs = true;
-  draft.runStatus = true;
   draft.runAppTests = true;
   draft.runAppBrowser = true;
   draft.runAppBuild = true;
   draft.runElectronBuild = true;
   draft.deployWeb = true;
   draft.deployApp = true;
-  draft.deployDocs = true;
   draft.needsR2Check = true;
 }
 
 function applySharedPackageChange(draft: EffectsDraft): void {
   draft.checkPackages = true;
-  addFilters(draft, WEB_FILTER, DOCS_FILTER, APP_FILTER);
+  addFilters(draft, WEB_FILTER, APP_FILTER);
   draft.runWeb = true;
-  draft.runDocs = true;
   draft.runAppTests = true;
   draft.runAppBrowser = true;
   draft.runAppBuild = true;
   draft.runElectronBuild = true;
   draft.deployWeb = true;
   draft.deployApp = true;
-  draft.deployDocs = true;
   draft.needsR2Check = true;
 }
 
-/** app-core ships only into the business app, so web and docs stay untouched. */
+/** app-core ships only into the business app, so web stays untouched. */
 function applyAppCoreChange(draft: EffectsDraft): void {
   draft.checkPackages = true;
   addFilters(draft, APP_FILTER);
@@ -563,12 +517,6 @@ function applyAppPath(draft: EffectsDraft, file: string): void {
     draft.runAppTests = true;
     draft.runAppBuild = true;
     draft.deployApp = true;
-    if (isDocsContractPath(file)) {
-      // The docs Worker binds the app Worker as a service.
-      draft.runDocs = true;
-      draft.deployDocs = true;
-      addFilters(draft, DOCS_FILTER);
-    }
     return;
   }
   if (file === "apps/app/scripts/publish-releases.ts") {
@@ -615,13 +563,6 @@ function isAppServerPath(file: string): boolean {
   );
 }
 
-function isDocsContractPath(file: string): boolean {
-  return (
-    file === "apps/app/src/server/worker.ts" ||
-    file.startsWith("apps/app/src/server/modules/shared-documents")
-  );
-}
-
 type PlanDraft = PlanFlags & {
   filters: Set<string>;
   allWorkspaces: boolean;
@@ -636,15 +577,12 @@ function emptyPlan(): PlanDraft {
     checkCi: false,
     formatFull: false,
     runWeb: false,
-    runDocs: false,
-    runStatus: false,
     runAppTests: false,
     runAppBrowser: false,
     runAppBuild: false,
     runElectronBuild: false,
     deployWeb: false,
     deployApp: false,
-    deployDocs: false,
     isRelease: false,
     runDesktop: false,
     runAndroid: false,
@@ -663,15 +601,12 @@ function planFlags(draft: PlanDraft): PlanFlags {
     checkCi: draft.checkCi,
     formatFull: draft.formatFull,
     runWeb: draft.runWeb,
-    runDocs: draft.runDocs,
-    runStatus: draft.runStatus,
     runAppTests: draft.runAppTests,
     runAppBrowser: draft.runAppBrowser,
     runAppBuild: draft.runAppBuild,
     runElectronBuild: draft.runElectronBuild,
     deployWeb: draft.deployWeb,
     deployApp: draft.deployApp,
-    deployDocs: draft.deployDocs,
     isRelease: draft.isRelease,
     runDesktop: draft.runDesktop,
     runAndroid: draft.runAndroid,
@@ -686,15 +621,12 @@ function applyEffects(draft: PlanDraft, effects: ChangeEffects): void {
   draft.checkCi = effects.checkCi;
   draft.formatFull = effects.formatFull;
   draft.runWeb = effects.runWeb;
-  draft.runDocs = effects.runDocs;
-  draft.runStatus = effects.runStatus;
   draft.runAppTests = effects.runAppTests;
   draft.runAppBrowser = effects.runAppBrowser;
   draft.runAppBuild = effects.runAppBuild;
   draft.runElectronBuild = effects.runElectronBuild;
   draft.deployWeb = effects.deployWeb;
   draft.deployApp = effects.deployApp;
-  draft.deployDocs = effects.deployDocs;
   draft.needsR2Check = effects.needsR2Check;
   draft.allWorkspaces = effects.allWorkspaces;
   for (const filter of effects.turboFilters) draft.filters.add(filter);
@@ -725,11 +657,6 @@ function applyDispatchTarget(draft: PlanDraft, target: DispatchTarget): void {
       draft.deployWeb = true;
       draft.filters.add(WEB_FILTER);
       return;
-    case "docs":
-      draft.runDocs = true;
-      draft.deployDocs = true;
-      draft.filters.add(DOCS_FILTER);
-      return;
     case "app":
       draft.runAppTests = true;
       draft.runAppBrowser = true;
@@ -757,9 +684,6 @@ function applyDispatchTarget(draft: PlanDraft, target: DispatchTarget): void {
       draft.isRelease = true;
       draft.runWeb = true;
       draft.deployWeb = true;
-      draft.runDocs = true;
-      draft.deployDocs = true;
-      draft.runStatus = true;
       draft.allWorkspaces = true;
       draft.checkPackages = true;
       draft.checkCi = true;
@@ -773,8 +697,6 @@ function applyDispatchTarget(draft: PlanDraft, target: DispatchTarget): void {
       draft.checkHooks = true;
       draft.formatFull = true;
       draft.runWeb = true;
-      draft.runDocs = true;
-      draft.runStatus = true;
       draft.runAppTests = true;
       draft.runAppBrowser = true;
       draft.runAppBuild = true;
@@ -919,7 +841,6 @@ export function computePlan(input: PlanInput): PipelinePlan {
   if (!allowsDeploy) {
     draft.deployWeb = false;
     draft.deployApp = false;
-    draft.deployDocs = false;
     draft.publishReleases = false;
   }
 
@@ -963,15 +884,11 @@ export function computePlan(input: PlanInput): PipelinePlan {
     cacheKeys: input.cacheKeys ?? {
       checks: fallbackCacheKey(input.fallbackSha ?? ""),
       web: fallbackCacheKey(input.fallbackSha ?? ""),
-      docs: fallbackCacheKey(input.fallbackSha ?? ""),
     },
     uploadAppRenderer,
     uploadAppElectron,
     usesHandoffArtifacts:
-      draft.deployWeb ||
-      draft.deployDocs ||
-      uploadAppRenderer ||
-      uploadAppElectron,
+      draft.deployWeb || uploadAppRenderer || uploadAppElectron,
     notices,
     summary: "",
     stepSummary: "",
@@ -984,8 +901,6 @@ export function computePlan(input: PlanInput): PipelinePlan {
 function laneNames(plan: PipelinePlan): string[] {
   const names: string[] = [];
   if (plan.runWeb) names.push("web");
-  if (plan.runDocs) names.push("docs");
-  if (plan.runStatus) names.push("status");
   if (plan.runAppTests) names.push("app-tests");
   if (plan.runAppBrowser) names.push("app-browser");
   if (plan.runAppBuild) names.push("app-build");
@@ -997,7 +912,6 @@ function deployNames(plan: PipelinePlan): string[] {
   const names: string[] = [];
   if (plan.deployWeb) names.push("web");
   if (plan.deployApp) names.push("app");
-  if (plan.deployDocs) names.push("docs");
   if (plan.runDesktop) names.push("desktop");
   if (plan.runAndroid) names.push("android");
   if (plan.publishReleases) names.push("releases");
@@ -1093,8 +1007,6 @@ export function planOutputs(plan: PipelinePlan): [string, string][] {
     ["changed_files_json", plan.changedFilesJson],
     ["turbo_filters", turboFilterOutput(plan)],
     ["run_web", flag(plan.runWeb)],
-    ["run_docs", flag(plan.runDocs)],
-    ["run_status", flag(plan.runStatus)],
     ["run_app_tests", flag(plan.runAppTests)],
     ["run_app_browser", flag(plan.runAppBrowser)],
     ["run_app_build", flag(plan.runAppBuild)],
@@ -1103,7 +1015,6 @@ export function planOutputs(plan: PipelinePlan): [string, string][] {
     ["upload_app_electron", flag(plan.uploadAppElectron)],
     ["deploy_web", flag(plan.deployWeb)],
     ["deploy_app", flag(plan.deployApp)],
-    ["deploy_docs", flag(plan.deployDocs)],
     ["is_release", flag(plan.isRelease)],
     ["run_desktop", flag(plan.runDesktop)],
     ["run_android", flag(plan.runAndroid)],
@@ -1113,7 +1024,6 @@ export function planOutputs(plan: PipelinePlan): [string, string][] {
     ["app_version", plan.appVersion],
     ["cache_key_checks", plan.cacheKeys.checks],
     ["cache_key_web", plan.cacheKeys.web],
-    ["cache_key_docs", plan.cacheKeys.docs],
     ["plan_summary", plan.summary],
   ];
 }
@@ -1326,7 +1236,6 @@ export function computeCacheKeys(
   return {
     checks: keyFor(checksCacheKeyPaths(appDirectories)),
     web: keyFor(CACHE_KEY_PATHS.web),
-    docs: keyFor(CACHE_KEY_PATHS.docs),
   };
 }
 

@@ -8,16 +8,23 @@ import {
 } from "./fixtures/row-colors";
 
 /**
- * The staff form's work role list (design.md, Add rows in list menus): its Add
- * work role row carries a Plus icon, reads in the menu's primary text at rest
- * and takes the same accent fill and accent text a highlighted role row shows,
- * on hover, press and keyboard focus, in both color modes on wide and phone.
+ * The staff edit form's work role list (design.md, Add rows in list menus):
+ * its Add work role row carries a Plus icon, reads in the menu's primary text
+ * at rest and takes the same accent fill and accent text a highlighted role
+ * row shows, on hover, press and keyboard focus, in both color modes on wide
+ * and phone. Registration is Telegram-only, so the form opens from an
+ * existing staff row's Edit staff action.
  */
 
-/** The staff form's work role list, as a wide popup or a phone sheet. */
+const packing = "11111111-1111-4111-8111-111111111111";
+
+/** The staff edit form's work role list, as a wide popup or a phone sheet. */
 async function openRoleList(page: Page) {
   await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
+  await page.getByRole("button", { name: /Packing operator/ }).click();
+  const detail = page.locator('[data-work-page="staff-detail"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Edit staff", exact: true }).click();
   await expect(page.locator('[data-work-page="staff-form"]')).toBeVisible();
   await page.getByRole("combobox", { name: "Work role", exact: true }).click();
   const list = page.locator('[data-slot="select-content"]');
@@ -105,7 +112,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       await add.click();
       await expect(page.locator('[data-work-page="work-role"]')).toBeVisible();
       await expect(page).toHaveURL(
-        (url) => url.searchParams.get("task") === "staff-new,role-new",
+        (url) =>
+          url.searchParams.get("task") ===
+          `staff-detail:${packing},staff-edit:${packing},role-new`,
       );
     });
   });

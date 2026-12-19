@@ -29,6 +29,14 @@ function canUse(
 
 const entries: CatalogEntry[] = [
   {
+    id: "settings",
+    category: "settings",
+    title: "Settings",
+    subtitle: "Every settings section",
+    href: "/settings",
+    keywords: "settings preferences configuration options",
+  },
+  {
     id: "appearance",
     category: "settings",
     title: "Appearance",
@@ -83,14 +91,6 @@ const entries: CatalogEntry[] = [
     subtitle: "Color of edges and focus ring",
     href: "/settings?section=contrast",
     keywords: "contrast color edge border focus ring blue green amber rose",
-  },
-  {
-    id: "solid-surfaces",
-    category: "settings",
-    title: "Solid surfaces",
-    subtitle: "Turn off see-through glass",
-    href: "/settings?section=contrast",
-    keywords: "solid transparency transparent glass blur frosted see-through",
   },
   {
     id: "updates",
@@ -197,14 +197,6 @@ const entries: CatalogEntry[] = [
 /** Daily entry work comes first and administration last, so an owner who
     opens search without typing still lands on the work of the day. */
 const adminActions: CatalogEntry[] = [
-  {
-    id: "new-staff",
-    category: "actions",
-    title: "Add staff",
-    href: "/settings?section=security&task=staff-new",
-    keywords: "staff account",
-    owner: true,
-  },
   {
     id: "new-role",
     category: "actions",
@@ -421,6 +413,35 @@ function hasDevicePermissions(): boolean {
   return permissionsAvailable;
 }
 
+/** Letters and digits continue a word; anything else (space, hyphen,
+    punctuation) is a word boundary. */
+function isWordChar(char: string): boolean {
+  return (char >= "a" && char <= "z") || (char >= "0" && char <= "9");
+}
+
+/**
+ * Where one typed word matches inside a haystack: 3 for a whole word, 2 for
+ * a word start (the typed word begins a longer word), 0 for no match. A match
+ * that begins mid-word does not count at all: typing "orders" must find the
+ * Orders destination, never the "orders" sitting inside "borders". Every
+ * match this admits is also a substring match, so the rule only ever narrows
+ * what a query finds, never widens it.
+ */
+function wordMatchScore(haystack: string, word: string): number {
+  let best = 0;
+  let from = 0;
+  while (best < 3) {
+    const at = haystack.indexOf(word, from);
+    if (at === -1) return best;
+    const before = at === 0 ? "" : haystack.charAt(at - 1);
+    if (!isWordChar(before)) {
+      best = isWordChar(haystack.charAt(at + word.length)) ? 2 : 3;
+    }
+    from = at + 1;
+  }
+  return best;
+}
+
 export function workspaceSearchCatalog(
   user: AuthUser | null,
   companyId: string | null | undefined,
@@ -432,7 +453,7 @@ export function workspaceSearchCatalog(
   const recipeReadPermission: WorkPermission = canWork(user, "stock.view")
     ? "stock.view"
     : "masters.manage";
-  return [
+  const matched = [
     ...indexedEntries,
     ...(hasDevicePermissions() ? indexedPermissionEntries : []),
     ...indexedRecipeActions,
@@ -445,6 +466,23 @@ export function workspaceSearchCatalog(
       (!entry.owner || user?.role === "super_admin") &&
       (!entry.company || Boolean(companyId)) &&
       canUse(user, entry.permission) &&
-      words.every((word) => entry.haystack.includes(word)),
+      words.every((word) => wordMatchScore(entry.haystack, word) > 0),
   );
+  // An empty query keeps the catalog order exactly as the chips list it.
+  if (words.length === 0) return matched;
+  // Rank whole-word matches ahead of word-start prefixes so a typed word
+  // finds the destination named after it first; equal scores keep the
+  // catalog order (the sort is stable and the index tie-break makes that
+  // explicit).
+  return matched
+    .map((entry, index) => ({
+      entry,
+      index,
+      score: words.reduce(
+        (total, word) => total + wordMatchScore(entry.haystack, word),
+        0,
+      ),
+    }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ entry }) => entry);
 }

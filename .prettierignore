@@ -21,11 +21,8 @@ apps/web/design-compare/
 *.tsbuildinfo
 apps/web/next-env.d.ts
 apps/web/cloudflare-env.d.ts
-apps/docs/next-env.d.ts
-apps/docs/cloudflare-env.d.ts
 apps/app/drizzle/
 apps/app/out/
-apps/docs/out/
 apps/app/release/
 
 # Binaries & reference documents
@@ -44,5 +41,3 @@ test-results/
 apps/app/tmp/
 apps/app/test-results/
 apps/app/playwright-report/
-apps/status/test-results/
-apps/status/playwright-report/

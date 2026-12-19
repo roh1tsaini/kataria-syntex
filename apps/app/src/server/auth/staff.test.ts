@@ -288,7 +288,6 @@ function workRoleLock(id: string = workRoleId): Step {
 
 const telegramEnv: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "fixed-test-secret".padEnd(32, "x"),
 };
 function telegramActor(actorId = 12345, updateId = 987654321): TelegramActor {
@@ -299,8 +298,8 @@ function telegramActor(actorId = 12345, updateId = 987654321): TelegramActor {
     {
       updateId,
       actorId,
-      chatId: -1001234567890,
-      chatType: "supergroup",
+      chatId: actorId,
+      chatType: "private",
       messageTimestamp: Math.floor(createdAt / 1000),
     },
     createdAt,
@@ -343,7 +342,7 @@ function pendingAction(
         status: "pending",
         expires_at: iso(60_000),
         actor_id: actorId,
-        group_id: telegramEnv.TELEGRAM_GROUP_ID,
+        group_id: actorId,
         action_kind: action.kind,
         payload_json: sortedJson(action.payload),
       },
@@ -533,15 +532,8 @@ describe("staff management authority", () => {
     ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
     f.done();
   });
-  test("duplicate pending identity is not activated through staff creation", async () => {
-    const f = database([
-      ...createAuthority(),
-      {
-        query: /^insert into `users`/,
-        error: { code: "1062", message: "Duplicate entry" },
-      },
-      rollback,
-    ]);
+  test("HTTP session actors cannot create staff: registration is Telegram-only", async () => {
+    const f = database([]);
     await expect(
       createStaff(f.db, auth, {
         name: "Staff",
@@ -549,36 +541,42 @@ describe("staff management authority", () => {
         phone: String(staff.phone),
         workRoleId,
       }),
-    ).rejects.toMatchObject({ code: "invalid_request", status: 409 });
+    ).rejects.toBeInstanceOf(AuthorizationError);
     f.done();
   });
-  test("private creation assigns the staff role, chosen work role and owner provenance", async () => {
+
+  test("duplicate pending identity is not activated through Telegram staff creation", async () => {
+    const input = {
+      name: "Staff",
+      username: "staff.name",
+      phone: String(staff.phone),
+      workRoleId,
+    };
+    const action = staffCreateAction(input);
+    const nonce = crypto.randomUUID();
     const f = database([
-      ...createAuthority(),
+      begin,
+      telegramOwnerSetting,
+      telegramUsersLock,
+      ...pendingAction(nonce, action),
+      {
+        query: /^select .* from `work_roles`.*for update$/,
+        row: workRole,
+      },
       {
         query: /^insert into `users`/,
-        changed: 1,
-        inspect: (query) => {
-          expect(query).toContain("`username`");
-          expect(query).toContain("`phone`");
-          expect(query).toContain("`email`");
-          expect(query).toContain("`work_role_id`");
-          expect(query).toContain(`'${workRoleId}'`);
-          expect(query).toContain("'staff'");
-          expect(query).toContain(`'${ownerId}'`);
-        },
+        error: { code: "1062", message: "Duplicate entry" },
       },
-      audit("staff.create", "session", ownerId),
-      commit,
+      rollback,
     ]);
-    const result = await createStaff(f.db, auth, {
-      name: "  Staff  ",
-      username: " Staff.Name ",
-      phone: "09876543210",
-      email: " Staff@Example.COM ",
-      workRoleId,
+    const actor: TelegramManagementActor = {
+      ...telegramManagementActor(true),
+      confirmationNonce: nonce,
+    };
+    await expect(createStaff(f.db, actor, input)).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 409,
     });
-    expect(result.id).toMatch(/^[0-9a-f-]{36}$/);
     f.done();
   });
   test("duplicate identity updates fail atomically", async () => {
@@ -652,7 +650,7 @@ describe("staff management authority", () => {
     ]);
     await expect(
       updateStaff(f.db, auth, staffId, { workRoleId }),
-    ).rejects.toMatchObject({ code: "recent_totp_required" });
+    ).rejects.toMatchObject({ code: "owner_proof_required" });
     f.done();
   });
   test("owner account cannot be modified through staff", async () => {

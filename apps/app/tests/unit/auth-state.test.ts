@@ -40,6 +40,7 @@ const device = {
   isCurrent: false,
 };
 const clearCache = mock(() => {});
+/** A startQrLogin result; pollQrLogin reads its code, claimSecret and ticket. */
 const pairing = {
   code: "ABCD-EFGH-JKMN-PQRS",
   claimSecret: "x".repeat(43),
@@ -310,7 +311,7 @@ describe("account isolation", () => {
         Response.json({ status: "ok", user, token: "B".repeat(43) }),
       );
     const refresh = useAuth.getState().refreshDevices();
-    await useAuth.getState().pollQrLogin(pairing, "123456");
+    await useAuth.getState().pollQrLogin(pairing);
     pending.resolve(Response.json({ devices: [device] }));
     await refresh;
     expect(useAuth.getState().devices).toEqual([]);
@@ -321,9 +322,7 @@ describe("account isolation", () => {
     spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ status: "ok", user: next, token: "B".repeat(43) }),
     );
-    expect(
-      (await useAuth.getState().pollQrLogin(pairing, "123456")).status,
-    ).toBe("ok");
+    expect((await useAuth.getState().pollQrLogin(pairing)).status).toBe("ok");
     expect(useAuth.getState()).toMatchObject({
       status: "authed",
       user: next,
@@ -510,7 +509,13 @@ describe("session lifecycle", () => {
       expect(useAuth.getState().status).toBe("guest");
     },
   );
-  test.each(["/auth/staff-login/claim", "/auth/qr/status", "/auth/me"])(
+  test.each([
+    "/auth/login/start",
+    "/auth/login/claim",
+    "/auth/qr/start",
+    "/auth/qr/status",
+    "/auth/me",
+  ])(
     "a 401 from the login flow %s leaves the live session alone",
     async (path) => {
       testAdapter();
@@ -542,7 +547,7 @@ describe("session lifecycle", () => {
       );
     const stale = api("/orders");
     await started.promise;
-    await useAuth.getState().pollQrLogin(pairing, "123456");
+    await useAuth.getState().pollQrLogin(pairing);
     pending.resolve(Response.json({ error: "unauthorized" }, { status: 401 }));
     await expect(stale).rejects.toMatchObject({ status: 401 });
     expect(useAuth.getState()).toMatchObject({ status: "authed", user });
@@ -654,7 +659,7 @@ describe("session lifecycle", () => {
       );
     const stale = api("/orders");
     await started.promise;
-    await useAuth.getState().pollQrLogin(pairing, "123456");
+    await useAuth.getState().pollQrLogin(pairing);
     pending.resolve(Response.json({ error: "unauthorized" }, { status: 401 }));
     await expect(stale).rejects.toMatchObject({ status: 401 });
     await flushAsync();
@@ -673,9 +678,9 @@ describe("session lifecycle", () => {
       .mockResolvedValue(Response.json({ status: "ok", user, token: "short" }));
     const booting = useAuth.getState().bootstrap();
     await started.promise;
-    await expect(
-      useAuth.getState().pollQrLogin(pairing, "123456"),
-    ).rejects.toMatchObject({ status: 401 });
+    await expect(useAuth.getState().pollQrLogin(pairing)).rejects.toMatchObject(
+      { status: 401 },
+    );
     me.resolve(Response.json({ user }));
     await booting;
     expect(useAuth.getState()).toMatchObject({ status: "authed", user });
@@ -697,5 +702,214 @@ describe("session lifecycle", () => {
     spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
     await useAuth.getState().logout();
     expect(hasCachedSession()).toBe(false);
+  });
+});
+
+describe("unified sign-in API", () => {
+  test("the store carries the unified methods and none of the retired ones", () => {
+    const state = useAuth.getState();
+    for (const method of [
+      "startLogin",
+      "claimLogin",
+      "listLoginCodes",
+      "startOwnerProof",
+      "verifyOwnerProof",
+      "startQrLogin",
+      "getQrLoginInfo",
+      "approveQrLogin",
+      "pollQrLogin",
+    ] as const) {
+      expect(typeof state[method], method).toBe("function");
+    }
+    for (const retired of [
+      "startStaffLogin",
+      "claimStaffLogin",
+      "beginOwnerEnrollment",
+      "confirmOwnerEnrollment",
+      "proveOwnerLogin",
+      "approveQrLoginByCode",
+      "approveQrLoginBySuffix",
+    ]) {
+      expect(Object.hasOwn(state, retired), `${retired} is retired`).toBe(
+        false,
+      );
+    }
+  });
+
+  test("startLogin posts the identifier and returns the challenge with its claim secret", async () => {
+    const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        requestId: "req-1",
+        expiresAt: "2026-11-05T12:00:00.000Z",
+        ticket: "ticket-1",
+      }),
+    );
+    const challenge = await useAuth.getState().startLogin({
+      identifier: "owner@example.invalid",
+      requestId: "req-1",
+      claimSecret: "s".repeat(43),
+    });
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(new URL(String(url)).pathname).toBe("/api/auth/login/start");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      identifier: "owner@example.invalid",
+      requestId: "req-1",
+      claimSecret: "s".repeat(43),
+    });
+    // The claim secret never leaves the device: the challenge carries it back
+    // from the input, not from the server response.
+    expect(challenge).toEqual({
+      requestId: "req-1",
+      expiresAt: "2026-11-05T12:00:00.000Z",
+      ticket: "ticket-1",
+      claimSecret: "s".repeat(43),
+    });
+  });
+
+  test("claimLogin exchanges the 8-digit code for a session", async () => {
+    const writeToken = mock(async () => {});
+    testAdapter({ writeToken });
+    const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ user, token: "T".repeat(43) }),
+    );
+    await useAuth.getState().claimLogin(
+      {
+        requestId: "req-1",
+        expiresAt: "2026-11-05T12:00:00.000Z",
+        ticket: "ticket-1",
+        claimSecret: "s".repeat(43),
+      },
+      "12345678",
+    );
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(new URL(String(url)).pathname).toBe("/api/auth/login/claim");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      requestId: "req-1",
+      claimSecret: "s".repeat(43),
+      code: "12345678",
+      ticket: "ticket-1",
+    });
+    expect(useAuth.getState()).toMatchObject({ status: "authed", user });
+    expect(writeToken).toHaveBeenCalledWith("T".repeat(43));
+    expect(readSession()).toEqual({ user });
+  });
+
+  test("listLoginCodes reads the owner's code list with an optional cursor", async () => {
+    const handler = () =>
+      Promise.resolve(Response.json({ codes: [], nextCursor: null }));
+    const fetcher = spyOn(globalThis, "fetch").mockImplementation(
+      handler as unknown as typeof fetch,
+    );
+    await useAuth.getState().listLoginCodes();
+    await useAuth.getState().listLoginCodes("cursor-1");
+    const paths = fetcher.mock.calls.map(
+      (call) =>
+        new URL(String(call[0])).pathname + new URL(String(call[0])).search,
+    );
+    expect(paths).toEqual([
+      "/api/auth/login/codes",
+      "/api/auth/login/codes?cursor=cursor-1",
+    ]);
+  });
+
+  test("owner proof start and verify hit the proof routes with neutral payloads", async () => {
+    const fetcher = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({
+          expiresAt: "2026-11-05T12:10:00.000Z",
+          delivery: "delivered",
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ ok: true, validForSeconds: 600 }));
+    const started = await useAuth.getState().startOwnerProof();
+    expect(started).toEqual({
+      expiresAt: "2026-11-05T12:10:00.000Z",
+      delivery: "delivered",
+    });
+    const verified = await useAuth.getState().verifyOwnerProof("12345678");
+    expect(verified).toEqual({ ok: true, validForSeconds: 600 });
+    const [startUrl, startInit] = fetcher.mock.calls[0] ?? [];
+    expect(new URL(String(startUrl)).pathname).toBe(
+      "/api/auth/owner/proof/start",
+    );
+    expect(startInit?.method).toBe("POST");
+    const [verifyUrl, verifyInit] = fetcher.mock.calls[1] ?? [];
+    expect(new URL(String(verifyUrl)).pathname).toBe(
+      "/api/auth/owner/proof/verify",
+    );
+    expect(verifyInit?.method).toBe("POST");
+    expect(JSON.parse(String(verifyInit?.body))).toEqual({ code: "12345678" });
+  });
+
+  test("the QR flow starts, reads info, approves and polls one generalized request", async () => {
+    const fetcher = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json(pairing))
+      .mockResolvedValueOnce(
+        Response.json({ id: "req-1", name: "Test user", role: "staff" }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ id: "req-1", name: "Test user", role: "staff" }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          grantedTo: "account-a",
+          grantedName: "Test user",
+          grantedSelf: true,
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ status: "pending" }));
+
+    const started = await useAuth.getState().startQrLogin({
+      identifier: "owner@example.invalid",
+    });
+    expect(started).toEqual(pairing);
+    const [startUrl, startInit] = fetcher.mock.calls[0] ?? [];
+    expect(new URL(String(startUrl)).pathname).toBe("/api/auth/qr/start");
+    expect(JSON.parse(String(startInit?.body))).toEqual({
+      identifier: "owner@example.invalid",
+    });
+
+    await useAuth.getState().getQrLoginInfo({ id: "req-1" });
+    await useAuth.getState().getQrLoginInfo({ code: pairing.code });
+    const infoUrls = fetcher.mock.calls
+      .slice(1, 3)
+      .map((call) => String(call[0]));
+    expect(infoUrls[0]).toContain("/api/auth/qr/info?id=req-1");
+    expect(infoUrls[1]).toContain(
+      `/api/auth/qr/info?code=${encodeURIComponent(pairing.code)}`,
+    );
+
+    const approved = await useAuth.getState().approveQrLogin({
+      id: "req-1",
+      suffix: "PQRS",
+    });
+    expect(approved).toEqual({
+      grantedTo: "account-a",
+      grantedName: "Test user",
+      grantedSelf: true,
+    });
+    const [approveUrl, approveInit] = fetcher.mock.calls[3] ?? [];
+    expect(new URL(String(approveUrl)).pathname).toBe("/api/auth/qr/approve");
+    expect(JSON.parse(String(approveInit?.body))).toEqual({
+      id: "req-1",
+      suffix: "PQRS",
+    });
+
+    const polled = await useAuth.getState().pollQrLogin(pairing);
+    expect(polled).toEqual({ status: "pending" });
+    const [pollUrl, pollInit] = fetcher.mock.calls[4] ?? [];
+    expect(new URL(String(pollUrl)).pathname).toBe("/api/auth/qr/status");
+    expect(pollInit?.method).toBe("POST");
+    // The claim secret rides in the body, never the query string.
+    expect(String(pollUrl)).not.toContain("claimSecret");
+    expect(JSON.parse(String(pollInit?.body))).toEqual({
+      code: pairing.code,
+      claimSecret: pairing.claimSecret,
+      ticket: pairing.ticket,
+    });
+    // A pending poll applies no session.
+    expect(useAuth.getState().status).not.toBe("authed");
   });
 });

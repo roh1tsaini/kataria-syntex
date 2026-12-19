@@ -1,8 +1,12 @@
 import { and, desc, eq, lt, or } from "drizzle-orm";
 import { managementEventSchema } from "@kataria-syntex/shared/security-admin";
-import type { ManagementEvent } from "@kataria-syntex/shared/security-admin";
+import type {
+  ManagementAction,
+  ManagementEvent,
+} from "@kataria-syntex/shared/security-admin";
 import { managementEvents } from "../db/management-events";
 import type { Database } from "../lib/db";
+import { isRecord } from "../lib/validate";
 import { AuthFlowError } from "./errors";
 import { managementRead, type ManagementActor } from "./management";
 
@@ -48,10 +52,27 @@ function decodeCursor(value: string | undefined): EventCursor | undefined {
   return { at, id };
 }
 
-function checkedEvent(value: unknown): ManagementEvent {
+/**
+ * Legacy action names recorded before the unified action catalog. Historical
+ * rows keep listing under the closest current action instead of crashing
+ * schema validation.
+ */
+const LEGACY_ACTION_ALIASES: Readonly<Record<string, ManagementAction>> = {
+  "owner.enrollment.issue": "owner.otp.issue",
+};
+
+function checkedEvent(value: unknown): ManagementEvent | null {
   const parsed = managementEventSchema.safeParse(value);
-  if (!parsed.success) throw new AuthFlowError("auth_not_ready", 503);
-  return parsed.data;
+  if (parsed.success) return parsed.data;
+  if (isRecord(value) && typeof value.action === "string") {
+    const action = LEGACY_ACTION_ALIASES[value.action];
+    if (action) {
+      const migrated = managementEventSchema.safeParse({ ...value, action });
+      if (migrated.success) return migrated.data;
+    }
+  }
+  // Unreadable legacy rows are skipped so listing never crashes validation.
+  return null;
 }
 
 export async function listManagementEvents(
@@ -88,7 +109,10 @@ export async function listManagementEvents(
       )
       .orderBy(desc(managementEvents.at), desc(managementEvents.id))
       .limit(limit + 1);
-    const page = rows.slice(0, limit).map(checkedEvent);
+    const page = rows
+      .slice(0, limit)
+      .map(checkedEvent)
+      .filter((event): event is ManagementEvent => event !== null);
     const last = page.at(-1);
     return {
       items: page,

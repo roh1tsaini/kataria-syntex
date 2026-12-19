@@ -528,17 +528,12 @@ test("the tracking ladder gives each heading rank its own token", () => {
       ["components", "work-tabs.css"],
       "\n.whatsapp-pane-failed-title {",
     ],
-    // The calendar's month header and the year stepper's month grid both name
-    // a section under the date field, so neither keeps the level-less default.
+    // The calendar's month header names a section under the date field, so it
+    // does not keep the level-less default.
     [
       "primitives.css",
       ["components", "ui", "primitives.css"],
       "\n.calendar-heading {",
-    ],
-    [
-      "primitives.css",
-      ["components", "ui", "primitives.css"],
-      "\n.month-picker-heading {",
     ],
   ] as const;
 

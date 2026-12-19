@@ -214,6 +214,8 @@ describe("TiDB auth and transaction contracts", () => {
       code: "ABCD-EFGH-JKMN-PQRS",
       claim_secret_hash: "proof-hash",
       device_label: "Test",
+      purpose: "self",
+      claim_method: "qr",
       status: "approved",
       expires_at: future,
       created_at: future,

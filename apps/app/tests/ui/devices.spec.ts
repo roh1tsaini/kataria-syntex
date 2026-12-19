@@ -21,6 +21,36 @@ function settingsSurface(page: Page) {
   return page.locator("[data-settings-dialog], [data-settings-page]");
 }
 
+/** The 3-dot menu trigger on one device row. */
+function rowMenuButton(page: Page, label: string) {
+  return page.getByRole("button", {
+    name: `Actions for ${label}`,
+    exact: true,
+  });
+}
+
+/**
+ * Opens a device row's 3-dot menu and picks one of its actions. Wide layouts
+ * open a menu; phone opens a sheet of buttons. Rows that share a label open
+ * the first match, the row a person would tap at the top of the list.
+ */
+async function pickRowAction(page: Page, label: string, action: string) {
+  await rowMenuButton(page, label).first().click();
+  await page
+    .getByRole("menuitem", { name: action, exact: true })
+    .or(
+      page
+        .getByRole("dialog", { name: `Actions for ${label}`, exact: true })
+        .getByRole("button", { name: action, exact: true }),
+    )
+    .click();
+}
+
+/** Opens the details popup for one device row through its 3-dot menu. */
+async function openDetails(page: Page, label: string) {
+  await pickRowAction(page, label, "Details");
+}
+
 async function expectFits(page: Page) {
   const overflow = await page
     .locator(
@@ -167,18 +197,18 @@ test("the old /devices address forwards into Settings", async ({ page }) => {
   await expect(rows(page)).toHaveCount(3);
 });
 
-test("sessions stay simple and open device details in a popup", async ({
+test("sessions stay simple and open device details from the row menu", async ({
   page,
 }) => {
   await page.goto("/settings?section=devices");
   await expectSettingsChrome(page);
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).first()).toContainText("This device");
-  await expect(
-    rows(page)
-      .first()
-      .getByRole("button", { name: /^Revoke / }),
-  ).toHaveCount(0);
+  // Row actions live behind one 3-dot menu per row: no inline View or Revoke
+  // buttons any more, and exactly one button on each row.
+  await expect(page.getByRole("button", { name: /^View / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Revoke / })).toHaveCount(0);
+  await expect(rows(page).first().getByRole("button")).toHaveCount(1);
   // Settings-native rows: no register toolbar, pagination or search field
   // inside the devices pane (the Settings rail keeps its own search).
   await expect(
@@ -195,11 +225,21 @@ test("sessions stay simple and open device details in a popup", async ({
     ),
   ).toHaveCount(0);
 
-  const device = page.getByRole("button", {
-    name: "View Factory computer",
-    exact: true,
-  });
-  await device.press("Enter");
+  // The menu opens from the keyboard and Details opens the popup.
+  const menuButton = rowMenuButton(page, "Factory computer");
+  await menuButton.focus();
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Details", exact: true })
+    .or(
+      page
+        .getByRole("dialog", {
+          name: "Actions for Factory computer",
+          exact: true,
+        })
+        .getByRole("button", { name: "Details", exact: true }),
+    )
+    .click();
   const dialog = page.getByRole("dialog", { name: "Factory computer" });
   await expect(dialog).toBeVisible();
   await expect(page).not.toHaveURL(/task=/);
@@ -211,9 +251,7 @@ test("sessions stay simple and open device details in a popup", async ({
   await expect(dialog).toContainText("Signed in");
   await expect(dialog).toContainText("Last active");
   // The page behind the modal is inert, so find the row by its data hook.
-  await expect(
-    page.locator('[data-device-open="demo-desktop"]'),
-  ).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[data-device-open="demo-desktop"]')).toBeVisible();
   await expect(dialog.locator("time.device-popup-primary")).toHaveText(
     /hr ago$/,
   );
@@ -229,40 +267,36 @@ test("sessions stay simple and open device details in a popup", async ({
   await expectFits(page);
   await expectFooterOrder(page);
 
-  // Escape closes and returns focus to the row.
+  // Escape closes and returns focus to the row's menu button.
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(device).toBeFocused();
-  await expect(device).toHaveAttribute("aria-expanded", "false");
+  await expect(menuButton).toBeFocused();
 
   // Footer Done button.
-  await device.click();
+  await openDetails(page, "Factory computer");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(device).toBeFocused();
+  await expect(menuButton).toBeFocused();
 
   // Header close button.
-  await device.click();
+  await openDetails(page, "Factory computer");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(device).toBeFocused();
+  await expect(menuButton).toBeFocused();
 
   // Backdrop.
-  await device.click();
+  await openDetails(page, "Factory computer");
   await expect(dialog).toBeVisible();
   await expectPopupGeometry(page);
   await page.mouse.click(4, 60);
   await expect(dialog).toHaveCount(0);
-  await expect(device).toBeFocused();
+  await expect(menuButton).toBeFocused();
 
   // The session in use has no Revoke and explains why.
-  const current = page.getByRole("button", {
-    name: "View This browser",
-    exact: true,
-  });
-  await current.click();
+  const current = rowMenuButton(page, "This browser");
+  await openDetails(page, "This browser");
   const currentDialog = page.getByRole("dialog", { name: "This browser" });
   await expect(currentDialog).toContainText("This device");
   await expect(currentDialog).toContainText("Web browser");
@@ -283,9 +317,7 @@ test("revoke from the popup keeps confirmation, cancel and session removal worki
 }) => {
   await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
-  await page
-    .getByRole("button", { name: "View Factory computer", exact: true })
-    .click();
+  await openDetails(page, "Factory computer");
   const dialog = page.getByRole("dialog", { name: "Factory computer" });
   await expect(dialog).toBeVisible();
   const revoke = dialog.getByRole("button", {
@@ -356,10 +388,9 @@ test("revoke from the popup keeps confirmation, cancel and session removal worki
     .toEqual(
       expect.arrayContaining([expect.stringContaining("Device signed out")]),
     );
-  // The removed row is gone, so focus lands on the first remaining device.
-  await expect(
-    page.getByRole("button", { name: "View This browser", exact: true }),
-  ).toBeFocused();
+  // The removed row is gone, so focus lands on the first remaining device's
+  // menu button.
+  await expect(rowMenuButton(page, "This browser")).toBeFocused();
 });
 
 test("a slow revoke keeps the popup open and a failed one re-enables it", async ({
@@ -377,11 +408,7 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
   });
   await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
-  const device = page.getByRole("button", {
-    name: "View Factory computer",
-    exact: true,
-  });
-  await device.click();
+  await openDetails(page, "Factory computer");
   const dialog = page.getByRole("dialog", { name: "Factory computer" });
   const revoke = dialog.getByRole("button", {
     name: "Revoke Factory computer",
@@ -403,12 +430,17 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
   await page.keyboard.press("Escape");
   await page.mouse.click(4, 60);
   await expect(dialog).toBeVisible();
-  // The row Revoke shares the same guard while the popup's revoke is in flight.
+  // The in-flight row's own menu locks; other rows keep theirs enabled. The
+  // page behind the modal is inert, so read the row buttons by their aria-label
+  // hook rather than by role.
   await expect(
     page.locator(
-      '#setting-devices .settings-list-row [aria-label="Revoke Android phone"]',
+      '#setting-devices [aria-label="Actions for Factory computer"]',
     ),
   ).toBeDisabled();
+  await expect(
+    page.locator('#setting-devices [aria-label="Actions for Android phone"]'),
+  ).toBeEnabled();
 
   // A failed request keeps the popup and its actions usable.
   release(500);
@@ -420,7 +452,7 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
   expect(deletes).toBe(1);
   await done.click();
   await expect(dialog).toHaveCount(0);
-  await expect(device).toBeFocused();
+  await expect(rowMenuButton(page, "Factory computer")).toBeFocused();
 });
 
 test("long device details stay reachable on a short screen with enlarged text", async ({
@@ -439,9 +471,7 @@ test("long device details stay reachable on a short screen with enlarged text", 
     document.documentElement.style.setProperty("--text-scale", "1.5");
     document.documentElement.toggleAttribute("data-text-large", true);
   });
-  await page
-    .getByRole("button", { name: "View Factory computer", exact: true })
-    .click();
+  await openDetails(page, "Factory computer");
   const dialog = popup(page);
   await expect(dialog).toBeVisible();
   const body = dialog.locator(".device-popup-body");
@@ -467,14 +497,12 @@ test("long device details stay reachable on a short screen with enlarged text", 
   await expectFits(page);
 });
 
-test("a row Revoke asks once and removes the session", async ({ page }) => {
+test("a row Revoke from the 3-dot menu asks once and removes the session", async ({
+  page,
+}) => {
   await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
-  const revoke = page.getByRole("button", {
-    name: "Revoke Android phone",
-    exact: true,
-  });
-  await revoke.click();
+  await pickRowAction(page, "Android phone", "Revoke");
   const confirmation = page.getByRole("alertdialog", {
     name: "Revoke Android phone?",
     exact: true,
@@ -506,11 +534,8 @@ test("opening and closing the popup leaves a long list where it was", async ({
   });
   await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(24);
-  const device = page.getByRole("button", {
-    name: "View Work device 24",
-    exact: true,
-  });
-  await device.scrollIntoViewIfNeeded();
+  const menuButton = rowMenuButton(page, "Work device 24");
+  await menuButton.scrollIntoViewIfNeeded();
   // The list scrolls inside the Settings pane on wide and the page scroller
   // on phone; read whichever container actually moved.
   const scroll = isPhone(page)
@@ -518,13 +543,13 @@ test("opening and closing the popup leaves a long list where it was", async ({
     : page.locator(".settings-dialog-pane");
   const position = await scroll.evaluate((element) => element.scrollTop);
   expect(position).toBeGreaterThan(100);
-  await device.click();
+  await openDetails(page, "Work device 24");
   const dialog = page.getByRole("dialog", { name: "Work device 24" });
   await expect(dialog).toBeVisible();
   await expect(scroll).toHaveJSProperty("scrollTop", position);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(device).toBeFocused();
+  await expect(menuButton).toBeFocused();
   await expect(scroll).toHaveJSProperty("scrollTop", position);
 });
 
@@ -543,12 +568,10 @@ test("long device names, details and actions fit every skin and enlarged text", 
   );
   await page.goto("/settings?section=devices");
   await expect(rows(page)).toHaveCount(3);
-  await page
-    .getByRole("button", {
-      name: "View Factory computer used for yarn receiving and stock checks",
-    })
-    .first()
-    .click();
+  await openDetails(
+    page,
+    "Factory computer used for yarn receiving and stock checks",
+  );
   await expect(popup(page)).toBeVisible();
   for (const scale of ["1", "1.5"]) {
     await page.evaluate((scale) => {

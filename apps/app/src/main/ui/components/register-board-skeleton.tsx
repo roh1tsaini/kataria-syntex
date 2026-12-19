@@ -67,10 +67,9 @@ export function RegisterBoardSkeleton({
                   <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
                   <div className="register-board-foot">
                     <Skeleton className="h-5 w-16" />
-                    <Skeleton
-                      shape="pill"
-                      className="ms-auto h-(--touch-min) w-20"
-                    />
+                    {/* The loaded card foot holds one three-dot trigger, so
+                        the placeholder is that one slim circle. */}
+                    <Skeleton className="ms-auto h-(--touch-min) w-(--touch-min) rounded-full" />
                   </div>
                 </div>
               </div>
@@ -101,10 +100,9 @@ export function RegisterBoardSkeleton({
                   <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
                   <div className="register-board-foot">
                     <Skeleton className="h-5 w-16" />
-                    <Skeleton
-                      shape="pill"
-                      className="ms-auto h-(--board-action-h) w-16"
-                    />
+                    {/* The loaded card foot holds one three-dot trigger, so
+                        the placeholder is that one slim circle. */}
+                    <Skeleton className="ms-auto h-(--board-action-h) w-(--control-h) rounded-full" />
                   </div>
                 </div>
               </div>

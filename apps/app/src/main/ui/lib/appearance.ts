@@ -45,7 +45,6 @@ export const APPEARANCE_KEYS = {
   contrast: "kataria-contrast.v1",
   borderContrast: "kataria-border-contrast.v1",
   contrastColor: "kataria-contrast-color.v1",
-  solidSurfaces: "kataria-solid-surfaces.v1",
   haptics: "kataria-haptics.v1",
 } as const;
 
@@ -177,9 +176,6 @@ export const parseBorderContrast = (value: string | null): BorderContrast =>
 export const parseContrastColor = (value: string | null): ContrastColor =>
   pick(CONTRAST_COLORS, value, DEFAULT_CONTRAST_COLOR);
 
-export const parseSolidSurfaces = (value: string | null): boolean =>
-  value === "true";
-
 const parseHapticsEnabled = (value: string | null): boolean =>
   value !== "false";
 
@@ -190,7 +186,6 @@ type AppearanceValues = {
   contrast: Contrast;
   borderContrast: BorderContrast;
   contrastColor: ContrastColor;
-  solidSurfaces: boolean;
 };
 
 type AppearanceRoot = {
@@ -235,7 +230,6 @@ export function applyAppearance(
       ? null
       : values.contrastColor,
   );
-  setOptional("data-solid-surfaces", values.solidSurfaces ? "true" : null);
   root.classList.toggle("dark", values.theme === "dark");
   root.style.colorScheme = values.theme;
 }
@@ -250,10 +244,6 @@ export function storedChoice<T extends string>(
   fallback: T,
 ): string | null {
   return value === fallback ? null : value;
-}
-
-export function storedSolidSurfaces(on: boolean): string | null {
-  return on ? "true" : null;
 }
 
 function storedHapticsEnabled(enabled: boolean): string | null {

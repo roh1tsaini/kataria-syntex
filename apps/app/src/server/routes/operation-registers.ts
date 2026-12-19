@@ -17,7 +17,6 @@ import {
   colorRecipeSaveSchema,
 } from "@kataria-syntex/shared/color-recipe-save";
 import { operationPermissions } from "@kataria-syntex/shared/packing-challan-core";
-import { sharedChallanUrl } from "@kataria-syntex/shared/shared-documents";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type {
   ChallanRegisterCriteria,
@@ -52,10 +51,6 @@ import {
   saveChallanSeriesSettings,
   saveOperationRecord,
 } from "../modules/operation-records";
-import {
-  getOrCreateOperationChallanLink,
-  revokeOperationChallanLink,
-} from "../modules/shared-documents";
 import { RegisterError } from "../modules/operation-register-rules";
 import { operationStock } from "../modules/operation-stock";
 import type { AuthEnv } from "./auth-shared";
@@ -222,22 +217,6 @@ export function operationRegisterRoute(kind: "packing" | "challan") {
           body,
         ),
       });
-    });
-    route.post("/:id/share-link", async (c) => {
-      const id = operationIdSchema.safeParse(c.req.param("id"));
-      if (!id.success) return apiError(c, "invalid_request", 400);
-      const code = await getOrCreateOperationChallanLink(
-        getDb(c.env),
-        c.get("auth"),
-        id.data,
-      );
-      return c.json({ url: sharedChallanUrl(code) });
-    });
-    route.delete("/:id/share-link", async (c) => {
-      const id = operationIdSchema.safeParse(c.req.param("id"));
-      if (!id.success) return apiError(c, "invalid_request", 400);
-      await revokeOperationChallanLink(getDb(c.env), c.get("auth"), id.data);
-      return c.json({ ok: true });
     });
   }
   route.get("/:id/history", async (c) => {

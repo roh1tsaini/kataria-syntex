@@ -123,8 +123,8 @@ export function routeSearchFilter(pathname: string): SearchFilterId {
 /**
  * The one phone search on the shell's bottom edge.
  *
- * Below 768px it renders a frosted circle at the bottom left, level with the
- * bottom-right primary action. Tapping it opens the dedicated Search page,
+ * Below 768px it renders a solid circle with a crisp hairline border at the
+ * bottom left, level with the bottom-right primary action. Tapping it opens the dedicated Search page,
  * already narrowed to the area the person is standing in. It lives outside
  * `.shell-scroll` and outside `PageTransitionStage`, so a route transform can
  * never become its containing block.

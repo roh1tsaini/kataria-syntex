@@ -18,14 +18,28 @@ import {
   recycleBinCursorSchema,
   telegramAdministratorSchema,
   formatOrderNumber,
+  LOGIN_OTP_LENGTH,
   type RecycleBinCriteria,
   type RecycleBinCursor,
   type ManagementEvent,
   type TelegramAdministrator,
   type QrLoginInfo,
   type RecycleItem,
+  type AuthSessionPayload,
+  type LoginCodesPage,
+  type LoginStartResult,
+  type OwnerProofStartResult,
+  type OwnerProofVerifyResult,
+  type QrApproveOutcome,
+  type QrClaimResult,
+  type QrLoginStartResult,
 } from "@kataria-syntex/shared";
-import { createDemoRecords, DEMO_LOGIN } from "./content/records.ts";
+import {
+  createDemoRecords,
+  DEMO_CODE,
+  DEMO_LOGIN,
+  DEMO_TOKEN,
+} from "./content/records.ts";
 import { normalizePhone } from "../../src/server/lib/phone.ts";
 import {
   workRoleInputSchema,
@@ -38,13 +52,19 @@ const DAY = 86_400_000;
 export function createDemoApi() {
   const data = createDemoRecords();
   const app = new Hono();
+  // Pre-authentication paths stay reachable after sign-out: the same set the
+  // client treats as login flows, where a wrong code never ends a session.
+  const openPaths = new Set([
+    "/api/health",
+    "/api/auth/config",
+    "/api/auth/demo/session",
+    "/api/auth/login/start",
+    "/api/auth/login/claim",
+    "/api/auth/qr/start",
+    "/api/auth/qr/status",
+  ]);
   app.use("/api/*", async (c, next) => {
-    if (
-      c.req.path !== "/api/health" &&
-      c.req.path !== "/api/auth/config" &&
-      c.req.path !== "/api/auth/demo/session" &&
-      getCookie(c, "demo-signed-out") === "1"
-    )
+    if (!openPaths.has(c.req.path) && getCookie(c, "demo-signed-out") === "1")
       return c.json({ error: "unauthorized" }, 401);
     await next();
   });
@@ -99,18 +119,111 @@ export function createDemoApi() {
     });
   };
   app.get("/api/auth/config", (c) => c.json({ turnstileSiteKey: null }));
-  app.post("/api/auth/owner/totp/verify", async (c) => {
+  // Unified code login: one flow for every role. The start answer is the same
+  // generic challenge for every identifier, so it reveals neither existence
+  // nor role. The sample workspace holds one account and one well-known code,
+  // which keeps every demo code prompt drivable without a delivery channel.
+  const loginCodeSchema = z.string().length(LOGIN_OTP_LENGTH).regex(/^\d+$/);
+  const loginChallenges = new Map<
+    string,
+    { claimSecret: string; ticket: string; expiresAt: number }
+  >();
+  app.post("/api/auth/login/start", async (c) => {
     const parsed = z
-      .object({ code: z.literal("123456") })
+      .object({
+        identifier: z.string().trim().min(1).max(200),
+        requestId: z.string().min(1).max(64),
+        claimSecret: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+        turnstileToken: z.string().max(2048).optional(),
+      })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: "invalid_code" }, 400);
-    ownerProofUntil = Date.now() + 300000;
-    return c.json({ ok: true, validForSeconds: 300 });
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const expiresAt = Date.now() + 300_000;
+    const ticket = crypto.randomUUID();
+    loginChallenges.set(parsed.data.requestId, {
+      claimSecret: parsed.data.claimSecret,
+      ticket,
+      expiresAt,
+    });
+    const result: LoginStartResult = {
+      requestId: parsed.data.requestId,
+      expiresAt: new Date(expiresAt).toISOString(),
+      ticket,
+    };
+    return c.json(result);
   });
-  app.get("/api/auth/staff-login/codes", (c) =>
-    c.json({ codes: [], nextCursor: null }),
-  );
+  app.post("/api/auth/login/claim", async (c) => {
+    const parsed = z
+      .object({
+        requestId: z.string().min(1).max(64),
+        claimSecret: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+        code: loginCodeSchema,
+        ticket: z.string().min(1).max(1400),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const challenge = loginChallenges.get(parsed.data.requestId);
+    // One generic credential failure covers a stale request, a wrong secret
+    // or ticket, an expired challenge and a wrong code, so the answer never
+    // says which part failed.
+    if (
+      !challenge ||
+      challenge.expiresAt <= Date.now() ||
+      challenge.claimSecret !== parsed.data.claimSecret ||
+      challenge.ticket !== parsed.data.ticket ||
+      parsed.data.code !== DEMO_CODE
+    )
+      return c.json({ error: "invalid_code" }, 401);
+    loginChallenges.delete(parsed.data.requestId);
+    deleteCookie(c, "demo-signed-out", { path: "/api" });
+    const payload: AuthSessionPayload = { user: data.user, token: DEMO_TOKEN };
+    return c.json(payload);
+  });
+  // The owner's protected code view lists live staff codes only; owner codes
+  // are delivered privately and never appear here.
+  app.get("/api/auth/login/codes", (c) => {
+    const parsed = z
+      .object({ cursor: z.string().max(128).optional() })
+      .strict()
+      .safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const now = Date.now();
+    const rows = data.loginCodes
+      .filter((row) => Date.parse(row.expiresAt) > now)
+      .sort((a, b) => a.requestId.localeCompare(b.requestId))
+      .filter(
+        (row) => !parsed.data.cursor || row.requestId > parsed.data.cursor,
+      );
+    const page = rows.slice(0, 50);
+    const result: LoginCodesPage = {
+      codes: page,
+      nextCursor: rows.length > 50 ? (page.at(-1)?.requestId ?? null) : null,
+    };
+    return c.json(result);
+  });
+  // Owner step-up proof: start sends a fresh code to the owner only, verify
+  // checks it and stamps the session as recently proven.
+  app.post("/api/auth/owner/proof/start", (c) => {
+    const result: OwnerProofStartResult = {
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      delivery: "delivered",
+    };
+    return c.json(result);
+  });
+  app.post("/api/auth/owner/proof/verify", async (c) => {
+    const parsed = z
+      .object({ code: loginCodeSchema })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    if (parsed.data.code !== DEMO_CODE)
+      return c.json({ error: "invalid_code" }, 400);
+    ownerProofUntil = Date.now() + 300_000;
+    const result: OwnerProofVerifyResult = { ok: true, validForSeconds: 300 };
+    return c.json(result);
+  });
   app.get("/api/auth/telegram-admins", (c) => {
     const parsed = z
       .object({
@@ -158,7 +271,7 @@ export function createDemoApi() {
   });
   app.post("/api/auth/telegram-admins", async (c) => {
     if (ownerProofUntil <= Date.now())
-      return c.json({ error: "recent_totp_required" }, 403);
+      return c.json({ error: "owner_proof_required" }, 403);
     const parsed = z
       .object({
         telegramId: telegramAdministratorSchema.shape.telegramId,
@@ -190,7 +303,7 @@ export function createDemoApi() {
   });
   app.delete("/api/auth/telegram-admins/:id", (c) => {
     if (ownerProofUntil <= Date.now())
-      return c.json({ error: "recent_totp_required" }, 403);
+      return c.json({ error: "owner_proof_required" }, 403);
     const parsedId = telegramAdministratorSchema.shape.telegramId.safeParse(
       c.req.param("id"),
     );
@@ -210,7 +323,7 @@ export function createDemoApi() {
   app.get("/api/auth/work-roles", (c) => c.json({ roles: data.workRoles }));
   app.post("/api/auth/work-roles", async (c) => {
     if (ownerProofUntil <= Date.now())
-      return c.json({ error: "recent_totp_required" }, 403);
+      return c.json({ error: "owner_proof_required" }, 403);
     const parsed = workRoleInputSchema.safeParse(
       await c.req.json().catch(() => null),
     );
@@ -236,7 +349,7 @@ export function createDemoApi() {
   });
   app.patch("/api/auth/work-roles/:id", async (c) => {
     if (ownerProofUntil <= Date.now())
-      return c.json({ error: "recent_totp_required" }, 403);
+      return c.json({ error: "owner_proof_required" }, 403);
     const parsed = workRoleUpdateInputSchema.safeParse(
       await c.req.json().catch(() => null),
     );
@@ -271,63 +384,9 @@ export function createDemoApi() {
       nextCursor: rows.length > 50 ? (rows[49]?.id ?? null) : null,
     });
   });
-  app.post("/api/auth/staff", async (c) => {
-    if (ownerProofUntil <= Date.now())
-      return c.json({ error: "recent_totp_required" }, 403);
-    const parsed = z
-      .object({
-        name: z.string().trim().min(1).max(60),
-        username: z
-          .string()
-          .trim()
-          .min(3)
-          .max(32)
-          .regex(/^[A-Za-z][A-Za-z0-9._-]*$/),
-        phone: z
-          .string()
-          .min(10)
-          .max(24)
-          .regex(/^[+()\d\s.-]+$/),
-        email: z.string().trim().max(200).email().nullable().optional(),
-        workRoleId: z.string().uuid(),
-      })
-      .strict()
-      .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const phone = normalizePhone(parsed.data.phone);
-    if (!phone) return c.json({ error: "invalid_identifier" }, 400);
-    const username = parsed.data.username.toLowerCase();
-    const email = parsed.data.email?.toLowerCase() ?? null;
-    const workRole = data.workRoles.find(
-      (role) => role.id === parsed.data.workRoleId,
-    );
-    if (!workRole) return c.json({ error: "invalid_request" }, 400);
-    if (
-      data.staff.some(
-        (row) =>
-          row.phone === phone ||
-          row.username === username ||
-          (email !== null && row.email === email),
-      )
-    )
-      return c.json({ error: "invalid_request" }, 409);
-    const row = {
-      id: crypto.randomUUID(),
-      ...parsed.data,
-      phone,
-      email,
-      username,
-      role: "staff" as const,
-      workRoleName: workRole.name,
-      status: "active" as const,
-      permissionVersion: 1,
-    };
-    data.staff.push(row);
-    return c.json({ id: row.id }, 201);
-  });
   app.patch("/api/auth/staff/:id", async (c) => {
     if (ownerProofUntil <= Date.now())
-      return c.json({ error: "recent_totp_required" }, 403);
+      return c.json({ error: "owner_proof_required" }, 403);
     const parsed = z
       .object({
         name: z.string().trim().min(1).max(60).optional(),
@@ -390,24 +449,60 @@ export function createDemoApi() {
     c.json({ devices: [], nextCursor: null }),
   );
   app.get("/api/auth/devices", (c) => c.json({ devices: data.devices }));
+  // QR sign-in: one flow for every role, and the client never chooses a
+  // purpose. The sample workspace keeps one standing request that the approve
+  // screen looks up and approves while the waiting side polls for the decision.
+  let qrApproved = false;
+  // The standing sample request stays open for the whole review session.
+  const qrExpiresAt = Date.now() + 30 * DAY;
+  const normalizeQrCode = (value: string) =>
+    value.replace(/[\s-]/g, "").toUpperCase();
+  const demoQrCode = normalizeQrCode(DEMO_LOGIN.code);
+  app.post("/api/auth/qr/start", async (c) => {
+    const parsed = z
+      .object({
+        identifier: z.string().trim().min(1).max(200).optional(),
+        turnstileToken: z.string().max(2048).optional(),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const result: QrLoginStartResult = {
+      code: DEMO_LOGIN.code,
+      claimSecret: DEMO_LOGIN.claimSecret,
+      payload: `${new URL(c.req.url).origin}/login/scan/${DEMO_LOGIN.id}`,
+      expiresAt: new Date(qrExpiresAt).toISOString(),
+      ticket: DEMO_LOGIN.ticket,
+    };
+    return c.json(result);
+  });
   app.get("/api/auth/qr/info", (c) => {
-    const requestedCode = c.req
-      .query("code")
-      ?.replace(/[\s-]/g, "")
-      .toUpperCase();
-    const info: QrLoginInfo =
-      c.req.query("id") === DEMO_LOGIN.id ||
-      requestedCode === DEMO_LOGIN.code.replace(/-/g, "")
-        ? {
-            status: "pending",
-            targetName: data.user.name,
-            deviceLabel: DEMO_LOGIN.deviceLabel,
-            purpose: "owner",
-            ownerProofReady: true,
-            identifier: data.user.phone,
-            requestedName: null,
-          }
-        : { status: "not_found", targetName: null, deviceLabel: null };
+    const parsed = z
+      .union([
+        z.object({ id: z.string().min(1) }).strict(),
+        z.object({ code: z.string().min(1) }).strict(),
+      ])
+      .safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const found =
+      ("id" in parsed.data && parsed.data.id === DEMO_LOGIN.id) ||
+      ("code" in parsed.data &&
+        normalizeQrCode(parsed.data.code) === demoQrCode);
+    let info: QrLoginInfo;
+    if (!found) {
+      info = { status: "not_found", targetName: null, deviceLabel: null };
+    } else if (qrExpiresAt <= Date.now()) {
+      info = { status: "expired", targetName: null, deviceLabel: null };
+    } else {
+      info = {
+        status: qrApproved ? "approved" : "pending",
+        targetName: data.user.name,
+        deviceLabel: DEMO_LOGIN.deviceLabel,
+        purpose: "owner",
+        requestedName: null,
+        identifier: data.user.phone,
+      };
+    }
     return c.json(info);
   });
   app.post("/api/auth/qr/approve", async (c) => {
@@ -415,39 +510,60 @@ export function createDemoApi() {
       .union([
         z
           .object({
-            code: z.literal(DEMO_LOGIN.code),
-            targetUserId: z.string(),
-            claimMethod: z.enum(["qr", "otp"]).optional(),
+            id: z.string().min(1),
+            suffix: z.string().min(1).max(8),
           })
           .strict(),
-        z
-          .object({
-            id: z.literal(DEMO_LOGIN.id),
-            suffix: z.string().length(4),
-            targetUserId: z.string(),
-            claimMethod: z.enum(["qr", "otp"]).optional(),
-          })
-          .strict(),
+        z.object({ code: z.string().min(1).max(64) }).strict(),
       ])
-      .safeParse(await c.req.json<unknown>().catch(() => null));
-    if (!parsed.success) return c.json({ error: "forbidden" }, 403);
-    if (
-      parsed.data.targetUserId !== data.user.id ||
-      parsed.data.claimMethod === "otp"
-    )
-      return c.json({ error: "forbidden" }, 403);
-    if (
-      "suffix" in parsed.data &&
-      parsed.data.suffix !== DEMO_LOGIN.code.slice(-4)
-    )
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const ref = parsed.data;
+    const found =
+      "code" in ref
+        ? normalizeQrCode(ref.code) === demoQrCode
+        : ref.id === DEMO_LOGIN.id;
+    if (!found) return c.json({ error: "qr_code_invalid" }, 400);
+    if ("suffix" in ref && ref.suffix !== DEMO_LOGIN.code.slice(-4))
       return c.json({ error: "qr_code_mismatch" }, 400);
-    return c.json({
-      status: "ok",
+    if (qrExpiresAt <= Date.now())
+      return c.json({ error: "qr_code_expired" }, 400);
+    if (qrApproved) return c.json({ error: "qr_already_approved" }, 409);
+    qrApproved = true;
+    const outcome: QrApproveOutcome = {
       grantedTo: data.user.id,
       grantedName: data.user.name,
       grantedSelf: true,
-      delivery: null,
-    });
+    };
+    return c.json(outcome);
+  });
+  app.post("/api/auth/qr/status", async (c) => {
+    const parsed = z
+      .object({
+        code: z.string().min(1).max(64),
+        claimSecret: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+        ticket: z.string().min(1).max(1400),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    // A wrong code, claim secret or ticket is one generic credential failure.
+    if (
+      normalizeQrCode(parsed.data.code) !== demoQrCode ||
+      parsed.data.claimSecret !== DEMO_LOGIN.claimSecret ||
+      parsed.data.ticket !== DEMO_LOGIN.ticket
+    )
+      return c.json({ error: "invalid_code" }, 401);
+    let result: QrClaimResult;
+    if (qrExpiresAt <= Date.now()) {
+      result = { status: "expired" };
+    } else if (!qrApproved) {
+      result = { status: "pending" };
+    } else {
+      deleteCookie(c, "demo-signed-out", { path: "/api" });
+      result = { status: "ok", user: data.user, token: DEMO_TOKEN };
+    }
+    return c.json(result);
   });
   app.delete("/api/auth/devices/:id", (c) => {
     const index = data.devices.findIndex(

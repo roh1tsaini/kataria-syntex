@@ -96,12 +96,7 @@ describe("workspaceSearchCatalog", () => {
     const hits = workspaceSearchCatalog(null, "company-1", "");
     const hrefFor = (title: string) =>
       hits.find((hit) => hit.title === title)?.href;
-    for (const title of [
-      "Contrast",
-      "Border contrast",
-      "Contrast color",
-      "Solid surfaces",
-    ]) {
+    for (const title of ["Contrast", "Border contrast", "Contrast color"]) {
       expect(hrefFor(title), title).toBe("/settings?section=contrast");
     }
     // Color mode, themes, text size and the appearance entry itself stay.
@@ -136,5 +131,34 @@ describe("workspaceSearchCatalog", () => {
     ).find((entry) => entry.title === "Open Match & Analysis");
     expect(hit?.category).toBe("actions");
     expect(hit?.href).toBe("/analysis");
+  });
+
+  test("typing Settings returns the Settings destination", () => {
+    const hits = workspaceSearchCatalog(null, "company-1", "Settings");
+    const destination = hits.find((hit) => hit.title === "Settings");
+    expect(destination?.category).toBe("settings");
+    expect(destination?.href).toBe("/settings");
+    // Case and surrounding spaces never hide it.
+    expect(titlesFor("  settings ")).toContain("Settings");
+  });
+
+  test("typing Orders ranks the Orders destination first", () => {
+    const titles = titlesForUser(staffWith("orders.view"), "Orders");
+    // The "orders" inside "borders" is a mid-word read, not a match, so
+    // Border contrast stays out and the Orders destination leads.
+    expect(titles).not.toContain("Border contrast");
+    expect(titles[0]).toBe("Open Orders");
+  });
+
+  test("a typed word matches from a word start, never mid-word", () => {
+    // Border contrast still answers to its own name, whole or plural.
+    expect(titlesFor("border")).toContain("Border contrast");
+    expect(titlesFor("borders")).toContain("Border contrast");
+    // But "order" no longer reads the "order" inside "border"…
+    expect(titlesFor("order")).not.toContain("Border contrast");
+    // …while a word start still reaches the longer word it begins.
+    expect(titlesForUser(staffWith("orders.view"), "order")).toContain(
+      "Open Orders",
+    );
   });
 });

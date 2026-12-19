@@ -95,45 +95,6 @@
         "wrangler": "^4.129.0",
       },
     },
-    "apps/docs": {
-      "name": "@kataria-syntex/docs",
-      "version": "1.0.0",
-      "dependencies": {
-        "@kataria-syntex/shared": "*",
-        "lucide-react": "^1.41.0",
-        "next": "^16.3.4",
-        "react": "^19.2.8",
-        "react-dom": "^19.2.8",
-        "zod": "^4.4.3",
-      },
-      "devDependencies": {
-        "@cloudflare/workers-types": "^5.20260830.1",
-        "@kataria-syntex/tsconfig": "*",
-        "@tailwindcss/postcss": "^4.3.3",
-        "@types/bun": "^1.4.2",
-        "@types/node": "^24",
-        "@types/react": "^19.2.18",
-        "@types/react-dom": "^19.2.7",
-        "eslint": "~9.38.0",
-        "tailwindcss": "^4.3.3",
-        "typescript": "^7.0.2",
-        "wrangler": "^4.129.0",
-      },
-    },
-    "apps/status": {
-      "name": "@kataria-syntex/status",
-      "dependencies": {
-        "drizzle-orm": "^1.0.0-rc.4",
-      },
-      "devDependencies": {
-        "@cloudflare/workers-types": "^5.20260830.1",
-        "@kataria-syntex/tsconfig": "*",
-        "@playwright/test": "1.64.1",
-        "eslint": "~9.38.0",
-        "typescript": "^7.0.2",
-        "vite": "^8.2.2",
-      },
-    },
     "apps/web": {
       "name": "@kataria-syntex/web",
       "version": "1.0.0",
@@ -510,11 +471,7 @@
 
     "@kataria-syntex/biz-app": ["@kataria-syntex/biz-app@workspace:apps/app"],
 
-    "@kataria-syntex/docs": ["@kataria-syntex/docs@workspace:apps/docs"],
-
     "@kataria-syntex/shared": ["@kataria-syntex/shared@workspace:packages/shared"],
-
-    "@kataria-syntex/status": ["@kataria-syntex/status@workspace:apps/status"],
 
     "@kataria-syntex/tsconfig": ["@kataria-syntex/tsconfig@workspace:packages/tsconfig"],
 

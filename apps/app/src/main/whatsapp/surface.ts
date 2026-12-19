@@ -15,7 +15,6 @@ import {
   parseContrast,
   parseContrastColor,
   parseSkin,
-  parseSolidSurfaces,
   parseTextSize,
   parseThemePreference,
   resolveTheme,
@@ -62,9 +61,6 @@ function syncAppearance() {
     ),
     contrastColor: parseContrastColor(
       readStorage(APPEARANCE_KEYS.contrastColor),
-    ),
-    solidSurfaces: parseSolidSurfaces(
-      readStorage(APPEARANCE_KEYS.solidSurfaces),
     ),
   });
   // The card's view must stay see-through around the card.

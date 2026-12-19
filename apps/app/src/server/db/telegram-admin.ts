@@ -39,6 +39,9 @@ export const telegramPendingActions = mysqlTable(
     // Telegram update IDs are globally unique for this bot and prevent replayed proposals.
     sourceUpdateId: varchar("source_update_id", { length: 20 }).notNull(),
     actorId: varchar("actor_id", { length: 16 }).notNull(),
+    // Legacy column name kept (zero-migration). Commands run in private chats
+    // since the unified auth redesign, so this stores the private chat id,
+    // which always equals the actor id there.
     groupId: varchar("group_id", { length: 17 }).notNull(),
     actionKind: varchar("action_kind", { length: 32 }).notNull(),
     payloadJson: text("payload_json").notNull(),
@@ -238,7 +241,7 @@ async function findExpectedPendingAction(
     !Number.isFinite(expiresAt) ||
     expiresAt <= now ||
     row.actorId !== actor.actorId ||
-    row.groupId !== actor.groupId ||
+    row.groupId !== actor.chatId ||
     row.actionKind !== prepared.kind ||
     row.payloadJson !== prepared.payloadJson
   ) {
@@ -272,7 +275,7 @@ export async function createTelegramPendingAction(
       nonce,
       sourceUpdateId: actor.updateId,
       actorId: actor.actorId,
-      groupId: actor.groupId,
+      groupId: actor.chatId,
       actionKind: prepared.kind,
       payloadJson: prepared.payloadJson,
       status: "pending",
@@ -324,7 +327,7 @@ export async function consumeTelegramPendingAction(
       and(
         eq(telegramPendingActions.nonce, expected.nonce),
         eq(telegramPendingActions.actorId, actor.actorId),
-        eq(telegramPendingActions.groupId, actor.groupId),
+        eq(telegramPendingActions.groupId, actor.chatId),
         eq(telegramPendingActions.actionKind, prepared.kind),
         eq(telegramPendingActions.payloadJson, prepared.payloadJson),
         eq(telegramPendingActions.status, "pending"),
@@ -354,7 +357,7 @@ export async function cancelTelegramPendingAction(
       and(
         eq(telegramPendingActions.nonce, expected.nonce),
         eq(telegramPendingActions.actorId, actor.actorId),
-        eq(telegramPendingActions.groupId, actor.groupId),
+        eq(telegramPendingActions.groupId, actor.chatId),
         eq(telegramPendingActions.actionKind, prepared.kind),
         eq(telegramPendingActions.payloadJson, prepared.payloadJson),
         eq(telegramPendingActions.status, "pending"),

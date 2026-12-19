@@ -50,7 +50,6 @@
     var contrast = null;
     var borderContrast = null;
     var contrastColor = null;
-    var solidSurfaces = null;
     try {
       stored = localStorage.getItem("kataria-theme");
       skin = localStorage.getItem("kataria-skin.v1");
@@ -58,7 +57,6 @@
       contrast = localStorage.getItem("kataria-contrast.v1");
       borderContrast = localStorage.getItem("kataria-border-contrast.v1");
       contrastColor = localStorage.getItem("kataria-contrast-color.v1");
-      solidSurfaces = localStorage.getItem("kataria-solid-surfaces.v1");
     } catch {}
     var dark =
       stored === "light" || stored === "dark"
@@ -78,7 +76,7 @@
       (savedPercent - 90) % 5 === 0
         ? savedPercent
         : 100;
-    // Standard, Standard, Default and off carry no attribute.
+    // Standard, Standard and Default carry no attribute.
     var setChoice = function (name, value, allowed) {
       if (allowed.indexOf(value) >= 0) root.setAttribute(name, value);
       else root.removeAttribute(name);
@@ -86,7 +84,6 @@
     setChoice("data-contrast", contrast, choices.contrast);
     setChoice("data-border-contrast", borderContrast, choices.borderContrast);
     setChoice("data-contrast-color", contrastColor, choices.contrastColor);
-    setChoice("data-solid-surfaces", solidSurfaces, ["true"]);
     var strongCanvas = choices.contrast.indexOf(contrast) >= 0;
     var background =
       backgrounds[selectedSkin][

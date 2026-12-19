@@ -61,7 +61,6 @@ const commandNames = [
   "allow",
   "remove_admin",
   "setup",
-  "recover",
 ] as const;
 export type TelegramCommandName = (typeof commandNames)[number];
 export function parseTelegramCommand(

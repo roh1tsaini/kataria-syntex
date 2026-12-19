@@ -90,7 +90,7 @@ function budgetTransport() {
 
 function startSignIn() {
   return app.request(
-    "/api/auth/staff-login/start",
+    "/api/auth/login/start",
     {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },

@@ -16,10 +16,9 @@
   background: var(--background);
 }
 
-/* Match the app's frosted centered phone header when fullscreen on phone.
-   `--phone-bar-surface` owns the tint and goes fully opaque under reduced
-   transparency, High or Maximum contrast, solid surfaces and forced colors,
-   so this file keeps no fallback of its own. */
+/* Match the app's centered phone header when fullscreen on phone: the same
+   opaque `--phone-bar-surface` fill and bottom hairline, so the scanner header
+   reads as one solid bar over the live video. */
 .weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
   display: grid;
   min-height: calc(
@@ -35,13 +34,6 @@
     max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
     max(var(--gutter), var(--safe-area-inset-left));
   background: var(--phone-bar-surface);
-}
-
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
-    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-    backdrop-filter: var(--navigation-control-backdrop-filter);
-  }
 }
 
 .weight-scan[data-presentation="fullscreen"] .weight-scan-heading {
@@ -321,10 +313,9 @@
   color: var(--warning);
 }
 
-/* Overlay tips on the camera stage so the footer never shifts height.
-   `--overlay-popover-tint` owns the frosted tint and goes fully opaque under
-   reduced transparency, High or Maximum contrast, solid surfaces and forced
-   colors, so this file keeps no fallback of its own. */
+/* Overlay tips on the camera stage so the footer never shifts height. The card
+   paints its own opaque `--popover` fill through the shared tint token, so the
+   live video never bleeds through the words. */
 .weight-scan-help {
   position: absolute;
   top: var(--space-grid);
@@ -351,13 +342,6 @@
 /* Never cover Torch, which sits in the top-right corner of the stage. */
 .camera-scanner-torch ~ .weight-scan-help {
   top: calc(var(--space-grid) * 2 + max(var(--control-h), var(--touch-min)));
-}
-
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .weight-scan-help {
-    -webkit-backdrop-filter: var(--popover-backdrop-filter);
-    backdrop-filter: var(--popover-backdrop-filter);
-  }
 }
 
 .weight-scan-help h2 {

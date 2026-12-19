@@ -54,8 +54,6 @@ apps/app/dist-electron/
 apps/app/tmp/
 apps/app/test-results/
 apps/app/playwright-report/
-apps/status/test-results/
-apps/status/playwright-report/
 eslint-output.json
 apps/web/eslint-output.json
 /.agents

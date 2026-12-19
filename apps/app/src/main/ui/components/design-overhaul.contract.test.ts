@@ -363,6 +363,88 @@ test("no token is defined for a value every control already states", () => {
   ).toContain("z-index: var(--z-calculator-page)");
 });
 
+test("row actions are one solid three-dot menu, never inline groups", () => {
+  const card = readSource("register-card.tsx");
+  const loading = readSource("register-loading.tsx");
+  const screens = readSource("..", "styles", "screens.css");
+
+  // One trigger per record on every viewport, with every action inside it:
+  // the trigger names the record, and a pinned leading action is the opt-in
+  // exception, never the default. The loading frame holds the same trigger.
+  expect(card, "the row renders one three-dot menu").toContain(
+    "function RegisterMoreMenu(",
+  );
+  expect(card, "the trigger names the record").toContain(
+    "`More actions for ${record}`",
+  );
+  expect(card, "the trigger wears the shared class").toContain(
+    '"register-more-button"',
+  );
+  expect(card, "every action sits inside the menu by default").toContain(
+    "pinnedCount = 0",
+  );
+  expect(card, "menu items wear the shared item class").toContain(
+    "register-menu-item",
+  );
+  expect(card, "destructive items carry their mark").toContain(
+    "data-destructive",
+  );
+  expect(loading, "the loading frame holds the same trigger").toContain(
+    "function LoadingMoreButton(",
+  );
+  expect(loading, "the frame's trigger wears the shared class").toContain(
+    '"register-more-button"',
+  );
+
+  // The retired inline-action machinery is gone from every stylesheet and
+  // component: no two-group rows, no container-cap rule that switched them,
+  // and no master-card history button.
+  for (const path of sourceFiles(mainDir, [".css", ".tsx"])) {
+    const source = readFileSync(path, "utf8");
+    const name = path.slice(mainDir.length + 1);
+    for (const gone of [
+      "register-row-action-full",
+      "register-row-action-compact",
+      "master-card-history",
+    ]) {
+      expect(source, `${name} keeps no ${gone}`).not.toContain(gone);
+    }
+    if (name.endsWith(".css")) {
+      expect(source, `${name} keeps no 68rem inline-action cap`).not.toContain(
+        "68rem",
+      );
+    }
+  }
+
+  // The wide menu is a solid opaque popover with a crisp hairline: no backdrop
+  // blur on the popover, the trigger or the items, so the words behind the
+  // menu never smudge through, and destructive items take the destructive ink.
+  const popover = ruleBlock(screens, ".register-menu-popover {");
+  expect(popover.length, "the menu popover keeps its own rule").toBeGreaterThan(
+    0,
+  );
+  expect(popover, "the popover paints a solid surface").toContain(
+    "background: var(--popover)",
+  );
+  for (const selector of [
+    ".register-menu-popover {",
+    ".register-menu-item {",
+    ".register-more-button {",
+  ]) {
+    expect(
+      ruleBlock(screens, selector),
+      `${selector} states no backdrop filter`,
+    ).not.toMatch(/(?:-webkit-)?backdrop-filter\s*:/);
+  }
+  const destructive = ruleBlock(
+    screens,
+    ".register-menu-item[data-destructive] {",
+  );
+  expect(destructive, "destructive items take the destructive ink").toContain(
+    "color: var(--destructive)",
+  );
+});
+
 test("every title reads the tracking rung its own rank states", () => {
   const screens = readFileSync(join(mainDir, "styles", "screens.css"), "utf8");
   const jobWork = readFileSync(join(mainDir, "styles", "job-work.css"), "utf8");

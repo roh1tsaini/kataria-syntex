@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -7,15 +8,12 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { Link } from "react-router-dom";
+import { Menu } from "@base-ui/react/menu";
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { Button } from "@/ui/components/ui/button";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/ui/components/ui/popover";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
@@ -43,64 +41,95 @@ export type RegisterAction = {
   name: string;
   icon?: LucideIcon;
   title?: string;
-  onSelect: () => void;
+  /** Runs when the action is chosen. Optional when `href` navigates instead. */
+  onSelect?: () => void;
+  /**
+   * Opens this in-app route when chosen, rendered as a real link inside the
+   * menu so the link cursor and open-in-new-tab work. Pass instead of, or
+   * beside, `onSelect`.
+   */
+  href?: string;
+  /**
+   * Destructive actions (Delete, Remove, Revoke, Turn off, Disable) take the
+   * destructive tone, and a hairline separates them from the action above.
+   */
+  destructive?: boolean;
+  /** A disabled action stays listed in the menu but cannot be chosen. */
+  disabled?: boolean;
 };
 
 /**
- * A wide row renders both action groups and CSS paints one: the full labelled
- * group only while the register table's container reaches the content column's
- * cap and the text size stays small, the first action beside one More menu
- * everywhere else. Phone cards and board cards show the compact group alone.
+ * A record's actions render as ONE three-dot menu on every viewport, wide
+ * table rows, narrow rows, phone cards and board cards alike, with every
+ * action listed inside it, whatever the count, even a single one. Rohit's
+ * rule: no labelled action buttons on the row. A future review can promote
+ * leading actions back onto the row with `pinnedCount`, one line per
+ * register.
  */
 export function RegisterActions({
   record,
   actions,
-  layout,
+  pinnedCount = 0,
 }: {
   record: string;
   actions: readonly RegisterAction[];
+  /**
+   * Retained so every existing call site keeps passing it. The menu itself
+   * answers phone vs wide through `useFormFactor`, and the row vs card frame
+   * styles through its own CSS context, so the prop changes no rendering.
+   */
   layout: "row" | "card";
+  /**
+   * How many leading actions stay inline beside the three-dot menu, rendered
+   * as the labelled register capsule. Defaults to 0: every action sits inside
+   * the menu.
+   */
+  pinnedCount?: number;
 }) {
   if (!actions.length) return null;
-  const button = (action: RegisterAction, group?: "full" | "compact") => {
-    const Icon = action.icon;
-    return (
-      <Button
-        key={group ? `${group}:${action.label}` : action.label}
-        type="button"
-        {...REGISTER_ACTION}
-        className={group ? `register-row-action-${group}` : undefined}
-        aria-label={action.name}
-        title={action.title}
-        onClick={action.onSelect}
-      >
-        {Icon && <Icon aria-hidden />}
-        {action.label}
-      </Button>
-    );
-  };
-  const [next, ...rest] = actions;
-  if (layout === "row") {
-    // Both groups sit in the row and the register table's container query picks
-    // one with the root's text size, so the choice never reads layout. The
-    // rule hides the group it does not show with `display: none`, which also
-    // takes that group out of the tab order and the accessibility tree.
-    return (
-      <>
-        {actions.map((action) => button(action, "full"))}
-        {button(next, "compact")}
-        {rest.length > 0 && <RegisterMoreMenu record={record} actions={rest} />}
-      </>
-    );
-  }
+  const pinned = actions.slice(0, pinnedCount);
+  const rest = actions.slice(pinnedCount);
   return (
     <>
-      {button(next)}
+      {pinned.map((action) => (
+        <PinnedRegisterAction key={action.label} action={action} />
+      ))}
       {rest.length > 0 && <RegisterMoreMenu record={record} actions={rest} />}
     </>
   );
 }
 
+/**
+ * A pinned action renders as the labelled register capsule beside the menu,
+ * the shape row actions wore before every action moved inside the menu.
+ */
+function PinnedRegisterAction({ action }: { action: RegisterAction }) {
+  const Icon = action.icon;
+  return (
+    <Button
+      {...REGISTER_ACTION}
+      {...(action.href
+        ? { render: <Link to={action.href} /> }
+        : { type: "button" as const, onClick: () => action.onSelect?.() })}
+      className="register-row-action-pinned"
+      aria-label={action.name}
+      title={action.title}
+      disabled={action.disabled}
+    >
+      {Icon && <Icon aria-hidden />}
+      {action.label}
+    </Button>
+  );
+}
+
+/**
+ * The single three-dot menu behind a record's actions. Wide viewports open an
+ * anchored Base UI menu, the same menu family `MoreMenu` uses, so arrow keys,
+ * Enter, Escape and Tab all behave the way every other app menu does; phones
+ * open the field action sheet. Clicking the trigger or an item never reaches
+ * the parent row: both stop propagation, and the wide popup is portalled
+ * outside the row entirely.
+ */
 function RegisterMoreMenu({
   record,
   actions,
@@ -136,47 +165,93 @@ function RegisterMoreMenu({
     }
   };
 
+  const label = `More actions for ${record}`;
+  // The wide menu trigger supplies its own menu semantics through
+  // Menu.Trigger; only the phone sheet, a dialog, states its own here.
   const trigger = (
     <Button
       type="button"
-      {...REGISTER_ACTION}
+      variant="outline"
+      size="icon"
+      shape="circle"
       className="register-more-button"
-      aria-label={`More actions for ${record}`}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={phone ? openPhoneSheet : undefined}
+      aria-label={label}
+      {...(phone
+        ? { "aria-haspopup": "dialog" as const, "aria-expanded": open }
+        : {})}
+      onClick={(event) => {
+        // The row behind the trigger opens the record on click; the menu
+        // never does. Base UI composes its own trigger handler with this one.
+        event.stopPropagation();
+        if (phone) openPhoneSheet();
+      }}
     >
       <Ellipsis aria-hidden />
     </Button>
   );
-  const renderItems = () => (
-    <div
-      className={phone ? "action-sheet-options" : "register-menu"}
-      role="group"
-      aria-label={record}
-    >
+
+  /**
+   * A hairline lands before a destructive action that follows a
+   * non-destructive one, so Delete or Turn off link never sits flush against
+   * the safe action above it.
+   */
+  const dividerBefore = (index: number) =>
+    index > 0 &&
+    Boolean(actions[index].destructive) &&
+    !actions[index - 1].destructive;
+
+  const renderMenuItems = () =>
+    actions.map((action, index) => {
+      const Icon = action.icon;
+      return (
+        <Fragment key={action.label}>
+          {dividerBefore(index) && (
+            <Menu.Separator className="register-menu-divider" />
+          )}
+          <Menu.Item
+            disabled={action.disabled}
+            className="register-menu-item ui-menu-item"
+            data-destructive={action.destructive || undefined}
+            aria-label={action.name}
+            title={action.title}
+            {...(action.href ? { render: <Link to={action.href} /> } : {})}
+            onClick={() => action.onSelect?.()}
+          >
+            {Icon && <Icon aria-hidden />}
+            <span>{action.label}</span>
+          </Menu.Item>
+        </Fragment>
+      );
+    });
+
+  const renderSheetItems = () => (
+    <div className="action-sheet-options" role="group" aria-label={record}>
       {actions.map((action) => {
         const Icon = action.icon;
         return (
           <Button
             key={action.label}
-            type="button"
-            variant={phone ? "outline" : "ghost"}
-            className={phone ? undefined : "register-menu-item"}
+            {...(action.href
+              ? { render: <Link to={action.href} /> }
+              : { type: "button" as const })}
+            variant={action.destructive ? "destructive-outline" : "outline"}
+            disabled={action.disabled}
             aria-label={action.name}
             title={action.title}
             onClick={() => {
+              if (action.disabled) return;
               setOpen(false);
-              action.onSelect();
+              action.onSelect?.();
             }}
           >
             {Icon && <Icon aria-hidden />}
-            <span>{action.label}</span>
+            {action.label}
           </Button>
         );
       })}
     </div>
   );
+
   if (phone)
     return (
       <>
@@ -190,22 +265,33 @@ function RegisterMoreMenu({
             }}
             title={record}
           >
-            {renderItems()}
+            {renderSheetItems()}
           </FieldActionSheet>
         )}
       </>
     );
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={trigger} />
-      <PopoverContent
-        align="end"
-        collisionPadding={12}
-        className="register-menu-popover"
-      >
-        {renderItems()}
-      </PopoverContent>
-    </Popover>
+    <Menu.Root open={open} onOpenChange={setOpen}>
+      <Menu.Trigger render={trigger} />
+      <Menu.Portal>
+        <Menu.Positioner
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          className="isolate z-50"
+        >
+          <Menu.Popup
+            aria-label={label}
+            data-slot="menu-content"
+            className="register-menu-popover z-50"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="register-menu">{renderMenuItems()}</div>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

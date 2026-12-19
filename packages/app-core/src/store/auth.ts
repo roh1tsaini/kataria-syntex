@@ -4,16 +4,25 @@ import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared/auth-core";
 import type {
   AuthConfig,
   AuthSessionPayload,
-  ConfirmOwnerEnrollment,
-  OwnerEnrollment,
-  OwnerEnrollmentProof,
-  OwnerLoginProofResult,
+  LoginChallenge,
+  LoginClaimRequest,
+  LoginStartRequest,
+  LoginStartResult,
+  OwnerProofStartResult,
+  OwnerProofVerifyRequest,
+  OwnerProofVerifyResult,
   QrApproveOutcome,
+  QrApproveRequest,
   QrClaimResult,
-  SignInRequest,
-  StartSignIn,
+  QrLoginStartRequest,
+  QrLoginStartResult,
+  QrLoginStatusRequest,
 } from "@kataria-syntex/shared/auth";
-import type { StaffLoginRequest } from "@kataria-syntex/shared/staff-login";
+import type { LoginCodesPage } from "@kataria-syntex/shared/staff-login";
+import type {
+  QrLoginInfo,
+  QrLoginInfoQuery,
+} from "@kataria-syntex/shared/devices";
 import { core } from "../adapter";
 import { cacheSession, clearSessionCache, readSession } from "../offline/core";
 import { invalidateDataCaches } from "../data-caches";
@@ -50,39 +59,45 @@ type AuthState = {
   /** Foreground re-check of the session, skipped when one just succeeded. */
   reconcileForeground: () => Promise<void>;
   loadAuthConfig: () => Promise<AuthConfig>;
-  startStaffLogin: (input: {
-    identifier: string;
-    requestId: string;
-    claimSecret: string;
-    turnstileToken?: string;
-  }) => Promise<StaffLoginRequest>;
-  claimStaffLogin: (request: StaffLoginRequest, otp: string) => Promise<void>;
-  beginOwnerEnrollment: (
-    input: OwnerEnrollmentProof & { turnstileToken?: string },
-  ) => Promise<OwnerEnrollment>;
-  confirmOwnerEnrollment: (input: ConfirmOwnerEnrollment) => Promise<void>;
-  proveOwnerLogin: (
-    request: SignInRequest,
-    totp: string,
-    method: "telegram" | "device",
-  ) => Promise<OwnerLoginProofResult>;
-  verifyOwnerProof: (code: string) => Promise<void>;
+  /**
+   * Unified code login, one flow for every role. `startLogin` sends the
+   * identifier and returns a challenge whose `claimSecret` never leaves the
+   * device; `claimLogin` exchanges the 8-digit code for a session. The start
+   * response is identical for known and unknown identifiers, so these methods
+   * reveal neither existence nor role.
+   */
+  startLogin: (input: LoginStartRequest) => Promise<LoginChallenge>;
+  claimLogin: (challenge: LoginChallenge, code: string) => Promise<void>;
+  /**
+   * Owner-only list of live staff sign-in codes. Owner codes are delivered
+   * privately and never appear here.
+   */
+  listLoginCodes: (cursor?: string | null) => Promise<LoginCodesPage>;
+  /**
+   * Owner step-up proof for sensitive actions. `startOwnerProof` sends a fresh
+   * code to the owner only; `verifyOwnerProof` checks it and stamps the
+   * session as recently proven.
+   */
+  startOwnerProof: () => Promise<OwnerProofStartResult>;
+  verifyOwnerProof: (code: string) => Promise<OwnerProofVerifyResult>;
   logout: () => Promise<void>;
   refreshDevices: () => Promise<void>;
   deleteDevice: (id: string) => Promise<void>;
-  startQrLogin: (input?: StartSignIn) => Promise<SignInRequest>;
-  approveQrLoginByCode: (
-    code: string,
-    targetUserId: string,
-    claimMethod?: "qr" | "otp",
-  ) => Promise<QrApproveOutcome>;
-  approveQrLoginBySuffix: (
-    id: string,
-    suffix: string,
-    targetUserId: string,
-    claimMethod?: "qr" | "otp",
-  ) => Promise<QrApproveOutcome>;
-  pollQrLogin: (request: SignInRequest, otp?: string) => Promise<QrClaimResult>;
+  /**
+   * Generalized QR login, one flow for every role. The client never chooses a
+   * purpose; the server derives it from the identifier and the approving
+   * session. `startQrLogin` returns the code, claim secret and QR payload;
+   * `pollQrLogin` waits for approval and applies the session on success.
+   */
+  startQrLogin: (input?: QrLoginStartRequest) => Promise<QrLoginStartResult>;
+  /** Approve-screen lookup by request id (the QR URL carries it) or full code. */
+  getQrLoginInfo: (query: QrLoginInfoQuery) => Promise<QrLoginInfo>;
+  /**
+   * Approve a QR request by id plus code suffix, or by the full code. The
+   * approver is always the signed-in session.
+   */
+  approveQrLogin: (request: QrApproveRequest) => Promise<QrApproveOutcome>;
+  pollQrLogin: (request: QrLoginStatusRequest) => Promise<QrClaimResult>;
 };
 
 type SetAuthState = (
@@ -231,24 +246,48 @@ export const useAuth = create<AuthState>()((set, get) => ({
   devices: [],
   endedReason: null,
 
-  startStaffLogin: async (input) => {
-    const result = await api<Omit<StaffLoginRequest, "claimSecret">>(
-      "/auth/staff-login/start",
-      { method: "POST", body: input },
-    );
+  startLogin: async (input) => {
+    const result = await api<LoginStartResult>("/auth/login/start", {
+      method: "POST",
+      body: input,
+    });
+    // The claim secret never leaves the device; the challenge carries it back
+    // so claimLogin can present it without the caller persisting it separately.
     return { ...result, claimSecret: input.claimSecret };
   },
-  claimStaffLogin: async (request, otp) => {
-    const result = await api<AuthSessionPayload>("/auth/staff-login/claim", {
+
+  claimLogin: async (challenge, code) => {
+    const body: LoginClaimRequest = {
+      requestId: challenge.requestId,
+      claimSecret: challenge.claimSecret,
+      code,
+      ticket: challenge.ticket,
+    };
+    const result = await api<AuthSessionPayload>("/auth/login/claim", {
       method: "POST",
-      body: {
-        requestId: request.requestId,
-        claimSecret: request.claimSecret,
-        ticket: request.ticket,
-        otp,
-      },
+      body,
     });
     await applySession(set, result);
+  },
+
+  listLoginCodes: (cursor = null) => {
+    const query = new URLSearchParams();
+    if (cursor) query.set("cursor", cursor);
+    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    return api<LoginCodesPage>(`/auth/login/codes${suffix}`, {});
+  },
+
+  startOwnerProof: () =>
+    api<OwnerProofStartResult>("/auth/owner/proof/start", {
+      method: "POST",
+    }),
+
+  verifyOwnerProof: (code) => {
+    const body: OwnerProofVerifyRequest = { code };
+    return api<OwnerProofVerifyResult>("/auth/owner/proof/verify", {
+      method: "POST",
+      body,
+    });
   },
 
   bootstrap: () => {
@@ -285,34 +324,6 @@ export const useAuth = create<AuthState>()((set, get) => ({
   },
 
   loadAuthConfig: () => api<AuthConfig>("/auth/config"),
-  beginOwnerEnrollment: (input) =>
-    api<OwnerEnrollment>("/auth/owner/enrollment/start", {
-      method: "POST",
-      body: input,
-    }),
-  confirmOwnerEnrollment: async (input) => {
-    await applySession(
-      set,
-      await api<SessionPayload>("/auth/owner/enrollment/confirm", {
-        method: "POST",
-        body: input,
-      }),
-    );
-  },
-  proveOwnerLogin: (request, totp, method) =>
-    api<OwnerLoginProofResult>("/auth/owner/prove", {
-      method: "POST",
-      body: {
-        code: request.code,
-        claimSecret: request.claimSecret,
-        ticket: request.ticket,
-        totp,
-        method,
-      },
-    }),
-  verifyOwnerProof: async (code) => {
-    await api("/auth/owner/totp/verify", { method: "POST", body: { code } });
-  },
 
   logout: () => {
     // A repeated tap joins the flight in progress: the generation bumps and the
@@ -357,42 +368,28 @@ export const useAuth = create<AuthState>()((set, get) => ({
     await get().refreshDevices();
   },
 
-  startQrLogin: async (input = { purpose: "owner" }) => {
-    const res = await api<SignInRequest>("/auth/qr/start", {
+  startQrLogin: async (input = {}) => {
+    return api<QrLoginStartResult>("/auth/qr/start", {
       method: "POST",
       body: input,
     });
-    return res;
   },
 
-  approveQrLoginByCode: async (code, targetUserId, claimMethod = "qr") => {
-    const res = await api<{ status: "ok" } & QrApproveOutcome>(
-      "/auth/qr/approve",
-      {
-        method: "POST",
-        body: { code, targetUserId, claimMethod },
-      },
-    );
-    return res;
+  getQrLoginInfo: (query) => {
+    const params = new URLSearchParams();
+    if ("id" in query) params.set("id", query.id);
+    else params.set("code", query.code);
+    return api<QrLoginInfo>(`/auth/qr/info?${params.toString()}`, {});
   },
 
-  approveQrLoginBySuffix: async (
-    id,
-    suffix,
-    targetUserId,
-    claimMethod = "qr",
-  ) => {
-    const res = await api<{ status: "ok" } & QrApproveOutcome>(
-      "/auth/qr/approve",
-      {
-        method: "POST",
-        body: { id, suffix, targetUserId, claimMethod },
-      },
-    );
-    return res;
+  approveQrLogin: (request) => {
+    return api<QrApproveOutcome>("/auth/qr/approve", {
+      method: "POST",
+      body: request,
+    });
   },
 
-  pollQrLogin: async (request, otp) => {
+  pollQrLogin: async (request) => {
     // POST: claiming a session is a state change; GET only reads status
     // (login-CSRF hardening). The claim secret rides in the body, never the
     // query string, so it stays out of platform logs and proxy traces.
@@ -402,7 +399,6 @@ export const useAuth = create<AuthState>()((set, get) => ({
         code: request.code,
         claimSecret: request.claimSecret,
         ticket: request.ticket,
-        ...(otp ? { otp } : {}),
       },
     });
     if (

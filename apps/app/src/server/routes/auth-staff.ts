@@ -2,14 +2,12 @@ import { Hono } from "hono";
 import { requireAuth } from "../auth/session";
 import { requireSuperAdmin } from "../auth/permissions";
 import {
-  createStaff,
   listStaff,
   revokeDevice,
   staffDevices,
   updateStaff,
 } from "../auth/staff";
 import {
-  requireStaffCreateInput,
   requireStaffId,
   requireStaffUpdateInput,
   staffCursorSchema,
@@ -40,16 +38,10 @@ authStaffRoute.get("/staff", async (c) => {
   if (!query.success) return badRequest(c, "invalid_request");
   return c.json(await listStaff(getDb(c.env), query.data.cursor));
 });
-authStaffRoute.post("/staff", async (c) => {
-  const input = requireStaffCreateInput(await c.req.json().catch(() => null));
-  const result = await createStaff(getDb(c.env), c.get("auth"), input);
-  queueNotice(
-    c,
-    c.env,
-    "Threads: Super Admin created a staff account. Review Staff in the app if this was unexpected.",
-  );
-  return c.json(result, 201);
-});
+// Staff registration is Telegram-only (/add_staff in the private bot chat with
+// same-actor, same-chat confirmation); there is no HTTP create endpoint.
+// Sensitive mutations below enforce a recent owner step-up proof inside the
+// shared management authority check (owner_proof_required, 403).
 authStaffRoute.patch("/staff/:id", async (c) => {
   const target = requireStaffId(c.req.param("id"));
   const input = requireStaffUpdateInput(await c.req.json().catch(() => null));

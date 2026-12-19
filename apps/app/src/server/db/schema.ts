@@ -89,6 +89,9 @@ export const sessions = mysqlTable(
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     expiresAt: varchar("expires_at", { length: 24 }),
     revokedAt: varchar("revoked_at", { length: 24 }),
+    // Legacy column name, kept for zero-migration rollout: since the unified
+    // auth redesign this stamps when the owner last completed a proof code
+    // step-up (POST /api/auth/owner/proof/verify), not an authenticator check.
     totpVerifiedAt: varchar("totp_verified_at", { length: 24 }),
   },
   (t) => [
@@ -119,7 +122,13 @@ export const qrLogins = mysqlTable(
       .default("web"),
     installationId: varchar("installation_id", { length: 64 }),
     deviceUserAgent: varchar("device_user_agent", { length: 500 }),
+    // Server-assigned request kind, never client-supplied: "owner" (owner
+    // sign-in), "self" (a signed-in user approving their own new device),
+    // "staff" (a staff member's named request the owner approves) and
+    // "owner_proof" (an owner step-up proof code request).
     purpose: varchar("purpose", { length: 20 }).notNull().default("staff"),
+    // "qr" claims straight after approval; "otp" additionally requires the
+    // delivered code (owner proof requests and legacy owner rows).
     claimMethod: varchar("claim_method", { length: 10 })
       .notNull()
       .default("qr"),
@@ -136,6 +145,8 @@ export const qrLogins = mysqlTable(
     approvedSessionId: varchar("approved_session_id", { length: 36 }),
     approverPermissionVersion: int("approver_permission_version"),
     approvalMethod: varchar("approval_method", { length: 24 }),
+    // Legacy column name, kept for zero-migration rollout: now stamps the
+    // owner's most recent proof code verification on this request.
     totpVerifiedAt: varchar("totp_verified_at", { length: 24 }),
     otpHash: varchar("otp_hash", { length: 64 }),
     otpAttempts: int("otp_attempts").notNull().default(0),
@@ -148,6 +159,9 @@ export const qrLogins = mysqlTable(
   (t) => [index("idx_qr_expiry").on(t.expiresAt, t.id)],
 );
 
+// Legacy table from the removed authenticator enrollment. No code reads or
+// writes it since the unified auth redesign; it stays only so the rollout
+// needs no destructive migration. A later pass may drop it deliberately.
 export const ownerAuthenticators = mysqlTable("owner_authenticators", {
   userId: varchar("user_id", { length: 36 })
     .primaryKey()
@@ -363,36 +377,6 @@ export const batches = mysqlTable(
   (t) => [
     index("idx_batches_company").on(t.companyId),
     index("idx_batches_owner").on(t.ownerId),
-  ],
-);
-
-// ── Business: shared document links ────────────────────────────────────────
-
-/**
- * One row per link ever made for a challan. The link code travels in the
- * document URL fragment, so it stays out of server logs; a row is dead once revoked.
- * At most one active (not revoked) link per document is enforced by the module.
- */
-export const sharedDocumentLinks = mysqlTable(
-  "shared_document_links",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    companyId: varchar("company_id", { length: 36 })
-      .notNull()
-      .references(() => companies.id),
-    challanId: varchar("challan_id", { length: 36 }).references(
-      () => operationRecords.id,
-    ),
-    // 32 random bytes as base64url: 43 characters.
-    code: varchar("code", { length: 43 }).notNull(),
-    createdBy: varchar("created_by", { length: 36 }).notNull(),
-    createdAt: varchar("created_at", { length: 24 }).notNull(),
-    revokedAt: varchar("revoked_at", { length: 24 }),
-    revokedBy: varchar("revoked_by", { length: 36 }),
-  },
-  (t) => [
-    uniqueIndex("uq_shared_document_links_code").on(t.code),
-    index("idx_shared_document_links_challan").on(t.challanId),
   ],
 );
 

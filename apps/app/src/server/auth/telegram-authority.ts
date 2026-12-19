@@ -14,7 +14,8 @@ const verifiedActors = new WeakSet<object>();
 export type TelegramActor = Readonly<{
   readonly [telegramActorBrand]: true;
   actorId: string;
-  groupId: string;
+  /** Private chat id. Command authority exists only in private chats, where it always equals actorId. */
+  chatId: string;
   updateId: string;
   messageTimestamp: number;
 }>;
@@ -30,7 +31,7 @@ export type TelegramActorMetadata = Readonly<{
 
 export type TelegramAuthorityEnvironment = Pick<
   Env,
-  "TELEGRAM_ADMIN_ID" | "TELEGRAM_GROUP_ID" | "TELEGRAM_WEBHOOK_SECRET"
+  "TELEGRAM_ADMIN_ID" | "TELEGRAM_WEBHOOK_SECRET"
 >;
 
 export function validTelegramWebhookSecret(
@@ -58,12 +59,6 @@ function positiveTelegramId(value: unknown): string | null {
   return Number.isSafeInteger(numeric) && numeric > 0 ? String(numeric) : null;
 }
 
-function configuredGroupId(value: unknown): string | null {
-  if (typeof value !== "string" || !/^-[1-9]\d{0,15}$/.test(value)) return null;
-  const numeric = Number(value);
-  return Number.isSafeInteger(numeric) && numeric < 0 ? String(numeric) : null;
-}
-
 function isFreshMessageTimestamp(
   timestamp: unknown,
   now: number,
@@ -85,27 +80,31 @@ function isFreshMessageTimestamp(
   );
 }
 
-/** Creates an authority-bearing actor only for a fresh message in the configured group. */
+/**
+ * Creates an authority-bearing actor only for a fresh non-bot update in the
+ * sender's own private chat. Group chats are staff-code delivery only: group
+ * membership grants zero command authority, so no actor is ever created from
+ * a group update.
+ */
 export function createTelegramActor(
   env: TelegramAuthorityEnvironment,
   secretHeader: unknown,
   metadata: TelegramActorMetadata,
   now = Date.now(),
 ): TelegramActor | null {
-  const groupId = configuredGroupId(env.TELEGRAM_GROUP_ID);
   const actorId = positiveTelegramId(metadata.actorId);
   const updateId = metadata.updateId;
   if (
     !validTelegramWebhookSecret(env, secretHeader) ||
-    !groupId ||
     !actorId ||
     typeof updateId !== "number" ||
     !Number.isSafeInteger(updateId) ||
     updateId < 0 ||
-    (metadata.chatType !== "group" && metadata.chatType !== "supergroup") ||
+    metadata.chatType !== "private" ||
     typeof metadata.chatId !== "number" ||
     !Number.isSafeInteger(metadata.chatId) ||
-    String(metadata.chatId) !== groupId ||
+    metadata.chatId <= 0 ||
+    String(metadata.chatId) !== actorId ||
     !isFreshMessageTimestamp(metadata.messageTimestamp, now)
   ) {
     return null;
@@ -114,7 +113,7 @@ export function createTelegramActor(
   const actor = Object.freeze({
     [telegramActorBrand]: true as const,
     actorId,
-    groupId,
+    chatId: actorId,
     updateId: String(updateId),
     messageTimestamp: metadata.messageTimestamp,
   });
@@ -149,13 +148,17 @@ export function telegramAdminTargetId(
 
 type TelegramAdminAuthority = Readonly<{
   actorId: string;
-  groupId: string;
+  chatId: string;
   primaryOwner: boolean;
 }>;
 
 type TelegramAuthorityDb = Db | Transaction;
 
-/** Checks the independent bot-admin ACL; locked checks belong in mutation transactions. */
+/**
+ * Checks the independent bot-admin ACL in the actor's private chat: the
+ * configured primary owner, or an enabled allowlisted administrator. Locked
+ * checks belong in mutation transactions.
+ */
 export async function authorizeTelegramAdmin(
   db: TelegramAuthorityDb,
   env: TelegramAuthorityEnvironment,
@@ -164,14 +167,12 @@ export async function authorizeTelegramAdmin(
 ): Promise<TelegramAdminAuthority> {
   assertVerifiedTelegramActor(actor);
   const configuredOwner = positiveTelegramId(env.TELEGRAM_ADMIN_ID);
-  const currentGroup = configuredGroupId(env.TELEGRAM_GROUP_ID);
-  if (!configuredOwner || !currentGroup || actor.groupId !== currentGroup)
-    throw new AuthorizationError();
+  if (!configuredOwner) throw new AuthorizationError();
 
   if (actor.actorId === configuredOwner) {
     return {
       actorId: actor.actorId,
-      groupId: actor.groupId,
+      chatId: actor.chatId,
       primaryOwner: true,
     };
   }
@@ -191,7 +192,7 @@ export async function authorizeTelegramAdmin(
 
   return {
     actorId: actor.actorId,
-    groupId: actor.groupId,
+    chatId: actor.chatId,
     primaryOwner: false,
   };
 }

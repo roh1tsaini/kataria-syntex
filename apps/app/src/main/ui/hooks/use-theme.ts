@@ -14,13 +14,11 @@ import {
   parseContrast,
   parseContrastColor,
   parseSkin,
-  parseSolidSurfaces,
   parseTextSize,
   parseThemePreference,
   resolveTheme,
   snapTextSize,
   storedChoice,
-  storedSolidSurfaces,
   storedTextSize,
   subscribeHaptics,
   type BorderContrast,
@@ -53,7 +51,6 @@ const TEXT_SIZE_KEY = APPEARANCE_KEYS.textSize;
 const CONTRAST_KEY = APPEARANCE_KEYS.contrast;
 const BORDER_CONTRAST_KEY = APPEARANCE_KEYS.borderContrast;
 const CONTRAST_COLOR_KEY = APPEARANCE_KEYS.contrastColor;
-const SOLID_SURFACES_KEY = APPEARANCE_KEYS.solidSurfaces;
 // Foreground tokens switch at the visual midpoint of the shared --ease-theme
 // curve, not at half of the elapsed time (the curve is front-loaded).
 const MODE_TEXT_SWITCH_FRACTION = 0.35;
@@ -108,7 +105,6 @@ let textSize = parseTextSize(read(TEXT_SIZE_KEY));
 let contrast = parseContrast(read(CONTRAST_KEY));
 let borderContrast = parseBorderContrast(read(BORDER_CONTRAST_KEY));
 let contrastColor = parseContrastColor(read(CONTRAST_COLOR_KEY));
-let solidSurfaces = parseSolidSurfaces(read(SOLID_SURFACES_KEY));
 let theme: Theme = resolveTheme(preference, systemMode.matches);
 let modeTransitionTimeout: ReturnType<typeof setTimeout> | undefined;
 let activeModeAnimations: Animation[] = [];
@@ -170,7 +166,6 @@ function apply() {
     contrast,
     borderContrast,
     contrastColor,
-    solidSurfaces,
   });
 
   // Report the destination token; an interpolating body color can still be
@@ -358,7 +353,6 @@ window.addEventListener("storage", (event) => {
     contrast = parseContrast(read(CONTRAST_KEY));
     borderContrast = parseBorderContrast(read(BORDER_CONTRAST_KEY));
     contrastColor = parseContrastColor(read(CONTRAST_COLOR_KEY));
-    solidSurfaces = parseSolidSurfaces(read(SOLID_SURFACES_KEY));
   } else if (event.key === THEME_KEY) {
     preference = parseThemePreference(event.newValue);
   } else if (event.key === SKIN_KEY) {
@@ -371,8 +365,6 @@ window.addEventListener("storage", (event) => {
     borderContrast = parseBorderContrast(event.newValue);
   } else if (event.key === CONTRAST_COLOR_KEY) {
     contrastColor = parseContrastColor(event.newValue);
-  } else if (event.key === SOLID_SURFACES_KEY) {
-    solidSurfaces = parseSolidSurfaces(event.newValue);
   } else return;
   if (event.key === THEME_KEY || event.key === null) applyThemeWithMotion();
   else if (event.key === TEXT_SIZE_KEY) apply();
@@ -436,24 +428,11 @@ function setContrastColor(next: ContrastColor) {
   emit();
 }
 
-function setSolidSurfaces(next: boolean) {
-  solidSurfaces = next;
-  persist(SOLID_SURFACES_KEY, storedSolidSurfaces(next));
-  applyPalette();
-  emit();
-}
-
 function resetContrast() {
   contrast = DEFAULT_CONTRAST;
   borderContrast = DEFAULT_BORDER_CONTRAST;
   contrastColor = DEFAULT_CONTRAST_COLOR;
-  solidSurfaces = false;
-  for (const key of [
-    CONTRAST_KEY,
-    BORDER_CONTRAST_KEY,
-    CONTRAST_COLOR_KEY,
-    SOLID_SURFACES_KEY,
-  ])
+  for (const key of [CONTRAST_KEY, BORDER_CONTRAST_KEY, CONTRAST_COLOR_KEY])
     persist(key, null);
   applyPalette();
   emit();
@@ -472,7 +451,6 @@ export const appearanceActions = {
   setContrast,
   setBorderContrast,
   setContrastColor,
-  setSolidSurfaces,
   resetContrast,
 } as const;
 
@@ -486,7 +464,6 @@ export function getAppearance() {
     contrast,
     borderContrast,
     contrastColor,
-    solidSurfaces,
   };
 }
 
@@ -510,7 +487,6 @@ export function useTheme() {
   const currentContrast = useStoreValue(() => contrast);
   const currentBorderContrast = useStoreValue(() => borderContrast);
   const currentContrastColor = useStoreValue(() => contrastColor);
-  const currentSolidSurfaces = useStoreValue(() => solidSurfaces);
   // One value per appearance change: a fresh object literal on every render
   // re-ran every consumer effect that lists the theme it reads.
   return useMemo(
@@ -522,7 +498,6 @@ export function useTheme() {
       contrast: currentContrast,
       borderContrast: currentBorderContrast,
       contrastColor: currentContrastColor,
-      solidSurfaces: currentSolidSurfaces,
       ...appearanceActions,
     }),
     [
@@ -533,7 +508,6 @@ export function useTheme() {
       currentContrast,
       currentBorderContrast,
       currentContrastColor,
-      currentSolidSurfaces,
     ],
   );
 }

@@ -2,7 +2,7 @@
 
 ## Scope
 
-- Visual identity for `apps/web` ("Thread story"): one yarn thread runs down story pages and ties sections together, with large display type, wound-yarn swatches as the primary artwork and the shade card as a centrepiece. This identity also guides the public status page (Section 8), the wordmark and visiting cards. `apps/app` keeps its own identity.
+- Visual identity for `apps/web` ("Thread story"): one yarn thread runs down story pages and ties sections together, with large display type, wound-yarn swatches as the primary artwork and the shade card as a centrepiece. This identity also guides the wordmark and visiting cards. `apps/app` keeps its own identity.
 - Semantic tokens live in [globals.css](src/app/globals.css) and map to raw brand presets in [brand.css](src/app/brand.css) (selected via `ACTIVE_BRAND` in [brand.ts](src/content/brand.ts)). Components use only semantic tokens and never hardcode raw brand values.
 - **Brand:** the `ink-blue` preset (Section 2.1) in Manrope, with the Open K wordmark. The preset is the one place brand colours, fonts and display tuning live.
 - **Logo:** the **Kataria Syntex** wordmark set in Manrope outlines with the **Open K**, where a narrow opening separates the K's stem from its diagonals. One ink colour, legible from the `15px` header mark to a printed card and usable reversed on ink. A lone K carries the favicon. Outlines live in [wordmark.tsx](src/components/ui/wordmark.tsx), so an SVG or icon change starts there.
@@ -240,14 +240,3 @@ Import `Reveal` from [reveal.tsx](src/components/ui/reveal.tsx) and tokens from 
 - [ ] Touch targets (at least `44px`), focus rings, contrast and phone/wide layouts verified at `360x800`, `390x844`, `768x1024`, `1440x900` and `1920x1080` with zero horizontal overflow.
 - [ ] Forms keep visible labels and appropriate input keyboards; navigation, shade picking and inquiry paths work by keyboard and touch without hover.
 - [ ] Print-safe under Section 6.
-
-## 8. Public status page
-
-- Behavior, public access and monitored services are owned by [spec.md](../app/spec.md#part-2---tech). The implementation lives in [apps/status](../status); deployment and provider verification remain pending.
-- Use Kataria Syntex branding and the shared brand/type tokens: quiet grouped service panels with clear visitor-facing service names (never repo paths) and 90-day uptime bars. Do not add external status SaaS providers or integrations.
-- Tokens: [style.css](../status/src/style.css) repeats the `ink-blue` values from [brand.css](src/app/brand.css) and the type scale from [globals.css](src/app/globals.css) under the same names (`--font-body`, `--text-body`, `--color-bg`, `--color-surface`, `--color-ink`, `--color-ink-soft`, `--color-line`, `--color-accent`) plus the `--radius-chip`, `--radius-control` and `--radius-card` ladder, because the status app builds on its own. Manrope ships as the same two self-hosted WOFF2 subsets in `apps/status/public/fonts/`. Change both files together. The one step it adds is `--text-meta` (`0.85rem`) for legends, notes, states and the footer.
-- Status colours stay separate from brand colours: `--good` and `--bad` use the brand success and danger values, `--partial` and `--unknown` are their own tones, and every bar carries a text or state cue beside its colour.
-- Show a compact brand header, overall state (`operational`, `degraded`, `down` or `unknown`), actual last-check timestamp with timezone, service rows with sampled-uptime bars and a sanitized incident timeline on the same page. Cover both the public website and business app, separating backend readiness from page reachability.
-- Operational status only: no contact links, Get in touch, subscribe, sign-in, marketing copy, extra nav tabs or showcase primary-action buttons.
-- Use a quiet canvas, readable panels and light separators. Daily bars must expose date and status details by keyboard and touch with text/state indicators alongside colour, with no horizontal overflow on phone or wide layouts.
-- Unmonitored/missing days in the 90-day window must show as unknown; never seed green bars, invent incidents or claim 100% uptime. Display the measurement period and coverage. History retention and D1 query/storage budgets are owned by [backlog.md](../app/backlog.md).

@@ -115,19 +115,11 @@ function TabControl({
   );
 }
 
-/** Bumped whenever a shell starts a fresh workspace or the workspace ends,
- *  so work that finishes later can tell its workspace was reset meanwhile. */
-let workspaceGeneration = 0;
-export function currentWorkspace() {
-  return workspaceGeneration;
-}
-
 /** The workspace ended: sign-out, or an account, firm, permission or
  *  form-factor change. Shares still being prepared for it are dropped, and
  *  Desktop discards its WhatsApp tab and waiting files, even before any
  *  WhatsApp tab was shown. */
 export function endWorkspace() {
-  workspaceGeneration += 1;
   void resetWhatsAppWorkspace().catch(() => undefined);
 }
 
@@ -198,7 +190,6 @@ export function useCurrentWorkTabs(enabled: boolean) {
   // an empty workspace before any tab sync runs. Leaving and re-entering the
   // tabbed routes (like visiting Settings) keeps the retained tabs instead.
   useLayoutEffect(() => {
-    workspaceGeneration += 1;
     useWorkTabs.getState().reset();
   }, []);
   useLayoutEffect(() => {

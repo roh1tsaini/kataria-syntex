@@ -16,7 +16,6 @@ import {
 
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "fixed-test-secret".padEnd(32, "x"),
 };
 
@@ -48,8 +47,8 @@ function actor(actorId: number, updateId: number) {
     {
       updateId,
       actorId,
-      chatId: -1001234567890,
-      chatType: "supergroup",
+      chatId: actorId,
+      chatType: "private",
       messageTimestamp: Math.floor(now / 1000),
     },
     now,

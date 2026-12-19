@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
 import { CircleCheck, RefreshCw, ShieldCheck } from "lucide-react";
-import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
@@ -24,7 +23,6 @@ import {
   FieldError,
   FieldLabel,
 } from "@/ui/components/ui/field";
-import { toast } from "@/ui/components/toast";
 import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
@@ -35,13 +33,15 @@ import "@/ui/styles/signed-out.css";
  * Requires a session on THIS device; grants the waiting device either the
  * named account or your own. Approval needs the last 4 characters of the
  * code shown on the waiting device, so a forwarded link cannot approve.
+ * Any signed-in user can approve their own sign-in; the owner can also
+ * approve a staff member's named request (the server enforces this).
  */
 export function ScanApprovePage() {
   const { id = "" } = useParams();
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
-  const isOwner = useAuth((s) => s.user?.role === "super_admin");
-  const approveQrLoginBySuffix = useAuth((s) => s.approveQrLoginBySuffix);
+  const getQrLoginInfo = useAuth((s) => s.getQrLoginInfo);
+  const approveQrLogin = useAuth((s) => s.approveQrLogin);
   const [info, setInfo] = useState<QrLoginInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [approvedAs, setApprovedAs] = useState<string | null>(null);
@@ -51,11 +51,11 @@ export function ScanApprovePage() {
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
-    if (status !== "authed" || !isOwner || !id) return;
+    if (status !== "authed" || !id) return;
     let cancelled = false;
     setInfo(null);
     setInfoError(null);
-    api<QrLoginInfo>(`/auth/qr/info?id=${encodeURIComponent(id)}`)
+    getQrLoginInfo({ id })
       .then((res) => {
         if (!cancelled) setInfo(res);
       })
@@ -65,15 +65,7 @@ export function ScanApprovePage() {
     return () => {
       cancelled = true;
     };
-  }, [status, isOwner, id, reloadToken]);
-
-  // A signed-in staff member is sent home; say why once before the redirect.
-  const ownerToastShown = useRef(false);
-  useEffect(() => {
-    if (status !== "authed" || isOwner || ownerToastShown.current) return;
-    ownerToastShown.current = true;
-    toast.info("Only the owner can approve a sign-in.");
-  }, [status, isOwner]);
+  }, [status, id, reloadToken, getQrLoginInfo]);
 
   if (!id) return <Navigate to="/" replace />;
 
@@ -86,18 +78,9 @@ export function ScanApprovePage() {
     );
 
   if (status === "loading") return <ScanApproveSkeleton />;
-  if (status === "authed" && !isOwner) return <Navigate to="/" replace />;
 
   const infoLoaded = info !== null && !infoError;
-  const target = user?.id;
-  const targetReady =
-    info?.purpose === "owner" && !!info.ownerProofReady && !!user?.id;
-  const ready =
-    infoLoaded &&
-    info.status === "pending" &&
-    targetReady &&
-    !!target &&
-    suffix.length === 4;
+  const ready = infoLoaded && info.status === "pending" && suffix.length === 4;
 
   const retryInfo = () => {
     setInfo(null);
@@ -107,11 +90,11 @@ export function ScanApprovePage() {
   };
 
   const approve = async () => {
-    if (!ready || !target || busy) return;
+    if (!ready || busy) return;
     setSubmitError(null);
     setBusy(true);
     try {
-      const res = await approveQrLoginBySuffix(id, suffix, target, "qr");
+      const res = await approveQrLogin({ id, suffix });
       setApprovedAs(
         res.grantedSelf ? "you" : (res.grantedName ?? "the account"),
       );
@@ -125,6 +108,13 @@ export function ScanApprovePage() {
   const expiredOrUsed =
     info && (info.status === "expired" || info.status === "not_found");
   const alreadyApproved = info?.status === "approved";
+
+  // Who the waiting device signs in as: the signed-in user for their own
+  // request, or the named staff member for an owner-approved staff request.
+  const signsInAs =
+    info?.purpose === "staff"
+      ? (info.requestedName ?? info.targetName)
+      : user?.name;
 
   return (
     <main className="approval-page">
@@ -166,13 +156,13 @@ export function ScanApprovePage() {
               <CardDescription>
                 {approvedAs ? (
                   <>
-                    {info?.deviceLabel || "That device"} can now sign in as the
-                    owner.
+                    {info?.deviceLabel || "That device"} can now sign in as{" "}
+                    {approvedAs}.
                   </>
                 ) : expiredOrUsed ? (
                   "Ask the other device to show a fresh QR code."
                 ) : alreadyApproved ? null : (
-                  "Check the owner device, then type the code from its screen."
+                  "Check the other device, then type the code from its screen."
                 )}
               </CardDescription>
             </CardHeader>
@@ -213,26 +203,18 @@ export function ScanApprovePage() {
                           )}
                         </dd>
                       </div>
-                      {(info === null || info.purpose === "owner") && (
-                        <div className="flex items-baseline justify-between gap-3">
-                          <dt className="text-muted-foreground">Signs in as</dt>
-                          <dd className="font-medium text-foreground">
-                            {info === null ? (
-                              <Skeleton className="h-3 w-20 max-w-full" />
-                            ) : (
-                              user?.name
-                            )}
-                          </dd>
-                        </div>
-                      )}
+                      <div className="flex items-baseline justify-between gap-3">
+                        <dt className="text-muted-foreground">Signs in as</dt>
+                        <dd className="font-medium text-foreground">
+                          {info === null ? (
+                            <Skeleton className="h-3 w-20 max-w-full" />
+                          ) : (
+                            signsInAs
+                          )}
+                        </dd>
+                      </div>
                     </dl>
-                    {info !== null && info.purpose !== "owner" && (
-                      <p>
-                        This sign-in request cannot be approved here. Staff sign
-                        in with an 8-digit code.
-                      </p>
-                    )}
-                    {info !== null && (
+                    {info !== null && info.status === "pending" && (
                       <form
                         className="flex flex-col gap-4"
                         onSubmit={(e) => {
@@ -240,17 +222,6 @@ export function ScanApprovePage() {
                           if (ready && !busy) void approve();
                         }}
                       >
-                        {info.purpose === "owner" && !info.ownerProofReady && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="lg"
-                            onClick={retryInfo}
-                          >
-                            Check verification again
-                          </Button>
-                        )}
-
                         <Field>
                           <FieldLabel htmlFor="code-suffix">
                             Code ends in

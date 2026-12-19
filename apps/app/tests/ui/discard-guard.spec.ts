@@ -1,4 +1,22 @@
 import { expect, test } from "./fixtures/app";
+import type { Page } from "@playwright/test";
+
+/**
+ * Opens a settings list row's role editor. The row's actions moved into one
+ * menu: open it first, then choose Edit role from the menu (wide) or the
+ * sheet (phone).
+ */
+async function openRoleEditor(page: Page, role: string) {
+  await page
+    .locator(".settings-list-row", { hasText: role })
+    .getByRole("button", { name: `Actions for ${role}`, exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Edit role", exact: true })
+    .or(page.getByRole("button", { name: "Edit role", exact: true }))
+    .first()
+    .click();
+}
 
 test("order form closes cleanly when unchanged and confirms discard after edits", async ({
   page,
@@ -89,10 +107,7 @@ test("staff edit form resets baseline to loaded record and guards unsaved edits"
 
 test("work role form guards unsaved permission changes", async ({ page }) => {
   await page.goto("/settings?section=security");
-  await page
-    .locator(".settings-list-row", { hasText: "Stock viewer" })
-    .getByRole("button", { name: "Edit role", exact: true })
-    .click();
+  await openRoleEditor(page, "Stock viewer");
   const form = page.locator('[data-work-page="work-role"]');
   await expect(form).toBeVisible();
   await expect(form.getByLabel("Role name", { exact: true })).toHaveValue(
@@ -106,10 +121,7 @@ test("work role form guards unsaved permission changes", async ({ page }) => {
   await expect(discardDialog).toHaveCount(0);
   await expect(form).toHaveCount(0);
 
-  await page
-    .locator(".settings-list-row", { hasText: "Stock viewer" })
-    .getByRole("button", { name: "Edit role", exact: true })
-    .click();
+  await openRoleEditor(page, "Stock viewer");
   await expect(form).toBeVisible();
   const ordersView = form.getByLabel("View orders", { exact: true });
   await ordersView.check();

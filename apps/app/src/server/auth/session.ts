@@ -313,8 +313,6 @@ export async function createSessionForUser(
     approvedAt: string;
     /** Owner step-up proof timestamp, stored in the legacy `sessions.totpVerifiedAt` column. */
     ownerProofVerifiedAt?: string;
-    /** @deprecated Use `ownerProofVerifiedAt`; kept while Wave 1 call sites migrate. */
-    totpVerifiedAt?: string;
   },
   reserved?: ReservedDevice,
 ): Promise<{ token: string }> {
@@ -418,8 +416,7 @@ export async function createSessionForUser(
         : null,
     // Legacy column name, kept for a zero-migration rollout: stamps the
     // owner's step-up proof verification, not an authenticator check.
-    totpVerifiedAt:
-      security?.ownerProofVerifiedAt ?? security?.totpVerifiedAt ?? null,
+    totpVerifiedAt: security?.ownerProofVerifiedAt ?? null,
   });
   return { token };
 }

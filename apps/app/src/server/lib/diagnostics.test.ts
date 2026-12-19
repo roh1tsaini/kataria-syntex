@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { app } from "../index";
 import type { Env } from "../env";
 import { APP_VERSION } from "./app-version";
-import { testD1 } from "../../../../status/src/test-d1";
+import { testD1 } from "./test-d1";
 import {
   clientDiagnosticSchema,
   diagnosticFrames,
@@ -19,8 +19,8 @@ const sample = {
 } as const;
 async function setup() {
   const db = await testD1();
-  // The status harness applies every migration in order; one that stops before
-  // the diagnostics migration still needs these tables.
+  // The harness applies every migration in order; one that stops before the
+  // diagnostics migration still needs these tables.
   const tables = db.sqlite
     .query<{ name: string }, []>("select name from sqlite_master")
     .all();
@@ -28,7 +28,7 @@ async function setup() {
     db.sqlite.exec(
       await Bun.file(
         new URL(
-          "../../../../status/migrations/0003_diagnostics.sql",
+          "../../../diagnostics-migrations/0003_diagnostics.sql",
           import.meta.url,
         ),
       ).text(),

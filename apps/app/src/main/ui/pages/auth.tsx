@@ -1,33 +1,17 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Download } from "lucide-react";
+import { Download, QrCode } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
-import type { AuthConfig, SignInRequest } from "@kataria-syntex/shared/auth";
+import type { AuthConfig } from "@kataria-syntex/shared/auth";
 import { isPlainBrowser } from "@/lib/platform";
-import { AuthChallenge } from "@/ui/components/auth-challenge";
-import { StaffSignIn } from "@/ui/components/staff-sign-in";
-// The owner steps paint only after the staff step hands over, so their
-// chunks (the QR panel's select, the enrollment form) stay off the staff
-// sign-in's first paint; the step buttons below warm them on hover/focus.
-const loadOwnerEnrollmentForm = () =>
-  import("@/ui/components/owner-enrollment-form").then((m) => ({
-    default: m.OwnerEnrollmentForm,
-  }));
-const OwnerEnrollmentForm = lazy(loadOwnerEnrollmentForm);
-const loadQrLoginPanel = () =>
-  import("@/ui/components/qr-login-panel").then((m) => ({
-    default: m.QrLoginPanel,
-  }));
-const QrLoginPanel = lazy(loadQrLoginPanel);
-const preloadOwnerSteps = () => {
-  void loadOwnerEnrollmentForm().catch(() => {});
-  void loadQrLoginPanel().catch(() => {});
-};
+import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { BrandLockup } from "@/ui/components/brand";
+import { LoginForm } from "@/ui/components/login-form";
+import { QrLoginPanel } from "@/ui/components/qr-login-panel";
+import { AuthSkeleton } from "@/ui/components/public-skeletons";
 import { Button } from "@/ui/components/ui/button";
-import { LoadingButton } from "@/ui/components/loading-button";
 import { FieldError } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
 import {
@@ -38,17 +22,17 @@ import {
   CardTitle,
 } from "@/ui/components/ui/card";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
-import {
-  AuthSkeleton,
-  STEP_COPY,
-  type AuthStep,
-} from "@/ui/components/public-skeletons";
 import "@/ui/styles/signed-out.css";
 
+/**
+ * One sign-in screen for every role. Phone paints the identifier form with a
+ * "Log in via QR" button that reveals the QR panel on demand; wide layouts
+ * paint a split screen with the QR already running beside the form. No role
+ * tabs, no setup links, no delivery-channel copy: the server derives everything
+ * from the identifier and the approving session.
+ */
 export function AuthPage() {
   const configLoader = useAuth((s) => s.loadAuthConfig);
-  const start = useAuth((s) => s.startQrLogin);
-  const user = useAuth((s) => s.user);
   const authLoading = useAuth((s) => s.status === "loading");
   const authed = useAuth((s) => s.status === "authed");
   // The server ended a live session, so this visit is not a first one and the
@@ -57,19 +41,13 @@ export function AuthPage() {
   const sessionEnded = useAuth((s) => s.endedReason === "expired");
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const isWide = useWideLayout();
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [page, setPage] = useState<AuthStep>(() =>
-    params.get("mode") === "owner-setup" ? "setup" : "staff",
-  );
-  const [request, setRequest] = useState<SignInRequest | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [reset, setReset] = useState(0);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const inFlight = useRef(false);
-  const titleRef = useRef<HTMLDivElement>(null);
-  const firstStep = useRef(true);
+  // Phone only: whether the QR panel replaces the identifier form.
+  const [showQr, setShowQr] = useState(false);
+
   useEffect(() => {
     let current = true;
     setError(null);
@@ -85,35 +63,18 @@ export function AuthPage() {
       current = false;
     };
   }, [configLoader, attempt]);
+
   useEffect(() => {
-    if (authed && !(page === "setup" && user?.role === "super_admin"))
-      navigate(safeNextPath(params.get("next")), { replace: true });
-  }, [authed, page, user?.role, navigate, params]);
-  // Switching steps replaces the control the person just pressed, so the new
-  // heading takes focus and announces where they landed. The staff step opens
-  // on its own identifier field instead.
-  useEffect(() => {
-    if (firstStep.current) {
-      firstStep.current = false;
-      return;
-    }
-    if (page === "staff") return;
-    titleRef.current?.focus();
-  }, [page]);
-  function changePage(next: AuthStep) {
-    if (busy) return;
-    setPage(next);
-    setRequest(null);
-    setError(null);
-    setToken(null);
-    setReset((value) => value + 1);
-  }
+    if (authed) navigate(safeNextPath(params.get("next")), { replace: true });
+  }, [authed, navigate, params]);
+
   // The sample-data demo has no accounts to sign in with: a revoked sample
-  // session is reopened with one button instead of an impossible OTP.
+  // session is reopened with one button instead of an impossible code.
   const demo = import.meta.env.MODE === "demo";
+  const [demoBusy, setDemoBusy] = useState(false);
   async function openSample() {
-    if (busy) return;
-    setBusy(true);
+    if (demoBusy) return;
+    setDemoBusy(true);
     setError(null);
     try {
       // The API client loads only when the sample workspace actually opens,
@@ -125,201 +86,130 @@ export function AuthPage() {
     } catch (err) {
       setError(friendlyError(err, "Could not open the sample workspace."));
     } finally {
-      setBusy(false);
+      setDemoBusy(false);
     }
   }
-  async function beginOwner() {
-    if (inFlight.current || !config) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      setRequest(
-        await start({
-          purpose: "owner",
-          ...(token ? { turnstileToken: token } : {}),
-        }),
-      );
-    } catch (err) {
-      setError(friendlyError(err));
-      setToken(null);
-      setReset((value) => value + 1);
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  }
-  const copy = STEP_COPY[page];
-  // The lazy owner steps borrow the settings row's shape while their chunk
-  // loads, so the keyed step keeps a body (and its entrance) instead of
-  // animating an empty box and jumping height when the panel lands.
-  const stepLoading = (
-    <div
-      className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
-      role="status"
-    >
-      <Spinner aria-hidden />
-      <p className="text-(length:--text-body)">Loading…</p>
-    </div>
-  );
+
   // Auth still resolving: the shared sign-in skeleton is the page's own
   // first frame, so the boot mounts one skeleton tree, not the Suspense
   // fallback's tree beside a second one from the route guard.
   if (authLoading) return <AuthSkeleton />;
+
+  const siteKey = config?.turnstileSiteKey ?? null;
+
+  const loginCard = (
+    <Card className="auth-card">
+      <CardHeader>
+        <CardTitle className="auth-title" role="heading" aria-level={1}>
+          Sign in
+        </CardTitle>
+        {/* Phone QR mode replaces the form and paints its own scan
+            instruction, so the identifier subtitle steps aside meanwhile. */}
+        {(!showQr || isWide) && (
+          <CardDescription>
+            Use your username, email or phone to continue.
+          </CardDescription>
+        )}
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col gap-4">
+          {sessionEnded && (
+            <p className="auth-session-notice" role="status">
+              Your session ended. Sign in again. Anything you had not saved was
+              not kept.
+            </p>
+          )}
+          {!config ? (
+            error ? (
+              <div className="flex flex-col gap-3">
+                <FieldError>{error}</FieldError>
+                <Button
+                  variant="outline"
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : (
+              <div
+                className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
+                role="status"
+              >
+                <Spinner aria-hidden />
+                <p className="text-(length:--text-body)">
+                  Loading sign-in settings…
+                </p>
+              </div>
+            )
+          ) : isWide ? (
+            <LoginForm siteKey={siteKey} />
+          ) : showQr ? (
+            <QrLoginPanel siteKey={siteKey} onBack={() => setShowQr(false)} />
+          ) : (
+            <>
+              <LoginForm siteKey={siteKey} />
+              <div className="flex flex-col gap-2 border-t border-border pt-4">
+                <Button variant="outline" onClick={() => setShowQr(true)}>
+                  <QrCode aria-hidden />
+                  Log in via QR
+                </Button>
+              </div>
+            </>
+          )}
+          {config && (isWide || !showQr) && <FieldError>{error}</FieldError>}
+          {/* Demo mode has no accounts to sign in with, so the sample
+              workspace button stays on every layout, like the skeleton. */}
+          {demo && (
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
+              <Button
+                variant="outline"
+                disabled={demoBusy}
+                onClick={() => void openSample()}
+              >
+                Open the sample workspace
+              </Button>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+
+  const showSplit = isWide && config !== null;
+
   return (
-    <main className="auth-page">
+    <main className="auth-page" data-layout={showSplit ? "split" : "single"}>
       <header className="public-page-header">
         <BrandLockup />
         <ThemeSelect variant="icon" />
       </header>
       <div className="auth-body">
-        <div className="auth-frame">
-          <Card className="auth-card">
-            <CardHeader>
-              <CardTitle
-                ref={titleRef}
-                tabIndex={-1}
-                className="auth-title"
-                role="heading"
-                aria-level={1}
-              >
-                {copy.title}
-              </CardTitle>
-              <CardDescription>{copy.description}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col gap-4">
-                {sessionEnded && (
-                  <p className="auth-session-notice" role="status">
-                    Your session ended. Sign in again. Anything you had not
-                    saved was not kept.
-                  </p>
-                )}
-                <div className="auth-step" key={page}>
-                  {!config ? (
-                    error ? (
-                      <div className="flex flex-col gap-3">
-                        <FieldError>{error}</FieldError>
-                        <Button
-                          variant="outline"
-                          onClick={() => setAttempt((value) => value + 1)}
-                        >
-                          Try again
-                        </Button>
-                      </div>
-                    ) : (
-                      <div
-                        className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
-                        role="status"
-                      >
-                        <Spinner aria-hidden />
-                        <p className="text-(length:--text-body)">
-                          Loading sign-in settings…
-                        </p>
-                      </div>
-                    )
-                  ) : page === "staff" ? (
-                    <StaffSignIn siteKey={config.turnstileSiteKey} />
-                  ) : page === "setup" ? (
-                    <Suspense fallback={stepLoading}>
-                      <OwnerEnrollmentForm
-                        siteKey={config.turnstileSiteKey}
-                        onBusyChange={setBusy}
-                        onConfirmed={() =>
-                          navigate(safeNextPath(params.get("next")), {
-                            replace: true,
-                          })
-                        }
-                      />
-                    </Suspense>
-                  ) : request ? (
-                    <Suspense fallback={stepLoading}>
-                      <QrLoginPanel
-                        request={request}
-                        onRestart={() => changePage("owner")}
-                      />
-                    </Suspense>
-                  ) : (
-                    <>
-                      <AuthChallenge
-                        siteKey={config.turnstileSiteKey}
-                        onToken={setToken}
-                        reset={reset}
-                      />
-                      <LoadingButton
-                        size="lg"
-                        loading={busy}
-                        disabled={busy || (isPlainBrowser() && !token)}
-                        onClick={() => void beginOwner()}
-                      >
-                        Continue as owner
-                      </LoadingButton>
-                    </>
-                  )}
-                </div>
-                {config && <FieldError>{error}</FieldError>}
-                <div className="flex flex-col gap-2 border-t border-border pt-4">
-                  {demo && (
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => void openSample()}
-                    >
-                      Open the sample workspace
-                    </Button>
-                  )}
-                  {page === "staff" ? (
-                    <Button
-                      variant="ghost"
-                      disabled={busy}
-                      onPointerEnter={preloadOwnerSteps}
-                      onFocus={preloadOwnerSteps}
-                      onClick={() => changePage("owner")}
-                    >
-                      Owner sign in
-                    </Button>
-                  ) : page === "owner" ? (
-                    <>
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => changePage("staff")}
-                      >
-                        Back to staff sign in
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onPointerEnter={preloadOwnerSteps}
-                        onFocus={preloadOwnerSteps}
-                        onClick={() => changePage("setup")}
-                      >
-                        Owner setup or recovery
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => changePage("owner")}
-                      >
-                        Back to owner sign in
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() => changePage("staff")}
-                      >
-                        Staff sign in
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        {showSplit ? (
+          <div className="auth-split">
+            <div className="auth-split-qr">
+              <Card className="auth-card">
+                <CardHeader>
+                  <CardTitle
+                    className="auth-title auth-title-section"
+                    role="heading"
+                    aria-level={2}
+                  >
+                    Log in via QR
+                  </CardTitle>
+                  <CardDescription>
+                    Scan with a device that is already signed in.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <QrLoginPanel siteKey={siteKey} autoStart />
+                </CardContent>
+              </Card>
+            </div>
+            <div className="auth-split-form">{loginCard}</div>
+          </div>
+        ) : (
+          <div className="auth-frame">{loginCard}</div>
+        )}
       </div>
       {isPlainBrowser() && (
         <footer className="public-page-footer">

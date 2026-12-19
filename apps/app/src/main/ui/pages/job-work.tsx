@@ -1237,6 +1237,7 @@ export function JobWorkPage() {
             label: "Delete",
             name: `Delete ${row.sendNo}`,
             icon: Trash,
+            destructive: true,
             onSelect: () => deleteOperation("job_work_send", row),
           },
         ]
@@ -1274,6 +1275,7 @@ export function JobWorkPage() {
             label: "Delete",
             name: `Delete ${row.receiveNo}`,
             icon: Trash,
+            destructive: true,
             onSelect: () => deleteOperation("job_work_receive", row),
           },
         ]

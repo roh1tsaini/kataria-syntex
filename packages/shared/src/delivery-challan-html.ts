@@ -69,8 +69,6 @@ export type DeliveryChallanView = {
   rows: DeliveryChallanRow[];
   /** "Original", "Duplicate" and optionally "Triplicate". */
   copies: ChallanCopy[];
-  /** App-generated inline SVG of the challan's shared link, when one exists. */
-  qrSvg?: string | null;
 };
 
 export type DeliveryChallanTotals = {
@@ -148,7 +146,7 @@ const ROW_PADDING_MM = 0.8;
 type Extra = { label: string; value: string };
 
 /** The reference lines print only when filled. */
-export function challanExtras(view: DeliveryChallanView): Extra[] {
+function challanExtras(view: DeliveryChallanView): Extra[] {
   const optional: Extra[] = [
     { label: "Broker", value: view.broker ?? "" },
     { label: "Buyer's Order No.", value: view.buyersOrderNo ?? "" },
@@ -323,7 +321,7 @@ function copyPage(
 ${view.deliveryAt ? `<div class="delivery-at"><span>Delivery At:</span> ${deliveryHeading || "-"}</div>` : ""}
 <dl class="extras">${extras.map((extra) => `<div><dt>${escapeHtml(extra.label)}:</dt><dd>${escapeHtml(extra.value)}</dd></div>`).join("")}</dl>
 <div class="table-zone"><div class="guides" aria-hidden="true">${guides}</div><table class="lines"><colgroup>${COLUMNS.map((column) => `<col style="width:${column.width}%">`).join("")}</colgroup><thead><tr>${COLUMNS.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
-<div class="bottom"><div class="bottom-left">${registration ? `<p class="registration">${registration}</p>` : ""}<p class="remarks"><b>Remarks:</b> ${multiline(view.remarks)}</p>${view.qrSvg ? `<figure class="qr">${view.qrSvg}<figcaption>Scan for electronic copy</figcaption></figure>` : ""}</div><div class="totals"><p class="totals-caption">${pageCount > 1 ? "Challan totals · all pages" : "Challan totals"} · kg</p>${totalsRows.map(([label, value, strong]) => `<span${strong ? ' class="strong"' : ""}>${label}</span><b${strong ? ' class="strong"' : ""}>${value}</b>`).join("")}</div></div>
+<div class="bottom"><div class="bottom-left">${registration ? `<p class="registration">${registration}</p>` : ""}<p class="remarks"><b>Remarks:</b> ${multiline(view.remarks)}</p></div><div class="totals"><p class="totals-caption">${pageCount > 1 ? "Challan totals · all pages" : "Challan totals"} · kg</p>${totalsRows.map(([label, value, strong]) => `<span${strong ? ' class="strong"' : ""}>${label}</span><b${strong ? ' class="strong"' : ""}>${value}</b>`).join("")}</div></div>
 <div class="signs"><div class="terms"><b>Terms &amp; Conditions:</b><br>${terms.map(escapeHtml).join("<br>")}</div><div class="receiver">Receiver's Sign.</div><div class="authorised"><strong>For ${escapeHtml(firm.name)}</strong><span>AUTHORISED SIGNATORY</span></div></div>
 </div>
 <footer class="page-foot"><span>Challan No. ${escapeHtml(view.number)} · ${copy}${pageNote}</span><span>Page ${pageIndex + 1} of ${pageCount}</span></footer>
@@ -368,10 +366,6 @@ const CSS = `@page{size:A5 landscape;margin:0}
 .bottom-left{padding:1mm 1.5mm;display:flex;flex-direction:column;gap:0.8mm;position:relative;min-width:0}
 .registration{font-weight:700}
 .remarks,.terms{overflow-wrap:anywhere}
-.qr{position:absolute;right:1mm;bottom:0.8mm;margin:0;width:13mm;text-align:center}
-.qr svg{display:block;width:13mm;height:13mm}
-.qr figcaption{font-size:3.8pt;line-height:1.1}
-.bottom-left:has(.qr){padding-right:16mm}
 .totals{border-left:0.25mm solid CanvasText;padding:0.8mm 1.5mm;display:grid;grid-template-columns:1fr auto;gap:0.2mm 1.5mm;align-content:start}
 .totals-caption{grid-column:1/-1;font-size:5.5pt;font-weight:700}
 .totals b{text-align:right;font-weight:400}
@@ -417,7 +411,7 @@ function additionalDetails(view: DeliveryChallanView) {
       ...view.deliveryAt,
       address: take("Delivery address", view.deliveryAt.address, 58, 5),
     },
-    remarks: take("Remarks", view.remarks, view.qrSvg ? 24 : 40, 6),
+    remarks: take("Remarks", view.remarks, 40, 6),
   };
   const pages: string[] = [];
   for (let start = 0; start < notes.length; start += 29)

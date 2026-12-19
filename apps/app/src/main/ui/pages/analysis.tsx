@@ -56,7 +56,6 @@ import { MetricStrip } from "@/ui/components/metric-strip";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Skeleton } from "@/ui/components/motion";
 import {
-  REGISTER_ACTION,
   RegisterActions,
   RegisterCard,
   RegisterCardActions,
@@ -869,8 +868,8 @@ export function AnalysisPage() {
 
   const balanceActions = (row: BalanceRow): RegisterAction[] => [
     {
-      label: "Receive",
-      name: `Receive from ${row.jobWorkerName}`,
+      label: "Receive back",
+      name: `Receive back from ${row.jobWorkerName}`,
       icon: Inbox,
       onSelect: () => navigate(jobWorkPath("received")),
     },
@@ -940,20 +939,11 @@ export function AnalysisPage() {
         {lossGainPercentText(row.lossGainKg, row.lossGainPercent)}
       </p>
       <RegisterCardActions>
-        <Button
-          {...REGISTER_ACTION}
-          nativeButton={false}
-          render={<Link to={jobWorkPath("received")} />}
-        >
-          Receive back
-        </Button>
-        <Button
-          {...REGISTER_ACTION}
-          nativeButton={false}
-          render={<Link to={jobWorkPath("sent")} />}
-        >
-          Open
-        </Button>
+        <RegisterActions
+          record={row.jobWorkerName}
+          actions={balanceActions(row)}
+          layout="card"
+        />
       </RegisterCardActions>
     </li>
   );
@@ -1036,13 +1026,11 @@ export function AnalysisPage() {
       />
       <OrderFlow row={row} compact />
       <RegisterCardActions>
-        <Button
-          {...REGISTER_ACTION}
-          nativeButton={false}
-          render={<Link to={orderPath(row.orderId)} />}
-        >
-          Open order
-        </Button>
+        <RegisterActions
+          record={formatOrderNumber(row.orderNumber)}
+          actions={flowActions(row)}
+          layout="card"
+        />
       </RegisterCardActions>
     </li>
   );
@@ -1140,27 +1128,11 @@ export function AnalysisPage() {
         </div>
       </dl>
       <RegisterCardActions>
-        <Button
-          {...REGISTER_ACTION}
-          nativeButton={false}
-          render={<Link to="/packing" />}
-        >
-          Packing
-        </Button>
-        <Button
-          {...REGISTER_ACTION}
-          nativeButton={false}
-          render={<Link to="/job-work" />}
-        >
-          Job work
-        </Button>
-        <Button
-          {...REGISTER_ACTION}
-          nativeButton={false}
-          render={<Link to="/challans" />}
-        >
-          Challans
-        </Button>
+        <RegisterActions
+          record={`Lot ${row.lotNo}`}
+          actions={packingActions()}
+          layout="card"
+        />
       </RegisterCardActions>
     </li>
   );

@@ -15,7 +15,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { LogOut } from "lucide-react";
 import { ApiError, api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -83,7 +83,7 @@ function roleResult(result: unknown): WorkRole {
 /**
  * The Security section of Settings. The index lists focused sections (your
  * access, sign-in codes, staff, work roles, Telegram administrators,
- * management history). Staff add/edit, work-role editing and staff device
+ * management history). Staff edit, work-role editing and staff device
  * lists open dedicated work pages inside the shell; Back walks through the
  * open task pages before leaving Settings.
  */
@@ -98,7 +98,8 @@ export function SecurityPanel({
   const [params, setParams] = useSearchParams();
   const base = ["owner-security", user?.id, user?.permissionVersion] as const;
   const queryClient = useQueryClient();
-  const verify = useAuth((s) => s.verifyOwnerProof);
+  const startOwnerProof = useAuth((s) => s.startOwnerProof);
+  const verifyOwnerProof = useAuth((s) => s.verifyOwnerProof);
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const busyRef = useRef(false);
@@ -201,9 +202,7 @@ export function SecurityPanel({
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
-  const staffLayer = layers.find(
-    (layer) => layer.kind === "staff-new" || layer.kind === "staff-edit",
-  );
+  const staffLayer = layers.find((layer) => layer.kind === "staff-edit");
   const roleLayer = layers.find(
     (layer) => layer.kind === "role-new" || layer.kind === "role-edit",
   );
@@ -323,10 +322,16 @@ export function SecurityPanel({
         queryKey: ["owner-security", userId],
       });
     } catch (err) {
-      if (err instanceof ApiError && err.code === "recent_totp_required") {
-        setProofAction(action);
-        setCode("");
-        setProofError("");
+      if (err instanceof ApiError && err.code === "owner_proof_required") {
+        // Step-up proof: send a fresh code, then ask for it before retrying.
+        try {
+          await startOwnerProof();
+          setProofAction(action);
+          setCode("");
+          setProofError("");
+        } catch (proofErr) {
+          setError(friendlyError(proofErr));
+        }
       } else {
         if (action.failed) action.failed(err);
         else setError(friendlyError(err));
@@ -348,7 +353,7 @@ export function SecurityPanel({
     setBusy(true);
     setProofError("");
     try {
-      await verify(code);
+      await verifyOwnerProof(code);
     } catch (err) {
       setProofError(friendlyError(err));
       busyRef.current = false;
@@ -384,6 +389,7 @@ export function SecurityPanel({
   const submitStaff = (event: FormEvent) => {
     event.preventDefault();
     const current = staffLayer?.kind === "staff-edit" ? staffLayer : null;
+    if (!current) return;
     if (
       !draft.name.trim() ||
       !draft.phone.trim() ||
@@ -393,12 +399,10 @@ export function SecurityPanel({
       setError("Enter a name, username, mobile number and work role.");
       return;
     }
-    const index = current ? layers.indexOf(current) : layers.length - 1;
+    const index = layers.indexOf(current);
     void execute({
-      path: current
-        ? `/auth/staff/${encodeURIComponent(current.id)}`
-        : "/auth/staff",
-      method: current ? "PATCH" : "POST",
+      path: `/auth/staff/${encodeURIComponent(current.id)}`,
+      method: "PATCH",
       body: {
         name: draft.name.trim(),
         phone: draft.phone.trim(),
@@ -436,8 +440,7 @@ export function SecurityPanel({
         );
         if (!role) {
           const staffUnder = layersRef.current.some(
-            (layer) =>
-              layer.kind === "staff-new" || layer.kind === "staff-edit",
+            (layer) => layer.kind === "staff-edit",
           );
           if (staffUnder) setDraft((d) => ({ ...d, workRoleId: saved.id }));
         }
@@ -535,18 +538,11 @@ export function SecurityPanel({
     });
   };
 
-  const openStaffForm = (person: StaffAccount | null) => {
+  const openStaffForm = (person: StaffAccount) => {
     setError("");
-    if (person) {
-      setDraft(staffDraftFrom(person));
-      setHydratedId(person.id);
-    } else {
-      setDraft(emptyStaffDraft());
-      setHydratedId(null);
-    }
-    pushTask(
-      person ? { kind: "staff-edit", id: person.id } : { kind: "staff-new" },
-    );
+    setDraft(staffDraftFrom(person));
+    setHydratedId(person.id);
+    pushTask({ kind: "staff-edit", id: person.id });
   };
 
   // --- Render ----------------------------------------------------------------
@@ -599,25 +595,6 @@ export function SecurityPanel({
                   </p>
                 </div>
               </div>
-              {user.role === "super_admin" && (
-                <div className="settings-list-row">
-                  <div className="settings-list-main">
-                    <p className="settings-list-title">Authenticator</p>
-                    <p className="settings-list-meta">
-                      Set up a new authenticator app using a recovery code from
-                      your private Telegram chat.
-                    </p>
-                  </div>
-                  <Button
-                    render={<Link to="/auth?mode=owner-setup" />}
-                    nativeButton={false}
-                    variant="outline"
-                    size="sm"
-                  >
-                    Replace authenticator
-                  </Button>
-                </div>
-              )}
             </div>
           </section>
           <div id="setting-sign-out" className="settings-sign-out">
@@ -641,7 +618,6 @@ export function SecurityPanel({
                 roles={roles}
                 staff={staff}
                 busy={busy}
-                onAddStaff={() => openStaffForm(null)}
                 onOpenStaff={(person) => {
                   setError("");
                   pushTask({ kind: "staff-detail", id: person.id });
@@ -700,13 +676,10 @@ export function SecurityPanel({
             </div>
           );
         }
-        if (layer.kind === "staff-new" || layer.kind === "staff-edit") {
+        if (layer.kind === "staff-edit") {
           const editing =
-            layer.kind === "staff-edit"
-              ? (people.find((person) => person.id === layer.id) ?? null)
-              : null;
-          const loading =
-            layer.kind === "staff-edit" && hydratedId !== layer.id;
+            people.find((person) => person.id === layer.id) ?? null;
+          const loading = hydratedId !== layer.id;
           return (
             <div key={key} {...layerProps}>
               <StaffFormPage
@@ -775,7 +748,7 @@ export function SecurityPanel({
         >
           {phone ? (
             <SheetTopBar
-              title="Confirm with authenticator"
+              title="Enter code"
               back={{
                 label: "Cancel",
                 onClick: () => closeProof(),
@@ -789,10 +762,9 @@ export function SecurityPanel({
             />
           ) : (
             <DialogHeader>
-              <DialogTitle>Confirm with authenticator</DialogTitle>
+              <DialogTitle>Enter code</DialogTitle>
               <DialogDescription>
-                Enter your current authenticator code to complete the requested
-                change.
+                Enter the 8-digit code to continue.
               </DialogDescription>
             </DialogHeader>
           )}
@@ -803,12 +775,11 @@ export function SecurityPanel({
           >
             {phone && (
               <DialogDescription>
-                Enter your current authenticator code to complete the requested
-                change.
+                Enter the 8-digit code to continue.
               </DialogDescription>
             )}
             <Field>
-              <FieldLabel htmlFor="owner-proof">Authenticator code</FieldLabel>
+              <FieldLabel htmlFor="owner-proof">Code</FieldLabel>
               <CodeInput
                 ref={proofInputRef}
                 id="owner-proof"

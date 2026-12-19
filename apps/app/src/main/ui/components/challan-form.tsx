@@ -306,7 +306,7 @@ function ChallanRowInputs({
   const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
   const hasStock = Boolean(stock);
   // A row that came from Pick packed boxes reads box, lot, denier and colour
-  // from its stock source, so those fields stay read-only.
+  // from its picked stock batch, so those fields stay read-only.
   const isPackedRow =
     hasStock &&
     Boolean(row.sourceBatchId) &&
@@ -575,7 +575,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
   const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
   const hasStock = Boolean(stock);
   // A row that came from Pick packed boxes reads box, lot, denier and colour
-  // from its stock source, so those cells stay read-only.
+  // from its picked stock batch, so those cells stay read-only.
   const isPackedRow =
     hasStock &&
     Boolean(row.sourceBatchId) &&
@@ -1041,7 +1041,6 @@ export function ChallanForm({
   onBack,
   onSaved,
   onPrintSaved,
-  onCopySavedLink,
 }: {
   companyId: string;
   initialDraft: ChallanDraft | null;
@@ -1057,8 +1056,6 @@ export function ChallanForm({
   onSaved: () => void;
   /** Prints the challan a save just confirmed, by its saved id. */
   onPrintSaved?: (id: string) => void;
-  /** Copies the saved challan's shared link, by its saved id. */
-  onCopySavedLink?: (id: string) => void;
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
@@ -1941,14 +1938,6 @@ export function ChallanForm({
                 },
               }
             : {}),
-          ...(savedId && onCopySavedLink
-            ? {
-                secondaryAction: {
-                  label: "Copy link",
-                  onClick: () => onCopySavedLink(savedId),
-                },
-              }
-            : {}),
         });
         if (print && savedId) onPrintSaved?.(savedId);
       },
@@ -2309,7 +2298,7 @@ export function ChallanForm({
                 ? (colorNameById.get(row.colorId) ?? row.colorLabel)
                 : "Undyed / Raw";
               // A row from Pick packed boxes reads box, lot, denier and
-              // colour from its stock source; a loose row shows what was typed.
+              // colour from its picked stock batch; a loose row shows what was typed.
               const readFromStock = !stock || Boolean(row.sourceBatchId);
               const blank =
                 !row.boxNo.trim() &&

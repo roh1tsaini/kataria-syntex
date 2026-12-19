@@ -33,7 +33,6 @@ export type Env = {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   DIAGNOSTICS_DB?: D1Database;
-  STATUS_PROBE_TOKEN?: string;
   /** Enable physical retention cleanup only during an authorized rollout. */
   HISTORY_PURGE_ENABLED?: string;
 };

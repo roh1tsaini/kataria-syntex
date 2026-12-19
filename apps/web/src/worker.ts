@@ -1,10 +1,8 @@
 import { handleInquiry } from "./server/inquiry";
-import { handleReady } from "./server/health";
 
 type Bindings = {
   INQUIRY_DB?: D1Database;
   TURNSTILE_SECRET_KEY?: string;
-  STATUS_PROBE_TOKEN?: string;
   ASSETS: Fetcher;
 };
 export default {
@@ -12,8 +10,6 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === "/api/inquiry" && request.method === "POST")
       return handleInquiry(request, env);
-    if (path === "/api/health/ready" && request.method === "GET")
-      return handleReady(request, env);
     if (path === "/api" || path.startsWith("/api/"))
       return Response.json(
         { error: "not_found" },

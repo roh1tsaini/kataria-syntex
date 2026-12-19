@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { appSettings, devices, sessions, users } from "../db/schema";
-import type { Database, Db, Transaction } from "../lib/db";
+import type { Db, Transaction } from "../lib/db";
 import { AuthorizationError, RecentOwnerProofRequiredError } from "./errors";
 import { OWNER_SETTING_KEY } from "./owner-setting";
 import {
@@ -9,8 +9,6 @@ import {
   recentOwnerProof,
   type AuthContext,
 } from "./session";
-
-export { recentOwnerProof };
 
 export type LockedUser = Pick<
   typeof users.$inferSelect,
@@ -203,12 +201,6 @@ export async function lockSuperAdmin(
 }
 
 /**
- * @deprecated Use `recentOwnerProof` from "./session". Kept while Wave 1
- * call sites migrate; remove once none remain.
- */
-export const recentTotp = recentOwnerProof;
-
-/**
  * Throws when an owner step-up proof is not recent enough for a sensitive
  * owner action. Pass the session's proof timestamp (`sessions.totpVerifiedAt`,
  * read through lockSessionAuthority). The client then runs
@@ -271,18 +263,4 @@ export function canApproveQrLogin(input: QrApprovalInput): boolean {
 /** Throws AuthorizationError unless canApproveQrLogin accepts the decision. */
 export function assertQrApprovalAllowed(input: QrApprovalInput): void {
   if (!canApproveQrLogin(input)) throw new AuthorizationError();
-}
-
-export async function superAdminTransaction<T>(
-  db: Database,
-  auth: AuthContext,
-  targetUserId: string | undefined,
-  run: (
-    tx: Transaction,
-    authority: Awaited<ReturnType<typeof lockSuperAdmin>>,
-  ) => Promise<T>,
-): Promise<T> {
-  return db.transaction(async (tx) =>
-    run(tx, await lockSuperAdmin(tx, auth, targetUserId)),
-  );
 }

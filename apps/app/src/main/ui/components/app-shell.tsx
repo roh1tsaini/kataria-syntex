@@ -2454,10 +2454,11 @@ function Shell({
                           {/* The top-right slot mirrors the top-left circle on
                               phone, so Calculator opens over the page from
                               here. It is the page's own toggle rather than a
-                              popup trigger, and the circle keeps its frosted
-                              frame while only the glyph inside changes hands.
-                              Wide layouts keep the empty spacer and reach
-                              Calculator from the sidebar. */}
+                              popup trigger, and the circle keeps its solid
+                              frame and crisp hairline border while only the
+                              glyph inside changes hands. Wide layouts keep
+                              the empty spacer and reach Calculator from the
+                              sidebar. */}
                           {phone ? (
                             <Button
                               ref={calculatorTriggerRef}

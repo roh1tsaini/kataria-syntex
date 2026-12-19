@@ -469,9 +469,9 @@
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
 }
-/* A token-tinted stage sits in normal flow below the cards so toggling Solid
-   surfaces clearly compares frosted glass against an opaque bar without
-   colliding with preview text at narrow widths or enlarged text sizes. */
+/* A token-tinted stage sits in normal flow below the cards so the sample bar
+   reads against a colored gradient without colliding with preview text at
+   narrow widths or enlarged text sizes. */
 .appearance-preview-surface-stage {
   display: block;
   min-width: 0;
@@ -500,18 +500,6 @@
   font-size: var(--text-meta);
   font-weight: 500;
   overflow-wrap: anywhere;
-}
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  /* The sample bar floats on the preview's own opaque gradient stage, and a
-     blur over a smooth gradient paints nothing. Its saturation stage is what
-     tints that sample, so only the blur is dropped: the glass reads the same
-     and the panel keeps its blur pass off. The stage is a shared token, so
-     Solid surfaces, higher contrast, reduced transparency and forced colors
-     drop it with the rest of the glass. */
-  .appearance-preview-bar {
-    -webkit-backdrop-filter: var(--navigation-control-saturation-filter);
-    backdrop-filter: var(--navigation-control-saturation-filter);
-  }
 }
 .appearance-preview-bar-total {
   font-weight: 600;

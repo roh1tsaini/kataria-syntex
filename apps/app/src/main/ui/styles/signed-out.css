@@ -38,6 +38,11 @@
   max-width: var(--content-max-auth);
 }
 
+/* The wide split screen pairs two cards, so its header spans both. */
+.auth-page[data-layout="split"] .public-page-header {
+  max-width: var(--content-max-download);
+}
+
 .auth-body {
   display: flex;
   width: 100%;
@@ -50,6 +55,23 @@
 .auth-frame {
   width: 100%;
   max-width: var(--content-max-auth);
+}
+
+/* Wide split screen: the QR panel and the identifier form sit side by side,
+   each in its own card, separated by a crisp hairline gap. Solid surfaces
+   only: opaque --card fills with --border hairlines, no blur, no translucency. */
+.auth-split {
+  display: grid;
+  width: 100%;
+  max-width: var(--content-max-download);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.auth-split-qr,
+.auth-split-form {
+  min-width: 0;
 }
 
 /* A card is a surface, not an overlay: `--radius-surface` with the shared
@@ -80,6 +102,13 @@
   letter-spacing: var(--tracking-page);
 }
 
+/* The QR panel's heading on the wide split screen steps down one rung from
+   the page title, so the two cards read as peers rather than competitors. */
+.auth-title-section {
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-section);
+}
+
 /* A step change fades and rises once, so the next form reads as the next
    step instead of a fresh page. Focus lands here for screen readers, and a
    heading is not a control. */
@@ -103,35 +132,6 @@
     opacity: 1;
     transform: none;
   }
-}
-
-/* Waiting for the owner's code: what to ask for, then how long it lasts. */
-.auth-request {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.auth-request-lead {
-  color: var(--foreground);
-  font-weight: 500;
-  line-height: var(--leading-body);
-}
-
-.auth-request-meta {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-
-.auth-request-id {
-  padding: 0 var(--space-1);
-  border-radius: var(--shape-sm);
-  background: var(--muted);
-  color: var(--foreground);
-  font-weight: 600;
-  letter-spacing: var(--tracking-code);
-  overflow-wrap: anywhere;
 }
 
 /* The owner page keeps polling while the other device approves, so the wait
@@ -344,6 +344,12 @@
   .auth-body {
     align-items: flex-start;
     padding: var(--space-10) 0 var(--space-8);
+  }
+
+  /* The split screen collapses to one column on phone: the identifier form
+     leads, and the QR panel follows only when the person asks for it. */
+  .auth-split {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .download-content {

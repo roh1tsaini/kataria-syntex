@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { BookOpen, RotateCcwClock, Plus } from "lucide-react";
+import { BookOpen, PencilLine, Plus, RotateCcwClock } from "lucide-react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
@@ -62,10 +62,11 @@ import {
 } from "@/ui/lib/work-layers";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import {
-  REGISTER_ACTION,
+  RegisterActions,
   RegisterCard,
   RegisterCardActions,
   RegisterTable,
+  type RegisterAction,
 } from "@/ui/components/register-card";
 import {
   REGISTER_NO_MATCH_SEARCH,
@@ -260,6 +261,27 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   startForm: (record: MasterRecord) => void;
   history: (record: MasterRecord) => void;
 }) {
+  // The name button opens the record itself; the menu carries the row's
+  // other actions, Edit for a manager beside History for everyone.
+  const actions: RegisterAction[] = [
+    ...(canManage
+      ? [
+          {
+            label: "Edit",
+            name: `Edit ${record.name}`,
+            icon: PencilLine,
+            onSelect: () => startForm(record),
+          },
+        ]
+      : []),
+    {
+      label: "History",
+      name: `Change history for ${record.name}`,
+      icon: RotateCcwClock,
+      title: "Change history",
+      onSelect: () => history(record),
+    },
+  ];
   if (start !== undefined) {
     return (
       <li
@@ -286,15 +308,11 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           {info?.text}
         </p>
         <RegisterCardActions>
-          <Button
-            {...REGISTER_ACTION}
-            className="master-card-history"
-            aria-label={`Change history for ${record.name}`}
-            onClick={() => history(record)}
-          >
-            <RotateCcwClock aria-hidden />
-            History
-          </Button>
+          <RegisterActions
+            record={record.name}
+            actions={actions}
+            layout="card"
+          />
         </RegisterCardActions>
       </li>
     );
@@ -319,15 +337,11 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       </td>
       <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
-          <Button
-            {...REGISTER_ACTION}
-            aria-label={`Change history for ${record.name}`}
-            title="Change history"
-            onClick={() => history(record)}
-          >
-            <RotateCcwClock aria-hidden />
-            <span>History</span>
-          </Button>
+          <RegisterActions
+            record={record.name}
+            actions={actions}
+            layout="row"
+          />
         </div>
       </td>
     </tr>

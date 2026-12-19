@@ -1,8 +1,7 @@
 import { Hono } from "hono";
-import { enum as zEnum, literal, object, string, union, uuid } from "zod";
+import { object, string, union, uuid } from "zod";
 import { getDb } from "../lib/db";
 import { generateQrClaimSecret, sha256Hex } from "../lib/token";
-import { normalizePhone } from "../lib/phone";
 import { consumeBudgetsStrict } from "../lib/rate-limit";
 import { consumeFastBudget } from "../lib/fast-budget";
 import {
@@ -18,10 +17,8 @@ import {
   verifyBrowserChallenge,
   verifyLoginTicket,
 } from "../auth/admission";
-import { sendOwnerMessage } from "../lib/telegram";
 import { requireAuth } from "../auth/session";
-import { requireSuperAdmin } from "../auth/permissions";
-import { superAdminTransaction } from "../auth/authority";
+import { detectIdentifier } from "../lib/identifier";
 import {
   badRequest,
   buildDeviceMeta,
@@ -35,48 +32,42 @@ import { apiError } from "../lib/api-error";
 export const authQrRoute = new Hono<AuthEnv>();
 const id = uuid().toLowerCase();
 const startBody = object({
-  identifier: string()
-    .min(10)
-    .max(24)
-    .regex(/^[+()\d\s.-]+$/)
-    .optional(),
-  purpose: literal("owner"),
+  identifier: string().trim().min(1).max(200).optional(),
   turnstileToken: string().max(2048).optional(),
 }).strict();
 const approveBody = union([
   object({
     id,
     suffix: string().min(1).max(8),
-    targetUserId: id,
-    claimMethod: zEnum(["qr", "otp"]).optional(),
   }).strict(),
   object({
     code: string().min(16).max(32),
-    targetUserId: id,
-    claimMethod: zEnum(["qr", "otp"]).optional(),
   }).strict(),
 ]);
-const requestProof = object({
+const infoQuery = union([
+  object({ id }).strict(),
+  object({
+    code: string()
+      .min(16)
+      .max(32)
+      .refine((value) => !!normalizeQrCode(value)),
+  }).strict(),
+]);
+const statusBody = object({
   code: string().min(16).max(32),
   claimSecret: string().regex(/^[A-Za-z0-9_-]{43}$/),
   ticket: string().max(1400),
-});
-const statusBody = requestProof
-  .extend({
-    otp: string()
-      .regex(/^\d{6}$/)
-      .optional(),
-  })
-  .strict();
+}).strict();
 
 authQrRoute.post("/qr/start", async (c) => {
   const parsed = startBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return badRequest(c, "invalid_request");
   const meta = buildDeviceMeta(c);
-  const phone = parsed.data.identifier
-    ? normalizePhone(parsed.data.identifier)
+  if (!meta.installationId) return badRequest(c, "invalid_request");
+  const ident = parsed.data.identifier
+    ? detectIdentifier(parsed.data.identifier)
     : null;
-  if (!meta.installationId || (parsed.data.identifier && !phone))
+  if (parsed.data.identifier && !ident)
     return badRequest(c, "invalid_identifier");
   await assertLoginConfiguration(c.env.TOTP_ENCRYPTION_KEY);
   await verifyBrowserChallenge(c, parsed.data.turnstileToken);
@@ -94,7 +85,7 @@ authQrRoute.post("/qr/start", async (c) => {
   const claimSecret = generateQrClaimSecret();
   const result = await createQrLogin(
     db,
-    phone ? { type: "phone", value: phone } : null,
+    ident,
     await sha256Hex(claimSecret),
     meta,
   );
@@ -113,28 +104,13 @@ authQrRoute.post("/qr/start", async (c) => {
   });
 });
 
-authQrRoute.get("/qr/info", requireAuth, requireSuperAdmin, async (c) => {
-  const request = union([
-    object({ id }).strict(),
-    object({
-      code: string()
-        .min(16)
-        .max(32)
-        .refine((value) => !!normalizeQrCode(value)),
-    }).strict(),
-  ]).safeParse(c.req.query());
+authQrRoute.get("/qr/info", requireAuth, async (c) => {
+  const request = infoQuery.safeParse(c.req.query());
   if (!request.success) return badRequest(c, "invalid_request");
-  return c.json(
-    await superAdminTransaction(getDb(c.env), c.get("auth"), undefined, (tx) =>
-      qrLoginInfo(
-        tx,
-        "id" in request.data ? request.data.id : { code: request.data.code },
-      ),
-    ),
-  );
+  return c.json(await qrLoginInfo(getDb(c.env), request.data));
 });
 
-authQrRoute.post("/qr/approve", requireAuth, requireSuperAdmin, async (c) => {
+authQrRoute.post("/qr/approve", requireAuth, async (c) => {
   const parsed = approveBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return badRequest(c, "invalid_request");
   const auth = c.get("auth");
@@ -145,37 +121,24 @@ authQrRoute.post("/qr/approve", requireAuth, requireSuperAdmin, async (c) => {
     ]))
   )
     return apiError(c, "qr_rate_limited", 429);
-  const { targetUserId, claimMethod, ...ref } = parsed.data;
-  if (targetUserId !== auth.userId) return apiError(c, "forbidden", 403);
-  const result = await approveQrLogin(db, ref, auth, targetUserId, {
-    claimMethod,
-  });
+  const result = await approveQrLogin(db, parsed.data, auth);
   if (result.kind === "expired") return badRequest(c, "qr_code_expired");
   if (result.kind === "not_found") return badRequest(c, "qr_code_invalid");
-  if (result.kind === "unknown_target") return apiError(c, "forbidden", 403);
+  if (result.kind === "forbidden") return apiError(c, "forbidden", 403);
   if (result.kind === "code_mismatch") return badRequest(c, "qr_code_mismatch");
   if (result.kind === "already_approved")
     return apiError(c, "qr_already_approved", 409);
-  const delivery = await sendOwnerMessage(
-    c.env,
-    result.otp
-      ? `Owner sign-in code: ${result.otp}. Valid for 5 minutes. Never give this code to staff.`
-      : "Owner device sign-in approved.",
-  );
   return c.json({
-    status: "ok",
     grantedTo: result.grantedTo,
     grantedName: result.grantedName,
-    grantedSelf: result.grantedTo === auth.userId,
-    ...(result.otp ? { otp: result.otp } : {}),
-    delivery: delivery ? "delivered" : "failed",
+    grantedSelf: result.grantedSelf,
   });
 });
 
 authQrRoute.post("/qr/status", async (c) => {
   const parsed = statusBody.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return badRequest(c, "invalid_request");
-  const { claimSecret, ticket, otp } = parsed.data;
+  const { claimSecret, ticket } = parsed.data;
   const code = normalizeQrCode(parsed.data.code);
   const meta = buildDeviceMeta(c);
   if (
@@ -199,7 +162,6 @@ authQrRoute.post("/qr/status", async (c) => {
     code,
     await sha256Hex(claimSecret),
     meta,
-    otp,
   );
   if (result.status !== "ok") return c.json(result);
   const payload = await authPayload(db, result.userId);

@@ -28,7 +28,6 @@ import {
   packingRegisterCriteriaSchema,
   packingSaveSchema,
   roundKg3,
-  sharedChallanUrl,
   stockOperationReferenceSchema,
   type ChallanRecord,
   type ChallanSeriesSetting,
@@ -323,22 +322,11 @@ export function demoOperationRegisters(
       terms: string;
     }
   >();
-  const shareLinks = new Map<string, string>();
   let boxSequence = 1;
   let nextWrite = Promise.resolve();
 
   const todayIso = () =>
     new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-
-  const newShareCode = () => {
-    const bytes = crypto.getRandomValues(new Uint8Array(32));
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary)
-      .replaceAll("+", "-")
-      .replaceAll("/", "_")
-      .replaceAll("=", "");
-  };
 
   function isSeriesReset(company: string, series: string): boolean {
     return (
@@ -1935,23 +1923,6 @@ export function demoOperationRegisters(
         return c.json({
           settings: listDemoSeriesSettings(parsed.data.companyId),
         });
-      });
-      app.post(`${path}/:id/share-link`, (c) => {
-        const row = records.get(c.req.param("id") ?? "");
-        if (!row || row.kind !== "challan" || row.deletedAt) {
-          return c.json({ error: "not_found" }, 404);
-        }
-        const code = shareLinks.get(row.record.id) ?? newShareCode();
-        shareLinks.set(row.record.id, code);
-        return c.json({ url: sharedChallanUrl(code) });
-      });
-      app.delete(`${path}/:id/share-link`, (c) => {
-        const row = records.get(c.req.param("id") ?? "");
-        if (!row || row.kind !== "challan" || row.deletedAt) {
-          return c.json({ error: "not_found" }, 404);
-        }
-        shareLinks.delete(row.record.id);
-        return c.json({ ok: true as const });
       });
     }
 

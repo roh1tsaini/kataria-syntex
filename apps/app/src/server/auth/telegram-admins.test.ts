@@ -86,7 +86,6 @@ const ownerId = "00000000-0000-4000-8000-000000000001";
 const nonce = "00000000-0000-4000-8000-000000000003";
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "test-webhook-secret".padEnd(32, "x"),
 };
 const ownerRow: Row = {
@@ -108,8 +107,8 @@ function botActor(actorId: number, updateId = 123) {
   const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
     updateId,
     actorId,
-    chatId: -1001234567890,
-    chatType: "supergroup",
+    chatId: actorId,
+    chatType: "private",
     messageTimestamp: Math.floor(Date.now() / 1000),
   });
   if (!actor) throw new Error("test_telegram_actor_failed");
@@ -152,7 +151,7 @@ function pendingRow(status = "pending"): Row {
     nonce,
     source_update_id: "12",
     actor_id: "12345",
-    group_id: env.TELEGRAM_GROUP_ID ?? "",
+    group_id: "12345",
     action_kind: "admin.remove",
     payload_json: JSON.stringify({ telegramId: "67890" }),
     status,

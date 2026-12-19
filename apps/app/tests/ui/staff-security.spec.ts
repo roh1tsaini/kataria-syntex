@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
+import { DEMO_CODE, DEMO_LOGIN } from "../../scripts/demo/content/records";
 
 /** Staff details keep secondary actions in one "More staff actions" menu. */
 async function openStaffAction(page: Page, detail: Locator, name: string) {
@@ -17,89 +18,109 @@ async function openStaffAction(page: Page, detail: Locator, name: string) {
     .click();
 }
 
+/** Opens the edit page for one staff row from the security index. */
+async function openStaffEdit(page: Page, name: RegExp) {
+  await page.getByRole("button", { name }).click();
+  const detail = page.locator('[data-work-page="staff-detail"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Edit staff", exact: true }).click();
+  const workForm = page.locator('[data-work-page="staff-form"]');
+  await expect(workForm).toBeVisible();
+  return workForm;
+}
+
+/**
+ * The neutral step-up prompt: an Enter code dialog with one Code field, no
+ * delivery channel and no authenticator named anywhere in it.
+ */
+async function expectProofDialog(page: Page) {
+  const proof = page.getByRole("dialog", { name: "Enter code", exact: true });
+  await expect(proof).toBeVisible();
+  const text = await proof.evaluate(
+    (element) => (element as HTMLElement).innerText,
+  );
+  expect(text).toContain("Enter the 8-digit code to continue.");
+  expect(text).not.toMatch(/telegram|authenticator/i);
+  return proof;
+}
+
+async function confirmProof(page: Page) {
+  const proof = await expectProofDialog(page);
+  await proof.getByLabel("Code", { exact: true }).fill(DEMO_CODE);
+  await proof.getByRole("button", { name: "Confirm", exact: true }).click();
+}
+
 const packing = "11111111-1111-4111-8111-111111111111";
 const viewerRole = "33333333-3333-4333-8333-333333333333";
 const allRole = "44444444-4444-4444-8444-444444444444";
 
-async function chooseViewer(page: Page) {
-  await page.getByRole("combobox", { name: "Work role", exact: true }).click();
-  await page.getByRole("option", { name: "Stock viewer", exact: true }).click();
+/** The task stack as the URL search params decode it, colons and all. */
+function taskIs(expected: string) {
+  return (url: URL) => url.searchParams.get("task") === expected;
 }
 
-test("owner-created staff uses a protected action and resumes only that action", async ({
+test("a protected staff edit resumes only that action after the owner code proof", async ({
   page,
 }) => {
-  const writes: { path: string; body: unknown }[] = [];
+  const writes: { method: string; path: string; body: unknown }[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.pathname.startsWith("/api/auth/") && request.method() !== "GET")
-      writes.push({ path: url.pathname, body: request.postDataJSON() });
+    if (url.pathname.startsWith("/api/auth/") && request.method() !== "GET") {
+      const raw = request.postData();
+      writes.push({
+        method: request.method(),
+        path: url.pathname,
+        body: raw ? JSON.parse(raw) : null,
+      });
+    }
   });
   await page.goto("/settings?section=security");
+  // Registration happens only in the owner's channel: no in-app Add staff.
   await expect(
-    page.getByRole("button", { name: /Open account requests/ }),
+    page.getByRole("button", { name: "Add staff", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
-  const workForm = page.locator('[data-work-page="staff-form"]');
-  await expect(workForm).toBeVisible();
-  await expect(page).toHaveURL(/task=staff-new/);
-  await workForm.getByLabel("Name", { exact: true }).fill("New operator");
-  await workForm.getByLabel("Username", { exact: true }).fill("new.operator");
-  await workForm
-    .getByLabel("Mobile number", { exact: true })
-    .fill("+919111222333");
-  await chooseViewer(page);
-  await workForm
-    .getByRole("button", { name: "Add staff", exact: true })
+  const workForm = await openStaffEdit(page, /Packing operator/);
+  await expect(page).toHaveURL(
+    taskIs(`staff-detail:${packing},staff-edit:${packing}`),
+  );
+  await page.getByRole("combobox", { name: "Work role", exact: true }).click();
+  await page
+    .getByRole("option", { name: "All work permissions", exact: true })
     .click();
-  const proof = page.getByRole("dialog", {
-    name: "Confirm with authenticator",
-  });
-  await expect(proof).toBeVisible();
-  await proof.getByLabel("Authenticator code").fill("123456");
-  await proof.getByRole("button", { name: "Confirm", exact: true }).click();
-  // The work page closes back to the staff list.
-  await expect(page).not.toHaveURL(/task=/);
+  await workForm
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
+  // The write answers owner_proof_required, so the app sends a fresh code and
+  // asks for it before retrying.
+  await confirmProof(page);
+  // The work page closes back to the staff detail.
   await expect(workForm).toHaveCount(0);
-  await expect(page.getByText("New operator", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(taskIs(`staff-detail:${packing}`));
+  const edit = {
+    name: "Packing operator",
+    username: "packing.operator",
+    email: null,
+    phone: "+919876543210",
+    workRoleId: allRole,
+  };
   expect(writes).toEqual([
+    { method: "PATCH", path: `/api/auth/staff/${packing}`, body: edit },
+    { method: "POST", path: "/api/auth/owner/proof/start", body: null },
     {
-      path: "/api/auth/staff",
-      body: {
-        name: "New operator",
-        username: "new.operator",
-        email: null,
-        phone: "+919111222333",
-        workRoleId: viewerRole,
-      },
+      method: "POST",
+      path: "/api/auth/owner/proof/verify",
+      body: { code: DEMO_CODE },
     },
-    { path: "/api/auth/owner/totp/verify", body: { code: "123456" } },
-    {
-      path: "/api/auth/staff",
-      body: {
-        name: "New operator",
-        username: "new.operator",
-        email: null,
-        phone: "+919111222333",
-        workRoleId: viewerRole,
-      },
-    },
+    { method: "PATCH", path: `/api/auth/staff/${packing}`, body: edit },
   ]);
 });
 
-test("a new role can be created from staff selection without losing the staff draft", async ({
+test("a new role can be created from staff edit without losing the draft", async ({
   page,
 }) => {
   await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
-  const workForm = page.locator('[data-work-page="staff-form"]');
+  const workForm = await openStaffEdit(page, /Packing operator/);
   await workForm.getByLabel("Name", { exact: true }).fill("Receipt operator");
-  await workForm
-    .getByLabel("Username", { exact: true })
-    .fill("receipt.operator");
-  await workForm
-    .getByLabel("Mobile number", { exact: true })
-    .fill("+919111222334");
   await page.getByRole("combobox", { name: "Work role", exact: true }).click();
   await page
     .getByRole("option", { name: "Add work role…", exact: true })
@@ -107,7 +128,7 @@ test("a new role can be created from staff selection without losing the staff dr
   // The staff form stays mounted beneath the role page with its draft.
   await expect(workForm).toBeHidden();
   await expect(page).toHaveURL(
-    (url) => url.searchParams.get("task") === "staff-new,role-new",
+    taskIs(`staff-detail:${packing},staff-edit:${packing},role-new`),
   );
   const rolePage = page.locator('[data-work-page="work-role"]');
   await expect(rolePage).toBeVisible();
@@ -116,13 +137,12 @@ test("a new role can be created from staff selection without losing the staff dr
   await rolePage
     .getByRole("button", { name: "Add work role", exact: true })
     .click();
-  const proof = page.getByRole("dialog", {
-    name: "Confirm with authenticator",
-  });
-  await proof.getByLabel("Authenticator code").fill("123456");
-  await proof.getByRole("button", { name: "Confirm", exact: true }).click();
+  // Role writes are protected too: the owner code proof gates the retry.
+  await confirmProof(page);
   await expect(rolePage).toHaveCount(0);
-  await expect(page).toHaveURL(/task=staff-new$/);
+  await expect(page).toHaveURL(
+    taskIs(`staff-detail:${packing},staff-edit:${packing}`),
+  );
   await expect(workForm).toBeVisible();
   await expect(workForm.getByLabel("Name", { exact: true })).toHaveValue(
     "Receipt operator",
@@ -130,18 +150,6 @@ test("a new role can be created from staff selection without losing the staff dr
   await expect(
     page.getByRole("combobox", { name: "Work role", exact: true }),
   ).toContainText("Order team");
-  const saved = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/auth/staff") &&
-      response.request().method() === "POST",
-  );
-  await workForm
-    .getByRole("button", { name: "Add staff", exact: true })
-    .click();
-  expect((await saved).ok()).toBe(true);
-  await expect(
-    page.getByText("Receipt operator", { exact: true }),
-  ).toBeVisible();
 });
 
 test("stock viewers can inspect masters without write controls", async ({
@@ -227,41 +235,35 @@ test("workflow managers can choose existing references without permission to cre
   );
   await page.goto("/packing");
   await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const packing = page.locator('[data-work-page="packing-form"]');
-  await packing
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await packingForm
     .getByRole("combobox", { name: "Customer", exact: true })
     .fill("New customer");
   await expect(page.getByRole("option", { name: /Add customer/ })).toHaveCount(
     0,
   );
   await page.keyboard.press("Escape");
-  await packing
+  await packingForm
     .getByRole("combobox", { name: "Customer", exact: true })
     .fill("Shah");
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
   await expect(
-    packing.getByRole("combobox", { name: "Customer", exact: true }),
+    packingForm.getByRole("combobox", { name: "Customer", exact: true }),
   ).toHaveValue("Shah Textiles");
 });
 
-test("staff form retains input after server rejection", async ({ page }) => {
+test("staff edit retains input after server rejection", async ({ page }) => {
   let attempts = 0;
-  await page.route("**/api/auth/staff", async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
+  await page.route(`**/api/auth/staff/${packing}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
     attempts++;
     await route.fulfill({ status: 400, json: { error: "invalid_request" } });
   });
   await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
-  const workForm = page.locator('[data-work-page="staff-form"]');
+  const workForm = await openStaffEdit(page, /Packing operator/);
   await workForm.getByLabel("Name", { exact: true }).fill("Retained name");
-  await workForm.getByLabel("Username", { exact: true }).fill("retained.name");
   await workForm
-    .getByLabel("Mobile number", { exact: true })
-    .fill("1234567890");
-  await chooseViewer(page);
-  await workForm
-    .getByRole("button", { name: "Add staff", exact: true })
+    .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(
     workForm.getByText("Check the form fields and try again."),
@@ -295,7 +297,7 @@ test("disable confirmation names and patches the selected account", async ({
 });
 
 for (const assigned of [true, false]) {
-  test(`staff with ${assigned ? "a work role" : "no work role"} cannot see owner controls or fetch private staff and QR info`, async ({
+  test(`staff with ${assigned ? "a work role" : "no work role"} cannot see owner controls or fetch private admin data`, async ({
     page,
     demoApi,
   }) => {
@@ -327,8 +329,9 @@ for (const assigned of [true, false]) {
       const path = new URL(request.url()).pathname;
       if (
         path === "/api/auth/staff" ||
-        path === "/api/auth/qr/info" ||
-        path === "/api/auth/registrations"
+        path === "/api/auth/login/codes" ||
+        path === "/api/auth/telegram-admins" ||
+        path === "/api/auth/management-events"
       )
         privateReads.push(path);
     });
@@ -341,44 +344,45 @@ for (const assigned of [true, false]) {
     await expect(
       page.getByRole("heading", { name: "Staff", exact: true }),
     ).toHaveCount(0);
-    await page.goto("/settings?section=security&task=staff-new");
+    await expect(
+      page.getByRole("heading", { name: "Staff sign-in codes", exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByText("48151623", { exact: true })).toHaveCount(0);
+    // A deep link to an owner task page renders nothing for staff.
+    await page.goto(`/settings?section=security&task=staff-edit:${packing}`);
     await expect(
       page.getByRole("heading", { name: "Security", exact: true }),
     ).toBeVisible();
     await expect(page.locator('[data-work-page="staff-form"]')).toHaveCount(0);
+    // Every signed-in user can approve their own new device from Settings.
     await page.goto("/settings?section=devices");
     await expect(
       page.getByRole("button", { name: "Sign in device" }),
-    ).toHaveCount(0);
-    await page.goto("/login/scan/demo-login-request");
-    await expect(page).not.toHaveURL(/login\/scan/);
+    ).toBeVisible();
+    // And any signed-in user can open QR self-approval on this device.
+    await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+    await expect(page).toHaveURL(new RegExp(`/login/scan/${DEMO_LOGIN.id}$`));
+    await expect(
+      page.getByRole("heading", { name: "Sign in another device?" }),
+    ).toBeVisible();
     expect(privateReads).toEqual([]);
-    await expect(page.getByText("123456", { exact: true })).toHaveCount(0);
   });
 }
 
-test("an uncertain staff write is not retried and keeps the draft", async ({
+test("an uncertain staff edit is not retried and keeps the draft", async ({
   page,
 }) => {
   let attempts = 0;
-  await page.route("**/api/auth/staff", async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
+  await page.route(`**/api/auth/staff/${packing}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
     attempts++;
     await route.abort("connectionfailed");
   });
   await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
-  const workForm = page.locator('[data-work-page="staff-form"]');
+  const workForm = await openStaffEdit(page, /Packing operator/);
   await workForm.getByLabel("Name", { exact: true }).fill("Uncertain operator");
   await workForm
-    .getByLabel("Username", { exact: true })
-    .fill("uncertain.operator");
-  await workForm
-    .getByLabel("Mobile number", { exact: true })
-    .fill("1234567890");
-  await chooseViewer(page);
-  await workForm
-    .getByRole("button", { name: "Add staff", exact: true })
+    .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(
     workForm.getByText(
@@ -396,7 +400,7 @@ test("security form remains usable in dark mode without horizontal overflow", as
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
+  await openStaffEdit(page, /Packing operator/);
   const name = page.getByLabel("Name", { exact: true });
   await name.focus();
   await expect(name).toBeFocused();
@@ -497,7 +501,22 @@ test("device revoke identifies the selected person and device", async ({
       name: "Packing operator's devices",
     }),
   ).toBeVisible();
-  await devicesPage.getByRole("button", { name: "Revoke" }).click();
+  // The row's Revoke lives in its 3-dot menu: a menu item on wide, a button
+  // in the phone's action sheet.
+  await devicesPage
+    .getByRole("button", { name: "Actions for Factory tablet", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Revoke", exact: true })
+    .or(
+      page
+        .getByRole("dialog", {
+          name: "Actions for Factory tablet",
+          exact: true,
+        })
+        .getByRole("button", { name: "Revoke", exact: true }),
+    )
+    .click();
   const confirm = page.getByRole("alertdialog", {
     name: "Revoke Factory tablet?",
   });
@@ -514,29 +533,27 @@ test("the staff editor is a dedicated page; browser Back traverses the task firs
   await page.goto("/settings?section=security");
   await expect(page.locator('[data-work-page="staff-form"]')).toHaveCount(0);
   // Opening the editor is a real page in the URL-driven task stack.
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
-  const workForm = page.locator('[data-work-page="staff-form"]');
-  await expect(workForm).toBeVisible();
-  await expect(page).toHaveURL(/task=staff-new$/);
+  const workForm = await openStaffEdit(page, /Packing operator/);
+  await expect(page).toHaveURL(
+    taskIs(`staff-detail:${packing},staff-edit:${packing}`),
+  );
   // Focus starts on the page heading.
   await expect(workForm.locator(".page-title")).toBeFocused();
-  // Browser Back returns to the index without leaving Settings.
+  // Browser Back returns to the staff detail without leaving Settings.
   await page.goBack();
   await expect(workForm).toHaveCount(0);
+  await expect(page).toHaveURL(taskIs(`staff-detail:${packing}`));
+  await expect(page.locator('[data-work-page="staff-detail"]')).toBeVisible();
+  // Back again returns to the index.
+  await page.goBack();
   await expect(page).not.toHaveURL(/task=/);
   await expect(
     page.getByRole("heading", { name: "Staff", exact: true }),
   ).toBeVisible();
   // Back again retraces the same steps from the role page.
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
-  await page
-    .locator('[data-work-page="staff-form"]')
-    .getByLabel("Name", { exact: true })
-    .fill("Back keeper");
-  await page
-    .locator('[data-work-page="staff-form"]')
-    .getByRole("combobox", { name: "Work role", exact: true })
-    .click();
+  const reopened = await openStaffEdit(page, /Packing operator/);
+  await reopened.getByLabel("Name", { exact: true }).fill("Back keeper");
+  await page.getByRole("combobox", { name: "Work role", exact: true }).click();
   await page
     .getByRole("option", { name: "Add work role…", exact: true })
     .click();
@@ -544,12 +561,16 @@ test("the staff editor is a dedicated page; browser Back traverses the task firs
   await expect(rolePage).toBeVisible();
   await page.goBack();
   await expect(rolePage).toHaveCount(0);
-  await expect(page).toHaveURL(/task=staff-new$/);
+  await expect(page).toHaveURL(
+    taskIs(`staff-detail:${packing},staff-edit:${packing}`),
+  );
   await expect(
     page
       .locator('[data-work-page="staff-form"]')
       .getByLabel("Name", { exact: true }),
   ).toHaveValue("Back keeper");
+  await page.goBack();
+  await expect(page).toHaveURL(taskIs(`staff-detail:${packing}`));
   await page.goBack();
   await expect(page).not.toHaveURL(/task=/);
   await expect(
@@ -563,7 +584,7 @@ test("staff form fits a narrow phone without horizontal overflow", async ({
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
+  await openStaffEdit(page, /Packing operator/);
   await expect(page.locator('[data-work-page="staff-form"]')).toBeVisible();
   expect(
     await page.evaluate(

@@ -707,7 +707,14 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
     `ORD-${order.number}`,
   );
   await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: /^Restore / }).click();
+  // Every row action lives inside the row's three-dot menu now: open it
+  // first, then choose Restore from the menu (wide) or the sheet (phone).
+  await row.getByRole("button", { name: /^More actions for / }).click();
+  await page
+    .getByRole("menuitem", { name: /^Restore / })
+    .or(page.getByRole("button", { name: /^Restore / }))
+    .first()
+    .click();
   await expect(row).toHaveCount(0);
   await page.goto("/orders");
   await expect(
@@ -748,12 +755,17 @@ test("Home Change status confirms an order status change", async ({
   const card = (number: string) =>
     orders.locator('[class*="card"]').filter({ hasText: number }).first();
   const home = page.locator(".work-page-host").first();
-  // The card's actions after the first sit in its More menu.
+  // The card's actions all sit in its More menu now.
   const openStatusSheet = async (number: string) => {
     await card(number)
       .getByRole("button", { name: /^More actions for / })
       .click();
-    await page.getByRole("button", { name: /^Change status for / }).click();
+    // Wide layouts open a menu of menuitems; phone opens a sheet of buttons.
+    await page
+      .getByRole("menuitem", { name: /^Change status for / })
+      .or(page.getByRole("button", { name: /^Change status for / }))
+      .first()
+      .click();
     return statusSheet("Update order status");
   };
 
@@ -1312,43 +1324,68 @@ test("orders support direct completion with Undo and Add reason, while cancel co
   );
   await expect(row).toHaveCount(1);
 
+  // Every row action lives inside the row's three-dot menu now: no labelled
+  // action button renders on the row itself. Open the menu first, then read
+  // or choose the action from it (a menuitem on wide, a sheet button on
+  // phone).
+  const rowAction = (name: string) =>
+    page
+      .getByRole("menuitem", { name, exact: true })
+      .or(page.getByRole("button", { name, exact: true }));
+  const openRowMenu = () =>
+    row.getByRole("button", { name: /^More actions for / }).click();
+  const closeRowMenu = async () => {
+    if (isMobile) {
+      await page
+        .getByRole("dialog", { name: num, exact: true })
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+    } else {
+      await page.keyboard.press("Escape");
+    }
+  };
+  const chooseRowAction = async (name: string) => {
+    await openRowMenu();
+    await rowAction(name).first().click();
+  };
+
+  // No stray inline action button renders beside the three-dot trigger, and
+  // the menu holds the row's actions instead. Phone offers Complete only once
+  // the order is in progress, so that first read is wide only.
+  await expect(
+    row.getByRole("button", { name: `Complete ${num}`, exact: true }),
+  ).toHaveCount(0);
+  await openRowMenu();
   if (!isMobile) {
-    await expect(
-      row.getByRole("button", { name: `Complete ${num}`, exact: true }),
-    ).toBeVisible();
+    await expect(rowAction(`Complete ${num}`)).toBeVisible();
   }
-  await row
-    .getByRole("button", { name: `Change status for ${num}`, exact: true })
-    .click();
+  await expect(rowAction(`Change status for ${num}`)).toBeVisible();
+  await closeRowMenu();
+
+  await chooseRowAction(`Change status for ${num}`);
   await page
     .getByRole("button", { name: "Mark in progress", exact: true })
     .click();
-  await expect(
-    row.getByRole("button", { name: `Complete ${num}`, exact: true }),
-  ).toBeVisible();
+  await openRowMenu();
+  await expect(rowAction(`Complete ${num}`)).toBeVisible();
+  await closeRowMenu();
 
-  await row
-    .getByRole("button", { name: `Complete ${num}`, exact: true })
-    .click();
+  await chooseRowAction(`Complete ${num}`);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(
-    row.getByRole("button", { name: `Change status for ${num}`, exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    row.getByRole("button", { name: `Reopen ${num}`, exact: true }),
-  ).toBeVisible();
+  await openRowMenu();
+  await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
+  await expect(rowAction(`Reopen ${num}`)).toBeVisible();
+  await closeRowMenu();
 
   // Undo restores the previous in-progress status.
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(row).toContainText("In progress");
-  await expect(
-    row.getByRole("button", { name: `Complete ${num}`, exact: true }),
-  ).toBeVisible();
+  await openRowMenu();
+  await expect(rowAction(`Complete ${num}`)).toBeVisible();
+  await closeRowMenu();
 
   // Complete again and attach a reason from the toast.
-  await row
-    .getByRole("button", { name: `Complete ${num}`, exact: true })
-    .click();
+  await chooseRowAction(`Complete ${num}`);
   await page.getByRole("button", { name: "Add reason", exact: true }).click();
   const detail = page.locator('[data-work-page="order-details"]');
   await expect(detail).toBeVisible();
@@ -1383,25 +1420,19 @@ test("orders support direct completion with Undo and Add reason, while cancel co
   const dismiss = page.getByRole("button", { name: "Dismiss notification" });
   while ((await dismiss.count()) > 0) await dismiss.first().click();
 
-  await row.getByRole("button", { name: `Reopen ${num}`, exact: true }).click();
-  await expect(
-    row.getByRole("button", { name: `Change status for ${num}`, exact: true }),
-  ).toBeVisible();
-
-  await row
-    .getByRole("button", { name: `Change status for ${num}`, exact: true })
-    .click();
+  await chooseRowAction(`Reopen ${num}`);
+  await openRowMenu();
+  await expect(rowAction(`Change status for ${num}`)).toBeVisible();
+  await rowAction(`Change status for ${num}`).first().click();
   await page.getByRole("button", { name: "Cancel order", exact: true }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Cancel order", exact: true })
     .click();
-  await expect(
-    row.getByRole("button", { name: `Change status for ${num}`, exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    row.getByRole("button", { name: `Reopen ${num}`, exact: true }),
-  ).toBeVisible();
+  await openRowMenu();
+  await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
+  await expect(rowAction(`Reopen ${num}`)).toBeVisible();
+  await closeRowMenu();
 });
 
 /**

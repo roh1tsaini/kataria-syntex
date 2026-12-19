@@ -621,11 +621,26 @@ for (const theme of THEMES) {
     await expect(
       page.getByText("JW1-1 · Surat Dye Works").first(),
     ).toBeVisible();
+    // Every row action lives inside the row's three-dot menu now: open it
+    // first, then choose Restore from the menu (wide) or the sheet (phone).
     await page
       .getByRole("button", {
+        name: "More actions for JW1-1 · Surat Dye Works",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("menuitem", {
         name: "Restore JW1-1 · Surat Dye Works",
         exact: true,
       })
+      .or(
+        page.getByRole("button", {
+          name: "Restore JW1-1 · Surat Dye Works",
+          exact: true,
+        }),
+      )
+      .first()
       .click();
     await expect(page.getByText("JW1-1 · Surat Dye Works")).toHaveCount(0);
 

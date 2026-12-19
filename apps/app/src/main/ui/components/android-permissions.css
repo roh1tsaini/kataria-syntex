@@ -168,8 +168,8 @@
   gap: var(--space-2);
 }
 
-/* Phone: actions pin to the bottom edge with the same frosted bar, hairline
-   and solid fallbacks as a work form's save bar, full width with the primary
+/* Phone: actions pin to the bottom edge with the same opaque bar, hairline
+   and solid fill as a work form's save bar, full width with the primary
    action on top. */
 @media (width < 768px) {
   /* The page reserves the room its pinned bar really takes, so the last step
@@ -197,21 +197,6 @@
       calc(var(--surface-padding) + var(--safe-area-inset-bottom));
     border-top: var(--border-w) solid var(--border);
     background: var(--phone-bar-surface);
-  }
-
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .perm-setup-actions {
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
-  }
-
-  @supports not (
-    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
-  ) {
-    .perm-setup-actions {
-      --phone-bar-surface: var(--background);
-    }
   }
 
   .perm-setup-actions > [data-slot="button"] {

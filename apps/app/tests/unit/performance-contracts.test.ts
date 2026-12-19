@@ -1195,78 +1195,64 @@ test("a register frame states its own layout, reveal band and scroll state", () 
   ).toEqual([]);
 });
 
-test("frosted glass keeps its radius and paints no pass it cannot show", () => {
+test("surfaces are solid and opaque with no backdrop blur pass anywhere", () => {
   const globals = readApp("src/main/ui/globals.css");
   const shell = readApp("src/main/ui/components/shell.css");
 
-  /** Every declared radius for one glass token, wide block and phone block. */
-  const radii = (token: string) =>
-    [
-      ...globals.matchAll(new RegExp(`${token}:\\s*blur\\((\\d+)px\\)`, "g")),
-    ].map((match) => Number(match[1]));
+  // No stylesheet states a backdrop-filter blur any more: every surface is
+  // solid and opaque, so no compositor pass is spent on a blur that would
+  // frost scrolling content through a control.
+  for (const [name, css] of [
+    ["globals.css", globals],
+    ["shell.css", shell],
+  ] as const) {
+    const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(
+      withoutComments,
+      `${name} states no backdrop-filter blur`,
+    ).not.toMatch(/(?:-webkit-)?backdrop-filter\s*:\s*[^;]*blur\(/);
+  }
 
-  // A backdrop filter's bill follows the filtered area, not its radius: on the
-  // phone action sheet 8px lands inside the repeat spread of the shipped 10px
-  // and 4px sits under 7% below it, so the overlay keeps the values its look was
-  // drawn with rather than trading them for a frame that never arrives.
-  expect(
-    radii("--overlay-backdrop-filter"),
-    "the overlay blur keeps its look",
-  ).toEqual([12, 10]);
-
-  // The saturation stage is what tints text gliding behind the glass, so no
-  // later edit may trade it away.
+  // The glass tokens carry no blur value in any block.
   for (const token of [
     "--overlay-backdrop-filter",
     "--popover-backdrop-filter",
     "--navigation-control-backdrop-filter",
-  ])
-    expect(globals, `${token} keeps its saturation stage`).toMatch(
-      new RegExp(`${token}: blur\\(\\d+px\\) saturate\\(`),
+    "--phone-header-scroll-backdrop-filter",
+  ]) {
+    expect(globals, `${token} carries no blur value`).not.toMatch(
+      new RegExp(`${token}\\s*:\\s*[^;]*blur\\(`),
     );
+  }
 
-  // The drawer's Close sits on the drawer's own opaque header, so it paints an
-  // opaque card circle with no backdrop-filter blur pass in any state.
+  // The drawer's Close sits on the drawer's own opaque header, so it states
+  // no backdrop filter at all in any state.
   const closeBlurRules = rulesMatching(shell, ".shell-drawer-close").filter(
-    (rule) =>
-      /(?:^|[;\s])(?:-webkit-)?backdrop-filter\s*:/.test(rule.body) &&
-      !/backdrop-filter:\s*none\b/.test(rule.body),
+    (rule) => /(?:^|[;\s])(?:-webkit-)?backdrop-filter\s*:/.test(rule.body),
   );
   expect(
     closeBlurRules,
-    "the drawer Close circle never paints a backdrop-filter blur pass",
+    "the drawer Close circle states no backdrop filter",
   ).toEqual([]);
-  // The Appearance sample bar floats on the preview's own flat gradient, so it
-  // keeps the saturation stage that tints the sample and drops a blur that
-  // would paint nothing over it. That stage is a shared token, so every solid
-  // surface and accessibility fallback drops it with the rest of the glass.
+
+  // The Appearance sample bar floats on the preview's own flat gradient, so
+  // it states no backdrop filter either.
   const previewBar = rulesMatching(
     readApp("src/main/ui/components/appearance-settings.css"),
     ".appearance-preview-bar",
   ).filter((rule) => rule.body.includes("backdrop-filter"));
-  expect(
-    previewBar.some((rule) =>
-      rule.body.includes(
-        "backdrop-filter: var(--navigation-control-saturation-filter)",
-      ),
-    ),
-    "the sample bar reads the shared saturation stage",
-  ).toBe(true);
-  expect(
-    previewBar.every((rule) => !rule.body.includes("blur(")),
-    "the sample bar paints no blur over the preview's flat gradient",
-  ).toBe(true);
+  expect(previewBar, "the sample bar states no backdrop filter").toEqual([]);
+
+  // No saturation-stage token survives to tint a sample the glass no longer
+  // paints.
   expect(
     globals,
-    "the saturation stage is declared once for the glass",
-  ).toContain("--navigation-control-saturation-filter: saturate(150%);");
-  expect(
-    globals.match(/--navigation-control-saturation-filter: none;/g)?.length,
-    "every block that drops the glass drops its saturation stage too",
-  ).toBe(globals.match(/--navigation-control-backdrop-filter: none;/g)?.length);
+    "no navigation saturation filter token survives",
+  ).not.toContain("--navigation-control-saturation-filter");
+
   // A work page's Back circle travels the corner with the page, so the drawer's
   // Close is gated on the settled flag there too: painting it mid-slide would
-  // stack a second frosted circle on the same pixels. One gate, one circle.
+  // stack a second circle on the same pixels. One gate, one circle.
   expect(
     rulesMatching(shell, '[data-has-back="true"]').filter(
       (rule) =>

@@ -81,16 +81,19 @@ export function setPermissionHandlers(
 
 /**
  * Auth flows that answer 401 when the credential the caller just submitted is
- * wrong: a bad OTP, a stale ticket, an unproven enrollment. None of them says
- * anything about the session this device already holds, so they must never end
- * it. `/auth/me` and `/auth/logout` are the other two: the auth store
- * reconciles both itself.
+ * wrong: a bad code, a stale ticket. None of them says anything about the
+ * session this device already holds, so they must never end it. These are the
+ * pre-authentication endpoints only: `/auth/login/start`, `/auth/login/claim`,
+ * `/auth/qr/start` and `/auth/qr/status` are reached before a session exists.
+ * Authenticated routes such as `/auth/login/codes`, `/auth/qr/info`,
+ * `/auth/qr/approve` and `/auth/owner/proof/*` are deliberately absent: a 401
+ * there means the session itself is dead. `/auth/me` and `/auth/logout` are
+ * the other two exceptions: the auth store reconciles both itself.
  */
 const LOGIN_FLOW_PATHS = [
   "/auth/config",
-  "/auth/staff-login/",
-  "/auth/owner/enrollment/",
-  "/auth/owner/prove",
+  "/auth/login/start",
+  "/auth/login/claim",
   "/auth/qr/start",
   "/auth/qr/status",
 ];

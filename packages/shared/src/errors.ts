@@ -31,7 +31,9 @@ const API_CODES = [
   "invalid_identifier",
   "invalid_code",
   "auth_not_ready",
-  "recent_totp_required",
+  // A sensitive owner action needs a fresh proof code first: the client runs
+  // POST /api/auth/owner/proof/start, then /verify, then retries the action.
+  "owner_proof_required",
   "turnstile_required",
   "turnstile_failed",
   // qr login

@@ -15,18 +15,22 @@ function orderDetail(page: import("@playwright/test").Page) {
   return page.locator('[data-work-page="order-details"]');
 }
 
-/** Opens one register row's change history from its actions. */
+/**
+ * Opens one register row's change history from its actions. Every row action
+ * lives inside the row's three-dot menu now: open the menu first, then choose
+ * the action from it (a menuitem on wide, a sheet button on phone).
+ */
 async function openOrderHistory(
   page: import("@playwright/test").Page,
   row: ReturnType<typeof registerRows>,
 ) {
   const history = { name: /^Change history for / };
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    await row.getByRole("button", { name: /^More actions for / }).click();
-    await page.getByRole("button", history).click();
-  } else {
-    await row.getByRole("button", history).click();
-  }
+  await row.getByRole("button", { name: /^More actions for / }).click();
+  await page
+    .getByRole("menuitem", history)
+    .or(page.getByRole("button", history))
+    .first()
+    .click();
 }
 
 test("empty orders register keeps one create action", async ({ page }) => {
@@ -100,7 +104,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     await expect(back).toBeVisible();
     await expect(back).toHaveText("");
     await expect(back.locator(".lucide-chevron-left")).toHaveCount(1);
-    await expect(back).toHaveCSS("backdrop-filter", /^blur\(/);
+    await expect(back).toHaveCSS("backdrop-filter", "none");
     await expect(
       form.getByRole("button", { name: "Back", exact: true }),
     ).toHaveCount(0);
@@ -731,14 +735,19 @@ test("Settings management opens a work page and returns to Security", async ({
   isMobile,
 }) => {
   await page.goto("/settings?section=security");
-  const addStaff = page.getByRole("button", { name: "Add staff", exact: true });
-  await addStaff.scrollIntoViewIfNeeded();
+  // Staff registration left the app (it happens in the owner's channel), so
+  // the management work page this opens is the work-role form.
+  const addRole = page.getByRole("button", {
+    name: "Add work role",
+    exact: true,
+  });
+  await addRole.scrollIntoViewIfNeeded();
   const pane = page.locator(".settings-dialog-pane");
   const before = isMobile
     ? 0
     : await pane.evaluate((element) => element.scrollTop);
-  await addStaff.click();
-  const form = page.locator('[data-work-page="staff-form"]');
+  await addRole.click();
+  const form = page.locator('[data-work-page="work-role"]');
   await expect(form).toBeVisible();
   await expect(page.locator("[data-settings-dialog]:visible")).toHaveCount(0);
   await expect(page.locator("h1:visible")).toHaveCount(1);

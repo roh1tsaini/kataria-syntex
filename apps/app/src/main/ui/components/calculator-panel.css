@@ -1,8 +1,8 @@
-/* Calculator, as the wide layouts' movable panel: a frosted floating frame that
+/* Calculator, as the wide layouts' movable panel: a solid floating frame that
    leaves the workspace beside it readable and clickable, holding the same
    instrument the full-screen page paints. Nothing inside it draws a rule or a
    white-on-white card; the instrument sits on one tonal surface that lifts off
-   the glass, and the keypad is the only shape language in it. */
+   the frame, and the keypad is the only shape language in it. */
 
 .calculator-panel {
   position: fixed;
@@ -79,21 +79,6 @@
 
 .calculator-panel[data-resizing="true"] {
   transition: none;
-}
-
-/* The floating calculator shares the frosted popover glass surface over the
-   page behind it; Solid surfaces, higher contrast, reduced transparency and
-   forced colors collapse these tokens back to opaque `--popover`. */
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .calculator-panel:not([inert]) {
-    background: color-mix(
-      in srgb,
-      var(--popover) var(--overlay-popover-tint),
-      transparent
-    );
-    -webkit-backdrop-filter: var(--popover-backdrop-filter);
-    backdrop-filter: var(--popover-backdrop-filter);
-  }
 }
 
 /* The panel arrives on the wide dialog's own step: the first frame is 6px low
@@ -287,9 +272,9 @@
   cursor: nwse-resize;
 }
 
-/* The instrument's own surface: the page canvas, opaque, over the frosted frame,
-   so the elevated digit pills lift off it exactly as they do on the full-screen
-   page and nothing behind the glass can bleed through the keypad. It keeps its
+/* The instrument's own surface: the page canvas, opaque, inside the frame, so
+   the elevated digit pills lift off it exactly as they do on the full-screen
+   page. It keeps its
    own content inside its box: `min-block-size: 0` lets the flex column give the
    header its row, and the surface scrolls rather than painting a row over the
    header band, whatever the window height or the text size. */
@@ -302,7 +287,7 @@
   background: var(--background);
 }
 
-/* Windows High Contrast drops the glass and paints the frames on the system
+/* Windows High Contrast paints the frames on the system
    palette, so the frame keeps a system edge and the pills keep system
    contrast. The panel never draws an outline of its own, here or anywhere. */
 @media (forced-colors: active) {

@@ -358,18 +358,26 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(challanRow).toBeVisible();
 
-  const moreActions = page.getByRole("button", {
-    name: `More actions for ${challanNo}`,
-    exact: true,
-  });
-  if (await moreActions.isVisible()) {
-    await moreActions.click();
-  }
+  // Every row action lives inside the row's three-dot menu now: open it
+  // first, then choose the action from the menu (wide) or the sheet (phone).
   await page
     .getByRole("button", {
+      name: `More actions for ${challanNo}`,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", {
       name: `Change history for ${challanNo}`,
       exact: true,
     })
+    .or(
+      page.getByRole("button", {
+        name: `Change history for ${challanNo}`,
+        exact: true,
+      }),
+    )
+    .first()
     .click();
   await expect(page.getByText("Updated gate pass note")).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -612,13 +620,34 @@ test("color recipes save, search, delete to recycle bin, and restore across relo
 
   await page.goto("/recycle-bin");
   await expect(page.getByText(/Peacock Blue · 300 LICHI/)).toBeVisible();
+  // Every row action lives inside the row's three-dot menu now: open it
+  // first, then choose Restore from the menu (wide) or the sheet (phone).
   await page
     .getByRole("button", {
-      name: "Restore Peacock Blue · 300 LICHI",
+      name: "More actions for Peacock Blue · 300 LICHI",
       exact: true,
     })
     .click();
-  await expect(page.getByText(/Peacock Blue · 300 LICHI/)).toBeHidden();
+  await page
+    .getByRole("menuitem", {
+      name: "Restore Peacock Blue · 300 LICHI",
+      exact: true,
+    })
+    .or(
+      page.getByRole("button", {
+        name: "Restore Peacock Blue · 300 LICHI",
+        exact: true,
+      }),
+    )
+    .first()
+    .click();
+  // The sheet closes on the choice and its title names the same record, so
+  // read the bin row itself, not a page-wide text match.
+  await expect(
+    page.locator(".receipt-card, tbody tr", {
+      hasText: "Peacock Blue · 300 LICHI",
+    }),
+  ).toHaveCount(0);
 
   await page.goto("/color-recipes");
   await expect(
@@ -685,19 +714,26 @@ test("packing customer defaults stickers, challan references persist, and series
   await page.getByRole("button", { name: "Save packing", exact: true }).click();
   await expect(packingForm).toBeHidden();
 
-  const printStickersBtn = page.getByRole("button", {
-    name: `Print stickers for ${lotNo}`,
-    exact: true,
-  });
+  // Every row action lives inside the row's three-dot menu now. The saved
+  // row may still be arriving: wait for its trigger before opening it.
   const packMore = page.getByRole("button", {
     name: `More actions for ${lotNo}`,
     exact: true,
   });
-  // The saved row may still be arriving: wait for it before choosing how to
-  // reach Print stickers (inline, or inside the row's actions sheet).
-  await expect(printStickersBtn.or(packMore).first()).toBeVisible();
-  if (!(await printStickersBtn.isVisible())) await packMore.click();
-  await printStickersBtn.click();
+  await expect(packMore).toBeVisible();
+  await packMore.click();
+  const printStickersBtn = page
+    .getByRole("menuitem", {
+      name: `Print stickers for ${lotNo}`,
+      exact: true,
+    })
+    .or(
+      page.getByRole("button", {
+        name: `Print stickers for ${lotNo}`,
+        exact: true,
+      }),
+    );
+  await printStickersBtn.first().click();
   const stickerDialog = page.getByRole("dialog");
   const stickerParty = stickerDialog.getByRole("combobox", {
     name: "Party on stickers",
@@ -712,7 +748,7 @@ test("packing customer defaults stickers, challan references persist, and series
     .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
     .click();
 
-  // Create a challan, open collapsible References, save, check share actions, and reopen.
+  // Create a challan, open collapsible References, save, and reopen.
   await page.goto("/challans");
   await page.getByRole("button", { name: "New challan", exact: true }).click();
   const challanForm = page.locator('[data-work-page="challan-form"]');
@@ -743,34 +779,6 @@ test("packing customer defaults stickers, challan references persist, and series
     name: new RegExp(`^Details for ${challanNo}\\b`),
   });
   await expect(challanRow).toBeVisible();
-
-  // Share link copy & turn-off actions work on the saved challan.
-  const challanMore = page.getByRole("button", {
-    name: `More actions for ${challanNo}`,
-    exact: true,
-  });
-  const copyLinkBtn = page.getByRole("button", {
-    name: `Copy link for ${challanNo}`,
-    exact: true,
-  });
-  if (!(await copyLinkBtn.isVisible()) && (await challanMore.isVisible())) {
-    await challanMore.click();
-  }
-  await copyLinkBtn.click();
-  const turnOffLinkBtn = page.getByRole("button", {
-    name: `Turn off link for ${challanNo}`,
-    exact: true,
-  });
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    // Let the actions sheet from Copy link finish closing before reopening it.
-    await expect(copyLinkBtn).toBeHidden();
-    await challanMore.click();
-  }
-  await turnOffLinkBtn.click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Turn off link", exact: true })
-    .click();
 
   // Reopen the challan and confirm References auto-opens with saved values.
   await challanRow.click();

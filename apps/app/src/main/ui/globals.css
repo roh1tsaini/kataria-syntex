@@ -333,21 +333,10 @@
   --check-border-w: 1.5px;
   --leading-body: 1.5;
   --leading-heading: 1.2;
-  --overlay-backdrop-filter: blur(12px) saturate(140%);
-  --popover-backdrop-filter: blur(8px) saturate(200%);
-  /* Nearly solid glass: a menu floats over the very text it was opened to act
-     on, so the tint keeps the frosted edge and the blur, and stops the words
-     behind a dropdown from bleeding through as a smudge. */
-  --overlay-popover-tint: 92%;
-  /* Frosted navigation chrome: a visible fill over white cards and the canvas
-     alike, and enough blur and saturation to erase the text sliding behind it.
-     Phone runs the same recipe below. */
-  --navigation-control-backdrop-filter: blur(16px) saturate(150%);
-  --phone-header-scroll-backdrop-filter: blur(16px) saturate(150%);
-  /* The same glass without its blur, for the Appearance sample bar: it floats
-     on the preview's own flat gradient, where a blur paints nothing, and it
-     drops this stage wherever the fallbacks below drop the glass. */
-  --navigation-control-saturation-filter: saturate(150%);
+  /* Solid surfaces are the default: a popover paints its own opaque surface,
+     so the tint stays fully opaque and no blur or saturation filter token
+     exists anywhere. */
+  --overlay-popover-tint: 100%;
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
@@ -530,26 +519,13 @@
   --surface-active: color-mix(in srgb, var(--card), var(--foreground) 9%);
   --input-hover: color-mix(in srgb, var(--input), var(--foreground) 18%);
   /* A crisp hairline for rounded chrome (pills, chips, work tabs, the
-     segmented choice indicator and the floating navigation circles: an alpha
-     step of the foreground instead of a fixed tone, so one recipe reads the
-     same on every skin in both modes, and hover only deepens the alpha. Form
-     fields keep their own opaque --input and --input-hover. The step itself is
-     a token, so a weaker contrast setting only lowers the alpha, while every
-     promoting step below, including reduced transparency, high contrast and
-     forced colors, still wins with an opaque edge. */
-  --control-border-alpha: 11%;
-  --control-border-hover-alpha: 20%;
-  --control-border: color-mix(
-    in srgb,
-    var(--foreground) var(--control-border-alpha),
-    transparent
-  );
-  --control-border-hover: color-mix(
-    in srgb,
-    var(--foreground) var(--control-border-hover-alpha),
-    transparent
-  );
-  --chip-active-border: color-mix(in srgb, var(--primary) 70%, transparent);
+     segmented choice indicator and the floating navigation circles): the
+     shared --border edge, so one recipe reads the same on every skin in both
+     modes. Form fields keep their own opaque --input and --input-hover, and
+     the contrast settings below still restate these edges stronger. */
+  --control-border: var(--border);
+  --control-border-hover: var(--input-hover);
+  --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
   /* A soft badge keeps a hairline of its own ink, so the fill still reads as a
      status chip on a white card instead of a pale smudge. */
   --badge-border-mix: 28%;
@@ -558,17 +534,12 @@
      percent it leaves the brackets 7.26:1 over the whitest frame, one step
      above the 6.7:1 floor the earlier 64 percent only just missed. */
   --scanner-scrim: rgb(0 0 0 / 66%);
-  --navigation-control-surface: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--foreground) 3.5%, var(--card)) 76%,
-    transparent
-  );
-  --navigation-control-border: color-mix(
-    in srgb,
-    var(--foreground) 16%,
-    transparent
-  );
-  --navigation-control-hover: color-mix(in srgb, var(--card) 88%, transparent);
+  /* Floating navigation chrome paints an opaque surface with a crisp
+     hairline, the card in light mode and the popover in dark (below), so
+     content scrolling under a circle or pill never bleeds through. */
+  --navigation-control-surface: var(--card);
+  --navigation-control-border: var(--border);
+  --navigation-control-hover: var(--surface-hover);
   /* Status inks are deepened so each reads at 5.5:1 or more on its own soft
      fill, which is the surface a badge or a notice actually paints them on. */
   --destructive: #ad2e3e;
@@ -618,12 +589,12 @@
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
   --sliding-thumb: var(--card);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 88%, transparent);
+  --phone-bar-surface: var(--background);
   --scrim: rgb(15 17 28 / 42%);
   /* A dialog dims the page enough to pull the eye into the card in both
-     modes; the phone drawer keeps its lighter band. */
-  --overlay-scrim: rgb(15 17 28 / 32%);
-  /* Plain scrim once overlays drop their backdrop blur. */
+     modes; the phone drawer keeps its lighter band. Overlays paint this flat
+     dim, with no blur behind it. */
+  --overlay-scrim: var(--overlay-scrim-solid);
   --overlay-scrim-solid: rgb(15 17 28 / 46%);
   /* The app is flat and shadow-free in every mode and skin: surfaces and
      controls separate by tonal fills, crisp hairline borders and overlay
@@ -638,8 +609,6 @@
   --shadow-control: none;
   --shadow-primary: none;
   --shadow-popover: none;
-  --shadow-glass: none;
-  --shadow-glass-popover: none;
   --shadow-drawer: none;
   --shadow-float: none;
   --shadow-fab: none;
@@ -670,31 +639,13 @@
   --success-soft: color-mix(in srgb, var(--card), var(--success) 14%);
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 15%);
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
-  --phone-bar-surface: color-mix(in srgb, var(--background) 86%, transparent);
-  --overlay-popover-tint: 88%;
   /* A dark dialog needs a deeper dim than the light one: the canvas is already
      quiet, so only a strong scrim pulls the eye into the raised card. */
   --scrim: rgb(2 3 8 / 68%);
-  --overlay-scrim: rgb(2 3 8 / 72%);
   --overlay-scrim-solid: rgb(2 3 8 / 82%);
-  --control-border-alpha: 12%;
-  --control-border-hover-alpha: 22%;
-  --chip-active-border: color-mix(in srgb, var(--primary) 70%, transparent);
-  --navigation-control-surface: color-mix(
-    in srgb,
-    var(--popover) 74%,
-    transparent
-  );
-  --navigation-control-border: color-mix(
-    in srgb,
-    var(--foreground) 20%,
-    transparent
-  );
-  --navigation-control-hover: color-mix(
-    in srgb,
-    var(--popover) 92%,
-    transparent
-  );
+  /* Dark floating chrome lifts on the popover step, one shade above the card,
+     with the same crisp hairline and hover step the light mode wears. */
+  --navigation-control-surface: var(--popover);
   /* Dark mode keeps the same flat, shadow-free system: raised layers read as
      lit through their lighter tonal fill and hairline border alone. */
   --elev-1: none;
@@ -705,8 +656,6 @@
   --shadow-control: none;
   --shadow-primary: none;
   --shadow-popover: none;
-  --shadow-glass: none;
-  --shadow-glass-popover: none;
   --shadow-drawer: none;
   --shadow-float: none;
   --shadow-fab: none;
@@ -931,23 +880,6 @@
   }
 }
 
-/* Phone glass. Floating navigation chrome and popovers use tighter frosted
-   glass (6px and 8px with 200% saturation) and lower surface opacity from
-   `:root` and `.dark` so scrolling text and controls visibly glide through the
-   glass while staying crisp, and modal overlays keep a 10px background blur.
-   These tokens sit before every reduced transparency, Solid surfaces, High and
-   Maximum contrast, OS high contrast and forced-colors block below, so each of
-   those still replaces them with an opaque surface and no blur. */
-@media (width < 768px) {
-  :root,
-  [data-skin] {
-    --overlay-backdrop-filter: blur(10px) saturate(135%);
-    --popover-backdrop-filter: blur(8px) saturate(200%);
-    --navigation-control-backdrop-filter: blur(16px) saturate(150%);
-    --phone-header-scroll-backdrop-filter: blur(16px) saturate(150%);
-  }
-}
-
 @media (pointer: coarse) {
   :root {
     --touch-min: 44px;
@@ -994,7 +926,6 @@
 
 @theme inline {
   --breakpoint-md: 768px;
-  --breakpoint-xl: 1280px;
   --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
   --font-heading: "Inter Variable", "Inter Fallback", sans-serif;
   --font-brand:
@@ -1002,12 +933,6 @@
   --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;
-  --radius-sm: var(--shape-sm);
-  --radius-md: var(--shape-md);
-  --radius-lg: var(--shape-lg);
-  --radius-xl: var(--shape-xl);
-  --radius-2xl: var(--radius-surface);
-  --radius-3xl: var(--radius-overlay);
   /* Tailwind's own 4px step is the app's spacing unit, so one scale serves the
      token utilities and the numeric ones alike. */
   --spacing: var(--space-unit);
@@ -1018,24 +943,16 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-secondary-hover: var(--secondary-hover);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-destructive-soft: var(--destructive-soft);
-  --color-destructive-hover: var(--destructive-hover);
   --color-success: var(--success);
-  --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
-  --color-surface-hover: var(--surface-hover);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -1342,40 +1259,16 @@
   isolation: isolate;
 }
 
-/* Give Chromium's backdrop filter room to sample beyond the viewport edge. */
+/* A scrim paints a flat dim with no blur behind it: the tint keeps applying on
+   the open state and every exit frame (`data-closed` is the closed state,
+   reached on the first exit frame), and the shared opacity rules below fade it
+   out. Popovers and menus paint their own opaque `--popover` fill. */
 :is(
-  [data-slot="dialog-overlay"],
+  [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
   [data-slot="alert-dialog-overlay"],
   [data-slot="field-action-sheet-overlay"]
-) {
-  inset: 0 0 -16px;
-  width: auto;
-}
-
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  /* Glass stays live for the whole life of a scrim: open, and every frame of
-     the exit. `data-closed` is the closed state, which the element reaches on
-     its first exit frame, so it cannot be the point the blur drops; a kept
-     mounted scrim drops it at rest, once `data-ending-style` is gone. */
-  :is(
-    [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
-    [data-slot="alert-dialog-overlay"],
-    [data-slot="field-action-sheet-overlay"]
-  ):is(:not([data-closed]), [data-ending-style]) {
-    -webkit-backdrop-filter: var(--overlay-backdrop-filter);
-    backdrop-filter: var(--overlay-backdrop-filter);
-  }
-
-  :is(.ui-popover, .ui-menu) {
-    -webkit-backdrop-filter: var(--popover-backdrop-filter);
-    backdrop-filter: var(--popover-backdrop-filter);
-    background-color: color-mix(
-      in srgb,
-      var(--popover) var(--overlay-popover-tint),
-      transparent
-    );
-    background-clip: padding-box;
-  }
+):is(:not([data-closed]), [data-ending-style]) {
+  background: var(--overlay-scrim);
 }
 
 /* Base UI keeps exit styles applied until unmount and reverses interrupted motion. */
@@ -1508,62 +1401,16 @@
     display: none;
   }
 }
-/* The moving sheen is decoration. Contrast needs, solid surfaces and forced
-   colors drop it entirely and keep the quiet opacity pulse on the plain
-   skeleton surface; only the sweep goes. */
+/* The moving sheen is decoration. Contrast needs and forced colors drop it
+   entirely and keep the quiet opacity pulse on the plain skeleton surface;
+   only the sweep goes. */
 @media (prefers-contrast: more), (forced-colors: active) {
   .ui-skeleton::after {
     display: none;
   }
 }
-:root:is(
-    [data-contrast="high"],
-    [data-contrast="max"],
-    [data-solid-surfaces="true"]
-  )
-  .ui-skeleton::after {
+:root:is([data-contrast="high"], [data-contrast="max"]) .ui-skeleton::after {
   display: none;
-}
-@media (prefers-reduced-transparency: reduce),
-  (prefers-contrast: more),
-  (forced-colors: active) {
-  :root,
-  [data-skin],
-  .dark,
-  .dark [data-skin],
-  :root[data-border-contrast="subtle"],
-  :root[data-border-contrast="subtle"] [data-skin]:not([data-mode-preview]) {
-    --navigation-control-backdrop-filter: none;
-    --phone-header-scroll-backdrop-filter: none;
-    --navigation-control-saturation-filter: none;
-    --navigation-control-surface: var(--card);
-    --navigation-control-border: var(--border);
-    --navigation-control-hover: var(--surface-hover);
-    --control-border: var(--border);
-    --control-border-hover: var(--input-hover);
-    --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
-    --phone-bar-surface: var(--background);
-  }
-  .dark,
-  .dark [data-skin],
-  :root.dark[data-border-contrast="subtle"],
-  :root.dark[data-border-contrast="subtle"]
-    [data-skin]:not([data-mode-preview]) {
-    --navigation-control-surface: var(--popover);
-  }
-}
-@media (prefers-reduced-transparency: reduce),
-  (prefers-contrast: more),
-  (forced-colors: active) {
-  :root,
-  [data-skin],
-  .dark,
-  .dark [data-skin] {
-    --overlay-backdrop-filter: none;
-    --popover-backdrop-filter: none;
-    --overlay-popover-tint: 100%;
-    --overlay-scrim: var(--overlay-scrim-solid);
-  }
 }
 @media (forced-colors: active) {
   :is(button, input, select, textarea, [role="combobox"]) {
@@ -1749,50 +1596,10 @@
     color-mix(in srgb, var(--foreground) var(--contrast-input-mix), var(--card))
   );
 }
-/* Subtle is the one Border contrast step that weakens instead of strengthens,
-   so it lands before the promoting steps: it lowers the hairline alphas and
-   pins navigation circles to the control edge once, at (0,2,0). Both modes
-   then resolve that single sentence against their own alpha, and every later
-   opaque step below beats it in both modes while keeping Subtle's own weaker
-   --border mix, including any Contrast color tint. */
-:root[data-border-contrast="subtle"],
-:root[data-border-contrast="subtle"] [data-skin]:not([data-mode-preview]) {
-  --control-border-alpha: 7%;
-  --control-border-hover-alpha: 15%;
-  --navigation-control-border: var(--control-border);
-}
-/* Dark only lowers the alphas, never the navigation rule: restating it at
-   (0,3,0) would outrank every later (0,2,0) opaque step. */
-:root.dark[data-border-contrast="subtle"],
-:root.dark[data-border-contrast="subtle"] [data-skin]:not([data-mode-preview]) {
-  --control-border-alpha: 6%;
-  --control-border-hover-alpha: 13%;
-}
-/* Every later opaque step (Strong or Bold border contrast, any Contrast
-   color, Solid surfaces, High and Maximum) swaps the hairline for --border
-   and lifts the selected chip's edge with it. */
-:root:is(
-  [data-contrast="high"],
-  [data-contrast="max"],
-  [data-border-contrast="strong"],
-  [data-border-contrast="bold"],
-  [data-contrast-color],
-  [data-solid-surfaces="true"]
-),
-:root:is(
-    [data-contrast="high"],
-    [data-contrast="max"],
-    [data-border-contrast="strong"],
-    [data-border-contrast="bold"],
-    [data-contrast-color],
-    [data-solid-surfaces="true"]
-  )
-  [data-skin]:not([data-mode-preview]) {
-  --control-border: var(--border);
-  --control-border-hover: var(--input-hover);
-  --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
-  --navigation-control-border: var(--border);
-}
+/* Every hairline token derives from --border and --input-hover, so each
+   Border contrast step and Contrast color moves the edges through the output
+   mixes above: Subtle weakens them, Strong, Bold, High and Maximum strengthen
+   them, with no per-step restatement left to drift. */
 /* High and Maximum separate canvas, cards and muted fills, and keep
    secondary and muted text close to the main foreground. */
 :root:is([data-contrast="high"], [data-contrast="max"]),
@@ -1845,83 +1652,29 @@
 :root[data-contrast-color] [data-skin]:not([data-mode-preview]) {
   --ring: var(--contrast-ink, var(--primary));
 }
-/* Solid surfaces, also part of High and Maximum: no frosted glass. Its edges
-   close with every other promoting step above, so circles, chips and fields
-   share one opaque outline instead of a translucent one over a flat fill. */
-:root:is(
-  [data-solid-surfaces="true"],
-  [data-contrast="high"],
-  [data-contrast="max"]
-),
-:root:is(
-    [data-solid-surfaces="true"],
-    [data-contrast="high"],
-    [data-contrast="max"]
-  )
-  [data-skin]:not([data-mode-preview]) {
-  --navigation-control-backdrop-filter: none;
-  --navigation-control-saturation-filter: none;
-  --navigation-control-surface: var(--card);
-  --navigation-control-hover: var(--surface-hover);
-  --phone-bar-surface: var(--background);
-  --phone-header-scroll-backdrop-filter: none;
-  --overlay-backdrop-filter: none;
-  --popover-backdrop-filter: none;
-  --overlay-popover-tint: 100%;
-  --overlay-scrim: var(--overlay-scrim-solid);
-}
-:root.dark:is(
-    [data-solid-surfaces="true"],
-    [data-contrast="high"],
-    [data-contrast="max"]
-  ),
-:root.dark:is(
-    [data-solid-surfaces="true"],
-    [data-contrast="high"],
-    [data-contrast="max"]
-  )
-  [data-skin]:not([data-mode-preview]) {
-  --navigation-control-surface: var(--popover);
-}
 /* OS high contrast is a floor above every skin palette and app contrast
    setting, in both light and dark modes. Doubling :root lifts the floor to
-   (0,2,0) and above, so it outranks the (0,2,0) promoting, Solid, Maximum and
-   Subtle steps instead of losing --chip-active-border to them on the light
-   root, which alone carries no class or attribute. */
+   (0,2,0) and above, so it outranks the (0,2,0) Maximum step instead of losing
+   --chip-active-border to it on the light root, which alone carries no class
+   or attribute. */
 @media (prefers-contrast: more) {
   :root:root,
   :root:root.dark,
   :root:root[data-skin],
   :root:root.dark[data-skin],
-  :root:root:is(
-      [data-contrast],
-      [data-border-contrast],
-      [data-contrast-color],
-      [data-solid-surfaces="true"]
-    ),
+  :root:root:is([data-contrast], [data-border-contrast], [data-contrast-color]),
   :root:root.dark:is(
       [data-contrast],
       [data-border-contrast],
-      [data-contrast-color],
-      [data-solid-surfaces="true"]
+      [data-contrast-color]
     ),
   [data-skin],
   .dark [data-skin],
   [data-mode-preview][data-skin],
   :root.dark [data-mode-preview][data-skin],
-  :root:is(
-      [data-contrast],
-      [data-border-contrast],
-      [data-contrast-color],
-      [data-solid-surfaces="true"]
-    )
+  :root:is([data-contrast], [data-border-contrast], [data-contrast-color])
     [data-skin]:not([data-mode-preview]),
-  :root.dark:is(
-      [data-contrast],
-      [data-border-contrast],
-      [data-contrast-color],
-      [data-solid-surfaces="true"]
-    )
+  :root.dark:is([data-contrast], [data-border-contrast], [data-contrast-color])
     [data-skin]:not([data-mode-preview]) {
     --border: var(--foreground);
     --input: var(--foreground);

@@ -399,26 +399,108 @@
   white-space: nowrap;
 }
 
+/* The one three-dot trigger every row, card and board card shows, wearing the
+ * same outline icon circle as the app's MoreMenu trigger. The class is the
+ * hook the loading skeleton and the frame contexts below style. */
 .register-more-button {
-  min-width: var(--touch-min);
-  padding-inline: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.register-more-button[aria-expanded="true"] {
+  border-color: var(--control-border-hover);
+  background: var(--surface-active);
+  color: var(--foreground);
+}
+
+/* The board card's own quiet pill rule outranks the base expanded step, so
+ * the open trigger restates its lit state with one more class of weight. */
+.register-board-card
+  .register-board-actions
+  > .register-more-button[aria-expanded="true"] {
+  background: var(--surface-active);
+  color: var(--foreground);
+}
+
+/* The wide row-action menu: a solid opaque popover surface with a crisp
+ * hairline and no glass blur, so the words behind it never smudge through.
+ * Item states match .ui-menu: the accent fill and ink on the highlighted row,
+ * the destructive tone on destructive actions, a clear disabled step, and a
+ * hairline before a destructive action that follows a safe one. */
+.register-menu-popover {
+  --menu-padding: var(--space-1-5);
+  --radius-menu-item: max(
+    0px,
+    calc(var(--radius-surface) - var(--menu-padding))
+  );
+  display: flex;
+  max-height: var(--available-height, 100dvh);
+  min-width: 11rem;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--popover);
+  padding: var(--menu-padding);
+  color: var(--popover-foreground);
+  font-size: var(--text-body);
+  outline: none;
 }
 
 .register-menu {
   display: flex;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-unit);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .register-menu-item {
-  justify-content: flex-start;
+  display: flex;
   width: 100%;
   min-height: var(--row-h-menu);
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-menu-item);
+  padding: var(--space-2) var(--space-3);
+  color: var(--foreground);
+  text-align: start;
+  user-select: none;
+  outline: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
-.register-menu-popover.ui-popover {
-  min-width: 11rem;
-  padding: var(--space-1-5);
+.register-menu-item > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+}
+
+.register-menu-item[data-highlighted] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.register-menu-item[data-destructive] {
+  color: var(--destructive);
+}
+
+.register-menu-item[data-destructive][data-highlighted] {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+.register-menu-item[data-disabled] {
+  pointer-events: none;
+  opacity: 45%;
+}
+
+.register-menu-divider {
+  margin-block: var(--space-0-5);
+  border-top: var(--border-w) solid var(--border);
 }
 
 .register-bar {
@@ -450,21 +532,17 @@
   flex-wrap: nowrap;
 }
 
-/* Wide row actions are compact pills, the way a Linear or Stripe table states
- * them: a quiet hairline at rest that steps to the hover edge and fill with the
- * row, then fills on its own hover and keyboard focus. One set serves every
- * wide frame that shows a row's actions, from a register table to a supplier
- * ledger; phone keeps the labelled secondary pill its cards use. */
+/* Wide row actions are one quiet three-dot circle, the way a Linear or Stripe
+ * table states them: a faint hairline at rest that steps to the hover edge and
+ * ink with the row, then fills on its own hover and keyboard focus. A pinned
+ * action (RegisterActions `pinnedCount`) keeps the labelled capsule beside it.
+ * Phone cards style the same trigger through their own footer rules below. */
 @media (width >= 768px) {
   .register-row-actions > .ui-button {
-    min-height: 30px;
-    padding-inline: var(--space-2-5);
     border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
     background: transparent;
     box-shadow: none;
     color: var(--muted-foreground);
-    font-size: var(--text-meta);
-    white-space: nowrap;
     transition:
       background-color var(--duration-fast) var(--ease-out),
       border-color var(--duration-fast) var(--ease-out),
@@ -472,8 +550,22 @@
       scale var(--duration-fast) var(--ease-out);
   }
 
+  .register-row-actions > .register-row-action-pinned {
+    min-height: 30px;
+    padding-inline: var(--space-2-5);
+    font-size: var(--text-meta);
+    white-space: nowrap;
+  }
+
   @media (pointer: coarse) {
-    .register-row-actions > .ui-button {
+    /* The trigger is the row's only control now, so it keeps the full touch
+     * box on touch screens, and a pinned capsule keeps its own. */
+    .register-row-actions > .register-more-button {
+      min-width: var(--touch-min);
+      min-height: var(--touch-min);
+    }
+
+    .register-row-actions > .register-row-action-pinned {
       min-height: var(--touch-min);
     }
   }
@@ -493,6 +585,13 @@
   .register-row-actions > .ui-button:active {
     border-color: var(--control-border-hover);
     background: var(--secondary-hover);
+    color: var(--foreground);
+  }
+
+  /* The open menu keeps its trigger lit while the popup is up. */
+  .register-row-actions > .register-more-button[aria-expanded="true"] {
+    border-color: var(--control-border-hover);
+    background: var(--surface-active);
     color: var(--foreground);
   }
 
@@ -1352,13 +1451,13 @@
   width: 9rem;
 }
 
-/* The action column hugs the group on screen, so the Actions heading stands
- * over that group and the neighbouring columns take the rest of the width. A
- * percentage width gives the column no growth of its own, so the group alone
- * sets it and the table's spare width lands on the figures beside it. Every
- * label inside the cell holds its one line, so a narrower table scrolls
- * sideways under the pinned cell instead of wrapping the group, and the column
- * states no floor: a floor wider than the group would push a table that
+/* The action column hugs the single three-dot button on screen, so the Actions
+ * heading stands over that button and the neighbouring columns take the rest of
+ * the width. A percentage width gives the column no growth of its own, so the
+ * button alone sets it and the table's spare width lands on the figures beside
+ * it. The cell holds its one line, so a narrower table scrolls sideways under
+ * the pinned cell instead of clipping or wrapping the button, and the column
+ * states no floor: a floor wider than the button would push a table that
  * already fits into a sideways scroll. */
 .register-col-actions {
   width: 1%;
@@ -1366,53 +1465,11 @@
   white-space: nowrap;
 }
 
-/* A row carries both action groups: the full labelled one for wide desktop
- * tables (68rem fits 1440px with the open 252px sidebar, 8px inset frame and
- * scrollbar) and the compact first-action plus More pair everywhere else, the
- * same pair a phone card shows. Text above 110 percent widens every label
- * enough that the last figure column loses its rest, so the eight larger sizes
- * compact as well. The sizes are the TEXT_SIZE_STEP steps above 110 up to
- * MAX_TEXT_SIZE in lib/appearance.ts. These rules pick the group, so the choice
- * costs no layout read, and the hidden group is `display: none`, which takes it
- * out of the tab order too. */
-.data-table .register-row-action-full {
-  display: none;
-}
-
-@container register-table (width >= 68rem) {
-  :root:not(
-      [data-text-size="115"],
-      [data-text-size="120"],
-      [data-text-size="125"],
-      [data-text-size="130"],
-      [data-text-size="135"],
-      [data-text-size="140"],
-      [data-text-size="145"],
-      [data-text-size="150"]
-    )
-    .data-table
-    .register-row-action-full {
-    display: inline-flex;
-  }
-
-  :root:not(
-      [data-text-size="115"],
-      [data-text-size="120"],
-      [data-text-size="125"],
-      [data-text-size="130"],
-      [data-text-size="135"],
-      [data-text-size="140"],
-      [data-text-size="145"],
-      [data-text-size="150"]
-    )
-    .data-table
-    :is(
-      .register-row-action-compact,
-      .register-row-actions .register-more-button
-    ) {
-    display: none;
-  }
-}
+/* Every row action lives inside the three-dot menu at every container width
+ * and text size, so no rule switches labelled action groups on or off
+ * anymore. A register that pins a leading action with `pinnedCount` renders it
+ * as .register-row-action-pinned beside the menu, styled by the wide row rules
+ * above. */
 
 /* Narrow containers: tighter columns keep every figure readable beside the
  * pinned action column, and the table scrolls under that column when the
@@ -1591,15 +1648,14 @@
   background: var(--surface-active);
 }
 
-/* Action buttons carry their own 8px padding, so the actions cell gives up
- * that much and the labels line up with the column's text edge. The heading
- * gives up the same edge, so Actions ends over the last button instead of 8px
- * inside it. A clear gap before the group keeps a column of figures from
- * crowding the first action. The cell names itself instead of being found
+/* The three-dot button carries its own hit area, so the actions cell keeps a
+ * comfortable gap before it without the wide berth a row of labelled pills
+ * needed. The heading gives up the same end edge, so Actions ends over the
+ * button instead of inside it. The cell names itself instead of being found
  * with :has(). */
 .data-table td[data-actions],
 .data-table th.register-col-actions {
-  padding-inline-start: var(--space-6);
+  padding-inline-start: var(--space-3);
   padding-inline-end: calc(var(--table-px) - var(--space-2));
 }
 
@@ -1636,16 +1692,6 @@
   .data-table [data-slot="badge"] {
     flex-shrink: 0;
     white-space: nowrap;
-  }
-
-  /* The action column takes exactly the width of the group it shows, the
-     compact pair below 70rem included, and states no floor: a floor wider than
-     the group was what pushed the last figure column under the pinned cell at
-     rest. The gap before the group narrows with the other cells, so one more
-     column of figures fits beside it. Both groups sit on one line, so the pair
-     never wraps inside the pinned cell. */
-  .data-table :is(td[data-actions], th.register-col-actions) {
-    padding-inline-start: var(--space-3);
   }
 }
 
@@ -2064,8 +2110,7 @@ button.receipt-title {
   margin-inline-start: auto;
 }
 
-.receipt-card
-  :is(.receipt-actions > [data-slot="button"], .master-card-history) {
+.receipt-card .receipt-actions > [data-slot="button"] {
   min-width: var(--touch-min);
   min-height: var(--touch-min);
   gap: var(--space-1);
@@ -2077,16 +2122,17 @@ button.receipt-title {
 
 /* Card action pills carry a quieter glyph step than the phone icons around
    them, so a label such as Change status stays on one line. */
-.receipt-card
-  :is(.receipt-actions > [data-slot="button"], .master-card-history)
-  > svg {
+.receipt-card .receipt-actions > [data-slot="button"] > svg {
   width: var(--icon-size-sm);
   height: var(--icon-size-sm);
 }
 
-.receipt-card .receipt-actions > .register-more-button {
+/* The card footer's three-dot trigger stays the crisp outline circle the
+ * MoreMenu trigger wears, not a labelled pill: the shared footer rule above
+ * pads every button, so this exception clears that padding. */
+.receipt-card .receipt-actions > .register-more-button[data-slot="button"] {
   flex: 0 0 auto;
-  padding-inline: var(--space-2);
+  padding: 0;
 }
 
 /* Narrow phone cards (360px and below) keep compact pills hugged to content
@@ -2354,6 +2400,21 @@ button.receipt-title {
     margin-inline: calc(-1 * var(--gutter));
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
+  }
+  /* Home's overview section already sits inside the page gutter, so the
+     strip's full-bleed negative margins pushed the section one gutter past
+     the phone edge (scrollWidth 372 against clientWidth 354 at 390px). The
+     strip now scrolls inside the section's own width instead: `min-width: 0`
+     and `max-width: 100%` keep its box on the section, the start padding
+     keeps the first chip's focus ring inside the scrolling row, and the end
+     padding gives the last chip clean air once scrolled to it. */
+  .process-overview .section-chips.register-section-chips {
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: 0;
+    padding-inline: var(--focus-room) var(--space-grid);
+    scroll-padding-inline: var(--focus-room) var(--space-grid);
+    overflow-x: auto;
   }
   .section-chips::-webkit-scrollbar {
     display: none;

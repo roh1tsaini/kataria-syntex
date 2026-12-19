@@ -3,9 +3,9 @@ import { Input } from "./ui/input";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * One-time code field (sign-in, Telegram and authenticator codes): numeric
- * keypad, code-font digits that keep their width, and the browser's one-time
- * code autofill. Callers keep their own id, length and validation.
+ * One-time code field (sign-in and verification codes): numeric keypad,
+ * code-font digits that keep their width, and the browser's one-time code
+ * autofill. Callers keep their own id, length and validation.
  */
 export function CodeInput({ className, ...props }: ComponentProps<"input">) {
   return (

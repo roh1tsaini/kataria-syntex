@@ -8,10 +8,13 @@ import { rowColors, rowStyle } from "./fixtures/row-colors";
  * themselves the same way, and an add row at rest paints no fill of its own.
  */
 
-/** The staff form's work role list, as a wide popup or a phone sheet. */
+/** The staff edit form's work role list, as a wide popup or a phone sheet. */
 async function openRoleList(page: Page) {
   await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: "Add staff", exact: true }).click();
+  await page.getByRole("button", { name: /Packing operator/ }).click();
+  const detail = page.locator('[data-work-page="staff-detail"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Edit staff", exact: true }).click();
   await expect(page.locator('[data-work-page="staff-form"]')).toBeVisible();
   await page.getByRole("combobox", { name: "Work role", exact: true }).click();
   const list = page.locator('[data-slot="select-content"]');

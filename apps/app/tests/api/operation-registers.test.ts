@@ -680,35 +680,6 @@ describe("operation register HTTP routes and permission matrix", () => {
     });
   });
 
-  test("deleting a challan retires its share link inside the same request", async () => {
-    const queries = mockSql({ operationKind: "challan" });
-
-    const res = await app.request(
-      `/api/challans/ch-1?company=${companyId}`,
-      {
-        method: "DELETE",
-        headers: baseHeaders,
-        body: JSON.stringify({ revision: 1 }),
-      },
-      databaseEnv,
-    );
-    expect(res.status).toBe(204);
-    const revoked = queries.filter((query) =>
-      /^update `shared_document_links`/.test(query),
-    );
-    expect(revoked).toHaveLength(1);
-    expect(revoked[0]).toContain("`revoked_at` is null");
-    expect(revoked[0]).toContain("'ch-1'");
-    expect(revoked[0]).toContain("'staff-1'");
-    // The revoke commits with the delete, so a restore cannot revive it.
-    const begin = queries.indexOf("BEGIN");
-    const commit = queries.indexOf("COMMIT");
-    const at = queries.indexOf(revoked[0] ?? "");
-    expect(begin).toBeGreaterThan(-1);
-    expect(at).toBeGreaterThan(begin);
-    expect(commit).toBeGreaterThan(at);
-  });
-
   test("color recipes POST and DELETE succeed with masters.manage and enforce X-Operation-Id", async () => {
     mockSql({
       permissions: ["stock.view", "masters.manage"],
@@ -774,7 +745,7 @@ describe("operation register HTTP routes and permission matrix", () => {
     expect(saved.status).toBe(200);
   });
 
-  test("series settings, challan share-link endpoints, and view permissions enforce challans.manage", async () => {
+  test("series settings and view permissions enforce challans.manage", async () => {
     const queries = mockSql({
       operationKind: "challan",
       permissions: ["stock.view", "challans.manage"],
@@ -815,28 +786,6 @@ describe("operation register HTTP routes and permission matrix", () => {
       queries.some((q) => /insert into `operation_series_settings`/.test(q)),
     ).toBe(true);
 
-    const createLink = await app.request(
-      "/api/challans/ch-1/share-link",
-      { method: "POST", headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(createLink.status).toBe(200);
-    const linkJson = (await createLink.json()) as { url: string };
-    expect(linkJson.url).toMatch(
-      /^https:\/\/docs\.katariasyntex\.workers\.dev\/#[A-Za-z0-9_-]{43}$/,
-    );
-    expect(
-      queries.some((q) => /insert into `shared_document_links`/.test(q)),
-    ).toBe(true);
-
-    const revokeLink = await app.request(
-      "/api/challans/ch-1/share-link",
-      { method: "DELETE", headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(revokeLink.status).toBe(200);
-    expect(await revokeLink.json()).toEqual({ ok: true });
-
     mockSql({
       operationKind: "challan",
       permissions: ["stock.view"],
@@ -861,11 +810,5 @@ describe("operation register HTTP routes and permission matrix", () => {
       databaseEnv,
     );
     expect(viewerPut.status).toBe(403);
-    const viewerLink = await app.request(
-      "/api/challans/ch-1/share-link",
-      { method: "POST", headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(viewerLink.status).toBe(403);
   });
 });

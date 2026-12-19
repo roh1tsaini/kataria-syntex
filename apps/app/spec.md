@@ -13,14 +13,14 @@
 - **Confirmed:** agreed requirement. **Open:** unresolved decision or detail. **Deferred:** revisit later. **Current code:** verified implementation, which may differ from approved intent.
 - Each topic pairs its rules and limits with a Mermaid map; update both together when a rule changes.
 - Maps cover decisions agreed so far; screen names, exact stock math, and the full flow are still under discussion. A map does not mean a feature is implemented.
-- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [weight scanning](#weight-scanning), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [packing, challans and color recipes](#packing-challans-and-color-recipes), [flexible processing, job work and matching](#flexible-processing-job-work-and-matching), [workspace search](#workspace-search), [staff accounts](#staff-accounts-and-work-permissions), [sign-in and codes](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
+- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [weight scanning](#weight-scanning), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [packing, challans and color recipes](#packing-challans-and-color-recipes), [flexible processing, job work and matching](#flexible-processing-job-work-and-matching), [workspace search](#workspace-search), [staff accounts](#staff-accounts-and-work-permissions), [sign-in and codes](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
 - Open questions and gaps: [backlog](backlog.md#rebuild-requirements-discussion-active). UI values: [design](design.md). Operations and secrets: [deployment guide](../../DEPLOY.md).
 
 ### App structure and hosting
 
 - **Budget:** $0 upfront and ongoing, including domains. Use free hostnames with no billing setup, paid fallback, or overages. Hosting protects business operations but cannot promise uninterrupted availability.
 - **Hosting:** Cloudflare Workers Free in the same account as the public website, in separate projects sharing account allowances. Capacity and provider-limit checks remain **Open** in [backlog.md](backlog.md).
-- **Technical layout:** one app Worker serves frontend assets and `/api`, with owner management inside the authenticated app. A separate `docs` Worker at `docs.katariasyntex.workers.dev` serves the shared-link viewer and reads challans from the app Worker only through a private service binding. Links, layout and turn-off rules: [Shared documents](#shared-documents).
+- **Technical layout:** one app Worker serves frontend assets and `/api`, with owner management inside the authenticated app.
 - **Business data:** one authoritative TiDB database. Operations require both Cloudflare and TiDB online; no offline stock-write queue. Handle concurrency and uncertain saves explicitly.
 - **Other data:** website inquiries live in separate D1 storage per [AGENTS.md](../../AGENTS.md) Section 4.2.
 - **Shells:** one shared app for web, Electron (office and remote PCs), and Capacitor Android (phones). Authorized work can run away from the factory. No iOS. Devices are never classified as shared or personal for sign-in.
@@ -41,11 +41,8 @@ flowchart TB
   API --> TiDB["One TiDB business database; online operations only"]
   API <--> Bot["Telegram: codes, administration and diagnostics"]
   Website["Separate public website: searchable"] --> D1["Separate inquiry D1"]
-  Docs["docs Worker: shared-link viewer"] -->|"Private service binding"| API
-  Docs --> Documents["Only explicitly shared business documents"]
   Account["Same Cloudflare account; separate projects; shared allowances"] -.-> App
   Account -.-> Website
-  Account -.-> Docs
 ```
 
 ### Android: device permissions
@@ -369,11 +366,11 @@ flowchart TB
 - **Carton stickers (six-up A4, Assumption):** print six plain ruled heavy-frame labels per A4 sheet containing: firm name and financial year, customer/party name (honoring the party's `print name on document` flag), `Carton No.` (with year context), `Lot No.`, `Gross Wt.`, `Tare Wt.`, and `Net Wt.` (in that order), `Denier` (fused denier plus quality name), `Sh.` (shade `code + name` pair), `Cones`, and the exact notice `Please do not mix this lot no. with any other lot no.`.
 - **Challans (`Delivery`, `Return`, `Custom`):** record the date (and stored `financialYear`), type, party, delivery location when supplied, and collapsible **References** fields (`Broker` party picker, `Buyer's order number`, `Invoice number`, `HSN code`), remarks and measured item rows. The broker picker filters Parties by `broker` role when any exist (otherwise falling back to all parties), selecting one tags the party accordingly, and choosing a Bill-to party with a `defaultBrokerId` pre-fills Broker when empty. **Pick packed boxes** / stock import and loose/direct weight rows are both allowed on **Delivery** (`DC1`), **Return** (`RT1`) and **Custom** (`CH1`) challans, including ready packed boxes received from a job worker. **Current code:** `src/main/ui/components/challan-form.tsx` reads the same unified pool for all three types and keeps `sourceBatchId` links on picked boxes.
 - **Picking packed boxes (owner rule):** a challan offers **Pick packed boxes** beside **Add item**. One checklist lists every available packed box in stock (plus ready packed boxes received from a job worker), leaving out boxes already sent on another challan or to job work and boxes this challan already holds. Confirmed ticks become one whole-box row each, in the same order as the checklist, and the challan's untouched starting row makes way for them. **Add item** stays for loose/direct weight rows.
-- **Saving and printing a challan (owner rule):** **Save & print** beside **Save challan** saves the challan and then prints the saved record with its issued number, Original and Duplicate, exactly as **Print** does from the register. The **Challan saved** notice also offers **Print** and **Copy link** for that saved challan, so neither needs a trip back to the register.
-- **Real challan layout and dispatch record (Assumptions):** print challans in the **C5 "Reference classic"** layout (two copies side-by-side on A5 landscape for `Original` and `Duplicate`, plus optional `Triplicate`) with exact line columns **`Sr.` | `Box No.` | `Cones` | `Gross Wt.` | `Tare Wt.` | `Net Wt.` | `Denier` | `Color` | `Lot No.`** and totals stack **`Total Box` | `Total Cones` | `Total Gross Wt.` | `Total Tare Wt.` | `Total Net Wt.`**, terms (`1. Please do not mix different lots.`, `2. Subject to Surat jurisdiction.`), firm `GSTIN` and `PAN No.`, repeated document identity on continuation pages, and the **QR code** of the challan's shared link (`shared_document_links`). Respect the per-party **`print name on document`** flag (`NAME JAYGA / NAME NAHI JAYGA`, default enabled) on printed challans and stickers (the Bill-to `party`). Use the **`Date- and party-wise sales challan report`** (grouped register layout showing `Date`, `Ch. No.`, `Party Name`, `Box No.`, `Lot No.`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier Name`, `Color Name`, `Remarks`, and `Grand Total`) as the primary internal dispatch record rather than a separate "Dispatch list".
+- **Saving and printing a challan (owner rule):** **Save & print** beside **Save challan** saves the challan and then prints the saved record with its issued number, Original and Duplicate, exactly as **Print** does from the register. The **Challan saved** notice also offers **Print** for that saved challan, so it needs no trip back to the register.
+- **Real challan layout and dispatch record (Assumptions):** print challans in the **C5 "Reference classic"** layout (two copies side-by-side on A5 landscape for `Original` and `Duplicate`, plus optional `Triplicate`) with exact line columns **`Sr.` | `Box No.` | `Cones` | `Gross Wt.` | `Tare Wt.` | `Net Wt.` | `Denier` | `Color` | `Lot No.`** and totals stack **`Total Box` | `Total Cones` | `Total Gross Wt.` | `Total Tare Wt.` | `Total Net Wt.`**, terms (`1. Please do not mix different lots.`, `2. Subject to Surat jurisdiction.`), firm `GSTIN` and `PAN No.`, repeated document identity on continuation pages. Respect the per-party **`print name on document`** flag (`NAME JAYGA / NAME NAHI JAYGA`, default enabled) on printed challans and stickers (the Bill-to `party`). Use the **`Date- and party-wise sales challan report`** (grouped register layout showing `Date`, `Ch. No.`, `Party Name`, `Box No.`, `Lot No.`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier Name`, `Color Name`, `Remarks`, and `Grand Total`) as the primary internal dispatch record rather than a separate "Dispatch list".
 - **Numbering:** delivery, return and custom documents use their own series (`DC1`, `RT1`, `CH1`), and job work sends and receives use `JW1` and `JWR`. Each firm and series uses continuous numbering by default; **Series settings** on `/challans` (`operation_series_settings`) lets `challans.manage` users opt any series, including `JW1`, into an annual **1 April financial-year reset** (`resetOnFinancialYear`), create their own custom numbering series (code, name/heading, type, reset schedule), and set printed **terms per series**. Continuous saves also advance that year's floor in `operation_sequences`, and opening an annual bucket skips already issued numbers in that financial year across active and soft-deleted challans so numbers never collide. The preview (`GET /api/challans/next-number` with `date`) updates for the selected date and series. Save assigns the final number. Each challan keeps its issued number and financial year (`FY YYYY-YY`) through edits, deletion and restoration. Custom series created in Series settings appear as extra choices in the challan form's type picker; picking one fills its type, series code and heading automatically.
 - **Printing:** every printed document is generated from a typed view model in the shared bundle and opens the host print dialog on web, desktop and Android, laid out for its paper (challan A5 landscape, stickers A4 portrait, report A4 landscape). Paper uses black ink only, with no background fills, and the trade's shapes: weights with three decimals, challan dates `dd-mm-yy`, report dates `dd-mm-yyyy`, box numbers without the stored `BOX-` prefix (`1596`), and the financial year from the document date (`FY 2026-27`; 1 April starts a new year).
-  - **Challans register:** **Print** creates or reuses the challan's shared link QR code and prints Original and Duplicate side by side on one A5 landscape sheet; **Print 3 copies** adds a Triplicate on its own sheet. **Copy link** and **Turn off link** manage the challan's active shared link. The masthead title follows the type (`Delivery Challan`, `Return Challan`, or the custom heading). The firm block, party address, mobile and GSTIN come from Masters. `HSN`, `Broker`, `Buyer's Order No.` and `Invoice No.` print when filled. The series' own terms (set per numbering in **Series settings**) replace the company terms when filled; blank series terms fall back to the company terms, then to the two standard Surat lines. `Total Box` counts each numbered box once and each row sent by weight by its bags. Rows fill each page by measured height and never split; continuation pages repeat the firm, party and number, the totals stack always covers the whole challan, and the page foot shows that page's boxes and net weight.
+  - **Challans register:** **Print** prints Original and Duplicate side by side on one A5 landscape sheet; **Print 3 copies** adds a Triplicate on its own sheet. The masthead title follows the type (`Delivery Challan`, `Return Challan`, or the custom heading). The firm block, party address, mobile and GSTIN come from Masters. `HSN`, `Broker`, `Buyer's Order No.` and `Invoice No.` print when filled. The series' own terms (set per numbering in **Series settings**) replace the company terms when filled; blank series terms fall back to the company terms, then to the two standard Surat lines. `Total Box` counts each numbered box once and each row sent by weight by its bags. Rows fill each page by measured height and never split; continuation pages repeat the firm, party and number, the totals stack always covers the whole challan, and the page foot shows that page's boxes and net weight.
   - **Long challan text:** Long addresses, terms and remarks carry over to numbered continuation pages for each printed copy.
   - **Sales report:** **Sales report** on the Challans page prints every delivery challan matching the current search and date filter, oldest first, one block per challan with its box rows and a block total, then `Grand Total`. A long block can continue on the next page. The party line names the party when only one appears, otherwise `All parties`. The report is internal, so it always shows party names.
   - **Carton stickers:** **Stickers** on a Packing entry opens a popup whose **Party on stickers** field defaults to the entry's saved customer (falling back to the last picked party for that company in the session); then one sticker prints per packed box, rejects excluded, six to an A4 sheet in box order. Leaving the party empty, or choosing a party whose name must not go on documents, prints a blank party line.
@@ -571,7 +568,7 @@ flowchart TB
 | Area           | Source state                                                                                                                                                                                                                                   |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Staff identity | Owner-created username, mobile, and optional email, normalized uniqueness and lookup: [staff management](src/server/auth/staff.ts), [identifier parsing](src/server/lib/identifier.ts)                                                         |
-| Staff OTP      | Independent automatic request and claim path, encrypted active-code view and reset: [staff login](src/server/auth/staff-login.ts), [routes](src/server/routes/auth-staff-login.ts)                                                             |
+| Staff OTP      | Independent automatic request and claim path, encrypted active-code view and reset: [staff login](src/server/auth/otp-login.ts), [routes](src/server/routes/auth-login.ts)                                                                     |
 | Staff screen   | One login screen for owner and staff: [login form](src/main/ui/components/login-form.tsx), [QR panel](src/main/ui/components/qr-login-panel.tsx); owner code view in Security: [owner code view](src/main/ui/components/staff-login-codes.tsx) |
 | Staff sessions | Non-expiring server credentials with live account, role, and revocation checks: [sessions](src/server/auth/session.ts)                                                                                                                         |
 | Roles          | Reusable work roles, assignment, and live transactional checks replace Admin and Packer across shared navigation and forms; verification in progress                                                                                           |
@@ -668,20 +665,20 @@ flowchart TB
 
 Send any slash command alone for its field guide. `USER` accepts username, mobile, email, or account ID; roles accept name or ID. Separate fields with `|` (escape literal pipe as `\|`). Normalization matches the app; `-` omits or removes optional email.
 
-| Job                                                              | Command format                                                                                                   |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Menu, availability, and identity                                 | `/help`, `/start`, `/status`, `/whoami`                                                                          |
-| Find staff                                                       | `/staff` or `/staff USER`                                                                                        |
-| Create staff (Telegram-only registration; confirmation required) | `/add_staff Name \| username \| mobile \| email or - \| role`                                                    |
-| Edit staff                                                       | `/edit_staff USER \| name=Name \| username=Username \| mobile=Mobile \| email=- \| role=Role` (changes only)     |
-| Assign a role                                                    | `/assign_role USER \| Role`                                                                                      |
-| Disable, reactivate, or reset                                    | `/disable_staff USER`, `/enable_staff USER`, `/reset_staff USER` (reset keeps account status)                    |
-| Devices                                                          | `/devices USER`, `/revoke_device USER \| Device ID` (interactive selection also available)                       |
-| Reusable roles                                                   | `/roles`, `/add_role Name \| all`, `/edit_role Role \| name=New name \| permissions=view,orders` (changes only)  |
-| Staff codes                                                      | `/codes`, `/code USER` (staff codes; request and device and original expiry)                                     |
-| Diagnostics and audit                                            | `/logs` (sanitized failures); `/events` (successful management changes)                                          |
-| Bot administrators (primary owner only)                          | `/admins`, `/allow NUMERIC_ID`, `/remove_admin NUMERIC_ID` (replying `/allow` to a group message picks their ID) |
-| Owner setup (private primary-owner chat, empty database only)    | `/setup MOBILE` (creates a pending owner and sends a personal Telegram code; no authenticator)                   |
+| Job                                                              | Command format                                                                                                        |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Menu, availability, and identity                                 | `/help`, `/start`, `/status`, `/whoami`                                                                               |
+| Find staff                                                       | `/staff` or `/staff USER`                                                                                             |
+| Create staff (Telegram-only registration; confirmation required) | `/add_staff Name \| username \| mobile \| email or - \| role`                                                         |
+| Edit staff                                                       | `/edit_staff USER \| name=Name \| username=Username \| mobile=Mobile \| email=- \| role=Role` (changes only)          |
+| Assign a role                                                    | `/assign_role USER \| Role`                                                                                           |
+| Disable, reactivate, or reset                                    | `/disable_staff USER`, `/enable_staff USER`, `/reset_staff USER` (reset keeps account status)                         |
+| Devices                                                          | `/devices USER`, `/revoke_device USER \| Device ID` (interactive selection also available)                            |
+| Reusable roles                                                   | `/roles`, `/add_role Name \| all`, `/edit_role Role \| name=New name \| permissions=view,orders` (changes only)       |
+| Staff codes                                                      | `/codes`, `/code USER` (staff codes; request and device and original expiry)                                          |
+| Diagnostics and audit                                            | `/logs` (sanitized failures); `/events` (successful management changes)                                               |
+| Bot administrators (primary owner only)                          | `/admins`, `/allow NUMERIC_ID`, `/remove_admin NUMERIC_ID` (private chat only; the group grants no command authority) |
+| Owner setup (private primary-owner chat, empty database only)    | `/setup MOBILE` (creates a pending owner and sends a personal Telegram code; no authenticator)                        |
 
 Role permission aliases: `view` (stock viewing), `orders_view` (order viewing), `orders` (order management), `masters` (masters management), `packing` (packing management), `challans` (challan management), `restore` (history restore). `all` selects every work permission; `none` grants none; neither grants account and security administration. Role edits affect every assigned staff member. Inline buttons cover navigation, selection, activation, reset, revocation, permission edits, confirm or cancel, refresh, and paging; text commands handle field entry with no extra bot framework.
 
@@ -695,54 +692,6 @@ flowchart TB
   Button --> Atomic["Recheck authority; consume, change and audit in one transaction"]
   Atomic --> Reply["Report result; delivery failure cannot repeat the saved change"]
   Read --> Paging["Bounded pages + More and Refresh; expired buttons require /help"]
-```
-
-### Shared documents
-
-Owner decisions: challans are shared for now (other documents may follow later), live challan data, links work until revoked, and link holders see exactly what the printed challan shows.
-
-#### What is shared
-
-- **Documents:** saved operation challans (`operation_records` with `kind = "challan"`, covering Delivery, Return and Custom series). Excel and other documents stay **Open** in [backlog.md](backlog.md#open-decisions).
-- **Content:** exactly the printed challan, built by the same shared layout (`deliveryChallanHtml` two-up A5 landscape for operation challans). When an operation challan's Bill-to party has `printNameOnDocument` turned off, the app Worker removes that hidden party name (and hidden Bill-to contact lines) before answering. Nothing beyond the paper copy is exposed: no prices, internal edit reasons, internal database IDs or stock lineage.
-- **Live data:** the link always shows the challan as it is now. Amendments appear on the next open. A cancelled or deleted challan shows "This challan is no longer available" and nothing else.
-- **Layout choice:** for operation challans, the viewer shows the fixed two-up A5 landscape paper alongside the phone Details view and Zoom controls.
-
-#### Links and QR codes
-
-- **One active link per challan.** It is made the first time staff print the challan or press **Copy link**, and is reused after that.
-- **Printed QR:** every printed challan carries a QR code of its link. If the link cannot be made (for example, the connection drops), the challan still prints without a QR code and a toast explains why.
-- **Lifetime:** a link works until it is turned off. There is no expiry date, so old paper copies keep working.
-- **Turn off and replace:** staff with `challans.manage` can turn a link off. The old link and its printed QR stop working at once; the next print or **Copy link** makes a new link.
-- **Forwarding:** anyone holding the link can open it. No customer sign-in.
-- **Link format:** `https://docs.katariasyntex.workers.dev/#` followed by a random code of at least 128 bits. The code sits after `#`, so browsers never send it to the server address, logs or other sites.
-
-#### Boundary and safety
-
-- **Separate site:** a separate document Worker (`docs.katariasyntex.workers.dev`) serves the viewer page. It holds no database password or business-app secret.
-- **One narrow door:** the document Worker asks the app Worker for one challan by link code through a Cloudflare service binding that is not reachable from the internet. The app Worker answers only with the printed challan fields, or "not available".
-- **Same answer for every failure:** an unknown, turned-off, cancelled or deleted link gives the same "not available" answer, so link codes cannot be tested for existence.
-- **Discovery:** every response is marked `noindex`, sends no referrer and is never cached. The site has no sitemap or list of documents. `noindex` is guidance for search engines, not access control.
-
-```mermaid
-flowchart TB
-  Staff["Staff print challan or press Copy link"] --> Link["App makes or reuses the one active link"]
-  Link --> QR["QR code printed on the challan"]
-  Link --> Copy["Link copied to share"]
-  QR --> Holder["Link holder opens docs site"]
-  Copy --> Holder
-  Holder --> Docs["Document Worker: viewer page, no secrets"]
-  Docs -->|"Private service binding"| App["App Worker checks link code"]
-  App --> Live["Live printed-challan fields"]
-  App --> Gone["Not available: unknown, turned off, cancelled or deleted"]
-  Live --> View["View, zoom, print or save as PDF"]
-```
-
-```mermaid
-flowchart LR
-  Active["Link active"] -->|"Staff turn it off"| Off["Old link and printed QR stop working"]
-  Off -->|"Next print or Copy link"| New["New link and new QR"]
-  New --> Active
 ```
 
 ### Desktop: WhatsApp sharing
@@ -876,7 +825,7 @@ flowchart LR
 
 - **Confirmed so far:** topics and maps above, including numerical OTP limits, the bounded current-code inventory, and the confirmed process and UX rules: no separate purchase-stock screen or hardcoded flow, pending-only Home overview with one-tap next steps, optional Order links with live progress trace, unified Packing pool with `Lot, shade and denier` open by default, packed-box import on Delivery/Return/Custom challans, one Color recipes workflow, and the Job Work (`Sent` and `Received`) and quantity-only Match & Analysis (`Job Worker Balance`, `Order Flow Trace`, `Packing & Godown Match`) screens.
 - **Open:** Order automatic `Done` completion trigger, stock reservation, statutory challan details and copy counts, remaining reports and printing details, screen and permission inventory, concurrency and uncertain saves, free-tier capacity, operations, and launch acceptance ([backlog](backlog.md#rebuild-requirements-discussion-active)).
-- **Deferred:** email and SMS delivery, shared-document details, monetary features (prices, job-work rates, invoicing, tax, and accounting unless later requested), and parked processing exceptions.
+- **Deferred:** email and SMS delivery, monetary features (prices, job-work rates, invoicing, tax, and accounting unless later requested), and parked processing exceptions.
 
 ## Unreviewed implementation inventory
 
@@ -987,7 +936,7 @@ flowchart LR
 #### Challans
 
 - Types: delivery (`DC`), outbound return (`RT`, for goods returned to party, sample, or not-for-sale), and custom, each with heading text, series code, financial-year display (`FY YYYY-YY`), optional 1 April reset (`resetOnFinancialYear`), direction, item type (`yarn` or `other`), columns, stock effect, and copies. Firm name stays constant; heading shows the type; party name obeys `printNameOnDocument`.
-- Fields: date, number + FY, my company, Bill-to party, delivery location, `Broker`, `Buyer's Order No.`, optional Tally `Invoice No.` link, optional HSN, non-tare deduction note, remarks, and QR code of the shared link.
+- Fields: date, number + FY, my company, Bill-to party, delivery location, `Broker`, `Buyer's Order No.`, optional Tally `Invoice No.` link, optional HSN, non-tare deduction note, and remarks.
 - C5 "Reference classic" print layout: two-up side-by-side A5 landscape (`Original` and `Duplicate`, plus optional `Triplicate`); columns left-to-right `Sr.`, `Box No.`, `Cones`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier`, `Color` (`code + name`), `Lot No.`; totals stack `Total Box`, `Total Cones`, `Total Gross Wt.`, `Total Tare Wt.`, `Total Net Wt.`; footer `GSTIN`, `PAN No.`, `Remarks`, terms, signatures, repeated identity and separate page totals on continuation pages.
 - Local deliveries and out-of-state dispatches attach the **Date- and party-wise sales challan report** as the internal dispatch record.
 - Data: `challan_types(id, heading, series, reset_fy, direction, columns, stock_effect)`, `challans(id, company_id, type_id, number, financial_year, date, party_id, location_id, broker_id, buyer_po, invoice_ref, remarks, status)`, `challan_rows(id, challan_id, box_id, lot_no, denier, color_id, cones, gross, tare, net, bags)`.
@@ -1174,7 +1123,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 - `companies`, `parties` (`tags` JSON array), `qualities`, `locations`, `job_workers` (built-in `In-house` seeded by migration), `colors` (current recipes as JSON; snapshots keep recipes present at that change), `dye_catalog`, `tare_items` (grams + active flag).
 - `batches` (stock: lot, owner, holder, stage, denier, cones, nullable kg, allocated kg, revision, quantity-review state), `stock_operations`.
 - `orders`, `order_lines`, `order_sequences` ([Orders](#orders); migration acceptance pending).
-- `operation_records`, `operation_batch_allocations`, `operation_sequences`, `operation_series_settings`, `packing_box_links` ([Packing, challans and color recipes](#packing-challans-and-color-recipes)), `shared_document_links` ([Shared documents](#shared-documents)).
+- `operation_records`, `operation_batch_allocations`, `operation_sequences`, `operation_series_settings`, `packing_box_links` ([Packing, challans and color recipes](#packing-challans-and-color-recipes)).
 - `history` (full after snapshot, nullable `before_data`, unique on entity, record, and version, indexed by expiry) and `history_version_counters` (durable numbering independent of snapshot expiry; checkpointed backfill must finish before physical cleanup).
 
 #### 7. API
@@ -1185,9 +1134,8 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 - Responses: 200, 201, 204, and 304; errors `{ error: "<snake_code>" }` (`packages/shared/src/errors.ts`, copy via `friendlyError` in `packages/app-core/src/errors.ts`). Global error handler logs and returns 500 without internals.
 - **Diagnostics:** retain sanitized failure reports up to 30 days in a separate capped Cloudflare D1 database (outside TiDB; Super Admin access only) with grouped Telegram failure and recovery alerts ([backlog.md](backlog.md)). Bound rows, bytes, writes, and cleanup to preserve D1 headroom shared with website inquiries; drop or shorten excess safely so logging failure never blocks stock saves. Verification pending.
-- **Public service status:** separate unauthenticated page at `status.<account-subdomain>.workers.dev` backed by D1, showing sanitized incident history, observed availability and check times, with no private diagnostics or business data (visuals: [website design](../web/design.md) Section 8). Probes, schedule, retention, the stale rule, routes, bindings and cache headers: [status page reference](../status/APP.md). Shared Cloudflare outages can stop both checks and status updates; full integration and live checks live in [backlog.md](backlog.md).
 - **CORS and headers:** the API allows cross-origin requests from `https://localhost` (Android shell) and sends `nosniff`, `DENY` framing and `no-referrer`. The web and packaged Desktop pages also block framing through CSP. The API and those pages send a permissions policy that limits camera access to their own origin (`camera=(self)`); only phone web viewports use it, for QR and weight scanning, because scanning is phone-only. The packaged Desktop page sends the same policy with camera denied outright (`camera=()`). The policy denies microphone, location, screen capture, payment, motion sensors, MIDI, and USB, serial and HID device access. Android serves the app locally and uses its native camera permission. Caching: Section 13.
-- **Version gate:** `src/server/lib/version-gate.ts` keeps only the exact paths `/api/health`, `/api/health/ready`, `/api/auth/config`, `/api/auth/me`, `/api/auth/logout`, `/api/auth/staff-login/start`, `/api/auth/staff-login/claim`, `/api/auth/owner/enrollment/start`, `/api/auth/owner/enrollment/confirm`, `/api/auth/owner/prove`, `/api/auth/qr/start`, and `/api/auth/qr/status` reachable below the `minAppVersion` floor. Every other path, including authenticated security-admin routes, returns `426 update_required` below that floor. `GET /api/health/ready` in `src/server/routes/health.ts` allows at most 30 requests per minute per IP on its fast budget before the token check. Telegram diagnostics (`botDiagnosticList` in `src/server/auth/telegram-bot-views.ts`) verify through `managementRead` that the configured owner account is still an active database owner account, for the primary owner as well as for other administrators. If TiDB cannot be reached during an outage, `/logs` falls back to the D1 diagnostics store for the primary Telegram owner only and shows a warning that owner authority could not be re-verified; a disabled or demoted owner and every other actor still fail closed.
+- **Version gate:** `src/server/lib/version-gate.ts` keeps only the exact paths `/api/health`, `/api/auth/config`, `/api/auth/me`, `/api/auth/logout`, `/api/auth/login/start`, `/api/auth/login/claim`, `/api/auth/qr/start`, and `/api/auth/qr/status` reachable below the `minAppVersion` floor. Every other path, including authenticated security-admin routes, returns `426 update_required` below that floor. Telegram diagnostics (`botDiagnosticList` in `src/server/auth/telegram-bot-views.ts`) verify through `managementRead` that the configured owner account is still an active database owner account, for the primary owner as well as for other administrators. If TiDB cannot be reached during an outage, `/logs` falls back to the D1 diagnostics store for the primary Telegram owner only and shows a warning that owner authority could not be re-verified; a disabled or demoted owner and every other actor still fail closed.
 - **Rate limits and staff traffic safeguard:** per-route auth and OTP buckets return JSON 429. Normal authenticated work has no small daily cap. Abnormal bursts temporarily throttle only the affected device or session (engineering default: 600 authenticated requests per device per minute, best-effort per isolate) with one private owner alert per device per 15 minutes, bounded retry delay, preserved forms, and sign-out always open, never auto-sign-out, suspend accounts, hold Workers open, or auto-replay writes. Thresholds need workload verification before rollout.
 - **Efficiency and list loading:** combine related screen reads where bounded and role-checked. Enforce bounded server-side cursor batches with auth, search, filters, and stable sort on every request, auto-loading near scroll end; never fetch full datasets to slice client-side or expose batch size to staff. Cursors stay scoped to account, company, and permissions; aggregates cover all matching records.
 - **Stock-save safety and operation references:** write only on valid explicit save; never write on typing, search, or navigation; no offline queue or auto-replay. Stock writes accept optional `X-Operation-Id` (lowercase UUID) and `X-Operation-Created-At` (canonical UTC ISO, at most 24 hours old and at most 1 minute in the future; partial or malformed → 400; Android CORS allows both). Valid intent locks current user, device, and session authority and commits the record, stock, and history atomically. Exact replay returns the original response; changed payload, timestamp, or scope returns `409`.
@@ -1195,8 +1143,8 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 ##### Routes (`src/server/routes/`)
 
-- Auth and admin: `auth-public`, `auth-owner`, `auth-staff`, `auth-staff-login`, `auth-qr`, `auth-session`, `auth-work-roles`, `auth-telegram-admins`, `auth-shared`, `telegram`, `diagnostics` ([auth inventory](#auth-implementation-inventory---verification-in-progress)).
-- Business: `overview` (`GET /api/overview`), `companies`, `parties`, `qualities`, `masters` (`src/server/modules/masters.ts`), `orders`, `operation-registers` (`/api/packing`, `/api/challans`, `/api/color-recipes`), `job-work`, `analysis`, `recycle-bin` (immediate expiry cutoff; physical purge only via scheduled maintenance), `search`, `health` (`GET /api/health`, `GET /api/health/ready`).
+- Auth and admin: `auth-public`, `auth-staff`, `auth-login`, `auth-qr`, `auth-session`, `auth-work-roles`, `auth-telegram-admins`, `auth-shared`, `telegram`, `diagnostics` ([auth inventory](#auth-implementation-inventory---verification-in-progress)).
+- Business: `overview` (`GET /api/overview`), `companies`, `parties`, `qualities`, `masters` (`src/server/modules/masters.ts`), `orders`, `operation-registers` (`/api/packing`, `/api/challans`, `/api/color-recipes`), `job-work`, `analysis`, `recycle-bin` (immediate expiry cutoff; physical purge only via scheduled maintenance), `search`, `health` (`GET /api/health`).
 
 #### 8. Auth & security
 
@@ -1248,7 +1196,6 @@ Staff accounts, codes, and persistent sessions follow [Authentication - staff OT
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID`: Telegram bot credentials and configured owner/group IDs
 - `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`: browser-only sign-in challenge configuration
 - `DIAGNOSTICS_DB`: optional separate capped Cloudflare D1 binding for diagnostics
-- `STATUS_PROBE_TOKEN`: private bearer token authenticating `GET /api/health/ready`
 - `HISTORY_PURGE_ENABLED`: cron physical-purge switch (`"false"` by default in `wrangler.jsonc`)
 - `VITE_API_URL`: native build API origin; `VITE_PROXY_TARGET`: development proxy target (default `localhost:3000`)
 - SMS bindings are not wired while SMS stays [deferred](#deferred-email-and-sms).
@@ -1265,7 +1212,6 @@ Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify 
 | Pingram           | Advertised 100 US-equivalent SMS and 3,000 emails per month (shared-budget terms also say either channel)                               | [Pricing](https://www.pingram.io/pricing)                                                                                                           |
 
 - Allowances are limits, not permanent free guarantees. TiDB limits apply per instance (exceeding throttles or suspends; never enable paid overages). Website D1 limits live in [../web/APP.md](../web/APP.md).
-- The `docs` Worker shares the account allowances above. Viewer files are static assets, which Cloudflare serves without running Worker code ([Static assets](https://developers.cloudflare.com/workers/static-assets/)); each link open that fetches challan data is one `docs` Worker request plus one service binding call to the app Worker, and Cloudflare counts that call toward the calling Worker's subrequest allowance and the 32 Worker invocations allowed in one request chain ([Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)).
 - R2 usage above allowance is billable (not a hard cap). Owner reports existing R2 use; verify account usage and release budget before deploy ([SECURITY-REVIEW.md](../../SECURITY-REVIEW.md) S16, [backlog.md](backlog.md)).
 - Pingram (deferred optional SMS-only sender): owner estimates roughly 10–14 free India SMS per month (shared credit budget with destination-specific per-segment rates; other account use or multi-segment messages reduce remaining count). Use actual remaining provider free credit and verify free-only behavior without paid fallback at setup; never replace or add providers without owner approval.
 
@@ -1289,7 +1235,7 @@ Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify 
 
 #### 14. Dev & test
 
-- Root commands: `bun run test` runs every workspace suite (the business app's unit, API and database contracts, plus `packages`, website, docs and status); `bun run test:coverage` writes `apps/app/test-results/unit.xml` and `coverage/lcov.info`. Playwright commands run locally and need the Chromium browser installed for that run: `bun run test:e2e`, `bun run test:all` (every workspace suite, then the browser suite), and in the workspaces `apps/app` `test:e2e`, `test:e2e:headed`, `test:report` and `apps/status` `test:ui`. `apps/app` also has `test:db` for the database contracts alone.
+- Root commands: `bun run test` runs every workspace suite (the business app's unit, API and database contracts, plus `packages` and website); `bun run test:coverage` writes `apps/app/test-results/unit.xml` and `coverage/lcov.info`. Playwright commands run locally and need the Chromium browser installed for that run: `bun run test:e2e`, `bun run test:all` (every workspace suite, then the browser suite), and in the workspace `apps/app` `test:e2e`, `test:e2e:headed` and `test:report`. `apps/app` also has `test:db` for the database contracts alone.
 
 | Layer              | Coverage                                                                                                                                                                                                                         | Boundary                                                                                                         |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |

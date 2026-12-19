@@ -507,9 +507,9 @@
 }
 
 /* A popup that can cut its own list off scrolls here, inside its content box,
-   never on the popup: the popup paints the fill, glass, radius and ring, so its
-   surface stays whole and a glass child such as `.ui-select-search` keeps its
-   blur. This viewport is the popup's inner scrolling viewport, and the popup
+   never on the popup: the popup paints the fill, radius and ring, so its
+   surface stays whole and a child such as `.ui-select-search` keeps its own
+   opaque fill. This viewport is the popup's inner scrolling viewport, and the popup
    stays `display: flex; flex-direction: column; overflow: hidden` around it, so
    the list ends exactly at the popup's padded edge. `min-height` lets the
    viewport give way to the popup's `max-height` and scroll what no longer
@@ -1077,10 +1077,9 @@
   padding: var(--calendar-padding);
 }
 
-/* The calendar and the month grid keep their thin scrollbar on the viewport
-   that scrolls them, so the popover's own edge never moves. */
-.date-picker-popover > .ui-popup-scroll,
-.month-picker-popover > .ui-popup-scroll {
+/* The calendar keeps its thin scrollbar on the viewport that scrolls it, so
+   the popover's own edge never moves. */
+.date-picker-popover > .ui-popup-scroll {
   scrollbar-width: thin;
 }
 
@@ -1253,107 +1252,6 @@
       calc(var(--shortcut-radius) - var(--shortcut-padding))
     );
   }
-}
-
-/* Month entry shares the date picker's popover, field sheet and navigation
-   geometry, holding the twelve months of one year behind a year stepper. */
-.month-picker-popover.ui-popover {
-  width: var(--calendar-w);
-  max-height: min(
-    var(--available-height, 100dvh),
-    calc(100dvh - var(--space-6))
-  );
-  overflow: hidden;
-  padding: var(--calendar-padding);
-}
-
-.month-picker {
-  display: flex;
-  width: 100%;
-  max-width: var(--calendar-w);
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--calendar-padding);
-  margin-inline: auto;
-}
-
-.month-picker-header {
-  --month-picker-navigation-size: max(var(--control-h), var(--touch-min));
-  display: grid;
-  grid-template-columns:
-    var(--month-picker-navigation-size) minmax(0, 1fr)
-    var(--month-picker-navigation-size);
-  align-items: center;
-  gap: var(--space-inline);
-}
-
-.month-picker-navigation {
-  width: var(--month-picker-navigation-size);
-  height: var(--month-picker-navigation-size);
-}
-
-/* The year stepper's month grid has the same rank as the calendar's month
-   header, so it states the same section rung. */
-.month-picker-heading {
-  color: var(--foreground);
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-section);
-  text-align: center;
-}
-
-.month-picker-grid {
-  display: grid;
-  gap: var(--calendar-gap);
-  font-variant-numeric: tabular-nums;
-}
-
-.month-picker-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--calendar-gap);
-}
-
-.month-picker-grid [role="gridcell"] {
-  display: grid;
-  min-width: 0;
-  place-items: center;
-}
-
-.month-picker .month-picker-cell {
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  min-height: max(var(--control-h), var(--touch-min));
-  padding-inline: var(--space-unit);
-  color: var(--foreground);
-  font-weight: 400;
-}
-
-.month-picker .month-picker-cell[aria-current="date"] {
-  box-shadow: inset 0 0 0 var(--border-w) var(--primary);
-  color: var(--primary);
-  font-weight: 600;
-}
-
-.month-picker .month-picker-cell[data-selected] {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: none;
-  font-weight: 600;
-}
-
-@media (hover: hover) {
-  .month-picker .month-picker-cell[data-selected]:hover {
-    background: var(--primary-hover);
-  }
-}
-
-/* A pressed selected month must not stay on the hover color under the finger. */
-.month-picker .month-picker-cell[data-selected]:active {
-  background: var(--primary-active);
 }
 
 /* The picker's own add row: layout only. Its colors come from
@@ -1911,18 +1809,6 @@
   padding-top: var(--menu-padding);
   padding-bottom: var(--space-inline);
   background: var(--popover);
-}
-
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .ui-menu > .ui-select-search {
-    background: color-mix(
-      in srgb,
-      var(--popover) var(--overlay-popover-tint),
-      transparent
-    );
-    -webkit-backdrop-filter: var(--popover-backdrop-filter);
-    backdrop-filter: var(--popover-backdrop-filter);
-  }
 }
 
 /* App-owned checkbox and radio: a drawn box under a transparent native input

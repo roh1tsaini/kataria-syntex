@@ -1,23 +1,7 @@
 import type { ExportedHandler } from "@cloudflare/workers-types";
-import { WorkerEntrypoint } from "cloudflare:workers";
-import type { SharedChallan } from "@kataria-syntex/shared/shared-documents";
 import type { Env } from "./env";
 import { app } from "./index";
 import { getDb } from "./lib/db";
-import { readSharedChallan } from "./modules/shared-documents";
-
-/**
- * Private entrypoint for the document Worker's service binding
- * (`{ service: "app", entrypoint: "SharedDocuments" }`); it is never routable
- * from the internet. One challan, or null for every kind of "not available".
- * Link codes stay out of logs: nothing here reports the argument or the result.
- */
-export class SharedDocuments extends WorkerEntrypoint<Env> {
-  async readChallan(code: string): Promise<SharedChallan | null> {
-    if (typeof code !== "string") return null;
-    return readSharedChallan(getDb(this.env), code);
-  }
-}
 
 // Worker entry: every /api/* request hits the Hono app, so unknown API paths
 // answer JSON not_found from the app itself, never the SPA. /releases/*

@@ -107,13 +107,13 @@ function StaffRow({
 /**
  * The staff and work-role index sections: staff rows show name, role, username
  * and status, opening the dedicated staff page on tap; section header actions
- * sit top-aligned at one shared size.
+ * sit top-aligned at one shared size. Staff registration happens only through
+ * the owner's Telegram channel, so there is no in-app Add staff action.
  */
 export function StaffSections({
   roles,
   staff,
   busy,
-  onAddStaff,
   onOpenStaff,
   onAddRole,
   onEditRole,
@@ -124,7 +124,6 @@ export function StaffSections({
     Error
   >;
   busy: boolean;
-  onAddStaff: () => void;
   onOpenStaff: (person: StaffAccount) => void;
   onAddRole: () => void;
   onEditRole: (role: WorkRole) => void;
@@ -147,14 +146,6 @@ export function StaffSections({
               Role changes apply immediately without signing active staff out.
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={onAddStaff}
-          >
-            Add staff
-          </Button>
         </div>
         {staff.isPending && (
           <DelayedSkeleton>
@@ -235,21 +226,33 @@ export function StaffSections({
         )}
         {roles.data && (
           <div className="settings-list">
-            {roles.data.roles.map((role) => (
-              <div key={role.id} className="settings-list-row">
-                <p className="settings-list-main settings-list-title">
-                  {role.name}
-                </p>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => onEditRole(role)}
-                >
-                  Edit role
-                </Button>
-              </div>
-            ))}
+            {roles.data.roles.map((role) => {
+              const menuItems: MoreMenuItem[] = [
+                {
+                  id: "edit",
+                  label: "Edit role",
+                  disabled: busy,
+                  onSelect: () => onEditRole(role),
+                },
+              ];
+              return (
+                <div key={role.id} className="settings-list-row">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onEditRole(role)}
+                    className="settings-list-main settings-list-title cursor-pointer text-left"
+                  >
+                    {role.name}
+                  </button>
+                  <MoreMenu
+                    items={menuItems}
+                    label={`Actions for ${role.name}`}
+                    disabled={busy}
+                  />
+                </div>
+              );
+            })}
             {roles.data.roles.length === 0 && (
               <p className="settings-list-empty">No work roles yet.</p>
             )}
@@ -403,10 +406,11 @@ export function StaffDetailPage({
 }
 
 /**
- * The dedicated work page for adding or editing a staff account: name,
- * username, email, mobile and work role. The draft lives in the parent so
- * Back can leave the page without discarding it, and a role created from
- * inside the editor can be selected on return.
+ * The dedicated work page for editing a staff account: name, username, email,
+ * mobile and work role. The draft lives in the parent so Back can leave the
+ * page without discarding it, and a role created from inside the editor can
+ * be selected on return. Staff registration happens only through the owner's
+ * Telegram channel; this page edits existing accounts.
  */
 export function StaffFormPage({
   editing,
@@ -474,7 +478,7 @@ export function StaffFormPage({
         onBack={requestBack}
       />
     );
-  const title = editing ? `Edit ${editing.name}` : "Add staff";
+  const title = editing ? `Edit ${editing.name}` : "Edit staff";
   return (
     <WorkPage
       id="staff-form"
@@ -603,7 +607,7 @@ export function StaffFormPage({
         </Field>
         <div className="work-page-actions">
           <LoadingButton type="submit" loading={busy}>
-            {editing ? "Save changes" : "Add staff"}
+            Save changes
           </LoadingButton>
         </div>
       </form>
@@ -657,30 +661,41 @@ export function StaffDevicesPage({
       )}
       {deviceRows.length > 0 && (
         <ul className="settings-list" aria-label="Staff devices">
-          {deviceRows.map((device) => (
-            <li key={device.id} className="settings-list-row">
-              <div className="settings-list-main">
-                <p className="settings-list-title">{device.label}</p>
-                <p className="settings-list-meta">
-                  {devicePlatformLabel(device.platform)} · Last active{" "}
-                  <time dateTime={device.lastSeenAt}>
-                    {fmtDateTime(device.lastSeenAt)}
-                  </time>
-                  {device.revokedAt ? " · Revoked" : ""}
-                </p>
-              </div>
-              {!device.revokedAt && person && (
-                <Button
-                  size="sm"
-                  variant="destructive-outline"
-                  disabled={busy}
-                  onClick={() => onRevoke(person, device)}
-                >
-                  Revoke
-                </Button>
-              )}
-            </li>
-          ))}
+          {deviceRows.map((device) => {
+            const menuItems: MoreMenuItem[] =
+              !device.revokedAt && person
+                ? [
+                    {
+                      id: "revoke",
+                      label: "Revoke",
+                      destructive: true,
+                      disabled: busy,
+                      onSelect: () => onRevoke(person, device),
+                    },
+                  ]
+                : [];
+            return (
+              <li key={device.id} className="settings-list-row">
+                <div className="settings-list-main">
+                  <p className="settings-list-title">{device.label}</p>
+                  <p className="settings-list-meta">
+                    {devicePlatformLabel(device.platform)} · Last active{" "}
+                    <time dateTime={device.lastSeenAt}>
+                      {fmtDateTime(device.lastSeenAt)}
+                    </time>
+                    {device.revokedAt ? " · Revoked" : ""}
+                  </p>
+                </div>
+                <div className="settings-list-actions">
+                  <MoreMenu
+                    items={menuItems}
+                    label={`Actions for ${device.label}`}
+                    disabled={busy}
+                  />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {devices.data && deviceRows.length === 0 && (

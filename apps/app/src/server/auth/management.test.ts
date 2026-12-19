@@ -81,15 +81,14 @@ const staffId = "00000000-0000-4000-8000-000000000002";
 const nonce = "00000000-0000-4000-8000-000000000003";
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "fixture-secret".padEnd(32, "x"),
 };
 function telegramActor() {
   const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
     updateId: 23,
     actorId: 67890,
-    chatId: -1001234567890,
-    chatType: "supergroup",
+    chatId: 67890,
+    chatType: "private",
     messageTimestamp: Math.floor(Date.now() / 1000),
   });
   if (!actor) throw new Error("invalid_test_actor");
@@ -137,7 +136,7 @@ function consume(): Step[] {
         nonce,
         source_update_id: "22",
         actor_id: "67890",
-        group_id: env.TELEGRAM_GROUP_ID ?? "",
+        group_id: "67890",
         action_kind: action.kind,
         payload_json: JSON.stringify(action.payload),
         status: "pending",

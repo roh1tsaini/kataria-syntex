@@ -554,7 +554,11 @@ export function RegisterBoard<T extends { id: string }>({
                         <Skeleton className="h-[1lh] w-28 max-w-full" />
                         <div className="register-board-foot">
                           <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
-                          <Skeleton className="ms-auto h-(--board-action-h) w-16 rounded-full" />
+                          {/* The loaded card foot holds one three-dot trigger,
+                              so the placeholder is that one slim circle, not a
+                              row of labelled pills: the quiet wide pill, the
+                              touch-sized capsule on phone. */}
+                          <Skeleton className="ms-auto h-(--board-action-h) w-(--control-h) rounded-full max-md:h-(--touch-min) max-md:w-(--touch-min)" />
                         </div>
                       </div>
                     </div>

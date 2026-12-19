@@ -43,6 +43,18 @@ export const test = base.extend<{
             headers["X-Operation-Id"] = operationId;
           if (operationCreatedAt !== undefined)
             headers["X-Operation-Created-At"] = operationCreatedAt;
+          // Device info travels in the standard device headers on the unified
+          // login calls, so the proxy forwards them untouched.
+          const deviceLabel = requestHeaders["x-device-label"];
+          const deviceFingerprint = requestHeaders["x-device-fingerprint"];
+          const platform = requestHeaders["x-platform"];
+          const userAgent = requestHeaders["user-agent"];
+          if (deviceLabel !== undefined)
+            headers["X-Device-Label"] = deviceLabel;
+          if (deviceFingerprint !== undefined)
+            headers["X-Device-Fingerprint"] = deviceFingerprint;
+          if (platform !== undefined) headers["X-Platform"] = platform;
+          if (userAgent !== undefined) headers["User-Agent"] = userAgent;
           const response = await demoApi.request(request.url(), {
             method: request.method(),
             headers,

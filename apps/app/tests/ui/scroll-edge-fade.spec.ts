@@ -378,9 +378,11 @@ test("a register table marks its cut edge with a crisp hairline, never a shade",
     .toBe(255);
 
   // A focused row action is never under a painted band or strip: there is no
-  // band, and the action sits inside the pinned cell, past its hairline.
+  // band, and the action sits inside the pinned cell, past its hairline. Every
+  // row action lives inside the one three-dot trigger now, so that trigger is
+  // the row's only action control.
   const action = table
-    .locator("tbody tr .register-row-actions button:visible")
+    .locator("tbody tr .register-row-actions .register-more-button:visible")
     .last();
   await action.focus();
   await settle(page);

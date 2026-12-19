@@ -305,9 +305,16 @@ test("recycle bin combines date filters and retains a working restore action", a
     })
     .click();
   await expect(visibleRows(page)).toHaveCount(1);
+  // Every row action lives inside the row's three-dot menu now: open it
+  // first, then choose Restore from the menu (wide) or the sheet (phone).
   await visibleRows(page)
     .first()
-    .getByRole("button", { name: /^Restore / })
+    .getByRole("button", { name: /^More actions for / })
+    .click();
+  await page
+    .getByRole("menuitem", { name: /^Restore / })
+    .or(page.getByRole("button", { name: /^Restore / }))
+    .first()
     .click();
   await expect(
     page.getByText("Nothing in the bin", { exact: true }),
@@ -508,9 +515,10 @@ test("a register without filter fields names its phone toolbar button Sort", asy
 });
 
 /**
- * The pinned action column, the group it shows and its trailing hairline at one
- * route and width. Each row carries both groups, so only the painted one is
- * measured and the hidden one is skipped.
+ * The pinned action column, the trigger it shows and its trailing hairline at
+ * one route and width. Every row action lives inside one three-dot trigger
+ * now, so the cell paints exactly that control and no labelled button beside
+ * it.
  */
 async function actionsAt(
   page: Page,
@@ -602,9 +610,9 @@ test("a wide register keeps its row actions at the trailing edge on one line", a
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Phone shows each record as a card");
-  // At 1024 by 768 with the sidebar open the scroller is 708px wide, which is
-  // under the 70rem cap, so a row paints its first action and one More menu and
-  // the action column asks for exactly that pair's width: no floor, and no
+  // At 1024 by 768 with the sidebar open the scroller is 708px wide, so a row
+  // paints its one three-dot trigger with every action inside it, and the
+  // action column asks for exactly that trigger's width: no floor, and no
   // figure under the pinned column wherever the table fits there.
   for (const path of ["/orders"] as const) {
     const at1024 = await actionsAt(page, path, 1024, 768);
@@ -632,13 +640,13 @@ test("a wide register keeps its row actions at the trailing edge on one line", a
       ).toBeLessThanOrEqual(1);
       expect(
         cell.width,
-        `${path}: the compact pair takes its own width instead of a 15rem floor`,
+        `${path}: the trigger takes its own width instead of a 15rem floor`,
       ).toBeLessThan(240);
       expect(
         cell.buttons,
-        `${path}: the compact group paints one action and its More menu`,
-      ).toBeLessThanOrEqual(2);
-      expect(cell.lines, `${path}: the compact group keeps one line`).toBe(1);
+        `${path}: the one three-dot trigger paints, no stray inline action button`,
+      ).toBe(1);
+      expect(cell.lines, `${path}: the trigger keeps one line`).toBe(1);
     }
     // A table wider than its scroller paints the crisp hairline on the pinned
     // cell, so the column sliding beneath it reads as passing beneath an edge.
@@ -650,8 +658,8 @@ test("a wide register keeps its row actions at the trailing edge on one line", a
     ).toBe(at1024.overflow === "scroll");
   }
 
-  // At the content column's 70rem cap the row paints its full labelled group,
-  // and its actions still end at the edge without a sideways scroll.
+  // At 1440 the same single trigger paints, and the actions still end at the
+  // edge without a sideways scroll.
   for (const path of ["/orders"]) {
     const at1440 = await actionsAt(page, path, 1440, 900);
     expect(at1440.overflow, `${path}: the table fits at 1440`).toBe("fit");
@@ -670,21 +678,30 @@ test("a wide register keeps its row actions at the trailing edge on one line", a
         `${path}: the actions stay at the trailing edge`,
       ).toBeLessThanOrEqual(1);
       expect(
-        cell.lines,
-        `${path}: the full labelled group keeps one line`,
+        cell.buttons,
+        `${path}: the one three-dot trigger paints, no stray inline action button`,
       ).toBe(1);
+      expect(cell.lines, `${path}: the trigger keeps one line`).toBe(1);
     }
   }
 });
 
 /**
- * The visible table's action column in three numbers. `column` is the cell's
+ * The visible table's action column in four numbers. `column` is the cell's
  * content box, which is the column's own width once the cell's inline padding
- * has given the group its clear space. `group` is the widest painted group of
- * buttons a row holds, so a row with fewer actions never widens the column.
- * `lines` counts a group that folded onto a second line.
+ * has given its content clear space. `trigger` is the widest painted span of
+ * the one three-dot trigger a row holds. `header` is the Actions header
+ * cell's own content box: a column width is shared by its header and its
+ * cells, so the wider of the two drives it. `lines` counts a trigger row that
+ * folded onto a second line.
  */
-type ActionColumn = { column: number; group: number; lines: number };
+type ActionColumn = {
+  column: number;
+  trigger: number;
+  header: number;
+  lines: number;
+  buttons: number;
+};
 
 async function actionColumnAt(page: Page): Promise<ActionColumn | null> {
   return page.evaluate(() => {
@@ -694,23 +711,35 @@ async function actionColumnAt(page: Page): Promise<ActionColumn | null> {
     if (!scroller) return null;
     const painted = (node: Element) => node.getClientRects().length > 0;
     const round = (value: number) => Math.round(value * 10) / 10;
+    const contentWidth = (cell: Element) => {
+      const style = getComputedStyle(cell);
+      return (
+        cell.getBoundingClientRect().width -
+        Number.parseFloat(style.paddingInlineStart) -
+        Number.parseFloat(style.paddingInlineEnd)
+      );
+    };
     const cell = [...scroller.querySelectorAll("tbody td[data-actions]")].find(
       painted,
     );
     if (!cell) return null;
-    const style = getComputedStyle(cell);
-    const column =
-      cell.getBoundingClientRect().width -
-      Number.parseFloat(style.paddingInlineStart) -
-      Number.parseFloat(style.paddingInlineEnd);
+    const column = contentWidth(cell);
+    const head = [...scroller.querySelectorAll("thead th")].find((th) =>
+      th.classList.contains("register-col-actions"),
+    );
+    const header = head && painted(head) ? contentWidth(head) : 0;
     let widest = 0;
     let lines = 0;
+    let buttons = 0;
     for (const row of scroller.querySelectorAll("tbody tr")) {
-      const buttons = [
+      const painted_buttons = [
         ...row.querySelectorAll(".register-row-actions > .ui-button"),
       ].filter(painted);
-      if (!buttons.length) continue;
-      const boxes = buttons.map((button) => button.getBoundingClientRect());
+      if (!painted_buttons.length) continue;
+      buttons = Math.max(buttons, painted_buttons.length);
+      const boxes = painted_buttons.map((button) =>
+        button.getBoundingClientRect(),
+      );
       const group = row
         .querySelector("td[data-actions]")
         ?.querySelector(".register-row-actions");
@@ -725,19 +754,26 @@ async function actionColumnAt(page: Page): Promise<ActionColumn | null> {
       if (group && group.getBoundingClientRect().height > tallest + 1)
         lines += 1;
     }
-    return { column: round(column), group: round(widest), lines };
+    return {
+      column: round(column),
+      trigger: round(widest),
+      header: round(header),
+      lines,
+      buttons,
+    };
   });
 }
 
-test("the action column takes exactly its group's width under the cap", async ({
+test("the action column hugs its three-dot trigger and header label", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Phone shows each record as a card");
-  // At 1280 by 800 with the sidebar open the scroller is 964px wide, under the
-  // content column's 70rem cap, so a row paints its first action and one More
-  // menu. The column used to take a share of the table's leftover width, which
-  // left a gap between the last figure and the group (design.md, Register
-  // chrome). It now takes exactly that group's width, and the frame that loads
+  // At 1280 by 800 with the sidebar open the scroller is 964px wide. Every row
+  // action lives inside the one three-dot trigger now, so the cell paints
+  // exactly that control. The column used to take a share of the table's
+  // leftover width, which left a gap between the last figure and the actions
+  // (design.md, Register chrome). It now hugs its own content, the trigger or
+  // the Actions header label whichever is wider, and the frame that loads
   // the same rows starts at that width instead of the loaded one shrinking.
   await page.setViewportSize({ width: 1280, height: 800 });
   for (const [path, request] of [["/orders", "**/api/orders?**"]] as const) {
@@ -769,11 +805,19 @@ test("the action column takes exactly its group's width under the cap", async ({
     expect(loaded, `${path}: the loaded rows paint their table`).not.toBeNull();
     if (!loaded) continue;
     expect(
-      Math.abs(loaded.column - loaded.group),
-      `${path}: the column is ${loaded.column}px around a ${loaded.group}px group`,
+      loaded.buttons,
+      `${path}: the one three-dot trigger paints, no stray inline action button`,
+    ).toBe(1);
+    expect(
+      Math.abs(loaded.column - Math.max(loaded.trigger, loaded.header)),
+      `${path}: the column is ${loaded.column}px around a ${loaded.trigger}px trigger and a ${loaded.header}px header`,
     ).toBeLessThanOrEqual(1);
-    expect(loaded.lines, `${path}: the compact group keeps one line`).toBe(0);
+    expect(loaded.lines, `${path}: the trigger keeps one line`).toBe(0);
     if (!skeleton) continue;
+    expect(
+      skeleton.buttons,
+      `${path}: the frame paints the same one trigger`,
+    ).toBe(1);
     expect(
       Math.abs(loaded.column - skeleton.column),
       `${path}: the frame's ${skeleton.column}px column lands at the loaded ${loaded.column}px`,

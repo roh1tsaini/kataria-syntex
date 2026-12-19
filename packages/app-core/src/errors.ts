@@ -58,7 +58,7 @@ const SERVER_MESSAGES = {
   invalid_code: "That code was not accepted. Check it and try again.",
   rate_limited: "Too many attempts. Wait a moment and try again.",
   auth_not_ready: "Sign-in is not ready. Ask the owner to set it up.",
-  recent_totp_required: "Confirm with your authenticator code to continue.",
+  owner_proof_required: "Enter the code to continue.",
   turnstile_required: "Complete the browser security check.",
   turnstile_failed: "The browser security check expired. Try again.",
   // qr login

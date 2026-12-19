@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { activeStaffCodes, resetStaffAccess } from "./staff-login";
-import { sealStaffCode } from "./staff-login-crypto";
+import { listLoginCodes, resetStaffAccess } from "./otp-login";
+import { sealLoginCode } from "./otp-crypto";
 import type { AuthContext } from "./session";
 import type { TelegramManagementActor } from "./management";
 import {
@@ -187,7 +187,6 @@ function audit(
 
 const telegramEnv: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "fixed-test-secret".padEnd(32, "x"),
 };
 function telegramActor(actorId = 12345): TelegramActor {
@@ -198,8 +197,8 @@ function telegramActor(actorId = 12345): TelegramActor {
     {
       updateId: 987654321,
       actorId,
-      chatId: -1001234567890,
-      chatType: "supergroup",
+      chatId: actorId,
+      chatType: "private",
       messageTimestamp: Math.floor(createdAt / 1000),
     },
     createdAt,
@@ -242,7 +241,7 @@ function pendingAction(
         status: "pending",
         expires_at: iso(60_000),
         actor_id: actorId,
-        group_id: telegramEnv.TELEGRAM_GROUP_ID,
+        group_id: actorId,
         action_kind: action.kind,
         payload_json: sortedJson(action.payload),
       },
@@ -271,7 +270,7 @@ async function codeRow(overrides: Row = {}): Promise<Row> {
     installation_id: "installation-12345678",
     device_label: "Office browser",
     otp_hash: "otp-hash",
-    encrypted_otp: await sealStaffCode("12345678", requestId, key),
+    encrypted_otp: await sealLoginCode("12345678", requestId, key),
     attempts: 0,
     created_at: iso(-1000),
     expires_at: iso(240_000),
@@ -311,7 +310,7 @@ describe("staff access management", () => {
       },
       commit,
     ]);
-    const page = await activeStaffCodes(
+    const page = await listLoginCodes(
       f.db,
       telegramManagementActor(67890),
       key,
@@ -392,7 +391,7 @@ describe("staff access management", () => {
     f.done();
   });
 
-  test("owner reset still requires recent TOTP proof", async () => {
+  test("owner reset still requires a recent owner proof", async () => {
     const f = database([
       begin,
       usersLock,
@@ -405,7 +404,7 @@ describe("staff access management", () => {
       rollback,
     ]);
     await expect(resetStaffAccess(f.db, auth, staffId)).rejects.toMatchObject({
-      code: "recent_totp_required",
+      code: "owner_proof_required",
     });
     f.done();
   });
@@ -431,7 +430,7 @@ describe("staff access management", () => {
       ownerSessionLock,
       rollback,
     ]);
-    await expect(activeStaffCodes(f.db, staffAuth, key)).rejects.toBeInstanceOf(
+    await expect(listLoginCodes(f.db, staffAuth, key)).rejects.toBeInstanceOf(
       AuthorizationError,
     );
     f.done();

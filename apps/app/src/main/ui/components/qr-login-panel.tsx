@@ -3,48 +3,46 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
-import type { SignInRequest } from "@kataria-syntex/shared/auth";
+import type { QrLoginStartResult } from "@kataria-syntex/shared/auth";
+import { isPlainBrowser } from "@/lib/platform";
+import { AuthChallenge } from "@/ui/components/auth-challenge";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import { Button } from "@/ui/components/ui/button";
-import { LoadingButton } from "@/ui/components/loading-button";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
-import { CodeInput } from "@/ui/components/code-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/ui/components/ui/select";
+import { FieldError } from "@/ui/components/ui/field";
+import { Spinner } from "@/ui/components/ui/spinner";
 
-const approvalMethods = [
-  { value: "telegram", label: "Telegram code" },
-  { value: "device", label: "Existing owner device" },
-] as const;
+type QrStatus = "idle" | "starting" | "pending" | "expired" | "not_found";
 
+/**
+ * QR sign-in, one flow for every role. The client never chooses a purpose;
+ * the server derives it from the approving session. The panel either starts
+ * on mount (`autoStart`, the wide split-screen) or waits for a tap
+ * (`Log in via QR`, the phone layout). Polling pauses while the tab is hidden
+ * or offline and backs off on failure, so a locked phone does not drain
+ * battery and a flaky connection does not hammer the server. Copy stays
+ * neutral: no delivery channel, no second-factor names, no role names.
+ */
 export function QrLoginPanel({
-  request,
-  onRestart,
+  siteKey,
+  autoStart = false,
+  onBack,
 }: {
-  request: SignInRequest;
-  onRestart: () => void;
+  siteKey: string | null;
+  /** Start the QR request on mount instead of waiting for a button tap. */
+  autoStart?: boolean;
+  /** Phone only: a way back to the identifier form. */
+  onBack?: () => void;
 }) {
-  const poll = useAuth((s) => s.pollQrLogin);
-  const prove = useAuth((s) => s.proveOwnerLogin);
+  const startQrLogin = useAuth((s) => s.startQrLogin);
+  const pollQrLogin = useAuth((s) => s.pollQrLogin);
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [status, setStatus] = useState<
-    "pending" | "expired" | "not_found" | "ok"
-  >("pending");
-  const [reason, setReason] = useState<string | undefined>();
+  const [status, setStatus] = useState<QrStatus>("idle");
+  const [result, setResult] = useState<QrLoginStartResult | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [reset, setReset] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [otp, setOtp] = useState("");
-  const [totp, setTotp] = useState("");
-  const [method, setMethod] = useState<"telegram" | "device">("telegram");
-  const [proved, setProved] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [verifying, setVerifying] = useState(false);
   const [visible, setVisible] = useState(
     typeof IntersectionObserver === "undefined",
   );
@@ -52,7 +50,9 @@ export function QrLoginPanel({
   const ref = useRef<HTMLDivElement>(null);
   const delay = useRef(4000);
   const inFlight = useRef(false);
-  const verifyingRef = useRef(false);
+  const startFlight = useRef(false);
+
+  // Pause polling while the panel is scrolled out of view.
   useEffect(() => {
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
@@ -62,6 +62,8 @@ export function QrLoginPanel({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  // Pause polling while the tab is hidden or the device is offline.
   useEffect(() => {
     const update = () => setActive(!document.hidden && navigator.onLine);
     document.addEventListener("visibilitychange", update);
@@ -73,44 +75,69 @@ export function QrLoginPanel({
       window.removeEventListener("offline", update);
     };
   }, []);
+
+  async function begin() {
+    if (startFlight.current) return;
+    startFlight.current = true;
+    setStatus("starting");
+    setError(null);
+    try {
+      const next = await startQrLogin({
+        ...(token ? { turnstileToken: token } : {}),
+      });
+      setResult(next);
+      setStatus("pending");
+      delay.current = 4000;
+    } catch (err) {
+      setStatus("idle");
+      setError(friendlyError(err, "Could not start QR sign-in."));
+      setToken(null);
+      setReset((value) => value + 1);
+    } finally {
+      startFlight.current = false;
+    }
+  }
+
+  // Auto-start on mount for the wide split-screen.
   useEffect(() => {
-    if (!visible || !active || status !== "pending") return;
+    if (autoStart && status === "idle") void begin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
+
+  // Poll while waiting for approval.
+  useEffect(() => {
+    if (!result || !visible || !active || status !== "pending") return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      if (Date.now() >= Date.parse(request.expiresAt)) {
+      if (Date.now() >= Date.parse(result.expiresAt)) {
         setStatus("expired");
-        return;
-      }
-      // A manual verification owns the request while it runs: this tick skips
-      // its own poll so a background answer can never overwrite it.
-      if (verifyingRef.current) {
-        if (!cancelled) timer = setTimeout(() => void tick(), delay.current);
         return;
       }
       if (!inFlight.current) {
         inFlight.current = true;
         try {
-          const result = await poll(request);
+          const res = await pollQrLogin({
+            code: result.code,
+            claimSecret: result.claimSecret,
+            ticket: result.ticket,
+          });
           if (cancelled) return;
-          // A verification started while this poll was out. Its own answer
-          // covers the request, so drop ours and keep the loop scheduled.
-          if (!verifyingRef.current) {
-            delay.current = 4000;
-            if (result.status === "pending") setReason(result.reason);
-            else {
-              setStatus(result.status);
-              if (result.status === "ok")
-                navigate(safeNextPath(params.get("next")), { replace: true });
-              return;
-            }
+          delay.current = 4000;
+          if (res.status === "pending") {
+            // Still waiting; the only pending reason is "invalid_proof",
+            // which the server resolves on its own. Keep polling.
+          } else if (res.status === "ok") {
+            navigate(safeNextPath(params.get("next")), { replace: true });
+            return;
+          } else {
+            setStatus(res.status);
+            return;
           }
         } catch (err) {
           if (cancelled) return;
-          if (!verifyingRef.current) {
-            delay.current = Math.min(delay.current * 2, 60000);
-            setError(friendlyError(err, "Could not check approval. Retrying."));
-          }
+          delay.current = Math.min(delay.current * 2, 60000);
+          setError(friendlyError(err, "Could not check approval. Retrying."));
         } finally {
           inFlight.current = false;
         }
@@ -122,159 +149,94 @@ export function QrLoginPanel({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [request, poll, visible, active, status, navigate, params]);
-  const verify = async () => {
-    if (verifyingRef.current) return;
-    verifyingRef.current = true;
-    setVerifying(true);
+  }, [result, pollQrLogin, visible, active, status, navigate, params]);
+
+  function restart() {
+    setResult(null);
+    setStatus("idle");
     setError(null);
-    try {
-      const result = await poll(request, otp);
-      if (result.status === "pending") {
-        setReason(result.reason);
-        setError(
-          result.reason === "otp_expired"
-            ? "That code has expired. Request a new one."
-            : "That code was not accepted. Check it and try again.",
-        );
-      } else {
-        setStatus(result.status);
-        if (result.status === "ok")
-          navigate(safeNextPath(params.get("next")), { replace: true });
-      }
-    } catch (err) {
-      setError(friendlyError(err));
-    } finally {
-      verifyingRef.current = false;
-      setVerifying(false);
-    }
-  };
+    setToken(null);
+    setReset((value) => value + 1);
+    if (autoStart) void begin();
+  }
+
   return (
     <div ref={ref} className="flex flex-col gap-4">
-      <p>
-        Confirm your authenticator code, then complete the selected approval.
-      </p>
-      <div className="qr-code-frame bg-qr-canvas">
-        <StyledQrCode data={request.payload} />
-      </div>
-      <div className="qr-code-details">
-        <span>Login code</span>
-        <code className="qr-login-code">{request.code}</code>
-      </div>
-      {status !== "pending" && (
-        <div className="flex flex-col gap-3">
-          <p role="status">
-            {status === "not_found"
-              ? "Request no longer exists."
-              : status === "expired"
-                ? "Request expired. Start again."
-                : "Signed in."}
-          </p>
-          {(status === "expired" || status === "not_found") && (
-            <Button type="button" variant="outline" onClick={onRestart}>
-              Start a new sign-in
-            </Button>
+      {(status === "idle" || status === "starting") && !autoStart && (
+        <>
+          {status === "idle" && (
+            <>
+              <p className="text-(length:--text-body) text-muted-foreground">
+                Scan a QR code with a device that is already signed in.
+              </p>
+              <AuthChallenge
+                siteKey={siteKey}
+                onToken={setToken}
+                reset={reset}
+              />
+            </>
           )}
+          <LoadingButton
+            type="button"
+            size="lg"
+            loading={status === "starting"}
+            disabled={status === "starting" || (isPlainBrowser() && !token)}
+            onClick={() => void begin()}
+          >
+            Log in via QR
+          </LoadingButton>
+        </>
+      )}
+
+      {status === "starting" && autoStart && (
+        <div
+          className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
+          role="status"
+        >
+          <Spinner aria-hidden />
+          <p className="text-(length:--text-body)">Starting…</p>
         </div>
       )}
-      {status === "pending" && !proved && (
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (busy) return;
-            setBusy(true);
-            setError(null);
-            void prove(request, totp, method)
-              .then((result) => {
-                setProved(true);
-                setNotice(
-                  result.delivery === "unavailable"
-                    ? "Telegram delivery is unavailable."
-                    : method === "telegram"
-                      ? "Check the private Telegram chat for the code."
-                      : "Approve this request on an existing owner device.",
-                );
-              })
-              .catch((err: unknown) => setError(friendlyError(err)))
-              .finally(() => setBusy(false));
-          }}
-        >
-          <Field>
-            <FieldLabel htmlFor="owner-totp">Authenticator code</FieldLabel>
-            <CodeInput
-              id="owner-totp"
-              value={totp}
-              onChange={(e) => setTotp(e.target.value)}
-              enterKeyHint="next"
-              required
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="owner-method">Approval method</FieldLabel>
-            <Select
-              items={approvalMethods}
-              sheetTitle="Approval method"
-              value={method}
-              onValueChange={(next) => {
-                if (next !== null) setMethod(next);
-              }}
-            >
-              <SelectTrigger id="owner-method" layout="field">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {approvalMethods.map(({ value, label }) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <LoadingButton type="submit" size="lg" loading={busy}>
-            Continue
-          </LoadingButton>
-        </form>
+
+      {(status === "pending" ||
+        status === "expired" ||
+        status === "not_found") &&
+        result && (
+          <>
+            <div className="qr-code-frame bg-qr-canvas">
+              <StyledQrCode data={result.payload} />
+            </div>
+            <div className="qr-code-details">
+              <span>Login code</span>
+              <code className="qr-login-code">{result.code}</code>
+            </div>
+            {status === "pending" && (
+              <p role="status" className="auth-waiting">
+                <span className="auth-waiting-dot" aria-hidden />
+                Waiting for approval. Keep this page open.
+              </p>
+            )}
+            {(status === "expired" || status === "not_found") && (
+              <div className="flex flex-col gap-3">
+                <p role="status">
+                  {status === "not_found"
+                    ? "Request no longer exists."
+                    : "Request expired. Start again."}
+                </p>
+                <Button type="button" variant="outline" onClick={restart}>
+                  Start a new sign-in
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+
+      {onBack && status !== "starting" && (
+        <Button type="button" variant="ghost" onClick={onBack}>
+          Back
+        </Button>
       )}
-      {status === "pending" &&
-        (reason === "otp_required" ||
-          reason === "otp_expired" ||
-          reason === "invalid_proof" ||
-          (proved && method === "telegram")) && (
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void verify();
-            }}
-          >
-            <Field>
-              <FieldLabel htmlFor="login-otp">Verification code</FieldLabel>
-              <CodeInput
-                id="login-otp"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                enterKeyHint="go"
-                required
-              />
-            </Field>
-            <LoadingButton type="submit" size="lg" loading={verifying}>
-              Verify code
-            </LoadingButton>
-          </form>
-        )}
-      {status === "pending" &&
-        (proved ||
-          reason === "otp_required" ||
-          reason === "otp_expired" ||
-          reason === "invalid_proof") && (
-          <p role="status" className="auth-waiting">
-            <span className="auth-waiting-dot" aria-hidden />
-            Waiting for approval. Keep this page open.
-          </p>
-        )}
-      {notice && <p role="status">{notice}</p>}
+
       <FieldError>{error}</FieldError>
     </div>
   );

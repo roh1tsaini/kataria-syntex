@@ -1,81 +1,125 @@
 import type { Env } from "../env";
 import { getDb } from "../lib/db";
 import { normalizePhone } from "../lib/phone";
-import { sendTelegramMessage } from "../lib/telegram";
-import { issueOwnerEnrollment } from "./owner-login";
+import { answerTelegramCallback, sendTelegramMessage } from "../lib/telegram";
+import { startOwnerSetup } from "./owner-access";
 import { AuthFlowError } from "./errors";
+import {
+  authorizeTelegramAdmin,
+  createTelegramActor,
+  isTelegramPrimaryOwner,
+  type TelegramActor,
+} from "./telegram-authority";
+import { handleTelegramBotUpdate } from "./telegram-bot";
 import { parseTelegramCommand, type TelegramUpdate } from "./telegram-input";
 
-/** Owner recovery credentials never enter the group or delegated-administrator path. */
+/**
+ * Private-chat gateway for every bot command. The configured group chat is
+ * staff-code and alert delivery only and grants no command authority, so all
+ * commands run here, in the sender's own private chat, after the webhook
+ * secret, sender-numeric-ID==chat-ID and freshness checks. Only /setup is
+ * owner-specific; everything else delegates to the shared bot handler, which
+ * enforces the primary-owner / allowlisted-administrator ACL.
+ */
 export async function handleTelegramPrivateUpdate(
   env: Env,
+  secretHeader: string,
   update: TelegramUpdate,
 ): Promise<void> {
-  const message = update.message;
-  const sender = message?.from;
+  const incoming = update.callback_query;
+  const message = incoming?.message ?? update.message;
+  const sender = incoming?.from ?? update.message?.from;
   if (
-    !message?.text ||
+    !message ||
     !sender ||
     sender.is_bot ||
-    message.sender_chat !== undefined ||
-    message.chat.type !== "private" ||
-    String(sender.id) !== env.TELEGRAM_ADMIN_ID ||
-    String(message.chat.id) !== env.TELEGRAM_ADMIN_ID
+    update.message?.sender_chat !== undefined ||
+    message.chat.type !== "private"
   )
     return;
-  const command = parseTelegramCommand(message.text);
-  if (!command) return;
-  const reply = (text: string) =>
-    sendTelegramMessage(env, message.chat.id, text);
-  if (command.name === "status") {
-    await reply(
-      "Bot reachable. Staff codes are available centrally and in the configured private group when the app/database is online. Management commands belong in that group; owner recovery stays here.",
-    );
+  const actor = createTelegramActor(env, secretHeader, {
+    updateId: update.update_id,
+    actorId: sender.id,
+    chatId: message.chat.id,
+    chatType: message.chat.type,
+    messageTimestamp: message.date,
+  });
+  if (!actor) {
+    if (incoming)
+      await answerTelegramCallback(
+        env,
+        incoming.id,
+        "This menu expired. Send /help for a fresh menu.",
+      );
     return;
   }
-  if (command.name !== "setup" && command.name !== "recover") {
-    await reply(
-      "Threads owner access\n\n/setup MOBILE: Set up the original owner\n/recover: Replace a lost owner authenticator\n/status: Check the bot\n\nUse staff and role management commands in the configured private group. Owner recovery credentials are never shared there.",
-    );
+  const command = update.message?.text
+    ? parseTelegramCommand(update.message.text)
+    : null;
+  if (command?.name === "setup" && update.message) {
+    await ownerSetup(env, actor, command.argument, {
+      chatId: update.message.chat.id,
+      sentAt: update.message.date,
+      updateId: update.update_id,
+    });
     return;
   }
-  const phone =
-    command.name === "setup" && /^[+()\d\s.-]{10,24}$/.test(command.argument)
-      ? normalizePhone(command.argument)
-      : undefined;
-  if (
-    (command.name === "setup" && !phone) ||
-    (command.name === "recover" && command.argument)
-  ) {
+  await handleTelegramBotUpdate(env, actor, update);
+}
+
+const SETUP_PHONE_PATTERN = /^[+()\d\s.-]{10,24}$/;
+
+/**
+ * Minimal primary-owner setup on an empty database: binds a pending owner
+ * account to the given mobile and sends a personal code to this private chat.
+ * No authenticator is enrolled and no recovery variant exists.
+ */
+async function ownerSetup(
+  env: Env,
+  actor: TelegramActor,
+  argument: string,
+  source: { chatId: number; sentAt: number; updateId: number },
+): Promise<void> {
+  const reply = (text: string) => sendTelegramMessage(env, source.chatId, text);
+  if (!isTelegramPrimaryOwner(env, actor)) {
+    // Strangers get silence, exactly like every other command path; enabled
+    // allowlisted administrators get an explicit denial.
+    try {
+      await authorizeTelegramAdmin(getDb(env), env, actor);
+    } catch {
+      return;
+    }
+    await reply("Only the primary owner can run /setup in this private chat.");
+    return;
+  }
+  const phone = SETUP_PHONE_PATTERN.test(argument)
+    ? normalizePhone(argument)
+    : null;
+  if (!phone) {
     await reply(
-      "Use /setup followed by the original owner's mobile number, or /recover without other details for an existing owner authenticator.",
+      "Use /setup followed by the owner's mobile number, for example /setup +919876543210.",
     );
     return;
   }
   try {
-    const grant = await issueOwnerEnrollment(
-      getDb(env),
-      phone ?? undefined,
-      command.name === "recover",
-      {
-        updateId: update.update_id,
-        sentAt: message.date,
-        actorId: String(sender.id),
-      },
-    );
+    const grant = await startOwnerSetup(getDb(env), phone, {
+      updateId: source.updateId,
+      sentAt: source.sentAt,
+      actorId: actor.actorId,
+    });
     if (!grant) return;
     await reply(
-      `Threads owner ${grant.recovery ? "recovery" : "setup"}\nCode: ${grant.code}\nExpires in 5 minutes. Open owner setup in the app and enter this code with your mobile number. Never give this code to staff or another Telegram administrator. Your existing authenticator remains usable until replacement is confirmed.`,
+      `Threads owner setup\nCode: ${grant.code}\nExpires in 5 minutes. Open the app and enter this code with your mobile number to finish owner setup. This code was sent only to this private chat; never share it with staff or another Telegram administrator.`,
     );
   } catch (error) {
     if (error instanceof AuthFlowError)
       await reply(
-        "Could not begin owner setup. Use the original account's mobile number for initial setup, or /recover if its authenticator is configured. No authentication method was replaced.",
+        "Could not begin owner setup. /setup runs only on an empty database with the owner's mobile number. No account was changed.",
       );
     else {
       console.error("telegram_owner_command_failed");
       await reply(
-        "Could not confirm owner setup. Check database connectivity and try again. No authenticator replacement is completed by this command alone.",
+        "Could not confirm owner setup. Check database connectivity and try again. No account was changed.",
       );
     }
   }

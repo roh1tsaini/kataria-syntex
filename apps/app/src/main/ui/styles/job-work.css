@@ -532,6 +532,22 @@
     /* A table that overflows keeps a slim, visible rail instead of no cue at
      * all, so sideways travel stays discoverable on smaller wide windows. */
     scrollbar-width: thin;
+    scrollbar-color: var(--muted-foreground) transparent;
+  }
+
+  /* Chromium and WebKit can paint the default thin rail as a near-invisible
+   * sliver, so the horizontal scrollbar also gets an explicit height and a
+   * thumb that reads against the card fill. Engines that honor
+   * scrollbar-color use the rule above; Safari and older Chromium use these. */
+  .entry-table-wrap::-webkit-scrollbar {
+    height: 10px;
+  }
+  .entry-table-wrap::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .entry-table-wrap::-webkit-scrollbar-thumb {
+    border-radius: var(--radius-full);
+    background: var(--muted-foreground);
   }
 
   .entry-table {

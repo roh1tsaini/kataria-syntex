@@ -10,8 +10,8 @@
  * points plus session display/sign-out (config, me, logout) that an
  * outdated client needs to show the update dialog or sign out.
  * Authenticated security-admin endpoints (staff, work-roles,
- * telegram-admins, management-events, qr approve/info, staff-login
- * codes, devices, owner TOTP verify) are deliberately NOT exempt: a
+ * telegram-admins, management-events, qr approve/info, login codes,
+ * devices, owner proof verify) are deliberately NOT exempt: a
  * client below the floor gets 426 there like everywhere else.
  */
 import type { MiddlewareHandler } from "hono";
@@ -23,15 +23,11 @@ import { apiError } from "./api-error";
 /** Exact paths an outdated client may still reach below the floor. */
 const EXEMPT_PATHS = new Set([
   "/api/health",
-  "/api/health/ready",
   "/api/auth/config",
   "/api/auth/me",
   "/api/auth/logout",
-  "/api/auth/staff-login/start",
-  "/api/auth/staff-login/claim",
-  "/api/auth/owner/enrollment/start",
-  "/api/auth/owner/enrollment/confirm",
-  "/api/auth/owner/prove",
+  "/api/auth/login/start",
+  "/api/auth/login/claim",
   "/api/auth/qr/start",
   "/api/auth/qr/status",
 ]);

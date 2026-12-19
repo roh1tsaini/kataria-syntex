@@ -3,60 +3,261 @@ import {
   managementEventsPageSchema,
   masterInputSchema,
   telegramAdminsPageSchema,
+  type LoginCodesPage,
 } from "@kataria-syntex/shared";
 import viteConfig from "../../vite.config.ts";
 import { createDemoApi } from "./api.ts";
-import { DEMO_LOGIN } from "./content/records.ts";
+import { DEMO_CODE, DEMO_LOGIN } from "./content/records.ts";
+
+const jsonHeaders = { "Content-Type": "application/json" };
+const postJson = (
+  api: ReturnType<typeof createDemoApi>,
+  path: string,
+  body: object,
+) =>
+  api.request(path, {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify(body),
+  });
 
 describe("local UI demo", () => {
-  test("device approval accepts only the local sample request or code", async () => {
+  test("unified code login answers one generic challenge and claims the sample session", async () => {
     const api = createDemoApi();
+    const claimSecret = "s".repeat(43);
+    const start = (identifier: string) =>
+      postJson(api, "/api/auth/login/start", {
+        identifier,
+        requestId: crypto.randomUUID(),
+        claimSecret,
+      });
+    // Known and unknown identifiers get the same generic answer: the start
+    // response reveals neither existence nor role.
+    const known = await start("+919987654321");
+    const unknown = await start("nobody@example.test");
+    expect(known.status).toBe(200);
+    expect(unknown.status).toBe(200);
+    const knownBody = (await known.json()) as Record<string, unknown>;
+    const unknownBody = (await unknown.json()) as Record<string, unknown>;
+    expect(Object.keys(knownBody).sort()).toEqual([
+      "expiresAt",
+      "requestId",
+      "ticket",
+    ]);
+    expect(Object.keys(unknownBody).sort()).toEqual(
+      Object.keys(knownBody).sort(),
+    );
+    // An old-shaped start body is rejected.
+    expect(
+      (
+        await postJson(api, "/api/auth/login/start", {
+          identifier: "+919987654321",
+          purpose: "owner",
+        })
+      ).status,
+    ).toBe(400);
+
+    const requestId = knownBody.requestId as string;
+    const ticket = knownBody.ticket as string;
+    // A wrong code, secret or ticket and a stale request all fail the same
+    // way, with the login-flow 401 that never ends a session.
+    for (const body of [
+      { requestId, claimSecret, code: "00000000", ticket },
+      { requestId, claimSecret: "x".repeat(43), code: DEMO_CODE, ticket },
+      { requestId, claimSecret, code: DEMO_CODE, ticket: "stale-ticket" },
+      {
+        requestId: crypto.randomUUID(),
+        claimSecret,
+        code: DEMO_CODE,
+        ticket,
+      },
+    ]) {
+      const res = await postJson(api, "/api/auth/login/claim", body);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "invalid_code" });
+    }
+    const claimed = await postJson(api, "/api/auth/login/claim", {
+      requestId,
+      claimSecret,
+      code: DEMO_CODE,
+      ticket,
+    });
+    expect(claimed.status).toBe(200);
+    const payload = (await claimed.json()) as {
+      user: { id: string };
+      token: string;
+    };
+    expect(payload.user.id).toBe("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    expect(payload.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // A consumed challenge cannot be replayed.
+    expect(
+      (
+        await postJson(api, "/api/auth/login/claim", {
+          requestId,
+          claimSecret,
+          code: DEMO_CODE,
+          ticket,
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+  test("the owner code view lists live staff codes only", async () => {
+    const api = createDemoApi();
+    const res = await api.request("/api/auth/login/codes");
+    expect(res.status).toBe(200);
+    const page = (await res.json()) as LoginCodesPage;
+    expect(page.nextCursor).toBeNull();
+    expect(page.codes.map((row) => row.userId).sort()).toEqual([
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+    ]);
+    for (const code of page.codes) {
+      expect(code.code).toMatch(/^\d{8}$/);
+      expect(Date.parse(code.expiresAt)).toBeGreaterThan(Date.now());
+    }
+    // The retired staff-login path is gone.
+    expect((await api.request("/api/auth/staff-login/codes")).status).toBe(403);
+  });
+
+  test("qr sign-in starts, approves and claims the standing sample request", async () => {
+    const api = createDemoApi();
+    const started = await postJson(api, "/api/auth/qr/start", {});
+    expect(started.status).toBe(200);
+    const startBody = (await started.json()) as Record<string, unknown>;
+    expect(Object.keys(startBody).sort()).toEqual([
+      "claimSecret",
+      "code",
+      "expiresAt",
+      "payload",
+      "ticket",
+    ]);
+    expect(startBody).toMatchObject({
+      code: DEMO_LOGIN.code,
+      claimSecret: DEMO_LOGIN.claimSecret,
+      ticket: DEMO_LOGIN.ticket,
+    });
+    // The client never chooses a purpose; the server derives it.
+    expect(
+      (await postJson(api, "/api/auth/qr/start", { purpose: "owner" })).status,
+    ).toBe(400);
+
+    // Info lookup by id and by code, dashed or plain, carries no proof state.
     const info = await api.request(`/api/auth/qr/info?id=${DEMO_LOGIN.id}`);
-    expect(await info.json()).toMatchObject({
+    const infoBody = (await info.json()) as Record<string, unknown>;
+    expect(infoBody).toMatchObject({
       status: "pending",
       deviceLabel: DEMO_LOGIN.deviceLabel,
+      purpose: "owner",
     });
+    expect(infoBody.ownerProofReady).toBeUndefined();
     for (const code of [DEMO_LOGIN.code, DEMO_LOGIN.code.replace(/-/g, "")]) {
       const lookup = await api.request(
         `/api/auth/qr/info?code=${encodeURIComponent(code)}`,
       );
-      expect(await lookup.json()).toMatchObject({ status: "pending" });
+      expect(((await lookup.json()) as { status: string }).status).toBe(
+        "pending",
+      );
     }
-    const approve = (body: object) =>
-      api.request("/api/auth/qr/approve", {
-        method: "POST",
-        body: JSON.stringify({
-          targetUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          ...body,
-        }),
-        headers: { "Content-Type": "application/json" },
-      });
-    expect((await approve({ code: DEMO_LOGIN.code })).status).toBe(200);
-    expect(
-      (await approve({ id: DEMO_LOGIN.id, suffix: DEMO_LOGIN.code.slice(-4) }))
-        .status,
-    ).toBe(200);
-    expect((await approve({ id: DEMO_LOGIN.id, suffix: "ZZZZ" })).status).toBe(
-      400,
+    const missing = await api.request(
+      "/api/auth/qr/info?code=OTHER-ACCOUNT-CODE",
     );
+    expect(((await missing.json()) as { status: string }).status).toBe(
+      "not_found",
+    );
+
+    // The waiting side polls before and after the decision.
+    const pollBody = {
+      code: DEMO_LOGIN.code,
+      claimSecret: DEMO_LOGIN.claimSecret,
+      ticket: DEMO_LOGIN.ticket,
+    };
+    const pending = await postJson(api, "/api/auth/qr/status", pollBody);
+    expect(pending.status).toBe(200);
+    expect(await pending.json()).toEqual({ status: "pending" });
+
+    // Approve by full code; the outcome carries no code and no delivery.
+    const approved = await postJson(api, "/api/auth/qr/approve", {
+      code: DEMO_LOGIN.code,
+    });
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toEqual({
+      grantedTo: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      grantedName: "Demo user",
+      grantedSelf: true,
+    });
+    // A second approval conflicts, and the waiting side now claims the session.
+    expect(
+      (await postJson(api, "/api/auth/qr/approve", { code: DEMO_LOGIN.code }))
+        .status,
+    ).toBe(409);
+    const claimed = await postJson(api, "/api/auth/qr/status", pollBody);
+    expect(claimed.status).toBe(200);
+    const claimedBody = (await claimed.json()) as Record<string, unknown>;
+    expect(claimedBody).toMatchObject({
+      status: "ok",
+      user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    });
+    expect(claimedBody.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const infoAfter = await api.request(
+      `/api/auth/qr/info?id=${DEMO_LOGIN.id}`,
+    );
+    expect(((await infoAfter.json()) as { status: string }).status).toBe(
+      "approved",
+    );
+  });
+
+  test("qr approve rejects unknown requests, wrong suffixes and old shapes", async () => {
+    const api = createDemoApi();
+    const approve = (body: object) =>
+      postJson(api, "/api/auth/qr/approve", body);
+    // Approve by id plus the shown suffix works on a fresh request.
     expect(
       (
         await approve({
-          id: "another-account",
+          id: DEMO_LOGIN.id,
           suffix: DEMO_LOGIN.code.slice(-4),
         })
       ).status,
-    ).toBe(403);
-    expect((await approve({ code: "OTHER-ACCOUNT-CODE" })).status).toBe(403);
+    ).toBe(200);
+    const fresh = createDemoApi();
+    const approveFresh = (body: object) =>
+      postJson(fresh, "/api/auth/qr/approve", body);
+    const wrongSuffix = await approveFresh({
+      id: DEMO_LOGIN.id,
+      suffix: "ZZZZ",
+    });
+    expect(wrongSuffix.status).toBe(400);
+    expect(await wrongSuffix.json()).toEqual({ error: "qr_code_mismatch" });
+    const unknownId = await approveFresh({
+      id: "another-account",
+      suffix: "ABCD",
+    });
+    expect(unknownId.status).toBe(400);
+    expect(await unknownId.json()).toEqual({ error: "qr_code_invalid" });
+    const unknownCode = await approveFresh({ code: "OTHER-ACCOUNT-CODE" });
+    expect(unknownCode.status).toBe(400);
+    expect(await unknownCode.json()).toEqual({ error: "qr_code_invalid" });
+    // The old request shape (targetUserId, claimMethod) is rejected outright.
     expect(
       (
-        await approve({
+        await approveFresh({
           code: DEMO_LOGIN.code,
-          targetUserId: "11111111-1111-4111-8111-111111111111",
+          targetUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          claimMethod: "qr",
         })
       ).status,
-    ).toBe(403);
+    ).toBe(400);
+    // A wrong ticket on the waiting side is a credential failure.
+    const badPoll = await postJson(fresh, "/api/auth/qr/status", {
+      code: DEMO_LOGIN.code,
+      claimSecret: DEMO_LOGIN.claimSecret,
+      ticket: "stale-ticket",
+    });
+    expect(badPoll.status).toBe(401);
+    expect(await badPoll.json()).toEqual({ error: "invalid_code" });
   });
+
   test("opens with a sample account and rejects account security actions", async () => {
     const api = createDemoApi();
     const me = await api.request("/api/auth/me");
@@ -64,11 +265,84 @@ describe("local UI demo", () => {
     expect(await me.json()).toMatchObject({
       user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
     });
-    for (const path of ["password/change", "otp/request", "qr/approve"]) {
+    // Retired auth paths answer through the forbidden catch-all.
+    for (const path of [
+      "password/change",
+      "otp/request",
+      "owner/totp/verify",
+      "owner/enrollment/start",
+      "owner/enrollment/confirm",
+      "owner/prove",
+      "staff-login/start",
+      "staff-login/claim",
+    ]) {
       const result = await api.request(`/api/auth/${path}`, { method: "POST" });
       expect(result.status).toBe(403);
     }
+    // In-app staff registration is gone; accounts come from the owner's
+    // registration channel only.
+    expect((await postJson(api, "/api/auth/staff", {})).status).toBe(403);
+    // A malformed approve body is a bad request, not a forbidden one.
+    expect(
+      (await api.request("/api/auth/qr/approve", { method: "POST" })).status,
+    ).toBe(400);
     expect((await api.request("/api/unimplemented")).status).toBe(404);
+  });
+
+  test("sign-out keeps the login flow reachable and a claim reopens the sample session", async () => {
+    const api = createDemoApi();
+    const logout = await api.request("/api/auth/logout", { method: "POST" });
+    expect(logout.status).toBe(200);
+    const cookie = logout.headers.get("set-cookie")?.split(";")[0] ?? "";
+    // Pre-authentication paths stay open after sign-out.
+    const claimSecret = "s".repeat(43);
+    const start = await api.request("/api/auth/login/start", {
+      method: "POST",
+      headers: { ...jsonHeaders, Cookie: cookie },
+      body: JSON.stringify({
+        identifier: "+919987654321",
+        requestId: crypto.randomUUID(),
+        claimSecret,
+      }),
+    });
+    expect(start.status).toBe(200);
+    // Authenticated routes stay gated.
+    expect(
+      (
+        await api.request("/api/auth/login/codes", {
+          headers: { Cookie: cookie },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await api.request("/api/auth/owner/proof/start", {
+          method: "POST",
+          headers: { Cookie: cookie },
+        })
+      ).status,
+    ).toBe(401);
+    // Claiming the sample code reopens the session.
+    const started = (await start.json()) as {
+      requestId: string;
+      ticket: string;
+    };
+    const claim = await api.request("/api/auth/login/claim", {
+      method: "POST",
+      headers: { ...jsonHeaders, Cookie: cookie },
+      body: JSON.stringify({
+        requestId: started.requestId,
+        claimSecret,
+        code: DEMO_CODE,
+        ticket: started.ticket,
+      }),
+    });
+    expect(claim.status).toBe(200);
+    const reopened = claim.headers.get("set-cookie")?.split(";")[0] ?? "";
+    expect(
+      (await api.request("/api/auth/me", { headers: { Cookie: reopened } }))
+        .status,
+    ).toBe(200);
   });
 
   test("demo Telegram administrators require owner proof and record valid audit events", async () => {
@@ -89,29 +363,41 @@ describe("local UI demo", () => {
       initialAdmins.admins.some((row) => row.telegramId === "900000001"),
     ).toBe(false);
     expect((await events()).items).toHaveLength(3);
-    expect(
-      (
-        await api.request("/api/auth/telegram-admins", {
-          method: "POST",
-          body: JSON.stringify({ telegramId }),
-          headers: { "Content-Type": "application/json" },
-        })
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await api.request(`/api/auth/telegram-admins/${telegramId}`, {
-          method: "DELETE",
-        })
-      ).status,
-    ).toBe(403);
+    const deniedAdd = await postJson(api, "/api/auth/telegram-admins", {
+      telegramId,
+    });
+    expect(deniedAdd.status).toBe(403);
+    expect(await deniedAdd.json()).toEqual({ error: "owner_proof_required" });
+    const deniedDelete = await api.request(
+      `/api/auth/telegram-admins/${telegramId}`,
+      { method: "DELETE" },
+    );
+    expect(deniedDelete.status).toBe(403);
+    expect(await deniedDelete.json()).toEqual({
+      error: "owner_proof_required",
+    });
 
-    const proof = await api.request("/api/auth/owner/totp/verify", {
+    // The step-up proof: start sends a fresh code, verify checks it.
+    const proofStart = await api.request("/api/auth/owner/proof/start", {
       method: "POST",
-      body: JSON.stringify({ code: "123456" }),
-      headers: { "Content-Type": "application/json" },
+    });
+    expect(proofStart.status).toBe(200);
+    expect(await proofStart.json()).toMatchObject({ delivery: "delivered" });
+    const wrongCode = await postJson(api, "/api/auth/owner/proof/verify", {
+      code: "00000000",
+    });
+    expect(wrongCode.status).toBe(400);
+    expect(await wrongCode.json()).toEqual({ error: "invalid_code" });
+    // The retired totp route is gone.
+    expect(
+      (await postJson(api, "/api/auth/owner/totp/verify", { code: "123456" }))
+        .status,
+    ).toBe(403);
+    const proof = await postJson(api, "/api/auth/owner/proof/verify", {
+      code: DEMO_CODE,
     });
     expect(proof.status).toBe(200);
+    expect(await proof.json()).toEqual({ ok: true, validForSeconds: 300 });
 
     const added = await api.request("/api/auth/telegram-admins", {
       method: "POST",

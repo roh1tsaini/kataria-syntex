@@ -5,6 +5,7 @@ import { app } from "../index";
 import { telegramExpandId } from "../auth/telegram-input";
 
 afterEach(() => mock.restore());
+
 type Row = Record<string, string | number | null>;
 type Step = {
   query: RegExp;
@@ -14,15 +15,19 @@ type Step = {
   unreachable?: boolean;
   inspect?: (query: string) => void;
 };
+
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const roleId = "00000000-0000-4000-8000-000000000002";
+const ownerTelegramId = 12345;
+const adminTelegramId = 67890;
+
 const env = {
   DATABASE_URL: "mysql://test:test@database.example.invalid/test",
-  TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
+  TELEGRAM_ADMIN_ID: String(ownerTelegramId),
   TELEGRAM_WEBHOOK_SECRET: "webhook-test".padEnd(32, "x"),
   TELEGRAM_BOT_TOKEN: "test-token",
 } as Env;
+
 const role: Row = {
   id: roleId,
   name: "Stock viewer",
@@ -127,24 +132,40 @@ function providerAndDatabase(
   );
   return { calls, queries, done: () => expect(position).toBe(steps.length) };
 }
-function message(
-  text: string,
-  actor = 12345,
-  group = -1001234567890,
-  update = 100,
-) {
+
+/**
+ * A private-chat message update: the sender's own numeric id is both the
+ * actor and the chat id, and the chat type is "private". This is the only
+ * chat shape that grants command authority.
+ */
+function message(text: string, actor = ownerTelegramId, update = 100) {
   return {
     update_id: update,
     message: {
       message_id: update,
       from: { id: actor, is_bot: false },
-      chat: { id: group, type: group > 0 ? "private" : "supergroup" },
+      chat: { id: actor, type: "private" },
       date: Math.floor(Date.now() / 1000),
       text,
     },
   };
 }
-function callback(data: string, actor = 12345, update = 101) {
+
+/** A group-chat message update: grants no command authority whatsoever. */
+function groupMessage(text: string, actor = ownerTelegramId, update = 100) {
+  return {
+    update_id: update,
+    message: {
+      message_id: update,
+      from: { id: actor, is_bot: false },
+      chat: { id: -1001234567890, type: "supergroup" },
+      date: Math.floor(Date.now() / 1000),
+      text,
+    },
+  };
+}
+
+function callback(data: string, actor = ownerTelegramId, update = 101) {
   return {
     update_id: update,
     callback_query: {
@@ -152,13 +173,14 @@ function callback(data: string, actor = 12345, update = 101) {
       from: { id: actor, is_bot: false },
       message: {
         message_id: 42,
-        chat: { id: -1001234567890, type: "supergroup" },
+        chat: { id: actor, type: "private" },
         date: Math.floor(Date.now() / 1000),
       },
       data,
     },
   };
 }
+
 function post(body: unknown, secret = env.TELEGRAM_WEBHOOK_SECRET ?? "") {
   return telegramRoute.request(
     "http://localhost/webhook",
@@ -196,70 +218,98 @@ describe("Telegram webhook administration", () => {
     fixture.done();
   });
 
-  test("Android requests can read the current work-role revision response header", async () => {
-    const fixture = providerAndDatabase([]);
-    const response = await app.request(
-      "http://localhost/api/auth/me",
-      {
-        method: "GET",
-        headers: {
-          Origin: "https://localhost",
-        },
-      },
-      env,
-    );
-    expect(response.status).toBe(401);
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
-      "https://localhost",
-    );
-    expect(
-      response.headers.get("Access-Control-Expose-Headers")?.toLowerCase(),
-    ).toContain("x-work-role-version");
-    fixture.done();
-  });
-
   test("rejects a wrong webhook secret before any database or provider request", async () => {
     const fixture = providerAndDatabase([]);
     expect((await post(message("/help"), "wrong")).status).toBe(401);
     expect(fixture.calls).toHaveLength(0);
     fixture.done();
   });
-  test("ignores other groups and does not grant group readers command authority", async () => {
-    const fixture = providerAndDatabase([{ query: /from `telegram_admins`/ }]);
-    expect((await post(message("/staff", 67890, -99999))).status).toBe(200);
-    expect((await post(message("/staff", 67890))).status).toBe(200);
+
+  test("group updates yield no actor and execute no commands", async () => {
+    const fixture = providerAndDatabase([]);
+    // Even the primary owner's group messages grant zero command authority.
+    expect((await post(groupMessage("/staff"))).status).toBe(200);
+    expect((await post(groupMessage("/help"))).status).toBe(200);
+    expect((await post(groupMessage("/setup +919876543210"))).status).toBe(200);
+    expect(fixture.calls).toHaveLength(0);
+    expect(fixture.queries).toHaveLength(0);
+    fixture.done();
+  });
+
+  test("a private chat where sender id != chat id grants no authority", async () => {
+    const fixture = providerAndDatabase([]);
+    const forged = {
+      update_id: 100,
+      message: {
+        message_id: 100,
+        from: { id: ownerTelegramId, is_bot: false },
+        chat: { id: adminTelegramId, type: "private" },
+        date: Math.floor(Date.now() / 1000),
+        text: "/staff",
+      },
+    };
+    expect((await post(forged)).status).toBe(200);
     expect(fixture.calls).toHaveLength(0);
     fixture.done();
   });
-  test("allowed Telegram administrators cannot use private or group owner recovery", async () => {
+
+  test("a stale message timestamp grants no authority", async () => {
+    const fixture = providerAndDatabase([]);
+    const stale = {
+      update_id: 100,
+      message: {
+        message_id: 100,
+        from: { id: ownerTelegramId, is_bot: false },
+        chat: { id: ownerTelegramId, type: "private" },
+        date: Math.floor(Date.now() / 1000) - 301,
+        text: "/staff",
+      },
+    };
+    expect((await post(stale)).status).toBe(200);
+    expect(fixture.calls).toHaveLength(0);
+    fixture.done();
+  });
+
+  test("the removed /recover command gets no special handling", async () => {
+    // /recover is not a known command; it falls through to the shared bot
+    // handler, which checks the sender's ACL and shows help.
     const fixture = providerAndDatabase([
       {
         query: /from `telegram_admins`/,
-        row: { telegram_id: "67890", enabled: 1 },
+        row: { telegram_id: String(adminTelegramId), enabled: 1 },
       },
     ]);
-    expect((await post(message("/recover", 67890, 67890))).status).toBe(200);
-    expect(fixture.calls).toHaveLength(0);
-    expect((await post(message("/recover", 67890))).status).toBe(200);
-    expect(fixture.calls.at(-1)?.body.text).toContain(
-      "only to the primary owner",
-    );
+    expect((await post(message("/recover", adminTelegramId))).status).toBe(200);
+    // No owner-recovery queries (owner_enrollment, app_settings owner reads).
     expect(
       fixture.queries.some((query) =>
-        /owner_enrollment|app_settings|users/.test(query),
+        /owner_enrollment|owner_setup/.test(query),
       ),
     ).toBe(false);
     fixture.done();
   });
-  test("primary-owner help and private status work without database access", async () => {
+
+  test("primary-owner help works without database access", async () => {
     const fixture = providerAndDatabase([]);
     expect((await post(message("/help"))).status).toBe(200);
     expect(fixture.calls[0]?.body.text).toContain("/add_staff");
     expect(fixture.calls[0]?.body.reply_markup).toBeDefined();
-    expect((await post(message("/status", 12345, 12345))).status).toBe(200);
-    expect(fixture.calls.at(-1)?.body.chat_id).toBe(12345);
+    expect(fixture.queries).toHaveLength(0);
     fixture.done();
   });
+
+  test("primary-owner status reports database reachability from the private chat", async () => {
+    const fixture = providerAndDatabase([begin, setting, lockedOwner, commit]);
+    expect((await post(message("/status", ownerTelegramId, 101))).status).toBe(
+      200,
+    );
+    expect(String(fixture.calls.at(-1)?.body.chat_id)).toBe(
+      String(ownerTelegramId),
+    );
+    expect(fixture.calls.at(-1)?.body.text).toContain("Bot reachable");
+    fixture.done();
+  });
+
   test("primary owner logs recheck the database owner account before reading diagnostics", async () => {
     const fixture = providerAndDatabase([begin, setting, lockedOwner, commit]);
     expect((await post(message("/logs"))).status).toBe(200);
@@ -271,6 +321,7 @@ describe("Telegram webhook administration", () => {
     );
     fixture.done();
   });
+
   test("a disabled database owner account cannot read diagnostics as primary owner", async () => {
     const fixture = providerAndDatabase([
       begin,
@@ -288,11 +339,9 @@ describe("Telegram webhook administration", () => {
     expect(fixture.calls.at(-1)?.body.text).not.toContain(
       "Failure logs are currently unavailable",
     );
-    expect(fixture.calls.at(-1)?.body.text).not.toContain(
-      "Database unreachable",
-    );
     fixture.done();
   });
+
   test("a TiDB outage still shows diagnostics to the primary owner with a warning", async () => {
     const fixture = providerAndDatabase([
       begin,
@@ -308,18 +357,19 @@ describe("Telegram webhook administration", () => {
     expect(text).toContain("Failure logs are currently unavailable");
     fixture.done();
   });
+
   test("a TiDB outage fails closed for an administrator who is not the primary owner", async () => {
     const fixture = providerAndDatabase([
       {
         query: /from `telegram_admins`/,
-        row: { telegram_id: "67890", enabled: 1 },
+        row: { telegram_id: String(adminTelegramId), enabled: 1 },
       },
       begin,
       setting,
       { query: /from `users`.*for update/, unreachable: true },
       { query: /^ROLLBACK$/ },
     ]);
-    expect((await post(message("/logs", 67890))).status).toBe(200);
+    expect((await post(message("/logs", adminTelegramId))).status).toBe(200);
     const text = String(fixture.calls.at(-1)?.body.text ?? "");
     expect(text).not.toContain(
       "Database unreachable; owner authority could not be re-verified.",
@@ -328,6 +378,40 @@ describe("Telegram webhook administration", () => {
     expect(text).toContain("Could not confirm this request");
     fixture.done();
   });
+
+  test("/setup from a non-primary administrator is denied", async () => {
+    const fixture = providerAndDatabase([
+      {
+        query: /from `telegram_admins`/,
+        row: { telegram_id: String(adminTelegramId), enabled: 1 },
+      },
+    ]);
+    expect(
+      (await post(message("/setup +919876543210", adminTelegramId))).status,
+    ).toBe(200);
+    expect(fixture.calls.at(-1)?.body.text).toContain(
+      "Only the primary owner can run /setup",
+    );
+    fixture.done();
+  });
+
+  test("/setup from a stranger gets silence", async () => {
+    const fixture = providerAndDatabase([
+      {
+        query: /from `telegram_admins`/,
+        row: undefined,
+      },
+    ]);
+    expect((await post(message("/setup +919876543210", 99999))).status).toBe(
+      200,
+    );
+    // Stranger: authorizeTelegramAdmin throws, ownerSetup returns silently.
+    expect(
+      fixture.calls.filter((call) => call.method === "sendMessage"),
+    ).toHaveLength(0);
+    fixture.done();
+  });
+
   test.each([false, true])(
     "staff creation is confirmed once despite replay (delivery failure after commit: %s)",
     async (failAfterCommit) => {
@@ -346,8 +430,8 @@ describe("Telegram webhook administration", () => {
       const pending = (): Row => ({
         nonce,
         source_update_id: "100",
-        actor_id: "12345",
-        group_id: "-1001234567890",
+        actor_id: String(ownerTelegramId),
+        group_id: String(ownerTelegramId),
         action_kind: "staff.create",
         payload_json: payload,
         status: completed ? "consumed" : "pending",
@@ -386,7 +470,7 @@ describe("Telegram webhook administration", () => {
             changed: 1,
             inspect: (sql) => {
               expect(sql).toContain("'telegram'");
-              expect(sql).toContain("'12345'");
+              expect(sql).toContain(`'${ownerTelegramId}'`);
             },
           },
           {
@@ -424,7 +508,9 @@ describe("Telegram webhook administration", () => {
             String(call.body.text).includes("Staff account created"),
         ),
       ).toBe(true);
-      expect((await post(callback(data, 12345, 102))).status).toBe(200);
+      expect((await post(callback(data, ownerTelegramId, 102))).status).toBe(
+        200,
+      );
       expect(staffCreated).toBe(1);
       expect(fixture.calls.at(-1)?.body.text).toContain("already completed");
       expect(
@@ -435,6 +521,7 @@ describe("Telegram webhook administration", () => {
       fixture.done();
     },
   );
+
   test.each([
     ["/add_role Orders team | orders,orders_view", false],
     ["/edit_role Stock viewer | permissions=orders,orders_view", true],
@@ -465,6 +552,7 @@ describe("Telegram webhook administration", () => {
     expect(fixture.calls.at(-1)?.body.text).toContain("orders.view");
     fixture.done();
   });
+
   test.each([
     ["/add_role Dispatch team | packing,challans", false],
     ["/edit_role Stock viewer | permissions=packing,challans", true],
@@ -499,19 +587,21 @@ describe("Telegram webhook administration", () => {
       fixture.done();
     },
   );
+
   test("a different allowed administrator cannot consume someone else's confirmation", async () => {
     const fixture = providerAndDatabase([
       {
         query: /from `telegram_admins`/,
-        row: { telegram_id: "67890", enabled: 1 },
+        row: { telegram_id: String(adminTelegramId), enabled: 1 },
       },
       {
         query: /from `telegram_pending_actions`/,
-        inspect: (sql) => expect(sql).toContain("'67890'"),
+        inspect: (sql) => expect(sql).toContain(`'${adminTelegramId}'`),
       },
     ]);
     expect(
-      (await post(callback("confirm:AAAAAAAAQACAAAAAAAAAAw", 67890))).status,
+      (await post(callback("confirm:AAAAAAAAQACAAAAAAAAAAw", adminTelegramId)))
+        .status,
     ).toBe(200);
     expect(
       fixture.queries.some((query) => /^(?:insert|update)/.test(query)),

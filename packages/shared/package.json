@@ -44,7 +44,6 @@
     "./security-admin-core": "./src/security-admin-core.ts",
     "./semver": "./src/semver.ts",
     "./shades": "./src/shades.ts",
-    "./shared-documents": "./src/shared-documents.ts",
     "./staff-login": "./src/staff-login.ts",
     "./stock-operation": "./src/stock-operation.ts",
     "./stock-operation-core": "./src/stock-operation-core.ts",

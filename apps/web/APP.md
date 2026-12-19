@@ -3,8 +3,7 @@
 ## Scope
 
 - Owns public pages, buyer inquiry flow, static images/fonts and SEO.
-- Design values and status-page presentation: [design.md](design.md).
-- Monitored status contract: [spec.md](../app/spec.md#part-2---tech) (implemented in [apps/status](../status); deployment pending).
+- Design values: [design.md](design.md).
 - Deployment and D1 setup: [DEPLOY.md](../../DEPLOY.md). Agent rules and commands: [AGENTS.md](../../AGENTS.md). Workspace map: [README.md](../../README.md).
 - Open website decisions and rollout items: [backlog.md](../app/backlog.md).
 
@@ -22,7 +21,7 @@
 - **Framework and styling:** Next.js 16 App Router, React 19, Tailwind v4 and self-hosted fonts.
 - **Build:** Next.js static export (`next build` with `output: "export"` in [next.config.ts](next.config.ts)), exporting 13 public pages plus `/404` (14 static HTML routes) into `out/`, then [scripts/normalize-export-segments.ts](scripts/normalize-export-segments.ts) moves the router prefetch payloads into the flat file names a Windows build writes as directories (a no-op on Linux). Root `turbo.json` build outputs include `out/**`.
 - **Content security policy:** [public/_headers](public/_headers) carries `script-src 'self' https://challenges.cloudflare.com` with no `'unsafe-inline'`. `bun run build` runs [../../scripts/csp-hashes.ts](../../scripts/csp-hashes.ts) with `--out out --require-hashes` after `next build`, which adds one SHA-256 hash per inline script to `script-src`, refuses an inline handler or a `javascript:` URL, and fails the build when an inline script has no hash, so a page that changes its inline script cannot ship unhashed.
-- **Runtime:** Cloudflare Workers static assets from `out/`; [src/worker.ts](src/worker.ts) handles `/api/inquiry` and `/api/health/ready` (returning 404 for unknown `/api/*`) before asset routing (`run_worker_first`). `/api/*` only runs under the Worker (`bun run preview` via `bunx wrangler dev`), not `next dev`.
+- **Runtime:** Cloudflare Workers static assets from `out/`; [src/worker.ts](src/worker.ts) handles `/api/inquiry` (returning 404 for unknown `/api/*`) before asset routing (`run_worker_first`). `/api/*` only runs under the Worker (`bun run preview` via `bunx wrangler dev`), not `next dev`.
 - **Tests and types:** `bun run test` runs `bun test src scripts` (script tests in `scripts/` require a completed `out/` build). Both `build` and `typecheck` generate Workers runtime types (`--include-env=false`). Binding contracts live in `src/worker.ts` and `src/server/*`.
 - **Data and content:** D1 `ks-web-db` (`inquiries` table); static content in `src/content/*` and `packages/shared`.
 
@@ -38,7 +37,6 @@
 | `src/app/not-found.tsx`                    | Not-found screen (`/404`) with snapped thread and main page links                                                                                                                                                                                                                               |
 | `src/worker.ts`                            | Worker entry routing `/api/*` before static assets                                                                                                                                                                                                                                              |
 | `src/server/inquiry.ts`                    | Inquiry validation, Turnstile check and bounded D1 insert                                                                                                                                                                                                                                       |
-| `src/server/health.ts`                     | Authenticated D1 readiness probe                                                                                                                                                                                                                                                                |
 | `src/app/links/`                           | Standalone visiting-card swing-tag route and error boundary                                                                                                                                                                                                                                     |
 | `src/app/(main)/`                          | Shared-header pages and route error boundary                                                                                                                                                                                                                                                    |
 | `src/components/shell/`                    | Site header, phone menu, navigation links, cone-label footer and route-error view                                                                                                                                                                                                               |
@@ -60,18 +58,17 @@
 
 ## 4. Routes
 
-| Route               | Content                                                                                                                                                     |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                 | Hero with hank rail, services, yarn range, steps, interactive shade centrepiece and closing cone, joined by one scroll-drawn thread                         |
-| `/about`            | Year-by-year hank rail, three threaded chapters (trade, job-work dyeing stages, direct quoting), company facts and closing cone                             |
-| `/contact`          | Requirement-slip inquiry form (tied shade sample, Turnstile check, device draft, `?product=` and `?shade=` prefill) beside sticky desk card                 |
-| `/products`         | Display head with contents-style `?type=` filter, yarn family index blocks (DTY, Spun polyester, Jari) divided by thread rules, shade strip and closing CTA |
-| `/products/[slug]`  | Product sheet with photo, swing-tag spec label (`YarnLabel`), yarn family band, dyed hank strip (all but jari), other yarns and closing CTA                 |
-| `/shade-card`       | Dark-field shade showpiece with full-card `ShadeWarp`, sticky readout (or phone bar), search, page filters and `SwatchWall` (`?shade=` state)               |
-| `/links`            | Standalone swing-tag digital visiting card with live desk opening status, shade foot band and vCard download (`kataria-syntex.vcf`)                         |
-| `/404`              | Not-found page with site header, snapped thread (`ThreadSnap`), main page links and footer                                                                  |
-| `/api/inquiry`      | `POST` inquiry submission endpoint (Worker only)                                                                                                            |
-| `/api/health/ready` | Authenticated `GET` readiness probe running a bounded D1 read (Worker only)                                                                                 |
+| Route              | Content                                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                | Hero with hank rail, services, yarn range, steps, interactive shade centrepiece and closing cone, joined by one scroll-drawn thread                         |
+| `/about`           | Year-by-year hank rail, three threaded chapters (trade, job-work dyeing stages, direct quoting), company facts and closing cone                             |
+| `/contact`         | Requirement-slip inquiry form (tied shade sample, Turnstile check, device draft, `?product=` and `?shade=` prefill) beside sticky desk card                 |
+| `/products`        | Display head with contents-style `?type=` filter, yarn family index blocks (DTY, Spun polyester, Jari) divided by thread rules, shade strip and closing CTA |
+| `/products/[slug]` | Product sheet with photo, swing-tag spec label (`YarnLabel`), yarn family band, dyed hank strip (all but jari), other yarns and closing CTA                 |
+| `/shade-card`      | Dark-field shade showpiece with full-card `ShadeWarp`, sticky readout (or phone bar), search, page filters and `SwatchWall` (`?shade=` state)               |
+| `/links`           | Standalone swing-tag digital visiting card with live desk opening status, shade foot band and vCard download (`kataria-syntex.vcf`)                         |
+| `/404`             | Not-found page with site header, snapped thread (`ThreadSnap`), main page links and footer                                                                  |
+| `/api/inquiry`     | `POST` inquiry submission endpoint (Worker only)                                                                                                            |
 
 - `/contact` and `/links` opening status starts after hydration and refreshes every 30 seconds, when the tab becomes visible and on window focus (`src/lib/use-open-status.ts`).
 
@@ -92,7 +89,7 @@
 
 ## 7. SEO
 
-- **Discovery policy:** Allow search engines and AI/generative-search crawlers to index public pages while keeping inquiry data, APIs and private operational surfaces protected. Crawler access does not guarantee indexing, ranking or inclusion in AI answers. Internal-app and shared-document privacy is owned by [spec.md](../app/spec.md).
+- **Discovery policy:** Allow search engines and AI/generative-search crawlers to index public pages while keeping inquiry data, APIs and private operational surfaces protected. Crawler access does not guarantee indexing, ranking or inclusion in AI answers. Internal-app privacy is owned by [spec.md](../app/spec.md).
 - **Root and page metadata:** Base URL, per-page canonical URLs (`/`, `/about`, `/contact`, `/products`, `/shade-card`, `/links`), title template `%s | Kataria Syntex`, description, Open Graph (`website`, `en_IN`, site name, `512x512` `/icon.svg`) and Twitter `summary` card. `/404` sets `robots: { index: false }`.
 - **Product metadata:** Title format `Name | Kataria Syntex`, per-product canonical URL (`/products/[slug]`), `article` Open Graph, `summary_large_image` Twitter card and `Product` JSON-LD without an offer: the site publishes inquiries and direct quotes, so it claims no price and no stock availability (inquiry-only per Section 1).
 - **Sitemap and robots:** Sitemap (`src/app/sitemap.ts`) lists all 6 static pages plus all 7 product slugs (13 URLs). `robots.txt` (`src/app/robots.ts`) allows `/`, disallows `/api/` and points to `/sitemap.xml`.
@@ -102,7 +99,7 @@
 - **Worker (`wrangler.jsonc`):** Name `web`, entry `src/worker.ts`, compatibility date `2026-08-30`, `nodejs_compat` enabled, observability enabled.
 - **Bindings:** `ASSETS` (`out`, with `not_found_handling: "404-page"` and `run_worker_first: ["/api", "/api/*"]`), `INQUIRY_DB` (D1 `ks-web-db`). The tracked D1 ID is a placeholder; CI injects the real ID on deploy.
 - **Site origin:** `NEXT_PUBLIC_SITE_URL` defaults to `https://web.katariasyntex.workers.dev` in `wrangler.jsonc` and `src/content/site.ts`. CI build precedence: `NEXT_PUBLIC_SITE_URL`, then `SITE_URL`, then the production Worker URL. This origin feeds metadata, sitemap, robots and the visiting-card Website link.
-- **Secrets:** Turnstile's public site key (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`) is a build-time input, supplied from repository variable `TURNSTILE_SITE_KEY` ([DEPLOY.md](../../DEPLOY.md) Website inquiry security); `TURNSTILE_SECRET_KEY` and `STATUS_PROBE_TOKEN` remain private Worker bindings. Secret-file boundaries: [AGENTS.md](../../AGENTS.md) Section 5. Rollout gaps: [backlog.md](../app/backlog.md#security-review-approved-implementation).
+- **Secrets:** Turnstile's public site key (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`) is a build-time input, supplied from repository variable `TURNSTILE_SITE_KEY` ([DEPLOY.md](../../DEPLOY.md) Website inquiry security); `TURNSTILE_SECRET_KEY` remains a private Worker binding. Secret-file boundaries: [AGENTS.md](../../AGENTS.md) Section 5. Rollout gaps: [backlog.md](../app/backlog.md#security-review-approved-implementation).
 
 ## 9. Deployment
 

@@ -1,4 +1,0 @@
-{
-  "extends": "@kataria-syntex/tsconfig/worker.json",
-  "include": ["src/worker.ts", "src/schema.ts"]
-}

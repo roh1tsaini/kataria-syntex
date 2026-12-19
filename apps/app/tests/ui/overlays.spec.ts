@@ -3,22 +3,22 @@ import type { Page } from "@playwright/test";
 
 test.use({ reducedMotion: "no-preference" });
 
-test("a dialog softens the page and an anchored popover blurs only beneath itself", async ({
+test("a dialog dims the page and an anchored popover paints a solid surface", async ({
   page,
 }) => {
-  // Dialogs and sheets soften the background behind `--overlay-backdrop-filter`
-  // on both form factors while keeping the modal panel itself opaque and sharp;
-  // anchored popovers blur beneath their own frosted surface.
+  // Dialogs and sheets dim the background behind a flat scrim on both form
+  // factors while keeping the modal panel itself opaque and sharp; anchored
+  // popovers paint a solid surface with no backdrop blur.
   await page.goto("/tests/ui/fixtures/overlays.html?kind=dialog");
   await page.getByTestId("toggle").click();
   const backdrop = page.locator('[data-slot="dialog-overlay"]');
-  await expect(backdrop).toHaveCSS("backdrop-filter", /^blur\(/);
+  await expect(backdrop).toHaveCSS("backdrop-filter", "none");
   await expect(page.getByRole("dialog")).toHaveCSS("backdrop-filter", "none");
 
   await page.goto("/tests/ui/fixtures/overlays.html?kind=popover");
   await page.getByTestId("toggle").click();
   const popover = page.locator('[data-slot="popover-content"]');
-  await expect(popover).toHaveCSS("backdrop-filter", /^blur\(/);
+  await expect(popover).toHaveCSS("backdrop-filter", "none");
   await expect(backdrop).toHaveCount(0);
   await page.emulateMedia({ forcedColors: "active" });
   await expect(popover).toHaveCSS("backdrop-filter", "none");

@@ -17,7 +17,7 @@ const menuName = {
   includeHidden: true,
 } as const;
 
-/** The surface a frosted circle paints: the tokens that make the one circle in
+/** The surface a circle paints: the tokens that make the one circle in
  *  the corner, read from the live cascade. The three colors land on rgba through
  *  a 1x1 canvas, so a skin that serializes the same paint as `rgb()`,
  *  `oklab(...)` or `color(srgb ...)` cannot fail on its own spelling, while any
@@ -846,10 +846,10 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await expect(close).toHaveCSS("opacity", "1");
   // The settled Close is flat: it wears the company pill's opaque card fill and
   // hairline with no backdrop filter, so the corner never blurs the drawer's
-  // header behind it. The pinned page toggle keeps its frosted glass in flight
-  // and only hands the spot over on the settled frame.
+  // header behind it. The pinned page toggle wears the same solid surface in
+  // flight and only hands the spot over on the settled frame.
   await page.mouse.move(1, 1);
-  expect(restingGlass.backdropFilter).toMatch(/^blur\(/);
+  expect(restingGlass.backdropFilter).toBe("none");
   const closeGlass = await circleGlass(close);
   expect(closeGlass.backdropFilter).toBe("none");
   expect(await paintsOpaqueFill(close)).toBe(true);
@@ -869,12 +869,8 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
     await paintsOpaqueFill(drawer.locator(".shell-drawer-header")),
     "the settled drawer's own opaque header is what sits behind the corner",
   ).toBe(true);
-  // Solid surfaces has no glass pass in that corner to hand over in the first
-  // place, so the toggle it replaces is flat there too, and the Close still
-  // paints no filter.
-  await page.evaluate(() => {
-    document.documentElement.dataset.solidSurfaces = "true";
-  });
+  // Solid surfaces are the unconditional default now, so the toggle paints the
+  // same flat surface in that corner and the Close still states no filter.
   await close.click();
   await expect(drawer).toBeHidden();
   await page.mouse.move(1, 1);
@@ -886,9 +882,6 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   expect(solidResting.backdropFilter).toBe("none");
   expect((await circleGlass(close)).backdropFilter).toBe("none");
   expect(await paintsOpaqueFill(close)).toBe(true);
-  await page.evaluate(() => {
-    delete document.documentElement.dataset.solidSurfaces;
-  });
   const opened = await close.boundingBox();
   if (!opened) throw new Error("Missing drawer close circle");
   // The same circle to the pixel: same corner, same 44px box.
@@ -940,7 +933,7 @@ test("phone navigation keeps one inline circle at the page's top-left corner", a
   await expect(menu).toBeFocused();
 });
 
-test("phone corner circle keeps its glass in flight and lands without a filter", async ({
+test("phone corner circle keeps its solid surface in flight and lands without a filter", async ({
   page,
   isMobile,
 }) => {
@@ -952,8 +945,8 @@ test("phone corner circle keeps its glass in flight and lands without a filter",
   const close = drawer.locator(".shell-drawer-close");
   await expect(menu).toHaveCSS("opacity", "1");
   // Sample every frame from the tap through the landing and back to a closed
-  // page: the circle that owns the corner has to stay glass while the page
-  // travels, and the settled drawer has to hand that spot to a circle with no
+  // page: the circle that owns the corner keeps its solid surface while the
+  // page travels, and the settled drawer hands that spot to a circle with no
   // filter pass at all.
   const frames = await menu.evaluate(async (button) => {
     const column = document.querySelector<HTMLElement>(".app-shell-col");
@@ -1004,9 +997,9 @@ test("phone corner circle keeps its glass in flight and lands without a filter",
   expect(travelling.length).toBeGreaterThan(0);
   for (const frame of travelling) {
     // The pinned toggle owns the corner for every frame of a register's slide,
-    // and its glass stays live there instead of waiting for the landing.
+    // and its solid surface stays there instead of waiting for the landing.
     expect(frame.triggerPainted).toBe(true);
-    expect(frame.triggerFilter).toMatch(/^blur\(/);
+    expect(frame.triggerFilter).toBe("none");
   }
   const landedOpen = frames.opening.filter((frame) => frame.x >= width - 2);
   expect(landedOpen.length).toBeGreaterThan(0);
@@ -1014,12 +1007,12 @@ test("phone corner circle keeps its glass in flight and lands without a filter",
   expect(settled.closePainted).toBe(true);
   expect(settled.closeFilter).toBe("none");
   expect(settled.triggerFilter).toBe("none");
-  // The open page keeps its glass, so the close that follows still travels on a
-  // live blurred circle and lands on the plain one.
+  // The open page keeps its solid surface, so the close that follows still
+  // travels on the same flat circle and lands on the plain one.
   const landedClosed = frames.closing[frames.closing.length - 1];
   expect(landedClosed.x).toBeLessThan(1);
   expect(landedClosed.triggerPainted).toBe(true);
-  expect(landedClosed.triggerFilter).toMatch(/^blur\(/);
+  expect(landedClosed.triggerFilter).toBe("none");
 });
 
 test("phone drawer clears its page effects with the slide", async ({

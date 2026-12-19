@@ -12,6 +12,7 @@ import { Input } from "./ui/input";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
+import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { QueryMore } from "./query-more";
 import { ScreenNotice } from "./screen-notice";
 import type { ExecuteOwnerSecurityAction } from "./owner-security-action";
@@ -171,30 +172,37 @@ export function TelegramAdminsPanel({
               </div>
             </div>
           )}
-          {rows.map((row) => (
-            <div key={row.telegramId} className="settings-list-row">
-              <div className="settings-list-main">
-                <p className="settings-list-title break-all tabular-nums">
-                  {row.telegramId}
-                </p>
-                <p className="settings-list-meta">
-                  {row.enabled ? "Allowed" : "Disabled"} · Updated{" "}
-                  <time dateTime={row.updatedAt}>
-                    {fmtDateTime(row.updatedAt)}
-                  </time>
-                </p>
+          {rows.map((row) => {
+            const menuItems: MoreMenuItem[] = [
+              {
+                id: "remove",
+                label: "Remove",
+                destructive: true,
+                disabled: busy,
+                onSelect: () => void remove(row.telegramId),
+              },
+            ];
+            return (
+              <div key={row.telegramId} className="settings-list-row">
+                <div className="settings-list-main">
+                  <p className="settings-list-title break-all tabular-nums">
+                    {row.telegramId}
+                  </p>
+                  <p className="settings-list-meta">
+                    {row.enabled ? "Allowed" : "Disabled"} · Updated{" "}
+                    <time dateTime={row.updatedAt}>
+                      {fmtDateTime(row.updatedAt)}
+                    </time>
+                  </p>
+                </div>
+                <MoreMenu
+                  items={menuItems}
+                  label={`Actions for Telegram administrator ${row.telegramId}`}
+                  disabled={busy}
+                />
               </div>
-              <Button
-                size="sm"
-                variant="destructive-outline"
-                disabled={busy}
-                aria-label={`Remove Telegram administrator ${row.telegramId}`}
-                onClick={() => void remove(row.telegramId)}
-              >
-                Remove
-              </Button>
-            </div>
-          ))}
+            );
+          })}
           {admins.data && rows.length === 0 && !admins.hasNextPage && (
             <p className="settings-list-empty">
               No additional Telegram administrators are allowed.

@@ -38,7 +38,7 @@ async function expectCompanyName(page: Page, name: string) {
   return trigger;
 }
 
-test("the phone company picker blurs the open drawer behind it and drops blur under high contrast", async ({
+test("the phone company picker dims the open drawer behind it with a flat scrim", async ({
   page,
   isMobile,
 }) => {
@@ -50,9 +50,9 @@ test("the phone company picker blurs the open drawer behind it and drops blur un
     '[data-slot="field-action-sheet-overlay"]:visible',
   );
   await expect(picker).toBeVisible();
-  // Phone choice sheets soften the screen behind `--overlay-backdrop-filter`
-  // while keeping the sheet panel itself sharp; high contrast drops blur cleanly.
-  await expect(backdrop).toHaveCSS("backdrop-filter", /^blur\(/);
+  // Phone choice sheets dim the screen behind a flat scrim with no backdrop
+  // blur while keeping the sheet panel itself sharp.
+  await expect(backdrop).toHaveCSS("backdrop-filter", "none");
   await expect(picker).toHaveCSS("filter", "none");
   await expect(page.locator(".shell-nav-drawer")).toHaveCSS("filter", "none");
 

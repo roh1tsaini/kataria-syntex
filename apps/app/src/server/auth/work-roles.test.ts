@@ -101,7 +101,6 @@ function database(steps: Step[]) {
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const telegramEnv: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
-  TELEGRAM_GROUP_ID: "-1001234567890",
   TELEGRAM_WEBHOOK_SECRET: "work-role-test-secret".padEnd(32, "x"),
 };
 const auth: AuthContext = {
@@ -124,8 +123,8 @@ function telegramActor(nonce: string, updateId = 123_456) {
     {
       updateId,
       actorId: 67890,
-      chatId: -1001234567890,
-      chatType: "supergroup",
+      chatId: 67890,
+      chatType: "private",
       messageTimestamp: Math.floor(now / 1000),
     },
     now,
@@ -177,7 +176,7 @@ function telegramAuthority(
         nonce: "00000000-0000-4000-8000-000000000099",
         source_update_id: "123456",
         actor_id: "67890",
-        group_id: "-1001234567890",
+        group_id: "67890",
         action_kind: actionKind,
         payload_json: payloadJson,
         status,
@@ -347,7 +346,7 @@ describe("owner work-role storage", () => {
         permissions: [],
         allWorkPermissions: false,
       }),
-    ).rejects.toMatchObject({ code: "recent_totp_required" });
+    ).rejects.toMatchObject({ code: "owner_proof_required" });
     f.done();
   });
 
