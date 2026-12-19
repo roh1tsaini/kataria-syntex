@@ -875,7 +875,7 @@ describe("TiDB operation register transactions", () => {
     conflictDb.done();
   });
 
-  test("delivery challan validates packed box weights, allocates stock, resolves location and customer tag", async () => {
+  test("delivery challan validates packed box weights, allocates stock, resolves location address", async () => {
     const challanInput = challanSaveSchema.parse({
       revision: null,
       reason: "",
@@ -918,16 +918,12 @@ describe("TiDB operation register transactions", () => {
         row: { id: companyId },
       },
       {
-        query: /^select `id`, `name`, `address` from `parties`.*for update$/,
-        row: { id: "party-1", name: "Shree Textiles", address: "" },
+        query: /^select `id`, `name` from `parties`.*for update$/,
+        row: { id: "party-1", name: "Shree Textiles" },
       },
       {
-        query: /^select `id`, `name` from `locations`/,
-        row: { id: "loc-1", name: "Surat Unit 2" },
-      },
-      {
-        query: /^select .* from `parties`.*for update$/,
-        row: { id: "party-1", tags: '["customer"]' },
+        query: /^select `id`, `address` from `locations`/,
+        row: { id: "loc-1", address: "Gate 2, Ring Road, Surat" },
       },
       { query: /^select .* from `operation_series_settings`.*for update$/ },
       {
@@ -972,7 +968,7 @@ describe("TiDB operation register transactions", () => {
         inspect: (q) => {
           expect(q).toContain("DC1-4");
           expect(q).toContain("Shree Textiles");
-          expect(q).toContain("Surat Unit 2");
+          expect(q).toContain("Gate 2, Ring Road, Surat");
         },
       },
       ...historySteps(0),
@@ -1073,8 +1069,8 @@ describe("TiDB operation register transactions", () => {
         },
       },
       {
-        query: /^select `id`, `name`, `address` from `parties`.*for update$/,
-        row: { id: "party-1", name: "Shree Textiles", address: "" },
+        query: /^select `id`, `name` from `parties`.*for update$/,
+        row: { id: "party-1", name: "Shree Textiles" },
       },
       {
         query: /^update `operation_records`/,

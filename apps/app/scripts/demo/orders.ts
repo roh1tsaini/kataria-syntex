@@ -112,7 +112,7 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     }
     return {
       partyName: party.name,
-      deliveryLocationName: location?.name ?? null,
+      deliveryLocationName: null,
       deliveryLocationAddress: location?.address ?? null,
       lines,
     };
@@ -146,13 +146,6 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     const row = { order, deletedAt: null, versions: [] } satisfies DemoOrder;
     version(row, "create", null);
     orders.push(row);
-    const party = data.parties.find((p) => p.id === input.partyId);
-    const master = data.masters.find(
-      (p) => p.kind === "party" && p.id === input.partyId,
-    );
-    if (party && !party.tags.includes("customer")) party.tags.push("customer");
-    if (master?.kind === "party" && !master.tags.includes("customer"))
-      master.tags.push("customer");
     return row;
   }
   for (const [i, seed] of data.orderSeeds.entries()) {
@@ -583,7 +576,7 @@ export function demoOrdersApi(data: Data, registers: Operations) {
       ),
       locationNames: Object.fromEntries(
         data.masters.flatMap((m) =>
-          m.kind === "party" ? m.locations.map((l) => [l.id, l.name]) : [],
+          m.kind === "party" ? m.locations.map((l) => [l.id, l.address]) : [],
         ),
       ),
     });

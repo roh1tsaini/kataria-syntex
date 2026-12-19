@@ -74,19 +74,16 @@ function partyRecords(
     parsedRecord(row.id, {
       ...row,
       kind: "party",
-      tags: parseTags(row.tags),
       address: row.address ?? "",
       gstin: row.gstin ?? "",
       mobile: row.mobile ?? "",
-      shortCode: row.shortCode ?? "",
       city: row.city ?? "",
       state: row.state ?? "",
-      printNameOnDocument: row.printNameOnDocument !== 0,
       locations: delivery
         .filter((location) => location.partyId === row.id)
         .map((location) => ({
-          ...location,
-          isDefault: Boolean(location.isDefault),
+          id: location.id,
+          address: location.address,
         })),
       jobWorker: workers.find((worker) => worker.partyId === row.id) ?? null,
     }),
@@ -227,111 +224,13 @@ export async function masterHistory(
         : "edit",
     at: row.at,
     byName: row.byName ?? "System",
-    // Earlier inline-created records have only name (and possibly tags).
+    // Earlier inline-created records have only name.
     data: historyMasterInput(kind, row.data),
     before:
       row.beforeData === null
         ? undefined
         : nullableHistoryMasterInput(kind, row.beforeData),
   }));
-}
-
-type PartyUse =
-  | ReadonlyMap<string, readonly string[]>
-  | ReadonlyArray<readonly [string, string]>;
-
-function isPartyTagMap(
-  uses: PartyUse,
-): uses is ReadonlyMap<string, readonly string[]> {
-  return uses instanceof Map;
-}
-
-/**
- * Tags several parties in one locked pass. Ids are deduplicated and locked in
- * ascending order, so concurrent saves that touch overlapping parties queue in
- * the same order instead of deadlocking. A party that already carries every
- * requested tag causes no write and no history version, and one that gains a
- * tag gets one batched read of its locations and job-worker settings for the
- * before/after snapshots. Runs inside the caller's transaction: every query is
- * awaited before the next one starts.
- */
-export async function tagPartiesByUse(
-  tx: Transaction,
-  uses: PartyUse,
-  userId: string,
-): Promise<void> {
-  const wanted = new Map<string, string[]>();
-  const add = (id: string, tag: string) => {
-    const tags = wanted.get(id) ?? [];
-    if (!tags.includes(tag)) tags.push(tag);
-    wanted.set(id, tags);
-  };
-  if (isPartyTagMap(uses)) {
-    for (const [id, tags] of uses) for (const tag of tags) add(id, tag);
-  } else {
-    for (const [id, tag] of uses) add(id, tag);
-  }
-  const ids = [...wanted.keys()].sort();
-  if (!ids.length) return;
-
-  const locked = await tx
-    .select()
-    .from(parties)
-    .where(and(inArray(parties.id, ids), isNull(parties.deletedAt)))
-    .orderBy(asc(parties.id))
-    .for("update");
-  const changed = locked.flatMap((row) => {
-    const current = parseTags(row.tags);
-    const added = (wanted.get(row.id) ?? []).filter(
-      (tag) => !current.includes(tag),
-    );
-    return added.length ? [{ row, tags: [...current, ...added] }] : [];
-  });
-  if (!changed.length) return;
-
-  const changedIds = changed.map(({ row }) => row.id);
-  const delivery = await tx
-    .select()
-    .from(locations)
-    .where(inArray(locations.partyId, changedIds));
-  const workers = await tx
-    .select()
-    .from(jobWorkers)
-    .where(inArray(jobWorkers.partyId, changedIds));
-  const before = new Map(
-    partyRecords(
-      changed.map(({ row }) => row),
-      delivery,
-      workers,
-    ).map((record) => [record.id, record]),
-  );
-  for (const { row, tags } of changed) {
-    const record = before.get(row.id);
-    if (record?.kind !== "party") continue;
-    const data = { ...record, tags };
-    await tx
-      .update(parties)
-      .set({ tags: JSON.stringify(tags), updatedAt: toIso(new Date()) })
-      .where(eq(parties.id, row.id));
-    await appendVersion(tx, {
-      entity: "party",
-      recordId: row.id,
-      kind: "edit",
-      data: masterInputSchema.parse(data),
-      before: masterInputSchema.parse(record),
-      userId,
-    });
-  }
-}
-
-/** One party, one tag: the single-use shape of the batched tagger. */
-export async function tagPartyByUse(
-  tx: Transaction,
-  id: string,
-  tag: string,
-  userId: string,
-): Promise<void> {
-  await tagPartiesByUse(tx, [[id, tag]], userId);
 }
 
 /** One settings row serializes every quality write; nothing else locks it. */
@@ -444,9 +343,7 @@ export async function saveMaster(
       if (
         input.kind === "party" &&
         recordId === IN_HOUSE_PARTY_ID &&
-        (input.name !== IN_HOUSE_PARTY_NAME ||
-          !input.tags.includes("job worker") ||
-          !input.jobWorker)
+        (input.name !== IN_HOUSE_PARTY_NAME || !input.jobWorker)
       )
         throw new MasterError("invalid_request");
       const common = { name: input.name, updatedAt: now };
@@ -482,18 +379,10 @@ export async function saveMaster(
             address: input.address,
             gstin: input.gstin,
             mobile: input.mobile,
-            shortCode: input.shortCode,
             city: input.city,
             state: input.state,
-            printNameOnDocument: Number(input.printNameOnDocument),
             defaultBrokerId: input.defaultBrokerId,
-            tags: JSON.stringify(
-              input.jobWorker
-                ? [...new Set([...input.tags, "job worker"])]
-                : input.tags,
-            ),
           };
-          input = { ...input, tags: parseTags(values.tags) };
           if (id)
             await tx
               .update(parties)
@@ -505,9 +394,9 @@ export async function saveMaster(
               .values({ ...values, id: recordId, createdAt: now });
           await tx.delete(locations).where(eq(locations.partyId, recordId));
           const locationRows = input.locations.map((location) => ({
-            ...location,
+            id: location.id,
+            address: location.address,
             partyId: recordId,
-            isDefault: Number(location.isDefault),
           }));
           if (locationRows.length)
             await tx.insert(locations).values(locationRows);

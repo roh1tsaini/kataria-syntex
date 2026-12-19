@@ -26,7 +26,6 @@ export {
   deliveryChallanView,
   firmFromMaster,
   partyFromMaster,
-  partyPrintsName,
   shadeText,
   type ChallanPrintSources,
 } from "@kataria-syntex/shared/challan-view";
@@ -36,19 +35,18 @@ const collator = new Intl.Collator("en-IN", { numeric: true });
 
 /**
  * One sticker per packed box, in box order. Reject boxes are not dispatched,
- * so they get no sticker. A hidden or missing party leaves the line blank.
+ * so they get no sticker. A missing party leaves the name line blank.
  */
 export function cartonStickerViews(
   record: PackingRecord,
   sources: {
     firmName: string;
-    party: { name: string; printName: boolean } | null;
+    party: { name: string } | null;
     colors: ReadonlyMap<string, ColorMaster>;
   },
 ): CartonStickerView[] {
   const shade = shadeText(record.colorId, record.colorLabel, sources.colors);
-  const partyName =
-    sources.party && sources.party.printName ? sources.party.name : null;
+  const partyName = sources.party ? sources.party.name : null;
   const financialYear = record.financialYear || financialYearLabel(record.date);
   return record.boxes
     .filter((box) => !box.isReject)

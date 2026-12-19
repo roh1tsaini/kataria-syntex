@@ -24,25 +24,14 @@ import {
   registerWords,
 } from "../../src/server/lib/register-read.ts";
 
-/** The stored form of a master payload: schema parsing plus the implied tag. */
+/** The stored form of a master payload: schema parsing only. */
 function normalizedMasterInput(value: MasterInput): MasterInput {
-  const parsed = masterInputSchema.parse(value);
-  if (parsed.kind === "party" && parsed.jobWorker) {
-    return {
-      ...parsed,
-      tags: [...new Set([...parsed.tags, "job worker"])],
-    };
-  }
-  return parsed;
+  return masterInputSchema.parse(value);
 }
 
 /** Canonical form for comparing two master payloads. */
 function canonicalMasterPayload(value: MasterInput): unknown {
-  const parsed = normalizedMasterInput(value);
-  if (parsed.kind === "party") {
-    return { ...parsed, tags: [...parsed.tags].sort() };
-  }
-  return parsed;
+  return normalizedMasterInput(value);
 }
 
 function masterInputsEqual(a: MasterInput, b: MasterInput): boolean {
@@ -87,8 +76,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     const history = versions.get(id) ?? [];
     const nextVersion = (recordCounters.get(id) ?? 0) + 1;
     recordCounters.set(id, nextVersion);
-    if (input.kind === "party" && input.jobWorker)
-      input = { ...input, tags: [...new Set([...input.tags, "job worker"])] };
     const record = { ...input, id };
     const index = records.findIndex((row) => row.id === id);
     if (index < 0) records.push(record);
@@ -108,16 +95,16 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     ]);
     if (record.kind === "company") {
       const found = data.companies.find((row) => row.id === id);
-      if (found) Object.assign(found, record);
-      else data.companies.push(record);
+      if (found) found.name = record.name;
+      else data.companies.push({ id: record.id, name: record.name });
     } else if (record.kind === "party") {
       const found = data.parties.find((row) => row.id === id);
-      if (found) Object.assign(found, record);
-      else data.parties.push(record);
+      if (found) found.name = record.name;
+      else data.parties.push({ id: record.id, name: record.name });
     } else if (record.kind === "quality") {
       const found = data.qualities.find((row) => row.id === id);
-      if (found) Object.assign(found, record);
-      else data.qualities.push(record);
+      if (found) found.name = record.name;
+      else data.qualities.push({ id: record.id, name: record.name });
     }
     return record;
   }
@@ -141,9 +128,7 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     return !(
       input.kind === "party" &&
       id === IN_HOUSE_PARTY_ID &&
-      (input.name !== IN_HOUSE_PARTY_NAME ||
-        !input.tags.includes("job worker") ||
-        !input.jobWorker)
+      (input.name !== IN_HOUSE_PARTY_NAME || !input.jobWorker)
     );
   };
   app.get("/masters/:kind", (c) => {
@@ -290,7 +275,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
   });
   for (const [path, kind] of [
     ["companies", "company"],
-    ["parties", "party"],
     ["qualities", "quality"],
   ] as const) {
     app.get(`/${path}`, (c) =>
@@ -310,10 +294,27 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
       if (!body.success) return c.json({ error: "invalid_request" }, 400);
       const defaults = newMaster(kind);
       const input = { ...defaults, name: body.data.name };
-      if (input.kind === "party" && body.data.tag) input.tags = [body.data.tag];
       if (nameTaken(input)) return c.json({ error: "master_name_taken" }, 400);
       return c.json({ [kind]: save(input) }, 201);
     });
   }
+  // Parties list only id and name; create accepts only a name.
+  app.get("/parties", (c) =>
+    c.json({
+      parties: records
+        .filter((row) => row.kind === "party")
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((row) => ({ id: row.id, name: row.name })),
+    }),
+  );
+  app.post("/parties", async (c) => {
+    const body = z
+      .object({ name: z.string().trim().min(1).max(120) })
+      .safeParse(await c.req.json<unknown>().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid_request" }, 400);
+    const input = { ...newMaster("party"), name: body.data.name };
+    if (nameTaken(input)) return c.json({ error: "master_name_taken" }, 400);
+    return c.json({ party: save(input) }, 201);
+  });
   return { app, save };
 }

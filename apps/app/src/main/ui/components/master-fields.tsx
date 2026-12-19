@@ -6,15 +6,13 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode,
 } from "react";
-import { Check, Plus, Trash, X } from "lucide-react";
+import { Plus, Trash, X } from "lucide-react";
 import {
   masterInputSchema,
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
 import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
-import { PARTY_ROLE_TAGS } from "@kataria-syntex/shared/master-normalize";
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -25,12 +23,9 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
-import { PickerField } from "@/ui/components/ui/picker";
-import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
+import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { WeightInput } from "@/ui/components/weight-input";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
-import { Checkbox } from "@/ui/components/ui/checkbox";
-import { Badge } from "@/ui/components/ui/badge";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -51,14 +46,10 @@ type RowSheet<Row> = {
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_ERRORS: Errors = {};
 const MAX_PHONES = 10;
-const identityText = (item: string) => item;
+const MAX_LOCATIONS = 50;
 /** Fields whose typed text is stored uppercased, applied by the stable
  *  per-field handlers in MasterFields. */
-const UPPERCASE_MASTER_FIELDS: ReadonlySet<string> = new Set([
-  "shortCode",
-  "gstin",
-  "pan",
-]);
+const UPPERCASE_MASTER_FIELDS: ReadonlySet<string> = new Set(["gstin", "pan"]);
 /** One stable handler shape for every leaf field: wider than any single
  *  field's value type, so it assigns to each field's onChange. */
 type MasterFieldHandler = (
@@ -257,47 +248,6 @@ const WeightNumberField = memo(function WeightNumberField({
   );
 });
 
-const Toggle = memo(function Toggle({
-  children,
-  checked,
-  onChange,
-  disabled,
-  hint,
-}: {
-  children: ReactNode;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  disabled?: boolean;
-  /** One short line explaining why the choice is fixed. */
-  hint?: string;
-}) {
-  const id = useId();
-  const toggle = (
-    <label htmlFor={id} className="master-check">
-      <Checkbox
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      {children}
-    </label>
-  );
-  if (!hint) return toggle;
-  return (
-    <div className="grid gap-(--space-1)">
-      {toggle}
-      <p
-        id={`${id}-hint`}
-        className="text-(length:--text-meta) text-muted-foreground"
-      >
-        {hint}
-      </p>
-    </div>
-  );
-});
-
 function RemovePartButton({
   label,
   onClick,
@@ -446,128 +396,6 @@ function PhoneListField({
   );
 }
 
-const ROLE_TAGS: readonly string[] = PARTY_ROLE_TAGS;
-const PRESET_TAGS: ReadonlySet<string> = new Set(ROLE_TAGS);
-
-/**
- * The preset roles as one row of toggle chips. A role that brings its own
- * details (customer, job worker) reveals them right below.
- */
-function PartyRolesField({
-  value,
-  onToggle,
-  locked,
-}: {
-  value: readonly string[];
-  onToggle: (tag: string, selected: boolean) => void;
-  /** A role that cannot be removed, such as the In-house worker's. */
-  locked?: string;
-}) {
-  const id = useId();
-  return (
-    <Field>
-      <FieldLabel id={id}>Roles</FieldLabel>
-      <div role="group" aria-labelledby={id} className="master-role-chips">
-        {ROLE_TAGS.map((tag) => {
-          const selected = value.includes(tag);
-          return (
-            <Button
-              key={tag}
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-pressed={selected}
-              className="master-role-chip"
-              disabled={tag === locked}
-              onClick={() => onToggle(tag, !selected)}
-            >
-              {selected && <Check aria-hidden />}
-              {tag}
-            </Button>
-          );
-        })}
-      </div>
-    </Field>
-  );
-}
-
-/** Comma-separated words such as other names; keeps half-typed commas while typing. */
-const ListTextField = memo(function ListTextField({
-  label,
-  value,
-  onChange,
-  hint,
-  error,
-  normalize = identityText,
-}: {
-  label: string;
-  value: readonly string[];
-  onChange: (value: string[]) => void;
-  hint: string;
-  error?: string;
-  /** Applied to each item, so the saved spelling matches what stays typed. */
-  normalize?: (item: string) => string;
-}) {
-  const signature = value.join(", ");
-  const [draft, setDraft] = useState({ signature, text: signature });
-  const text = draft.signature === signature ? draft.text : signature;
-  return (
-    <TextField
-      label={label}
-      value={text}
-      onChange={(next) => {
-        const items = [
-          ...new Set(
-            next
-              .split(",")
-              .map((item) => normalize(item.trim()))
-              .filter(Boolean),
-          ),
-        ];
-        setDraft({ signature: items.join(", "), text: next });
-        onChange(items);
-      }}
-      hint={hint}
-      error={error}
-    />
-  );
-});
-
-function LocationTextFields({
-  location,
-  onChange,
-  index,
-  errors,
-}: {
-  location: Location;
-  onChange: (change: Partial<Location>) => void;
-  index: number;
-  errors: Errors;
-}) {
-  return (
-    <>
-      <TextField
-        label="Location name"
-        value={location.name}
-        onChange={(name) => onChange({ name })}
-        maxLength={120}
-        placeholder="e.g. Factory"
-        error={errors[`locations.${index}.name`]}
-        required
-      />
-      <TextField
-        label="Delivery address"
-        value={location.address}
-        onChange={(address) => onChange({ address })}
-        multiline
-        maxLength={1000}
-        error={errors[`locations.${index}.address`]}
-        required
-      />
-    </>
-  );
-}
-
 function TareWeightFields({
   value,
   onChange,
@@ -578,14 +406,7 @@ function TareWeightFields({
   error?: string;
 }) {
   const [unit, setUnit] = useState<"kg" | "g">("kg");
-  const [pieces, setPieces] = useState<number | null>(null);
-  const [total, setTotal] = useState<number | null>(null);
   const factor = unit === "kg" ? 1000 : 1;
-  const switchUnit = (next: "kg" | "g") => {
-    if (next === unit) return;
-    if (total !== null) setTotal((total * factor) / (next === "kg" ? 1000 : 1));
-    setUnit(next);
-  };
   return (
     <>
       <div className="receipt-weights-head">
@@ -605,7 +426,7 @@ function TareWeightFields({
                 size="sm"
                 aria-pressed={active}
                 data-choice-item=""
-                onClick={() => switchUnit(option)}
+                onClick={() => setUnit(option)}
               >
                 <SlidingChoiceIndicator active={active} />
                 {option}
@@ -628,43 +449,6 @@ function TareWeightFields({
           error={error}
         />
       </div>
-      <DisclosureGroup>
-        <DisclosureRow summary="Calculate from several pieces">
-          <div className="master-field-grid">
-            <NumberField
-              label="Number of pieces"
-              value={pieces}
-              onChange={setPieces}
-              min={1}
-            />
-            <WeightNumberField
-              label={`Total measured weight (${unit})`}
-              unit={unit}
-              value={total}
-              onChange={setTotal}
-            />
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="justify-self-start"
-            disabled={
-              pieces === null ||
-              !Number.isInteger(pieces) ||
-              pieces <= 0 ||
-              total === null ||
-              total <= 0 ||
-              !Number.isFinite(total)
-            }
-            onClick={() => {
-              if (pieces && total) onChange((total * factor) / pieces);
-            }}
-          >
-            Use average weight
-          </Button>
-        </DisclosureRow>
-      </DisclosureGroup>
     </>
   );
 }
@@ -681,15 +465,12 @@ export function MasterFields({
   recordId?: string;
 }) {
   const parties = useMasters((s) => s.parties);
-  const defaultBrokerId = value.kind === "party" ? value.defaultBrokerId : null;
-  const defaultBrokerOptions = useMemo(
+  const defaultBrokerOptions = useMemo<PickerOption[]>(
     () =>
-      parties.filter(
-        (party) =>
-          party.id !== recordId &&
-          (party.tags.includes("broker") || party.id === defaultBrokerId),
-      ),
-    [parties, recordId, defaultBrokerId],
+      parties
+        .filter((party) => party.id !== recordId)
+        .map((party) => ({ id: party.id, name: party.name })),
+    [parties, recordId],
   );
   const inHouse = value.kind === "party" && recordId === IN_HOUSE_PARTY_ID;
   const phone = useFormFactor();
@@ -716,13 +497,9 @@ export function MasterFields({
     if (value.kind !== "party") return;
     const index = value.locations.findIndex((row) => row.id === id);
     if (index >= 0) shiftErrors("locations", index);
-    const rows = value.locations.filter((row) => row.id !== id);
     onChange({
       ...value,
-      locations:
-        rows.length && !rows.some((row) => row.isDefault)
-          ? rows.map((row, i) => ({ ...row, isDefault: i === 0 }))
-          : rows,
+      locations: value.locations.filter((row) => row.id !== id),
     });
   };
   const commitLocation = () => {
@@ -736,12 +513,7 @@ export function MasterFields({
       id === null
         ? [...value.locations, draft]
         : value.locations.map((row) => (row.id === id ? draft : row));
-    const next = {
-      ...value,
-      locations: draft.isDefault
-        ? rows.map((row) => ({ ...row, isDefault: row.id === draft.id }))
-        : rows,
-    };
+    const next = { ...value, locations: rows };
     const issues = rowIssues(next, `locations.${index}`);
     if (Object.keys(issues).length) {
       setLocationSheet({ ...locationSheet, errors: issues });
@@ -804,23 +576,7 @@ export function MasterFields({
       : rows.findIndex((row) => row.id === sheet.id);
   return (
     <div className="master-fields">
-      {value.kind === "party" ? (
-        <div className="master-field-grid">
-          {nameField}
-          <TextField
-            label="Short code"
-            value={value.shortCode}
-            onChange={fieldHandler("shortCode")}
-            maxLength={12}
-            autoCapitalize="characters"
-            spellCheck={false}
-            hint="Printed on reports and job-work papers."
-            error={errors.shortCode}
-          />
-        </div>
-      ) : (
-        nameField
-      )}
+      {nameField}
       {value.kind === "company" && (
         <>
           <TextField
@@ -888,86 +644,63 @@ export function MasterFields({
       )}
       {value.kind === "party" && (
         <>
-          <PartyRolesField
-            value={value.tags}
-            locked={inHouse ? "job worker" : undefined}
-            onToggle={(tag, selected) => {
-              const dropped = !selected;
-              onChange({
-                ...value,
-                tags: selected
-                  ? [...value.tags, tag]
-                  : value.tags.filter((item) => item !== tag),
-                // A role's details belong to the role, so dropping the role
-                // drops them too; the server stores them only while tagged.
-                jobWorker:
-                  tag === "job worker" && dropped ? null : value.jobWorker,
-              });
-            }}
+          <PickerField
+            label="Default broker"
+            optional
+            clearLabel="No broker"
+            value={value.defaultBrokerId}
+            options={defaultBrokerOptions}
+            onChange={(defaultBrokerId) =>
+              onChange({ ...value, defaultBrokerId })
+            }
+            addLabel="Add broker"
+            onAdd={async (name) =>
+              (await useMasters.getState().addParty(name)).id
+            }
+            placeholder="Choose broker"
+            error={errors.defaultBrokerId}
           />
-          {(value.tags.includes("customer") || value.defaultBrokerId) && (
-            <PickerField
-              label="Default broker"
-              optional
-              clearLabel="No broker"
-              value={value.defaultBrokerId}
-              options={defaultBrokerOptions}
-              onChange={(defaultBrokerId) =>
-                onChange({ ...value, defaultBrokerId })
-              }
-              addLabel="Add broker"
-              onAdd={async (name) =>
-                (await useMasters.getState().addParty(name, "broker")).id
-              }
-              placeholder="Choose broker"
-              error={errors.defaultBrokerId}
-            />
-          )}
-          {(inHouse ||
-            value.tags.includes("job worker") ||
-            value.jobWorker !== null) && (
-            <section
-              className="master-role-section"
-              aria-labelledby={`${sectionId}-job-worker`}
-            >
-              <h3 id={`${sectionId}-job-worker`} className="form-section-title">
-                Job worker details
-              </h3>
-              <div className="master-field-grid">
-                <NumberField
-                  label="Dye batch capacity (cones)"
-                  value={value.jobWorker?.capacityCones ?? null}
-                  onChange={(capacityCones) =>
-                    onChange({
-                      ...value,
-                      jobWorker: {
-                        alertDays: value.jobWorker?.alertDays ?? null,
-                        capacityCones,
-                      },
-                    })
-                  }
-                  min={1}
-                  error={errors["jobWorker.capacityCones"]}
-                />
-                <NumberField
-                  label="Pending alert after (days)"
-                  value={value.jobWorker?.alertDays ?? null}
-                  onChange={(alertDays) =>
-                    onChange({
-                      ...value,
-                      jobWorker: {
-                        capacityCones: value.jobWorker?.capacityCones ?? null,
-                        alertDays,
-                      },
-                    })
-                  }
-                  min={1}
-                  hint="Sends still pending after this many days show as Overdue."
-                  error={errors["jobWorker.alertDays"]}
-                />
-              </div>
-            </section>
-          )}
+          <section
+            className="master-role-section"
+            aria-labelledby={`${sectionId}-job-worker`}
+          >
+            <h3 id={`${sectionId}-job-worker`} className="form-section-title">
+              Job worker settings
+            </h3>
+            <div className="master-field-grid">
+              <NumberField
+                label="Dye batch capacity (cones)"
+                value={value.jobWorker?.capacityCones ?? null}
+                onChange={(capacityCones) =>
+                  onChange({
+                    ...value,
+                    jobWorker: {
+                      alertDays: value.jobWorker?.alertDays ?? null,
+                      capacityCones,
+                    },
+                  })
+                }
+                min={1}
+                error={errors["jobWorker.capacityCones"]}
+              />
+              <NumberField
+                label="Pending alert after (days)"
+                value={value.jobWorker?.alertDays ?? null}
+                onChange={(alertDays) =>
+                  onChange({
+                    ...value,
+                    jobWorker: {
+                      capacityCones: value.jobWorker?.capacityCones ?? null,
+                      alertDays,
+                    },
+                  })
+                }
+                min={1}
+                hint="Sends still pending after this many days show as Overdue."
+                error={errors["jobWorker.alertDays"]}
+              />
+            </div>
+          </section>
           <TextField
             label="Address"
             value={value.address}
@@ -1009,35 +742,19 @@ export function MasterFields({
               error={errors.mobile}
             />
           </div>
-          <Toggle
-            checked={value.printNameOnDocument}
-            onChange={fieldHandler("printNameOnDocument")}
-            hint={
-              value.printNameOnDocument
-                ? undefined
-                : "Challans and carton stickers leave the party name blank."
-            }
-          >
-            Print name on challans and stickers
-          </Toggle>
           <section
             className="master-fields"
             aria-labelledby={`${sectionId}-locations`}
           >
             <h3 id={`${sectionId}-locations`} className="form-section-title">
-              Delivery locations
+              Delivery addresses
             </h3>
             {phone &&
               value.locations.map((location, index) => (
                 <RowSummaryCard
                   key={location.id}
-                  title={location.name.trim() || `Location ${index + 1}`}
-                  label={`Location ${index + 1}`}
-                  status={
-                    location.isDefault ? (
-                      <Badge variant="secondary">Default</Badge>
-                    ) : undefined
-                  }
+                  title={`Address ${index + 1}`}
+                  label={`Address ${index + 1}`}
                   facts={[location.address.trim()]}
                   emptyText="No address yet"
                   error={
@@ -1045,7 +762,7 @@ export function MasterFields({
                       ? undefined
                       : firstRowError(rowErrors, `locations.${index}`)
                   }
-                  editLabel={`Edit location ${index + 1}`}
+                  editLabel={`Edit address ${index + 1}`}
                   onEdit={() =>
                     setLocationSheet({
                       id: location.id,
@@ -1059,7 +776,7 @@ export function MasterFields({
                           ),
                     })
                   }
-                  removeLabel={`Remove location ${index + 1}`}
+                  removeLabel={`Remove address ${index + 1}`}
                   onRemove={() => removeLocation(location.id)}
                 />
               ))}
@@ -1068,17 +785,11 @@ export function MasterFields({
                 <div className="entry-table-wrap">
                   <table
                     className="entry-table"
-                    aria-label="Delivery locations"
+                    aria-label="Delivery addresses"
                   >
                     <thead>
                       <tr>
                         <th scope="col">#</th>
-                        <th scope="col" className="entry-th-center">
-                          Default
-                        </th>
-                        <th scope="col" className="entry-th-required">
-                          Location name
-                        </th>
                         <th scope="col" className="entry-th-required">
                           Address
                         </th>
@@ -1092,47 +803,10 @@ export function MasterFields({
                         <tr
                           key={location.id}
                           className="entry-row"
-                          aria-label={`Location ${index + 1}`}
+                          aria-label={`Address ${index + 1}`}
                         >
                           <td>
                             <span className="entry-row-index">{index + 1}</span>
-                          </td>
-                          <td>
-                            <div className="entry-cell-check">
-                              <Checkbox
-                                checked={location.isDefault}
-                                aria-label={`Default delivery location ${index + 1}`}
-                                onChange={() =>
-                                  onChange({
-                                    ...value,
-                                    locations: value.locations.map((row) => ({
-                                      ...row,
-                                      isDefault: row.id === location.id,
-                                    })),
-                                  })
-                                }
-                              />
-                            </div>
-                          </td>
-                          <td className="[&_[data-slot=field-label]]:sr-only">
-                            <TextField
-                              label="Location name"
-                              value={location.name}
-                              onChange={(name) =>
-                                onChange({
-                                  ...value,
-                                  locations: value.locations.map((row) =>
-                                    row.id === location.id
-                                      ? { ...row, name }
-                                      : row,
-                                  ),
-                                })
-                              }
-                              maxLength={120}
-                              placeholder="e.g. Factory"
-                              error={rowErrors[`locations.${index}.name`]}
-                              required
-                            />
                           </td>
                           <td className="[&_[data-slot=field-label]]:sr-only">
                             <TextField
@@ -1158,7 +832,7 @@ export function MasterFields({
                             <button
                               type="button"
                               className="entry-row-remove"
-                              aria-label={`Remove location ${index + 1}`}
+                              aria-label={`Remove address ${index + 1}`}
                               onClick={async (event) => {
                                 await animateRowRemoval(
                                   event.currentTarget.closest<HTMLElement>(
@@ -1179,28 +853,25 @@ export function MasterFields({
                 {errors.locations && (
                   <FieldError>{errors.locations}</FieldError>
                 )}
-                <div className="entry-table-toolbar">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      const location = {
-                        id: randomId(),
-                        name: "",
-                        address: "",
-                        isDefault: value.locations.length === 0,
-                      };
-                      onChange({
-                        ...value,
-                        locations: [...value.locations, location],
-                      });
-                    }}
-                  >
-                    <Plus aria-hidden />
-                    Add location
-                  </Button>
-                </div>
+                {value.locations.length < MAX_LOCATIONS && (
+                  <div className="entry-table-toolbar">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const location = { id: randomId(), address: "" };
+                        onChange({
+                          ...value,
+                          locations: [...value.locations, location],
+                        });
+                      }}
+                    >
+                      <Plus aria-hidden />
+                      Add address
+                    </Button>
+                  </div>
+                )}
               </>
             )}
             {phone && (
@@ -1208,28 +879,25 @@ export function MasterFields({
                 {errors.locations && (
                   <FieldError>{errors.locations}</FieldError>
                 )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="self-start"
-                  onClick={() => {
-                    const location = {
-                      id: randomId(),
-                      name: "",
-                      address: "",
-                      isDefault: value.locations.length === 0,
-                    };
-                    setLocationSheet({
-                      id: null,
-                      draft: location,
-                      errors: {},
-                    });
-                  }}
-                >
-                  <Plus aria-hidden />
-                  Add location
-                </Button>
+                {value.locations.length < MAX_LOCATIONS && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="self-start"
+                    onClick={() => {
+                      const location = { id: randomId(), address: "" };
+                      setLocationSheet({
+                        id: null,
+                        draft: location,
+                        errors: {},
+                      });
+                    }}
+                  >
+                    <Plus aria-hidden />
+                    Add address
+                  </Button>
+                )}
               </>
             )}
             {phone && (
@@ -1240,92 +908,38 @@ export function MasterFields({
                 }}
                 title={
                   locationSheet?.id == null
-                    ? "Add location"
-                    : `Edit location ${sheetIndex(value.locations, locationSheet) + 1}`
+                    ? "Add address"
+                    : `Edit address ${sheetIndex(value.locations, locationSheet) + 1}`
                 }
                 submitLabel={
-                  locationSheet?.id == null ? "Add location" : "Save changes"
+                  locationSheet?.id == null ? "Add address" : "Save changes"
                 }
                 onSubmit={commitLocation}
               >
                 {locationSheet && (
-                  <>
-                    <Toggle
-                      checked={locationSheet.draft.isDefault}
-                      disabled={value.locations.every(
-                        (row) => row.id === locationSheet.id,
-                      )}
-                      hint={
-                        value.locations.every(
-                          (row) => row.id === locationSheet.id,
-                        )
-                          ? "The only location is the default."
-                          : undefined
-                      }
-                      onChange={(checked) =>
-                        setLocationSheet({
-                          ...locationSheet,
-                          draft: {
-                            ...locationSheet.draft,
-                            // The default moves by choosing another one.
-                            isDefault:
-                              checked ||
-                              value.locations.every(
-                                (row) => row.id === locationSheet.id,
-                              ) ||
-                              value.locations.some(
-                                (row) =>
-                                  row.id === locationSheet.id && row.isDefault,
-                              ),
-                          },
-                        })
-                      }
-                    >
-                      Default delivery location
-                    </Toggle>
-                    <LocationTextFields
-                      location={locationSheet.draft}
-                      index={sheetIndex(value.locations, locationSheet)}
-                      errors={locationSheet.errors}
-                      onChange={(change) =>
-                        setLocationSheet({
-                          ...locationSheet,
-                          draft: { ...locationSheet.draft, ...change },
-                          errors: {},
-                        })
-                      }
-                    />
-                  </>
+                  <TextField
+                    label="Delivery address"
+                    value={locationSheet.draft.address}
+                    onChange={(address) =>
+                      setLocationSheet({
+                        ...locationSheet,
+                        draft: { ...locationSheet.draft, address },
+                        errors: {},
+                      })
+                    }
+                    multiline
+                    maxLength={1000}
+                    error={
+                      locationSheet.errors[
+                        `locations.${sheetIndex(value.locations, locationSheet)}.address`
+                      ]
+                    }
+                    required
+                  />
                 )}
               </RowSheetDialog>
             )}
           </section>
-          <DisclosureGroup>
-            <DisclosureRow
-              summary="More details"
-              defaultOpen={value.tags.some((tag) => !PRESET_TAGS.has(tag))}
-              openWhen={hasError(errors, "tags")}
-            >
-              <ListTextField
-                label="Other tags"
-                value={value.tags.filter((tag) => !PRESET_TAGS.has(tag))}
-                onChange={(custom) =>
-                  onChange({
-                    ...value,
-                    tags: [
-                      ...new Set([
-                        ...value.tags.filter((tag) => PRESET_TAGS.has(tag)),
-                        ...custom,
-                      ]),
-                    ],
-                  })
-                }
-                normalize={(tag) => tag.toLowerCase()}
-                hint="Your own labels for finding this party, separated by commas."
-                error={errors.tags ?? firstRowError(errors, "tags")}
-              />
-            </DisclosureRow>
-          </DisclosureGroup>
         </>
       )}
       {value.kind === "tare_item" && (

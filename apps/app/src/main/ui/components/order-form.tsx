@@ -43,12 +43,7 @@ import {
 import { masterListQuery } from "@/lib/masters-api";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -552,22 +547,18 @@ export function OrderForm({
   const selectedParty = records.find(
     (item) => item.kind === "party" && item.id === party,
   );
-  const locations =
-    selectedParty?.kind === "party" ? selectedParty.locations : [];
-  const selectedLocation = locations.find((item) => item.id === location);
+  const locationOptions = useMemo<PickerOption[]>(
+    () =>
+      (selectedParty?.kind === "party" ? selectedParty.locations : []).map(
+        (item) => ({ id: item.id, name: item.address }),
+      ),
+    [selectedParty],
+  );
   const partyOptions = useMemo<PickerOption[]>(
     () =>
       [...parties]
-        .sort((a, b) => {
-          const aCustomer = a.tags.includes("customer") ? 0 : 1;
-          const bCustomer = b.tags.includes("customer") ? 0 : 1;
-          return aCustomer - bCustomer || a.name.localeCompare(b.name);
-        })
-        .map((item) => ({
-          id: item.id,
-          name: item.name,
-          tags: item.tags.length ? item.tags.map(sentenceCase) : undefined,
-        })),
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((item) => ({ id: item.id, name: item.name })),
     [parties],
   );
   const qualityOptions = useMemo(
@@ -903,21 +894,13 @@ export function OrderForm({
                 onChange={(id) => {
                   setParty(id);
                   clearError("partyId");
-                  const record = recordsRef.current.find(
-                    (item) => item.kind === "party" && item.id === id,
-                  );
-                  setLocation(
-                    record?.kind === "party"
-                      ? (record.locations.find((item) => item.isDefault)?.id ??
-                          null)
-                      : null,
-                  );
+                  if (id !== party) setLocation(null);
                 }}
                 addLabel="Add party"
                 onAdd={
                   canWork(user, "masters.manage")
                     ? async (name) => {
-                        const created = await addParty(name, "customer");
+                        const created = await addParty(name);
                         const result = await listMasterRecords("party");
                         recordsRef.current = result.records;
                         setRecords(result.records);
@@ -939,22 +922,15 @@ export function OrderForm({
                 onInvalidChange={setInvalidDue}
               />
             </div>
-            {locations.length > 0 && (
-              <div className="grid gap-1">
-                <PickerField
-                  label="Delivery location"
-                  value={location}
-                  options={locations}
-                  placeholder="None"
-                  optional
-                  onChange={setLocation}
-                />
-                {selectedLocation && (
-                  <FieldDescription>
-                    {selectedLocation.address}
-                  </FieldDescription>
-                )}
-              </div>
+            {locationOptions.length > 0 && (
+              <PickerField
+                label="Delivery address"
+                value={location}
+                options={locationOptions}
+                placeholder="None"
+                optional
+                onChange={setLocation}
+              />
             )}
             {duplicates.length > 0 && (
               <ScreenNotice tone="warning">

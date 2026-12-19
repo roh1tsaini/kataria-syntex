@@ -153,18 +153,18 @@ describe("masterInputsEqual", () => {
     ).toBe(false);
   });
 
-  test("normalizes implied job-worker tag and tag ordering for parties", () => {
+  test("compares party job-worker settings and delivery locations", () => {
     const saved = masterInputSchema.parse({
       kind: "party",
       name: "Surat Dyeing",
-      tags: ["supplier", "job worker"],
       jobWorker: { capacityCones: 80, alertDays: 5 },
+      locations: [{ id: "loc-1", address: "Ring road" }],
     });
     const submitted = masterInputSchema.parse({
       kind: "party",
-      name: "Surat Dyeing",
-      tags: ["supplier"],
+      name: "  Surat Dyeing ",
       jobWorker: { capacityCones: 80, alertDays: 5 },
+      locations: [{ id: "loc-1", address: " Ring road " }],
     });
     expect(masterInputsEqual(saved, submitted)).toBe(true);
     expect(
@@ -172,16 +172,16 @@ describe("masterInputsEqual", () => {
         saved,
         masterInputSchema.parse({
           ...saved,
-          tags: ["job worker", "supplier"],
+          jobWorker: { capacityCones: 90, alertDays: 5 },
         }),
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       masterInputsEqual(
         saved,
         masterInputSchema.parse({
           ...saved,
-          jobWorker: { capacityCones: 90, alertDays: 5 },
+          locations: [{ id: "loc-1", address: "Ring road, Surat" }],
         }),
       ),
     ).toBe(false);
@@ -499,11 +499,8 @@ describe("saveMaster quality names and links", () => {
       address: null,
       gstin: null,
       mobile: null,
-      tags: '["broker"]',
-      short_code: null,
       city: null,
       state: null,
-      print_name_on_document: 1,
       default_broker_id: null,
       booking_station: null,
       godown_address: null,
@@ -524,7 +521,6 @@ describe("saveMaster quality names and links", () => {
     const submitted = masterInputSchema.parse({
       kind: "party",
       name: "Navkar Agency",
-      tags: ["broker"],
       defaultBrokerId: "party-1",
     });
     await expect(
@@ -555,16 +551,23 @@ describe("master equality, normalization and register search", () => {
     const partyA = masterInputSchema.parse({
       kind: "party",
       name: "Surat Express",
-      tags: ["customer"],
-      shortCode: "SXP",
       city: "Surat",
       state: "Gujarat",
-      printNameOnDocument: false,
+      locations: [{ id: "loc-1", address: "Ring road" }],
     });
     expect(
       masterInputsEqual(
         partyA,
-        masterInputSchema.parse({ ...partyA, printNameOnDocument: true }),
+        masterInputSchema.parse({ ...partyA, city: "Bhiwandi" }),
+      ),
+    ).toBe(false);
+    expect(
+      masterInputsEqual(
+        partyA,
+        masterInputSchema.parse({
+          ...partyA,
+          locations: [{ id: "loc-1", address: "Ring road, Surat" }],
+        }),
       ),
     ).toBe(false);
 
@@ -591,7 +594,7 @@ describe("master equality, normalization and register search", () => {
     ).toBe(true);
   });
 
-  test("strips removed transporter and tare-type fields before persisting", async () => {
+  test("strips removed party and tare-type fields before persisting", async () => {
     const partyCalls: string[] = [];
     const client = connect({
       host: "database.example.invalid",
@@ -651,8 +654,9 @@ describe("master equality, normalization and register search", () => {
       },
     });
     const db = drizzle({ client });
-    // Old clients may still send the removed transporter fields; the schema
-    // strips the unknown keys, so the save reads and writes cleanly without them.
+    // Old clients may still send the removed party and transporter fields; the
+    // schema strips the unknown keys, so the save reads and writes cleanly
+    // without them.
     const input = masterInputSchema.parse({
       kind: "party",
       name: "Plain Customer",
@@ -665,13 +669,18 @@ describe("master equality, normalization and register search", () => {
       godownAddress: "Should Clear",
       distanceKm: 120,
     });
+    expect("tags" in input).toBe(false);
+    expect("shortCode" in input).toBe(false);
+    expect("printNameOnDocument" in input).toBe(false);
     expect("bookingStation" in input).toBe(false);
     expect("godownAddress" in input).toBe(false);
     expect("distanceKm" in input).toBe(false);
     const party = await saveMaster(db, input, businessAuth);
     expect(party.kind).toBe("party");
     if (party.kind === "party") {
-      expect(party.printNameOnDocument).toBe(false);
+      expect("tags" in party).toBe(false);
+      expect("shortCode" in party).toBe(false);
+      expect("printNameOnDocument" in party).toBe(false);
     }
 
     const box = await saveMaster(
@@ -772,9 +781,13 @@ describe("master equality, normalization and register search", () => {
     await masterRegister(db, "party", { direction: "asc", q: "surat" }, scope);
     const partySql = seen.join("\n");
     expect(partySql).toContain("`parties`.`name`");
-    expect(partySql).toContain("`parties`.`short_code`");
+    expect(partySql).toContain("`parties`.`address`");
     expect(partySql).toContain("`parties`.`city`");
+    expect(partySql).not.toContain("`parties`.`short_code`");
+    expect(partySql).not.toContain("`parties`.`tags`");
+    expect(partySql).not.toContain("print_name_on_document");
     expect(partySql).toContain("from `locations`");
+    expect(partySql).toContain("`locations`.`address`");
     expect(partySql).toContain("from `job_workers`");
 
     seen.length = 0;

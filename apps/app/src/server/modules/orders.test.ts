@@ -144,7 +144,7 @@ describe("order transactions", () => {
       { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
       {
         query: /^select .* from `parties`.*for update$/,
-        rows: [{ id: "party", tags: '["customer"]' }],
+        rows: [{ id: "party" }],
       },
       {
         query: /^select .* from `locations`/,
@@ -664,39 +664,8 @@ test("create allocates a number and replays or conflicts on the operation", asyn
     { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
     {
       query: /^select .* from `parties`.*for update$/,
-      rows: [{ id: "party", tags: '["supplier"]' }],
+      rows: [{ id: "party" }],
     },
-    {
-      query: /^select .* from `parties`.*for update$/,
-      rows: [
-        {
-          id: "party",
-          name: "Customer",
-          address: null,
-          gstin: null,
-          mobile: null,
-          tags: '["supplier"]',
-          short_code: null,
-          city: null,
-          state: null,
-          print_name_on_document: 1,
-          default_broker_id: null,
-          booking_station: null,
-          godown_address: null,
-          distance_km: null,
-          created_at: timestamp,
-          updated_at: timestamp,
-          deleted_at: null,
-        },
-      ],
-    },
-    { query: /^select .* from `locations`/ },
-    { query: /^select .* from `job_workers`/ },
-    {
-      query: /^update `parties`/,
-      inspect: (q) => expect(q).toContain("customer"),
-    },
-    ...historyWrite("edit"),
     { query: /^select .* from `order_sequences`.*for update$/ },
     {
       query: /^insert into `order_sequences`/,
@@ -790,7 +759,7 @@ test("update retains closed line status and accepts a renamed denier", async () 
     { query: /^select .* from `qualities`/, rows: [{ name: "100D" }] },
     {
       query: /^select .* from `parties`.*for update$/,
-      rows: [{ id: "party", tags: '["customer"]' }],
+      rows: [{ id: "party" }],
     },
     {
       query: /^update `orders`/,
@@ -1063,7 +1032,7 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
     { query: /^select .* from `order_lines`/, rows: closed },
     {
       query: /^select .* from `parties`.*for update$/,
-      rows: [{ id: "party", tags: '["customer"]' }],
+      rows: [{ id: "party" }],
     },
     {
       query: /^update `orders`/,
@@ -1132,14 +1101,14 @@ test("history parses snapshots and resolves lookup names", async () => {
     },
     {
       query: /^select .* from `locations`/,
-      rows: [{ id: "location", name: "Current location" }],
+      rows: [{ id: "location", address: "Plot 4, Ring road" }],
     },
   ]);
   const result = await getOrderHistory(fixture.db, "order");
   expect(result.versions[0].data).toEqual(orderSnapshotSchema.parse(snapshot));
   expect(result.partyNames).toEqual({ party: "Current customer" });
   expect(result.colorNames).toEqual({ color: "Current color" });
-  expect(result.locationNames).toEqual({ location: "Current location" });
+  expect(result.locationNames).toEqual({ location: "Plot 4, Ring road" });
   fixture.done();
 });
 
@@ -1166,8 +1135,9 @@ test("restore clears a missing location while retaining its historical details",
       query: /^update `orders`/,
       inspect: (q) => {
         expect(q).toContain("`delivery_location_id` = null");
-        expect(q).toContain("Old location");
+        expect(q).toContain("`delivery_location_name` = null");
         expect(q).toContain("Old address");
+        expect(q).not.toContain("Old location");
         expect(q).toContain("`revision` = 2");
         expect(q).not.toContain("`number` =");
       },
@@ -1180,7 +1150,7 @@ test("restore clears a missing location while retaining its historical details",
         {
           ...orderRow("order", 1),
           revision: 2,
-          delivery_location_name: "Old location",
+          delivery_location_name: null,
           delivery_location_address: "Old address",
         },
       ],
@@ -1198,7 +1168,7 @@ test("restore clears a missing location while retaining its historical details",
     number: 1,
     revision: 2,
     deliveryLocationId: null,
-    deliveryLocationName: "Old location",
+    deliveryLocationName: null,
     deliveryLocationAddress: "Old address",
   });
   fixture.done();

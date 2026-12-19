@@ -27,7 +27,6 @@ import {
   deliveryChallanView,
   dispatchReportView,
   firmFromMaster,
-  partyPrintsName,
 } from "./operation-print-models";
 import { printLongDate } from "@kataria-syntex/shared/print-format";
 import { appQueryClient, registerAccountKey } from "./query";
@@ -123,14 +122,14 @@ export async function printChallanRecord(
   );
 }
 
-/** A party choice for stickers, with its "name will go" flag resolved. */
+/** The party whose name the stickers print. */
 export async function stickerParty(
   partyId: string | null,
-): Promise<{ name: string; printName: boolean } | null> {
+): Promise<{ name: string } | null> {
   if (!partyId) return null;
   const record = (await masters("party")).find((row) => row.id === partyId);
   if (!record) return null;
-  return { name: record.name, printName: partyPrintsName(record) };
+  return { name: record.name };
 }
 
 export async function printPackingStickers(

@@ -17,7 +17,6 @@ import { ChevronDown, Plus } from "lucide-react";
 
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 
-import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
   Combobox,
@@ -54,8 +53,6 @@ import { foldSearch } from "@kataria-syntex/shared/format";
 export type PickerOption = {
   id: string;
   name: string;
-  /** Role chips (parties), rendered after the name. */
-  tags?: string[];
   /** Section head the row sits under; options arrive already grouped. */
   group?: string;
   /** Other spellings typing also matches ("2-40", "COFFEE-1006", Hindi names). */
@@ -75,6 +72,13 @@ type PickerComboboxGroup = {
 /** Sentinel for the clear row: no record carries this id. */
 const NONE_ID = "__none__";
 const CREATE_ID = "__create__";
+
+/** HTML inputs strip newlines, which glues a multi-line picked name's words
+    together; the input shows the picked name on one line instead. Typed
+    queries and option labels keep their original text. */
+function oneLineName(name: string): string {
+  return name.replace(/\s*\r?\n\s*/g, " ");
+}
 
 function groupOptions(options: PickerOption[]): PickerComboboxGroup[] | null {
   if (!options.length || !options.every((option) => option.group)) return null;
@@ -153,15 +157,6 @@ const PickerItem = memo(function PickerItem({
       >
         {option.name}
       </span>
-      {option.tags && (
-        <span className="picker-option-tags">
-          {option.tags.map((tag) => (
-            <Badge key={tag} variant="secondary" className="shrink-0">
-              {tag}
-            </Badge>
-          ))}
-        </span>
-      )}
     </ComboboxItem>
   );
 });
@@ -743,7 +738,7 @@ export function PickerField({
           }
           handleOpenChange(next);
         }}
-        inputValue={query ?? selected?.name ?? defaultLabel ?? ""}
+        inputValue={query ?? oneLineName(selected?.name ?? defaultLabel ?? "")}
         onInputValueChange={(text, details) => {
           if (
             details.reason !== "input-change" &&

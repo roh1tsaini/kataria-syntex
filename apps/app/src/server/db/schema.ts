@@ -223,18 +223,10 @@ export const parties = mysqlTable(
     address: text("address"),
     gstin: varchar("gstin", { length: 15 }),
     mobile: varchar("mobile", { length: 24 }),
-    // JSON array: preset tags (supplier, customer, job worker) plus customs;
-    // the system adds tags by use (a first purchase tags supplier).
-    tags: text("tags")
-      .notNull()
-      .$defaultFn(() => "[]"),
-    shortCode: varchar("short_code", { length: 12 }),
     city: varchar("city", { length: 60 }),
     state: varchar("state", { length: 60 }),
-    // NAME JAYGA / NAME NAHI JAYGA: whether challans and stickers print the name.
-    printNameOnDocument: int("print_name_on_document").notNull().default(1),
-    // Another party tagged broker; checked on save, not a foreign key, so
-    // binning a broker never blocks its customers.
+    // Another party used as default broker; checked on save, not a foreign
+    // key, so binning a broker never blocks its customers.
     defaultBrokerId: varchar("default_broker_id", { length: 36 }),
     bookingStation: varchar("booking_station", { length: 120 }),
     godownAddress: text("godown_address"),
@@ -266,9 +258,7 @@ export const locations = mysqlTable(
     partyId: varchar("party_id", { length: 36 })
       .notNull()
       .references(() => parties.id),
-    name: varchar("name", { length: 120 }).notNull(),
     address: text("address").notNull(),
-    isDefault: int("is_default").notNull().default(0),
   },
   (t) => [index("idx_locations_party").on(t.partyId)],
 );

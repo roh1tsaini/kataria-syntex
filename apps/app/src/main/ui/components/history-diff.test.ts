@@ -35,25 +35,93 @@ test("compares identities and empty values", () => {
   });
 });
 
-test("matches locations by ID across reordering", () => {
+test("matches delivery addresses by location ID across reordering", () => {
   const party = masterInputSchema.parse({
     kind: "party",
     name: "Party",
     locations: [
-      { id: "a", name: "First", address: "Old", isDefault: true },
-      { id: "b", name: "Second", address: "Address", isDefault: false },
+      { id: "a", address: "Old address" },
+      { id: "b", address: "Same address" },
     ],
   });
   if (party.kind !== "party") throw new Error("wrong kind");
   const locations = [...party.locations]
     .reverse()
-    .map((row) => (row.id === "a" ? { ...row, address: "New" } : row));
+    .map((row) => (row.id === "a" ? { ...row, address: "New address" } : row));
   expect(
     compareFields(
       masterFields(party, []),
       masterFields({ ...party, locations }, []),
-    ).map((row) => row.label),
-  ).toEqual(["Location: First · Address"]);
+    ),
+  ).toEqual([
+    {
+      key: "location:a",
+      label: "Delivery address 2",
+      before: "Old address",
+      after: "New address",
+      beforeBlank: false,
+      afterBlank: false,
+    },
+  ]);
+});
+
+test("party diffs list delivery addresses with none of the removed fields", () => {
+  const party = masterInputSchema.parse({
+    kind: "party",
+    name: "Sagar Roadlines",
+    address: "Ring Road, Surat",
+    gstin: "24ABCDE1234F1Z5",
+    mobile: "98140 00000",
+    city: "Surat",
+    state: "Gujarat",
+    shortCode: "sgr",
+    tags: ["customer"],
+    printNameOnDocument: false,
+    locations: [
+      {
+        id: "loc1",
+        name: "Godown 2",
+        isDefault: true,
+        address: "Focal Point, Ludhiana",
+      },
+      {
+        id: "loc2",
+        name: "Mill gate",
+        isDefault: false,
+        address: "Adajan, Surat",
+      },
+    ],
+  });
+  if (party.kind !== "party") throw new Error("wrong kind");
+  const fields = masterFields(party, []);
+  expect(fields.map((field) => field.key)).toEqual([
+    "name",
+    "address",
+    "gstin",
+    "mobile",
+    "city",
+    "state",
+    "broker",
+    "location:loc1",
+    "location:loc2",
+  ]);
+  expect(fields.map((field) => field.label)).toEqual([
+    "Name",
+    "Address",
+    "GSTIN",
+    "Mobile",
+    "City",
+    "State",
+    "Default broker",
+    "Delivery address 1",
+    "Delivery address 2",
+  ]);
+  expect(fields.find((field) => field.key === "location:loc1")?.value).toBe(
+    "Focal Point, Ludhiana",
+  );
+  expect(fields.find((field) => field.key === "location:loc2")?.value).toBe(
+    "Adajan, Surat",
+  );
 });
 
 test("master diffs cover the simplified color, quality and tare fields", () => {

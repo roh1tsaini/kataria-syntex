@@ -185,7 +185,6 @@ function mockSql(
     parties: {
       id: "party-1",
       name: "Party",
-      tags: '["customer"]',
       deleted_at: null,
     },
     colors: {

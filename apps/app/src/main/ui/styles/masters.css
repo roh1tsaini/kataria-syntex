@@ -147,60 +147,9 @@
   min-width: 0;
 }
 
-.master-role-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-inline);
-  min-width: 0;
-}
-
-/* A selected role is a filled chip, not a tinted one: the primary fill with
-   its own foreground keeps the pressed state unmistakable beside the plain
-   outline chips around it, on every skin and in both modes. */
-.master-role-chip[aria-pressed="true"] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-/* A selected role keeps its selected colors under the pointer, so hovering an
-   enabled chip never repaints it as an unselected one. */
-@media (hover: hover) {
-  .master-role-chip[aria-pressed="true"]:hover {
-    border-color: var(--primary-hover);
-    background: var(--primary-hover);
-    color: var(--primary-foreground);
-  }
-}
-
-.master-role-chip[aria-pressed="true"]:active {
-  border-color: var(--primary-active);
-  background: var(--primary-active);
-}
-
-@media (forced-colors: active) {
-  .master-role-chip[aria-pressed="true"] {
-    border-color: Highlight;
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
-}
-
 .master-dialog-body .screen-notice,
 .page-layout > .screen-notice {
   width: 100%;
-}
-
-.master-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-inline);
-  min-height: var(--touch-min);
-  cursor: pointer;
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  overflow-wrap: anywhere;
 }
 
 .master-table td {

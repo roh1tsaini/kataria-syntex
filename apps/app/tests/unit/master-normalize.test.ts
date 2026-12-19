@@ -3,7 +3,6 @@ import {
   MASTER_NAME_MAX_LENGTH,
   masterInputSchema,
   masterNameKey,
-  partyPrintsName,
   tareLessGrams,
 } from "@kataria-syntex/shared";
 
@@ -17,29 +16,10 @@ describe("master name keys", () => {
   });
 });
 
-describe("party print rules and the tare formula", () => {
-  test("computes tare less weight and checks party document print toggle", () => {
+describe("the tare formula", () => {
+  test("computes tare less weight from cones and cover", () => {
     expect(tareLessGrams(12, 42, 320)).toBe(824);
     expect(tareLessGrams(0, 42, 320)).toBe(320);
-    expect(partyPrintsName(null)).toBe(true);
-    const hiddenParty = {
-      ...masterInputSchema.parse({
-        kind: "party",
-        name: "Private Mill",
-        printNameOnDocument: false,
-      }),
-      id: "party-hidden",
-    };
-    const shownParty = {
-      ...masterInputSchema.parse({
-        kind: "party",
-        name: "Public Mill",
-        printNameOnDocument: true,
-      }),
-      id: "party-shown",
-    };
-    expect(partyPrintsName(hiddenParty)).toBe(false);
-    expect(partyPrintsName(shownParty)).toBe(true);
   });
 });
 
@@ -99,19 +79,103 @@ describe("simplified master schemas", () => {
     ).toBe(false);
   });
 
-  test("party detail fields still parse and normalize", () => {
+  test("a party takes several delivery addresses, each just an id and an address", () => {
+    const party = masterInputSchema.parse({
+      kind: "party",
+      name: "Sagar Roadlines",
+      locations: [
+        { id: "loc1", address: "Focal Point, Ludhiana" },
+        { id: "loc2", address: "Ring Road, Surat" },
+      ],
+    });
+    expect(party).toEqual({
+      kind: "party",
+      name: "Sagar Roadlines",
+      address: "",
+      gstin: "",
+      mobile: "",
+      locations: [
+        { id: "loc1", address: "Focal Point, Ludhiana" },
+        { id: "loc2", address: "Ring Road, Surat" },
+      ],
+      jobWorker: null,
+      city: "",
+      state: "",
+      defaultBrokerId: null,
+    });
+  });
+
+  test("a party parse strips the removed tag, print and location fields", () => {
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Sagar Roadlines",
       shortCode: "sgr",
+      tags: ["customer"],
+      printNameOnDocument: false,
+      locations: [
+        {
+          id: "loc1",
+          name: "Godown 2",
+          isDefault: true,
+          address: "Focal Point, Ludhiana",
+        },
+      ],
+    });
+    const keys = Object.keys(party);
+    for (const removed of ["shortCode", "tags", "printNameOnDocument"])
+      expect(keys).not.toContain(removed);
+    if (party.kind === "party") {
+      expect(party.locations).toEqual([
+        { id: "loc1", address: "Focal Point, Ludhiana" },
+      ]);
+      expect(Object.keys(party.locations[0] ?? {}).sort()).toEqual([
+        "address",
+        "id",
+      ]);
+    }
+  });
+
+  test("party detail fields still parse and normalize", () => {
+    const party = masterInputSchema.parse({
+      kind: "party",
+      name: "Sagar Roadlines",
+      address: "Ring Road, Surat",
+      gstin: "24abcde1234f1z5",
+      mobile: "98140 00000",
       city: "Surat",
       state: "Gujarat",
-      printNameOnDocument: false,
+      defaultBrokerId: "broker-1",
+      jobWorker: { capacityCones: 500, alertDays: 7 },
     });
     expect(party.kind).toBe("party");
     if (party.kind === "party") {
-      expect(party.shortCode).toBe("SGR");
-      expect(party.printNameOnDocument).toBe(false);
+      expect(party.gstin).toBe("24ABCDE1234F1Z5");
+      expect(party.address).toBe("Ring Road, Surat");
+      expect(party.mobile).toBe("98140 00000");
+      expect(party.city).toBe("Surat");
+      expect(party.state).toBe("Gujarat");
+      expect(party.defaultBrokerId).toBe("broker-1");
+      expect(party.jobWorker).toEqual({ capacityCones: 500, alertDays: 7 });
     }
+  });
+
+  test("party locations reject duplicate ids and blank addresses", () => {
+    expect(
+      masterInputSchema.safeParse({
+        kind: "party",
+        name: "Sagar Roadlines",
+        locations: [
+          { id: "loc1", address: "Focal Point, Ludhiana" },
+          { id: "loc1", address: "Ring Road, Surat" },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "party",
+        name: "Sagar Roadlines",
+        locations: [{ id: "loc1", address: " " }],
+      }).success,
+    ).toBe(false);
   });
 });

@@ -4,7 +4,6 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
 import { printPackingStickers } from "@/lib/operation-print";
-import { partyOptionsForRole } from "@/lib/party-options";
 import { useMasters } from "@/store/masters";
 import { LoadingButton } from "./loading-button";
 import { ScreenNotice } from "./screen-notice";
@@ -27,8 +26,7 @@ registerDataCache(() => lastParty.clear());
 
 /**
  * Print carton stickers for one packing entry: one label per packed box, six
- * to an A4 sheet. Staff choose the party whose name goes on the labels; a
- * party marked "name will not go on documents" prints a blank line instead.
+ * to an A4 sheet. Staff choose the party whose name goes on the labels.
  */
 export function StickerPrintDialog({
   record,
@@ -47,7 +45,10 @@ export function StickerPrintDialog({
   const [error, setError] = useState<string | null>(null);
   const boxes = record.boxes.filter((box) => !box.isReject).length;
   const options = useMemo<PickerOption[]>(
-    () => partyOptionsForRole(parties, "customer"),
+    () =>
+      [...parties]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((party) => ({ id: party.id, name: party.name })),
     [parties],
   );
   const financialYear = record.financialYear || financialYearLabel(record.date);

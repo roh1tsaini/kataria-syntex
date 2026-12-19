@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { array, object, string } from "zod";
+import { object, string } from "zod";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
@@ -142,7 +142,7 @@ const companyResponseSchema = object({
   company: object({ id: string(), name: string() }),
 });
 const partyResponseSchema = object({
-  party: object({ name: string(), tags: array(string()) }),
+  party: object({ id: string(), name: string() }),
 });
 const qualityResponseSchema = object({
   quality: object({ name: string() }),
@@ -169,7 +169,7 @@ describe("master shortcut creation through the full app", () => {
     expect(transport).toHaveBeenCalledTimes(13);
   });
 
-  test("POST /api/parties creates a party from a name and tag", async () => {
+  test("POST /api/parties creates a party from a name", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
       reply(),
@@ -179,14 +179,11 @@ describe("master shortcut creation through the full app", () => {
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
-    const response = await post("/api/parties", {
-      name: "Supplier Co",
-      tag: "supplier",
-    });
+    const response = await post("/api/parties", { name: "Supplier Co" });
     expect(response.status).toBe(201);
     const body = partyResponseSchema.parse(await response.json());
     expect(body.party.name).toBe("Supplier Co");
-    expect(body.party.tags).toContain("supplier");
+    expect(typeof body.party.id).toBe("string");
     expect(transport).toHaveBeenCalledTimes(15);
   });
 

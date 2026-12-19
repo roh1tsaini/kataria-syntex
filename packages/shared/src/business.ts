@@ -44,7 +44,6 @@ export type Company = {
 export type Party = {
   id: string;
   name: string;
-  tags: string[];
 };
 
 export type Quality = {

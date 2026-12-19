@@ -33,10 +33,8 @@ import {
 import type { Database, Transaction } from "../lib/db";
 import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { executeStockOperation } from "../lib/stock-operation";
-import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
 import { validateColorsExist } from "../lib/validate-colors";
-import { tagPartyByUse } from "./masters";
 import { getOrder, hydrateOrders, OrderError } from "./orders";
 
 type Input = OrderCreateInput | OrderUpdateInput;
@@ -70,21 +68,17 @@ async function validateDeniers(
   if ([...wanted].some((name) => !active.has(name)))
     throw new OrderError("invalid_request", 400, "lines");
 }
-async function validateInput(tx: Transaction, input: Input, userId: string) {
+async function validateInput(tx: Transaction, input: Input) {
   const [party] = await tx
-    .select()
+    .select({ id: parties.id })
     .from(parties)
     .where(and(eq(parties.id, input.partyId), isNull(parties.deletedAt)))
     .for("update");
   if (!party) throw new OrderError("invalid_request", 400, "partyId");
-  const tags = parseTags(party.tags);
-  if (!tags.includes("customer"))
-    await tagPartyByUse(tx, party.id, "customer", userId);
-  let deliveryLocationName: string | null = null;
   let deliveryLocationAddress: string | null = null;
   if (input.deliveryLocationId !== null) {
     const [location] = await tx
-      .select()
+      .select({ address: locations.address })
       .from(locations)
       .where(
         and(
@@ -94,7 +88,6 @@ async function validateInput(tx: Transaction, input: Input, userId: string) {
       );
     if (!location)
       throw new OrderError("invalid_request", 400, "deliveryLocationId");
-    deliveryLocationName = location.name;
     deliveryLocationAddress = location.address;
   }
   await validateColors(tx, input.lines);
@@ -103,7 +96,7 @@ async function validateInput(tx: Transaction, input: Input, userId: string) {
     dueDate: input.dueDate,
     partyId: input.partyId,
     deliveryLocationId: input.deliveryLocationId,
-    deliveryLocationName,
+    deliveryLocationName: null,
     deliveryLocationAddress,
     notes: input.notes,
   };
@@ -149,7 +142,7 @@ export async function createOrder(
         .for("update");
       if (!company) throw new OrderError("invalid_request", 400, "companyId");
       await validateDeniers(tx, input.lines);
-      const fields = await validateInput(tx, input, auth.userId);
+      const fields = await validateInput(tx, input);
       const [seq] = await tx
         .select()
         .from(orderSequences)
@@ -247,7 +240,7 @@ export async function updateOrder(
     )
       throw new OrderError("invalid_order_transition", 409);
     await validateDeniers(tx, input.lines, existing);
-    const fields = await validateInput(tx, input, auth.userId);
+    const fields = await validateInput(tx, input);
     const byId = new Map(existing.map((line) => [line.id, line]));
     const now = new Date().toISOString();
     const nextLines = input.lines.map((line, position) => {
@@ -466,9 +459,9 @@ export async function getOrderHistory(
     for (const snapshot of [version.data, version.before])
       if (snapshot) {
         partyNames[snapshot.partyId] = snapshot.partyName;
-        if (snapshot.deliveryLocationId && snapshot.deliveryLocationName)
+        if (snapshot.deliveryLocationId && snapshot.deliveryLocationAddress)
           locationNames[snapshot.deliveryLocationId] =
-            snapshot.deliveryLocationName;
+            snapshot.deliveryLocationAddress;
         for (const line of snapshot.lines) {
           if (line.colorId && line.colorName)
             colorNames[line.colorId] = line.colorName;
@@ -493,14 +486,14 @@ export async function getOrderHistory(
       : [],
     locationIds.length
       ? db
-          .select({ id: locations.id, name: locations.name })
+          .select({ id: locations.id, address: locations.address })
           .from(locations)
           .where(inArray(locations.id, locationIds))
       : [],
   ]);
   for (const row of partyRows) partyNames[row.id] = row.name;
   for (const row of colorRows) colorNames[row.id] = row.name;
-  for (const row of locationRows) locationNames[row.id] = row.name;
+  for (const row of locationRows) locationNames[row.id] = row.address;
   return orderHistoryPayloadSchema.parse({
     versions,
     partyNames,
@@ -537,7 +530,7 @@ export async function restoreOrderVersion(
         snapshot.deliveryLocationId === null
           ? []
           : await tx
-              .select({ id: locations.id })
+              .select({ id: locations.id, address: locations.address })
               .from(locations)
               .where(
                 and(
@@ -553,8 +546,9 @@ export async function restoreOrderVersion(
           dueDate: snapshot.dueDate,
           partyId: snapshot.partyId,
           deliveryLocationId: location?.id ?? null,
-          deliveryLocationName: snapshot.deliveryLocationName,
-          deliveryLocationAddress: snapshot.deliveryLocationAddress,
+          deliveryLocationName: null,
+          deliveryLocationAddress:
+            location?.address ?? snapshot.deliveryLocationAddress,
           notes: snapshot.notes,
           status: deriveOrderStatus(snapshot.lines),
           statusReason: snapshot.statusReason,

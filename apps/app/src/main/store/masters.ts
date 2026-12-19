@@ -36,7 +36,7 @@ type MastersState = {
   load: (refresh?: boolean) => Promise<void>;
   acceptRecord: (record: MasterRecord) => void;
   setActiveCompany: (id: string) => void;
-  addParty: (name: string, tag?: string) => Promise<Party>;
+  addParty: (name: string) => Promise<Party>;
   addQuality: (name: string) => Promise<Quality>;
 };
 
@@ -220,9 +220,9 @@ export const useMasters = create<MastersState>()((set, get) => ({
     if (uid) writeActive(uid, id);
   },
 
-  addParty: async (name, tag) => {
+  addParty: async (name) => {
     const started = generation;
-    const { party } = await createParty(name, tag);
+    const { party } = await createParty(name);
     if (started !== generation) return party;
     refreshMasterList("party");
     set((state) => ({ parties: [...state.parties, party].sort(byName) }));

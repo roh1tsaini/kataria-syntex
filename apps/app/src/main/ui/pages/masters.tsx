@@ -179,13 +179,10 @@ function details(record: MasterRecord): MasterDetail | undefined {
     case "party":
       return facts(
         [
-          record.shortCode,
-          record.tags.join(", "),
           record.city,
           record.mobile,
-          record.printNameOnDocument ? "" : "Name not printed",
           record.locations.length
-            ? `${record.locations.length} delivery location${record.locations.length === 1 ? "" : "s"}`
+            ? `${record.locations.length} delivery address${record.locations.length === 1 ? "" : "es"}`
             : "",
           record.jobWorker?.capacityCones
             ? `${record.jobWorker.capacityCones} cones per dye batch`

@@ -441,7 +441,6 @@ export async function searchWorkspaceData(
                   ...words.map((word) =>
                     or(
                       wordLike(parties.name, word),
-                      wordLike(parties.shortCode, word),
                       wordLike(parties.city, word),
                       wordLike(parties.state, word),
                     ),

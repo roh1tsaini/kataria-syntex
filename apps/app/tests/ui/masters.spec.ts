@@ -375,7 +375,7 @@ test("company details validate, survive a failed save, update the switcher and r
   await expectCompanySwitcher(page, "Kataria Syntex");
 });
 
-test("party locations keep one default and job-worker details persist", async ({
+test("party form drops short code, roles, tags and print name; delivery addresses add, edit and remove", async ({
   page,
   isMobile,
 }) => {
@@ -383,83 +383,61 @@ test("party locations keep one default and job-worker details persist", async ({
   await page.getByRole("button", { name: "Add party", exact: true }).click();
   const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("Surat Dyeing Works");
-  await form.getByRole("button", { name: "supplier", exact: true }).click();
-  // The job worker role reveals its own details; no second switch repeats it.
-  const jobWorkerRole = form.getByRole("button", {
-    name: "job worker",
-    exact: true,
-  });
-  await jobWorkerRole.click();
-  await expect(jobWorkerRole).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    // The worker details are a section, never a second checkbox switch.
-    form.getByRole("checkbox", { name: /^Job\s+worker details$/ }),
-  ).toHaveCount(0);
+  // The simplified party form has no short code, role chips, other tags,
+  // print-name flag, location name or default checkbox.
+  for (const label of [
+    "Short code",
+    "Roles",
+    "Other tags",
+    "Print name on challans and stickers",
+    "Location name",
+  ]) {
+    await expect(form.getByLabel(label, { exact: true })).toHaveCount(0);
+  }
+  for (const role of ["supplier", "customer", "broker", "job worker"]) {
+    await expect(
+      form.getByRole("button", { name: role, exact: true }),
+    ).toHaveCount(0);
+  }
+  // Job worker settings are always visible: no role switch reveals them.
   await form
     .getByRole("spinbutton", { name: "Dye batch capacity (cones)" })
     .fill("80");
   await form
     .getByRole("spinbutton", { name: "Pending alert after (days)" })
     .fill("7");
-  await expect(
-    form.getByRole("combobox", { name: "Worker's kg includes tubes" }),
-  ).toHaveCount(0);
-  for (const [name, address] of [
-    ["Factory", "Factory road"],
-    ["Warehouse", "Ring road"],
-  ]) {
-    const location = isMobile
-      ? await openRowSheet(
-          page,
-          form.getByRole("button", { name: "Add location", exact: true }),
-          "Add location",
-        )
-      : form;
-    if (!isMobile)
+  // Add two delivery addresses, each with only the single address field.
+  for (const address of ["Factory road", "Ring road"]) {
+    if (isMobile) {
+      const sheet = await openRowSheet(
+        page,
+        form.getByRole("button", { name: "Add address", exact: true }),
+        "Add address",
+      );
+      await expect(
+        sheet.getByLabel("Location name", { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        sheet.getByRole("checkbox", { name: /Default/ }),
+      ).toHaveCount(0);
+      await sheet.getByLabel("Delivery address", { exact: true }).fill(address);
+      await saveRowSheet(sheet, "Add address");
+    } else {
       await form
-        .getByRole("button", { name: "Add location", exact: true })
+        .getByRole("button", { name: "Add address", exact: true })
         .click();
-    await location
-      .getByLabel("Location name", { exact: true })
-      .last()
-      .fill(name);
-    await location
-      .getByLabel("Delivery address", { exact: true })
-      .last()
-      .fill(address);
-    if (isMobile) await saveRowSheet(location, "Add location");
+      await form
+        .getByLabel("Delivery address", { exact: true })
+        .last()
+        .fill(address);
+    }
   }
-  if (isMobile) {
-    const second = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Edit location 2", exact: true }),
-      "Edit location 2",
-    );
-    await second
-      .getByLabel("Default delivery location", { exact: true })
-      .check();
-    await saveRowSheet(second, "Save changes");
-    await expect(
-      form.getByRole("region", { name: "Location 1", exact: true }),
-    ).not.toContainText("Default");
-    await expect(
-      form.getByRole("region", { name: "Location 2", exact: true }),
-    ).toContainText("Default");
-    await expect(
-      form.getByRole("region", { name: "Location 2", exact: true }),
-    ).toContainText("Ring road");
-  } else {
-    // Wide entry-table checkboxes carry the row number in their aria-label.
-    await form
-      .getByLabel("Default delivery location 2", { exact: true })
-      .check();
-    await expect(
-      form.getByLabel("Default delivery location 1", { exact: true }),
-    ).not.toBeChecked();
-  }
+  // No default checkbox on any delivery address row.
+  await expect(form.getByRole("checkbox", { name: /Default/ })).toHaveCount(0);
   await fits(page);
   await form.getByRole("button", { name: "Add party", exact: true }).click();
   await expect(form).not.toBeVisible();
+  // Reopen: both addresses persist with their text, job-worker details kept.
   await page
     .getByRole("button", { name: "Edit Surat Dyeing Works", exact: true })
     .click();
@@ -467,23 +445,51 @@ test("party locations keep one default and job-worker details persist", async ({
   await expect(
     edit.getByRole("spinbutton", { name: "Dye batch capacity (cones)" }),
   ).toHaveValue("80");
+  await expect(
+    edit.getByRole("spinbutton", { name: "Pending alert after (days)" }),
+  ).toHaveValue("7");
   if (isMobile) {
     await expect(
-      edit.getByRole("region", { name: "Location 2", exact: true }),
-    ).toContainText("Default");
-    await edit.getByRole("button", { name: "Remove location 2" }).click();
+      edit.getByRole("region", { name: "Address 1", exact: true }),
+    ).toContainText("Factory road");
     await expect(
-      edit.getByRole("region", { name: "Location 1", exact: true }),
-    ).toContainText("Default");
+      edit.getByRole("region", { name: "Address 2", exact: true }),
+    ).toContainText("Ring road");
+    // Edit the second address through its row sheet.
+    const second = await openRowSheet(
+      page,
+      edit.getByRole("button", { name: "Edit address 2", exact: true }),
+      "Edit address 2",
+    );
+    await second
+      .getByLabel("Delivery address", { exact: true })
+      .fill("Ring road updated");
+    await saveRowSheet(second, "Save changes");
+    await expect(
+      edit.getByRole("region", { name: "Address 2", exact: true }),
+    ).toContainText("Ring road updated");
+    // Remove the second address; only the first remains.
+    await edit.getByRole("button", { name: "Remove address 2" }).click();
+    await expect(
+      edit.getByRole("region", { name: "Address 2", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      edit.getByRole("region", { name: "Address 1", exact: true }),
+    ).toContainText("Factory road");
     return;
   }
-  await expect(
-    edit.getByLabel("Default delivery location 2", { exact: true }),
-  ).toBeChecked();
-  await edit.getByRole("button", { name: "Remove location 2" }).click();
-  await expect(
-    edit.getByLabel("Default delivery location 1", { exact: true }),
-  ).toBeChecked();
+  // Wide: the entry table shows both addresses inline, labeled by their text.
+  const addressInputs = edit.getByLabel("Delivery address", { exact: true });
+  await expect(addressInputs).toHaveCount(2);
+  await expect(addressInputs.nth(0)).toHaveValue("Factory road");
+  await expect(addressInputs.nth(1)).toHaveValue("Ring road");
+  // Edit the second address inline.
+  await addressInputs.nth(1).fill("Ring road updated");
+  await expect(addressInputs.nth(1)).toHaveValue("Ring road updated");
+  // Remove the second address; only the first remains.
+  await edit.getByRole("button", { name: "Remove address 2" }).click();
+  await expect(addressInputs).toHaveCount(1);
+  await expect(addressInputs.nth(0)).toHaveValue("Factory road");
 });
 
 test("the color book form keeps only a name and saves and renames a color", async ({
@@ -549,7 +555,7 @@ test("the color book form keeps only a name and saves and renames a color", asyn
   ).toBeVisible();
 });
 
-test("tare average converts kg and grams without changing saved weight", async ({
+test("tare weight converts between kg and grams and saves the entered value", async ({
   page,
 }) => {
   await page.goto("/masters?list=tare_item");
@@ -558,16 +564,13 @@ test("tare average converts kg and grams without changing saved weight", async (
     .click();
   const form = page.locator('[data-work-page="master-form"]');
   // A tare item holds only a name and a weight: no item type, no tube
-  // material and no active toggle.
+  // material, no active toggle and no multi-piece average calculator.
   await expect(form.getByLabel("Name", { exact: true })).toBeVisible();
   await expect(
     form.getByRole("textbox", { name: "Weight per piece (kg)" }),
   ).toBeVisible();
   await expect(
     form.getByRole("group", { name: "Weight unit", exact: true }),
-  ).toBeVisible();
-  await expect(
-    form.getByText("Calculate from several pieces", { exact: true }),
   ).toBeVisible();
   for (const label of [
     "Item type",
@@ -576,22 +579,26 @@ test("tare average converts kg and grams without changing saved weight", async (
   ]) {
     await expect(form.getByLabel(label, { exact: true })).toHaveCount(0);
   }
+  for (const gone of [
+    "Calculate from several pieces",
+    "Number of pieces",
+    "Total measured weight",
+    "Use average weight",
+  ]) {
+    await expect(form.getByText(gone, { exact: false })).toHaveCount(0);
+  }
   await form.getByLabel("Name", { exact: true }).fill("Measured tube");
   await form
-    .getByText("Calculate from several pieces", { exact: true })
-    .click();
-  await form.getByRole("spinbutton", { name: "Number of pieces" }).fill("20");
-  await form
-    .getByRole("textbox", { name: "Total measured weight (kg)" })
-    .fill("0.5");
-  await form.getByRole("button", { name: "Use average weight" }).click();
-  await expect(
-    form.getByRole("textbox", { name: "Weight per piece (kg)" }),
-  ).toHaveValue("0.025");
+    .getByRole("textbox", { name: "Weight per piece (kg)" })
+    .fill("0.025");
   await chooseUnit(page, "g");
   await expect(
     form.getByRole("textbox", { name: "Weight per piece (g)" }),
   ).toHaveValue("25");
+  await chooseUnit(page, "kg");
+  await expect(
+    form.getByRole("textbox", { name: "Weight per piece (kg)" }),
+  ).toHaveValue("0.025");
   await fits(page);
   await form.getByRole("button", { name: "Add tare item" }).click();
   await expect(form).not.toBeVisible();
@@ -1086,7 +1093,7 @@ test("a quality saves by name alone and a case and whitespace variant is refused
   );
 });
 
-test("the color book searches by name alone, and parties keep role details", async ({
+test("the color book searches by name alone, and the party form drops role chips", async ({
   page,
   isMobile,
 }) => {
@@ -1124,7 +1131,7 @@ test("the color book searches by name alone, and parties keep role details", asy
 
   await page.goto("/masters?list=party");
 
-  // The built-in In-house worker keeps its name and job-worker role fixed.
+  // The built-in In-house worker keeps its name fixed; no role chips exist.
   // Wide narrows the list to it first; phone taps the card it already shows.
   if (!isMobile) await page.getByRole("searchbox").fill("In-house");
   await page
@@ -1135,33 +1142,36 @@ test("the color book searches by name alone, and parties keep role details", asy
   await expect(inHouseName).toHaveValue("In-house");
   await expect(inHouseName).toHaveAttribute("readonly", "");
   await expect(inHouseName).toHaveAttribute("data-readonly", /.*/);
-  const inHouseRole = inHouse.getByRole("button", {
-    name: "job worker",
-    exact: true,
-  });
-  await expect(inHouseRole).toHaveAttribute("aria-pressed", "true");
-  await expect(inHouseRole).toBeDisabled();
+  // No role chips: the form has no supplier/customer/broker/job-worker buttons.
+  for (const role of ["supplier", "customer", "broker", "job worker"]) {
+    await expect(
+      inHouse.getByRole("button", { name: role, exact: true }),
+    ).toHaveCount(0);
+  }
   await page.goBack();
+  // Clear the wide search so the new party appears in the unfiltered list.
+  if (!isMobile) await page.getByRole("searchbox").fill("");
 
   await page.getByRole("button", { name: "Add party", exact: true }).click();
   const party = page.locator('[data-work-page="master-form"]');
   await party.getByLabel("Name", { exact: true }).fill("Quiet test buyer");
-  await party.getByRole("button", { name: "customer", exact: true }).click();
+  // The simplified form shows the default broker picker for every party.
   await expect(
     party.getByRole("combobox", { name: "Default broker", exact: true }),
   ).toBeVisible();
-  await party
-    .getByLabel("Print name on challans and stickers", { exact: true })
-    .uncheck();
+  // No print-name flag, no short code, no role chips, no other tags.
   await expect(
-    party.getByText("Challans and carton stickers leave the party name blank."),
-  ).toBeVisible();
+    party.getByLabel("Print name on challans and stickers", { exact: true }),
+  ).toHaveCount(0);
+  await expect(party.getByLabel("Short code", { exact: true })).toHaveCount(0);
+  for (const role of ["supplier", "customer", "broker", "job worker"]) {
+    await expect(
+      party.getByRole("button", { name: role, exact: true }),
+    ).toHaveCount(0);
+  }
   await fits(page);
   await party.getByRole("button", { name: "Add party" }).click();
   await expect(party).not.toBeVisible();
-  // The wide field finds a party by its printed-name setting; phone keeps the
-  // new party in the list it already shows.
-  if (!isMobile) await page.getByRole("searchbox").fill("name not printed");
   await expect(
     page.getByRole("button", { name: "Edit Quiet test buyer", exact: true }),
   ).toBeVisible();

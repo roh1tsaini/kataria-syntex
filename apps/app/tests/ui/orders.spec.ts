@@ -1058,7 +1058,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   );
 });
 
-test("party defaults set the delivery location and color choices sort by name", async ({
+test("party delivery addresses pick by address text and color choices sort by name", async ({
   page,
   demoApi,
   isMobile,
@@ -1069,18 +1069,15 @@ test("party defaults set the delivery location and color choices sort by name", 
   const selected = parties.records.find((record) => record.id === "demo-owner");
   expect(selected).toBeDefined();
   if (!selected) return;
+  // Two delivery addresses, each holding only an address: no name, no default.
   const update = await demoApi.request("/api/masters/party/demo-owner", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       ...selected,
       locations: [
-        {
-          id: "test-location",
-          name: "Default warehouse",
-          address: "Test address",
-          isDefault: true,
-        },
+        { id: "test-location-1", address: "Test address one" },
+        { id: "test-location-2", address: "Test address two" },
       ],
     }),
   });
@@ -1098,9 +1095,23 @@ test("party defaults set the delivery location and color choices sort by name", 
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
+  // The Delivery address picker lists every address by its text; nothing
+  // auto-defaults, so the field starts on its "None" placeholder and staff
+  // pick one.
+  const deliveryAddress = form.getByRole("combobox", {
+    name: "Delivery address",
+  });
+  await expect(deliveryAddress).toBeVisible();
+  await expect(deliveryAddress).toHaveValue("None");
+  await deliveryAddress.click();
   await expect(
-    form.getByRole("combobox", { name: "Delivery location" }),
-  ).toHaveValue("Default warehouse");
+    page.getByRole("option", { name: /Test address one/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: /Test address two/ }),
+  ).toBeVisible();
+  await page.getByRole("option", { name: /Test address two/ }).click();
+  await expect(deliveryAddress).toHaveValue("Test address two");
   // Wide types in Item 1's inline Color field; a phone new order starts
   // empty, so its Color picker lives in the Add item sheet.
   const colorScope = isMobile

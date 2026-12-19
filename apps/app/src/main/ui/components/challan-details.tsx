@@ -61,7 +61,7 @@ export function ChallanDetailsPage({
         ]
       : []),
     ...(record.deliveryLocationLabel
-      ? [{ label: "Delivery location", value: record.deliveryLocationLabel }]
+      ? [{ label: "Delivery address", value: record.deliveryLocationLabel }]
       : []),
     ...(record.broker ? [{ label: "Broker", value: record.broker }] : []),
     ...(record.buyersOrderNo

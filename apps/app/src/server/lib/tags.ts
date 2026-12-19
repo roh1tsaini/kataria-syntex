@@ -1,6 +1,6 @@
 /**
- * Party tags are stored as a JSON array of strings; parse defensively so a
- * hand-edited row can never crash a list route.
+ * Stored JSON string arrays (such as company phone lists) are parsed
+ * defensively so a hand-edited row can never crash a list route.
  */
 export function parseTags(raw: string): string[] {
   try {

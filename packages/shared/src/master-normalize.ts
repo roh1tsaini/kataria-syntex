@@ -10,14 +10,6 @@
  */
 export const MASTER_NAME_MAX_LENGTH = 120;
 
-/** Preset party roles; staff may add their own tags beside them. */
-export const PARTY_ROLE_TAGS = [
-  "supplier",
-  "customer",
-  "job worker",
-  "broker",
-] as const;
-
 /**
  * Duplicate key for a master name: trimmed, case-folded, spaces collapsed,
  * so `2/40  SPUN` and `2/40 spun` are one name.

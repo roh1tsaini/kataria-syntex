@@ -134,7 +134,7 @@ describe("demo orders", () => {
       parties: expect.arrayContaining([
         expect.objectContaining({
           id: input.partyId,
-          tags: expect.arrayContaining(["customer"]),
+          name: "Shreeji Yarns",
         }),
       ]),
     });
@@ -443,9 +443,7 @@ describe("demo orders", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        companyId: "demo-company",
         name: "Zeta Buyers",
-        tags: ["customer"],
       }),
     });
     for (let index = 0; index < 58; index++) {

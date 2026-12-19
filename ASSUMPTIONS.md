@@ -54,13 +54,14 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** packing records measured net weight into numbered boxes in the unified Packing pool (with optional links to orders or job-work receives) and keeps rejects separate, with an optional `Grade` (`A`, `B`, `C`, `PDI`, blank by default) and optional free-text `Lot No.` (blank by default, never auto-numbered, never a stock key). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes) and [Flexible processing, job work and matching](apps/app/spec.md#flexible-processing-job-work-and-matching).
   - **Why:** packing can run directly or link to upstream work without blocking entry, while matching real grade labels and optional lot numbers.
   - **Undo:** require a single factory stock source per packing entry, drop Grade, or require lot numbers.
-- **Decision:** adopt the C5 "Reference classic" two-up A5 landscape challan (`Original`/`Duplicate`, plus optional `Triplicate`) with real transport and reference fields (`Broker`, `Through`, `P/P / R.R / M.R. No.`, `L.R. No.`, `Vehicle`, `Driver`, `E-way bill`, `Consignee / Delivery At`, `Buyer's Order No.`, optional Tally `Invoice No.`), the S6 plain heavy-frame six-up A4 carton sticker with the exact `Please do not mix this lot no. with any other lot no.` line, the R3 `Date- and party-wise sales challan report` as the primary dispatch record (no separate packing-list or dispatch-list documents), and a per-party `printNameOnDocument` flag (`NAME JAYGA / NAME NAHI JAYGA`, default on). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
+- **Decision:** adopt the C5 "Reference classic" two-up A5 landscape challan (`Original`/`Duplicate`, plus optional `Triplicate`) with real transport and reference fields (`Broker`, `Through`, `P/P / R.R / M.R. No.`, `L.R. No.`, `Vehicle`, `Driver`, `E-way bill`, `Consignee / Delivery At`, `Buyer's Order No.`, optional Tally `Invoice No.`), the S6 plain heavy-frame six-up A4 carton sticker with the exact `Please do not mix this lot no. with any other lot no.` line, and the R3 `Date- and party-wise sales challan report` as the primary dispatch record (no separate packing-list or dispatch-list documents). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
+  - **Current status:** the per-party `printNameOnDocument` flag (`NAME JAYGA / NAME NAHI JAYGA`) originally included here is reversed by Rohit: challans and carton stickers always print the party name, and the flag is removed. See [Party master](apps/app/spec.md#party-master).
   - **Why:** C5, S6 and R3 match the shop's physical paperwork, transport pads and internal dispatch register without inventing unfamiliar forms.
   - **Undo:** choose a different print layout or add separate packing-list and dispatch-list documents.
 - **Decision:** give each challan row two print buttons: **Print** (Original and Duplicate on one A5 sheet) and **Print 3 copies** (adds a Triplicate on a second sheet). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
   - **Why:** the usual two copies take one tap while the occasional third copy needs no extra settings popup.
   - **Undo:** print three copies by default or ask for a copy count every time.
-- **Decision:** store an optional customer (`customerId`) on packing entries so **Stickers** defaults **Party on stickers** to that customer (falling back to the session's last picked party, or leaving the line blank if cleared or flagged "name will not go"). Reject boxes never get a sticker.
+- **Decision:** store an optional customer (`customerId`) on packing entries so **Stickers** defaults **Party on stickers** to that customer (falling back to the session's last picked party, or leaving the line blank if cleared). Reject boxes never get a sticker.
   - **Why:** buyer-specific runs print labels immediately without re-picking, while general stock runs keep quick session memory.
   - **Undo:** remove customer from packing entries and ask for the party every time.
 - **Decision:** group challan transport and reference fields inside one collapsible **Transport and references** section (open automatically when editing a challan that already has them). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
@@ -70,8 +71,8 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** cartons, pads and transporters use plain running numbers and often fill those four transport lines by pen.
   - **Undo:** print the `BOX-` prefix, count only boxes, or hide empty transport lines.
 - **Decision:** the sales challan report covers delivery challans matching the Challans search and dates and always prints party names.
-  - **Why:** it is an internal register; the "name will not go" setting is only for documents leaving the business.
-  - **Undo:** hide flagged party names on the report too or add a separate party filter.
+  - **Why:** it is an internal register, and challans and stickers now always print party names under the confirmed [Party master](apps/app/spec.md#party-master) rules.
+  - **Undo:** add a separate party filter.
 
 ### Masters and color recipes
 
@@ -147,6 +148,9 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Undo:** remove the button from `apps/app/src/main/ui/pages/auth.tsx` and `/api/auth/demo/session` from `apps/app/scripts/demo/api.ts`.
 - **Decision:** pre-change order history snapshots that still contain the removed `colorCode`, `colorPartyId` and `colorPartyName` keys get no legacy compatibility parser; the rebuild reads only the current snapshot shape.
   - **Why:** this rebuild is pre-production under [AGENTS.md](AGENTS.md) Section 4.0.1, which carries no backward-compatibility requirement, so obsolete compatibility code is removed instead of retained. Existing dev database history rows holding the old keys would need a reset or cleanup before old order history is read again.
+  - **Undo:** add a legacy parser for the old snapshot keys and keep dev history rows readable without a reset.
+- **Decision:** pre-change party history snapshots that still contain the removed `shortCode`, `tags`, `printNameOnDocument`, location `name` and `isDefault` keys get no legacy compatibility parser; the rebuild reads only the current snapshot shape. See [Party master](apps/app/spec.md#party-master).
+  - **Why:** same pre-production rule under [AGENTS.md](AGENTS.md) Section 4.0.1 as the color snapshot keys above; the removed party fields have no backward-compatibility requirement. `masterInputSchema` strips unknown keys, so pre-change party history snapshots stay readable with the old keys ignored. Only pre-change order history snapshots, which are strict-parsed, would need a reset or cleanup before old order history is read again.
   - **Undo:** add a legacy parser for the old snapshot keys and keep dev history rows readable without a reset.
 
 ## Website

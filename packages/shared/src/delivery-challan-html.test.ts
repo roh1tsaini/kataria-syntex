@@ -22,7 +22,6 @@ const view: DeliveryChallanView = {
     address: "Plot 4, Sachin",
     mobile: "+91 90000 00000",
     gstin: "24AAAAA0000A1Z5",
-    printName: true,
   },
   deliveryAt: null,
   hsnCode: "5402",

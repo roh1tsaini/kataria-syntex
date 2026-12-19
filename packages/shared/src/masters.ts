@@ -1,6 +1,5 @@
 import {
   array,
-  boolean,
   discriminatedUnion,
   literal,
   number,
@@ -113,31 +112,14 @@ const partySchema = object({
   address: optionalText(1000),
   gstin,
   mobile,
-  tags: array(
-    string()
-      .trim()
-      .min(1)
-      .max(24)
-      .transform((s) => s.toLowerCase()),
-  )
-    .max(30)
-    .default([])
-    .transform((tags) => [...new Set(tags)]),
   locations: array(
     object({
       id: string().trim().min(1).max(36),
-      name: string().trim().min(1, "Enter a location name.").max(120),
       address: string().trim().min(1, "Enter a delivery address.").max(1000),
-      isDefault: boolean(),
     }),
   )
     .max(50)
     .default([])
-    .refine(
-      (rows) =>
-        rows.length === 0 || rows.filter((row) => row.isDefault).length === 1,
-      "Choose one default delivery location.",
-    )
     .refine(
       (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
       "Each location must be separate.",
@@ -148,12 +130,8 @@ const partySchema = object({
   })
     .nullable()
     .default(null),
-  /** Short name printed on reports and job-work papers. */
-  shortCode: optionalText(12).transform((s) => s.toUpperCase()),
   city: optionalText(60),
   state: optionalText(60),
-  /** "NAME JAYGA / NAME NAHI JAYGA": print this party's name on challans and stickers. */
-  printNameOnDocument: boolean().default(true),
   defaultBrokerId: optionalId,
 });
 export const colorMasterInputSchema = object({
@@ -224,12 +202,9 @@ export function masterSearchText(record: MasterRecord): string[] {
         record.address,
         record.gstin,
         record.mobile,
-        record.shortCode,
         record.city,
         record.state,
-        record.printNameOnDocument ? "" : "name not printed",
-        ...record.tags,
-        ...record.locations.flatMap((row) => [row.name, row.address]),
+        ...record.locations.flatMap((row) => [row.address]),
       ];
     case "color":
       return [record.name];

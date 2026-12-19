@@ -154,7 +154,6 @@ describe("TiDB master writes", () => {
       ...writeSteps(),
       { query: /^insert into `parties`/, changed: 1 },
       { query: /^delete from `locations`/ },
-      { query: /^insert into `locations`/, changed: 1 },
       {
         query: /^insert into `locations`/,
         error: {
@@ -168,18 +167,8 @@ describe("TiDB master writes", () => {
       kind: "party",
       name: "Test party",
       locations: [
-        {
-          id: "location-a",
-          name: "Factory",
-          address: "Surat",
-          isDefault: true,
-        },
-        {
-          id: "location-b",
-          name: "Warehouse",
-          address: "Surat",
-          isDefault: false,
-        },
+        { id: "location-a", address: "Surat" },
+        { id: "location-b", address: "Surat" },
       ],
     });
     await expect(saveMaster(db, input, businessAuth)).rejects.toThrow();

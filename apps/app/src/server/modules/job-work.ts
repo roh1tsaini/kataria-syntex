@@ -24,17 +24,12 @@ import { companies, operationRecords, orders, parties } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import { appendVersion } from "../lib/history";
 import { containsWord, registerWords } from "../lib/register-read";
-import { tagPartiesByUse } from "./masters";
 import { RegisterError } from "./operation-register-rules";
 
-const JOB_WORKER_TAG = "job worker";
-
-/** A job-work party must be live; tagging happens through `tagPartiesByUse`. */
+/** A job-work party must be a live party record. */
 export async function validateJobWorker(
   tx: Transaction,
   id: string,
-  userId: string,
-  tagUse: boolean,
 ): Promise<string> {
   const [party] = await tx
     .select({ id: parties.id, name: parties.name })
@@ -43,7 +38,6 @@ export async function validateJobWorker(
     .limit(1)
     .for("update");
   if (!party) throw new RegisterError("invalid_request", 400);
-  if (tagUse) await tagPartiesByUse(tx, [[party.id, JOB_WORKER_TAG]], userId);
   return party.name;
 }
 

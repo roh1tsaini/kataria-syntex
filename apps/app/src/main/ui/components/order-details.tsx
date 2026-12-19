@@ -916,14 +916,10 @@ export function OrderDetailsPage({
               {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
             </dd>
           </div>
-          {(order.deliveryLocationName || order.deliveryLocationAddress) && (
+          {order.deliveryLocationAddress && (
             <div>
-              <dt>Delivery location</dt>
-              <dd>
-                {[order.deliveryLocationName, order.deliveryLocationAddress]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </dd>
+              <dt>Delivery address</dt>
+              <dd>{order.deliveryLocationAddress}</dd>
             </div>
           )}
         </dl>

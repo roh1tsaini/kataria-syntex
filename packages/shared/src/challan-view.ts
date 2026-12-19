@@ -35,14 +35,6 @@ export function firmFromMaster(
   };
 }
 
-/**
- * The party's "name will go on documents" flag (`NAME JAYGA / NAME NAHI
- * JAYGA`, on by default). A missing party master prints the saved name.
- */
-export function partyPrintsName(party: MasterRecord | null | undefined) {
-  return party?.kind !== "party" || party.printNameOnDocument;
-}
-
 export function partyFromMaster(
   party: MasterRecord | null | undefined,
   savedName: string,
@@ -53,7 +45,6 @@ export function partyFromMaster(
     address: record?.address ?? "",
     mobile: record?.mobile ?? "",
     gstin: record?.gstin ?? "",
-    printName: partyPrintsName(record),
   };
 }
 
@@ -132,16 +123,13 @@ export type ChallanPrintSources = {
 function resolveDeliveryAt(
   record: ChallanRecord,
   party: PartyMaster | null,
-): { name: string; address: string } | null {
+): { address: string } | null {
   const location = record.deliveryLocationId
     ? party?.locations.find((row) => row.id === record.deliveryLocationId)
     : undefined;
-  if (location || record.deliveryLocationLabel) {
-    return {
-      name: location?.name ?? record.deliveryLocationLabel,
-      address: location?.address ?? "",
-    };
-  }
+  if (location) return { address: location.address };
+  if (record.deliveryLocationLabel)
+    return { address: record.deliveryLocationLabel };
   return null;
 }
 

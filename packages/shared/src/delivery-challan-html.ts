@@ -31,8 +31,6 @@ export type PrintParty = {
   address: string;
   mobile: string;
   gstin: string;
-  /** The party's "name will go on documents" choice. False prints no name. */
-  printName: boolean;
 };
 
 export type DeliveryChallanRow = {
@@ -60,7 +58,7 @@ export type DeliveryChallanView = {
   firm: PrintFirm;
   party: PrintParty;
   /** Second party block: where the goods go when it differs from the bill-to party. */
-  deliveryAt: { name: string; address: string } | null;
+  deliveryAt: { address: string } | null;
   hsnCode: string;
   remarks: string;
   broker?: string;
@@ -168,14 +166,13 @@ export function challanRowSpaceMm(view: DeliveryChallanView): number {
   const longFirm = firm.name.length > 40;
   const nameLines = lines(firm.name, longFirm ? 29 : 18);
   const mast = 7.4 + (nameLines - 1) * (longFirm ? 3.8 : 5.6) + firmLines * 2.5;
-  const partyLines = party.printName
-    ? lines(party.name, 30) * 3.3 +
-      (party.address.trim() ? lines(party.address, 48) * 2.5 : 0) +
-      (party.mobile || party.gstin ? 2.5 : 0)
-    : 0;
+  const partyLines =
+    lines(party.name, 30) * 3.3 +
+    (party.address.trim() ? lines(party.address, 48) * 2.5 : 0) +
+    (party.mobile || party.gstin ? 2.5 : 0);
   const partyBlock = Math.max(14.2, 3 + partyLines);
   const deliveryAt = view.deliveryAt
-    ? 2 + lines(`${view.deliveryAt.name} ${view.deliveryAt.address}`, 58) * 2.5
+    ? 2 + lines(view.deliveryAt.address, 58) * 2.5
     : 0;
   const extraLines = challanExtras(view).map(({ label, value }) =>
     lines(value, Math.max(10, 33 - label.length)),
@@ -239,9 +236,6 @@ function multiline(text: string) {
 
 function partyBlock(view: DeliveryChallanView) {
   const { party } = view;
-  if (!party.printName) {
-    return `<div class="party"><span class="ms">M/s,</span><span class="write-in"></span></div>`;
-  }
   const contact = joinFilled(
     [
       party.mobile && `Mobile: ${party.mobile}`,
@@ -303,17 +297,9 @@ function copyPage(
       ? ` · This page: ${pageTotals.boxes} boxes · Net ${printKg(pageTotals.netKg)} kg`
       : "";
   const contact = firm.mobile ? `Contact No.: ${escapeHtml(firm.mobile)}` : "";
-  const deliveryHeading = joinFilled(
-    [
-      view.deliveryAt?.name
-        ? `<strong>${escapeHtml(view.deliveryAt.name)}</strong>`
-        : "",
-      view.deliveryAt?.address
-        ? escapeHtml(view.deliveryAt.address.replace(/\s*\n\s*/g, ", "))
-        : "",
-    ],
-    " · ",
-  );
+  const deliveryHeading = view.deliveryAt?.address
+    ? escapeHtml(view.deliveryAt.address.replace(/\s*\n\s*/g, ", "))
+    : "";
   return `<section class="copy" data-copy="${copy}">
 <header class="mast"><div class="doc-title">${escapeHtml(view.title)}</div><div class="copy-mark">${copy.toUpperCase()}</div>${firmHeading(firm.name)}${firm.address || contact ? `<p class="firm-address">${joinFilled([multiline(firm.address), contact], "<br>")}</p>` : ""}</header>
 <div class="frame">
@@ -345,7 +331,6 @@ const CSS = `@page{size:A5 landscape;margin:0}
 .party .ms{margin-right:1mm}
 .party-name{font-size:7.5pt}
 .party-address,.party-contact{font-size:6pt;margin-top:0.4mm}
-.write-in{display:inline-block;width:60mm;border-bottom:0.2mm solid CanvasText;height:3mm;vertical-align:bottom}
 .number{border-left:0.25mm solid CanvasText;padding:1.2mm 1.5mm;display:grid;grid-template-columns:auto 1fr;gap:0.4mm 1.5mm;align-items:baseline;align-content:start}
 .number b{font-size:8.5pt;text-align:right;overflow-wrap:anywhere}
 .number .fy{grid-column:1/-1;text-align:right;font-weight:700;font-size:6pt}
@@ -403,9 +388,7 @@ function additionalDetails(view: DeliveryChallanView) {
     },
     party: {
       ...view.party,
-      address: view.party.printName
-        ? take("Party address", view.party.address, 45, 5)
-        : "",
+      address: take("Party address", view.party.address, 45, 5),
     },
     deliveryAt: view.deliveryAt && {
       ...view.deliveryAt,
@@ -434,7 +417,7 @@ function detailsPage(
   return `<section class="copy appendix" data-copy="${copy}">
 <header class="mast"><p class="doc-title">${escapeHtml(view.title)}</p><div class="copy-mark">${copy.toUpperCase()}</div>${firmHeading(view.firm.name)}</header>
 <p>Challan No. <b>${escapeHtml(view.number)}</b> · ${escapeHtml(view.financialYear)} · ${escapeHtml(printShortDate(view.date))}</p>
-${view.party.printName ? `<p>M/s, ${escapeHtml(view.party.name)}</p>` : ""}
+<p>M/s, ${escapeHtml(view.party.name)}</p>
 <h2 class="appendix-title">Challan continuation</h2>
 <p class="appendix-text">${escapeHtml(details)}</p>
 <footer class="page-foot"><span>Challan No. ${escapeHtml(view.number)} · ${copy}</span><span>Page ${pageNumber} of ${pageCount}</span></footer>

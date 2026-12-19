@@ -26,7 +26,6 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { invalidateOperations, useReceiveStock } from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
-import { partyOptionsForRole } from "@/lib/party-options";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
@@ -1419,16 +1418,13 @@ export function PackingForm({
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
   const canCreateParty = canWork(user, "masters.manage");
-  const customerOptions = useMemo<PickerOption[]>(() => {
-    const options = partyOptionsForRole(parties, "customer");
-    // An order's party may not carry the customer tag yet; keep it visible in
-    // the picker instead of showing an empty field for a real selection.
-    if (customerId && !options.some((option) => option.id === customerId)) {
-      const party = parties.find((item) => item.id === customerId);
-      if (party) options.unshift({ id: party.id, name: party.name });
-    }
-    return options;
-  }, [parties, customerId]);
+  const customerOptions = useMemo<PickerOption[]>(
+    () =>
+      [...parties]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((party) => ({ id: party.id, name: party.name })),
+    [parties],
+  );
   const orderOptions = useMemo<PickerOption[]>(() => {
     const options = orderRecords.map((order) => ({
       id: order.id,
@@ -1796,7 +1792,7 @@ export function PackingForm({
             addLabel={canCreateParty ? "Add customer" : undefined}
             onAdd={
               canCreateParty
-                ? (name) => addParty(name, "customer").then((party) => party.id)
+                ? (name) => addParty(name).then((party) => party.id)
                 : undefined
             }
             onChange={setCustomerId}

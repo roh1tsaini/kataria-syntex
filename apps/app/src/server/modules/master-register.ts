@@ -70,11 +70,8 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
           parties.address,
           parties.gstin,
           parties.mobile,
-          parties.tags,
-          parties.shortCode,
           parties.city,
           parties.state,
-          sql`case when ${parties.printNameOnDocument} = 0 then 'name not printed' end`,
         ),
         exists(
           db
@@ -83,7 +80,7 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
             .where(
               and(
                 eq(locations.partyId, parties.id),
-                containsWord(word, locations.name, locations.address),
+                containsWord(word, locations.address),
               ),
             ),
         ),

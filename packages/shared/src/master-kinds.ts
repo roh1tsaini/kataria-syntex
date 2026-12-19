@@ -16,8 +16,7 @@ export const MASTER_LISTS = [
     label: "Parties",
     singular: "party",
     emptyTitle: "No parties yet",
-    description:
-      "Suppliers, customers and job workers, shared across companies.",
+    description: "Parties shared across companies.",
   },
   {
     kind: "color",

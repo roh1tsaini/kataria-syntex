@@ -639,7 +639,6 @@ test("master fields reset visible searches, retain all options and wrap long nam
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       name: longName,
-      tag: "customer",
     }),
   });
   expect(created.status).toBe(201);

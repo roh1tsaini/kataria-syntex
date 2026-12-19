@@ -580,7 +580,7 @@ export function demoOperationRegisters(
     validateColors(fields.rows.map((r) => r.colorId));
     return {
       partyName: party.name,
-      deliveryLocationLabel: location?.name ?? "",
+      deliveryLocationLabel: location?.address ?? "",
       broker,
       orderNo: resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
     };

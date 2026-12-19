@@ -298,11 +298,12 @@ export function demoSearchApi({
             case "party":
               return [
                 master.name,
-                master.shortCode,
+                master.address,
+                master.gstin,
+                master.mobile,
                 master.city,
                 master.state,
-                master.mobile,
-                ...master.tags,
+                ...master.locations.flatMap((row) => [row.address]),
               ];
             case "color":
               return [master.name];

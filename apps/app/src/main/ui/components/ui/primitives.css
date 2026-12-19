@@ -479,13 +479,6 @@
   white-space: normal;
 }
 
-.picker-option-tags {
-  display: flex;
-  max-width: 100%;
-  flex-wrap: wrap;
-  gap: var(--space-unit);
-}
-
 :is(.ui-menu, .ui-popover) {
   --popup-viewport-inline-size: calc(
     100dvw - max(var(--surface-padding), var(--safe-area-inset-left)) -

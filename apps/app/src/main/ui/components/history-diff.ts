@@ -251,15 +251,8 @@ export function masterFields(
     add("address", "Address", data.address);
     add("gstin", "GSTIN", data.gstin);
     add("mobile", "Mobile", data.mobile);
-    add("shortCode", "Short code", data.shortCode);
     add("city", "City", data.city);
     add("state", "State", data.state);
-    for (const tag of data.tags) add(`tag:${tag}`, "Tag", tag);
-    add(
-      "printName",
-      "Print name on challans and stickers",
-      data.printNameOnDocument,
-    );
     add(
       "broker",
       "Default broker",
@@ -269,13 +262,13 @@ export function masterFields(
         : null,
       data.defaultBrokerId ?? "",
     );
-    for (const location of data.locations) {
-      const prefix = `location:${location.id}`;
-      const label = `Location: ${location.name}`;
-      add(`${prefix}:name`, `${label} · Name`, location.name);
-      add(`${prefix}:address`, `${label} · Address`, location.address);
-      add(`${prefix}:default`, `${label} · Default`, location.isDefault);
-    }
+    data.locations.forEach((location, index) => {
+      add(
+        `location:${location.id}`,
+        `Delivery address ${index + 1}`,
+        location.address,
+      );
+    });
     if (data.jobWorker) {
       add(
         "capacity",
@@ -317,7 +310,7 @@ export function orderFields(order: OrderRecord): DiffField[] {
     },
     diffField(
       "location",
-      "Delivery location",
+      "Delivery address",
       [order.deliveryLocationName, order.deliveryLocationAddress]
         .filter(Boolean)
         .join(" · "),

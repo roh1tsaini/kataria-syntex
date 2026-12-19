@@ -94,7 +94,6 @@ import {
   validateOrderReference,
   validateSendLinks,
 } from "./job-work";
-import { tagPartiesByUse, tagPartyByUse } from "./masters";
 import {
   applyOperationStock,
   lockedBatchIds,
@@ -1233,8 +1232,6 @@ const colorReferenceLock = {
 async function validatePackingReferences(
   tx: Transaction,
   fields: PackingSave["fields"],
-  userId: string,
-  tagUse: boolean,
 ) {
   if (fields.colorId) {
     await validateColorsExist(tx, [fields.colorId], colorReferenceLock);
@@ -1249,9 +1246,6 @@ async function validatePackingReferences(
       .for("update");
     if (!customer) throw new RegisterError("invalid_request", 400);
     customerName = customer.name;
-    if (tagUse) {
-      await tagPartyByUse(tx, fields.customerId, "customer", userId);
-    }
   }
   return { customerName };
 }
@@ -1259,14 +1253,11 @@ async function validatePackingReferences(
 /**
  * Reference locks follow one order on every save and restore path, matching
  * packing validation: colors first (sorted by id inside the helper), then
- * every party sorted by id, then locations. Every gained tag is collected and
- * applied in one batched pass after all rows are locked.
+ * every party sorted by id, then locations.
  */
 async function validateChallanReferences(
   tx: Transaction,
   fields: ChallanSave["fields"],
-  userId: string,
-  tagUse: boolean,
 ) {
   const colorIds = fields.rows.flatMap((row) =>
     row.colorId ? [row.colorId] : [],
@@ -1284,7 +1275,6 @@ async function validateChallanReferences(
     .select({
       id: parties.id,
       name: parties.name,
-      address: parties.address,
     })
     .from(parties)
     .where(and(inArray(parties.id, partyIds), isNull(parties.deletedAt)))
@@ -1300,7 +1290,7 @@ async function validateChallanReferences(
   let deliveryLocationLabel = "";
   if (fields.deliveryLocationId) {
     const [location] = await tx
-      .select({ id: locations.id, name: locations.name })
+      .select({ id: locations.id, address: locations.address })
       .from(locations)
       .where(
         and(
@@ -1311,21 +1301,16 @@ async function validateChallanReferences(
       .limit(1)
       .for("update");
     if (!location) throw new RegisterError("invalid_request", 400);
-    deliveryLocationLabel = location.name;
+    deliveryLocationLabel = location.address;
   }
 
-  const partyUses: Array<readonly [string, string]> = [];
   let broker = fields.broker;
   if (fields.brokerId) {
     const brokerRow = partyById.get(fields.brokerId);
     if (!brokerRow) throw new RegisterError("invalid_request", 400);
     broker = brokerRow.name;
-    if (tagUse) partyUses.push([fields.brokerId, "broker"]);
   }
 
-  if (tagUse && fields.challanType === "delivery")
-    partyUses.push([fields.partyId, "customer"]);
-  if (partyUses.length) await tagPartiesByUse(tx, partyUses, userId);
   return {
     partyName: party.name,
     deliveryLocationLabel,
@@ -1411,8 +1396,6 @@ export function saveOperationRecord(
           const { customerName } = await validatePackingReferences(
             tx,
             save.input.fields,
-            auth.userId,
-            true,
           );
           const orderNo = save.input.fields.orderId
             ? await validateOrderReference(
@@ -1489,12 +1472,7 @@ export function saveOperationRecord(
         } else if (save.kind === "challan") {
           const old = previous && "challanNo" in previous ? previous : null;
           const fields = save.input.fields;
-          const resolved = await validateChallanReferences(
-            tx,
-            fields,
-            auth.userId,
-            true,
-          );
+          const resolved = await validateChallanReferences(tx, fields);
           const orderNo = fields.orderId
             ? await validateOrderReference(tx, company, fields.orderId)
             : "";
@@ -1549,12 +1527,7 @@ export function saveOperationRecord(
           );
         } else if (save.kind === "job_work_send") {
           const fields = save.input.fields;
-          const jobWorkerName = await validateJobWorker(
-            tx,
-            fields.jobWorkerId,
-            auth.userId,
-            true,
-          );
+          const jobWorkerName = await validateJobWorker(tx, fields.jobWorkerId);
           const orderNo = fields.orderId
             ? await validateOrderReference(tx, company, fields.orderId)
             : "";
@@ -1620,12 +1593,7 @@ export function saveOperationRecord(
             fields.sendLinks,
             old?.sendLinks ?? [],
           );
-          const jobWorkerName = await validateJobWorker(
-            tx,
-            fields.jobWorkerId,
-            auth.userId,
-            true,
-          );
+          const jobWorkerName = await validateJobWorker(tx, fields.jobWorkerId);
           const orderNo = fields.orderId
             ? await validateOrderReference(tx, company, fields.orderId)
             : "";
@@ -1797,12 +1765,7 @@ export function changeOperationDeletion(
       } else if ("boxes" in previous) {
         // Restoring from the bin revalidates masters exactly like a version
         // restore: a customer binned meanwhile keeps the record binned.
-        const { customerName } = await validatePackingReferences(
-          tx,
-          previous,
-          auth.userId,
-          false,
-        );
+        const { customerName } = await validatePackingReferences(tx, previous);
         record = {
           ...previous,
           customerName,
@@ -1810,12 +1773,7 @@ export function changeOperationDeletion(
           updatedAt: now,
         };
       } else if ("challanNo" in previous) {
-        const resolved = await validateChallanReferences(
-          tx,
-          previous,
-          auth.userId,
-          false,
-        );
+        const resolved = await validateChallanReferences(tx, previous);
         record = {
           ...previous,
           ...resolved,
@@ -1823,12 +1781,7 @@ export function changeOperationDeletion(
           updatedAt: now,
         };
       } else if ("sendNo" in previous) {
-        const jobWorkerName = await validateJobWorker(
-          tx,
-          previous.jobWorkerId,
-          auth.userId,
-          false,
-        );
+        const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId);
         const orderNo = previous.orderId
           ? await validateOrderReference(tx, company, previous.orderId)
           : "";
@@ -1848,12 +1801,7 @@ export function changeOperationDeletion(
           previous.sendLinks,
           previous.sendLinks,
         );
-        const jobWorkerName = await validateJobWorker(
-          tx,
-          previous.jobWorkerId,
-          auth.userId,
-          false,
-        );
+        const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId);
         const orderNo = previous.orderId
           ? await validateOrderReference(tx, company, previous.orderId)
           : "";
@@ -1924,34 +1872,19 @@ export function restoreOperationVersion(
         now,
       );
       if ("boxes" in restored) {
-        const { customerName } = await validatePackingReferences(
-          tx,
-          restored,
-          auth.userId,
-          false,
-        );
+        const { customerName } = await validatePackingReferences(tx, restored);
         restored = {
           ...restored,
           customerName,
         };
       } else if ("challanNo" in restored) {
-        const resolved = await validateChallanReferences(
-          tx,
-          restored,
-          auth.userId,
-          false,
-        );
+        const resolved = await validateChallanReferences(tx, restored);
         restored = {
           ...restored,
           ...resolved,
         };
       } else if ("sendNo" in restored) {
-        const jobWorkerName = await validateJobWorker(
-          tx,
-          restored.jobWorkerId,
-          auth.userId,
-          false,
-        );
+        const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId);
         const orderNo = restored.orderId
           ? await validateOrderReference(tx, company, restored.orderId)
           : "";
@@ -1970,12 +1903,7 @@ export function restoreOperationVersion(
           restored.sendLinks,
           "receiveNo" in previous ? previous.sendLinks : [],
         );
-        const jobWorkerName = await validateJobWorker(
-          tx,
-          restored.jobWorkerId,
-          auth.userId,
-          false,
-        );
+        const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId);
         const orderNo = restored.orderId
           ? await validateOrderReference(tx, company, restored.orderId)
           : "";

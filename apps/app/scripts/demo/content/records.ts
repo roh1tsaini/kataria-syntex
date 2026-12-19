@@ -209,18 +209,14 @@ export function createDemoRecords() {
     { id: "demo-company-2", name: "Second demo company" },
   ];
   const parties: Party[] = [
-    { id: "demo-supplier-1", name: "Shreeji Yarns", tags: ["supplier"] },
-    { id: "demo-supplier-2", name: "Arihant Textiles", tags: ["supplier"] },
-    {
-      id: "demo-supplier-3",
-      name: "Mahavir Polyester and Yarn Trading",
-      tags: ["supplier"],
-    },
-    { id: "demo-owner", name: "Shah Textiles", tags: ["customer"] },
-    { id: IN_HOUSE_PARTY_ID, name: IN_HOUSE_PARTY_NAME, tags: ["job worker"] },
-    { id: "demo-worker", name: "Surat Dye Works", tags: ["job worker"] },
-    { id: "demo-broker", name: "Navkar Yarn Agency", tags: ["broker"] },
-    { id: "demo-quiet-buyer", name: "Om Lace Works", tags: ["customer"] },
+    { id: "demo-supplier-1", name: "Shreeji Yarns" },
+    { id: "demo-supplier-2", name: "Arihant Textiles" },
+    { id: "demo-supplier-3", name: "Mahavir Polyester and Yarn Trading" },
+    { id: "demo-owner", name: "Shah Textiles" },
+    { id: IN_HOUSE_PARTY_ID, name: IN_HOUSE_PARTY_NAME },
+    { id: "demo-worker", name: "Surat Dye Works" },
+    { id: "demo-broker", name: "Navkar Yarn Agency" },
+    { id: "demo-quiet-buyer", name: "Om Lace Works" },
   ];
   const qualities: Quality[] = [
     { id: "demo-quality-1", name: "150/48" },
@@ -267,17 +263,44 @@ export function createDemoRecords() {
     Partial<Extract<MasterInput, { kind: "party" }>>
   > = {
     "demo-owner": {
-      shortCode: "SHAH",
+      address:
+        "Shah Textiles\nRing Road, Near Textile Market\nSurat, Gujarat 395002",
+      gstin: "24ABCDE1234F1Z5",
+      mobile: "+919876543220",
       city: "Surat",
       state: "Gujarat",
       defaultBrokerId: "demo-broker",
+      locations: [
+        {
+          id: "demo-owner-location-1",
+          address:
+            "Shah Textiles Godown\nPlot 12, GIDC Industrial Estate\nSurat, Gujarat 395002",
+        },
+        {
+          id: "demo-owner-location-2",
+          address:
+            "Shah Textiles Warehouse\nNear Diamond Market\nVarachha, Surat, Gujarat 395006",
+        },
+      ],
     },
-    "demo-worker": { shortCode: "SDW", city: "Surat", state: "Gujarat" },
-    "demo-broker": { shortCode: "NAVKAR", city: "Surat", state: "Gujarat" },
+    "demo-worker": {
+      address:
+        "Surat Dye Works\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
+      gstin: "24FGHIJ5678K2Z6",
+      mobile: "+919876543221",
+      city: "Surat",
+      state: "Gujarat",
+    },
+    "demo-broker": {
+      address: "Navkar Yarn Agency\nShop 7, Market Yard\nSurat, Gujarat 395001",
+      city: "Surat",
+      state: "Gujarat",
+    },
     "demo-quiet-buyer": {
+      address:
+        "Om Lace Works\nNear Powerloom Society\nBhiwandi, Maharashtra 421302",
       city: "Bhiwandi",
       state: "Maharashtra",
-      printNameOnDocument: false,
     },
   };
   const masters: MasterRecord[] = [
@@ -288,7 +311,6 @@ export function createDemoRecords() {
       seed(row.id, {
         kind: "party",
         name: row.name,
-        tags: row.tags,
         ...partyDetails[row.id],
         jobWorker:
           row.id === IN_HOUSE_PARTY_ID || row.id === "demo-worker"

@@ -38,7 +38,6 @@ import {
 } from "@/lib/operation-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
-import { partyOptionsForRole } from "@/lib/party-options";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
@@ -117,8 +116,6 @@ import "@/ui/styles/draft-forms.css";
 import { fmtInt } from "@kataria-syntex/shared/format";
 
 const NONE_LOCATION = "__none__";
-/** Use the chosen party's default delivery location once parties load. */
-const DEFAULT_LOCATION = "__default__";
 const SERIES_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
 const RESERVED_SERIES_CODES = new Set<string>([
   CHALLAN_SERIES.delivery,
@@ -1080,17 +1077,7 @@ export function ChallanForm({
     () =>
       [...parties]
         .sort((a, b) => a.name.localeCompare(b.name))
-        .map((item) => ({
-          id: item.id,
-          name: item.name,
-          tags: item.tags.length
-            ? item.tags.map((tag) => tag.charAt(0).toUpperCase() + tag.slice(1))
-            : undefined,
-        })),
-    [parties],
-  );
-  const brokerOptions = useMemo<PickerOption[]>(
-    () => partyOptionsForRole(parties, "broker"),
+        .map((item) => ({ id: item.id, name: item.name })),
     [parties],
   );
   const qualityOptions = useMemo<PickerOption[]>(
@@ -1165,9 +1152,7 @@ export function ChallanForm({
     initialDraft?.partyId ?? null,
   );
   const [deliveryLocationId, setDeliveryLocationId] = useState<string>(
-    initialDraft
-      ? (initialDraft.deliveryLocationId ?? NONE_LOCATION)
-      : DEFAULT_LOCATION,
+    initialDraft?.deliveryLocationId ?? NONE_LOCATION,
   );
   const [brokerId, setBrokerId] = useState<string | null>(
     initialDraft?.brokerId ?? null,
@@ -1397,29 +1382,25 @@ export function ChallanForm({
   );
   const locationSelectItems = useMemo(
     () => [
-      { value: NONE_LOCATION, label: "Not specified" },
+      { value: NONE_LOCATION, label: "Use party address" },
       ...partyLocations.map((location) => ({
         value: location.id,
-        label: location.name,
+        label: location.address,
       })),
     ],
     [partyLocations],
   );
-  // While parties load, a reopened draft keeps its saved location; a new
-  // party takes its default location as soon as its details arrive.
-  const wantedLocationId =
-    deliveryLocationId === DEFAULT_LOCATION
-      ? (partyLocations.find((loc) => loc.isDefault)?.id ?? NONE_LOCATION)
-      : deliveryLocationId;
+  // While parties load, a reopened draft keeps its saved location; a location
+  // missing from the party's list falls back to the party address.
   const activeLocationId =
     !partyMastersQuery.isSuccess ||
-    partyLocations.some((loc) => loc.id === wantedLocationId)
-      ? wantedLocationId
+    partyLocations.some((loc) => loc.id === deliveryLocationId)
+      ? deliveryLocationId
       : NONE_LOCATION;
   const selectedLocation =
     partyLocations.find((loc) => loc.id === activeLocationId) ?? null;
   const locationLabel =
-    selectedLocation?.name ??
+    selectedLocation?.address ??
     (activeLocationId === initialDraft?.deliveryLocationId
       ? initialDraft.deliveryLocationLabel
       : "");
@@ -2049,7 +2030,7 @@ export function ChallanForm({
             addLabel={canCreateParty ? "Add party" : undefined}
             onAdd={
               canCreateParty
-                ? (name) => addParty(name, "customer").then((party) => party.id)
+                ? (name) => addParty(name).then((party) => party.id)
                 : undefined
             }
             onChange={(id) => {
@@ -2058,7 +2039,7 @@ export function ChallanForm({
                 ...current,
                 partyId: undefined,
               }));
-              if (id !== partyId) setDeliveryLocationId(DEFAULT_LOCATION);
+              if (id !== partyId) setDeliveryLocationId(NONE_LOCATION);
               if (id && !brokerId && !broker) {
                 const picked = (partyMastersQuery.data?.records ?? []).find(
                   (record) => record.kind === "party" && record.id === id,
@@ -2173,17 +2154,17 @@ export function ChallanForm({
 
         {partyLocations.length > 0 && (
           <Field>
-            <FieldLabel id={locationLabelId}>Delivery location</FieldLabel>
+            <FieldLabel id={locationLabelId}>Delivery address</FieldLabel>
             <Select
               items={locationSelectItems}
               value={activeLocationId}
               onValueChange={(value) =>
                 setDeliveryLocationId(value ?? NONE_LOCATION)
               }
-              sheetTitle="Delivery location"
+              sheetTitle="Delivery address"
             >
               <SelectTrigger aria-labelledby={locationLabelId} layout="field">
-                <SelectValue />
+                <SelectValue className="min-w-0 truncate" />
               </SelectTrigger>
               <SelectContent>
                 {locationSelectItems.map((item) => (
@@ -2193,9 +2174,6 @@ export function ChallanForm({
                 ))}
               </SelectContent>
             </Select>
-            {selectedLocation && (
-              <FieldDescription>{selectedLocation.address}</FieldDescription>
-            )}
           </Field>
         )}
 
@@ -2476,7 +2454,7 @@ export function ChallanForm({
               <PickerField
                 label="Broker"
                 value={brokerId}
-                options={brokerOptions}
+                options={partyOptions}
                 placeholder="Choose broker"
                 description={
                   !brokerId && broker ? `Saved broker: ${broker}` : undefined
@@ -2486,8 +2464,7 @@ export function ChallanForm({
                 addLabel={canCreateParty ? "Add broker" : undefined}
                 onAdd={
                   canCreateParty
-                    ? (name) =>
-                        addParty(name, "broker").then((party) => party.id)
+                    ? (name) => addParty(name).then((party) => party.id)
                     : undefined
                 }
                 onChange={(id) => {

@@ -110,12 +110,13 @@ async function seedDemoParties(lotNo = "KS-PACK-90") {
   const partyRes = await demoApi.request("http://localhost/api/masters/party");
   const parties = (
     (await partyRes.json()) as {
-      records: { id: string; name: string; tags?: string[] }[];
+      records: { id: string; name: string }[];
     }
   ).records;
   const partyId = parties[0]!.id;
-  const customerName =
-    parties.find((p) => p.tags?.includes("customer"))?.name ?? parties[0]!.name;
+  // Shah Textiles carries a default broker, so the challan references test
+  // can confirm the broker auto-fills from the party pick.
+  const customerName = "Shah Textiles";
   return {
     companyId,
     partyId,

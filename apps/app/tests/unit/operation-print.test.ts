@@ -27,7 +27,6 @@ import {
   colorMap,
   deliveryChallanView,
   dispatchReportView,
-  partyPrintsName,
 } from "../../src/main/lib/operation-print-models";
 import {
   escapeHtml,
@@ -58,20 +57,10 @@ const party: MasterRecord = {
   address: "Ludhiana",
   gstin: "03ABCDE1234F1Z5",
   mobile: "98140 00000",
-  tags: ["customer"],
-  locations: [
-    {
-      id: "loc1",
-      name: "Godown 2",
-      address: "Focal Point, Ludhiana",
-      isDefault: true,
-    },
-  ],
+  locations: [{ id: "loc1", address: "Focal Point, Ludhiana" }],
   jobWorker: null,
-  shortCode: "",
   city: "",
   state: "",
-  printNameOnDocument: true,
   defaultBrokerId: null,
 };
 
@@ -96,7 +85,7 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     partyId: "p1",
     partyName: "SHRI RAM EMBROIDERY",
     deliveryLocationId: "loc1",
-    deliveryLocationLabel: "Godown 2",
+    deliveryLocationLabel: "Focal Point, Ludhiana",
     hsnCode: "54023300",
     remarks: "Keep lots separate",
     challanNo: "DC1-267",
@@ -224,11 +213,11 @@ describe("delivery challan", () => {
     expect(view.firm.gstin).toBe("24ABCDE1234F1Z5");
     expect(view.party).toMatchObject({
       name: "SHRI RAM EMBROIDERY",
+      address: "Ludhiana",
+      mobile: "98140 00000",
       gstin: "03ABCDE1234F1Z5",
-      printName: true,
     });
     expect(view.deliveryAt).toEqual({
-      name: "Godown 2",
       address: "Focal Point, Ludhiana",
     });
     expect(view.copies).toEqual(["Original", "Duplicate", "Triplicate"]);
@@ -278,16 +267,29 @@ describe("delivery challan", () => {
     ).toBe("Sample challan");
   });
 
-  test("a party whose name must not go prints a blank M/s line", () => {
-    const hidden = { ...party, printNameOnDocument: false };
-    expect(partyPrintsName(hidden)).toBe(false);
-    expect(partyPrintsName(party)).toBe(true);
-    const html = deliveryChallanHtml(
-      deliveryChallanView(challan(), { ...sources, party: hidden }),
+  test("always prints the party name and GSTIN on the challan", () => {
+    const html = deliveryChallanHtml(deliveryChallanView(challan(), sources));
+    expect(html).toContain("SHRI RAM EMBROIDERY");
+    expect(html).toContain("03ABCDE1234F1Z5");
+    expect(html).toContain('class="party-name"');
+  });
+
+  test("prints the delivery address directly, with the saved label as fallback", () => {
+    const matched = deliveryChallanView(challan(), sources);
+    expect(matched.deliveryAt).toEqual({ address: "Focal Point, Ludhiana" });
+    const html = deliveryChallanHtml(matched);
+    expect(html).toContain("Delivery At:");
+    expect(html).toContain("Focal Point, Ludhiana");
+    const removed = deliveryChallanView(
+      challan({ deliveryLocationId: "deleted-loc" }),
+      sources,
     );
-    expect(html).not.toContain("SHRI RAM EMBROIDERY");
-    expect(html).not.toContain("03ABCDE1234F1Z5");
-    expect(html).toContain('class="write-in"');
+    expect(removed.deliveryAt).toEqual({ address: "Focal Point, Ludhiana" });
+    const none = deliveryChallanView(
+      challan({ deliveryLocationId: null, deliveryLocationLabel: "" }),
+      sources,
+    );
+    expect(none.deliveryAt).toBeNull();
   });
 
   test("prints the real column words, totals stack and terms", () => {
@@ -459,7 +461,7 @@ describe("carton stickers", () => {
   test("one sticker per packed box, rejects skipped, tare from cheese and cover", () => {
     const stickers = cartonStickerViews(packing(), {
       firmName: "KATARIA SYNTEX",
-      party: { name: "SHRI RAM EMBROIDERY", printName: true },
+      party: { name: "SHRI RAM EMBROIDERY" },
       colors,
     });
     expect(stickers).toHaveLength(7);
@@ -477,13 +479,27 @@ describe("carton stickers", () => {
     });
   });
 
-  test("a hidden party name leaves the party line blank", () => {
-    const stickers = cartonStickerViews(packing(), {
+  test("every sticker prints the party name, and no party leaves the write-in line", () => {
+    const named = cartonStickerViews(packing(), {
       firmName: "KATARIA SYNTEX",
-      party: { name: "SHRI RAM EMBROIDERY", printName: false },
+      party: { name: "SHRI RAM EMBROIDERY" },
       colors,
     });
-    expect(stickers.every((sticker) => sticker.partyName === null)).toBe(true);
+    expect(
+      named.every((sticker) => sticker.partyName === "SHRI RAM EMBROIDERY"),
+    ).toBe(true);
+    expect(cartonStickersHtml("Carton stickers", named)).toContain(
+      "SHRI RAM EMBROIDERY",
+    );
+    const anonymous = cartonStickerViews(packing(), {
+      firmName: "KATARIA SYNTEX",
+      party: null,
+      colors,
+    });
+    expect(anonymous.every((sticker) => sticker.partyName === null)).toBe(true);
+    expect(cartonStickersHtml("Carton stickers", anonymous)).toContain(
+      'class="write-in"',
+    );
   });
 
   test("six labels to an A4 sheet with the exact do-not-mix line", () => {

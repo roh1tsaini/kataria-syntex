@@ -51,7 +51,6 @@ import {
   useOperationRegister,
 } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
-import { partyOptionsForRole } from "@/lib/party-options";
 import { useMasters } from "@/store/masters";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
@@ -267,10 +266,9 @@ function historyKind(kind: string): "create" | "edit" | "delete" | "restore" {
 function jobWorkerFilterOptions(parties: readonly Party[]) {
   return [
     { value: "", label: "All job workers" },
-    ...partyOptionsForRole(parties, "job worker").map((option) => ({
-      value: option.id,
-      label: option.name,
-    })),
+    ...[...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((party) => ({ value: party.id, label: party.name })),
   ];
 }
 

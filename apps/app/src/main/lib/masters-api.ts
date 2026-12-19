@@ -47,11 +47,10 @@ export function listParties() {
   return api<{ parties: Party[] }>("/parties");
 }
 
-/** `tag` rides along when the add comes from the supplier picker. */
-export function createParty(name: string, tag?: string) {
+export function createParty(name: string) {
   return api<{ party: Party }>("/parties", {
     method: "POST",
-    body: tag ? { name, tag } : { name },
+    body: { name },
   });
 }
 

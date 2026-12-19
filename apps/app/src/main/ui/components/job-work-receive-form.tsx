@@ -42,7 +42,6 @@ import { ordersPageQuery } from "@/lib/orders-queries";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
-import { partyOptionsForRole } from "@/lib/party-options";
 import { useMasters } from "@/store/masters";
 import { parseNumberField, useDraftWorkspaces } from "@/store/draft-workspaces";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
@@ -905,7 +904,10 @@ export function JobWorkReceiveForm({
   const orderOptions = orderPicker.options;
 
   const jobWorkerOptions = useMemo<PickerOption[]>(
-    () => partyOptionsForRole(parties, "job worker"),
+    () =>
+      [...parties]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((party) => ({ id: party.id, name: party.name })),
     [parties],
   );
   const qualityOptions = useMemo<PickerOption[]>(
@@ -1605,8 +1607,7 @@ export function JobWorkReceiveForm({
             addLabel={canCreateParty ? "Add job worker" : undefined}
             onAdd={
               canCreateParty
-                ? (name) =>
-                    addParty(name, "job worker").then((party) => party.id)
+                ? (name) => addParty(name).then((party) => party.id)
                 : undefined
             }
             onChange={(id) => {

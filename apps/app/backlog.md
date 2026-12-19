@@ -50,7 +50,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **Challans:** permitted fields on challan rows without a box; custom challan types (heading, series, direction, columns, stock effect, numbering); statutory challan fields and copy count (confirm with the owner's adviser).
 - **Orders, board and dashboard:** start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
-- **Reports and stickers:** party report remarks meaning and relation to delivery location.
+- **Reports and stickers:** party report remarks meaning and relation to delivery address.
 - **Masters and Recycle bin:** master deletion behavior (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows.
 - **Color recipes fields:** the screen holds only the color name for now; future fields wait until the owner specifies them ([spec.md](spec.md#packing-challans-and-color-recipes)). The detached `color_recipes` table currently has no delete action and no duplicate-name check; both await Rohit's future rules.
 - **Scan extraction and images:** on-device extraction tool and any permitted free provider fallback (verify allowance before building); retention policy for scanned challan photos.
