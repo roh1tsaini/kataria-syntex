@@ -52,7 +52,8 @@
 }
 
 /* Dark mode: sit the column tray between the page background and the cards
- * (darker than --card) with a subtle edge so cards lift cleanly off the tray. */
+ * (darker than --card) with a crisp hairline edge so cards lift cleanly off
+ * the tray. */
 .dark
   :is(
     .register-board-scroll,
@@ -65,7 +66,10 @@
     var(--background)
   );
   --board-column-edge-w: var(--border-w);
-  --board-column-edge: color-mix(in srgb, var(--border) 55%, transparent);
+  /* The tray edge is a solid hairline, never a translucent wash: every
+     surface paints opaque per the shared design rule, so page text never
+     smears through a column edge. */
+  --board-column-edge: var(--border);
 }
 
 /* Containment sits on the scroller, the way the wide table keeps it, so the
@@ -80,6 +84,42 @@
   border-radius: var(--radius-surface);
 }
 
+/* A board wider than its panel scrolls sideways, and the overflow stays
+   discoverable at rest: a thin rail in the shared scrollbar tokens, the
+   same pair the job-work tables wear, so a cut column reads as reachable
+   rather than lost. A fitted board clips instead and paints no rail.
+   Chromium ignores ::-webkit-scrollbar on an element whose computed
+   scrollbar-color or scrollbar-width is not auto, and the root sets
+   scrollbar-color globally (the property inherits), so engines with the
+   webkit pseudo reset both to auto and paint the explicit rail below;
+   engines without it (Firefox) take the standard pair instead. */
+@supports selector(::-webkit-scrollbar) {
+  .register-board-scroll {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .register-board-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--muted-foreground) var(--muted);
+  }
+}
+
+.register-board-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.register-board-scroll::-webkit-scrollbar-track {
+  background: var(--muted);
+}
+
+.register-board-scroll::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: var(--muted-foreground);
+}
+
 .register-board-scroll[data-phone] {
   overflow-x: visible;
 }
@@ -87,6 +127,62 @@
 .register-board-scroll:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: calc(-1 * var(--focus-outline-w));
+}
+
+/* The frame positions the sideways scroll cue against the scroller's visible
+ * corner. It carries no layout of its own: the scroller inside keeps every
+ * rule it had as a direct child of the panel. */
+.register-board-frame {
+  position: relative;
+  min-width: 0;
+}
+
+/* A wide board that overflows sideways keeps one flat, opaque cue at its
+ * top-right corner until the inline end. The rail paints at the board's
+ * bottom edge, which can sit below the fold, so the cut column needs an
+ * above-the-fold affordance of its own. The cue is the scroller's next
+ * sibling, so the scroller's measured attributes answer its visibility with
+ * a sibling combinator, never a :has() walk. Phone boards show one column
+ * per tab and never overflow, so the cue stays hidden there; a fitted board
+ * clips instead and needs no cue either. Every color is a token, the fill is
+ * opaque, and nothing scales or blurs on press. */
+.register-board-scroll-cue {
+  display: none;
+  position: absolute;
+  top: var(--space-2);
+  inset-inline-end: var(--space-2);
+  z-index: calc(var(--z-base) + 3);
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.register-board-scroll[data-board-overflow]:not([data-board-scroll-end])
+  + .register-board-scroll-cue {
+  display: grid;
+}
+
+@media (hover: hover) {
+  .register-board-scroll-cue:hover {
+    border-color: var(--control-border-hover);
+    color: var(--foreground);
+  }
+}
+
+.register-board-scroll-cue:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.register-board-scroll-cue svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
 .register-board {
@@ -104,12 +200,17 @@
  * of card or empty-state content. */
 .register-board-column {
   flex: 1 1 0;
-  min-width: 15.5rem;
+  /* 14.25rem (228px) lets four lanes plus their three 8px gaps fit the
+     962px a 1280px laptop gives the board with the sidebar open
+     (4 x 228 + 3 x 8 = 936px), so no lane is cut off at the standard
+     laptop width; a narrower panel still scrolls sideways on the rail
+     above. */
+  min-width: 14.25rem;
   padding: var(--board-column-padding);
   border-radius: var(--radius-surface);
   background: var(--board-column-surface);
   /* Strong borders and higher contrast give resting columns a full-strength
-     edge over dark mode's subtle tray hairline; the outline stays free for
+     edge over dark mode's tray hairline; the outline stays free for
      drop feedback. */
   box-shadow:
     inset 0 0 0 var(--resting-outline-w) var(--border),
@@ -407,10 +508,10 @@
   line-height: 1.35;
 }
 
-/* Card titles may wrap to two lines; the full text is in title. The party or
- * record name is the card's unmistakable primary title: body size, semibold,
- * foreground ink and the heading's line-height. The third line is cut away
- * cleanly rather than left to a clamp ellipsis. */
+/* Card titles may wrap to two lines; the full text rides the card's own
+ * tooltip. The party or record name is the card's unmistakable primary
+ * title: body size, semibold, foreground ink and the heading's line-height.
+ * The third line is cut away cleanly rather than left to a clamp ellipsis. */
 .register-board-name {
   min-width: 0;
   padding-inline-end: var(--space-5);

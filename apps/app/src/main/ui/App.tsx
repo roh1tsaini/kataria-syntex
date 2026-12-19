@@ -1,6 +1,5 @@
 import { workTabPath } from "@/lib/work-route";
 import {
-  lazy,
   memo,
   useCallback,
   Suspense,
@@ -40,7 +39,7 @@ import { Toaster } from "@/ui/components/toast";
 const AppShell = lazyRoute(() =>
   import("@/ui/components/app-shell").then((m) => ({ default: m.AppShell })),
 );
-const AccountAccess = lazy(() =>
+const AccountAccess = lazyRoute(() =>
   import("@/ui/components/account-access").then((m) => ({
     default: m.AccountAccess,
   })),
@@ -48,12 +47,12 @@ const AccountAccess = lazy(() =>
 const NotFoundPage = lazyRoute(() =>
   import("@/ui/pages/not-found").then((m) => ({ default: m.NotFoundPage })),
 );
-const PermissionsSetupPage = lazy(() =>
+const PermissionsSetupPage = lazyRoute(() =>
   import("@/ui/components/android-permissions").then((m) => ({
     default: m.PermissionsSetupPage,
   })),
 );
-const UpdateDialog = lazy(() =>
+const UpdateDialog = lazyRoute(() =>
   import("@/ui/components/update-dialog").then((m) => ({
     default: m.UpdateDialog,
   })),

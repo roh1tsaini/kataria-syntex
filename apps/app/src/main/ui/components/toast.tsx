@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { SpinnerIcon } from "@/ui/components/ui/spinner";
 import {
   getCrossfadeTiming,
@@ -273,6 +274,16 @@ const ToastCard = memo(function ToastCard({
     };
   }, [tier, notice.closing, notice.id, reduced]);
 
+  // A docked notice cuts every line to one, so its full words ride the app's
+  // own tooltip on hover, never the browser's native bubble. The card passes
+  // the pointer through, so the label answers from the notice's own buttons,
+  // exactly where the native title could answer before.
+  const fullTextTooltip = useTooltip(
+    docked
+      ? [notice.title, notice.description].filter(Boolean).join("\n")
+      : null,
+  );
+
   return (
     <li
       ref={(element) => register(notice.id, element)}
@@ -288,12 +299,7 @@ const ToastCard = memo(function ToastCard({
         aria-labelledby={titleId}
         className="toast-card"
         data-kind={notice.kind}
-        // Docked notices show one line each; the full words stay a hover away.
-        title={
-          docked
-            ? [notice.title, notice.description].filter(Boolean).join("\n")
-            : undefined
-        }
+        {...fullTextTooltip}
       >
         <span className="toast-badge" aria-hidden="true">
           <Icon

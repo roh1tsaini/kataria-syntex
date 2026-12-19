@@ -43,6 +43,7 @@ import { CountPill } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import {
   InputGroup,
@@ -929,6 +930,13 @@ export function SortableHeading<Key extends string>({
       aria-hidden
     />
   );
+  // The sort state and the next direction ride the app's own tooltip on
+  // hover and keyboard focus, never the browser's native bubble. The
+  // button's aria-label and aria-sort already announce the state, so the
+  // label stays decorative and out of the accessible name.
+  const sortTooltip = useTooltip(
+    `${active ? `Sorted ${sort.direction === "asc" ? "ascending" : "descending"}. ` : ""}Sort ${direction === "asc" ? "ascending" : "descending"}`,
+  );
   return (
     <th
       scope="col"
@@ -946,7 +954,7 @@ export function SortableHeading<Key extends string>({
         className="table-sort-button"
         data-active={active || undefined}
         aria-label={`Sort by ${children}`}
-        title={`${active ? `Sorted ${sort.direction === "asc" ? "ascending" : "descending"}. ` : ""}Sort ${direction === "asc" ? "ascending" : "descending"}`}
+        {...sortTooltip}
         onClick={() => onSortChange({ key: column, direction })}
       >
         {numeric && sortIcon}

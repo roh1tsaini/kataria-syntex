@@ -265,47 +265,8 @@
   }
 }
 
-.draft-calc-card {
-  display: grid;
-  gap: var(--surface-padding);
-  min-width: 0;
-}
-
-.draft-calc-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-unit) var(--space-inline);
-}
-
-.draft-calc-row {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(14rem * var(--text-scale))), 1fr)
-  );
-  align-items: end;
-  gap: var(--space-grid);
-}
-
-.draft-calc-row > * {
-  min-width: 0;
-}
-
-.draft-calc-hint {
-  display: flex;
-  min-height: var(--control-h);
-  align-items: center;
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--leading-body);
-}
-
 @media (width < 768px) {
-  .draft-field-grid-3,
-  .draft-calc-row {
+  .draft-field-grid-3 {
     grid-template-columns: minmax(0, 1fr);
   }
 

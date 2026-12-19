@@ -13,7 +13,11 @@
    that standalone `translate`. */
 .weight-scan-pill {
   position: fixed;
-  z-index: 60;
+  /* The pill is the page's floating action, so it rides the floating-action
+     rung of the layer ladder: above the page and the nav circles, under the
+     Search view, every dialog and every popover, so an open overlay always
+     covers it. */
+  z-index: var(--z-fab);
   bottom: 0;
   left: 50%;
   display: inline-flex;

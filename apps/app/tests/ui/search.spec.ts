@@ -1022,9 +1022,105 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   ).toBe("nowrap");
 
   const footer = palette.locator(".command-palette-footer");
-  for (const key of ["Enter", "Esc"])
+  for (const key of ["↵", "Esc"])
     await expect(footer.locator("kbd", { hasText: key })).toBeVisible();
-  await expect(footer).toContainText("Search by order, challan");
+  await expect(footer).toContainText(/\d+ results/);
+
+  const inputBox = await input.boundingBox();
+  const iconBox = await palette
+    .locator(".command-palette-search-icon")
+    .boundingBox();
+  if (!inputBox || !iconBox) throw new Error("Missing integrated search field");
+  expect(iconBox.x).toBeGreaterThanOrEqual(inputBox.x);
+  expect(iconBox.y).toBeGreaterThanOrEqual(inputBox.y);
+  expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(
+    inputBox.x + inputBox.width,
+  );
+  expect(iconBox.y + iconBox.height).toBeLessThanOrEqual(
+    inputBox.y + inputBox.height,
+  );
+  await expect(palette.getByRole("group", { name: "Navigate" })).toBeVisible();
+  const activeEnter = palette
+    .getByRole("option")
+    .first()
+    .locator(".choice-option-enter");
+  await expect(activeEnter).toBeVisible();
+  await expect(activeEnter).toHaveText("↵");
+
+  // The active row steps one tonal notch above the pane instead of painting
+  // only a bare outline, so the keyboard row reads as a filled surface.
+  const activeBg = await palette
+    .getByRole("option")
+    .first()
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  const idleBg = await palette
+    .getByRole("option")
+    .nth(1)
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(activeBg).not.toBe("rgba(0, 0, 0, 0)");
+  expect(activeBg).not.toBe(idleBg);
+
+  // The results pane keeps a themed thin rail instead of the default browser
+  // gray bar, matching the register boards and job-work tables. Engines with
+  // ::-webkit-scrollbar (Chromium, WebKit) paint the explicit 6px rail, which
+  // requires a computed scrollbar-color of auto there; engines without it
+  // (Firefox) take the standard themed scrollbar-color pair instead.
+  const paneRail = await palette
+    .locator(".search-results-pane")
+    .evaluate((element) => {
+      const standard = getComputedStyle(element).scrollbarColor !== "auto";
+      // The themed rail rules live inside @supports blocks, so walk the
+      // CSSOM recursively. Cross-origin sheets throw on cssRules; skip them.
+      const walk = (rules: CSSRuleList): boolean =>
+        [...rules].some((rule) => {
+          const styleRule = rule as { selectorText?: unknown };
+          if (typeof styleRule.selectorText === "string") {
+            return (
+              styleRule.selectorText.includes(".search-results-pane") &&
+              styleRule.selectorText.includes("::-webkit-scrollbar-thumb")
+            );
+          }
+          const groupRule = rule as { cssRules?: CSSRuleList };
+          return groupRule.cssRules ? walk(groupRule.cssRules) : false;
+        });
+      const webkitRule = [...document.styleSheets].some((sheet) => {
+        try {
+          return walk(sheet.cssRules);
+        } catch {
+          return false;
+        }
+      });
+      return { standard, webkitRule };
+    });
+  expect(paneRail.standard || paneRail.webkitRule).toBe(true);
+
+  // If the viewport ends inside a row, the whole row is clipped instead of
+  // leaving a sliced line of text above the footer.
+  const cutRows = await palette.getByRole("option").evaluateAll((elements) => {
+    const pane = document.querySelector(".search-results-pane");
+    if (!pane) throw new Error("Missing search results pane");
+    const paneBounds = pane.getBoundingClientRect();
+    return elements
+      .filter((element) => {
+        const bounds = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const bottomRoom =
+          Number.parseFloat(style.paddingBottom) +
+          Number.parseFloat(style.borderBottomWidth);
+        return (
+          bounds.top < paneBounds.bottom - 1 &&
+          bounds.bottom - paneBounds.bottom > bottomRoom + 1
+        );
+      })
+      .map((element) => ({
+        clipped: element.getAttribute("data-edge-clipped"),
+        clipPath: getComputedStyle(element).clipPath,
+      }));
+  });
+  for (const row of cutRows) {
+    expect(row.clipped).toBe("true");
+    expect(row.clipPath).not.toBe("none");
+  }
 
   const inputTop = (await input.boundingBox())?.y;
   await input.fill("Text size");
@@ -1035,8 +1131,14 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   await input.fill("zz no such record");
   await expect(palette.getByText("No results found.")).toBeVisible();
   expect((await input.boundingBox())?.y).toBe(inputTop);
+  // The footer never leaves its left half blank: an empty result set states
+  // the outcome beside the keycap hints.
+  await expect(footer).toContainText("No matches");
 
-  await palette.getByRole("button", { name: "Clear search" }).click();
+  // The clear button carries a styled tooltip, never a native title bubble.
+  const clearButton = palette.getByRole("button", { name: "Clear search" });
+  await expect(clearButton).not.toHaveAttribute("title");
+  await clearButton.click();
   await expect(input).toHaveValue("");
   await expect(input).toBeFocused();
   await expect(
@@ -1236,6 +1338,47 @@ test("search retry returns focus to the search field", async ({
   await expect(input).toBeFocused();
 });
 
+test("wide search footer states the outcome in loading, error and empty", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide command palette only");
+  await page.goto("/orders");
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Search" });
+  const input = palette.getByRole("combobox", { name: "Search" });
+  const footer = palette.locator(".command-palette-footer");
+  await expect(input).toBeFocused();
+
+  // Loading: the footer mirrors the pane's Searching… instead of going blank.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/search?**", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await input.fill("ORD loading");
+  await expect(footer).toContainText("Searching…");
+  release();
+
+  // Error: the footer states the outage next to the Try again action.
+  await page.unroute("**/api/search?**");
+  await page.route("**/api/search?**", (route) => route.abort());
+  await input.fill("ORD retry");
+  await expect(
+    palette.getByRole("button", { name: "Try again" }),
+  ).toBeVisible();
+  await expect(footer).toContainText("Search unavailable");
+
+  // Empty: the footer states the outcome next to the keycap hints.
+  await page.unroute("**/api/search?**");
+  await input.fill("zz no such record");
+  await expect(palette.getByText("No results found.")).toBeVisible();
+  await expect(footer).toContainText("No matches");
+});
+
 test("wide search returns focus to the trigger after Escape and Close", async ({
   page,
   isMobile,
@@ -1410,6 +1553,15 @@ test("phone search filters scroll inside the results panel without page overflow
       touchMin,
     ),
   ).toBe(0);
+  // All eight categories settle onto at most two rows at 390px, so no label
+  // sits orphaned alone on a third row. A 320px screen wraps to three.
+  const chipRows = await chipsRow.evaluate((element) => {
+    const tops = Array.from(element.querySelectorAll("button")).map(
+      (chip) => chip.getBoundingClientRect().top,
+    );
+    return new Set(tops.map((top) => Math.round(top))).size;
+  });
+  expect(chipRows).toBeLessThanOrEqual(viewport.width >= 390 ? 2 : 3);
   const settings = panel.getByRole("button", { name: "Settings", exact: true });
   await settings.scrollIntoViewIfNeeded();
   await expect(settings).toBeInViewport({ ratio: 1 });

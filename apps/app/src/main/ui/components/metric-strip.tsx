@@ -161,11 +161,11 @@ export const MetricStrip = memo(function MetricStrip({
               )}
             </dd>
             {detail && (
-              /* Wide places the note opposite the figure; the full text stays
-                 on hover for a reader who asks for it sooner. */
-              <dd className="metric-detail" title={detail}>
-                {detail}
-              </dd>
+              /* Wide places the note opposite the figure. The note is never
+                 cut short: the fit measurement above moves every note onto
+                 the strip's own row before paint, so no hover title is
+                 needed to recover hidden text. */
+              <dd className="metric-detail">{detail}</dd>
             )}
           </div>
         ))}

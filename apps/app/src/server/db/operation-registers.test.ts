@@ -19,7 +19,6 @@ import {
   restoreOperationVersion,
   saveOperationRecord,
 } from "../modules/operation-records";
-import { RegisterError } from "../modules/operation-register-rules";
 import { lockedPackingBoxes } from "../modules/operation-stock";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
 

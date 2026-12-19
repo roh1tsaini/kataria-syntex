@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { SHELL_ROUTES, SHELL_SKELETONS } from "./page-skeletons";
 import { RegisterCardFacts } from "./register-chrome";
 
@@ -1259,71 +1260,59 @@ test("the work layer placeholder requires Back and paints no topline bar", () =>
   ).toBe("");
 });
 
-/** One React element's props, read without a DOM. */
-function reactProps(node: ReactNode): Record<string, unknown> | null {
-  if (typeof node !== "object" || node === null) return null;
-  if (!("props" in node)) return null;
-  const props: unknown = node.props;
-  if (typeof props !== "object" || props === null) return null;
-  return props as Record<string, unknown>;
-}
-
-/** The text a React node renders, its own children included. */
-function nodeText(node: ReactNode): string {
-  if (node === null || node === undefined || typeof node === "boolean")
-    return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(nodeText).join("");
-  const props = reactProps(node);
-  return props ? nodeText(props.children as ReactNode) : "";
-}
-
 test("a phone card fact is its own element, so an exact-text lookup finds it", () => {
   const facts = ["JW1-1", "10 Dec 2026", "2026-27", "SY-267"];
-  const line = RegisterCardFacts({ facts });
-  const props = reactProps(line);
-  expect(props, "the facts line renders").not.toBeNull();
-  const children = props?.children;
-  expect(Array.isArray(children), "the line holds one node per part").toBe(
-    true,
+  const html = renderToStaticMarkup(
+    createElement(RegisterCardFacts, { facts }),
   );
-  const nodes = Array.isArray(children) ? (children as ReactNode[]) : [];
-  const parts = nodes
-    .map((node) => ({ node, props: reactProps(node) }))
-    .filter(
-      (part): part is { node: ReactNode; props: Record<string, unknown> } =>
-        part.props !== null,
-    );
-  // The separator is punctuation between facts, so it stands outside them and
-  // assistive technology never reads it. A screen reader therefore hears each
-  // fact, and an exact-text lookup, such as a test finding a record by its own
-  // number, matches the fact's element instead of the whole line.
-  const separator = "\u00a0·";
-  const separators = parts.filter((part) => part.props["aria-hidden"] === true);
-  const factParts = parts.filter((part) => part.props["aria-hidden"] !== true);
-  expect(factParts.map((part) => nodeText(part.node))).toEqual(facts);
-  expect(separators.map((part) => nodeText(part.node))).toEqual(
-    facts.slice(0, -1).map(() => separator),
+  // Every fact is one flex item that carries its own separator dot in a
+  // fixed-width box at its inline start, hidden from assistive technology.
+  // The row shifts left by that box's width and the line clips the overhang,
+  // so the dot hangs invisibly at the start of every line while the dots
+  // between facts on one line stay crisp: a wrapped line begins with a word
+  // and no line ends on a dangling dot. The dot stands outside the fact's
+  // own text element, so a screen reader hears the facts and no dots, and an
+  // exact-text lookup, such as a test finding a record by its own number,
+  // matches the fact's element instead of the whole line.
+  const rowMatch = html.match(
+    /^<p class="receipt-details"><span class="receipt-facts-row">(.*)<\/span><\/p>$/,
   );
-  // The plain space after each hidden separator is the word boundary a screen
-  // reader announces: the hidden span keeps the non-breaking space and the
-  // dot, so a line never opens with a dot and no two facts run together.
   expect(
-    nodes.flatMap((node, index) =>
-      reactProps(node)?.["aria-hidden"] === true ? [nodes[index + 1]] : [],
-    ),
-    "a plain space follows each hidden separator",
-  ).toEqual(facts.slice(0, -1).map(() => " "));
-  expect(nodeText(line), "the line keeps a space between its facts").toBe(
-    facts.join("\u00a0· "),
-  );
-  for (const part of factParts)
-    expect(nodeText(part.node), "a fact never carries its dot").not.toContain(
-      "·",
+    rowMatch,
+    "the facts render in one wrapping row inside the line",
+  ).not.toBeNull();
+  const items = rowMatch?.[1].split(/(?=<span class="receipt-fact[ "])/) ?? [];
+  expect(items.length, "one item per fact").toBe(facts.length);
+  for (const [index, item] of items.entries()) {
+    const match = item.match(
+      /^<span class="receipt-fact( receipt-fact-nowrap)?"><span aria-hidden="true" class="receipt-fact-dot">·<\/span><span>(.*)<\/span><\/span>$/,
     );
-  expect(props?.title, "the title still reads the facts with dots").toBe(
-    "JW1-1 · 10 Dec 2026 · 2026-27 · SY-267",
-  );
+    expect(
+      match,
+      `fact ${index + 1} carries its own hidden dot box`,
+    ).not.toBeNull();
+    expect(
+      match?.[2].replace(/<[^>]+>/g, ""),
+      `fact ${index + 1} holds exactly its own text`,
+    ).toBe(facts[index]);
+    expect(
+      item.replace(
+        '<span aria-hidden="true" class="receipt-fact-dot">·</span>',
+        "",
+      ),
+      "the dot lives only in its hidden box, never in the fact's text",
+    ).not.toContain("·");
+  }
+  expect(
+    html.replace(/<[^>]+>/g, ""),
+    "the line reads each fact behind its own dot",
+  ).toBe(facts.map((fact) => `·${fact}`).join(""));
+  expect(
+    renderToStaticMarkup(
+      createElement(RegisterCardFacts, { facts: [null, undefined] }),
+    ),
+    "no facts renders no line",
+  ).toBe("");
 });
 
 test("the sign-in page states the ended-session notice design.md owns", () => {

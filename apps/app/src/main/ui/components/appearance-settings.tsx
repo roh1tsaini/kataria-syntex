@@ -1,6 +1,7 @@
 import { useId, useRef, type CSSProperties } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { hapticTap, supportsHaptics } from "@/lib/platform";
 import {
   BORDER_CONTRASTS,
@@ -48,6 +49,7 @@ export function TextSizeControl() {
   const hintId = `${id}-hint`;
   const captionId = `${id}-caption`;
   const isDefault = textSize === DEFAULT_TEXT_SIZE;
+  const readoutTooltip = useTooltip("Double-click to go back to 100%");
   const lastTap = useRef<{ time: number; x: number; y: number } | null>(null);
   const pointerGesture = useRef<{
     pointerId: number;
@@ -77,7 +79,7 @@ export function TextSizeControl() {
           <div
             className="text-size-readout"
             onDoubleClick={resetTextSize}
-            title="Double-click to go back to 100%"
+            {...readoutTooltip}
           >
             <output htmlFor={rangeId} className="text-size-value">
               {textSize}%
@@ -399,6 +401,39 @@ function ContrastChoices<T extends string>({
   );
 }
 
+function ContrastColorOption({
+  option,
+  checked,
+  describedBy,
+  onSelect,
+}: {
+  option: (typeof CONTRAST_COLORS)[number];
+  checked: boolean;
+  describedBy: string;
+  onSelect: (value: (typeof CONTRAST_COLORS)[number]["value"]) => void;
+}) {
+  const tooltip = useTooltip(option.description);
+  return (
+    <label className="contrast-color-option" {...tooltip}>
+      <input
+        type="radio"
+        name="appearance-contrast-color"
+        value={option.value}
+        checked={checked}
+        onChange={() => onSelect(option.value)}
+        className="sr-only"
+        aria-describedby={describedBy}
+      />
+      <span
+        className="contrast-swatch"
+        data-color={option.value}
+        aria-hidden="true"
+      />
+      <span>{option.label}</span>
+    </label>
+  );
+}
+
 /** App contrast, border contrast and contrast color. */
 export function ContrastSettings() {
   const {
@@ -468,27 +503,13 @@ export function ContrastSettings() {
           <legend className="contrast-group-title">Contrast color</legend>
           <div className="contrast-colors">
             {CONTRAST_COLORS.map((option) => (
-              <label
+              <ContrastColorOption
                 key={option.value}
-                className="contrast-color-option"
-                title={option.description}
-              >
-                <input
-                  type="radio"
-                  name="appearance-contrast-color"
-                  value={option.value}
-                  checked={contrastColor === option.value}
-                  onChange={() => setContrastColor(option.value)}
-                  className="sr-only"
-                  aria-describedby={`${id}-color-${option.value}`}
-                />
-                <span
-                  className="contrast-swatch"
-                  data-color={option.value}
-                  aria-hidden="true"
-                />
-                <span>{option.label}</span>
-              </label>
+                option={option}
+                checked={contrastColor === option.value}
+                describedBy={`${id}-color-${option.value}`}
+                onSelect={setContrastColor}
+              />
             ))}
           </div>
           {CONTRAST_COLORS.map((option) => (

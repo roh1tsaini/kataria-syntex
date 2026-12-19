@@ -1,7 +1,6 @@
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -60,7 +59,8 @@ import {
   type OrderCompletionReasonDraft,
 } from "@/ui/components/order-details";
 import { fmtInt } from "@kataria-syntex/shared/format";
-const OrderHistoryPage = lazy(() =>
+import { lazyRoute } from "@/lib/lazy-route";
+const OrderHistoryPage = lazyRoute(() =>
   import("@/ui/components/order-history").then((module) => ({
     default: module.OrderHistoryPage,
   })),

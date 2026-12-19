@@ -176,70 +176,73 @@ const DEFAULT_RECEIVE_SORT: RegisterSort<JobWorkReceiveSortKey> = {
 
 const SEND_SORT_OPTIONS: RegisterSortOption<JobWorkSendSortKey>[] = [
   {
-    label: "Sent: Date: newest first",
+    label: "Date: newest first",
     sort: { key: "date", direction: "desc" },
   },
   {
-    label: "Sent: Date: oldest first",
+    label: "Date: oldest first",
     sort: { key: "date", direction: "asc" },
   },
   {
-    label: "Sent: Send no: A to Z",
+    label: "Send no: A to Z",
     sort: { key: "sendNo", direction: "asc" },
   },
   {
-    label: "Sent: Send no: Z to A",
+    label: "Send no: Z to A",
     sort: { key: "sendNo", direction: "desc" },
   },
   {
-    label: "Sent: Job worker: A to Z",
+    label: "Job worker: A to Z",
     sort: { key: "jobWorkerName", direction: "asc" },
   },
   {
-    label: "Sent: Job worker: Z to A",
+    label: "Job worker: Z to A",
     sort: { key: "jobWorkerName", direction: "desc" },
   },
   {
-    label: "Sent: Net kg: high to low",
+    label: "Net kg: high to low",
     sort: { key: "netKg", direction: "desc" },
   },
   {
-    label: "Sent: Net kg: low to high",
+    label: "Net kg: low to high",
     sort: { key: "netKg", direction: "asc" },
   },
 ];
 
+// The receive picker names its fields with the tab's own context, so no
+// label repeats the send picker's: every sort in this file states one label
+// of its own, each ending in its direction pair.
 const RECEIVE_SORT_OPTIONS: RegisterSortOption<JobWorkReceiveSortKey>[] = [
   {
-    label: "Received: Date: newest first",
+    label: "Received date: newest first",
     sort: { key: "date", direction: "desc" },
   },
   {
-    label: "Received: Date: oldest first",
+    label: "Received date: oldest first",
     sort: { key: "date", direction: "asc" },
   },
   {
-    label: "Received: Receive no: A to Z",
+    label: "Receive no: A to Z",
     sort: { key: "receiveNo", direction: "asc" },
   },
   {
-    label: "Received: Receive no: Z to A",
+    label: "Receive no: Z to A",
     sort: { key: "receiveNo", direction: "desc" },
   },
   {
-    label: "Received: Job worker: A to Z",
+    label: "Received from: A to Z",
     sort: { key: "jobWorkerName", direction: "asc" },
   },
   {
-    label: "Received: Job worker: Z to A",
+    label: "Received from: Z to A",
     sort: { key: "jobWorkerName", direction: "desc" },
   },
   {
-    label: "Received: Net kg: high to low",
+    label: "Net kg received: high to low",
     sort: { key: "netKg", direction: "desc" },
   },
   {
-    label: "Received: Net kg: low to high",
+    label: "Net kg received: low to high",
     sort: { key: "netKg", direction: "asc" },
   },
 ];
@@ -425,6 +428,11 @@ const SendTableList = memo(function SendTableList({
             >
               Send / Job worker
             </SortableHeading>
+            {/* The status badge sits beside the record name, not at the
+                trailing edge: at a narrow container the table scrolls under
+                the pinned action column, and a badge travelling there would
+                be painted over mid-word at rest. */}
+            <th scope="col">Pending</th>
             <SortableHeading
               column="date"
               sort={sort}
@@ -443,7 +451,6 @@ const SendTableList = memo(function SendTableList({
             >
               Net kg
             </SortableHeading>
-            <th scope="col">Pending</th>
             <th scope="col" className="register-col-actions text-right">
               Actions
             </th>
@@ -485,6 +492,9 @@ const SendTableList = memo(function SendTableList({
                       )}
                     </div>
                   </td>
+                  <td>
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </td>
                   <td className="whitespace-nowrap tabular-nums text-muted-foreground">
                     <div>{fmtDay(row.date)}</div>
                     <div className="table-secondary">
@@ -499,12 +509,9 @@ const SendTableList = memo(function SendTableList({
                   </td>
                   <td className="text-right font-semibold tabular-nums text-foreground">
                     {fmtKg(row.totalNetKg)}
-                    <div className="table-secondary font-normal">
+                    <div className="table-secondary font-normal whitespace-nowrap">
                       {fmtKg(jobWorkSendPendingKg(row))} kg pending
                     </div>
-                  </td>
-                  <td>
-                    <Badge variant={status.variant}>{status.label}</Badge>
                   </td>
                   <td className="register-col-actions" data-actions="">
                     <div className="register-row-actions">
@@ -666,6 +673,11 @@ const ReceiveTableList = memo(function ReceiveTableList({
             >
               Receive / Job worker
             </SortableHeading>
+            {/* The status badge sits beside the record name, not at the
+                trailing edge: at a narrow container the table scrolls under
+                the pinned action column, and a badge travelling there would
+                be painted over mid-word at rest. */}
+            <th scope="col">Packed</th>
             <SortableHeading
               column="date"
               sort={sort}
@@ -684,7 +696,6 @@ const ReceiveTableList = memo(function ReceiveTableList({
             >
               Good kg
             </SortableHeading>
-            <th scope="col">Packed</th>
             <th scope="col" className="register-col-actions text-right">
               Actions
             </th>
@@ -733,6 +744,9 @@ const ReceiveTableList = memo(function ReceiveTableList({
                       )}
                     </div>
                   </td>
+                  <td>
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </td>
                   <td className="whitespace-nowrap tabular-nums text-muted-foreground">
                     <div>{fmtDay(row.date)}</div>
                     <div className="table-secondary">
@@ -747,12 +761,9 @@ const ReceiveTableList = memo(function ReceiveTableList({
                   </td>
                   <td className="text-right font-semibold tabular-nums text-foreground">
                     {fmtKg(row.totalGoodKg)}
-                    <div className="table-secondary font-normal">
+                    <div className="table-secondary font-normal whitespace-nowrap">
                       {fmtKg(row.totalRejectKg)} kg reject
                     </div>
-                  </td>
-                  <td>
-                    <Badge variant={status.variant}>{status.label}</Badge>
                   </td>
                   <td className="register-col-actions" data-actions="">
                     <div className="register-row-actions">
@@ -1472,7 +1483,7 @@ export function JobWorkPage() {
                   search={sendSearch}
                   onSearchChange={setSendSearch}
                   searchLabel="Search job work sends"
-                  placeholder="Search send no, worker, lot or box"
+                  placeholder="Search send no, worker or lot"
                   sort={sendSort}
                   sortOptions={SEND_SORT_OPTIONS}
                   onSortChange={setSendSort}
@@ -1657,7 +1668,7 @@ export function JobWorkPage() {
                   search={receiveSearch}
                   onSearchChange={setReceiveSearch}
                   searchLabel="Search job work receives"
-                  placeholder="Search receive no, worker, lot or box"
+                  placeholder="Search receive no, worker or lot"
                   sort={receiveSort}
                   sortOptions={RECEIVE_SORT_OPTIONS}
                   onSortChange={setReceiveSort}

@@ -292,7 +292,7 @@ function PackingBoxInputs({
             data-readonly={locked ? "" : undefined}
             enterKeyHint="next"
             maxLength={160}
-            placeholder="Reason, such as an oil stain"
+            placeholder="e.g. oil stain"
             aria-invalid={Boolean(errors.rejectNote) || undefined}
             aria-describedby={
               errors.rejectNote ? `${rejectNoteId}-error` : undefined
@@ -687,7 +687,10 @@ const PackingBoxRow = memo(function PackingBoxRow({
       </tr>
       {box.isReject && (
         <tr className="entry-row-sub">
-          <td colSpan={7}>
+          {/* A lone box cannot be removed, so the table drops its trailing
+              actions column (data-actions="none") and the sub-row spans one
+              column fewer to match. */}
+          <td colSpan={canRemove ? 7 : 6}>
             <Field data-invalid={Boolean(errors.rejectNote) || undefined}>
               <FieldLabel htmlFor={rejectNoteId}>Reject note</FieldLabel>
               <Input
@@ -697,7 +700,7 @@ const PackingBoxRow = memo(function PackingBoxRow({
                 data-readonly={locked ? "" : undefined}
                 enterKeyHint="next"
                 maxLength={160}
-                placeholder="Reason, such as an oil stain"
+                placeholder="e.g. oil stain"
                 aria-invalid={Boolean(errors.rejectNote) || undefined}
                 aria-describedby={
                   errors.rejectNote ? `${rejectNoteId}-error` : undefined
@@ -1985,7 +1988,11 @@ export function PackingForm({
             })
           ) : (
             <div className="entry-table-wrap">
-              <table className="entry-table" aria-label="Boxes">
+              <table
+                className="entry-table"
+                aria-label="Boxes"
+                data-actions={boxes.length > 1 ? undefined : "none"}
+              >
                 <thead>
                   <tr>
                     <th scope="col">#</th>

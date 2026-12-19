@@ -10,7 +10,7 @@
  * error with no asset URL falls back to one reload per tab session. Vite's
  * `vite:preloadError` path (main.tsx) uses this same guard.
  */
-import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { lazy, type LazyExoticComponent } from "react";
 
 /** Per-tab-session marker: survives the reload, dies with the tab. */
 const RELOAD_KEY = "routes.chunkReloadFor";
@@ -59,7 +59,20 @@ export function reloadOnStaleChunk(error?: unknown): boolean {
   return true;
 }
 
-export function lazyRoute<T extends ComponentType<object>>(
+/**
+ * The component constraint React's own `lazy` accepts, read from its
+ * signature so this file restates no `any`. `ComponentType<never>` cannot
+ * stand in for it: under strict function types a never-props component type
+ * is not assignable to the any-props one `lazy` and `LazyExoticComponent`
+ * demand, which `tsc --noEmit` confirms.
+ */
+type LazyRouteComponent = Parameters<typeof lazy>[0] extends () => Promise<{
+  default: infer C;
+}>
+  ? C
+  : never;
+
+export function lazyRoute<T extends LazyRouteComponent>(
   load: () => Promise<{ default: T }>,
 ): LazyExoticComponent<T> & { preload: () => Promise<{ default: T }> } {
   let pending: Promise<{ default: T }> | undefined;

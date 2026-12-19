@@ -44,6 +44,7 @@ export const SECTIONS: NavSection[] = [
           "stock.view",
           "packing.manage",
           "challans.manage",
+          "job_work.manage",
         ],
       },
       {

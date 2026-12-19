@@ -112,9 +112,11 @@ const INT_FORMAT = new Intl.NumberFormat("en-IN");
 
 export const fmtInt = (value: number): string => INT_FORMAT.format(value);
 
-/** A grouped count with its own noun: "3 boxes", "1 bag", "2 rejects". */
+/** A grouped count with its own noun: "3 boxes", "1 bag", "2 rejects". The
+ * non-breaking space keeps the figure and its noun on one line, so a wrapped
+ * line never orphans the number from its unit. */
 export function fmtCount(count: number, one: string, many: string): string {
-  return `${fmtInt(count)} ${count === 1 ? one : many}`;
+  return `${fmtInt(count)}\u00a0${count === 1 ? one : many}`;
 }
 
 /**

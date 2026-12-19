@@ -1153,26 +1153,6 @@ export function saveChallanSeriesSettings(
   });
 }
 
-/** The print terms stored for one series, or null when none are set. */
-export async function resolveSeriesTerms(
-  db: Db,
-  companyId: string,
-  seriesCode: string,
-): Promise<string | null> {
-  const [row] = await db
-    .select({ terms: operationSeriesSettings.terms })
-    .from(operationSeriesSettings)
-    .where(
-      and(
-        eq(operationSeriesSettings.companyId, companyId),
-        eq(operationSeriesSettings.series, seriesCode),
-      ),
-    )
-    .limit(1);
-  const terms = row?.terms?.trim() ?? "";
-  return terms || null;
-}
-
 async function allocate(
   tx: Transaction,
   scope: string,

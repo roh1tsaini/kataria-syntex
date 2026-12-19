@@ -33,6 +33,7 @@ import {
   type QrApproveOutcome,
   type QrClaimResult,
   type QrLoginStartResult,
+  type StaffDevice,
 } from "@kataria-syntex/shared";
 import {
   createDemoRecords,
@@ -444,9 +445,66 @@ export function createDemoApi() {
     });
     return c.json({ ok: true });
   });
-  app.get("/api/auth/staff/:id/devices", (c) =>
-    c.json({ devices: [], nextCursor: null }),
-  );
+  // Staff devices: each staff member's signed-in devices, keyed by staff id.
+  // The demo seeds one device for the stock manager so the owner can review
+  // the list and revoke flow, while the packing operator starts with none so
+  // the empty state is honest demo data too; revocation marks the device
+  // revoked, matching the production shape where the row stays visible with
+  // a revokedAt timestamp.
+  const staffDevices = new Map<string, StaffDevice[]>([
+    [
+      "22222222-2222-4222-8222-222222222222",
+      [
+        {
+          id: "d2222222-2222-4222-8222-222222222222",
+          label: "Factory computer",
+          platform: "desktop",
+          lastSeenAt: new Date(Date.now() - 7_200_000).toISOString(),
+          revokedAt: null,
+        },
+      ],
+    ],
+  ]);
+  app.get("/api/auth/staff/:id/devices", (c) => {
+    const target = z.string().uuid().safeParse(c.req.param("id"));
+    if (!target.success) return c.json({ error: "invalid_request" }, 400);
+    const row = data.staff.find((value) => value.id === target.data);
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json({
+      devices: staffDevices.get(target.data) ?? [],
+      nextCursor: null,
+    });
+  });
+  app.post("/api/auth/staff/:id/reset-access", (c) => {
+    if (ownerProofUntil <= Date.now())
+      return c.json({ error: "owner_proof_required" }, 403);
+    const target = z.string().uuid().safeParse(c.req.param("id"));
+    if (!target.success) return c.json({ error: "invalid_request" }, 400);
+    const row = data.staff.find((value) => value.id === target.data);
+    if (!row) return c.json({ error: "not_found" }, 404);
+    row.permissionVersion += 1;
+    recordManagementEvent("staff.reset", target.data);
+    return c.json({ ok: true });
+  });
+  app.delete("/api/auth/staff/:id/devices/:deviceId", (c) => {
+    if (ownerProofUntil <= Date.now())
+      return c.json({ error: "owner_proof_required" }, 403);
+    const target = z.string().uuid().safeParse(c.req.param("id"));
+    if (!target.success) return c.json({ error: "invalid_request" }, 400);
+    const device = z.string().uuid().safeParse(c.req.param("deviceId"));
+    if (!device.success) return c.json({ error: "invalid_request" }, 400);
+    const row = data.staff.find((value) => value.id === target.data);
+    if (!row) return c.json({ error: "not_found" }, 404);
+    const devices = staffDevices.get(target.data) ?? [];
+    const index = devices.findIndex((value) => value.id === device.data);
+    if (index === -1) return c.json({ error: "not_found" }, 404);
+    devices[index] = {
+      ...devices[index],
+      revokedAt: new Date().toISOString(),
+    };
+    recordManagementEvent("device.revoke", device.data);
+    return c.json({ ok: true, revokedCurrent: false });
+  });
   app.get("/api/auth/devices", (c) => c.json({ devices: data.devices }));
   // QR sign-in: one flow for every role, and the client never chooses a
   // purpose. The sample workspace keeps one standing request that the approve

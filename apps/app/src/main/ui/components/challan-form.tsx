@@ -2326,7 +2326,11 @@ export function ChallanForm({
           ) : (
             <>
               <div className="entry-table-wrap">
-                <table className="entry-table" aria-label="Challan items">
+                <table
+                  className="entry-table"
+                  aria-label="Challan items"
+                  data-actions={rows.length > 1 ? undefined : "none"}
+                >
                   <thead>
                     <tr>
                       <th scope="col">#</th>

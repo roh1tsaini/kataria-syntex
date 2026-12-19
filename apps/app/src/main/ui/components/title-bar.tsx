@@ -9,6 +9,7 @@ import { desktopWindow } from "@/lib/platform";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { cn } from "@/ui/lib/cn";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 
 /** Electron resolves overlapping drag regions in DOM order. Keep the root
  * strip first and nest every interactive control inside a no-drag region;
@@ -45,11 +46,14 @@ function ControlButton({
   children: ReactNode;
 }) {
   // Caption controls meet the window edge and use the native chrome tokens.
+  // The label rides the app's own tooltip on hover and keyboard focus, never
+  // the browser's native bubble; the aria-label already names the button.
+  const tooltip = useTooltip(label);
   return (
     <button
       type="button"
       aria-label={label}
-      title={label}
+      {...tooltip}
       onClick={() =>
         void onClick().catch((error: unknown) =>
           toastError("Window action failed", friendlyError(error)),

@@ -28,6 +28,7 @@ import { useConfirm } from "@/ui/components/confirm-dialog";
 import { cn } from "@/ui/lib/cn";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { Input } from "@/ui/components/ui/input";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import {
@@ -82,6 +83,25 @@ function waitingLabel(count: number, account: string): string {
     : `Challan waiting on ${account}`;
 }
 
+/** The "Waiting" tag beside an account in the account menu. The tag itself
+ *  reads only "Waiting", so the full wait label rides the app's own tooltip
+ *  on hover, never the browser's native bubble. */
+function MenuWaitingTag({
+  count,
+  account,
+}: {
+  count: number;
+  account: string;
+}) {
+  const tooltip = useTooltip(waitingLabel(count, account));
+  return (
+    <span className="whatsapp-menu-waiting" {...tooltip}>
+      <FileText aria-hidden="true" />
+      Waiting
+    </span>
+  );
+}
+
 // ── Toolbar ─────────────────────────────────────────────────────────────────
 
 type ToolbarProps = {
@@ -131,6 +151,18 @@ export function WhatsAppToolbar({
       ? accounts.find((account) => account.id === waiting.accountId)
       : undefined;
   const atLimit = accounts.length >= (state?.maxAccounts ?? 1);
+  // Every toolbar label rides the app's own tooltip on hover and keyboard
+  // focus, never the browser's native bubble. Each control's aria-label
+  // already names it, so the labels stay decorative.
+  const accountTooltip = useTooltip(
+    `${activeLabel}: ${statusText}. Change WhatsApp account`,
+  );
+  const waitingTooltip = useTooltip(
+    waiting && waitingAccount
+      ? waitingLabel(waiting.count, waitingAccount.label)
+      : null,
+  );
+  const reloadTooltip = useTooltip("Reload WhatsApp");
 
   // Keep WhatsApp hidden while any of this toolbar's popups are open.
   const held = menuOpen || renaming || confirming;
@@ -262,7 +294,7 @@ export function WhatsAppToolbar({
         <Menu.Trigger
           className="whatsapp-account-pill"
           aria-label={`WhatsApp account: ${activeLabel}, ${statusText}. Change account`}
-          title={`${activeLabel}: ${statusText}. Change WhatsApp account`}
+          {...accountTooltip}
           disabled={!state}
         >
           <span
@@ -314,13 +346,10 @@ export function WhatsAppToolbar({
                           {account.label}
                         </span>
                         {waiting?.accountId === account.id && (
-                          <span
-                            className="whatsapp-menu-waiting"
-                            title={waitingLabel(waiting.count, account.label)}
-                          >
-                            <FileText aria-hidden="true" />
-                            Waiting
-                          </span>
+                          <MenuWaitingTag
+                            count={waiting.count}
+                            account={account.label}
+                          />
                         )}
                       </Menu.RadioItem>
                     ))}
@@ -380,10 +409,7 @@ export function WhatsAppToolbar({
         {waiting && waitingAccount && (
           <div className="whatsapp-waiting-chip">
             <FileText aria-hidden="true" />
-            <span
-              className="whatsapp-waiting-text"
-              title={waitingLabel(waiting.count, waitingAccount.label)}
-            >
+            <span className="whatsapp-waiting-text" {...waitingTooltip}>
               {waitingLabel(waiting.count, waitingAccount.label)}
             </span>
             <button
@@ -402,7 +428,7 @@ export function WhatsAppToolbar({
         type="button"
         className="whatsapp-toolbar-icon"
         aria-label="Reload WhatsApp"
-        title="Reload WhatsApp"
+        {...reloadTooltip}
         disabled={!state || busy !== null}
         data-spinning={(reloading && loading) || undefined}
         onClick={reload}

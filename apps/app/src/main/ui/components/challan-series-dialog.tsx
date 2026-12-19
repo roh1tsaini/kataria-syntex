@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   listChallanSeriesSettings,
@@ -14,10 +14,12 @@ import {
   type ChallanSeriesSetting,
   type ChallanType,
 } from "@kataria-syntex/shared/packing-challan-core";
+import { financialYearDisplay } from "@kataria-syntex/shared/print-format";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
 import { LoadingButton } from "./loading-button";
 import { Skeleton } from "./motion";
+import { factContent } from "./register-chrome";
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Badge } from "./ui/badge";
@@ -94,6 +96,33 @@ const EMPTY_DRAFT: NewSeriesDraft = {
   resetOnFinancialYear: false,
   terms: "",
 };
+
+/**
+ * A dialog meta line joins its facts with the register-card clipped-dot
+ * pattern: every fact carries its separator dot in a fixed-width box at its
+ * inline start, the row shifts left by that width and the clip hides the dot
+ * hanging at the start of every line, so a wrapped line begins with a word,
+ * never a dot. Unlike a register card the dialog meta keeps every line
+ * visible, so it carries no two-line clamp, and no fact takes the nowrap
+ * shortcut: the meta column beside the row actions is narrow, and a nowrap
+ * fact wider than it would clip away text.
+ */
+function SeriesMetaFacts({ facts }: { facts: readonly string[] }) {
+  return (
+    <p className="challan-series-meta mt-0.5 text-(length:--text-meta) text-muted-foreground">
+      <span className="receipt-facts-row">
+        {facts.map((fact, index) => (
+          <span key={index} className="receipt-fact">
+            <span aria-hidden className="receipt-fact-dot">
+              {"·"}
+            </span>
+            <span>{factContent(fact)}</span>
+          </span>
+        ))}
+      </span>
+    </p>
+  );
+}
 
 /**
  * Per-company challan series settings: custom numbering series with their own
@@ -280,9 +309,7 @@ export function ChallanSeriesDialog({
   const description =
     "Numbering, reset schedule, and printed terms per series. Continuous numbering is the default; financial year is always stored and printed beside every challan number.";
 
-  const addPanelId = useRef(
-    `add-series-${Math.random().toString(36).slice(2)}`,
-  ).current;
+  const addPanelId = useId();
 
   return (
     <Dialog
@@ -300,7 +327,7 @@ export function ChallanSeriesDialog({
         {phone ? (
           <SheetTopBar
             titleRef={titleRef}
-            title="Challan series settings"
+            title="Series settings"
             hint={rows[0]?.financialYear}
             back={{ label: "Cancel", onClick: onClose, disabled: saving }}
             action={{
@@ -313,7 +340,7 @@ export function ChallanSeriesDialog({
           />
         ) : (
           <DialogHeader>
-            <DialogTitle>Challan series settings</DialogTitle>
+            <DialogTitle>Series settings</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
         )}
@@ -375,7 +402,7 @@ export function ChallanSeriesDialog({
                   key={row.series}
                   className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
                 >
-                  <div className="flex items-start justify-between gap-(--space-3)">
+                  <div className="challan-series-head flex items-start justify-between gap-(--space-3)">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {isJobWork ? (
@@ -396,21 +423,32 @@ export function ChallanSeriesDialog({
                           <Badge variant="secondary">Custom</Badge>
                         )}
                       </div>
-                      <p className="mt-0.5 text-(length:--text-meta) text-muted-foreground">
-                        {checked
-                          ? `Resets to 1 on 1 April (${row.financialYear})`
-                          : `Continuous numbering · Next: ${row.nextNumber} (${row.financialYear})`}
-                      </p>
+                      <SeriesMetaFacts
+                        facts={
+                          checked
+                            ? [
+                                `Resets to 1 on 1 April (${financialYearDisplay(row.financialYear)})`,
+                              ]
+                            : [
+                                "Continuous numbering",
+                                `Next: ${row.nextNumber} (${financialYearDisplay(row.financialYear)})`,
+                              ]
+                        }
+                      />
                     </div>
-                    <div className="flex shrink-0 items-center gap-(--space-2)">
+                    <div className="challan-series-actions flex shrink-0 items-center gap-(--space-3)">
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         aria-expanded={termsOpen}
                         onClick={() => toggleTerms(row.series)}
                       >
                         {termsOpen ? "Hide terms" : "Terms"}
+                        <ChevronDown
+                          aria-hidden
+                          className="ui-trigger-chevron"
+                        />
                       </Button>
                       {/* A bare checkbox hides its purpose from sighted
                           users; the visible label names it while the
@@ -480,12 +518,14 @@ export function ChallanSeriesDialog({
                         {CHALLAN_SERIES_LABELS[draft.challanType]}
                       </Badge>
                     </div>
-                    <p className="mt-0.5 text-(length:--text-meta) text-muted-foreground">
-                      {draft.resetOnFinancialYear
-                        ? "Resets to 1 on 1 April"
-                        : "Continuous numbering"}
-                      {draft.terms.trim() ? " · Own terms" : ""}
-                    </p>
+                    <SeriesMetaFacts
+                      facts={[
+                        draft.resetOnFinancialYear
+                          ? "Resets to 1 on 1 April"
+                          : "Continuous numbering",
+                        ...(draft.terms.trim() ? ["Own terms"] : []),
+                      ]}
+                    />
                   </div>
                   <Button
                     type="button"

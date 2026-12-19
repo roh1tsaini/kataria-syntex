@@ -29,7 +29,7 @@ import {
   type OrderFlowRow,
   type PackingGodownRow,
 } from "@kataria-syntex/shared/analysis-core";
-import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtCount, fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
   formatOrderNumber,
   ORDER_STATUSES,
@@ -48,6 +48,7 @@ import { useMasters } from "@/store/masters";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { PageHeader } from "@/ui/components/page-header";
@@ -283,13 +284,13 @@ function lossGainWord(value: number): string {
 function lossGainKgText(value: number): string {
   return value === 0
     ? lossGainWord(value)
-    : `${lossGainWord(value)} ${fmtKg(Math.abs(value))} kg`;
+    : `${lossGainWord(value)} ${fmtKg(Math.abs(value))}\u00a0kg`;
 }
 
 function lossGainPercentText(kg: number, percent: number): string {
   return kg === 0
     ? lossGainWord(kg)
-    : `${lossGainWord(kg)} ${fmtKg(Math.abs(percent))}%`;
+    : `${lossGainWord(kg)} ${fmtKg(Math.abs(percent))}\u00a0%`;
 }
 
 /** A stored status reads as words: "in_progress" becomes "In progress". */
@@ -468,12 +469,12 @@ function QuantityCell({
 }) {
   return (
     <td className="analysis-num" data-pending={pending ? "" : undefined}>
-      <p className="analysis-figure">{fmtInt(cones)} cones</p>
+      <p className="analysis-figure">{fmtCount(cones, "cone", "cones")}</p>
       <p
         className="analysis-figure-note"
         data-negative={negative ? "" : undefined}
       >
-        {fmtKg(kg)} kg
+        {`${fmtKg(kg)}\u00a0kg`}
       </p>
     </td>
   );
@@ -504,10 +505,12 @@ function OrderFlow({ row, compact }: { row: OrderFlowRow; compact?: boolean }) {
           >
             <span className="analysis-flow-label">{stage.label}</span>
             <span className="analysis-flow-value">
-              {fmtKg(value.kg)} <span className="analysis-unit">kg</span>
+              {fmtKg(value.kg)}
+              {"\u00a0"}
+              <span className="analysis-unit">kg</span>
             </span>
             <span className="analysis-flow-note">
-              {fmtInt(value.cones)} cones
+              {fmtCount(value.cones, "cone", "cones")}
             </span>
           </li>
         );
@@ -680,6 +683,10 @@ export function AnalysisPage() {
   const navigate = useNavigate();
   const [params, setParams] = useLiveSearchParams();
   const tab = readTab(params.get("tab"));
+  // The active view chip scrolls into view on mount and on every tab change,
+  // the same shared hook the Masters list tabs use, so a phone row never cuts
+  // the chosen chip off at its edge.
+  const tabsRef = useSectionChipsScroll(tab);
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search).trim();
   const [period, setPeriod] = useState<RegisterPeriod>("all");
@@ -781,7 +788,7 @@ export function AnalysisPage() {
         detail:
           workerCones === undefined
             ? undefined
-            : `${fmtInt(workerCones)} cones`,
+            : `${fmtInt(workerCones)}\u00a0cones`,
       },
       {
         label: "Overdue sends",
@@ -796,7 +803,7 @@ export function AnalysisPage() {
         label: "Packed stock",
         value: data ? fmtKg(data.totals.packedKg) : undefined,
         unit: "kg",
-        detail: ready ? `${fmtInt(ready.boxes)} boxes ready` : undefined,
+        detail: ready ? `${fmtInt(ready.boxes)}\u00a0boxes ready` : undefined,
       },
       {
         label: "Unmatched alerts",
@@ -923,7 +930,9 @@ export function AnalysisPage() {
             className="analysis-card-pending"
             data-negative={row.pendingKg < 0 ? "" : undefined}
           >
-            {fmtKg(row.pendingKg)} <span className="analysis-unit">kg</span>
+            {fmtKg(row.pendingKg)}
+            {"\u00a0"}
+            <span className="analysis-unit">kg</span>
           </span>
         }
       >
@@ -935,7 +944,9 @@ export function AnalysisPage() {
         facts={[`Lot ${row.lotNo}`, row.denier, row.colorLabel]}
       />
       <p className="analysis-card-line">
-        Sent {fmtKg(row.sentKg)} kg · Received {fmtKg(row.receivedKg)} kg ·{" "}
+        Sent {fmtKg(row.sentKg)}
+        {"\u00a0"}kg · Received {fmtKg(row.receivedKg)}
+        {"\u00a0"}kg ·{" "}
         {lossGainPercentText(row.lossGainKg, row.lossGainPercent)}
       </p>
       <RegisterCardActions>
@@ -961,10 +972,10 @@ export function AnalysisPage() {
         </Link>
       </td>
       <td>
-        <p>Lot {row.lotNo}</p>
-        <p className="table-secondary">
-          {row.denier} · {row.colorLabel}
+        <p>
+          Lot <span className="whitespace-nowrap">{row.lotNo}</span>
         </p>
+        <RegisterCardFacts facts={[row.denier, row.colorLabel]} />
       </td>
       <QuantityCell cones={row.sentCones} kg={row.sentKg} />
       <QuantityCell cones={row.receivedCones} kg={row.receivedKg} />
@@ -1013,7 +1024,9 @@ export function AnalysisPage() {
             className="analysis-card-pending"
             data-negative={row.pendingKg < 0 ? "" : undefined}
           >
-            {fmtKg(row.pendingKg)} <span className="analysis-unit">kg</span>
+            {fmtKg(row.pendingKg)}
+            {"\u00a0"}
+            <span className="analysis-unit">kg</span>
           </span>
         }
       >
@@ -1088,7 +1101,8 @@ export function AnalysisPage() {
       <RegisterCardHeader
         quantity={
           <span className="analysis-card-pending">
-            {fmtInt(row.readyBoxes)}{" "}
+            {fmtInt(row.readyBoxes)}
+            {"\u00a0"}
             <span className="analysis-unit">
               {row.readyBoxes === 1 ? "box" : "boxes"}
             </span>
@@ -1096,26 +1110,26 @@ export function AnalysisPage() {
         }
       >
         <Link className="record-link receipt-title" to="/packing">
-          Lot {row.lotNo}
+          Lot <span className="whitespace-nowrap">{row.lotNo}</span>
         </Link>
       </RegisterCardHeader>
       <RegisterCardFacts facts={[row.denier, row.colorLabel]} />
       <dl className="analysis-facts">
         <div className="analysis-fact">
           <dt className="analysis-fact-label">Received</dt>
-          <dd className="analysis-fact-value">{fmtKg(row.receivedKg)} kg</dd>
+          <dd className="analysis-fact-value">{`${fmtKg(row.receivedKg)}\u00a0kg`}</dd>
         </div>
         <div className="analysis-fact">
           <dt className="analysis-fact-label">Packed</dt>
-          <dd className="analysis-fact-value">{fmtKg(row.packedKg)} kg</dd>
+          <dd className="analysis-fact-value">{`${fmtKg(row.packedKg)}\u00a0kg`}</dd>
         </div>
         <div className="analysis-fact">
           <dt className="analysis-fact-label">On challan</dt>
-          <dd className="analysis-fact-value">{fmtKg(row.dispatchedKg)} kg</dd>
+          <dd className="analysis-fact-value">{`${fmtKg(row.dispatchedKg)}\u00a0kg`}</dd>
         </div>
         <div className="analysis-fact">
           <dt className="analysis-fact-label">Ready on floor</dt>
-          <dd className="analysis-fact-value">{fmtKg(row.readyKg)} kg</dd>
+          <dd className="analysis-fact-value">{`${fmtKg(row.readyKg)}\u00a0kg`}</dd>
         </div>
         <div className="analysis-fact">
           <dt className="analysis-fact-label">Received not packed</dt>
@@ -1123,7 +1137,7 @@ export function AnalysisPage() {
             className="analysis-fact-value"
             data-negative={row.receivedKg - row.packedKg < 0 ? "" : undefined}
           >
-            {fmtKg(row.receivedKg - row.packedKg)} kg
+            {`${fmtKg(row.receivedKg - row.packedKg)}\u00a0kg`}
           </dd>
         </div>
       </dl>
@@ -1146,31 +1160,31 @@ export function AnalysisPage() {
     >
       <td>
         <Link className="record-link" to="/packing">
-          Lot {row.lotNo}
+          Lot <span className="whitespace-nowrap">{row.lotNo}</span>
         </Link>
-        <p className="table-secondary">
-          {row.denier} · {row.colorLabel}
+        <RegisterCardFacts facts={[row.denier, row.colorLabel]} />
+      </td>
+      <td className="analysis-num">
+        <p className="analysis-figure">{`${fmtKg(row.receivedKg)}\u00a0kg`}</p>
+      </td>
+      <td className="analysis-num">
+        <p className="analysis-figure">{`${fmtKg(row.packedKg)}\u00a0kg`}</p>
+      </td>
+      <td className="analysis-num">
+        <p className="analysis-figure">{`${fmtKg(row.dispatchedKg)}\u00a0kg`}</p>
+      </td>
+      <td className="analysis-num">
+        <p className="analysis-figure">
+          {fmtCount(row.readyBoxes, "box", "boxes")}
         </p>
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">{fmtKg(row.receivedKg)} kg</p>
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">{fmtKg(row.packedKg)} kg</p>
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">{fmtKg(row.dispatchedKg)} kg</p>
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">{fmtInt(row.readyBoxes)} boxes</p>
-        <p className="analysis-figure-note">{fmtKg(row.readyKg)} kg</p>
+        <p className="analysis-figure-note">{`${fmtKg(row.readyKg)}\u00a0kg`}</p>
       </td>
       <td className="analysis-num">
         <p
           className="analysis-figure"
           data-negative={row.receivedKg - row.packedKg < 0 ? "" : undefined}
         >
-          {fmtKg(row.receivedKg - row.packedKg)} kg
+          {`${fmtKg(row.receivedKg - row.packedKg)}\u00a0kg`}
         </p>
         <p className="analysis-figure-note">received not packed</p>
       </td>
@@ -1334,6 +1348,7 @@ export function AnalysisPage() {
             {/* The view tabs sit above the register card on every screen,
                 never inside the card itself. */}
             <div
+              ref={tabsRef}
               className="section-chips register-section-chips analysis-tabs"
               role="group"
               aria-label="Analysis views"
@@ -1360,17 +1375,19 @@ export function AnalysisPage() {
                 <p className="analysis-ledger">
                   <span>
                     Sent to job work{" "}
-                    <strong>{fmtKg(data.totals.sentKg)} kg</strong>
+                    <strong>{`${fmtKg(data.totals.sentKg)}\u00a0kg`}</strong>
                   </span>
                   <span>
-                    Received <strong>{fmtKg(data.totals.receivedKg)} kg</strong>
+                    Received{" "}
+                    <strong>{`${fmtKg(data.totals.receivedKg)}\u00a0kg`}</strong>
                   </span>
                   <span>
-                    Packed <strong>{fmtKg(data.totals.packedKg)} kg</strong>
+                    Packed{" "}
+                    <strong>{`${fmtKg(data.totals.packedKg)}\u00a0kg`}</strong>
                   </span>
                   <span>
                     On challan{" "}
-                    <strong>{fmtKg(data.totals.dispatchedKg)} kg</strong>
+                    <strong>{`${fmtKg(data.totals.dispatchedKg)}\u00a0kg`}</strong>
                   </span>
                 </p>
               )}

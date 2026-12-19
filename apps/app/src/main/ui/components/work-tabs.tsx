@@ -1,7 +1,6 @@
 import { workTabPath } from "@/lib/work-route";
 import {
   Activity,
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -52,7 +51,8 @@ import { useTooltip } from "@/ui/components/ui/tooltip";
 import { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
 import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
 import { APP_OVERLAY_SELECTOR, appOverlayOpen } from "@/ui/lib/app-overlays";
-const WhatsAppToolbar = lazy(() =>
+import { lazyRoute } from "@/lib/lazy-route";
+const WhatsAppToolbar = lazyRoute(() =>
   import("./whatsapp-toolbar").then((module) => ({
     default: module.WhatsAppToolbar,
   })),

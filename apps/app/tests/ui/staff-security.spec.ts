@@ -186,7 +186,7 @@ test("stock viewers can inspect masters without write controls", async ({
   });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Overview", exact: true }),
+    page.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "New order", exact: true }),

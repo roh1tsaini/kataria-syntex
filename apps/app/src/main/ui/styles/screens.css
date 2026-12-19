@@ -118,7 +118,7 @@
 /* A wide note holds one line beside its figure, so a tile never grows taller
  * than its neighbours. MetricStrip measures that line and moves every note
  * onto the strip's own notes row when one does not fit, so a note is never cut
- * with an ellipsis; the title attribute keeps the full text on hover. */
+ * with an ellipsis. */
 .register-summary .metric-detail {
   margin-top: var(--space-unit);
   color: var(--muted-foreground);
@@ -148,9 +148,14 @@
   .register-summary .metric-label {
     grid-area: 1 / 1 / 2 / 3;
     min-width: 0;
+    /* A long label wraps to a clean second line instead of truncating with an
+       ellipsis; the box cuts at the line boundary, so a cut never prints a
+       half line or an ellipsis after a word. */
+    display: block;
+    max-height: 2lh;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
+    white-space: normal;
   }
 
   .register-summary .metric-value {
@@ -385,13 +390,6 @@
 .register-badges [data-slot="badge"][data-variant="secondary"],
 .receipt-status [data-slot="badge"][data-variant="secondary"] {
   color: var(--muted-foreground);
-}
-
-/* A shade's Dark marker says what the colour is, not where a record stands,
- * so it takes the info pair instead of the muted fill that reads as a count. */
-.shade-tone-badge {
-  background: var(--info-soft);
-  color: var(--info);
 }
 
 .record-id {
@@ -1018,9 +1016,18 @@
  * down. Measured at the trigger's 15px Inter, one character of these labels
  * runs 0.72 to 0.84 `ch`, so 0.85 leaves the longest label's line unbroken. A
  * toolbar that states no count, such as the route skeleton's, keeps its own
- * natural width. */
+ * natural width. The reserve holds only while the tools column has room for
+ * it: below 48rem the reserved width would squeeze the search into its
+ * placeholder and push a control onto a second row, so the sort takes its
+ * natural width there and the search absorbs a longer label on the same row
+ * instead. */
+@container register-tools (width >= 48rem) {
+  .register-sort-picker [data-slot="select-value"] {
+    min-width: calc(var(--register-sort-ch, 14) * 0.85 * 1ch);
+  }
+}
+
 .register-sort-picker [data-slot="select-value"] {
-  min-width: calc(var(--register-sort-ch, 14) * 0.85 * 1ch);
   justify-content: flex-start;
   text-align: left;
   white-space: normal;
@@ -1053,7 +1060,7 @@
    rides the inner `.ui-popup-scroll` viewport, so the title stays fixed and
    only the rows scroll. */
 .register-filter-popover.ui-popover {
-  width: min(var(--register-filter-w, 22.5rem), calc(100vw - 1.5rem));
+  width: min(22.5rem, calc(100vw - 1.5rem));
   max-height: min(var(--available-height, 100dvh), calc(100dvh - 1.5rem));
   overflow: hidden;
   padding: var(--space-grid);
@@ -1257,11 +1264,6 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   overflow-anchor: none;
-  /* A table that overflows keeps a slim, visible rail instead of no cue at
-     all, so the sideways travel is discoverable at 768px and 1024px. */
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--foreground) 24%, transparent)
-    transparent;
   view-timeline: --register-table block;
   /* Keyboard focus scrolls clear of both pinned columns, whose widths
      RegisterTable measures onto this scroller. The trailing room is the action
@@ -1273,6 +1275,44 @@
   scroll-padding-inline-end: calc(
     var(--register-actions-w, 0px) + var(--space-3)
   );
+}
+
+/* A table that overflows keeps a slim, visible rail instead of no cue at
+   all, so the sideways travel is discoverable at 768px and 1024px. Chromium
+   ignores ::-webkit-scrollbar on an element whose computed scrollbar-color or
+   scrollbar-width is not auto, and the root sets scrollbar-color globally
+   (the property inherits), so engines with the webkit pseudo reset both to
+   auto and paint the explicit rail below; engines without it (Firefox) take
+   the standard pair instead. */
+@supports selector(::-webkit-scrollbar) {
+  .register-table-scroll {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .register-table-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 24%, transparent)
+      transparent;
+  }
+}
+
+/* Chromium and WebKit paint a crisp flat rail at rest: a muted track groove
+   and a muted-foreground thumb in a rounded capsule, so the sideways travel
+   reads as reachable rather than lost. */
+.register-table-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.register-table-scroll::-webkit-scrollbar-track {
+  background: var(--muted);
+}
+
+.register-table-scroll::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: var(--muted-foreground);
 }
 
 .register-table-scroll[data-overflow="fit"] {
@@ -1604,7 +1644,12 @@
   border-bottom: var(--border-w) solid var(--register-divider);
   color: var(--muted-foreground);
   vertical-align: middle;
-  overflow-wrap: anywhere;
+  /* Break at word ends only: `anywhere` let every column shrink to a
+   * character wide, so a narrow window crushed figures into mid-word wraps
+   * instead of letting the table keep its width and scroll sideways. With
+   * `break-word` a column's floor is its longest word, so a table that cannot
+   * fit scrolls under the pinned action column rather than squeezing. */
+  overflow-wrap: break-word;
   /* The row's hover highlight is painted on the cells, so the cells own the
    * feedback transition. */
   transition: background-color var(--duration-fast) var(--ease-out);
@@ -1672,6 +1717,13 @@
     --table-px: var(--space-2-5);
   }
 
+  /* The identity column keeps a readable floor: a window too narrow for the
+     row's figures scrolls the table sideways under the pinned action column
+     instead of crushing the record name into a sliver of mid-word wraps. */
+  .data-table :is(th, td):first-child {
+    min-width: 9rem;
+  }
+
   .data-table td :is(.record-link, p, .table-secondary):not(.flex) {
     display: block;
     max-height: 2lh;
@@ -1725,8 +1777,16 @@
    * code apart. A second-level figure that lines up in a column keeps tabular
    * figures from the cell rule below. */
   font-variant-numeric: proportional-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   white-space: normal;
+}
+
+/* A right-aligned weight cell keeps its secondary figure pair (such as
+ * "Gross 11.5 · Tare 2.01") on one line: the pair never wraps away from its
+ * separator, so a tight column scrolls the table sideways instead of leaving
+ * a separator dot dangling at a wrapped line's end. */
+.data-table td.text-right .table-secondary {
+  white-space: nowrap;
 }
 
 /* An amount, weight or count under a figure keeps its column: the numeric
@@ -1988,12 +2048,20 @@ button.receipt-title {
 /* The facts line stops at two lines. A line clamp prints its own ellipsis,
  * which landed after the separator dot that belongs to the last whole fact and
  * read as "·…". The box cuts cleanly at the second line instead, so a cut line
- * never claims a fact ended. */
+ * never claims a fact ended. The line also clips sideways: each fact carries
+ * its separator dot in a fixed-width box at its inline start, the row below
+ * shifts left by that width, and the clip hides the dot that hangs at the
+ * start of every line, so a wrapped line begins with a word. */
 .receipt-details {
+  /* One separator reads " · ": a space, the middot, a space. The dot box
+     takes that width so the mid-line spacing is unchanged, and the row's
+     negative inline-start margin matches it exactly. */
+  --receipt-fact-dot-w: 0.923em;
   display: block;
   max-height: 2lh;
   margin-top: var(--space-unit);
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: hidden;
   overflow-wrap: break-word;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
@@ -2003,11 +2071,46 @@ button.receipt-title {
   line-height: 1.35;
 }
 
+/* The facts row wraps between facts, never inside the separator: each fact
+ * is one flex item whose leading dot box hangs in the clipped overhang at
+ * the start of its line. */
+.receipt-facts-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: calc(-1 * var(--receipt-fact-dot-w));
+}
+
+.receipt-fact {
+  /* A long fact shrinks and wraps inside its own item, the way the inline
+     line always did, instead of overflowing the row unbreakable. The inline
+     start padding reserves the dot box's width inside the item, so a
+     continuation line of a fact that wraps inside its own item still starts
+     flush at the line's inline start instead of inside the clipped overhang. */
+  min-width: 0;
+  padding-inline-start: var(--receipt-fact-dot-w);
+}
+
+/* The dot box is exactly the row's overhang wide, so the fact's text starts
+ * flush at the line's inline start while the centered middot hangs outside
+ * the clip on line starts and sits between facts mid-line. The negative
+ * inline start margin pulls the box back over the item's own padding, so the
+ * padding reserves the room without moving the dot or the text: mid-line
+ * spacing and item widths are exactly what they were. */
+.receipt-fact-dot {
+  display: inline-block;
+  width: var(--receipt-fact-dot-w);
+  margin-inline-start: calc(-1 * var(--receipt-fact-dot-w));
+  text-align: center;
+}
+
 .receipt-fact-nowrap {
+  /* A short fact moves whole to the next line instead of splitting. */
+  min-width: auto;
   white-space: nowrap;
 }
 
 :root[data-text-large] .receipt-fact-nowrap {
+  min-width: 0;
   white-space: normal;
 }
 
@@ -2346,16 +2449,15 @@ button.receipt-title {
     align-self: center;
   }
   /* The label keeps its own case: lowercasing mangled acronyms such as PVC
-     into "pvc", and the number above already carries the emphasis. One line
-     holds every full name this app states, "Total received" and "Shortage
-     settled" included, so a word never truncates mid-way at 360px. */
+     into "pvc", and the number above already carries the emphasis. A long
+     name wraps onto a second line inside its cell instead of truncating with
+     an ellipsis, so a word is never cut mid-way at 360px. */
   .register-summary .metric-label {
     order: 2;
     min-width: 0;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
+    white-space: normal;
     font-size: var(--text-meta);
     font-weight: 400;
     line-height: 1.3;
@@ -2399,7 +2501,12 @@ button.receipt-title {
     flex-wrap: nowrap;
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    scrollbar-width: none;
+    /* A chip row that overflows keeps a thin visible rail, so a chip cut at
+       the row's edge (such as "With job" on Home) still shows a scroll cue.
+       The rail is the affordance: no translucent fade masks the cut text. */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 24%, transparent)
+      transparent;
     scroll-snap-type: x proximity;
     /* A page-level strip keeps one surface padding of air around its chips:
        this start margin plus the row's own focus-room padding lifts the first
@@ -2443,7 +2550,14 @@ button.receipt-title {
     overflow-x: auto;
   }
   .section-chips::-webkit-scrollbar {
-    display: none;
+    height: 8px;
+  }
+  .section-chips::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .section-chips::-webkit-scrollbar-thumb {
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--foreground) 24%, transparent);
   }
   .section-chips > * {
     flex: 0 0 auto;
@@ -2481,9 +2595,36 @@ button.receipt-title {
     display: flex;
     flex-direction: column;
   }
+  /* A phone card is one grid: the text block takes the free track and the
+     actions track hugs its content. A card whose footer carries no status
+     badge states that with data-status="none", and its three-dot menu moves
+     up onto the title row beside the text block, the geometry RegisterCardHead
+     gives the simple lists, so the footer row that used to hold only the menu
+     (about 50px of dead space under a short name) disappears. The menu spans
+     the card's rows and centres against the text block, so a long name wraps
+     inside its own track and never runs under the menu. Cards with a status
+     badge keep the shared footer band, full width under the facts. */
   .receipt-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: repeat(8, auto);
+    column-gap: var(--space-inline);
     padding: var(--surface-padding);
     border-bottom: var(--border-w) solid var(--border);
+  }
+  .receipt-card > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+  .receipt-card > .receipt-card-head,
+  .receipt-card > .receipt-footer[data-status="yes"] {
+    grid-column: 1 / -1;
+  }
+  .receipt-card > .receipt-footer[data-status="none"] {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: center;
+    margin-block-start: 0;
   }
   .receipt-card:last-child {
     border-bottom: 0;

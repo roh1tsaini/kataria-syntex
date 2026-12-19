@@ -1,7 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { ChevronDown, Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 
+import { lazyRoute } from "@/lib/lazy-route";
 import { useTheme, type ThemePreference } from "@/ui/hooks/use-theme";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
 import { LazyLoadBoundary } from "./lazy-boundary";
 
@@ -13,8 +15,11 @@ const loadThemeSelectMenu = () =>
   import("@/ui/components/ui/theme-select-menu").then((m) => ({
     default: m.ThemeSelectMenu,
   }));
+// A dedicated warmup instance: prefetching must not consume the render
+// instance's one-shot lazy, which the retry below replaces with a fresh one.
+const themeSelectMenuWarmup = lazyRoute(loadThemeSelectMenu);
 const prefetchThemeSelectMenu = () => {
-  void loadThemeSelectMenu().catch(() => {});
+  void themeSelectMenuWarmup.preload().catch(() => {});
 };
 
 export const THEME_OPTIONS: {
@@ -42,21 +47,22 @@ export function ThemeSelect({
   const { preference } = useTheme();
   const [wantMenu, setWantMenu] = useState(false);
   // A failed chunk drops back to the plain trigger and retries on the next
-  // press, under a fresh lazy component (a rejected lazy never re-imports).
+  // press, under a fresh lazyRoute component (a rejected lazy never re-imports).
   const [ThemeSelectMenu, setThemeSelectMenu] = useState(() =>
-    lazy(loadThemeSelectMenu),
+    lazyRoute(loadThemeSelectMenu),
   );
   const active =
     THEME_OPTIONS.find((option) => option.value === preference) ??
     THEME_OPTIONS[0];
   const ActiveIcon = active.icon;
+  const triggerTooltip = useTooltip(`Appearance: ${active.label}`);
   const fallback = (
     <button
       type="button"
       data-slot="select-trigger"
       data-size={variant}
       data-layout="content"
-      title={`Appearance: ${active.label}`}
+      {...triggerTooltip}
       aria-label={`Appearance: ${active.label}`}
       // The loaded trigger owns the combobox contract; until its chunk
       // lands the fallback at least announces the list it opens.
@@ -70,8 +76,14 @@ export function ThemeSelect({
         variant === "icon" && "rounded-(--radius-full) bg-card",
         className,
       )}
-      onPointerEnter={prefetchThemeSelectMenu}
-      onFocus={prefetchThemeSelectMenu}
+      onPointerEnter={(event) => {
+        prefetchThemeSelectMenu();
+        triggerTooltip.onPointerEnter(event);
+      }}
+      onFocus={(event) => {
+        prefetchThemeSelectMenu();
+        triggerTooltip.onFocus(event);
+      }}
       onClick={() => setWantMenu(true)}
       onKeyDown={(event) => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -97,7 +109,7 @@ export function ThemeSelect({
       fallback={fallback}
       onError={() => {
         setWantMenu(false);
-        setThemeSelectMenu(() => lazy(loadThemeSelectMenu));
+        setThemeSelectMenu(() => lazyRoute(loadThemeSelectMenu));
       }}
     >
       <Suspense fallback={fallback}>

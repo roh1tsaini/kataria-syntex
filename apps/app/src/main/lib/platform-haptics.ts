@@ -2,11 +2,11 @@
  * Tactile feedback across Android (@capacitor/haptics) and every web or
  * Electron shell exposing navigator.vibrate, whatever its pointer type. Hosts
  * without vibration hardware stay silent. Host detection stays in
- * `platform.ts`; this module imports it.
+ * `platform.ts`; this module reads the `isAndroid` capability it exports.
  */
 import { isHapticsEnabled } from "@/ui/lib/appearance";
 import { reducedMotionList } from "@/ui/lib/motion";
-import { detectHost, loadOnce } from "./platform";
+import { isAndroid, loadOnce } from "./platform";
 
 const capacitorHaptics = loadOnce(() => import("@capacitor/haptics"));
 
@@ -62,8 +62,7 @@ function triggerHaptic(descriptor: HapticDescriptor): void {
   try {
     if (!isHapticsEnabled()) return;
     if (descriptor.routine && prefersReducedMotion()) return;
-    const host = detectHost();
-    if (host === "android") {
+    if (isAndroid()) {
       void capacitorHaptics()
         .then((mod) => descriptor.runAndroid(mod))
         .catch(() => {
@@ -95,7 +94,7 @@ function triggerHaptic(descriptor: HapticDescriptor): void {
 /** Whether this shell can vibrate at all: Android always can, web and
  *  Electron only when the browser exposes navigator.vibrate. */
 export function supportsHaptics(): boolean {
-  if (detectHost() === "android") return true;
+  if (isAndroid()) return true;
   return (
     typeof navigator !== "undefined" && typeof navigator.vibrate === "function"
   );

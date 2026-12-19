@@ -10,7 +10,6 @@ import {
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
 import { workRoles } from "./work-roles";
-import { operationRecords } from "./operation-registers";
 export {
   operationBatchAllocations,
   operationRecords,

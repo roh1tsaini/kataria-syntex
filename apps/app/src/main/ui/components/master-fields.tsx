@@ -407,10 +407,18 @@ function TareWeightFields({
 }) {
   const [unit, setUnit] = useState<"kg" | "g">("kg");
   const factor = unit === "kg" ? 1000 : 1;
+  const headId = useId();
+  // The section head (the Weight title with the kg/g switch) and the weight
+  // input stay in one tight stack, so the switch always reads as attached to
+  // the field it units instead of orphaned above a section gap. The input
+  // takes the section's full width, so a wide form never leaves a half-empty
+  // grid row beside a lone weight field.
   return (
-    <>
+    <section className="master-weight-section" aria-labelledby={headId}>
       <div className="receipt-weights-head">
-        <h3 className="form-section-title">Weight</h3>
+        <h3 id={headId} className="form-section-title">
+          Weight
+        </h3>
         <SlidingChoiceGroup
           role="group"
           aria-label="Weight unit"
@@ -435,21 +443,17 @@ function TareWeightFields({
           })}
         </SlidingChoiceGroup>
       </div>
-      <div className="master-field-grid">
-        <WeightNumberField
-          label={`Weight per piece (${unit})`}
-          unit={unit}
-          value={value === null ? null : value / factor}
-          onChange={(weight) =>
-            onChange(weight === null ? null : weight * factor)
-          }
-          hint={
-            value === null ? "Optional. Leave blank until weighed." : undefined
-          }
-          error={error}
-        />
-      </div>
-    </>
+      <WeightNumberField
+        label={`Weight per piece (${unit})`}
+        unit={unit}
+        value={value === null ? null : value / factor}
+        onChange={(weight) =>
+          onChange(weight === null ? null : weight * factor)
+        }
+        hint={value === null ? "Leave blank until weighed." : undefined}
+        error={error}
+      />
+    </section>
   );
 }
 

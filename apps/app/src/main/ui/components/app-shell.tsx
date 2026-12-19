@@ -3,7 +3,6 @@ import { BackButton, SidebarIcon } from "@/ui/components/icon-button";
 import { ShellBackProvider, useShellBack } from "@/ui/components/shell-back";
 import {
   createContext,
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -32,6 +31,7 @@ import { useNetworkState } from "@kataria-syntex/app-core/network";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
+import { lazyRoute } from "@/lib/lazy-route";
 import {
   desktopWindow,
   hapticTap,
@@ -135,13 +135,13 @@ const loadCalculatorPanel = () =>
   import("@/ui/components/calculator-panel").then((module) => ({
     default: module.CalculatorPanel,
   }));
-const CalculatorPage = lazy(loadCalculatorPage);
-const CalculatorPanel = lazy(loadCalculatorPanel);
+const CalculatorPage = lazyRoute(loadCalculatorPage);
+const CalculatorPanel = lazyRoute(loadCalculatorPanel);
 const prefetchCalculatorPage = () => {
-  void loadCalculatorPage().catch(() => {});
+  void CalculatorPage.preload().catch(() => {});
 };
 const prefetchCalculatorPanel = () => {
-  void loadCalculatorPanel().catch(() => {});
+  void CalculatorPanel.preload().catch(() => {});
 };
 /** The key each forwarded WhatsApp shortcut stands for, with Ctrl held. */
 const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {

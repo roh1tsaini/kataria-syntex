@@ -13,6 +13,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
@@ -131,6 +132,10 @@ export function RegisterCardHead({
  */
 function PinnedRegisterAction({ action }: { action: RegisterAction }) {
   const Icon = action.icon;
+  // An optional extra hint rides the app's own tooltip on hover and keyboard
+  // focus, never the browser's native bubble; the aria-label already names
+  // the action, so the hint stays out of the accessible name.
+  const tooltip = useTooltip(action.title ?? null);
   return (
     <Button
       {...REGISTER_ACTION}
@@ -139,8 +144,59 @@ function PinnedRegisterAction({ action }: { action: RegisterAction }) {
         : { type: "button" as const, onClick: () => action.onSelect?.() })}
       className="register-row-action-pinned"
       aria-label={action.name}
-      title={action.title}
+      {...tooltip}
       disabled={action.disabled}
+    >
+      {Icon && <Icon aria-hidden />}
+      {action.label}
+    </Button>
+  );
+}
+
+/** One action inside the wide three-dot menu. */
+function RegisterMenuAction({ action }: { action: RegisterAction }) {
+  const Icon = action.icon;
+  const tooltip = useTooltip(action.title ?? null);
+  return (
+    <Menu.Item
+      disabled={action.disabled}
+      className="register-menu-item ui-menu-item"
+      data-destructive={action.destructive || undefined}
+      aria-label={action.name}
+      {...tooltip}
+      {...(action.href ? { render: <Link to={action.href} /> } : {})}
+      onClick={() => action.onSelect?.()}
+    >
+      {Icon && <Icon aria-hidden />}
+      <span>{action.label}</span>
+    </Menu.Item>
+  );
+}
+
+/** One action inside the phone action sheet; choosing it closes the sheet. */
+function RegisterSheetAction({
+  action,
+  onDone,
+}: {
+  action: RegisterAction;
+  onDone: () => void;
+}) {
+  const Icon = action.icon;
+  const tooltip = useTooltip(action.title ?? null);
+  return (
+    <Button
+      {...(action.href
+        ? { render: <Link to={action.href} /> }
+        : { type: "button" as const })}
+      variant={action.destructive ? "destructive-outline" : "outline"}
+      disabled={action.disabled}
+      aria-label={action.name}
+      {...tooltip}
+      onClick={() => {
+        if (action.disabled) return;
+        onDone();
+        action.onSelect?.();
+      }}
     >
       {Icon && <Icon aria-hidden />}
       {action.label}
@@ -228,53 +284,25 @@ function RegisterMoreMenu({
 
   const renderMenuItems = () =>
     actions.map((action, index) => {
-      const Icon = action.icon;
       return (
         <Fragment key={action.label}>
           {dividerBefore(index) && (
             <Menu.Separator className="register-menu-divider" />
           )}
-          <Menu.Item
-            disabled={action.disabled}
-            className="register-menu-item ui-menu-item"
-            data-destructive={action.destructive || undefined}
-            aria-label={action.name}
-            title={action.title}
-            {...(action.href ? { render: <Link to={action.href} /> } : {})}
-            onClick={() => action.onSelect?.()}
-          >
-            {Icon && <Icon aria-hidden />}
-            <span>{action.label}</span>
-          </Menu.Item>
+          <RegisterMenuAction action={action} />
         </Fragment>
       );
     });
 
   const renderSheetItems = () => (
     <div className="action-sheet-options" role="group" aria-label={record}>
-      {actions.map((action) => {
-        const Icon = action.icon;
-        return (
-          <Button
-            key={action.label}
-            {...(action.href
-              ? { render: <Link to={action.href} /> }
-              : { type: "button" as const })}
-            variant={action.destructive ? "destructive-outline" : "outline"}
-            disabled={action.disabled}
-            aria-label={action.name}
-            title={action.title}
-            onClick={() => {
-              if (action.disabled) return;
-              setOpen(false);
-              action.onSelect?.();
-            }}
-          >
-            {Icon && <Icon aria-hidden />}
-            {action.label}
-          </Button>
-        );
-      })}
+      {actions.map((action) => (
+        <RegisterSheetAction
+          key={action.label}
+          action={action}
+          onDone={() => setOpen(false)}
+        />
+      ))}
     </div>
   );
 

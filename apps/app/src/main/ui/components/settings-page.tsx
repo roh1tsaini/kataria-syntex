@@ -2,7 +2,6 @@ import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import {
   Suspense,
-  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -33,6 +32,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { lazyRoute } from "@/lib/lazy-route";
 import { updateAction } from "@/lib/platform";
 import {
   DEVICE_PERMISSIONS,
@@ -59,6 +59,7 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { noDragStyle } from "@/ui/components/title-bar";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
@@ -79,33 +80,33 @@ import {
 import { cn } from "@/ui/lib/cn";
 import "./shell.css";
 
-const PermissionsPane = lazy(() =>
+const PermissionsPane = lazyRoute(() =>
   import("@/ui/components/android-permissions").then((m) => ({
     default: m.PermissionsPane,
   })),
 );
-const loadPermissionPromptSheet = () =>
+const PermissionPromptSheet = lazyRoute(() =>
   import("@/ui/components/android-permissions").then((m) => ({
     default: m.PermissionPromptSheet,
-  }));
-const PermissionPromptSheet = lazy(loadPermissionPromptSheet);
+  })),
+);
 // Warming the sheet's chunk on hover or focus of the install action keeps an
 // Android permission ask from opening to a blank stall.
 const prefetchPermissionPromptSheet = () => {
-  void loadPermissionPromptSheet().catch(() => {});
+  void PermissionPromptSheet.preload().catch(() => {});
 };
 
-const SecurityPanel = lazy(() =>
+const SecurityPanel = lazyRoute(() =>
   import("@/ui/components/security-panel").then((m) => ({
     default: m.SecurityPanel,
   })),
 );
-const DevicesPanel = lazy(() =>
+const DevicesPanel = lazyRoute(() =>
   import("@/ui/components/devices-panel").then((m) => ({
     default: m.DevicesPanel,
   })),
 );
-const QrApproveDialog = lazy(() =>
+const QrApproveDialog = lazyRoute(() =>
   import("@/ui/components/qr-approve-dialog").then((m) => ({
     default: m.QrApproveDialog,
   })),
@@ -255,6 +256,60 @@ function ModePreview({ mode, skin }: { mode: ThemePreference; skin: Skin }) {
   );
 }
 
+function SkinOption({
+  option,
+  checked,
+  onSelect,
+}: {
+  option: (typeof SKINS)[number];
+  checked: boolean;
+  onSelect: (value: Skin) => void;
+}) {
+  const tooltip = useTooltip(option.description);
+  return (
+    <label className="skin-option" {...tooltip}>
+      <input
+        type="radio"
+        name="appearance-skin"
+        value={option.value}
+        checked={checked}
+        onChange={() => onSelect(option.value)}
+        className="sr-only"
+        aria-label={`${option.label}: ${option.description}`}
+      />
+      <span className="skin-preview" data-skin={option.value} aria-hidden>
+        <span className="skin-preview-sidebar">
+          <span className="skin-preview-logo" />
+          <span className="skin-preview-nav skin-preview-nav-active" />
+          <span className="skin-preview-nav" />
+          <span className="skin-preview-nav" />
+        </span>
+        <span className="skin-preview-content">
+          <span className="skin-preview-title" />
+          <span className="skin-preview-metrics">
+            <span />
+            <span />
+          </span>
+          <span className="skin-preview-table">
+            <span />
+            <span />
+            <span />
+          </span>
+        </span>
+        <span className="skin-preview-action" />
+      </span>
+      <span className="skin-option-copy">
+        <span>{option.label}</span>
+      </span>
+      {checked && (
+        <span className="appearance-check" aria-hidden="true">
+          <Check />
+        </span>
+      )}
+    </label>
+  );
+}
+
 function AppearancePane() {
   const { preference, setTheme, skin, setSkin } = useTheme();
   return (
@@ -298,54 +353,12 @@ function AppearancePane() {
         </p>
         <div className="skin-options">
           {SKINS.map((option) => (
-            <label
+            <SkinOption
               key={option.value}
-              className="skin-option"
-              title={option.description}
-            >
-              <input
-                type="radio"
-                name="appearance-skin"
-                value={option.value}
-                checked={skin === option.value}
-                onChange={() => setSkin(option.value)}
-                className="sr-only"
-                aria-label={`${option.label}: ${option.description}`}
-              />
-              <span
-                className="skin-preview"
-                data-skin={option.value}
-                aria-hidden
-              >
-                <span className="skin-preview-sidebar">
-                  <span className="skin-preview-logo" />
-                  <span className="skin-preview-nav skin-preview-nav-active" />
-                  <span className="skin-preview-nav" />
-                  <span className="skin-preview-nav" />
-                </span>
-                <span className="skin-preview-content">
-                  <span className="skin-preview-title" />
-                  <span className="skin-preview-metrics">
-                    <span />
-                    <span />
-                  </span>
-                  <span className="skin-preview-table">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                </span>
-                <span className="skin-preview-action" />
-              </span>
-              <span className="skin-option-copy">
-                <span>{option.label}</span>
-              </span>
-              {skin === option.value && (
-                <span className="appearance-check" aria-hidden="true">
-                  <Check />
-                </span>
-              )}
-            </label>
+              option={option}
+              checked={skin === option.value}
+              onSelect={setSkin}
+            />
           ))}
         </div>
       </fieldset>
@@ -1168,6 +1181,20 @@ function SettingsPage() {
       titleRef.current?.focus({ preventScroll: true });
     }
     previousSection.current = active;
+  }, [active]);
+
+  // While a phone Settings sub-page is open, the floating bottom-left Search
+  // circle would sit over the pane's text, so the shell hides it. The flag
+  // lives on the document root because the circle is a sibling of the page
+  // column, and an ancestor `:has()` scan is off the table per the performance
+  // rules. The wide Settings dialog never sets it: the circle only exists on
+  // phone, and the dialog already covers the page.
+  useEffect(() => {
+    if (active === null) return;
+    document.documentElement.dataset.settingsDetail = "true";
+    return () => {
+      delete document.documentElement.dataset.settingsDetail;
+    };
   }, [active]);
 
   return (

@@ -1,6 +1,5 @@
 import {
   createContext,
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -29,7 +28,6 @@ import {
   BookOpen,
   House,
   ShieldCheck,
-  Users,
   Settings,
   Plus,
   type LucideIcon,
@@ -52,6 +50,7 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
+import { lazyRoute } from "@/lib/lazy-route";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
@@ -66,13 +65,13 @@ const loadSearchDialog = () =>
     DialogContent: module.DialogContent,
     DialogTitle: module.DialogTitle,
   }));
-const Dialog = lazy(() =>
+const Dialog = lazyRoute(() =>
   loadSearchDialog().then((module) => ({ default: module.Dialog })),
 );
-const DialogContent = lazy(() =>
+const DialogContent = lazyRoute(() =>
   loadSearchDialog().then((module) => ({ default: module.DialogContent })),
 );
-const DialogTitle = lazy(() =>
+const DialogTitle = lazyRoute(() =>
   loadSearchDialog().then((module) => ({ default: module.DialogTitle })),
 );
 
@@ -81,12 +80,14 @@ export function preloadSearchDialog(): void {
   void loadSearchDialog().catch(() => {});
 }
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import {
   EXIT_SETTLE_SLACK_MS,
   getMotionTiming,
   reducedMotionList,
 } from "@/ui/lib/motion";
 import { CHOICE_OPEN_EVENT } from "@/ui/lib/choice-open";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import "./choice-page.css";
 
 /** The location-state marker that keeps the launcher in history entries. */
@@ -467,10 +468,17 @@ const GROUP_META: Record<SearchCategory, { label: string; icon: LucideIcon }> =
     actions: { label: "Quick actions", icon: Plus },
   };
 
-const groups = SEARCH_CATEGORIES.map((category) => ({
-  category,
-  ...GROUP_META[category],
-}));
+const groups: ReadonlyArray<{
+  category: SearchCategory | "navigation";
+  label: string;
+  icon: LucideIcon;
+}> = [
+  ...SEARCH_CATEGORIES.map((category) => ({
+    category,
+    ...GROUP_META[category],
+  })),
+  { category: "navigation", label: "Navigate", icon: ArrowRight },
+];
 
 /** Quick actions name the area they open with the same icon the sidebar gives
     that area, so a list of actions never repeats one bare plus. Actions
@@ -481,7 +489,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-job-work-send": Repeat,
   "receive-job-work": ArrowLeftRight,
   "new-challan": FileSpreadsheet,
-  "new-staff": Users,
   "new-role": ShieldCheck,
   "open-home": House,
   "open-orders": ClipboardList,
@@ -707,9 +714,9 @@ const SearchRow = memo(function SearchRow({
       </span>
       <span className="choice-option-main">
         <span className="choice-option-text">
-          <span className="block font-medium">{hit.title}</span>
+          <span className="choice-option-title">{hit.title}</span>
           {hit.subtitle && (
-            <span className="block text-(length:--text-meta) text-muted-foreground">
+            <span className="choice-option-subtitle">
               {formatSearchSubtitle(hit.subtitle)}
             </span>
           )}
@@ -722,6 +729,9 @@ const SearchRow = memo(function SearchRow({
         className="choice-option-arrow size-(--icon-size) shrink-0 text-muted-foreground"
         aria-hidden
       />
+      <kbd className="choice-option-enter" aria-hidden>
+        &#8629;
+      </kbd>
     </button>
   );
 });
@@ -755,6 +765,7 @@ function RouteSearchList({
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const localInputRef = useRef<HTMLInputElement>(null);
+  const resultsPaneRef = useRef<HTMLDivElement>(null);
   const inputRef = suppliedInputRef ?? localInputRef;
   const [phase, setPhase] = useState<"closed" | "open">(() =>
     !closing && (reducedMotionList()?.matches ?? false) ? "open" : "closed",
@@ -1026,9 +1037,71 @@ function RouteSearchList({
     ];
     return groups.map((group) => ({
       ...group,
-      hits: candidates.filter((hit) => hit.category === group.category),
+      hits: candidates.filter((hit) => {
+        if (group.category === "navigation")
+          return hit.category === "actions" && hit.id.startsWith("open-");
+        if (group.category === "actions")
+          return hit.category === "actions" && !hit.id.startsWith("open-");
+        return hit.category === group.category;
+      }),
     }));
   }, [local, trimmed, filter, asksServer, hits, allowed, fresh]);
+  // A scroller can end halfway through a row at any viewport height. Mark that
+  // one cut row so CSS removes the whole partial glyph run instead of slicing
+  // it. The row stays in the accessibility tree and becomes visible as soon as
+  // scrolling gives it enough room.
+  const clipBoundaryRows = useCallback(() => {
+    if (phone) return;
+    const pane = resultsPaneRef.current;
+    if (!pane) return;
+    const paneBounds = pane.getBoundingClientRect();
+    for (const element of pane.querySelectorAll<HTMLElement>(
+      ".choice-option, .search-group-heading",
+    )) {
+      const bounds = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      // A couple of cut padding pixels do not cut text. Only remove the row
+      // when the scroller has consumed all of its bottom padding and edge.
+      const bottomRoom =
+        Number.parseFloat(style.paddingBottom) +
+        Number.parseFloat(style.borderBottomWidth);
+      const cutAtBottom =
+        bounds.top < paneBounds.bottom - 1 &&
+        bounds.bottom - paneBounds.bottom > bottomRoom + 1;
+      if (cutAtBottom) element.dataset.edgeClipped = "true";
+      else delete element.dataset.edgeClipped;
+    }
+  }, [phone]);
+  // Scroll and resize delivery coalesce through one layout frame so the
+  // boundary read never runs inline in the scroll path.
+  const clipFrameRef = useRef<ReturnType<typeof createLayoutFrame> | null>(
+    null,
+  );
+  const scheduleClipBoundary = useCallback(() => {
+    clipFrameRef.current?.schedule();
+  }, []);
+  useLayoutEffect(() => {
+    if (phone) return;
+    const frame = createLayoutFrame(clipBoundaryRows);
+    clipFrameRef.current = frame;
+    frame.schedule();
+    const pane = resultsPaneRef.current;
+    if (!pane) return;
+    const observer = new ResizeObserver(frame.schedule);
+    observer.observe(pane);
+    const content = pane.firstElementChild;
+    if (content) observer.observe(content);
+    let active = true;
+    void document.fonts.ready.then(() => {
+      if (active) frame.schedule();
+    });
+    return () => {
+      active = false;
+      frame.cancel();
+      observer.disconnect();
+      clipFrameRef.current = null;
+    };
+  }, [phone, groupedHits, clipBoundaryRows]);
   const rows = useMemo(
     () => groupedHits.flatMap((group) => group.hits),
     [groupedHits],
@@ -1077,6 +1150,9 @@ function RouteSearchList({
     setHighlighted(firstRow);
     inputRef.current?.focus({ preventScroll: true });
   };
+  // The clear button carries a styled tooltip instead of a native `title`, so
+  // a hover never draws the browser's own bubble beside the field.
+  const clearTooltip = useTooltip("Clear search");
   const settled = Boolean(trimmed) && !loading && !pending && !error;
   // The wide palette's field wears the shared field class, so the focus ring,
   // the halo and their contrast steps come from primitives.css. A phone pill
@@ -1229,25 +1305,24 @@ function RouteSearchList({
   // nothing at all, in which case the prompt keeps the panel from reading as
   // a blank area.
   const prompt =
-    !trimmed &&
-    (rows.length === 0 || (filter.id === "all" ? phone : asksServer));
+    !trimmed && (rows.length === 0 || (phone && filter.id === "all"));
   const statuses = (
     <>
       {prompt && (
-        <p className="search-status">
+        <p className="search-status search-feedback">
           {filter.id === "all"
             ? ALL_SEARCH_HINT
             : `Type to search ${foldSearch(filter.label)}.`}
         </p>
       )}
       {trimmed && (loading || pending) && (
-        <p className="search-status" role="status">
+        <p className="search-status search-feedback" role="status">
           Searching…
         </p>
       )}
       {trimmed && error && (
-        <div className="search-status" role="alert">
-          Search failed.{" "}
+        <div className="search-status search-feedback" role="alert">
+          <span>Search failed. Check your connection.</span>
           <Button
             variant="link"
             className="text-(length:--text-meta)"
@@ -1258,14 +1333,19 @@ function RouteSearchList({
         </div>
       )}
       {settled && rows.length === 0 && (
-        <p className="search-status" role="status">
-          No results found.
+        <p className="search-status search-feedback search-empty" role="status">
+          <span className="search-empty-title">No results found.</span>
+          <span>Try a different code, party, or setting.</span>
         </p>
       )}
     </>
   );
   const results = (
-    <div className="search-results-pane">
+    <div
+      ref={resultsPaneRef}
+      className="search-results-pane"
+      onScroll={scheduleClipBoundary}
+    >
       {listbox}
       {statuses}
     </div>
@@ -1307,6 +1387,7 @@ function RouteSearchList({
                 className="ui-search-clear phone-search-clear"
                 aria-label="Clear search"
                 onClick={clearQuery}
+                {...clearTooltip}
               >
                 <X aria-hidden />
               </Button>
@@ -1343,32 +1424,44 @@ function RouteSearchList({
       </div>
     );
   }
-  const footerStatus = !trimmed
-    ? filter.id === "all"
-      ? ALL_SEARCH_HINT
-      : `Filtered to ${filter.label}`
-    : settled && rows.length
-      ? `${rows.length} ${rows.length === 1 ? "result" : "results"}${
-          filter.id === "all" ? "" : ` in ${filter.label}`
-        }`
-      : "";
+  const footerStatus = rows.length
+    ? `${rows.length} ${rows.length === 1 ? "result" : "results"}${
+        filter.id === "all" ? "" : ` in ${filter.label}`
+      }`
+    : trimmed && error
+      ? "Search unavailable"
+      : trimmed && (loading || pending)
+        ? "Searching…"
+        : trimmed && settled
+          ? "No matches"
+          : !trimmed && filter.id !== "all"
+            ? `Search ${foldSearch(filter.label)}`
+            : ALL_SEARCH_HINT;
   return (
     <>
       <div className="command-palette-header">
-        <Search className="command-palette-search-icon" aria-hidden />
-        {input}
-        {query && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            shape="circle"
-            className="ui-search-clear"
-            aria-label="Clear search"
-            onClick={clearQuery}
-          >
-            <X aria-hidden />
-          </Button>
-        )}
+        <div className="command-palette-field">
+          <Search className="command-palette-search-icon" aria-hidden />
+          {input}
+          <div className="command-palette-field-actions">
+            {query && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                shape="circle"
+                className="ui-search-clear"
+                aria-label="Clear search"
+                onClick={clearQuery}
+                {...clearTooltip}
+              >
+                <X aria-hidden />
+              </Button>
+            )}
+            <kbd className="command-palette-field-escape" aria-hidden>
+              Esc
+            </kbd>
+          </div>
+        </div>
       </div>
       {chips}
       {results}
@@ -1380,10 +1473,10 @@ function RouteSearchList({
           <span className="command-palette-key" aria-hidden>
             <kbd>&uarr;</kbd>
             <kbd>&darr;</kbd>
-            Move
+            Navigate
           </span>
           <span className="command-palette-key" aria-hidden>
-            <kbd>Enter</kbd>
+            <kbd>&#8629;</kbd>
             Open
           </span>
           <button

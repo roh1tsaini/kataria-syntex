@@ -1,6 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -20,7 +19,10 @@ import {
   Trash,
 } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
-import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import {
+  financialYearDisplay,
+  financialYearLabel,
+} from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
   operationPermissions,
@@ -37,18 +39,19 @@ import {
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { fmtInt } from "@kataria-syntex/shared/format";
+import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
+import { lazyRoute } from "@/lib/lazy-route";
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 const loadStickerPrintDialog = () =>
   import("@/ui/components/sticker-print-dialog").then((module) => ({
     default: module.StickerPrintDialog,
   }));
-const StickerPrintDialog = lazy(loadStickerPrintDialog);
+const StickerPrintDialog = lazyRoute(loadStickerPrintDialog);
 // Stickers open from a row action or the entry's page, so the chunk loads the
 // moment a row signals intent instead of on the first cold tap.
 const prefetchStickerPrintDialog = () => {
-  void loadStickerPrintDialog().catch(() => {});
+  void StickerPrintDialog.preload().catch(() => {});
 };
 import {
   invalidateOperations,
@@ -58,7 +61,7 @@ import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import { PackingDetailsPage } from "@/ui/components/packing-details";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 
-const OperationHistoryPage = lazy(() =>
+const OperationHistoryPage = lazyRoute(() =>
   import("@/ui/components/operation-history-page").then((module) => ({
     default: module.OperationHistoryPage,
   })),
@@ -97,6 +100,7 @@ import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import {
   Empty,
@@ -177,10 +181,15 @@ type PackingRegisterRow = PackingDraft & {
   boxStatuses?: BoxAllocationStatus[];
 };
 
-/** Available boxes and their net for a register row, when the server sent it. */
-function availableText(row: PackingDraft): string | null {
-  if (row.availableBoxes === undefined) return null;
-  return `${row.availableBoxes} available · ${fmtKg(row.availableNetKg ?? 0)} kg`;
+/** Available boxes and their net for a register row, when the server sent it.
+ * Two facts, so the separator dot between them wraps the way every other
+ * fact pair does, and each figure stays bound to its own word. */
+function availableFacts(row: PackingDraft): string[] {
+  if (row.availableBoxes === undefined) return [];
+  return [
+    `${row.availableBoxes}\u00a0available`,
+    `${fmtKg(row.availableNetKg ?? 0)}\u00a0kg`,
+  ];
 }
 
 /** Owns the phone card virtualizer so scrolling never re-renders PackingPage chrome. */
@@ -234,7 +243,7 @@ const PackingCardList = memo(function PackingCardList({
                       <span className="receipt-weight-unit">kg</span>
                     </span>
                     <p className="receipt-weight-stock">
-                      {row.totalBoxes} {row.totalBoxes === 1 ? "box" : "boxes"}
+                      {fmtCount(row.totalBoxes, "box", "boxes")}
                     </p>
                   </div>
                 }
@@ -246,18 +255,24 @@ const PackingCardList = memo(function PackingCardList({
                   onClick={() => onOpen(row)}
                   onFocus={prefetchStickerPrintDialog}
                 >
-                  {packingTitle(row)}
+                  {row.lotNo ? (
+                    <span className="whitespace-nowrap">{row.lotNo}</span>
+                  ) : (
+                    "Packing entry"
+                  )}
                 </button>
               </RegisterCardHeader>
               <RegisterCardFacts
                 facts={[
                   fmtDay(row.date),
-                  row.financialYear || financialYearLabel(row.date),
+                  financialYearDisplay(
+                    row.financialYear || financialYearLabel(row.date),
+                  ),
                   row.customerName || null,
-                  row.colorLabel || "Undyed / Raw",
+                  row.colorLabel || "Undyed\u00a0/\u00a0Raw",
                   row.denier || null,
-                  `${row.totalCones} cones`,
-                  availableText(row),
+                  fmtCount(row.totalCones, "cone", "cones"),
+                  ...availableFacts(row),
                 ]}
               />
               <RegisterCardActions
@@ -379,30 +394,36 @@ const PackingTableList = memo(function PackingTableList({
                         onClick={() => onOpen(row)}
                         onFocus={prefetchStickerPrintDialog}
                       >
-                        {packingTitle(row)}
+                        {row.lotNo ? (
+                          <span className="whitespace-nowrap">{row.lotNo}</span>
+                        ) : (
+                          "Packing entry"
+                        )}
                       </button>
-                      <div className="table-secondary">
-                        {[
+                      <RegisterCardFacts
+                        facts={[
                           row.customerName || null,
-                          row.colorLabel || "Undyed / Raw",
+                          row.colorLabel || "Undyed\u00a0/\u00a0Raw",
                           row.denier || null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </div>
+                        ]}
+                      />
                     </div>
                   </td>
                   <td className="whitespace-nowrap tabular-nums text-muted-foreground">
                     <div>{fmtDay(row.date)}</div>
                     <div className="table-secondary">
-                      {row.financialYear || financialYearLabel(row.date)}
+                      {financialYearDisplay(
+                        row.financialYear || financialYearLabel(row.date),
+                      )}
                     </div>
                   </td>
                   <td className="tabular-nums">
-                    <div>
-                      {row.totalBoxes} {row.totalBoxes === 1 ? "box" : "boxes"}{" "}
-                      · {fmtInt(row.totalCones)} cones
-                    </div>
+                    <RegisterCardFacts
+                      facts={[
+                        fmtCount(row.totalBoxes, "box", "boxes"),
+                        fmtCount(row.totalCones, "cone", "cones"),
+                      ]}
+                    />
                     {row.rejectBoxes > 0 && (
                       <div className="register-badges mt-1">
                         <Badge variant="warning" className="status-badge">
@@ -411,10 +432,8 @@ const PackingTableList = memo(function PackingTableList({
                         </Badge>
                       </div>
                     )}
-                    {availableText(row) && (
-                      <div className="table-secondary">
-                        {availableText(row)}
-                      </div>
+                    {availableFacts(row).length > 0 && (
+                      <RegisterCardFacts facts={availableFacts(row)} />
                     )}
                   </td>
                   <td className="text-right font-semibold tabular-nums text-foreground">
@@ -728,12 +747,40 @@ export function PackingPage() {
     <>
       {dialog}
       {stickerRecord && (
-        <Suspense fallback={null}>
-          <StickerPrintDialog
-            record={stickerRecord}
-            onClose={() => setStickerRecord(null)}
-          />
-        </Suspense>
+        <LazyLoadBoundary
+          fallback={
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setStickerRecord(null)}
+                >
+                  Close
+                </Button>
+              }
+            >
+              This dialog could not load. Close it and try again.
+            </ScreenNotice>
+          }
+        >
+          <Suspense
+            fallback={
+              <p
+                role="status"
+                className="p-(--space-4) text-(length:--text-meta) text-muted-foreground"
+              >
+                Loading dialog...
+              </p>
+            }
+          >
+            <StickerPrintDialog
+              record={stickerRecord}
+              onClose={() => setStickerRecord(null)}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
       <div
         ref={rootRef}
@@ -790,7 +837,7 @@ export function PackingPage() {
                   : "0",
                 detail:
                   companyId && summary && summary.rejectBoxes > 0
-                    ? `${fmtInt(summary.rejectBoxes)} ${
+                    ? `${fmtInt(summary.rejectBoxes)}\u00a0${
                         summary.rejectBoxes === 1 ? "reject" : "rejects"
                       }`
                     : undefined,

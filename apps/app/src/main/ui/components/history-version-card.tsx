@@ -14,6 +14,7 @@ import type { DiffField } from "./history-diff";
 import { LoadingButton } from "./loading-button";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { useTooltip } from "./ui/tooltip";
 import { ExpandCollapse } from "./ui/motion-helpers";
 import "./history-diff.css";
 
@@ -35,8 +36,8 @@ const LONG_PRESS_MS = 400;
 const MOVE_CANCEL_PX = 8;
 
 /**
- * Relative time with exact timestamp on hover (title) and touch long-press
- * or keyboard activation.
+ * Relative time with the exact timestamp on the app's own tooltip (hover and
+ * keyboard focus) and on touch long-press or keyboard activation.
  */
 function HistoryTimestamp({ at }: { at: string }) {
   const [showExact, setShowExact] = useState(false);
@@ -47,6 +48,9 @@ function HistoryTimestamp({ at }: { at: string }) {
   const { text: relative, exact } = fmtRelativeTime(at, {
     freshLabel: "just now",
   });
+  // The styled tooltip replaces the native title; its handlers compose with
+  // the long-press handlers below, which stay in charge of touch.
+  const tooltip = useTooltip(exact);
 
   const clearTimer = () => {
     if (timer.current !== null) {
@@ -64,11 +68,15 @@ function HistoryTimestamp({ at }: { at: string }) {
     <button
       type="button"
       className="history-time-trigger"
-      title={exact}
       aria-label={`${relative}, ${exact}`}
       aria-pressed={showExact}
-      onBlur={clearTimer}
+      {...tooltip}
+      onBlur={() => {
+        tooltip.onBlur();
+        clearTimer();
+      }}
       onPointerDown={(event) => {
+        tooltip.onPointerDown();
         if (event.pointerType === "mouse") return;
         longPressed.current = false;
         clearTimer();
@@ -79,13 +87,20 @@ function HistoryTimestamp({ at }: { at: string }) {
         }, LONG_PRESS_MS);
       }}
       onPointerMove={(event) => {
+        tooltip.onPointerMove(event);
         if (!startPos.current) return;
         const dx = event.clientX - startPos.current.x;
         const dy = event.clientY - startPos.current.y;
         if (Math.hypot(dx, dy) > MOVE_CANCEL_PX) clearTimer();
       }}
-      onPointerUp={clearTimer}
-      onPointerCancel={clearTimer}
+      onPointerUp={() => {
+        tooltip.onPointerUp();
+        clearTimer();
+      }}
+      onPointerCancel={() => {
+        tooltip.onPointerCancel();
+        clearTimer();
+      }}
       onClick={(event) => {
         if (longPressed.current) {
           longPressed.current = false;

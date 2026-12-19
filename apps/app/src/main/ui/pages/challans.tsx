@@ -1,6 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -21,9 +20,13 @@ import {
   Trash,
 } from "lucide-react";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
-import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import {
+  financialYearDisplay,
+  financialYearLabel,
+} from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
+  CHALLAN_SERIES,
   operationPermissions,
   type ChallanSortKey,
   type ChallanType,
@@ -38,17 +41,18 @@ import {
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { fmtInt } from "@kataria-syntex/shared/format";
+import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
+import { lazyRoute } from "@/lib/lazy-route";
 
 const loadChallanSeriesDialog = () =>
   import("@/ui/components/challan-series-dialog").then((module) => ({
     default: module.ChallanSeriesDialog,
   }));
-const ChallanSeriesDialog = lazy(loadChallanSeriesDialog);
+const ChallanSeriesDialog = lazyRoute(loadChallanSeriesDialog);
 // The series dialog opens from the header menu, so the chunk warms on the
 // menu trigger's hover instead of the tap that opens it.
 const prefetchChallanSeriesDialog = () => {
-  void loadChallanSeriesDialog().catch(() => {});
+  void ChallanSeriesDialog.preload().catch(() => {});
 };
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 import {
@@ -59,7 +63,7 @@ import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import { ChallanDetailsPage } from "@/ui/components/challan-details";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 
-const OperationHistoryPage = lazy(() =>
+const OperationHistoryPage = lazyRoute(() =>
   import("@/ui/components/operation-history-page").then((module) => ({
     default: module.OperationHistoryPage,
   })),
@@ -99,6 +103,7 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { MoreMenu } from "@/ui/components/more-menu";
 import { toast } from "@/ui/components/toast";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import {
   Empty,
   EmptyContent,
@@ -137,7 +142,7 @@ const challanLayers = createWorkLayers<ChallanLayer>(
 
 function challanTypeTitle(entry: ChallanDraft): string {
   if (entry.challanType === "custom" && entry.customHeading) {
-    return entry.customHeading;
+    return `${entry.customHeading} (${CHALLAN_SERIES.custom})`;
   }
   return (
     CHALLAN_TYPE_ITEMS.find((item) => item.value === entry.challanType)
@@ -237,7 +242,9 @@ const ChallanCardList = memo(function ChallanCardList({
                       <span className="receipt-weight-unit">kg</span>
                     </span>
                     <p className="receipt-weight-stock">
-                      {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
+                      {row.totalRows}
+                      {"\u00a0"}
+                      {row.totalRows === 1 ? "row" : "rows"}
                     </p>
                   </div>
                 }
@@ -255,9 +262,13 @@ const ChallanCardList = memo(function ChallanCardList({
               <RegisterCardFacts
                 facts={[
                   fmtDay(row.date),
-                  row.financialYear || financialYearLabel(row.date),
+                  financialYearDisplay(
+                    row.financialYear || financialYearLabel(row.date),
+                  ),
                   challanTypeTitle(row),
-                  row.totalCones > 0 ? `${row.totalCones} cones` : null,
+                  row.totalCones > 0
+                    ? fmtCount(row.totalCones, "cone", "cones")
+                    : null,
                 ]}
               />
               <RegisterCardActions>
@@ -377,27 +388,30 @@ const ChallanTableList = memo(function ChallanTableList({
                   </td>
                   <td>
                     <div>{challanTypeTitle(row)}</div>
-                    <div className="table-secondary tabular-nums">
-                      {[
+                    <RegisterCardFacts
+                      facts={[
                         fmtDay(row.date),
-                        row.financialYear || financialYearLabel(row.date),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
+                        financialYearDisplay(
+                          row.financialYear || financialYearLabel(row.date),
+                        ),
+                      ]}
+                    />
                   </td>
                   <td className="tabular-nums">
-                    {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
+                    {row.totalRows}
+                    {"\u00a0"}
+                    {row.totalRows === 1 ? "row" : "rows"}
                     {(row.totalBags > 0 || row.totalCones > 0) && (
-                      <div className="table-secondary">
-                        {[
-                          row.totalBags > 0 && `${fmtInt(row.totalBags)} bags`,
-                          row.totalCones > 0 &&
-                            `${fmtInt(row.totalCones)} cones`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </div>
+                      <RegisterCardFacts
+                        facts={[
+                          row.totalBags > 0
+                            ? fmtCount(row.totalBags, "bag", "bags")
+                            : null,
+                          row.totalCones > 0
+                            ? fmtCount(row.totalCones, "cone", "cones")
+                            : null,
+                        ]}
+                      />
                     )}
                   </td>
                   <td className="text-right font-semibold tabular-nums text-foreground">
@@ -1042,14 +1056,42 @@ export function ChallansPage() {
           </div>
         );
       })}
-      <Suspense fallback={null}>
-        {seriesDialogOpen && companyId && (
-          <ChallanSeriesDialog
-            companyId={companyId}
-            onClose={() => setSeriesDialogOpen(false)}
-          />
-        )}
-      </Suspense>
+      {seriesDialogOpen && companyId && (
+        <LazyLoadBoundary
+          fallback={
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSeriesDialogOpen(false)}
+                >
+                  Close
+                </Button>
+              }
+            >
+              This dialog could not load. Close it and try again.
+            </ScreenNotice>
+          }
+        >
+          <Suspense
+            fallback={
+              <p
+                role="status"
+                className="p-(--space-4) text-(length:--text-meta) text-muted-foreground"
+              >
+                Loading dialog...
+              </p>
+            }
+          >
+            <ChallanSeriesDialog
+              companyId={companyId}
+              onClose={() => setSeriesDialogOpen(false)}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
+      )}
     </>
   );
 }

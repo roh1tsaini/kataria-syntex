@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
 
 type PageHeading = { element: HTMLHeadingElement; title: string };
@@ -190,6 +191,10 @@ export function ScrolledPageTitle({
   const leavingRef = useRef<HTMLSpanElement>(null);
   const previousRef = useRef({ active, text: title });
   const crossfadeGenRef = useRef(0);
+  // A long title truncates on one line in the header; the full words ride
+  // the app's own tooltip on hover instead of the browser's native bubble.
+  // The label is decorative here: the heading itself names the page.
+  const topicTooltip = useTooltip(displayText || null);
 
   useLayoutEffect(() => {
     const previous = previousRef.current;
@@ -261,7 +266,7 @@ export function ScrolledPageTitle({
       data-visible={visible ? "true" : "false"}
       data-pinned={pinned ? "true" : undefined}
       aria-hidden="true"
-      title={displayText || undefined}
+      {...topicTooltip}
     >
       {crossfade && (
         <span

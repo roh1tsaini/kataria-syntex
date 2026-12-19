@@ -1000,7 +1000,11 @@ export function OrderForm({
                 })
               ) : (
                 <div className="entry-table-wrap">
-                  <table className="entry-table" aria-label="Items">
+                  <table
+                    className="entry-table"
+                    aria-label="Items"
+                    data-actions={lines.length > 1 ? undefined : "none"}
+                  >
                     <thead>
                       <tr>
                         <th scope="col">#</th>

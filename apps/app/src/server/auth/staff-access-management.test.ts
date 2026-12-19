@@ -149,10 +149,6 @@ const ownerUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${ownerId}'.*for update$`),
   row: owner,
 };
-const targetUser: Step = {
-  query: new RegExp(`^select .* from \`users\`.*'${staffId}'.*for update$`),
-  row: staff,
-};
 /** One statement locks the owner and the target together, in id order. */
 const usersLock: Step = {
   query: /^select .* from `users`.*for update$/,

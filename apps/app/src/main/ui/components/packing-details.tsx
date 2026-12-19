@@ -138,8 +138,16 @@ export function PackingDetailsPage({
       onSelect: onHistory,
     },
   ];
+  // One filled primary per screen: Send to job worker when it can go,
+  // otherwise Make challan, otherwise Edit packing. Every other action steps
+  // back to the outline style beside the more menu.
+  const canSend = canSendToJobWork && availableBoxes > 0;
+  const canChallan = canMakeChallan && availableBoxes > 0;
   const primary = canManage ? (
-    <Button onClick={onEdit}>
+    <Button
+      variant={canSend || canChallan ? "outline" : "default"}
+      onClick={onEdit}
+    >
       <PencilLine aria-hidden="true" />
       Edit packing
     </Button>
@@ -270,7 +278,7 @@ export function PackingDetailsPage({
           )}
           {canMakeChallan && (
             <Button
-              variant="outline"
+              variant={canSend ? "outline" : "default"}
               nativeButton={false}
               render={
                 <Link

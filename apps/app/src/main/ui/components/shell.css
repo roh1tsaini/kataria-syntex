@@ -2841,6 +2841,19 @@
         var(--keyboard-inset, 0px)
     );
   }
+  /* A phone Settings sub-page hides the floating Search circle (see the
+     `data-settings-detail` rule beside `.mobile-search-host` below), so the
+     page drops the circle's clearance and keeps a comfortable bottom padding
+     that still clears the safe area and the soft keyboard. */
+  :root[data-settings-detail="true"]
+    .app-shell-col
+    > .shell-scroll
+    > .shell-main {
+    padding-bottom: calc(
+      max(var(--space-7), var(--safe-area-inset-bottom)) +
+        var(--keyboard-inset, 0px)
+    );
+  }
   .page-header-action {
     justify-content: flex-start;
     margin-inline-start: 0;
@@ -3072,7 +3085,9 @@
     display: none;
   }
   .skin-options {
-    /* Five tiles over three columns: the last two share a centered row. */
+    /* Five tiles over three columns: the incomplete second row left-aligns
+       on the same grid edge as the first, so the tiles never jump from
+       centered on phone to left-aligned at 768px. */
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--space-inline);
   }
@@ -3080,10 +3095,10 @@
     grid-column: span 2;
   }
   .skin-option:nth-child(4) {
-    grid-column: 2 / span 2;
+    grid-column: 1 / span 2;
   }
   .skin-option:nth-child(5) {
-    grid-column: 4 / span 2;
+    grid-column: 3 / span 2;
   }
   .skin-preview {
     height: auto;
@@ -3192,6 +3207,26 @@
     align-items: stretch;
     flex-direction: column;
     gap: var(--space-grid);
+  }
+  /* On a phone Settings sub-page the floating header already names the
+     section, so the pane's own "Contrast" heading would read the same word
+     twice on one screen. It stays the section's real label for screen
+     readers and focus, but paints as a clipped 1px label, the same pattern
+     the phone page title uses in shell-frame.css. The Reset button keeps
+     the row's end edge now that the heading has left the flex flow. */
+  .settings-page #setting-contrast .appearance-section-head .appearance-legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .settings-page #setting-contrast .appearance-section-head {
+    justify-content: flex-end;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3474,6 +3509,16 @@
      circle steps out so Save and Cancel are never covered. The flag is mirrored
      on the shell root, because the circle is a sibling of the page column. */
   .app-shell-root[data-work-actions="true"] .mobile-search-host {
+    display: none;
+  }
+  /* A phone Settings sub-page (?section=...) fills the screen with its pane,
+     and the floating Search circle would sit over the pane's first lines of
+     text. The Settings page writes `data-settings-detail` on the document
+     root while a sub-page is open (the circle is a sibling of the page
+     column, so the flag lives on the root, not an ancestor `:has()` scan),
+     and the circle steps out for the same reason a work page's save bar
+     steps it out. */
+  :root[data-settings-detail="true"] .mobile-search-host {
     display: none;
   }
   /* The Filter / Sort circle shares that corner with the Search circle, so

@@ -18,7 +18,7 @@ import {
   measureElement,
   useVirtualizer,
 } from "@tanstack/react-virtual";
-import { GripVertical } from "lucide-react";
+import { ChevronRight, GripVertical } from "lucide-react";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useHorizontalScrollRestore } from "@/ui/hooks/use-horizontal-scroll-restore";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
@@ -33,6 +33,7 @@ import { Skeleton } from "./motion";
 import { nearestScrollContainer } from "./work-page";
 import { RegisterActions, type RegisterAction } from "./register-card";
 import { Button } from "./ui/button";
+import { useTooltip } from "./ui/tooltip";
 import { ViewSwitchTransition } from "./ui/motion-helpers";
 import {
   SlidingChoiceGroup,
@@ -207,8 +208,61 @@ export function RegisterBoard<T extends { id: string }>({
   // The register around a board drops its frame; the board states that here.
   useRegisterLayout(boardRef, "board");
   // A wide board scrolls sideways like a wide table, so it keeps its place
-  // across work-tab switches through the same shared hook.
-  useHorizontalScrollRestore(boardRef);
+  // across work-tab switches through the same shared hook. The same pass
+  // states the sideways overflow and its inline end as attributes, so the
+  // scroll cue at the board's top-right corner answers with CSS instead of
+  // React state: scrolling never re-renders the board. The rail itself
+  // paints at the board's bottom edge, which can sit below the fold, so the
+  // cue is the above-the-fold affordance that a cut column stays reachable.
+  const scrollEdge = useRef<{
+    overflow: boolean | null;
+    atEnd: boolean | null;
+  }>({ overflow: null, atEnd: null });
+  useHorizontalScrollRestore(boardRef, {
+    onLayout: (element) => {
+      const overflow = !phone && element.scrollWidth > element.clientWidth + 1;
+      if (overflow !== scrollEdge.current.overflow) {
+        scrollEdge.current.overflow = overflow;
+        element.toggleAttribute("data-board-overflow", overflow);
+        // A board that now fits cannot sit at a sideways end either, so the
+        // end state clears with the overflow it belonged to.
+        if (!overflow && scrollEdge.current.atEnd !== false) {
+          scrollEdge.current.atEnd = false;
+          element.removeAttribute("data-board-scroll-end");
+        }
+      }
+    },
+    onScroll: (element) => {
+      if (!scrollEdge.current.overflow) return;
+      const maxScroll = element.scrollWidth - element.clientWidth;
+      const atEnd = element.scrollLeft >= maxScroll - 1;
+      if (atEnd !== scrollEdge.current.atEnd) {
+        scrollEdge.current.atEnd = atEnd;
+        element.toggleAttribute("data-board-scroll-end", atEnd);
+      }
+    },
+  });
+  // The cue walks the board one column per press, so a press never overshoots
+  // past the column the reader wants.
+  const scrollBoardRight = useCallback(() => {
+    const board = boardRef.current;
+    if (!board) return;
+    const row = board.firstElementChild;
+    const column = row?.firstElementChild;
+    const gap = row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0;
+    const step = column
+      ? column.getBoundingClientRect().width + gap
+      : board.clientWidth;
+    const reducedMotion = reducedMotionList()?.matches ?? false;
+    board.scrollBy({
+      left: step,
+      behavior: reducedMotion ? "instant" : "smooth",
+    });
+  }, []);
+  // The cue names itself the same way on hover as it does to a screen reader:
+  // the styled label is decorative and aria-hidden, so the aria-label stays
+  // the button's only accessible name.
+  const scrollCueTooltip = useTooltip("Scroll board right");
   // One board owns one ResizeObserver and one MutationObserver for every
   // column: columns share the one scroller and the vertical siblings above
   // the board, so per-column observers only duplicated the same watch over
@@ -634,24 +688,39 @@ export function RegisterBoard<T extends { id: string }>({
           })}
         </div>
       )}
-      <div
-        ref={boardRef}
-        className="register-board-scroll"
-        data-phone={phone ? "" : undefined}
-        role="region"
-        aria-label={label}
-        tabIndex={phone ? undefined : 0}
-      >
-        {phone ? (
-          <ViewSwitchTransition
-            viewKey={activeColumnId ?? ""}
-            className="register-board-panel"
-          >
-            {boardColumns}
-          </ViewSwitchTransition>
-        ) : (
-          boardColumns
-        )}
+      <div className="register-board-frame">
+        <div
+          ref={boardRef}
+          className="register-board-scroll"
+          data-phone={phone ? "" : undefined}
+          role="region"
+          aria-label={label}
+          tabIndex={phone ? undefined : 0}
+        >
+          {phone ? (
+            <ViewSwitchTransition
+              viewKey={activeColumnId ?? ""}
+              className="register-board-panel"
+            >
+              {boardColumns}
+            </ViewSwitchTransition>
+          ) : (
+            boardColumns
+          )}
+        </div>
+        {/* The cue is the scroller's next sibling, so the scroller's own
+            overflow attributes answer its visibility with a sibling
+            combinator. It stays out of the scroll flow: the frame positions
+            it against the visible corner while the columns travel. */}
+        <button
+          type="button"
+          className="register-board-scroll-cue"
+          aria-label="Scroll board right"
+          {...scrollCueTooltip}
+          onClick={scrollBoardRight}
+        >
+          <ChevronRight aria-hidden />
+        </button>
       </div>
       {preview &&
         previewRecord &&
@@ -915,6 +984,13 @@ function BoardCardContents({
   content: BoardCardContent;
 }) {
   const hasActions = actions.length > 0 || Boolean(extraActions);
+  // Every clamped line keeps its full text one hover away on the app's own
+  // tooltip, never the browser's native bubble. The lines are plain text,
+  // so the label stays decorative and out of the accessible name.
+  const nameTooltip = useTooltip(content.titleText);
+  const metaTooltip = useTooltip(content.meta ?? null);
+  const quantityTooltip = useTooltip(content.quantity);
+  const detailTooltip = useTooltip(content.detail ?? null);
   return (
     <>
       {movable && (
@@ -923,7 +999,7 @@ function BoardCardContents({
         </span>
       )}
       <div className="register-board-record">
-        <div className="register-board-name" title={content.titleText}>
+        <div className="register-board-name" {...nameTooltip}>
           {typeof content.title === "string" ? (
             <span className="register-board-name-text">{content.title}</span>
           ) : (
@@ -931,7 +1007,7 @@ function BoardCardContents({
           )}
         </div>
         {content.meta && (
-          <p className="register-board-meta" title={content.meta}>
+          <p className="register-board-meta" {...metaTooltip}>
             {content.meta}
           </p>
         )}
@@ -939,12 +1015,12 @@ function BoardCardContents({
           <p
             className="register-board-quantity"
             data-text={content.quantityIsText ? "" : undefined}
-            title={content.quantity}
+            {...quantityTooltip}
           >
             {content.quantity}
           </p>
           {content.detail && (
-            <p className="register-board-detail" title={content.detail}>
+            <p className="register-board-detail" {...detailTooltip}>
               {content.detail}
             </p>
           )}

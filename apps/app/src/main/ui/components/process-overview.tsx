@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { financialYearDisplay } from "@kataria-syntex/shared/print-format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OverviewLane } from "@kataria-syntex/shared/overview";
@@ -49,6 +50,7 @@ import {
   REGISTER_ALL_SECTION,
 } from "./register-sections";
 import { Badge } from "./ui/badge";
+import { useTooltip } from "./ui/tooltip";
 import { todayIso } from "./ui/date-field";
 import {
   RegisterActions,
@@ -306,7 +308,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
         ? `Lot ${record.lotNo}`
         : record.colorLabel || "Packing entry",
       sourceId: record.financialYear,
-      source: `Packing · ${fmtDay(record.date)}${record.financialYear ? ` · ${record.financialYear}` : ""}`,
+      source: `Packing · ${fmtDay(record.date)}${record.financialYear ? ` · ${financialYearDisplay(record.financialYear)}` : ""}`,
       quantity: `${fmtKg(netKg)} kg`,
       quantityKg: `${fmtKg(netKg)} kg`,
       quantitySub: available ? "Available" : "Net",
@@ -372,19 +374,28 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
   };
 }
 
+function StatusBadge({ chip }: { chip: Chip }) {
+  // The pill's own words name it; the styled tooltip only mirrors them for a
+  // reader whose column clipped the badge, and never joins the accessible
+  // name.
+  const tooltip = useTooltip(chip.label);
+  return (
+    <Badge
+      variant={chip.tone}
+      className="status-badge"
+      data-status={chip.status}
+      {...tooltip}
+    >
+      {chip.label}
+    </Badge>
+  );
+}
+
 function StatusBadges({ chips }: { chips: readonly Chip[] }) {
   return (
     <div className="register-badges">
       {chips.map((chip) => (
-        <Badge
-          key={chip.label}
-          variant={chip.tone}
-          className="status-badge"
-          data-status={chip.status}
-          title={chip.label}
-        >
-          {chip.label}
-        </Badge>
+        <StatusBadge key={chip.label} chip={chip} />
       ))}
     </div>
   );
@@ -618,7 +629,9 @@ const ProcessOverviewTableList = memo(function ProcessOverviewTableList({
           <thead>
             <tr>
               <th scope="col">Source / record</th>
-              <th scope="col">Quantity</th>
+              <th scope="col" className="numeric text-right">
+                Quantity
+              </th>
               <th scope="col">Stage / status</th>
               <th scope="col" className="register-col-actions text-right">
                 Actions
@@ -1017,7 +1030,11 @@ export function ProcessOverview({
         <div className="register-note" role="note">
           <Info aria-hidden />
           <div className="process-note-line">
-            <span>Only records that still need action appear here.</span>
+            {/* The non-breaking space binds "Why?" to the sentence's last
+                word, so the trigger never wraps onto a line of its own. */}
+            <span>
+              Only records that still need action appear here.{"\u00A0"}
+            </span>
             <Popover>
               <PopoverTrigger
                 render={

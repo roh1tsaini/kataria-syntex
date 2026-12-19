@@ -122,8 +122,6 @@
   --text-track-h: 6px;
   --text-track-rest: color-mix(in srgb, var(--input) 45%, var(--card));
   --text-tick-rest: color-mix(in srgb, var(--input) 80%, var(--card));
-  --text-thumb-halo: color-mix(in srgb, var(--primary) 14%, transparent);
-  --text-thumb-halo-active: color-mix(in srgb, var(--primary) 22%, transparent);
   min-width: 0;
   padding: var(--space-3) var(--space-4) var(--space-4);
   border: var(--border-w) solid var(--border);
@@ -183,7 +181,7 @@
     var(--text-thumb) / 2 + (100% - var(--text-thumb)) * var(--text-fraction)
   );
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   display: block;
   width: 100%;
   min-width: 0;
@@ -234,26 +232,31 @@
   border-radius: var(--radius-full);
   background: radial-gradient(circle, var(--primary) 0 3px, var(--card) 3.5px);
 }
+/* Press and hover read through the thumb's own edge and fill, never a halo
+   ring: the design system carries no box-shadow spread on controls. The dot
+   inside the thumb grows on press, and the edge deepens on hover and press. */
 @media (hover: hover) {
   .text-size-range:hover::-webkit-slider-thumb {
-    box-shadow: 0 0 0 6px var(--text-thumb-halo);
+    border-color: var(--primary-hover);
   }
   .text-size-range:hover::-moz-range-thumb {
-    box-shadow: 0 0 0 6px var(--text-thumb-halo);
+    border-color: var(--primary-hover);
   }
 }
 .text-size-range:active::-webkit-slider-thumb {
-  box-shadow: 0 0 0 8px var(--text-thumb-halo-active);
+  border-color: var(--primary-active);
+  background: radial-gradient(circle, var(--primary) 0 5px, var(--card) 5.5px);
 }
 .text-size-range:active::-moz-range-thumb {
-  box-shadow: 0 0 0 8px var(--text-thumb-halo-active);
+  border-color: var(--primary-active);
+  background: radial-gradient(circle, var(--primary) 0 5px, var(--card) 5.5px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .text-size-range::-webkit-slider-thumb {
-    transition: box-shadow var(--duration-fast) var(--ease-out);
+    transition: border-color var(--duration-fast) var(--ease-out);
   }
   .text-size-range::-moz-range-thumb {
-    transition: box-shadow var(--duration-fast) var(--ease-out);
+    transition: border-color var(--duration-fast) var(--ease-out);
   }
 }
 .text-size-range:focus-visible::-webkit-slider-thumb {
@@ -469,20 +472,17 @@
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
 }
-/* A token-tinted stage sits in normal flow below the cards so the sample bar
-   reads against a colored gradient without colliding with preview text at
-   narrow widths or enlarged text sizes. */
+/* A flat opaque stage sits in normal flow below the cards so the sample bar
+   reads against a quiet surface without colliding with preview text at
+   narrow widths or enlarged text sizes. No gradient: every surface in the
+   design system is solid and opaque. */
 .appearance-preview-surface-stage {
   display: block;
   min-width: 0;
   padding: var(--space-2);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-inner);
-  background: linear-gradient(
-    115deg,
-    color-mix(in srgb, var(--primary) 28%, var(--card)) 0%,
-    color-mix(in srgb, var(--success) 24%, var(--card)) 52%,
-    color-mix(in srgb, var(--warning) 26%, var(--card)) 100%
-  );
+  background: var(--background);
 }
 .appearance-preview-bar {
   display: flex;
@@ -735,13 +735,13 @@ legend.contrast-group-title + * {
 }
 .contrast-swatch {
   --swatch: var(--input);
+  box-sizing: border-box;
   width: calc(18px * var(--text-scale));
   height: calc(18px * var(--text-scale));
   flex: none;
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-full);
   background: var(--swatch);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--foreground) 16%, transparent);
 }
 /* Default is the theme's own edge: half card, half edge color. */
 .contrast-swatch[data-color="default"] {

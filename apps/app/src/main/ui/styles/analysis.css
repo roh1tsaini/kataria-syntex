@@ -44,6 +44,11 @@
 }
 
 .analysis-alert {
+  /* One geometry at every width: the icon tile inline-left, the title and
+     message in the free middle track, and the kg figure with its chevron
+     pinned to the trailing edge on the title line. The body wraps inside its
+     own track, so every card keeps the same shape and the kg figures line up
+     down the grid instead of wrapping onto a second row on phones. */
   display: flex;
   min-width: 0;
   align-items: flex-start;
@@ -312,6 +317,16 @@ td.analysis-num {
   margin-top: var(--space-inline);
 }
 
+/* A wide table reads each flow stage as a numeric column like every other
+   figure column: the stage label, its kg and its cones sit right-aligned on
+   tabular numerals, so one stage lines up down the rows. Phone cards keep
+   the two-up strip's own left rhythm. */
+@media (width >= 768px) {
+  .analysis-table .analysis-flow-step {
+    text-align: end;
+  }
+}
+
 /* ---- Phone cards ------------------------------------------------------ */
 
 .analysis-card-pending {
@@ -383,16 +398,4 @@ td.analysis-num {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-inline);
-}
-
-/* ---- Phone ------------------------------------------------------------ */
-
-@media (width < 768px) {
-  .analysis-alert {
-    flex-wrap: wrap;
-  }
-
-  .analysis-alert-tail {
-    margin-inline-start: auto;
-  }
 }

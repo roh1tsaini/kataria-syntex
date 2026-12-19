@@ -765,10 +765,9 @@ const SendRowTableRow = memo(function SendRowTableRow({
           <label className="mt-(--space-1) flex cursor-pointer items-center gap-(--space-inline) text-(length:--text-meta) text-muted-foreground">
             <Checkbox
               checked={row.manualLess}
-              aria-label="Enter tare manually"
               onChange={(event) => patch({ manualLess: event.target.checked })}
             />
-            Manual
+            Enter tare manually
           </label>
         )}
       </td>
@@ -1595,7 +1594,7 @@ export function JobWorkSendForm({
             value={orderId}
             options={orderOptions}
             placeholder="Link an order"
-            description="Optional. An order never blocks a send."
+            description="An order never blocks a send."
             optional
             clearLabel="None"
             onChange={(id) => {
@@ -1750,7 +1749,11 @@ export function JobWorkSendForm({
             })
           ) : (
             <div className="entry-table-wrap">
-              <table className="entry-table" aria-label="Rows">
+              <table
+                className="entry-table"
+                aria-label="Rows"
+                data-actions={rows.length > 1 ? undefined : "none"}
+              >
                 <thead>
                   <tr>
                     <th scope="col">#</th>

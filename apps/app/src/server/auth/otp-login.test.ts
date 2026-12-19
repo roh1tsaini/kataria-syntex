@@ -5,7 +5,7 @@ import { claimLogin, listLoginCodes, startLogin } from "./otp-login";
 import { sealLoginCode } from "./otp-crypto";
 import { loginOtpHash } from "./qr-login";
 import type { AuthContext } from "./session";
-import { AuthFlowError, AuthorizationError } from "./errors";
+import { AuthorizationError } from "./errors";
 import { sha256Hex } from "../lib/token";
 
 type Row = Record<string, string | number | null>;

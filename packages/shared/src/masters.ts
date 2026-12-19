@@ -22,7 +22,6 @@ export {
   IN_HOUSE_PARTY_NAME,
   MASTER_LISTS,
   type MasterKind,
-  type MasterListMeta,
 } from "./master-kinds";
 
 export const masterKindSchema = zEnum([

@@ -2,15 +2,17 @@ import * as React from "react";
 
 /**
  * Keeps a lazy trigger usable when its chunk fails to load: the fallback
- * trigger returns instead of the page error screen, and the caller drops
- * back to its closed state so the next press retries the import (with a
- * fresh lazy component, keyed by the caller's attempt count).
+ * returns instead of the page error screen. Callers that want to reset
+ * their own state on failure (so the next press retries the import with a
+ * fresh lazy component) pass `onError`; callers whose fallback carries its
+ * own dismiss action omit it so the fallback stays visible until the user
+ * acts on it.
  */
 export class LazyLoadBoundary extends React.Component<
   {
     children: React.ReactNode;
     fallback: React.ReactNode;
-    onError: () => void;
+    onError?: () => void;
   },
   { failed: boolean }
 > {
@@ -21,7 +23,7 @@ export class LazyLoadBoundary extends React.Component<
   }
 
   componentDidCatch() {
-    this.props.onError();
+    this.props.onError?.();
   }
 
   render() {

@@ -318,22 +318,21 @@
 .disclosure-row:first-child {
   border-top: 0;
 }
-/* A disclosure that closes a work form already draws its own hairline, so the
-   actions bar below adds none: one rule, never two in parallel. The wrapper
-   depths cover every form shape, including packing and challans, whose markup
-   stays untouched; a lone trailing row gains the missing bottom edge here. */
-.work-page-form:has(
-    > :is(.disclosure-group, .disclosure-row):last-child,
-    > * > :is(.disclosure-group, .disclosure-row):last-child,
-    > * > * > :is(.disclosure-group, .disclosure-row):last-child
-  )
-  ~ .work-page-actions {
-  border-top: 0;
-}
-.work-page-form:has(~ .work-page-actions) > .disclosure-row:last-child,
-.work-page-form:has(~ .work-page-actions) > * > .disclosure-row:last-child,
-.work-page-form:has(~ .work-page-actions) > * > * > .disclosure-row:last-child {
-  border-bottom: var(--border-w) solid var(--border);
+/* The actions bar pins to the window bottom at every width, so it always
+   paints its own top hairline: while the form scrolls under it, the bar's
+   edge is the only line between travelling content and the bar, and content
+   never looks sliced in mid-air. A disclosure that closes the form therefore
+   keeps no closing edge of its own when the bar follows, so at rest exactly
+   one hairline separates the two, never two in parallel. The wrapper depths
+   cover every form shape, including packing and challans, whose markup stays
+   untouched. */
+.work-page-form:has(~ .work-page-actions) > .disclosure-group:last-child,
+.work-page-form:has(~ .work-page-actions) > * > .disclosure-group:last-child,
+.work-page-form:has(~ .work-page-actions)
+  > *
+  > *
+  > .disclosure-group:last-child {
+  border-bottom: 0;
 }
 .disclosure-row-trigger {
   display: flex;
@@ -529,21 +528,35 @@
     background: var(--card);
     overflow-x: auto;
     overscroll-behavior-inline: contain;
-    /* A table that overflows keeps a slim, visible rail instead of no cue at
-     * all, so sideways travel stays discoverable on smaller wide windows. */
-    scrollbar-width: thin;
-    scrollbar-color: var(--muted-foreground) transparent;
   }
 
-  /* Chromium and WebKit can paint the default thin rail as a near-invisible
-   * sliver, so the horizontal scrollbar also gets an explicit height and a
-   * thumb that reads against the card fill. Engines that honor
-   * scrollbar-color use the rule above; Safari and older Chromium use these. */
+  /* A table that overflows keeps a slim, visible rail instead of no cue at
+   * all, so sideways travel stays discoverable on smaller wide windows. The
+   * track takes a solid muted groove so the rail reads at rest. Chromium
+   * ignores ::-webkit-scrollbar on an element whose computed scrollbar-color
+   * or scrollbar-width is not auto, and the root sets scrollbar-color
+   * globally (the property inherits), so engines with the webkit pseudo reset
+   * both to auto and paint the explicit rail below; engines without it
+   * (Firefox) take the standard pair instead. */
+  @supports selector(::-webkit-scrollbar) {
+    .entry-table-wrap {
+      scrollbar-color: auto;
+      scrollbar-width: auto;
+    }
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    .entry-table-wrap {
+      scrollbar-width: thin;
+      scrollbar-color: var(--muted-foreground) var(--muted);
+    }
+  }
+
   .entry-table-wrap::-webkit-scrollbar {
-    height: 10px;
+    height: 6px;
   }
   .entry-table-wrap::-webkit-scrollbar-track {
-    background: transparent;
+    background: var(--muted);
   }
   .entry-table-wrap::-webkit-scrollbar-thumb {
     border-radius: var(--radius-full);
@@ -555,7 +568,11 @@
      * value is opaque, so the band still paints over rows beneath it. */
     --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
     width: 100%;
-    border-collapse: collapse;
+    /* Separate borders, like the .data-table registers: collapsed borders
+     * paint through the table grid instead of the cell, so a pinned cell's
+     * fill and hairline would not travel with it. */
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: var(--text-sm);
     text-align: left;
   }
@@ -564,6 +581,15 @@
    * so the surface steps cleanly toward --foreground, same as the registers. */
   .dark .entry-table {
     --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
+  }
+
+  /* The shared base layer sticks every thead at z-index var(--z-sticky), the
+   * same layer as the wide .work-page-actions save bar, so an entry-table
+   * header could paint over the bar on a cold load. The wrap only scrolls
+   * sideways, so the header takes no sticky position of its own and stays in
+   * the normal flow, strictly below the bar. */
+  .entry-table thead {
+    position: static;
   }
 
   .entry-table thead th {
@@ -610,10 +636,6 @@
   }
   .entry-col-note {
     min-width: 160px;
-  }
-  /* A header centered over a centered cell control (a Default checkbox). */
-  .entry-table thead th.entry-th-center {
-    text-align: center;
   }
   /* A quiet asterisk marks a required column; the header text already names
    * the field, so the mark stays decorative. */
@@ -728,6 +750,70 @@
     vertical-align: top;
   }
 
+  /* A lone row cannot be removed, so a form that starts with one row states
+   * data-actions="none" and the trailing actions column stays out of the
+   * table entirely: no empty pinned sliver holding only cell padding. The
+   * column returns with the second row. The last visible cell takes over the
+   * trailing padding the hidden cell used to carry, and the pinning rules
+   * above still answer the hidden header cell (display: none paints no box),
+   * so no data column ever inherits the pinned edge. */
+  .entry-table[data-actions="none"]
+    :is(thead th.entry-th-actions, tbody td.entry-cell-actions) {
+    display: none;
+  }
+  .entry-table[data-actions="none"]
+    :is(thead th:nth-last-child(2), tbody tr > td:nth-last-child(2)) {
+    padding-inline-end: var(--space-3);
+  }
+
+  /* The actions column also pins to the frame's trailing edge, so the remove
+   * button stays visible while the data columns travel sideways. Its layer
+   * stays strictly below the wide .work-page-actions save bar
+   * (var(--z-sticky)), and a crisp leading hairline marks the cut edge while
+   * data columns hide behind it. */
+  .entry-table :is(thead th:last-child, tbody td.entry-cell-actions) {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: var(--z-base);
+    border-inline-start: var(--border-w) solid transparent;
+  }
+  /* The pinned fill is opaque in every row state, so travelling data columns
+   * never show through the remove button. */
+  .entry-table tbody td.entry-cell-actions {
+    background: var(--card);
+  }
+  .entry-table thead th:last-child {
+    background: var(--table-head-surface);
+  }
+  /* The hairline is a position cue, not motion, so it stays on under reduced
+   * motion; the important flags outrank the global animation reset, the same
+   * way the register header tracking does. The column pins to the trailing
+   * edge, so data columns already hide behind it at offset 0: the hairline
+   * paints from the start of an overflowing table and clears only over the
+   * last 2px before the inline end, where nothing travels underneath
+   * anymore. A table that fits has no scroll range, its timeline stays
+   * inactive and the transparent base edge keeps applying. Browsers without
+   * scroll-driven animations keep the transparent edge and the opaque pinned
+   * fill. */
+  @supports (animation-timeline: scroll()) {
+    .entry-table :is(thead th:last-child, tbody td.entry-cell-actions) {
+      animation-name: entry-actions-edge !important;
+      animation-duration: auto !important;
+      animation-timing-function: linear !important;
+      animation-fill-mode: both !important;
+      animation-timeline: scroll(nearest inline) !important;
+      animation-range: calc(100% - 2px) 100% !important;
+    }
+  }
+  @keyframes entry-actions-edge {
+    from {
+      border-inline-start-color: var(--border);
+    }
+    to {
+      border-inline-start-color: transparent;
+    }
+  }
+
   /* A compact circular remove button: quiet at rest, destructive on hover,
    * matching the ghost icon buttons the master forms use. The top margin
    * centers the smaller button on the first var(--control-h) control line,
@@ -824,4 +910,34 @@
     align-items: center;
     gap: var(--space-inline) var(--space-grid);
   }
+}
+
+/* Challan series settings: on narrow phone widths the series title cannot
+ * share its row with the Terms toggle and the reset checkbox, so the controls
+ * wrap onto a clean row of their own below the title and meta, separated by
+ * a hairline. */
+@media (width < 480px) {
+  .challan-series-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .challan-series-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: var(--border-w) solid var(--border);
+  }
+}
+
+/* The series dialog meta reuses the register-card fact classes
+ * (.receipt-facts-row, .receipt-fact, .receipt-fact-dot from screens.css),
+ * which read their dot width from --receipt-fact-dot-w: the register card
+ * states it on .receipt-details, so the dialog meta states it here. The clip
+ * hides the separator dot hanging at the start of every wrapped line; unlike
+ * .receipt-details the meta keeps every line visible, so it states no
+ * max-height clamp. */
+.challan-series-meta {
+  --receipt-fact-dot-w: 0.923em;
+  overflow-x: clip;
 }

@@ -38,8 +38,6 @@ const SERVER_MESSAGES = {
     "This entry changed. Reopen it before saving your changes.",
   operation_challan_reason_required:
     "Enter a reason for the amendment. The challan type and number stay the same.",
-  operation_recipe_limit:
-    "This shade has reached its recipe limit. Remove one before adding another.",
   operation_job_work_unavailable:
     "This job-work record or linked stock can no longer be changed.",
   operation_conflict:

@@ -470,7 +470,7 @@ export function HomePage() {
       <div className="work-page-host">
         <PageLayout width="wide">
           <PageHeader
-            title="Overview"
+            title="Home"
             action={
               canAddCompany && (
                 <PagePrimaryAction
@@ -535,7 +535,7 @@ export function HomePage() {
               )}
               {summaryMetrics.length > 0 && (
                 <MetricStrip
-                  className="register-summary"
+                  className="register-summary home-summary"
                   label="Company process summary"
                   caption={company ? company.name : undefined}
                   pending={initialQuery.isPlaceholderData}

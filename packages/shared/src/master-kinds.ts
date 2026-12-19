@@ -47,4 +47,3 @@ export type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 export const IN_HOUSE_PARTY_ID = "00000000-0000-4000-8000-000000000001";
 /** Fixed name of the built-in in-house job worker. */
 export const IN_HOUSE_PARTY_NAME = "In-house";
-export type MasterListMeta = (typeof MASTER_LISTS)[number];

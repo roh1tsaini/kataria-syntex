@@ -17,7 +17,7 @@ const badgeVariants = cva(
           "bg-(--destructive-soft) text-destructive [a]:hover:bg-(--destructive-hover)",
         warning: "bg-(--warning-soft) text-warning",
         success: "bg-(--success-soft) text-success",
-        info: "bg-muted text-secondary-foreground",
+        info: "bg-(--info-soft) text-(--info)",
         outline:
           "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
       },

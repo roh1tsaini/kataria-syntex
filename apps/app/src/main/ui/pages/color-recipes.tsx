@@ -197,6 +197,12 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
           {record.colorName}
         </button>
       </td>
+      {/* The record's added date, the same fact the phone card states under
+          the name, so the wide table keeps a second column instead of one
+          name stretched across the page. */}
+      <td className="register-col-date tabular-nums whitespace-nowrap">
+        {fmtDay(record.createdAt)}
+      </td>
       <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
           <RegisterActions
@@ -308,6 +314,9 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
             >
               Color name
             </SortableHeading>
+            <th scope="col" className="register-col-date">
+              Added
+            </th>
             <th scope="col" className="register-col-actions text-right">
               Actions
             </th>
@@ -316,7 +325,7 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
         <tbody ref={listRef}>
           <RegisterWindowRows
             items={tableItems}
-            colSpan={2}
+            colSpan={3}
             renderRow={(virtualRow) => {
               const record = rows[virtualRow.index];
               return (
@@ -333,7 +342,7 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
               );
             }}
           />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={2} />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={3} />
         </tbody>
       </table>
     </RegisterTable>

@@ -33,13 +33,18 @@ export function NotFoundPage() {
           <EmptyTitle
             ref={headingRef}
             level={1}
-            className="text-(length:--text-page)"
+            /* On a phone the floating header already owns the visible title,
+               so the in-page heading stays a screen-reader label there (and
+               paints in full again in print), exactly like the shared
+               .page-title rule; wide layouts keep it visible in the stage. */
+            className="text-(length:--text-page) max-md:sr-only print:not-sr-only"
           >
             Page not found
           </EmptyTitle>
-          <EmptyDescription>
-            This address does not match a page in the app.
-          </EmptyDescription>
+          {/* Concise copy keeps "the app." from orphaning onto its own line
+              on a narrow phone; the empty state deliberately avoids
+              text-balance. */}
+          <EmptyDescription>No page lives at this address.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button render={<Link to="/" />} nativeButton={false}>

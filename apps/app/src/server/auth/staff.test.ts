@@ -214,10 +214,6 @@ const ownerUser: Step = {
   query: new RegExp(`^select .* from \`users\`.*'${ownerId}'.*for update$`),
   row: owner,
 };
-const targetUser: Step = {
-  query: new RegExp(`^select .* from \`users\`.*'${staffId}'.*for update$`),
-  row: staff,
-};
 /** A staff edit re-reads the two identity columns the authority lock does not carry. */
 const identityRead: Step = {
   query: /^select .* from `users`.*limit 1$/,
@@ -261,20 +257,6 @@ function authority(
     ownerDeviceLock,
     { ...ownerSessionLock, row: session },
     ownerSetting,
-  ];
-}
-function createAuthority(roleRow: Row | null = workRole): Step[] {
-  return [
-    begin,
-    ownerUser,
-    ownerDeviceLock,
-    ownerSessionLock,
-    ownerSetting,
-    {
-      query: /^select .* from `work_roles`.*for update$/,
-      ...(roleRow ? { row: roleRow } : {}),
-      inspect: (query) => expect(query).toContain(workRoleId),
-    },
   ];
 }
 const otherRoleId = "00000000-0000-4000-8000-000000000012";

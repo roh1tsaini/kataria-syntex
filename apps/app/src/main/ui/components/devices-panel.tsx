@@ -1,23 +1,18 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { ScanLine } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth, type Device } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
+import { lazyRoute } from "@/lib/lazy-route";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { lastActive } from "./device-session-shared";
@@ -26,9 +21,9 @@ const loadDeviceInfoDialog = () =>
   import("@/ui/components/device-info-dialog").then((module) => ({
     default: module.DeviceInfoDialog,
   }));
-const DeviceInfoDialog = lazy(loadDeviceInfoDialog);
+const DeviceInfoDialog = lazyRoute(loadDeviceInfoDialog);
 const preloadDeviceInfoDialog = () => {
-  void loadDeviceInfoDialog().catch(() => {});
+  void DeviceInfoDialog.preload().catch(() => {});
 };
 
 /**
@@ -100,6 +95,7 @@ function DeviceRow({
   onInspect: () => void;
 }) {
   const lastSeen = lastActive(device);
+  const lastSeenTooltip = useTooltip(lastSeen.exact);
   const menuItems: MoreMenuItem[] = [
     {
       id: "details",
@@ -135,7 +131,7 @@ function DeviceRow({
         </p>
         <p className="settings-list-meta">
           {devicePlatformLabel(device.platform)} · Last active{" "}
-          <time dateTime={device.lastSeenAt} title={lastSeen.exact}>
+          <time dateTime={device.lastSeenAt} {...lastSeenTooltip}>
             {lastSeen.text}
           </time>
         </p>

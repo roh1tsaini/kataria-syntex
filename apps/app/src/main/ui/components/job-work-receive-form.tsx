@@ -514,7 +514,7 @@ function ReceiveRowInputs({
               data-readonly={locked ? "" : undefined}
               enterKeyHint="next"
               maxLength={160}
-              placeholder="Reason, such as an oil stain"
+              placeholder="e.g. oil stain"
               onChange={(event) => onChange({ rejectNote: event.target.value })}
             />
           </Field>
@@ -581,8 +581,11 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
   const rowLabel = `Row ${index + 1}`;
   const onChange = (change: Partial<ReceiveRowDraft>) =>
     onPatch(row.key, change);
-  // Base columns plus the conditional Box # column, for the reject-note sub-row.
-  const colSpan = alreadyPacked ? 12 : 11;
+  // Base columns plus the conditional Box # column, for the reject-note
+  // sub-row. A lone row cannot be removed, so the table drops its trailing
+  // actions column (data-actions="none") and the sub-row spans one column
+  // fewer to match.
+  const colSpan = (alreadyPacked ? 12 : 11) - (canRemove ? 0 : 1);
   return (
     <Fragment>
       <tr className="entry-row" aria-label={rowLabel}>
@@ -721,7 +724,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
               <Checkbox
                 checked={row.manualLess}
                 disabled={locked}
-                aria-label="Enter tare manually"
                 onChange={(event) =>
                   onChange({
                     manualLess: event.target.checked,
@@ -736,7 +738,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
                   })
                 }
               />
-              Manual
+              Enter tare manually
             </label>
           </div>
         </td>
@@ -831,7 +833,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
                 data-readonly={locked ? "" : undefined}
                 enterKeyHint="next"
                 maxLength={160}
-                placeholder="Reason, such as an oil stain"
+                placeholder="e.g. oil stain"
                 aria-invalid={Boolean(errors.rejectNote) || undefined}
                 aria-describedby={
                   errors.rejectNote ? `${rejectId}-error` : undefined
@@ -2024,7 +2026,11 @@ export function JobWorkReceiveForm({
             })
           ) : (
             <div className="entry-table-wrap">
-              <table className="entry-table" aria-label="Rows">
+              <table
+                className="entry-table"
+                aria-label="Rows"
+                data-actions={rows.length > 1 ? undefined : "none"}
+              >
                 <thead>
                   <tr>
                     <th scope="col">#</th>

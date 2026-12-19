@@ -15,11 +15,7 @@ export { stockOperationReferenceSchema } from "./stock-operation";
 export * from "./print-format";
 export * from "./delivery-challan-html";
 export * from "./challan-view";
-export {
-  MASTER_LISTS,
-  type MasterKind,
-  type MasterListMeta,
-} from "./master-kinds";
+export { MASTER_LISTS, type MasterKind } from "./master-kinds";
 export * from "./masters";
 export * from "./master-normalize";
 export * from "./shades";

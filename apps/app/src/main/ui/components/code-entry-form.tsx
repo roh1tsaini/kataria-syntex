@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -14,15 +14,16 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { QrApproveOutcome } from "@kataria-syntex/shared/auth";
 import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
+import { lazyRoute } from "@/lib/lazy-route";
 const loadQrScannerDialog = () =>
   import("@/ui/components/qr-scanner-dialog").then((m) => ({
     default: m.QrScannerDialog,
   }));
-const QrScannerDialog = lazy(loadQrScannerDialog);
+const QrScannerDialog = lazyRoute(loadQrScannerDialog);
 // The scanner opens on the first scan tap, so its chunk warms on the intent
 // signals before it.
 const prefetchQrScannerDialog = () => {
-  void loadQrScannerDialog().catch(() => {});
+  void QrScannerDialog.preload().catch(() => {});
 };
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";

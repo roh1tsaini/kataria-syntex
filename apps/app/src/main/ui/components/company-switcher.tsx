@@ -1,9 +1,10 @@
-import { lazy, memo, Suspense, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useMemo, useRef, useState } from "react";
 import { Building2, ChevronDown } from "lucide-react";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 
 import { useMasters } from "@/store/masters";
+import { lazyRoute } from "@/lib/lazy-route";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { useTooltip } from "@/ui/components/ui/tooltip";
@@ -17,8 +18,11 @@ const loadCompanySelect = () =>
   import("@/ui/components/company-select").then((m) => ({
     default: m.CompanySelect,
   }));
+// A dedicated warmup instance: prefetching must not consume the render
+// instance's one-shot lazy, which the retry below replaces with a fresh one.
+const companySelectWarmup = lazyRoute(loadCompanySelect);
 const prefetchCompanySelect = () => {
-  void loadCompanySelect().catch(() => {});
+  void companySelectWarmup.preload().catch(() => {});
 };
 
 /**
@@ -45,9 +49,9 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const [open, setOpen] = useState(false);
   const [wantMenu, setWantMenu] = useState(false);
   // A failed chunk drops back to the pill and retries on the next press,
-  // under a fresh lazy component (a rejected lazy never re-imports).
+  // under a fresh lazyRoute component (a rejected lazy never re-imports).
   const [CompanySelect, setCompanySelect] = useState(() =>
-    lazy(loadCompanySelect),
+    lazyRoute(loadCompanySelect),
   );
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const companyItems = useMemo(
@@ -130,7 +134,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
       onError={() => {
         setOpen(false);
         setWantMenu(false);
-        setCompanySelect(() => lazy(loadCompanySelect));
+        setCompanySelect(() => lazyRoute(loadCompanySelect));
       }}
     >
       <Suspense fallback={trigger}>

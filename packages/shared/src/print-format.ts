@@ -15,14 +15,6 @@ export function escapeHtml(value: string | number | null | undefined): string {
   );
 }
 
-/**
- * Escaped cell text for a printed table, where a blank field shows a dash so an
- * empty column reads as "not recorded" rather than as a missing cell.
- */
-export function printText(value: string | number | null | undefined): string {
-  return escapeHtml(value ?? "-");
-}
-
 /** Paper weights always show three decimals ("36.650"), like the real pads. */
 export function printKg(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value))
@@ -66,6 +58,16 @@ export function financialYearKey(iso: string): string {
 export function financialYearLabel(iso: string): string {
   const key = financialYearKey(iso);
   return key ? `FY ${key}` : "";
+}
+
+/**
+ * Screen form of a financial year label: a non-breaking space binds the FY tag
+ * to its year range, so a wrapped line never orphans "FY" from "2026-27".
+ * Stored records, queries and paper keep `financialYearLabel`'s plain space;
+ * only rendered text passes through here.
+ */
+export function financialYearDisplay(label: string): string {
+  return label.replace(/^FY /, "FY\u00a0");
 }
 
 /**

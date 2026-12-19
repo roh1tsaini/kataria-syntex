@@ -44,6 +44,10 @@ import "@/ui/styles/job-work.css";
  *
  * It owns no route skeleton of its own: the shapes come from
  * `page-skeletons.tsx`, which the boot path reads through `routeSkeleton`.
+ *
+ * Its controls are disabled placeholders inside aria-hidden chrome, so they
+ * carry aria-labels alone: mounting tooltip hooks in the pre-hydration frame
+ * would add boot weight for labels nobody can hover.
  */
 
 /** The sidebar's sections with Settings stripped, exactly as the shell's
@@ -143,7 +147,6 @@ export function ShellBootSkeleton() {
                       type="button"
                       variant="ghost"
                       shape="control"
-                      title={`Company: ${COMPANY_DETAILS.name}`}
                       aria-label={`Company: ${COMPANY_DETAILS.name}`}
                       className="company-switcher company-switcher-sidebar"
                       disabled
@@ -170,11 +173,6 @@ export function ShellBootSkeleton() {
                   className="shell-sidebar-toggle"
                   style={noDragStyle}
                   aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
-                  title={
-                    sidebarOpen
-                      ? "Close sidebar (Ctrl or Cmd + B)"
-                      : "Open sidebar (Ctrl or Cmd + B)"
-                  }
                   disabled
                 >
                   <SidebarIcon open={sidebarOpen} />
@@ -185,7 +183,6 @@ export function ShellBootSkeleton() {
                   type="button"
                   className="shell-search-trigger"
                   aria-label="Search"
-                  title="Search (Ctrl or Cmd + K)"
                   disabled
                 >
                   <Search aria-hidden />
@@ -235,7 +232,6 @@ export function ShellBootSkeleton() {
                     type="button"
                     variant="ghost"
                     shape="control"
-                    title={`Company: ${COMPANY_DETAILS.name}`}
                     aria-label={`Company: ${COMPANY_DETAILS.name}`}
                     className="company-switcher company-switcher-rail"
                     disabled
@@ -331,7 +327,6 @@ export function ShellBootSkeleton() {
                     type="button"
                     className="work-tab-add"
                     aria-label="New work tab"
-                    title="New work tab"
                     disabled
                   >
                     <Plus aria-hidden="true" />

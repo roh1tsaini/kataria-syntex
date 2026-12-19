@@ -13,6 +13,7 @@ import {
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
 import { Button } from "@/ui/components/ui/button";
+import { useTooltip } from "@/ui/components/ui/tooltip";
 import {
   InputGroup,
   InputGroupAddon,
@@ -53,11 +54,13 @@ export function RegisterCardHeader({
  * A year range (`2026-27`) and a reference code (`SY-267`) break at their own
  * hyphen when a meta line runs out of room, which reads as two facts. Splitting
  * on the hyphenated tokens lets each one take a nowrap span of its own, so a
- * line wraps between facts and never inside one.
+ * line wraps between facts and never inside one. Shared with meta lines
+ * outside register cards (the challan series dialog) that join facts with the
+ * same clipped-dot pattern.
  */
 const HYPHENATED_TOKEN = /([^\s·]+-[^\s·]+)/;
 
-function factContent(fact: string): ReactNode {
+export function factContent(fact: string): ReactNode {
   if (!fact.includes("-")) return fact;
   return fact.split(HYPHENATED_TOKEN).map((part, index) =>
     index % 2 === 1 ? (
@@ -75,48 +78,54 @@ export function RegisterCardFacts({
 }: {
   facts: readonly (string | null | undefined)[];
 }) {
-  // One pass builds both the rendered spans and the title's text: filtering,
-  // joining and mapping separately read and allocated three arrays per card,
-  // and a register renders one of these per row.
+  // The first pass counts the facts and joins their full text for the
+  // tooltip: a clamped meta line keeps every fact one hover away on the
+  // app's own tooltip, never the browser's native bubble.
   let count = 0;
-  for (const fact of facts) if (fact) count += 1;
-  if (count === 0) return null;
-  const parts: ReactNode[] = [];
   let text = "";
+  for (const fact of facts) {
+    if (!fact) continue;
+    count += 1;
+    text += `${count > 1 ? " · " : ""}${fact}`;
+  }
+  const tooltip = useTooltip(count > 0 ? text : null);
+  if (count === 0) return null;
+  // The second pass renders the spans, so filtering, joining and mapping
+  // never allocate three arrays per card, and a register renders one of
+  // these per row.
+  const parts: ReactNode[] = [];
   let shown = 0;
   for (const fact of facts) {
     if (!fact) continue;
-    // A fact is one element holding exactly its own text, so a lookup by the
-    // record's number finds it on a card the way a table cell does. A short
-    // fact keeps one line of its own, as before.
+    // Every fact carries its own separator dot in a fixed-width box at its
+    // inline start, hidden from assistive technology. The facts row shifts
+    // left by that box's width and the line clips the overhang, so the dot
+    // hangs invisibly at the start of every line while the dots between
+    // facts on one line stay crisp: a wrapped line begins with a word, never
+    // with a dot, and no line ends on a dangling one either. The dot stays
+    // outside the fact's own text element, so a reader hears the facts and
+    // no dots, and an exact-text lookup still matches the fact's element.
+    // A short fact keeps one line of its own, as before.
     parts.push(
       <span
         key={shown}
-        className={fact.length <= 24 ? "receipt-fact-nowrap" : undefined}
+        className={
+          fact.length <= 24
+            ? "receipt-fact receipt-fact-nowrap"
+            : "receipt-fact"
+        }
       >
-        {factContent(fact)}
+        <span aria-hidden className="receipt-fact-dot">
+          {"·"}
+        </span>
+        <span>{factContent(fact)}</span>
       </span>,
     );
-    // The dot follows the fact behind a non-breaking space inside a span that
-    // assistive technology never reads, so a reader hears the facts and no
-    // dots. The plain space after that span is the meta line's only break
-    // point and the word boundary a reader needs: a wrapped line never opens
-    // with a dot, and two facts never run together. Both stay outside the fact
-    // element because they are punctuation between facts, not part of one, so
-    // a fact's own text is exactly the fact.
-    if (shown < count - 1)
-      parts.push(
-        <span key={`dot-${shown}`} aria-hidden>
-          {"\u00a0·"}
-        </span>,
-        " ",
-      );
-    text += `${shown > 0 ? " · " : ""}${fact}`;
     shown += 1;
   }
   return (
-    <p className="receipt-details" title={text}>
-      {parts}
+    <p className="receipt-details" {...tooltip}>
+      <span className="receipt-facts-row">{parts}</span>
     </p>
   );
 }

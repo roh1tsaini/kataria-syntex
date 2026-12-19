@@ -435,6 +435,143 @@ describe("local UI demo", () => {
     );
   });
 
+  test("staff reset-access and device revoke require owner proof and record audit events", async () => {
+    const api = createDemoApi();
+    const events = async () =>
+      managementEventsPageSchema.parse(
+        await (await api.request("/api/auth/management-events")).json(),
+      );
+    // The stock manager carries the seeded device; the packing operator starts
+    // with none, which is the empty state the UI specs exercise.
+    const staffId = "22222222-2222-4222-8222-222222222222";
+    const deviceId = "d2222222-2222-4222-8222-222222222222";
+    const staffList = async () =>
+      (await (await api.request("/api/auth/staff")).json()) as {
+        staff: Array<{ id: string; permissionVersion: number }>;
+      };
+
+    // Both routes demand a fresh owner proof first.
+    const deniedReset = await api.request(
+      `/api/auth/staff/${staffId}/reset-access`,
+      { method: "POST" },
+    );
+    expect(deniedReset.status).toBe(403);
+    expect(await deniedReset.json()).toEqual({
+      error: "owner_proof_required",
+    });
+    const deniedRevoke = await api.request(
+      `/api/auth/staff/${staffId}/devices/${deviceId}`,
+      { method: "DELETE" },
+    );
+    expect(deniedRevoke.status).toBe(403);
+    expect(await deniedRevoke.json()).toEqual({
+      error: "owner_proof_required",
+    });
+
+    // Step up with the demo code.
+    await api.request("/api/auth/owner/proof/start", { method: "POST" });
+    const proof = await postJson(api, "/api/auth/owner/proof/verify", {
+      code: DEMO_CODE,
+    });
+    expect(proof.status).toBe(200);
+
+    // Unknown staff, malformed staff ids, malformed device ids and unknown
+    // devices are rejected.
+    expect(
+      (
+        await api.request("/api/auth/staff/not-a-uuid/reset-access", {
+          method: "POST",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await api.request(
+          "/api/auth/staff/99999999-9999-4999-8999-999999999999/reset-access",
+          { method: "POST" },
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await api.request("/api/auth/staff/not-a-uuid/devices/demo-phone", {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await api.request(`/api/auth/staff/${staffId}/devices/not-a-uuid`, {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await api.request(
+          "/api/auth/staff/99999999-9999-4999-8999-999999999999/devices/d9999999-9999-4999-8999-999999999999",
+          { method: "DELETE" },
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await api.request(
+          `/api/auth/staff/${staffId}/devices/d9999999-9999-4999-8999-999999999999`,
+          { method: "DELETE" },
+        )
+      ).status,
+    ).toBe(404);
+
+    // A valid reset bumps the permission version and records the event.
+    const before = await staffList();
+    const beforeVersion =
+      before.staff.find((row) => row.id === staffId)?.permissionVersion ?? 0;
+    const reset = await api.request(`/api/auth/staff/${staffId}/reset-access`, {
+      method: "POST",
+    });
+    expect(reset.status).toBe(200);
+    expect(await reset.json()).toEqual({ ok: true });
+    const after = await staffList();
+    expect(
+      after.staff.find((row) => row.id === staffId)?.permissionVersion,
+    ).toBe(beforeVersion + 1);
+
+    // The staff devices list shows the seeded device before revocation.
+    const devicesBefore = (await (
+      await api.request(`/api/auth/staff/${staffId}/devices`)
+    ).json()) as { devices: Array<{ id: string; revokedAt: string | null }> };
+    expect(devicesBefore.devices).toHaveLength(1);
+    expect(devicesBefore.devices[0]?.id).toBe(deviceId);
+    expect(devicesBefore.devices[0]?.revokedAt).toBeNull();
+
+    // A valid device revoke answers the production shape and marks the device.
+    const revoke = await api.request(
+      `/api/auth/staff/${staffId}/devices/${deviceId}`,
+      { method: "DELETE" },
+    );
+    expect(revoke.status).toBe(200);
+    expect(await revoke.json()).toEqual({ ok: true, revokedCurrent: false });
+
+    const devicesAfter = (await (
+      await api.request(`/api/auth/staff/${staffId}/devices`)
+    ).json()) as { devices: Array<{ id: string; revokedAt: string | null }> };
+    expect(devicesAfter.devices[0]?.revokedAt).not.toBeNull();
+
+    expect((await events()).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: "staff.reset",
+          subjectId: staffId,
+        }),
+        expect.objectContaining({
+          action: "device.revoke",
+          subjectId: deviceId,
+        }),
+      ]),
+    );
+  });
+
   test("does not load environment files, proxy live APIs or enter production builds", async () => {
     if (typeof viteConfig !== "function")
       throw new Error("Expected a Vite config factory");

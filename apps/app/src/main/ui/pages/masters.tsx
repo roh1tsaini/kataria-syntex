@@ -1,6 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -29,6 +28,7 @@ import {
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { lazyRoute } from "@/lib/lazy-route";
 import {
   masterDetailQuery,
   masterRegisterPageQuery,
@@ -36,7 +36,7 @@ import {
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useMasters } from "@/store/masters";
 import { MasterFormPage } from "@/ui/components/master-form";
-const MasterHistoryPage = lazy(() =>
+const MasterHistoryPage = lazyRoute(() =>
   import("@/ui/components/master-history").then((module) => ({
     default: module.MasterHistoryPage,
   })),

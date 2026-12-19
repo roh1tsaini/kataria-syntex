@@ -83,10 +83,7 @@ function selectedFields(query: string): string[] {
   );
 }
 
-function database(
-  tables: Record<string, Row[]>,
-  reflect: readonly string[] = [],
-) {
+function database(tables: Record<string, Row[]>) {
   const queries: string[] = [];
   const client = connect({
     host: "database.example.invalid",
