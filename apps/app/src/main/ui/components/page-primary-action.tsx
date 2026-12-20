@@ -175,8 +175,9 @@ export function PagePrimaryAction({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [phone]);
 
-  // Measure the single-line label width before first paint so the phone capsule
-  // can animate an explicit pixel width smoothly between expanded and folded.
+  // Measure the full label and capsule before first paint. A capsule whose
+  // complete readable label cannot fit folds to its icon circle instead of
+  // clipping the text into a fragment.
   useLayoutEffect(() => {
     const buttonEl = buttonRef.current;
     const labelEl = labelRef.current;
@@ -184,6 +185,7 @@ export function PagePrimaryAction({
       if (buttonEl) {
         buttonEl.style.removeProperty("--fab-label-w");
         delete buttonEl.dataset.fabMeasured;
+        delete buttonEl.dataset.fabFold;
       }
       return;
     }
@@ -194,12 +196,33 @@ export function PagePrimaryAction({
       // scrollWidth is unaffected by scale transforms during enter motion;
       // +1px absorbs subpixel rounding so ordinary labels never trigger ellipsis.
       const width = Math.ceil(labelEl.scrollWidth);
-      if (width > 0) {
-        buttonEl.style.setProperty("--fab-label-w", `${width + 1}px`);
-        buttonEl.dataset.fabMeasured = "true";
-      } else {
+      if (width <= 0) {
         buttonEl.style.removeProperty("--fab-label-w");
         delete buttonEl.dataset.fabMeasured;
+        delete buttonEl.dataset.fabFold;
+        return;
+      }
+      buttonEl.style.setProperty("--fab-label-w", `${width + 1}px`);
+      buttonEl.dataset.fabMeasured = "true";
+
+      // Resolve the exact expanded formula and the available maximum in the
+      // button's own token context. Using the expanded formula even while
+      // folded prevents a folded measurement from unfolding itself again.
+      const probe = document.createElement("span");
+      probe.setAttribute("aria-hidden", "true");
+      probe.style.cssText =
+        "position:absolute;display:block;visibility:hidden;pointer-events:none;padding:0;border:0;max-width:none";
+      buttonEl.append(probe);
+      probe.style.width =
+        "calc(var(--space-grid) * 2 + var(--fab-icon-size) + var(--space-inline) + var(--fab-label-w) + var(--border-w) * 2)";
+      const fullWidth = probe.getBoundingClientRect().width;
+      probe.style.width = "var(--fab-max-w)";
+      const maxWidth = probe.getBoundingClientRect().width;
+      probe.remove();
+      if (fullWidth > 0 && maxWidth > 0 && fullWidth > maxWidth + 0.5) {
+        buttonEl.dataset.fabFold = "true";
+      } else {
+        delete buttonEl.dataset.fabFold;
       }
     };
 
@@ -211,12 +234,21 @@ export function PagePrimaryAction({
       attributes: true,
       attributeFilter: ["data-text-size", "data-text-large"],
     });
+    const shell = buttonEl.closest(".app-shell-root");
+    if (shell) {
+      textScaleObserver.observe(shell, {
+        attributes: true,
+        attributeFilter: ["data-filter-action"],
+      });
+    }
+    window.addEventListener("resize", measure);
     void document.fonts?.ready.then(measure);
 
     return () => {
       cancelled = true;
       resize.disconnect();
       textScaleObserver.disconnect();
+      window.removeEventListener("resize", measure);
     };
   }, [portaled, visible, label]);
 

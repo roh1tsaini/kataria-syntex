@@ -137,10 +137,17 @@ export const MetricStrip = memo(function MetricStrip({
             </dt>
             <dd className="metric-value">
               {value === undefined ? (
-                // One line tall, matching the loaded value's line box. Phone
-                // states the same line in screens.css, so the strip holds its
-                // height as the figures land.
-                <Skeleton className="h-lh w-20 max-w-full md:w-28" />
+                unit ? (
+                  // A unit needs its own room on the figure's line. The bar
+                  // shrinks into the space left instead of pushing that unit
+                  // onto a second line in a narrow four-column strip.
+                  <Skeleton className="h-lh w-14 min-w-0 max-w-full shrink sm:w-16" />
+                ) : (
+                  // One line tall, matching the loaded value's line box. Phone
+                  // states the same line in screens.css, so the strip holds its
+                  // height as the figures land.
+                  <Skeleton className="h-lh w-20 max-w-full md:w-28" />
+                )
               ) : (
                 <span>{value}</span>
               )}
@@ -153,7 +160,8 @@ export const MetricStrip = memo(function MetricStrip({
                 <span
                   className={cn(
                     "metric-unit",
-                    value === undefined && "self-center",
+                    value === undefined &&
+                      "shrink-0 self-center whitespace-nowrap",
                   )}
                 >
                   {unit}

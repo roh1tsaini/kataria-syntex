@@ -286,7 +286,7 @@ async function launcherFrames(page: Page) {
   );
 }
 
-test("wide search launcher paints the shared field edge and its inset ring", async ({
+test("wide search launcher paints one balanced shared field edge", async ({
   page,
   isMobile,
 }) => {
@@ -297,7 +297,7 @@ test("wide search launcher paints the shared field edge and its inset ring", asy
   const input = palette.getByRole("combobox", { name: "Search" });
   await expect(input).toBeFocused();
 
-  // The field, its ring and its halo come from the shared field rules, so the
+  // The single focused edge comes from the shared field rules, so the
   // launcher reads as one more field in the app instead of a bare input.
   const tokens = await palette.evaluate(() => {
     const probe = document.createElement("div");
@@ -321,21 +321,22 @@ test("wide search launcher paints the shared field edge and its inset ring", asy
       outlineStyle: style.outlineStyle,
       outlineWidth: style.outlineWidth,
       outlineOffset: style.outlineOffset,
+      outlineColor: style.outlineColor,
       borderColor: style.borderTopColor,
+      borderWidth: style.borderTopWidth,
       borderRadius: style.borderTopLeftRadius,
     };
   });
   expect(focused.outlineStyle).toBe("solid");
   expect(focused.outlineWidth).toBe("2px");
-  // The ring sits two pixels inside the field, and the halo one soft step
-  // outside it: the field edge, the inset ring and the halo every shared field
-  // paints. A ring that followed no radius would square off the corner.
+  // The plain 2px outline sits directly over the current resting border. This
+  // keeps one balanced edge without a halo or blurred, translucent second tone.
   expect(focused.outlineOffset).toBe("-2px");
+  expect(focused.outlineColor).toBe(tokens.ring);
   expect(focused.borderColor).toBe(tokens.ring);
+  expect(focused.borderWidth).toBe("1px");
   expect(focused.borderRadius).toBe(tokens.radius);
-  // Polled, because the halo is transitioned: a mid-flight value reads as a
-  // fraction of the 3px spread.
-  await expect(input).toHaveCSS("box-shadow", /0px 0px 0px 3px/);
+  await expect(input).toHaveCSS("box-shadow", "none");
 
   // The header keeps its quiet divider, so the field is the only ring on screen.
   const header = palette.locator(".command-palette-header");
@@ -346,9 +347,8 @@ test("wide search launcher paints the shared field edge and its inset ring", asy
     ),
   ).not.toBe(tokens.ring);
 
-  // At rest the same box keeps the quiet `--input` edge and paints no ring.
-  // The props are read after the short field transitions have settled, so a
-  // mid-transition halo is never mistaken for a resting one.
+  // At rest the same box keeps the quiet `--input` edge and no focus edge or
+  // shadow of its own.
   await input.press("Tab");
   await expect(
     palette.getByRole("button", { name: "All", exact: true }),

@@ -172,9 +172,6 @@ export function operationSearchWord(kind: OperationKind, word: string) {
       sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.broker'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.buyersOrderNo'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.invoiceNo'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
       sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
@@ -1244,13 +1241,7 @@ async function validateChallanReferences(
   );
   await validateColorsExist(tx, colorIds, colorReferenceLock);
 
-  const partyIds = [
-    ...new Set(
-      [fields.partyId, fields.brokerId].filter((id): id is string =>
-        Boolean(id),
-      ),
-    ),
-  ].sort();
+  const partyIds = [fields.partyId];
   const partyRows = await tx
     .select({
       id: parties.id,
@@ -1284,17 +1275,9 @@ async function validateChallanReferences(
     deliveryLocationLabel = location.address;
   }
 
-  let broker = fields.broker;
-  if (fields.brokerId) {
-    const brokerRow = partyById.get(fields.brokerId);
-    if (!brokerRow) throw new RegisterError("invalid_request", 400);
-    broker = brokerRow.name;
-  }
-
   return {
     partyName: party.name,
     deliveryLocationLabel,
-    broker,
   };
 }
 

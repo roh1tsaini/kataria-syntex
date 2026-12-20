@@ -1174,9 +1174,8 @@ test("wide search palette rings the launcher field and leaves the header a quiet
     return [resolve("--ring"), resolve("--border")];
   });
 
-  // The launcher field is a real field now: focus paints the shared 2px ring
-  // in the ring colour, pulled inside its own edge so the palette's rounded
-  // corner never doubles it into a second frame around the field.
+  // The launcher field paints one shared 2px edge over its resting border in
+  // the ring colour, without a halo, blur or translucent second band.
   const fieldRing = await input.evaluate((element) => {
     const style = getComputedStyle(element);
     return {
@@ -1184,11 +1183,16 @@ test("wide search palette rings the launcher field and leaves the header a quiet
       width: style.outlineWidth,
       color: style.outlineColor,
       offset: style.outlineOffset,
+      borderColor: style.borderTopColor,
+      boxShadow: style.boxShadow,
     };
   });
   expect(fieldRing.style).toBe("solid");
   expect(fieldRing.width).toBe("2px");
+  expect(fieldRing.offset).toBe("-2px");
   expect(fieldRing.color).toBe(ring);
+  expect(fieldRing.borderColor).toBe(ring);
+  expect(fieldRing.boxShadow).toBe("none");
   expect(
     parseFloat(fieldRing.offset),
     "the ring is pulled inside the field by its own width",

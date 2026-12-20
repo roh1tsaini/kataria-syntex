@@ -195,7 +195,6 @@ test("finds a packed box and a challan number with its series", async () => {
         partyName: party.name,
         deliveryLocationId: null,
         deliveryLocationLabel: "",
-        hsnCode: "",
         remarks: "",
         rows: [
           {

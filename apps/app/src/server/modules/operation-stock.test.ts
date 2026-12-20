@@ -191,11 +191,6 @@ function zeroKgDelivery(): ChallanRecord {
     partyName: "Mehta Textiles",
     deliveryLocationId: null,
     deliveryLocationLabel: "",
-    brokerId: null,
-    broker: "",
-    buyersOrderNo: "",
-    invoiceNo: "",
-    hsnCode: "",
     remarks: "",
     rows: [
       {

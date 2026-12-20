@@ -1,6 +1,9 @@
 import { useRef } from "react";
 import { Skeleton } from "@/ui/components/motion";
-import type { RegisterKind } from "@/ui/components/register-loading";
+import {
+  LoadingMoreButton,
+  type RegisterKind,
+} from "@/ui/components/register-loading";
 import { useRegisterLayout } from "@/ui/hooks/use-register-layout";
 import "./register-board.css";
 
@@ -68,8 +71,10 @@ export function RegisterBoardSkeleton({
                   <div className="register-board-foot">
                     <Skeleton className="h-5 w-16" />
                     {/* The loaded card foot holds one three-dot trigger, so
-                        the placeholder is that one slim circle. */}
-                    <Skeleton className="ms-auto h-(--touch-min) w-(--touch-min) rounded-full" />
+                        loading holds the same disabled control and wrapper. */}
+                    <div className="register-board-actions">
+                      <LoadingMoreButton />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -101,8 +106,10 @@ export function RegisterBoardSkeleton({
                   <div className="register-board-foot">
                     <Skeleton className="h-5 w-16" />
                     {/* The loaded card foot holds one three-dot trigger, so
-                        the placeholder is that one slim circle. */}
-                    <Skeleton className="ms-auto h-(--board-action-h) w-(--control-h) rounded-full" />
+                        loading holds the same disabled control and wrapper. */}
+                    <div className="register-board-actions">
+                      <LoadingMoreButton />
+                    </div>
                   </div>
                 </div>
               </div>

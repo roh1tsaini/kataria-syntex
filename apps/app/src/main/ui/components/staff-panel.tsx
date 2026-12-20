@@ -22,7 +22,6 @@ import {
   SelectValue,
 } from "./ui/select";
 import { WorkPage } from "./work-page";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -293,7 +292,6 @@ export function StaffDetailPage({
   onDevices: (person: StaffAccount) => void;
   onReset: (person: StaffAccount) => void;
 }) {
-  const phone = useFormFactor();
   usePendingSaveGuard(busy);
   const moreItems: MoreMenuItem[] = person
     ? [
@@ -327,6 +325,8 @@ export function StaffDetailPage({
       title={person?.name ?? "Staff"}
       onBack={onBack}
       backDisabled={busy}
+      actions={actions}
+      actionsClassName="job-detail-footer"
     >
       {!person ? (
         <div
@@ -366,7 +366,6 @@ export function StaffDetailPage({
                   </Badge>
                 </div>
               </div>
-              {!phone && <div className="job-summary-actions">{actions}</div>}
             </div>
             <dl className="job-facts">
               <div>
@@ -396,9 +395,6 @@ export function StaffDetailPage({
               Reset access
             </Button>
           </div>
-          {phone && (
-            <div className="work-page-actions job-detail-footer">{actions}</div>
-          )}
         </>
       )}
     </WorkPage>
@@ -486,9 +482,18 @@ export function StaffFormPage({
       title={title}
       onBack={requestBack}
       backDisabled={busy}
+      actions={
+        <LoadingButton type="submit" form="staff-form-fields" loading={busy}>
+          Save changes
+        </LoadingButton>
+      }
     >
       {dialog}
-      <form onSubmit={onSubmit} className="work-page-form w-full">
+      <form
+        id="staff-form-fields"
+        onSubmit={onSubmit}
+        className="work-page-form w-full"
+      >
         {error && (
           <div ref={noticeRef}>
             <ScreenNotice tone="error">{error}</ScreenNotice>
@@ -605,11 +610,6 @@ export function StaffFormPage({
             disabled={busy}
           />
         </Field>
-        <div className="work-page-actions">
-          <LoadingButton type="submit" loading={busy}>
-            Save changes
-          </LoadingButton>
-        </div>
       </form>
     </WorkPage>
   );

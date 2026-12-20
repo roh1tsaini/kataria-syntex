@@ -306,9 +306,9 @@
   color: var(--primary);
 }
 
-/* The shared input paints the edge, inset ring and halo. Its own padding
-   reserves room for the decorations, so text and the caret never run beneath
-   the magnifier, Clear or Esc. */
+/* The shared input paints one balanced focus edge with no halo. Its own
+   padding reserves room for the decorations, so text and the caret never run
+   beneath the magnifier, Clear or Esc. */
 .command-palette-header input.ui-input {
   width: 100%;
   min-width: 0;

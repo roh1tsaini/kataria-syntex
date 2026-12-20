@@ -54,7 +54,8 @@ describe("job work send print view", () => {
     expect(view.title).toBe("Job Work Challan");
     expect(view.number).toBe("JW1-5");
     expect(view.party.name).toBe("Shree Dyers");
-    expect(view.buyersOrderNo).toBe("ORD-7");
+    expect(view.orderNo).toBe("ORD-7");
+    expect("buyersOrderNo" in view).toBe(false);
     expect(view.remarks).toBe("Dye deep");
     expect(view.copies).toEqual(["Original", "Duplicate"]);
     expect(view.rows[0]).toEqual({

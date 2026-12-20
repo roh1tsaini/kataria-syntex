@@ -871,7 +871,7 @@
   .shell-nav-drawer[data-open] .shell-drawer-brand .threads-mark-char {
     animation: threads-char-in var(--duration-navigation) var(--ease-surface)
       both;
-    animation-delay: calc(var(--char-i) * 12ms);
+    animation-delay: calc(var(--char-i) * var(--delay-brand-char-open));
   }
   .shell-nav-drawer[data-open]
     .shell-drawer-brand
@@ -1070,8 +1070,10 @@
   display: flex;
   align-items: center;
 }
-/* Wide Back sits beside the heading, centred on the title's first line;
-   loading skeletons share this row. */
+/* Wide Back, title and actions share one parallel row. An action-bearing
+   heading is the opaque sticky surface; its own padding replaces the gutter
+   space it takes back with negative margins, so text keeps its original x/y
+   position while the fill and hairline run behind the whole header box. */
 @media (width >= 768px) {
   .work-page .work-page-heading {
     flex-direction: row;
@@ -1079,12 +1081,37 @@
     gap: var(--space-grid);
   }
   .work-page .work-page-topline {
-    min-height: calc(var(--text-page) * 1.15);
+    min-height: max(var(--control-h), calc(var(--text-page) * 1.15));
     flex: none;
   }
   .work-page .work-page-heading > .page-header {
     min-width: 0;
     flex: 1;
+  }
+  .work-page .work-page-heading[data-work-page-actions="true"] {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-grid)) 0;
+    padding: var(--space-3) var(--space-grid);
+    border-bottom: var(--border-w) solid var(--border);
+    background: var(--background);
+  }
+  .work-page-heading[data-work-page-actions="true"] .page-header-main {
+    flex-wrap: nowrap;
+  }
+  .work-page-heading[data-work-page-actions="true"] .page-title {
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .work-page-heading[data-work-page-actions="true"] .page-header-action {
+    min-width: 0;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
   }
 }
 /* A work page is a normal page: heading focus is not a dialog trap. */
@@ -1131,22 +1158,29 @@
   padding-top: var(--space-grid);
   border-top: var(--border-w) solid var(--border);
 }
-/* Wide work pages keep Save in view: the bar pins to the bottom of the
-   window while the form scrolls, and sits at the form's end when it fits. */
+/* On wide, actions share the sticky heading's top row. Labelled pills can
+   narrow and wrap their own text at enlarged type; circles keep their size.
+   The title takes the flexible space instead of widening or overlapping the
+   controls. Phones keep the separate sticky bottom bar below. */
 @media (width >= 768px) {
-  .work-page-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: var(--z-sticky);
-    padding-bottom: var(--space-grid);
-    background: var(--background);
+  .work-page-actions[data-placement="header"] {
+    position: static;
+    min-width: 0;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
-  .shell-scroll[data-work-actions="true"],
+  .work-page-actions[data-placement="header"]
+    > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .shell-scroll,
   .shell-tab-pane.shell-scroll,
   .settings-task-workspace.shell-scroll {
-    scroll-padding-bottom: calc(
-      var(--control-h) * 2 + var(--space-grid) * 3 + var(--border-w)
-    );
+    scroll-padding-top: calc(var(--work-heading-h, 0px) + var(--space-3));
   }
 }
 
@@ -1174,8 +1208,8 @@
 .settings-retained-workspace {
   height: 100%;
 }
-/* The scroll box stays unpadded so the sticky save bar docks flush; its page
-   carries the gutter and the safe-area inset, like `.shell-tab-page`. */
+/* The scroll box stays unpadded so the sticky heading reaches its top edge;
+   the page carries the horizontal gutter and safe-area inset, like `.shell-tab-page`. */
 .settings-task-page {
   padding: var(--gutter) var(--gutter)
     max(var(--space-8), var(--safe-area-inset-bottom));
@@ -1345,8 +1379,16 @@
   color: var(--muted-foreground);
 }
 .settings-search:focus-within {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
+  border-color: var(--ring);
+  outline: var(--field-focus-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--field-focus-w));
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .settings-search:focus-within {
+    border-color: Highlight;
+    outline-color: Highlight;
+  }
 }
 .settings-search-icon {
   flex: none;
@@ -1495,7 +1537,8 @@
   scroll-margin-top: var(--space-3);
 }
 .settings-anchor-flash {
-  animation: settings-anchor-flash 1.6s var(--ease-out) 1;
+  animation: settings-anchor-flash var(--duration-settings-anchor-flash, 1600ms)
+    var(--ease-out) 1;
 }
 @keyframes settings-anchor-flash {
   from {
@@ -1567,9 +1610,8 @@
 }
 .settings-dialog-navigation .settings-nav-item > span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 .settings-page-heading,
 .work-page-heading {
@@ -2146,6 +2188,12 @@
 .settings-list-title {
   font-size: var(--text-body);
   font-weight: 500;
+}
+@media (width < 768px), (pointer: coarse) {
+  .settings-list-row > button.settings-list-main.settings-list-title {
+    min-block-size: var(--touch-min);
+    justify-content: center;
+  }
 }
 .settings-list-meta {
   color: var(--muted-foreground);
@@ -3721,9 +3769,24 @@
     background: var(--navigation-control-surface);
     background-clip: padding-box;
   }
+  .phone-search-pill:has(> input:focus-visible) {
+    border-color: var(--ring);
+    outline: var(--field-focus-w) solid var(--ring);
+    outline-offset: calc(-1 * var(--field-focus-w));
+    box-shadow: none;
+  }
+  @media (forced-colors: active) {
+    .phone-search-pill:has(> input:focus-visible) {
+      border-color: Highlight;
+      outline-color: Highlight;
+    }
+  }
   .phone-search-pill input {
     min-width: 0;
+    block-size: var(--touch-min);
     flex: 1;
+    margin-block: calc(-1 * var(--border-w));
+    padding: 0;
     border: 0;
     background: transparent;
     outline: 0;

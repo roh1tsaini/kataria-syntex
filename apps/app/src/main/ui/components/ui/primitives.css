@@ -124,8 +124,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out);
 }
 
 [data-slot="progress-indicator"] {
@@ -242,18 +241,16 @@
   outline-offset: -2px;
 }
 
-/* One continuous focus edge, with no glow or gap outside the field. */
-.ui-input,
+/* One continuous, balanced focus edge, with no glow or gap outside the
+   field. A two-pixel solid outline stays crisp at both one- and two-times
+   pixel density; Chromium resolves 1.5px to the same thin edge as 1px. */
+.ui-input:not([data-slot="input-group-control"]),
 .ui-select-trigger,
 [data-slot="textarea"],
 .ui-input-group {
   --field-edge: var(--ring);
-  /* A soft halo under that crisp edge, drawn from the field's own edge tone at
-     one quiet step: wide enough to read as a lift on a bright monitor and
-     never as a second border, and the same red as an invalid field's border
-     instead of a blue ring around a red edge. Contrast needs and forced colors
-     drop it to none below. */
-  --field-halo: 0 0 0 3px color-mix(in srgb, var(--field-edge) 16%, transparent);
+  --field-focus-w: 2px;
+  border-width: var(--border-w);
 }
 
 /* An invalid edge belongs to the field, which is the whole group on a group
@@ -272,9 +269,9 @@
 [data-slot="textarea"]:focus-visible,
 .ui-input-group:has([data-slot="input-group-control"]:focus-visible) {
   border-color: var(--field-edge);
-  outline: var(--focus-outline-w) solid var(--field-edge);
-  outline-offset: var(--field-focus-offset);
-  box-shadow: var(--field-halo);
+  outline: var(--field-focus-w, 1.5px) solid var(--field-edge);
+  outline-offset: calc(-1 * var(--field-focus-w, 1.5px));
+  box-shadow: none;
 }
 
 .ui-input-group:has([data-slot="input-group-control"]:disabled) {
@@ -401,15 +398,46 @@
 }
 
 /* A group control is text inside the field's one box: the field paints the
-   edge, the halo and the focus ring, so the control inside it never draws a
-   second one. The `:focus-visible` half repeats the reset, because that is the
-   state the `.ui-input` focus rules would otherwise paint. */
+   single thin focus edge, so the control inside it never draws a second one.
+   The `:focus-visible` half repeats the reset, because that is the state the
+   `.ui-input` focus rules would otherwise paint. */
 .ui-input-group [data-slot="input-group-control"],
 .ui-input-group [data-slot="input-group-control"]:focus-visible {
   height: auto;
   border-color: transparent;
   outline: none;
   box-shadow: none;
+}
+
+/* The painted control stays inside the field border. On touch surfaces its
+   transparent hit box takes the border's one pixel back on every side, so the
+   whole touch token remains tappable without moving or repainting the border
+   or hover fill. The addon's normal gap keeps two neighbouring button hit
+   boxes apart. */
+@media (width < 768px), (pointer: coarse) {
+  .ui-input-group .ui-input-group-button {
+    position: relative;
+    /* Keep the transparent extension above the field and addon hit surfaces,
+       without changing the control's paint or its place in the field. */
+    z-index: var(--z-base);
+  }
+
+  .ui-input-group .ui-input-group-button::after {
+    position: absolute;
+    /* Padding boxes anchor button pseudo-elements. Two border widths therefore
+       place the generated hit box one field-border pixel outside the real
+       42px button on every side, making its measured target 44px. */
+    inset: calc(-2 * var(--border-w));
+    border-radius: inherit;
+    content: "";
+  }
+
+  .ui-input-group [data-slot="input-group-control"],
+  .ui-input-group [data-slot="input-group-control"]:focus-visible {
+    height: var(--touch-min);
+    min-height: var(--touch-min);
+    margin: calc(-1 * var(--border-w));
+  }
 }
 
 .ui-input {
@@ -1132,10 +1160,9 @@
   margin-top: var(--space-inline);
 }
 
-/* Seven equal columns, never wider than the calendar: the popover width above
-   is what makes a column at least one day cell wide, and the cell itself stays
-   square. A phone sheet narrows the calendar to its own width instead of
-   overflowing it, so the days keep their gaps and simply fill less room. */
+/* Seven equal columns, never narrower than the room the popover reserves.
+   Phone sheets carry their own minimum-width override below, so the cell
+   stays square and every day keeps its full touch target. */
 .calendar-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -1158,6 +1185,55 @@
   color: var(--foreground);
   font-size: var(--text-body);
   font-weight: 400;
+}
+
+/* A phone sheet reserves the full seven-column grid instead of squeezing the
+   days under their touch minimum. Its date body gives the calendar the sheet's
+   inside width; at enlarged text the week grid travels in its own horizontal
+   scroller below the steady month navigation, never in the document. Wide
+   popovers keep the geometry above. */
+@media (width < 768px) {
+  .ui-field-sheet-body:has(.date-picker) {
+    padding-inline: 0;
+  }
+
+  .ui-field-sheet-body:has(.date-picker) > .ring-room {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  .ui-field-sheet .ui-calendar {
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+
+  .ui-field-sheet .calendar-grid {
+    width: max(
+      100%,
+      calc(var(--calendar-day-size) * 7 + var(--calendar-gap) * 6)
+    );
+  }
+
+  .ui-field-sheet .calendar-day {
+    width: 100%;
+    min-width: var(--calendar-day-size);
+    min-height: var(--calendar-day-size);
+  }
+
+  .ui-field-sheet .calendar-day:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/* At the smallest phone width, seven 44px days and six zero gaps leave room
+   for the two sheet borders inside a four-pixel island. Every day stays
+   visible without forcing document overflow or a horizontal swipe. */
+@media (width <= 340px) {
+  .ui-field-sheet:has(.date-picker) {
+    --calendar-gap: 0px;
+    inset-inline: 4px;
+  }
 }
 
 .ui-calendar .calendar-day[data-outside] {
@@ -2001,16 +2077,13 @@
   animation-play-state: paused !important;
 }
 
-/* The field halo is decoration. Contrast needs and forced colors keep the
-   crisp edge on its own, so a focused field never blooms into a tinted wash
-   over the system colours or a high-contrast skin. */
-@media (prefers-contrast: more), (forced-colors: active) {
-  :is(.ui-input, .ui-select-trigger, [data-slot="textarea"], .ui-input-group) {
-    --field-halo: none;
+@media (forced-colors: active) {
+  .ui-input:not([data-slot="input-group-control"]):focus-visible,
+  .ui-select-trigger:focus-visible,
+  [data-slot="textarea"]:focus-visible,
+  .ui-input-group:has([data-slot="input-group-control"]:focus-visible) {
+    border-color: Highlight;
+    outline-color: Highlight;
+    box-shadow: none;
   }
-}
-
-:root:is([data-contrast="high"], [data-contrast="max"])
-  :is(.ui-input, .ui-select-trigger, [data-slot="textarea"], .ui-input-group) {
-  --field-halo: none;
 }

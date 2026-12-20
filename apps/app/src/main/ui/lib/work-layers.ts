@@ -14,6 +14,7 @@ import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { hasOpenWorkDialog } from "@/ui/lib/overlay-registry";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
+import { wideLayoutNow } from "@/ui/hooks/use-form-factor";
 
 export const WORK_LAYER_PARAM = "task";
 
@@ -160,15 +161,26 @@ export function restoreLayerScroll(
   element: HTMLElement,
   target: number,
   currentKey: () => string,
+  callbacks?: {
+    onPosition: (top: number) => void;
+    onInteraction: () => void;
+    onSettled?: () => void;
+  },
 ) {
   const startedFor = currentKey();
   let frame = 0;
   let attempts = 0;
+  const interactionTypes = ["pointerdown", "wheel", "touchstart", "keydown"];
   const stop = () => {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    for (const type of ["pointerdown", "wheel", "touchstart", "keydown"])
-      element.removeEventListener(type, stop, true);
+    for (const type of interactionTypes)
+      element.removeEventListener(type, interact, true);
+    callbacks?.onSettled?.();
+  };
+  const interact = () => {
+    callbacks?.onInteraction();
+    stop();
   };
   const step = () => {
     frame = 0;
@@ -178,6 +190,10 @@ export function restoreLayerScroll(
     }
     const max = element.scrollHeight - element.clientHeight;
     const wanted = Math.min(target, Math.max(0, max));
+    // Mark the programmatic position before writing it. The resulting scroll
+    // event can arrive after the restore has already stopped, so a time-based
+    // restoring flag would still let a clamped offset erase the original.
+    callbacks?.onPosition(wanted);
     if (element.scrollTop !== wanted) element.scrollTop = wanted;
     attempts += 1;
     if (wanted >= target || attempts >= SCROLL_HANDOFF_FRAMES) {
@@ -186,8 +202,8 @@ export function restoreLayerScroll(
     }
     frame = requestAnimationFrame(step);
   };
-  for (const type of ["pointerdown", "wheel", "touchstart", "keydown"])
-    element.addEventListener(type, stop, true);
+  for (const type of interactionTypes)
+    element.addEventListener(type, interact, true);
   step();
   return stop;
 }
@@ -210,60 +226,125 @@ export function useWorkLayerScrollHandoff(
   resolver.current = resolveScroller;
   const keyRef = useRef(layerKey);
   keyRef.current = layerKey;
+  const presentationRef = useRef(presentation);
+  presentationRef.current = presentation;
+  const geometryNow = () =>
+    `${presentationRef.current}:${wideLayoutNow() ? "wide" : "phone"}`;
+  /** Re-runs the same handoff when a held page does not commit on resize. */
+  const handoff = useRef<() => void>(() => {});
   /** The box whose scroll is being recorded, with its listener and restore. */
   const listening = useRef<{
     element: HTMLElement;
     record: () => void;
     cancel: () => void;
+    restoredTop: number | null;
+    restoring: boolean;
   } | null>(null);
   /**
-   * The presentation the recorded box belongs to. It survives a commit where
-   * no box is painted yet, so a wide pane that mounts one render later still
-   * knows the phone column just handed over to it.
+   * The shell presentation plus the width CSS actually paints. A held work
+   * page deliberately keeps its React presentation across 768px, but its CSS
+   * geometry still changes immediately and needs the same scroll handoff.
+   * This survives a commit where no box is painted yet, so a wide pane that
+   * mounts one render later still knows the phone column just handed over.
    */
   const applied = useRef("");
   // No dependency list: the wide work tab pane is painted by a child that can
   // mount a render after the presentation flips, so the handoff looks again on
   // every commit and leaves after one query while the box stays the same.
   useLayoutEffect(() => {
-    const element = resolver.current();
-    const last = listening.current;
-    if (last?.element !== element) {
-      if (last) {
-        last.element.removeEventListener("scroll", last.record);
-        last.cancel();
-        listening.current = null;
+    handoff.current = () => {
+      const element = resolver.current();
+      const last = listening.current;
+      if (last?.element !== element) {
+        if (last) {
+          last.element.removeEventListener("scroll", last.record);
+          last.cancel();
+          listening.current = null;
+        }
+        if (!element) return;
+        const record = () => {
+          // The swap empties the outgoing box in the same commit and clamps its
+          // offset to zero, and that scroll event would overwrite the offset
+          // being handed over. A box with nothing to scroll has no offset worth
+          // keeping, so its events are ignored.
+          if (!element.isConnected) return;
+          if (element.scrollHeight <= element.clientHeight + 1) return;
+          // A resize can clamp and dispatch before either the native resize
+          // listener or a React commit begins the restore. That event belongs to
+          // the old geometry too, so it must not replace the user's last offset.
+          if (applied.current !== "" && applied.current !== geometryNow())
+            return;
+          const current = listening.current;
+          // While the restore is still growing or clamping the new box, all of
+          // its native events belong to that operation, including intermediate
+          // offsets as layout settles. None is a new user-chosen offset.
+          if (current?.element === element && current.restoring) return;
+          // A restore that has to clamp still remembers the original target.
+          // Its programmatic scroll event is not the person choosing the shorter
+          // layout's maximum. The marker remains after the restore loop ends,
+          // because native scroll events are asynchronous, and a real gesture
+          // clears it before any subsequent native offset is recorded.
+          if (
+            current?.element === element &&
+            current.restoredTop === element.scrollTop
+          )
+            return;
+          if (current?.element === element) current.restoredTop = null;
+          rememberWorkLayerScroll(keyRef.current, element.scrollTop);
+        };
+        element.addEventListener("scroll", record, { passive: true });
+        listening.current = {
+          element,
+          record,
+          cancel: () => {},
+          restoredTop: null,
+          restoring: false,
+        };
       }
-      if (!element) return;
-      const record = () => {
-        // The swap empties the outgoing box in the same commit and clamps its
-        // offset to zero, and that scroll event would overwrite the offset
-        // being handed over. A box with nothing to scroll has no offset worth
-        // keeping, so its events are ignored.
-        if (!element.isConnected) return;
-        if (element.scrollHeight <= element.clientHeight + 1) return;
-        rememberWorkLayerScroll(keyRef.current, element.scrollTop);
-      };
-      element.addEventListener("scroll", record, { passive: true });
-      listening.current = { element, record, cancel: () => {} };
-    }
-    const current = listening.current;
-    if (!current) return;
-    const swapped = applied.current !== "" && applied.current !== presentation;
-    applied.current = presentation;
-    if (!swapped) return;
-    const remembered = workLayerScrollOffset(keyRef.current) ?? 0;
-    // A box that has never held this layer keeps its native resting offset, so
-    // a first visit is untouched; only a swap hands an offset across.
-    if (remembered > 0) {
-      current.cancel();
-      current.cancel = restoreLayerScroll(
-        element,
-        remembered,
-        () => keyRef.current,
-      );
-    }
+      const current = listening.current;
+      if (!current) return;
+      const geometry = geometryNow();
+      const swapped = applied.current !== "" && applied.current !== geometry;
+      applied.current = geometry;
+      if (!swapped) return;
+      const remembered = workLayerScrollOffset(keyRef.current) ?? 0;
+      // A box that has never held this layer keeps its native resting offset, so
+      // a first visit is untouched; only a swap hands an offset across.
+      if (remembered > 0) {
+        current.cancel();
+        current.restoring = true;
+        current.cancel = restoreLayerScroll(
+          element,
+          remembered,
+          () => keyRef.current,
+          {
+            onPosition: (top) => {
+              if (listening.current?.element === element) {
+                listening.current.restoredTop = top;
+              }
+            },
+            onInteraction: () => {
+              if (listening.current?.element === element) {
+                listening.current.restoredTop = null;
+                listening.current.restoring = false;
+              }
+            },
+            onSettled: () => {
+              if (listening.current?.element === element) {
+                listening.current.restoring = false;
+              }
+            },
+          },
+        );
+      }
+    };
+    handoff.current();
   });
+  useLayoutEffect(() => {
+    const resize = () => handoff.current();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   // A listener must never outlive the shell that attached it.
   useLayoutEffect(
     () => () => {

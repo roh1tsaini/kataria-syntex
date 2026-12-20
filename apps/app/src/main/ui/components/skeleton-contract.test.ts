@@ -998,20 +998,21 @@ test("the work layer placeholder paints the page's real heading and action", () 
   // A known action label is the real, disabled button.
   expect(layer).toContain("<Button disabled>{actionLabel}</Button>");
 
-  // A read-only layer omits the label and gets no footer at all: the actions
-  // block must sit inside the `actionLabel` guard, with no other branch able to
-  // close that guard before the block renders.
-  const actionsAt = layer.indexOf('className="work-page-actions"');
-  expect(actionsAt, "the footer block is still there").toBeGreaterThan(0);
-  const guardAt = layer.lastIndexOf("{actionLabel && (", actionsAt);
-  expect(
-    guardAt,
-    "the footer block is guarded by the action label",
-  ).toBeGreaterThan(0);
-  expect(
-    layer.slice(guardAt, actionsAt),
-    "nothing closes the footer guard before the block",
-  ).not.toContain(")}");
+  // The loading action uses exactly the loaded WorkPage placements: one real
+  // group beside the wide heading and the same group at the phone body end.
+  // A read-only layer omits the label and gets neither placement.
+  expect(layer).toContain(
+    'import { WorkPageActions } from "@/ui/components/work-page";',
+  );
+  expect(layer).toContain("const renderedActions = actionLabel ? (");
+  expect(layer).toContain(
+    '<WorkPageActions placement={wide ? "header" : "footer"}>',
+  );
+  expect(layer).toContain("{wide && renderedActions && (");
+  expect(layer).toContain("{!wide && renderedActions}");
+  expect(layer).toContain(
+    'data-work-page-actions={wide && renderedActions ? "true" : undefined}',
+  );
 
   // The challan history layer knows its copy before the record loads, so it
   // passes the real title instead of leaving a bar.

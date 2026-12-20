@@ -89,7 +89,6 @@ function baseChallanSave() {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      hsnCode: "5402",
       remarks: "",
       rows: [
         {
@@ -539,7 +538,6 @@ describe("operation register domain helpers", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      hsnCode: "",
       remarks: "",
       rows: [
         {
@@ -567,9 +565,6 @@ describe("operation register domain helpers", () => {
       totalLessKg: 0,
       totalNetKg: 10,
     });
-    expect(legacyChallan.broker).toBe("");
-    expect(legacyChallan.buyersOrderNo).toBe("");
-    expect(legacyChallan.invoiceNo).toBe("");
     expect(legacyChallan.financialYear).toBe("");
 
     const parsedSettings = challanSeriesSettingsSaveSchema.parse({

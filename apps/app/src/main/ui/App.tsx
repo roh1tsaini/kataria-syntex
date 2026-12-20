@@ -452,6 +452,7 @@ function ShellAccess() {
     [],
   );
   const status = useAuth((s) => s.status);
+  const endedReason = useAuth((s) => s.endedReason);
   const user = useAuth((s) => s.user);
   const location = useLocation();
   const phone = useFormFactor();
@@ -460,7 +461,12 @@ function ShellAccess() {
     location.pathname,
   );
   if (status === "guest" && location.pathname === "/") {
-    return <Navigate to={isNative() ? "/auth" : "/downloads"} replace />;
+    return (
+      <Navigate
+        to={isNative() || endedReason === "expired" ? "/auth" : "/downloads"}
+        replace
+      />
+    );
   }
   // Auth loading and the native permission check share one mounted skeleton
   // branch, so moving from one boot phase to the next reuses the same element

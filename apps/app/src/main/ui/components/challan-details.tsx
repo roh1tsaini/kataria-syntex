@@ -5,7 +5,6 @@ import { challanRowWeights } from "@kataria-syntex/shared/packing-challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { Button } from "./ui/button";
@@ -42,7 +41,6 @@ export function ChallanDetailsPage({
   onHistory,
   onDelete,
 }: ChallanDetailsPageProps) {
-  const phone = useFormFactor();
   const financialYear = record.financialYear || financialYearLabel(record.date);
   const facts: { label: string; value: ReactNode }[] = [
     ...(record.orderId
@@ -63,14 +61,6 @@ export function ChallanDetailsPage({
     ...(record.deliveryLocationLabel
       ? [{ label: "Delivery address", value: record.deliveryLocationLabel }]
       : []),
-    ...(record.broker ? [{ label: "Broker", value: record.broker }] : []),
-    ...(record.buyersOrderNo
-      ? [{ label: "Buyer's order number", value: record.buyersOrderNo }]
-      : []),
-    ...(record.invoiceNo
-      ? [{ label: "Invoice number", value: record.invoiceNo }]
-      : []),
-    ...(record.hsnCode ? [{ label: "HSN code", value: record.hsnCode }] : []),
   ];
   const moreItems: MoreMenuItem[] = [
     { id: "print", label: "Print", icon: Printer, onSelect: onPrint },
@@ -106,6 +96,8 @@ export function ChallanDetailsPage({
       title={`${record.challanNo} · ${record.partyName}`}
       description={`${typeTitle} · ${fmtDay(record.date)} · ${financialYear}`}
       onBack={onBack}
+      actions={actions}
+      actionsClassName="job-detail-footer"
     >
       <section className="ui-surface job-summary" aria-label="Challan summary">
         <div className="job-summary-head">
@@ -126,7 +118,6 @@ export function ChallanDetailsPage({
               <KgValue kg={record.totalLessKg} />
             </p>
           </div>
-          {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         {facts.length > 0 ? (
           <dl className="job-facts">
@@ -237,9 +228,6 @@ export function ChallanDetailsPage({
             Delete challan
           </Button>
         </div>
-      )}
-      {phone && (primary || moreItems.length > 0) && (
-        <div className="work-page-actions job-detail-footer">{actions}</div>
       )}
     </WorkPage>
   );

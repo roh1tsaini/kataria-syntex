@@ -30,6 +30,7 @@ import {
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming, reducedMotionList } from "@/ui/lib/motion";
 import { Skeleton } from "./motion";
+import { LoadingMoreButton } from "./register-loading";
 import { nearestScrollContainer } from "./work-page";
 import { RegisterActions, type RegisterAction } from "./register-card";
 import { Button } from "./ui/button";
@@ -609,10 +610,11 @@ export function RegisterBoard<T extends { id: string }>({
                         <div className="register-board-foot">
                           <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
                           {/* The loaded card foot holds one three-dot trigger,
-                              so the placeholder is that one slim circle, not a
-                              row of labelled pills: the quiet wide pill, the
-                              touch-sized capsule on phone. */}
-                          <Skeleton className="ms-auto h-(--board-action-h) w-(--control-h) rounded-full max-md:h-(--touch-min) max-md:w-(--touch-min)" />
+                              so loading holds the same disabled control and
+                              wrapper at its exact wide and phone geometry. */}
+                          <div className="register-board-actions">
+                            <LoadingMoreButton />
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -710,8 +712,8 @@ export function RegisterBoard<T extends { id: string }>({
         </div>
         {/* The cue is the scroller's next sibling, so the scroller's own
             overflow attributes answer its visibility with a sibling
-            combinator. It stays out of the scroll flow: the frame positions
-            it against the visible corner while the columns travel. */}
+            combinator. Flex order gives it a separate row above the board,
+            where no travelling column or heading can pass beneath it. */}
         <button
           type="button"
           className="register-board-scroll-cue"

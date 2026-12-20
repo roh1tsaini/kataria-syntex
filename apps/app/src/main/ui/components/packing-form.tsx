@@ -1750,6 +1750,42 @@ export function PackingForm({
       }
       onBack={requestBack}
       backDisabled={locked}
+      actions={
+        canSave ? (
+          <>
+            <OperationSaveRecovery {...operationSave} />
+            {!recovery && (
+              <>
+                {canPrintStickers && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={locked}
+                    onClick={() => {
+                      printStickersAfterSave.current = true;
+                      formRef.current?.requestSubmit();
+                    }}
+                  >
+                    <Printer aria-hidden />
+                    Save &amp; print stickers
+                  </Button>
+                )}
+                <LoadingButton
+                  type="submit"
+                  form="packing-form-fields"
+                  loading={operationSave.busy === "write"}
+                  disabled={locked}
+                  onClick={() => {
+                    printStickersAfterSave.current = false;
+                  }}
+                >
+                  {initialDraft ? "Save changes" : "Save packing"}
+                </LoadingButton>
+              </>
+            )}
+          </>
+        ) : undefined
+      }
     >
       {dialog}
       <form
@@ -2138,38 +2174,6 @@ export function PackingForm({
       </form>
 
       {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
-      <div className="work-page-actions">
-        {canSave && <OperationSaveRecovery {...operationSave} />}
-        {canSave && !recovery && (
-          <>
-            {canPrintStickers && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() => {
-                  printStickersAfterSave.current = true;
-                  formRef.current?.requestSubmit();
-                }}
-              >
-                <Printer aria-hidden />
-                Save &amp; print stickers
-              </Button>
-            )}
-            <LoadingButton
-              type="submit"
-              form="packing-form-fields"
-              loading={operationSave.busy === "write"}
-              disabled={locked}
-              onClick={() => {
-                printStickersAfterSave.current = false;
-              }}
-            >
-              {initialDraft ? "Save changes" : "Save packing"}
-            </LoadingButton>
-          </>
-        )}
-      </div>
     </WorkPage>
   );
 }

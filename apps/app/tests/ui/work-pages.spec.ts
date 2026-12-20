@@ -892,6 +892,113 @@ test("phone bottom controls follow the page in keyboard order", async ({
   ).toBeFocused();
 });
 
+test("wide work pages keep Back, title and actions on the sticky top row", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The top-parallel action row is the wide presentation");
+  await page.setViewportSize({ width: 1440, height: 640 });
+  expect(
+    await page.evaluate(
+      () => matchMedia("(hover: hover) and (pointer: fine)").matches,
+    ),
+    "the wide project has a desktop hover and pointer profile",
+  ).toBe(true);
+  expect(isMobile, "the wide project fixture stays desktop").toBe(false);
+
+  const form = await newOrder(page);
+  const heading = form.locator(
+    '.work-page-heading[data-work-page-actions="true"]',
+  );
+  const actions = heading.locator(
+    '.work-page-actions[data-placement="header"]',
+  );
+  const back = heading.getByRole("button", { name: "Back", exact: true });
+  const title = heading.getByRole("heading", {
+    name: "New order",
+    exact: true,
+  });
+  const save = actions.getByRole("button", { name: "Save order", exact: true });
+  const scroller = page.locator(SCROLL_CONTAINER).first();
+  await expect(heading).toBeVisible();
+  await expect(back).toHaveAttribute("data-shape", "circle");
+  await expect(save).toHaveAttribute("form", "order-form-fields");
+  await expect(
+    form.locator('.work-page-actions[data-placement="footer"]'),
+  ).toHaveCount(0);
+
+  const [backBox, titleBox, actionsBox] = await Promise.all([
+    back.boundingBox(),
+    title.boundingBox(),
+    actions.boundingBox(),
+  ]);
+  expect(backBox).not.toBeNull();
+  expect(titleBox).not.toBeNull();
+  expect(actionsBox).not.toBeNull();
+  if (backBox && titleBox && actionsBox) {
+    const backCenter = backBox.y + backBox.height / 2;
+    const titleCenter = titleBox.y + titleBox.height / 2;
+    const actionsCenter = actionsBox.y + actionsBox.height / 2;
+    expect(Math.abs(backCenter - titleCenter)).toBeLessThanOrEqual(1);
+    expect(Math.abs(actionsCenter - titleCenter)).toBeLessThanOrEqual(1);
+    expect(backBox.x + backBox.width).toBeLessThanOrEqual(titleBox.x);
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(actionsBox.x);
+  }
+
+  await expect
+    .poll(async () => {
+      const metrics = await heading.evaluate((element) => {
+        const root = document.querySelector<HTMLElement>(".app-shell-root");
+        return Number.parseFloat(
+          root
+            ? getComputedStyle(root).getPropertyValue("--work-heading-h")
+            : "0",
+        );
+      });
+      return metrics;
+    })
+    .toBeGreaterThan(0);
+  const surface = await heading.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const scroller = element.closest<HTMLElement>(".shell-scroll");
+    return {
+      position: style.position,
+      top: style.top,
+      background: style.backgroundColor,
+      pageBackground: getComputedStyle(document.body).backgroundColor,
+      borderWidth: style.borderBottomWidth,
+      backdrop: style.backdropFilter,
+      headingHeight: element.getBoundingClientRect().height,
+      scrollPaddingTop: scroller
+        ? Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop)
+        : 0,
+    };
+  });
+  expect(surface.position).toBe("sticky");
+  expect(surface.top).toBe("0px");
+  expect(surface.background).toBe(surface.pageBackground);
+  expect(surface.borderWidth).toBe("1px");
+  expect(surface.backdrop).toBe("none");
+  expect(surface.scrollPaddingTop).toBeCloseTo(surface.headingHeight + 12, 0);
+
+  await scroller.evaluate((element) => {
+    element.scrollTop = 600;
+  });
+  await expect
+    .poll(async () => {
+      const headingBox = await heading.boundingBox();
+      const scrollerBox = await scroller.boundingBox();
+      if (!headingBox || !scrollerBox) return null;
+      return Math.abs(headingBox.y - scrollerBox.y);
+    })
+    .toBeLessThanOrEqual(1);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
 /** How far a work page's sticky save bar sits above the bottom of its scroller. */
 async function saveBarGap(page: import("@playwright/test").Page) {
   return page.evaluate(() => {
@@ -916,7 +1023,9 @@ test("a phone work page keeps its save bar on the bottom edge", async ({
   await expect(registerRows(page).first()).toBeVisible();
   await registerRows(page).first().locator(".record-link").click();
   await expect(orderDetail(page)).toBeVisible();
-  await expect(page.locator(".work-page-actions")).toBeVisible();
+  await expect(
+    page.locator('.work-page-actions[data-placement="footer"]'),
+  ).toBeVisible();
   const detailGap = await saveBarGap(page);
   expect(detailGap, "a short order page docks its bar").not.toBeNull();
   expect(

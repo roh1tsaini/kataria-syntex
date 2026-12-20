@@ -59,11 +59,9 @@ export type DeliveryChallanView = {
   party: PrintParty;
   /** Second party block: where the goods go when it differs from the bill-to party. */
   deliveryAt: { address: string } | null;
-  hsnCode: string;
+  /** Linked Job Work order reference; other challans leave this unset. */
+  orderNo?: string;
   remarks: string;
-  broker?: string;
-  buyersOrderNo?: string;
-  invoiceNo?: string;
   rows: DeliveryChallanRow[];
   /** "Original", "Duplicate" and optionally "Triplicate". */
   copies: ChallanCopy[];
@@ -143,15 +141,11 @@ const ROW_PADDING_MM = 0.8;
 
 type Extra = { label: string; value: string };
 
-/** The reference lines print only when filled. */
+/** The Job Work order reference prints only when filled. */
 function challanExtras(view: DeliveryChallanView): Extra[] {
-  const optional: Extra[] = [
-    { label: "Broker", value: view.broker ?? "" },
-    { label: "Buyer's Order No.", value: view.buyersOrderNo ?? "" },
-    { label: "Invoice No.", value: view.invoiceNo ?? "" },
-    { label: "HSN", value: view.hsnCode },
-  ];
-  return optional.filter((extra) => extra.value.trim());
+  return [{ label: "Order No.", value: view.orderNo ?? "" }].filter((extra) =>
+    extra.value.trim(),
+  );
 }
 
 /**
@@ -177,7 +171,7 @@ export function challanRowSpaceMm(view: DeliveryChallanView): number {
   const extraLines = challanExtras(view).map(({ label, value }) =>
     lines(value, Math.max(10, 33 - label.length)),
   );
-  let extras = 1.6;
+  let extras = extraLines.length ? 1.6 : 0;
   for (let index = 0; index < extraLines.length; index += 2)
     extras += Math.max(
       3.6,
@@ -305,7 +299,7 @@ function copyPage(
 <div class="frame">
 <div class="party-row">${partyBlock(view)}<div class="number"><span>Challan No.</span><b>${escapeHtml(view.number)}</b><span>Date</span><b>${escapeHtml(printShortDate(view.date))}</b><span class="fy">${escapeHtml(view.financialYear)}</span></div></div>
 ${view.deliveryAt ? `<div class="delivery-at"><span>Delivery At:</span> ${deliveryHeading || "-"}</div>` : ""}
-<dl class="extras">${extras.map((extra) => `<div><dt>${escapeHtml(extra.label)}:</dt><dd>${escapeHtml(extra.value)}</dd></div>`).join("")}</dl>
+${extras.length ? `<dl class="extras">${extras.map((extra) => `<div><dt>${escapeHtml(extra.label)}:</dt><dd>${escapeHtml(extra.value)}</dd></div>`).join("")}</dl>` : ""}
 <div class="table-zone"><div class="guides" aria-hidden="true">${guides}</div><table class="lines"><colgroup>${COLUMNS.map((column) => `<col style="width:${column.width}%">`).join("")}</colgroup><thead><tr>${COLUMNS.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
 <div class="bottom"><div class="bottom-left">${registration ? `<p class="registration">${registration}</p>` : ""}<p class="remarks"><b>Remarks:</b> ${multiline(view.remarks)}</p></div><div class="totals"><p class="totals-caption">${pageCount > 1 ? "Challan totals · all pages" : "Challan totals"} · kg</p>${totalsRows.map(([label, value, strong]) => `<span${strong ? ' class="strong"' : ""}>${label}</span><b${strong ? ' class="strong"' : ""}>${value}</b>`).join("")}</div></div>
 <div class="signs"><div class="terms"><b>Terms &amp; Conditions:</b><br>${terms.map(escapeHtml).join("<br>")}</div><div class="receiver">Receiver's Sign.</div><div class="authorised"><strong>For ${escapeHtml(firm.name)}</strong><span>AUTHORISED SIGNATORY</span></div></div>

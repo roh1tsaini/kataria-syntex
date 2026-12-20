@@ -1,7 +1,7 @@
 import { BackButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { useAddedRowMotion } from "@/ui/hooks/use-added-row-motion";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   useCallback,
   useEffect,
@@ -17,6 +17,7 @@ import {
   useWorkPageRef,
   WorkPageElementRefContext,
 } from "@/ui/lib/overlay-registry";
+import { cn } from "@/ui/lib/utils";
 import "./shell.css";
 
 /** The shell's scroll container for the current presentation. */
@@ -34,12 +35,33 @@ function assignRef(
   else if (ref) ref.current = value;
 }
 
+/** Shared action group, placed by WorkPage without rendering two button sets. */
+export function WorkPageActions({
+  children,
+  className,
+  placement = "footer",
+}: {
+  children: ReactNode;
+  className?: string;
+  placement?: "header" | "footer";
+}) {
+  return (
+    <div
+      className={cn("work-page-actions", className)}
+      data-slot="work-page-actions"
+      data-placement={placement}
+    >
+      {children}
+    </div>
+  );
+}
+
 /**
  * A dedicated work page inside the shared shell (phone and wide). It is a
  * normal page, not a dialog: no portal, no scrim, no focus trap. A clearly
  * named Back action returns through the task; the page heading uses
- * `PageHeader`, focus starts on it, and the actions sit at the end of the
- * content.
+ * `PageHeader`, focus starts on it, and actions sit beside the heading on wide
+ * or at the end of the content on phone.
  *
  * Reusable contract for pages migrated in later batches (job work, masters,
  * staff, details):
@@ -65,6 +87,8 @@ export function WorkPage({
   width = "compact",
   onBack,
   backDisabled,
+  actions,
+  actionsClassName,
   children,
   headingRef,
 }: {
@@ -74,11 +98,15 @@ export function WorkPage({
   width?: "form" | "compact" | "standard" | "wide";
   onBack: () => void;
   backDisabled?: boolean;
+  /** Page-level button controls only, not explanatory text. */
+  actions?: ReactNode;
+  actionsClassName?: string;
   children: ReactNode;
   /** Forwarded to the heading element; used by parents to restore focus. */
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const phone = useFormFactor();
+  const wide = useWideLayout();
   useShellBackAction({ onBack, disabled: backDisabled, label: "Back" });
   const localRef = useRef<HTMLHeadingElement | null>(null);
   const rowMotionRef = useAddedRowMotion<HTMLDivElement>();
@@ -118,6 +146,15 @@ export function WorkPage({
     };
   }, []);
 
+  const renderedActions = actions ? (
+    <WorkPageActions
+      className={actionsClassName}
+      placement={wide ? "header" : "footer"}
+    >
+      {actions}
+    </WorkPageActions>
+  ) : null;
+
   return (
     <WorkPageElementRefContext.Provider value={elementRef}>
       <PageLayout
@@ -154,7 +191,10 @@ export function WorkPage({
           });
         }}
       >
-        <div className="work-page-heading">
+        <div
+          className="work-page-heading"
+          data-work-page-actions={wide && renderedActions ? "true" : undefined}
+        >
           {!phone && (
             // `settings-back-wide` also hides this row by CSS below 768px: while
             // a save is pending the JS form factor stays frozen, so a resize to
@@ -172,9 +212,13 @@ export function WorkPage({
             title={title}
             description={description}
             titleRef={mergedRef}
+            action={wide ? renderedActions : undefined}
           />
         </div>
-        <div className="work-page-body">{children}</div>
+        <div className="work-page-body">
+          {children}
+          {!wide && renderedActions}
+        </div>
       </PageLayout>
     </WorkPageElementRefContext.Provider>
   );

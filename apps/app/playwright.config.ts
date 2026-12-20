@@ -13,6 +13,14 @@ if (!Number.isInteger(workers) || workers < 1) {
   throw new Error("KC_UI_WORKERS must be a positive integer.");
 }
 
+// Headless Chromium otherwise reports no mouse on Linux, which disables the
+// wide pointer interactions and tooltips the real desktop app uses.
+const wideLaunchOptions = {
+  args: [
+    "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+  ],
+};
+
 export default defineConfig({
   testDir: "./tests/ui",
   fullyParallel: true,
@@ -59,7 +67,13 @@ export default defineConfig({
     timeout: 180_000,
   },
   projects: [
-    { name: "wide", use: { viewport: { width: 1440, height: 900 } } },
+    {
+      name: "wide",
+      use: {
+        viewport: { width: 1440, height: 900 },
+        launchOptions: wideLaunchOptions,
+      },
+    },
     {
       name: "phone",
       use: {
@@ -96,6 +110,7 @@ export default defineConfig({
       use: {
         viewport: { width: 1440, height: 900 },
         reducedMotion: "no-preference",
+        launchOptions: wideLaunchOptions,
       },
       testMatch: /no-flicker\.spec\.ts/,
     },

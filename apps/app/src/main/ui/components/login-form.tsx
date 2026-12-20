@@ -13,7 +13,12 @@ import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { CodeInput } from "@/ui/components/code-input";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 
 /** A fresh request id and claim secret for one sign-in attempt. The claim
@@ -122,11 +127,18 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
             disabled={busy}
             enterKeyHint="go"
             aria-invalid={Boolean(error)}
-            aria-describedby={error ? "login-error" : undefined}
+            aria-describedby={
+              error
+                ? "login-code-description login-error"
+                : "login-code-description"
+            }
             required
             // eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the code after the user requests sign-in.
             autoFocus
           />
+          <FieldDescription id="login-code-description">
+            It works once and stops working after 5 minutes.
+          </FieldDescription>
         </Field>
         <LoadingButton
           type="submit"

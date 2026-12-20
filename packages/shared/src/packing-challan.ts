@@ -119,11 +119,6 @@ const challan = object({
   orderNo: text(32).default(""),
   deliveryLocationId: id.nullable(),
   deliveryLocationLabel: text(1000),
-  brokerId: id.nullable().default(null),
-  broker: text(120).default(""),
-  buyersOrderNo: text(60).default(""),
-  invoiceNo: text(60).default(""),
-  hsnCode: text(16),
   remarks: text(1000),
   rows: array(item).min(1).max(100),
 });

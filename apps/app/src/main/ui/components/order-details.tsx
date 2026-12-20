@@ -35,7 +35,6 @@ import { changeOrderStatus, deleteOrder, fetchOrder } from "@/lib/business-api";
 import { orderEnvelopeQuery } from "@/lib/orders-queries";
 import { registerAccountKey } from "@/lib/query";
 import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
@@ -341,7 +340,6 @@ export function OrderDetailsPage({
   onUndoCompleted,
   onOpenReason,
 }: OrderDetailsPageProps) {
-  const phone = useFormFactor();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
@@ -840,6 +838,8 @@ export function OrderDetailsPage({
       description={formatOrderNumber(order.number)}
       onBack={onBack}
       backDisabled={busy}
+      actions={actions}
+      actionsClassName="job-detail-footer"
     >
       {error && (
         <ScreenNotice
@@ -901,9 +901,6 @@ export function OrderDetailsPage({
               </p>
             )}
           </div>
-          {!phone && (primary || moreItems.length > 0) && (
-            <div className="job-summary-actions">{actions}</div>
-          )}
         </div>
         <dl className="job-facts">
           <div>
@@ -1231,9 +1228,6 @@ export function OrderDetailsPage({
             Delete order
           </Button>
         </div>
-      )}
-      {phone && (primary || moreItems.length > 0) && (
-        <div className="work-page-actions job-detail-footer">{actions}</div>
       )}
       {dialog}
     </WorkPage>

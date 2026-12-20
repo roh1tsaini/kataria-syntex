@@ -10,7 +10,6 @@ import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
 import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/packing-challan";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { KgValue, MutedValue } from "./detail-values";
@@ -35,7 +34,6 @@ export function JobWorkReceiveDetails({
   onHistory: () => void;
   onDelete: (record: JobWorkReceiveRecord) => void;
 }) {
-  const phone = useFormFactor();
   const financialYear = record.financialYear || financialYearLabel(record.date);
   const packedKg = record.packedKg ?? 0;
   const remainingKg = record.remainingToPackKg ?? record.totalGoodKg;
@@ -91,6 +89,8 @@ export function JobWorkReceiveDetails({
       title={`${record.receiveNo} · ${record.jobWorkerName}`}
       description={`Received ${fmtDay(record.date)} · ${financialYear}`}
       onBack={onBack}
+      actions={actions}
+      actionsClassName="job-detail-footer"
     >
       <section className="ui-surface job-summary" aria-label="Receive summary">
         <div className="job-summary-head">
@@ -115,7 +115,6 @@ export function JobWorkReceiveDetails({
               cones
             </p>
           </div>
-          {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         <dl className="job-facts">
           <div>
@@ -328,9 +327,6 @@ export function JobWorkReceiveDetails({
             Delete receive
           </Button>
         </div>
-      )}
-      {phone && (packAction || primary || moreItems.length > 0) && (
-        <div className="work-page-actions job-detail-footer">{actions}</div>
       )}
     </WorkPage>
   );

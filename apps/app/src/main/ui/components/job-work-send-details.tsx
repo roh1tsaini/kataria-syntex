@@ -13,7 +13,6 @@ import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type { JobWorkSendRecord } from "@kataria-syntex/shared/packing-challan";
 import { useCloseJobWorkSend } from "@/lib/operation-queries";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { KgValue, MutedValue } from "./detail-values";
@@ -59,7 +58,6 @@ export function JobWorkSendDetails({
   onHistory: () => void;
   onDelete: (record: JobWorkSendRecord) => void;
 }) {
-  const phone = useFormFactor();
   const closeSend = useCloseJobWorkSend(record.companyId);
   const status = sendStatus(record);
   const financialYear = record.financialYear || financialYearLabel(record.date);
@@ -144,6 +142,8 @@ export function JobWorkSendDetails({
       title={`${record.sendNo} · ${record.jobWorkerName}`}
       description={`Sent ${fmtDay(record.date)} · ${financialYear}`}
       onBack={onBack}
+      actions={actions}
+      actionsClassName="job-detail-footer"
     >
       <section className="ui-surface job-summary" aria-label="Send summary">
         <div className="job-summary-head">
@@ -166,7 +166,6 @@ export function JobWorkSendDetails({
               cones
             </p>
           </div>
-          {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         <dl className="job-facts">
           <div>
@@ -318,9 +317,6 @@ export function JobWorkSendDetails({
             Delete send
           </Button>
         </div>
-      )}
-      {phone && (primary || moreItems.length > 0) && (
-        <div className="work-page-actions job-detail-footer">{actions}</div>
       )}
     </WorkPage>
   );

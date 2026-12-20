@@ -247,7 +247,6 @@ describe("TiDB operation register transactions", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      hsnCode: "",
       remarks: "",
       reason: "",
       rows: [
@@ -309,7 +308,6 @@ describe("TiDB operation register transactions", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      hsnCode: "",
       remarks: "",
       reason: "",
       rows: [
@@ -888,7 +886,6 @@ describe("TiDB operation register transactions", () => {
         partyName: "Client Forged",
         deliveryLocationId: "loc-1",
         deliveryLocationLabel: "",
-        hsnCode: "5402",
         remarks: "",
         rows: [
           {
@@ -997,7 +994,6 @@ describe("TiDB operation register transactions", () => {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
-      hsnCode: "",
       remarks: "",
       rows: [
         {

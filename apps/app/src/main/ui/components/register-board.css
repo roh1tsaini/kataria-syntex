@@ -129,16 +129,16 @@
   outline-offset: calc(-1 * var(--focus-outline-w));
 }
 
-/* The frame positions the sideways scroll cue against the scroller's visible
- * corner. It carries no layout of its own: the scroller inside keeps every
- * rule it had as a direct child of the panel. */
+/* The frame gives the sideways scroll cue its own slim row above the board.
+ * It never shares space with a travelling column, heading, count or card. */
 .register-board-frame {
-  position: relative;
+  display: flex;
   min-width: 0;
+  flex-direction: column;
 }
 
-/* A wide board that overflows sideways keeps one flat, opaque cue at its
- * top-right corner until the inline end. The rail paints at the board's
+/* A wide board that overflows sideways keeps one flat, opaque cue above its
+ * inline end until the board reaches that end. The rail paints at the board's
  * bottom edge, which can sit below the fold, so the cut column needs an
  * above-the-fold affordance of its own. The cue is the scroller's next
  * sibling, so the scroller's measured attributes answer its visibility with
@@ -148,13 +148,12 @@
  * opaque, and nothing scales or blurs on press. */
 .register-board-scroll-cue {
   display: none;
-  position: absolute;
-  top: var(--space-2);
-  inset-inline-end: var(--space-2);
-  z-index: calc(var(--z-base) + 3);
+  order: -1;
   place-items: center;
+  align-self: flex-end;
   width: var(--control-h-sm);
   height: var(--control-h-sm);
+  margin-block-end: var(--space-2);
   padding: 0;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-full);
@@ -163,9 +162,15 @@
   cursor: pointer;
 }
 
-.register-board-scroll[data-board-overflow]:not([data-board-scroll-end])
-  + .register-board-scroll-cue {
+.register-board-scroll[data-board-overflow] + .register-board-scroll-cue {
   display: grid;
+}
+
+/* Keep the dedicated row's geometry at the inline end, but take the spent cue
+ * out of the reading and tab orders instead of covering the last column. */
+.register-board-scroll[data-board-scroll-end] + .register-board-scroll-cue {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 @media (hover: hover) {

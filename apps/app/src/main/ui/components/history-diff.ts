@@ -188,15 +188,6 @@ export function challanFields(data: ChallanRecord): DiffField[] {
       data.deliveryLocationLabel,
       data.deliveryLocationId ?? "",
     ),
-    diffField(
-      "broker",
-      "Broker",
-      data.broker,
-      `${data.brokerId ?? ""}:${data.broker}`,
-    ),
-    diffField("buyersOrderNo", "Buyer's order number", data.buyersOrderNo),
-    diffField("invoiceNo", "Invoice number", data.invoiceNo),
-    diffField("hsn", "HSN code", data.hsnCode),
     diffField("remarks", "Remarks", data.remarks),
     diffField("reason", "Change reason", data.reason),
     {

@@ -211,4 +211,38 @@ describe("restoreLayerScroll", () => {
     expect(frames.size).toBe(0);
     expect(box.listeners.size).toBe(0);
   });
+
+  test("marks each programmatic position and releases it on interaction", () => {
+    const box = new FakeScrollBox();
+    const positions: number[] = [];
+    let interactions = 0;
+    restoreLayerScroll(box as unknown as HTMLElement, 600, () => "/orders", {
+      onPosition: (top) => positions.push(top),
+      onInteraction: () => {
+        interactions += 1;
+      },
+    });
+
+    // The first offset is the clamp, not a new position chosen by the person.
+    expect(positions).toEqual([200]);
+    box.scrollHeight = 2000;
+    flush();
+    expect(positions).toEqual([200, 600]);
+
+    // A second, still-clamped restore leaves its interaction listener attached.
+    box.scrollTop = 0;
+    box.scrollHeight = 1000;
+    restoreLayerScroll(box as unknown as HTMLElement, 600, () => "/orders", {
+      onPosition: (top) => positions.push(top),
+      onInteraction: () => {
+        interactions += 1;
+      },
+    });
+    // A genuine interaction cancels the remaining loop and lets the outer
+    // recorder accept the next native scroll event.
+    box.listeners.get("pointerdown")?.();
+    expect(interactions).toBe(1);
+    expect(frames.size).toBe(0);
+    expect(box.listeners.size).toBe(0);
+  });
 });

@@ -114,8 +114,6 @@ async function seedDemoParties(lotNo = "KS-PACK-90") {
     }
   ).records;
   const partyId = parties[0]!.id;
-  // Shah Textiles carries a default broker, so the challan references test
-  // can confirm the broker auto-fills from the party pick.
   const customerName = "Shah Textiles";
   return {
     companyId,
@@ -622,7 +620,7 @@ test("color recipes add, search, sort and edit one color name on the detached pa
   await expect(page.getByText(/Peacock Blue/)).toHaveCount(0);
 });
 
-test("packing customer defaults stickers, challan references persist, and series FY reset toggles cleanly", async ({
+test("packing customer defaults stickers, challan saves without reference fields, and series FY reset toggles cleanly", async ({
   page,
   isMobile,
 }) => {
@@ -711,10 +709,25 @@ test("packing customer defaults stickers, challan references persist, and series
     .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
     .click();
 
-  // Create a challan, open collapsible References, save, and reopen.
+  // Create a challan without reference fields, then save and reopen it.
   await page.goto("/challans");
   await page.getByRole("button", { name: "New challan", exact: true }).click();
   const challanForm = page.locator('[data-work-page="challan-form"]');
+  const expectNoReferences = async () => {
+    await expect(
+      challanForm.getByRole("button", { name: /^References/ }),
+    ).toHaveCount(0);
+    for (const label of [
+      "Broker",
+      "Buyer's order number",
+      "Invoice number",
+      "HSN code",
+    ]) {
+      await expect(challanForm.getByLabel(label, { exact: true })).toHaveCount(
+        0,
+      );
+    }
+  };
   const challanNo = await nextChallanNumber(challanForm);
   await pickOption(
     page,
@@ -727,14 +740,10 @@ test("packing customer defaults stickers, challan references persist, and series
   // Pick the packed box through the bulk checklist, not a per-row picker.
   await pickPackedBoxByLot(page, challanForm, lotNo, isMobile);
 
-  // The row names the references already filled (the party pick can auto-fill
-  // a default broker), so match its leading word, not the whole summary.
-  await challanForm.getByRole("button", { name: /^References/ }).click();
+  await expectNoReferences();
   await challanForm
-    .getByLabel("Buyer's order number", { exact: true })
-    .fill("PO-55");
-  await challanForm.getByLabel("Invoice number", { exact: true }).fill("G-99");
-  await challanForm.getByLabel("HSN code", { exact: true }).fill("5402");
+    .getByLabel("Remarks", { exact: true })
+    .fill("Leave with security");
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
@@ -743,18 +752,13 @@ test("packing customer defaults stickers, challan references persist, and series
   });
   await expect(challanRow).toBeVisible();
 
-  // Reopen the challan and confirm References auto-opens with saved values.
+  // An ordinary edit reopens with its saved data and still has no references.
   await challanRow.click();
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
-  await expect(
-    challanForm.getByLabel("Buyer's order number", { exact: true }),
-  ).toHaveValue("PO-55");
-  await expect(
-    challanForm.getByLabel("Invoice number", { exact: true }),
-  ).toHaveValue("G-99");
-  await expect(challanForm.getByLabel("HSN code", { exact: true })).toHaveValue(
-    "5402",
+  await expect(challanForm.getByLabel("Remarks", { exact: true })).toHaveValue(
+    "Leave with security",
   );
+  await expectNoReferences();
 });
 
 test("series settings holds per-series terms and adds a custom numbering series", async ({

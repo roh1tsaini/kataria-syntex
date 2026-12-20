@@ -570,18 +570,10 @@ export function demoOperationRegisters(
       throw new RegisterError("invalid_request", 400);
     }
 
-    let broker = fields.broker;
-    if (fields.brokerId) {
-      const brokerEntry = findDemoParty(fields.brokerId);
-      if (!brokerEntry.party) throw new RegisterError("invalid_request", 400);
-      broker = brokerEntry.party.name;
-    }
-
     validateColors(fields.rows.map((r) => r.colorId));
     return {
       partyName: party.name,
       deliveryLocationLabel: location?.address ?? "",
-      broker,
       orderNo: resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
     };
   }
@@ -1351,10 +1343,6 @@ export function demoOperationRegisters(
         record.financialYear,
         record.partyName,
         record.deliveryLocationLabel,
-        record.broker,
-        record.buyersOrderNo,
-        record.invoiceNo,
-        record.hsnCode,
         record.customHeading,
         record.remarks,
         record.orderNo,

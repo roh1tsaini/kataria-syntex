@@ -970,6 +970,20 @@ function visibleWorkPageActions(
   return null;
 }
 
+/** The first visible wide heading whose own actions make it sticky. */
+function visibleWorkPageHeading(
+  container: HTMLElement | null,
+): HTMLElement | null {
+  if (!container) return null;
+  for (const heading of container.querySelectorAll<HTMLElement>(
+    '.work-page-heading[data-work-page-actions="true"]',
+  )) {
+    if (heading.closest("[hidden], [inert], .shell-page-exit") === null)
+      return heading;
+  }
+  return null;
+}
+
 /** How close to the bottom edge a docked action bar has to sit. */
 const WORK_ACTIONS_PINNED_SLACK = 8;
 
@@ -987,11 +1001,11 @@ function hasRegisterContent(container: HTMLElement | null): boolean {
  * Mirrors the visible page's sticky action bar onto the shell: on phone, one
  * attribute on `.app-shell-col` and the shell root says a bar is on screen, and
  * one says whether it is really docked at the bottom edge, which is what makes
- * it collide with the floating Search circle; on wide without tabs, the page
- * scroller itself carries the attribute its scroll padding reads. It lives in
- * its own component, so a work page's navigation never re-renders `Shell`, and
- * it replaces the ancestor `:has(.work-page-actions)` selectors that `shell.css`
- * used to answer with.
+ * it collide with the floating Search circle. On wide, a ResizeObserver follows
+ * the visible action-bearing heading and publishes its border-box height as
+ * `--work-heading-h`, which every wide scroller reads for its top clearance.
+ * The component lives outside the page tree, so page navigation never
+ * re-renders `Shell`, and no ancestor `:has()` sweep is needed.
  */
 function PhoneWorkActionsSync({
   phone,
@@ -1019,12 +1033,19 @@ function PhoneWorkActionsSync({
     if (!root || !column || !container) return;
     const bar = visibleWorkPageActions(container);
     if (phone) {
+      root.style.removeProperty("--work-heading-h");
       setBoolAttr(column, "data-work-actions", bar !== null);
       setBoolAttr(root, "data-work-actions", bar !== null);
       setBoolAttr(column, "data-register", hasRegisterContent(container));
-    } else if (!tabbed) {
-      // Wide without tabs: `.shell-scroll` itself reserves the bar's room.
-      setBoolAttr(container, "data-work-actions", bar !== null);
+    } else {
+      const heading = visibleWorkPageHeading(container);
+      if (heading) {
+        root.style.setProperty(
+          "--work-heading-h",
+          `${heading.getBoundingClientRect().height}px`,
+        );
+      } else root.style.removeProperty("--work-heading-h");
+      if (!tabbed) setBoolAttr(container, "data-work-actions", bar !== null);
     }
   }, [
     phone,
@@ -1045,6 +1066,32 @@ function PhoneWorkActionsSync({
     const container = scrollRef.current;
     if (!root || !column || !container) return;
     let bar: HTMLElement | null = null;
+    let heading: HTMLElement | null = null;
+    const measureHeading = () => {
+      if (
+        phone ||
+        heading === null ||
+        !heading.isConnected ||
+        heading.closest("[hidden], [inert], .shell-page-exit") !== null
+      ) {
+        root.style.removeProperty("--work-heading-h");
+        return;
+      }
+      root.style.setProperty(
+        "--work-heading-h",
+        `${heading.getBoundingClientRect().height}px`,
+      );
+    };
+    const syncHeading = () => {
+      const next = phone ? null : visibleWorkPageHeading(container);
+      if (next !== heading) {
+        headingResize.disconnect();
+        heading = next;
+        if (heading) headingResize.observe(heading);
+      }
+      measureHeading();
+    };
+    const headingResize = new ResizeObserver(measureHeading);
     // One rect read per coalesced frame, and only while a bar exists: the bar
     // is sticky, so its own edge is the answer for both the docked state and
     // the bottom padding the page reserves for it. The keyboard's visible edge
@@ -1071,9 +1118,10 @@ function PhoneWorkActionsSync({
         setBoolAttr(root, "data-work-actions", bar !== null);
         setBoolAttr(column, "data-register", hasRegisterContent(container));
         pinnedFrame.schedule();
-      } else if (!tabbed) {
-        setBoolAttr(container, "data-work-actions", bar !== null);
+      } else {
+        if (!tabbed) setBoolAttr(container, "data-work-actions", bar !== null);
       }
+      syncHeading();
     };
     sync();
     // A work page can reveal its action bar once async record data loads,
@@ -1098,6 +1146,8 @@ function PhoneWorkActionsSync({
       : null;
     return () => {
       resize.disconnect();
+      headingResize.disconnect();
+      root.style.removeProperty("--work-heading-h");
       container.removeEventListener("scroll", pinnedFrame.schedule);
       pinnedFrame.cancel();
       unsubscribeKeyboard?.();

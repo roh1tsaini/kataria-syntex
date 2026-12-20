@@ -86,7 +86,6 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     partyName: "SHRI RAM EMBROIDERY",
     deliveryLocationId: "loc1",
     deliveryLocationLabel: "Focal Point, Ludhiana",
-    hsnCode: "54023300",
     remarks: "Keep lots separate",
     challanNo: "DC1-267",
     reason: "",
@@ -330,21 +329,20 @@ describe("delivery challan", () => {
     expect(html).not.toContain("<script");
   });
 
-  test("optional fields print only when filled", () => {
-    const view = {
-      ...deliveryChallanView(challan(), sources),
-      broker: "R K AGENCY",
-      invoiceNo: "G-14",
-      buyersOrderNo: "",
-    };
-    const html = deliveryChallanHtml(view);
-    expect(html).toContain("Broker:");
-    expect(html).toContain("R K AGENCY");
-    expect(html).toContain("Invoice No.:");
-    expect(html).not.toContain("Buyer's Order No.:");
+  test("does not print broker, buyer order, invoice or HSN labels", () => {
+    const html = deliveryChallanHtml(deliveryChallanView(challan(), sources));
+    for (const label of [
+      "Broker:",
+      "Buyer's Order No.:",
+      "Invoice No.:",
+      "HSN:",
+    ]) {
+      expect(html).not.toContain(label);
+    }
+    expect(html).not.toContain('<dl class="extras"></dl>');
   });
 
-  test("wrapped names make a row taller and leave less room", () => {
+  test("wrapped names make a row taller", () => {
     const base = deliveryChallanView(challan(), sources).rows[0];
     expect(challanRowHeightMm({ ...base, denier: "300 LICHI" })).toBeLessThan(
       challanRowHeightMm({
@@ -352,15 +350,6 @@ describe("delivery challan", () => {
         denier: "225 RESAM SILK MILLS SPECIAL TWIST EXTRA",
       }),
     );
-    const plain = deliveryChallanView(challan(), sources);
-    expect(
-      challanRowSpaceMm({
-        ...plain,
-        broker: "R K AGENCY",
-        invoiceNo: "G-14",
-        buyersOrderNo: "PO 1",
-      }),
-    ).toBeLessThan(challanRowSpaceMm(plain));
   });
 
   test("totals count box rows once and loose rows by bags", () => {
@@ -648,28 +637,14 @@ describe("sales challan report", () => {
       expect(html).toContain(word);
   });
 
-  test("renders stored reference fields", () => {
-    const testSources = {
+  test("leaves the empty reference list off a delivery challan", () => {
+    const view = deliveryChallanView(challan(), {
       company,
       companyName: "Fallback",
       party,
       colors,
-    };
-    const filled = challan({
-      brokerId: "party-broker",
-      broker: "Mehta Agency",
-      buyersOrderNo: "PO-445",
-      invoiceNo: "G-712",
     });
-    const view = deliveryChallanView(filled, testSources);
-    expect(view.broker).toBe("Mehta Agency");
-    expect(view.buyersOrderNo).toBe("PO-445");
-    expect(view.invoiceNo).toBe("G-712");
-    expect(view.hsnCode).toBe("54023300");
-
     const html = deliveryChallanHtml(view);
-    for (const text of ["Mehta Agency", "PO-445", "G-712"]) {
-      expect(html).toContain(text);
-    }
+    expect(html).not.toContain('<dl class="extras">');
   });
 });

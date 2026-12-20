@@ -16,12 +16,14 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import {
   canWork,
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
+import { useMasters } from "@/store/masters";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
@@ -46,6 +48,10 @@ import {
   masterListRowLayout,
 } from "@/ui/components/register-loading";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import {
+  RegisterSectionChips,
+  REGISTER_ALL_SECTION,
+} from "@/ui/components/register-sections";
 import { Button } from "@/ui/components/ui/button";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -209,23 +215,26 @@ type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
  * columns the loaded screen draws. While auth is still resolving the full set
  * stays optimistic, matching the usual owner boot.
  */
-function useOverviewAccess(): number {
+function useOverviewAccess() {
   const user = useAuth((state) => state.user);
-  if (!user) return 4;
-  const ordersAllowed =
-    canWork(user, "orders.view") || canWork(user, "orders.manage");
-  const jobWorkAllowed =
-    canWork(user, "job_work.manage") || canWork(user, "stock.view");
-  const packingAllowed =
-    canWork(user, "stock.view") || canWork(user, "packing.manage");
-  const challansAllowed =
-    canWork(user, "stock.view") || canWork(user, "challans.manage");
-  return [
-    ordersAllowed,
-    jobWorkAllowed,
-    packingAllowed,
-    challansAllowed,
-  ].filter(Boolean).length;
+  if (!user) {
+    return {
+      ordersAllowed: true,
+      jobWorkAllowed: true,
+      packingAllowed: true,
+      challansAllowed: true,
+    };
+  }
+  return {
+    ordersAllowed:
+      canWork(user, "orders.view") || canWork(user, "orders.manage"),
+    jobWorkAllowed:
+      canWork(user, "job_work.manage") || canWork(user, "stock.view"),
+    packingAllowed:
+      canWork(user, "stock.view") || canWork(user, "packing.manage"),
+    challansAllowed:
+      canWork(user, "stock.view") || canWork(user, "challans.manage"),
+  };
 }
 
 function HomeSkeleton() {
@@ -233,10 +242,63 @@ function HomeSkeleton() {
   const { view: savedView } = useRegisterView("board");
   // Phone has no List/Board switch: it loads the section chip row over the list.
   const view = phone ? "list" : savedView;
-  const boardColumns = useOverviewAccess();
+  const access = useOverviewAccess();
+  const boardColumns = Object.values(access).filter(Boolean).length;
+  const companyId = useMasters((state) => state.activeCompanyId);
+  const companies = useMasters((state) => state.companies);
+  const companyName = companies.find(
+    (company) => company.id === companyId,
+  )?.name;
   return (
     <PageLayout width="wide" role="status" aria-label="Loading overview…">
       <StaticPageHeader title="Overview" />
+      {boardColumns > 0 && (
+        <MetricStrip
+          className="register-summary home-summary"
+          label="Company process summary"
+          caption={companyName ?? COMPANY_DETAILS.name}
+          reserveNotes
+          metrics={[
+            ...(access.ordersAllowed
+              ? [
+                  {
+                    label: "Active orders",
+                    singular: "Active order",
+                    value: undefined,
+                  },
+                ]
+              : []),
+            ...(access.jobWorkAllowed
+              ? [
+                  {
+                    label: "With job workers",
+                    singular: "Job work send",
+                    value: undefined,
+                  },
+                ]
+              : []),
+            ...(access.packingAllowed
+              ? [
+                  {
+                    label: "Available packed stock",
+                    singular: "Available packed box",
+                    value: undefined,
+                    unit: "boxes",
+                  },
+                ]
+              : []),
+            ...(access.challansAllowed
+              ? [
+                  {
+                    label: "Challans",
+                    singular: "Challan",
+                    value: undefined,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
       <section
         className="register-section process-overview"
         data-view={view}
@@ -308,7 +370,9 @@ function HomeSkeleton() {
           <div className="register-note" role="note">
             <Info aria-hidden />
             <div className="process-note-line">
-              <span>Only records that still need action appear here.</span>
+              <span>
+                Only records that still need action appear here.{"\u00A0"}
+              </span>
               <button
                 type="button"
                 className="process-why-trigger"
@@ -318,6 +382,29 @@ function HomeSkeleton() {
                 Why?
               </button>
             </div>
+          </div>
+        )}
+        {boardColumns > 0 && phone && (
+          <div className="contents" inert>
+            <RegisterSectionChips
+              label="Overview sections"
+              sections={[
+                ...(access.ordersAllowed
+                  ? [{ id: "orders", label: "Active orders" }]
+                  : []),
+                ...(access.jobWorkAllowed
+                  ? [{ id: "job_work", label: "With job workers" }]
+                  : []),
+                ...(access.packingAllowed
+                  ? [{ id: "packing", label: "Available packed stock" }]
+                  : []),
+                ...(access.challansAllowed
+                  ? [{ id: "challans", label: "Challans" }]
+                  : []),
+              ]}
+              value={REGISTER_ALL_SECTION}
+              onChange={() => {}}
+            />
           </div>
         )}
         <RegisterCard>

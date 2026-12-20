@@ -766,9 +766,120 @@ test("fields use one focus edge in every skin and retain error feedback", async 
   page,
 }, testInfo) => {
   await page.goto("/tests/ui/fixtures/controls.html");
+  await page.evaluate(() => {
+    const section = document.createElement("section");
+    section.setAttribute("aria-label", "Text fields");
+    section.style.cssText =
+      "display:grid;gap:var(--space-grid);width:14rem;max-width:100%";
+    const input = document.createElement("input");
+    input.className =
+      "ui-input rounded-(--radius-control) border border-input bg-card px-(--control-px) text-foreground outline-none";
+    input.setAttribute("aria-label", "Plain input");
+    input.defaultValue = "test";
+    const textarea = document.createElement("textarea");
+    textarea.dataset.slot = "textarea";
+    textarea.className =
+      "min-h-[calc(var(--control-h)*2)] rounded-(--radius-control) border border-input bg-card px-(--control-px) py-2 text-foreground outline-none";
+    textarea.setAttribute("aria-label", "Plain textarea");
+    textarea.defaultValue = "test";
+    section.append(input, textarea);
+    document.querySelector("main")?.append(section);
+  });
+  const input = page.getByRole("textbox", { name: "Plain input", exact: true });
+  const textarea = page.getByRole("textbox", {
+    name: "Plain textarea",
+    exact: true,
+  });
   const weight = page.getByRole("textbox", { name: "Weight", exact: true });
   const group = page.locator('[data-slot="input-group"]');
   const select = page.getByRole("combobox", { name: "Wrapped selected value" });
+  const fields = [
+    { painted: input, focus: input },
+    { painted: textarea, focus: textarea },
+    { painted: select, focus: select },
+    { painted: group, focus: weight },
+  ];
+
+  const tokens = async () =>
+    page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.display = "none";
+      probe.style.color = "var(--ring)";
+      probe.style.borderColor = "var(--destructive)";
+      document.body.append(probe);
+      const style = getComputedStyle(probe);
+      const values = {
+        ring: style.color,
+        destructive: style.borderTopColor,
+        foreground: "",
+      };
+      probe.style.color = "var(--foreground)";
+      values.foreground = style.color;
+      probe.remove();
+      return values;
+    });
+  const readField = async (locator: Locator) =>
+    locator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        rect: element.getBoundingClientRect().toJSON(),
+        borderToken: style.getPropertyValue("--border-w").trim(),
+        borderWidth: style.borderTopWidth,
+        borderColor: style.borderTopColor,
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineOffset: style.outlineOffset,
+        outlineColor: style.outlineColor,
+        boxShadow: style.boxShadow,
+      };
+    });
+  const checkField = async (
+    field: { painted: Locator; focus: Locator },
+    width: string,
+    color: string,
+  ) => {
+    await expect
+      .poll(() =>
+        field.painted.evaluate((element) =>
+          getComputedStyle(element).getPropertyValue("--border-w").trim(),
+        ),
+      )
+      .toBe(width);
+    // Chromium snaps a fractional resting border down to a whole CSS pixel.
+    // Compare it with a probe of the specified width so Bold checks the real
+    // 1.5px token without hiding that browser behavior.
+    const restingCssWidth = await page.evaluate((tokenWidth) => {
+      const probe = document.createElement("div");
+      probe.style.borderStyle = "solid";
+      probe.style.borderTopWidth = tokenWidth;
+      document.body.append(probe);
+      const resolved = getComputedStyle(probe).borderTopWidth;
+      probe.remove();
+      return resolved;
+    }, width);
+    await expect(field.painted).toHaveCSS("border-top-width", restingCssWidth);
+    await expect
+      .poll(() =>
+        field.painted.evaluate((element) =>
+          getComputedStyle(element).getPropertyValue("--field-focus-w").trim(),
+        ),
+      )
+      .toBe("2px");
+    const resting = await readField(field.painted);
+    expect(resting.borderToken).toBe(width);
+    expect(resting.borderWidth).toBe(restingCssWidth);
+    await field.focus.focus();
+    await expect(field.focus).toBeFocused();
+    await expect(field.painted).toHaveCSS("outline-style", "solid");
+    await expect(field.painted).toHaveCSS("outline-width", "2px");
+    await expect(field.painted).toHaveCSS("outline-offset", "-2px");
+    await expect(field.painted).toHaveCSS("outline-color", color);
+    await expect(field.painted).toHaveCSS("border-top-color", color);
+    await expect(field.painted).toHaveCSS("box-shadow", "none");
+    const focused = await readField(field.painted);
+    expect(focused.rect).toEqual(resting.rect);
+    expect(focused.outlineColor).toBe(focused.borderColor);
+  };
 
   for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
     for (const dark of [false, true]) {
@@ -779,59 +890,84 @@ test("fields use one focus edge in every skin and retain error feedback", async 
         },
         { skin, dark },
       );
-      await weight.focus();
-      await expect(group).toHaveCSS("outline-style", "solid");
-      await expect(group).toHaveCSS("outline-width", "2px");
-      await expect(group).toHaveCSS("outline-offset", "-2px");
-      // Focused fields paint one soft outer halo on the group, while the inner
-      // control never draws a second ring or shadow of its own.
-      await expect(group).not.toHaveCSS("box-shadow", "none");
+      const { ring } = await tokens();
+      for (const field of fields) await checkField(field, "1px", ring);
       await expect(weight).toHaveCSS("outline-style", "none");
       await expect(weight).toHaveCSS("box-shadow", "none");
-      await select.focus();
-      await expect(select).toHaveCSS("outline-offset", "-2px");
     }
   }
 
-  await weight.focus();
-  const validShadow = await group.evaluate(
-    (element) => getComputedStyle(element).boxShadow,
-  );
+  const { destructive } = await tokens();
   await weight.evaluate((element) =>
     element.setAttribute("aria-invalid", "true"),
   );
-  await weight.focus();
-  const errorEdge = await group.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      border: style.borderTopColor,
-      outline: style.outlineColor,
-      boxShadow: style.boxShadow,
-    };
+  await checkField({ painted: group, focus: weight }, "1px", destructive);
+  await expect(weight).toHaveCSS("outline-style", "none");
+  await expect(weight).toHaveCSS("box-shadow", "none");
+  await page.screenshot({
+    path: testInfo.outputPath("field-focus-invalid.png"),
+    fullPage: true,
   });
-  expect(errorEdge.outline).toBe(errorEdge.border);
-  expect(errorEdge.boxShadow).not.toBe("none");
-  expect(errorEdge.boxShadow).not.toBe(validShadow);
   await weight.evaluate((element) => element.removeAttribute("aria-invalid"));
   await page.screenshot({
     path: testInfo.outputPath("field-focus.png"),
     fullPage: true,
   });
 
-  // High contrast drops the soft outer halo while keeping the crisp focus edge.
-  await page.evaluate(() => {
-    document.documentElement.dataset.contrast = "high";
-  });
-  await weight.focus();
-  await expect(group).toHaveCSS("outline-style", "solid");
-  await expect(group).toHaveCSS("outline-width", "2px");
-  await expect(group).toHaveCSS("outline-offset", "-2px");
-  await expect(group).toHaveCSS("box-shadow", "none");
-  await expect(weight).toHaveCSS("outline-style", "none");
-  await expect(weight).toHaveCSS("box-shadow", "none");
+  for (const contrast of ["high", "max"]) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.contrast = value;
+    }, contrast);
+    const { ring, foreground } = await tokens();
+    if (contrast === "max") expect(ring).toBe(foreground);
+    for (const field of fields) await checkField(field, "1px", ring);
+    await expect(weight).toHaveCSS("outline-style", "none");
+    await expect(weight).toHaveCSS("box-shadow", "none");
+    await page.screenshot({
+      path: testInfo.outputPath(`field-focus-${contrast}.png`),
+      fullPage: true,
+    });
+  }
   await page.evaluate(() => {
     delete document.documentElement.dataset.contrast;
+    document.documentElement.dataset.borderContrast = "bold";
   });
+  const { ring: boldRing } = await tokens();
+  for (const field of fields) await checkField(field, "1.5px", boldRing);
+  await page.screenshot({
+    path: testInfo.outputPath("field-focus-bold.png"),
+    fullPage: true,
+  });
+
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.borderContrast;
+  });
+  await page.emulateMedia({ forcedColors: "active" });
+  const highlight = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.color = "Highlight";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  for (const field of fields) {
+    await expect(field.painted).toHaveCSS("border-top-width", "1px");
+    const resting = await readField(field.painted);
+    await field.focus.focus();
+    await expect(field.painted).toHaveCSS("outline-style", "solid");
+    await expect(field.painted).toHaveCSS("outline-width", "2px");
+    await expect(field.painted).toHaveCSS("outline-offset", "-2px");
+    await expect(field.painted).toHaveCSS("border-top-color", highlight);
+    await expect(field.painted).toHaveCSS("outline-color", highlight);
+    await expect(field.painted).toHaveCSS("box-shadow", "none");
+    expect((await readField(field.painted)).rect).toEqual(resting.rect);
+  }
+  await page.screenshot({
+    path: testInfo.outputPath("field-focus-forced-colors.png"),
+    fullPage: true,
+  });
+  await page.emulateMedia({ forcedColors: "none" });
 
   await weight.evaluate((element) => element.setAttribute("disabled", ""));
   await expect(group).toHaveCSS("opacity", "0.45");

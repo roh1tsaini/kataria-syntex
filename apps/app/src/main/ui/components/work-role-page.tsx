@@ -138,9 +138,22 @@ function RoleForm({
       title={role ? "Edit work role" : "Add work role"}
       onBack={requestBack}
       backDisabled={busy}
+      actions={
+        <LoadingButton
+          type="submit"
+          form="work-role-form-fields"
+          loading={busy}
+        >
+          {role ? "Save changes" : "Add work role"}
+        </LoadingButton>
+      }
     >
       {dialog}
-      <form onSubmit={submit} className="work-page-form w-full">
+      <form
+        id="work-role-form-fields"
+        onSubmit={submit}
+        className="work-page-form w-full"
+      >
         {error && (
           <div ref={noticeRef}>
             <ScreenNotice tone="error">{error}</ScreenNotice>
@@ -201,11 +214,6 @@ function RoleForm({
             ))}
           </div>
         </fieldset>
-        <div className="work-page-actions">
-          <LoadingButton type="submit" loading={busy}>
-            {role ? "Save changes" : "Add work role"}
-          </LoadingButton>
-        </div>
       </form>
     </WorkPage>
   );

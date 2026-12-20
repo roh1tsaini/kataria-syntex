@@ -442,19 +442,21 @@ test("CSS keyboard lift uses GPU translate and never transitions bottom", () => 
   }
 });
 
-test("wide tabbed panes and the Settings task workspace keep the save bar's scroll padding", () => {
+test("wide scrollers reserve the sticky heading's measured top clearance", () => {
   const shellCss = readApp("src/main/ui/components/shell.css");
-  // The sticky save bar's clearance must hold in every wide scroll box, not
-  // only the non-tabbed one: a tabbed form and a Settings task each scroll in
-  // their own pane.
+  // The top-parallel actions must not cover a focused field in any wide
+  // scroll box: a route, a tabbed form and a Settings task each scroll in
+  // their own pane. The shell publishes the visible heading's actual height.
   const rule = cssRules(shellCss).find(
     (entry) =>
-      entry.selector.includes('.shell-scroll[data-work-actions="true"]') &&
-      entry.body.includes("scroll-padding-bottom"),
+      entry.selector.includes(".shell-scroll") &&
+      entry.body.includes("scroll-padding-top") &&
+      entry.body.includes("calc(var(--work-heading-h, 0px) + var(--space-3))"),
   );
   expect(rule).toBeDefined();
   expect(rule?.selector).toContain(".shell-tab-pane.shell-scroll");
   expect(rule?.selector).toContain(".settings-task-workspace.shell-scroll");
+  expect(rule?.body).not.toContain("scroll-padding-bottom");
 });
 
 test("hidden tabs, inert layers and collapsed sections pause descendant animations", () => {
@@ -1024,7 +1026,7 @@ test("phone shell avoids body:has() storms, lazy-mounts closed action sheets and
   }
   for (const attribute of [
     '.app-shell-col[data-register="true"]',
-    '.shell-scroll[data-work-actions="true"]',
+    '.app-shell-col[data-work-actions="true"]',
     '.app-shell-col:not([data-topbar="true"])',
   ]) {
     expect(

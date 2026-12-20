@@ -1154,9 +1154,10 @@ function RouteSearchList({
   // a hover never draws the browser's own bubble beside the field.
   const clearTooltip = useTooltip("Clear search");
   const settled = Boolean(trimmed) && !loading && !pending && !error;
-  // The wide palette's field wears the shared field class, so the focus ring,
-  // the halo and their contrast steps come from primitives.css. A phone pill
-  // draws its own surface and keeps a frameless input inside it.
+  // The wide palette's field wears the shared field class, so its plain 2px
+  // single-tone focus edge and contrast steps come from primitives.css. A phone
+  // pill draws the same border around its own surface, with no halo, and keeps
+  // a frameless input inside it.
   const input = (
     <input
       ref={inputRef}

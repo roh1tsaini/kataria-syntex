@@ -65,7 +65,6 @@ const challan = {
   partyName: "Party",
   deliveryLocationId: null,
   deliveryLocationLabel: "",
-  hsnCode: "",
   remarks: "",
   rows: [challanRow],
 };
@@ -223,11 +222,18 @@ describe("packing and challan links", () => {
     });
   });
 
-  test("old stored records with removed transport fields still parse", () => {
-    // Records saved before the transport & consignee removal keep those keys
-    // in their JSON; the schemas strip unknown keys, so old rows read fine.
+  test("old stored records with removed fields still parse", () => {
+    // Schemas strip unknown keys, so old rows read fine without carrying
+    // removed transport and reference values into the current record.
     const legacy = challanRecordSchema.parse({
       ...challan,
+      brokerId: "broker-1",
+      broker: "Old Broker",
+      buyersOrderNo: "BUY-OLD",
+      invoiceNo: "INV-OLD",
+      hsnCode: "5402",
+      orderId: "order-1",
+      orderNo: "ORD-7",
       consigneePartyId: "party-2",
       consigneeName: "Surat Weaver",
       consigneeAddress: "Pandesara GIDC",
@@ -252,6 +258,13 @@ describe("packing and challan links", () => {
       totalBags: 1,
     });
     expect(legacy.challanNo).toBe("RT1-1");
+    expect(legacy.orderId).toBe("order-1");
+    expect(legacy.orderNo).toBe("ORD-7");
+    expect("brokerId" in legacy).toBe(false);
+    expect("broker" in legacy).toBe(false);
+    expect("buyersOrderNo" in legacy).toBe(false);
+    expect("invoiceNo" in legacy).toBe(false);
+    expect("hsnCode" in legacy).toBe(false);
     expect("consigneeName" in legacy).toBe(false);
     expect("through" in legacy).toBe(false);
     expect("vehicleNo" in legacy).toBe(false);

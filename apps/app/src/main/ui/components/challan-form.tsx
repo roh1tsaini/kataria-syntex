@@ -38,7 +38,6 @@ import {
 } from "@/lib/operation-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
-import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
@@ -1154,13 +1153,6 @@ export function ChallanForm({
   const [deliveryLocationId, setDeliveryLocationId] = useState<string>(
     initialDraft?.deliveryLocationId ?? NONE_LOCATION,
   );
-  const [brokerId, setBrokerId] = useState<string | null>(
-    initialDraft?.brokerId ?? null,
-  );
-  const [broker, setBroker] = useState(initialDraft?.broker ?? "");
-  const [buyersOrderNo, setBuyersOrderNo] = useState(
-    initialDraft?.buyersOrderNo ?? "",
-  );
   // Capture a link's prefill once per form: the page clears it from the
   // address after mount so the next New challan starts clean.
   const [prefill] = useState(() => ({
@@ -1172,8 +1164,6 @@ export function ChallanForm({
     initialDraft?.orderId ?? prefill.orderId,
   );
   const [orderNo, setOrderNo] = useState(initialDraft?.orderNo ?? "");
-  const [invoiceNo, setInvoiceNo] = useState(initialDraft?.invoiceNo ?? "");
-  const [hsnCode, setHsnCode] = useState(initialDraft?.hsnCode ?? "");
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
   // One unit for the whole items section: every row's weights follow it, and
   // saved challans keep their weights in kg.
@@ -1249,11 +1239,6 @@ export function ChallanForm({
       partyId,
       orderId,
       deliveryLocationId,
-      brokerId,
-      broker,
-      buyersOrderNo,
-      invoiceNo,
-      hsnCode,
       remarks,
       rows,
       unit,
@@ -1268,11 +1253,6 @@ export function ChallanForm({
       partyId,
       orderId,
       deliveryLocationId,
-      brokerId,
-      broker,
-      buyersOrderNo,
-      invoiceNo,
-      hsnCode,
       remarks,
       rows,
       unit,
@@ -1299,9 +1279,6 @@ export function ChallanForm({
   const headingId = useId();
   const seriesId = useId();
   const locationLabelId = useId();
-  const buyersOrderId = useId();
-  const invoiceId = useId();
-  const hsnId = useId();
   const remarksId = useId();
   const reasonId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -1309,29 +1286,6 @@ export function ChallanForm({
   // for: the record the server confirmed and whether to print it afterwards.
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
-
-  const hasInitialReferences = Boolean(
-    initialDraft &&
-    (initialDraft.brokerId ||
-      initialDraft.broker ||
-      initialDraft.buyersOrderNo ||
-      initialDraft.invoiceNo ||
-      initialDraft.hsnCode),
-  );
-
-  const resolvedBroker = brokerId
-    ? (parties.find((item) => item.id === brokerId)?.name ?? broker)
-    : broker.trim();
-  // The collapsed row names the references already filled, so staff see them
-  // without opening it.
-  const referencesSummary = useMemo(() => {
-    const parts: string[] = [];
-    if (resolvedBroker) parts.push(`Broker: ${resolvedBroker}`);
-    if (buyersOrderNo.trim()) parts.push(`Order: ${buyersOrderNo.trim()}`);
-    if (invoiceNo.trim()) parts.push(`Invoice: ${invoiceNo.trim()}`);
-    if (hsnCode.trim()) parts.push(`HSN: ${hsnCode.trim()}`);
-    return parts.join(" · ");
-  }, [resolvedBroker, buyersOrderNo, invoiceNo, hsnCode]);
 
   const stockById = useMemo(
     () => new Map((stock ?? []).map((item) => [item.id, item])),
@@ -1869,11 +1823,6 @@ export function ChallanForm({
         activeLocationId === NONE_LOCATION ? null : activeLocationId,
       deliveryLocationLabel:
         activeLocationId === NONE_LOCATION ? "" : locationLabel,
-      brokerId,
-      broker: resolvedBroker,
-      buyersOrderNo: buyersOrderNo.trim(),
-      invoiceNo: invoiceNo.trim(),
-      hsnCode: hsnCode.trim(),
       remarks: remarks.trim(),
       rows: rows.map((row) => ({
         ...row,
@@ -1935,6 +1884,40 @@ export function ChallanForm({
       }
       onBack={requestBack}
       backDisabled={locked}
+      actions={
+        canSave ? (
+          <>
+            <OperationSaveRecovery {...operationSave} />
+            {!recovery && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() => {
+                    printAfterSave.current = true;
+                    formRef.current?.requestSubmit();
+                  }}
+                >
+                  <Printer aria-hidden />
+                  Save &amp; print
+                </Button>
+                <LoadingButton
+                  type="submit"
+                  form="challan-form-fields"
+                  loading={operationSave.busy === "write"}
+                  disabled={locked}
+                  onClick={() => {
+                    printAfterSave.current = false;
+                  }}
+                >
+                  {initialDraft ? "Save changes" : "Save challan"}
+                </LoadingButton>
+              </>
+            )}
+          </>
+        ) : undefined
+      }
     >
       {dialog}
       <form
@@ -2040,24 +2023,6 @@ export function ChallanForm({
                 partyId: undefined,
               }));
               if (id !== partyId) setDeliveryLocationId(NONE_LOCATION);
-              if (id && !brokerId && !broker) {
-                const picked = (partyMastersQuery.data?.records ?? []).find(
-                  (record) => record.kind === "party" && record.id === id,
-                );
-                if (
-                  picked?.kind === "party" &&
-                  "defaultBrokerId" in picked &&
-                  picked.defaultBrokerId
-                ) {
-                  const defaultBroker = parties.find(
-                    (item) => item.id === picked.defaultBrokerId,
-                  );
-                  if (defaultBroker) {
-                    setBrokerId(defaultBroker.id);
-                    setBroker(defaultBroker.name);
-                  }
-                }
-              }
             }}
           />
           <PickerField
@@ -2065,7 +2030,7 @@ export function ChallanForm({
             value={orderId}
             options={orderOptions}
             placeholder="Choose order"
-            description="Fills blank party and buyer's order number."
+            description="Fills a blank Party and links its order number."
             optional
             clearLabel="None"
             onChange={pickOrder}
@@ -2446,78 +2411,6 @@ export function ChallanForm({
         </div>
 
         <div className="job-section">
-          <DisclosureRow
-            summary={
-              referencesSummary
-                ? `References · ${referencesSummary}`
-                : "References"
-            }
-            defaultOpen={hasInitialReferences}
-          >
-            <div className="job-field-grid">
-              <PickerField
-                label="Broker"
-                value={brokerId}
-                options={partyOptions}
-                placeholder="Choose broker"
-                description={
-                  !brokerId && broker ? `Saved broker: ${broker}` : undefined
-                }
-                optional
-                clearLabel="None"
-                addLabel={canCreateParty ? "Add broker" : undefined}
-                onAdd={
-                  canCreateParty
-                    ? (name) => addParty(name).then((party) => party.id)
-                    : undefined
-                }
-                onChange={(id) => {
-                  setBrokerId(id);
-                  setBroker(
-                    id
-                      ? (parties.find((item) => item.id === id)?.name ?? "")
-                      : "",
-                  );
-                }}
-              />
-              <Field>
-                <FieldLabel htmlFor={buyersOrderId}>
-                  Buyer&apos;s order number
-                </FieldLabel>
-                <Input
-                  id={buyersOrderId}
-                  value={buyersOrderNo}
-                  enterKeyHint="next"
-                  maxLength={60}
-                  placeholder="Purchase or order ref"
-                  onChange={(event) => setBuyersOrderNo(event.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={invoiceId}>Invoice number</FieldLabel>
-                <Input
-                  id={invoiceId}
-                  value={invoiceNo}
-                  enterKeyHint="next"
-                  maxLength={60}
-                  placeholder="Linked invoice no"
-                  onChange={(event) => setInvoiceNo(event.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={hsnId}>HSN code</FieldLabel>
-                <Input
-                  id={hsnId}
-                  value={hsnCode}
-                  enterKeyHint="next"
-                  maxLength={16}
-                  placeholder="e.g. 5402"
-                  className="tabular-nums"
-                  onChange={(event) => setHsnCode(event.target.value)}
-                />
-              </Field>
-            </div>
-          </DisclosureRow>
           <Field>
             <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
             <Textarea
@@ -2603,36 +2496,6 @@ export function ChallanForm({
       </form>
 
       {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
-      <div className="work-page-actions">
-        {canSave && <OperationSaveRecovery {...operationSave} />}
-        {canSave && !recovery && (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={locked}
-              onClick={() => {
-                printAfterSave.current = true;
-                formRef.current?.requestSubmit();
-              }}
-            >
-              <Printer aria-hidden />
-              Save &amp; print
-            </Button>
-            <LoadingButton
-              type="submit"
-              form="challan-form-fields"
-              loading={operationSave.busy === "write"}
-              disabled={locked}
-              onClick={() => {
-                printAfterSave.current = false;
-              }}
-            >
-              {initialDraft ? "Save changes" : "Save challan"}
-            </LoadingButton>
-          </>
-        )}
-      </div>
     </WorkPage>
   );
 }

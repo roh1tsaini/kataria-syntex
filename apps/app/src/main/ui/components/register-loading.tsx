@@ -174,7 +174,7 @@ registerDataCache(clearRegisterColumnWidths);
  * Every action lives inside that menu now, so no labelled button placeholders
  * are needed at any width.
  */
-function LoadingMoreButton() {
+export function LoadingMoreButton() {
   return (
     <Button
       type="button"

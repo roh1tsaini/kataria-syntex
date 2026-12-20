@@ -262,9 +262,9 @@
      one small step after the previous and still finishes within the sidebar's
      own 220ms. */
   transition:
-    opacity calc(var(--duration-navigation) - 60ms) var(--ease-surface),
-    transform calc(var(--duration-navigation) - 60ms) var(--ease-surface);
-  transition-delay: calc(var(--char-i) * 12ms);
+    opacity var(--duration-brand-weave-open) var(--ease-surface),
+    transform var(--duration-brand-weave-open) var(--ease-surface);
+  transition-delay: calc(var(--char-i) * var(--delay-brand-char-open));
 }
 /* Collapsed, every letter has faded and tucked toward the `t`, the even and
    odd letters resting at opposite small offsets. Opening weaves them in as an
@@ -275,7 +275,7 @@
   transform: translate(-0.22em, 0.16em);
   transition-duration: var(--duration-morph-exit);
   transition-timing-function: var(--ease-exit);
-  transition-delay: calc((5 - var(--char-i)) * 8ms);
+  transition-delay: calc((5 - var(--char-i)) * var(--delay-brand-char-close));
 }
 .threads-mark-mid-wrap[data-collapsed="true"]
   .threads-mark-char:nth-child(even) {

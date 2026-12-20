@@ -112,7 +112,6 @@ export type ChallanPrintSources = {
   company: MasterRecord | null | undefined;
   companyName: string;
   party: MasterRecord | null | undefined;
-  broker?: MasterRecord | null | undefined;
   colors: ReadonlyMap<string, ColorMaster>;
   /** Per-series print terms; blank falls back to the company terms. */
   seriesTerms?: string | null;
@@ -139,7 +138,6 @@ export function deliveryChallanView(
   options: { triplicate?: boolean } = {},
 ): DeliveryChallanView {
   const party = sources.party?.kind === "party" ? sources.party : null;
-  const brokerParty = sources.broker?.kind === "party" ? sources.broker : null;
   const deliveryAt = resolveDeliveryAt(record, party);
   const copies: ChallanCopy[] = options.triplicate
     ? ["Original", "Duplicate", "Triplicate"]
@@ -156,10 +154,6 @@ export function deliveryChallanView(
     firm,
     party: partyFromMaster(party, record.partyName),
     deliveryAt,
-    broker: record.broker || brokerParty?.name || "",
-    buyersOrderNo: record.buyersOrderNo,
-    invoiceNo: record.invoiceNo,
-    hsnCode: record.hsnCode,
     remarks: record.remarks,
     rows: challanViewRows(record.rows, sources.colors),
     copies,
@@ -180,8 +174,7 @@ export type JobWorkSendPrintSources = {
 /**
  * A job-work send as the same view model a sales challan prints through, so
  * the A5 two-up slip layout (`deliveryChallanHtml`) is shared, not copied. The
- * job worker prints as the party and the optional order number as the buyer's
- * order reference.
+ * job worker prints as the party and its linked order number as Order No.
  */
 export function jobWorkSendView(
   record: JobWorkSendRecord,
@@ -205,10 +198,7 @@ export function jobWorkSendView(
     firm,
     party: partyFromMaster(jobWorker, record.jobWorkerName),
     deliveryAt: null,
-    broker: "",
-    buyersOrderNo: record.orderNo,
-    invoiceNo: "",
-    hsnCode: "",
+    orderNo: record.orderNo,
     remarks: record.remarks,
     rows: challanViewRows(record.rows, sources.colors),
     copies,

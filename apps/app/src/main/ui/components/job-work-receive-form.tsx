@@ -1568,6 +1568,23 @@ export function JobWorkReceiveForm({
       }
       onBack={requestBack}
       backDisabled={locked}
+      actions={
+        canSave ? (
+          <>
+            <OperationSaveRecovery {...operationSave} />
+            {!recovery && (
+              <LoadingButton
+                type="submit"
+                form="job-work-receive-fields"
+                loading={operationSave.busy === "write"}
+                disabled={locked}
+              >
+                {initialDraft ? "Save changes" : "Save receive"}
+              </LoadingButton>
+            )}
+          </>
+        ) : undefined
+      }
     >
       {dialog}
       <form
@@ -2190,19 +2207,6 @@ export function JobWorkReceiveForm({
       </form>
 
       {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
-      <div className="work-page-actions">
-        {canSave && <OperationSaveRecovery {...operationSave} />}
-        {canSave && !recovery && (
-          <LoadingButton
-            type="submit"
-            form="job-work-receive-fields"
-            loading={operationSave.busy === "write"}
-            disabled={locked}
-          >
-            {initialDraft ? "Save changes" : "Save receive"}
-          </LoadingButton>
-        )}
-      </div>
     </WorkPage>
   );
 }

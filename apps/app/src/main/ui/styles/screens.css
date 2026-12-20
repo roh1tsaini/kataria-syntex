@@ -2759,7 +2759,12 @@ button.receipt-title {
         transform var(--duration-morph-open) var(--ease-morph);
     }
     /* Folding clears the label first so text never smears as the circle
-       closes. */
+       closes, whether scrolling or the complete label's fit caused the fold. */
+    .page-primary-action[data-fab-fold="true"] > span {
+      transition:
+        opacity var(--duration-fast) var(--ease-out),
+        transform var(--duration-morph-exit) var(--ease-morph);
+    }
     .mobile-primary-action-host[data-scroll-direction="down"]
       .page-primary-action:not(:focus-visible)
       > span {
@@ -2768,11 +2773,17 @@ button.receipt-title {
         transform var(--duration-morph-exit) var(--ease-morph);
     }
   }
-  /* Folded: the width closes to the exact button height and inline padding
-     centers the icon into a 1:1 circle with no jump. The state sits on the
-     action's own slot, so a fold mid-scroll restyles the action and nothing
-     else on the page. It stays outside the motion query above, because reduced
-     motion removes the transition and never the folded state. */
+  /* Folded: a label that cannot fit in full and a downward scroll both close
+     to the exact button height. Inline padding centers the icon into a 1:1
+     circle with no jump. The scroll state sits on the action's own slot, so a
+     fold mid-scroll restyles the action and nothing else on the page. Both
+     states stay outside the motion query above, because reduced motion removes
+     the transition and never the folded state. */
+  .page-primary-action[data-fab-fold="true"] {
+    width: var(--control-h);
+    gap: 0;
+    padding-inline: var(--fab-circle-pad);
+  }
   .mobile-primary-action-host[data-scroll-direction="down"]
     .page-primary-action:not(:focus-visible) {
     width: var(--control-h);
@@ -2780,6 +2791,10 @@ button.receipt-title {
     padding-inline: var(--fab-circle-pad);
   }
   /* Folding clears the label first so text never smears as the circle closes. */
+  .page-primary-action[data-fab-fold="true"] > span {
+    opacity: 0;
+    transform: translateX(6px);
+  }
   .mobile-primary-action-host[data-scroll-direction="down"]
     .page-primary-action:not(:focus-visible)
     > span {

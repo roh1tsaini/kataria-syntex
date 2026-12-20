@@ -107,7 +107,6 @@ export async function printChallanRecord(
       company: companies.find((row) => row.id === record.companyId),
       companyName: companyName(record.companyId),
       party: partyById.get(record.partyId),
-      broker: record.brokerId ? partyById.get(record.brokerId) : undefined,
       colors: colorMap(colors),
       // A series with its own terms prints them; blank falls back to the
       // company terms (server-side shared documents) then the standard lines.

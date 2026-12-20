@@ -12,7 +12,6 @@ import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
 import type { BoxAllocationStatus } from "@kataria-syntex/shared/packing-challan-core";
 import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { Badge } from "./ui/badge";
@@ -91,7 +90,6 @@ export function PackingDetailsPage({
   onHistory,
   onDelete,
 }: PackingDetailsPageProps) {
-  const phone = useFormFactor();
   const title = record.lotNo || "Packing entry";
   const financialYear = record.financialYear || financialYearLabel(record.date);
   // Stickers print per packed box, so an all-reject entry offers none.
@@ -152,8 +150,41 @@ export function PackingDetailsPage({
       Edit packing
     </Button>
   ) : null;
+  const handoffs =
+    availableBoxes > 0 && (canSendToJobWork || canMakeChallan) ? (
+      <>
+        {canSendToJobWork && (
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                to={`/job-work?tab=sent&task=new&packingId=${encodeURIComponent(record.id)}`}
+              />
+            }
+          >
+            <Send aria-hidden="true" />
+            Send to job worker
+          </Button>
+        )}
+        {canMakeChallan && (
+          <Button
+            variant={canSend ? "outline" : "default"}
+            nativeButton={false}
+            render={
+              <Link
+                to={`/challans?task=new&packingId=${encodeURIComponent(record.id)}`}
+              />
+            }
+          >
+            <FileText aria-hidden="true" />
+            Make challan
+          </Button>
+        )}
+      </>
+    ) : null;
   const actions = (
     <>
+      {handoffs}
       <MoreMenu items={moreItems} label="More packing actions" />
       {primary}
     </>
@@ -165,6 +196,8 @@ export function PackingDetailsPage({
       title={title}
       description={`Packed ${fmtDay(record.date)} · ${financialYear}`}
       onBack={onBack}
+      actions={actions}
+      actionsClassName="job-detail-footer"
     >
       <section className="ui-surface job-summary" aria-label="Packing summary">
         <div className="job-summary-head">
@@ -189,7 +222,6 @@ export function PackingDetailsPage({
               <KgValue kg={record.totalLessKg} />
             </p>
           </div>
-          {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         <dl className="job-facts">
           <div>
@@ -261,37 +293,6 @@ export function PackingDetailsPage({
           </div>
         )}
       </section>
-      {availableBoxes > 0 && (canSendToJobWork || canMakeChallan) && (
-        <div className="flex flex-wrap items-center gap-(--space-inline)">
-          {canSendToJobWork && (
-            <Button
-              nativeButton={false}
-              render={
-                <Link
-                  to={`/job-work?tab=sent&task=new&packingId=${encodeURIComponent(record.id)}`}
-                />
-              }
-            >
-              <Send aria-hidden="true" />
-              Send to job worker
-            </Button>
-          )}
-          {canMakeChallan && (
-            <Button
-              variant={canSend ? "outline" : "default"}
-              nativeButton={false}
-              render={
-                <Link
-                  to={`/challans?task=new&packingId=${encodeURIComponent(record.id)}`}
-                />
-              }
-            >
-              <FileText aria-hidden="true" />
-              Make challan
-            </Button>
-          )}
-        </div>
-      )}
       <section className="job-section" aria-label="Boxes">
         <h2 className="job-detail-title">Boxes</h2>
         {record.boxes.map((box, index) => {
@@ -354,9 +355,6 @@ export function PackingDetailsPage({
             Delete packing
           </Button>
         </div>
-      )}
-      {phone && (primary || moreItems.length > 0) && (
-        <div className="work-page-actions job-detail-footer">{actions}</div>
       )}
     </WorkPage>
   );

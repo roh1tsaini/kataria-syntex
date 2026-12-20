@@ -1155,7 +1155,6 @@ describe("demo job work and linked operations", () => {
             partyName: "Shah Textiles",
             deliveryLocationId: null,
             deliveryLocationLabel: "",
-            hsnCode: "",
             remarks: "",
             rows: [
               {

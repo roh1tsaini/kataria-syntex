@@ -793,6 +793,42 @@ export function OrderForm({
         if (!locked) requestBack();
       }}
       backDisabled={locked}
+      actions={
+        blocked &&
+        save.status !== "saving" &&
+        save.status !== "checking" &&
+        save.status !== "committed" ? (
+          <>
+            <Button
+              variant="outline"
+              onClick={() => void run((instance) => instance.checkStatus())}
+            >
+              Check save status
+            </Button>
+            <Button
+              variant="outline"
+              disabled={
+                save.status === "rejected" ||
+                (save.status === "uncertain" && Boolean(save.retryBlocked))
+              }
+              onClick={() => void run((instance) => instance.retryOriginal())}
+            >
+              Retry original save
+            </Button>
+          </>
+        ) : (
+          !blocked && (
+            <LoadingButton
+              type="submit"
+              form="order-form-fields"
+              loading={busy}
+              disabled={revisionConflict}
+            >
+              {order ? "Save changes" : "Save order"}
+            </LoadingButton>
+          )
+        )
+      }
     >
       {dialog}
       <form
@@ -1125,49 +1161,13 @@ export function OrderForm({
           </div>
         </fieldset>
       </form>
-      <div className="work-page-actions">
-        {blocked &&
-        save.status !== "saving" &&
-        save.status !== "checking" &&
-        save.status !== "committed" ? (
-          <>
-            <Button
-              variant="outline"
-              onClick={() => void run((instance) => instance.checkStatus())}
-            >
-              Check save status
-            </Button>
-            <Button
-              variant="outline"
-              disabled={
-                save.status === "rejected" ||
-                (save.status === "uncertain" && Boolean(save.retryBlocked))
-              }
-              onClick={() => void run((instance) => instance.retryOriginal())}
-            >
-              Retry original save
-            </Button>
-            {(save.status === "rejected" ||
-              (save.status === "uncertain" && save.retryBlocked)) && (
-              <p className="text-(length:--text-meta) text-muted-foreground">
-                The original save can no longer be retried. Use Check save
-                status to see whether it was saved.
-              </p>
-            )}
-          </>
-        ) : (
-          !blocked && (
-            <LoadingButton
-              type="submit"
-              form="order-form-fields"
-              loading={busy}
-              disabled={revisionConflict}
-            >
-              {order ? "Save changes" : "Save order"}
-            </LoadingButton>
-          )
-        )}
-      </div>
+      {(save.status === "rejected" ||
+        (save.status === "uncertain" && save.retryBlocked)) && (
+        <p className="text-(length:--text-meta) text-muted-foreground">
+          The original save can no longer be retried. Use Check save status to
+          see whether it was saved.
+        </p>
+      )}
     </WorkPage>
   );
 }

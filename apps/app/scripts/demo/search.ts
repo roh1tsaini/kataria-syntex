@@ -157,11 +157,7 @@ export function demoSearchApi({
               r.financialYear,
               r.partyName,
               r.deliveryLocationLabel,
-              r.broker,
-              r.buyersOrderNo,
-              r.invoiceNo,
               r.customHeading,
-              r.hsnCode,
               r.remarks,
             ) ||
             r.rows.some(

@@ -220,7 +220,6 @@ function challanRow() {
     partyName: "Customer",
     deliveryLocationId: null,
     deliveryLocationLabel: "",
-    hsnCode: "",
     remarks: "",
     rows: [
       {

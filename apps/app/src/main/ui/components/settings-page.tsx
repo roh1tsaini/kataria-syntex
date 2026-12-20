@@ -855,6 +855,7 @@ function SettingsWindow() {
   const paneRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const flashCleanupRef = useRef<(() => void) | null>(null);
   const openerRef = useRef(
     document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -884,6 +885,13 @@ function SettingsWindow() {
     paneRef.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [selected]);
 
+  useEffect(
+    () => () => {
+      flashCleanupRef.current?.();
+    },
+    [],
+  );
+
   // A search hit scrolls its part into view once the section pane has
   // rendered it, then flashes the anchor so the eye finds it. Lazy panes
   // (Permissions, Security) render their anchors a moment later, so the
@@ -904,11 +912,37 @@ function SettingsWindow() {
           behavior: reduced ? "instant" : "smooth",
           block: "start",
         });
+        flashCleanupRef.current?.();
+        const durationText = getComputedStyle(anchor)
+          .getPropertyValue("--duration-settings-anchor-flash")
+          .trim();
+        const match = /^([0-9]+(?:\.[0-9]+)?)(ms|s)$/.exec(durationText);
+        const parsedDuration = match
+          ? Number(match[1]) * (match[2] === "s" ? 1000 : 1)
+          : Number.NaN;
+        const duration =
+          Number.isFinite(parsedDuration) && parsedDuration >= 0
+            ? parsedDuration
+            : 1600;
+        let flashTimer = 0;
+        const onAnimationEnd = (event: AnimationEvent) => {
+          if (
+            event.target === anchor &&
+            event.animationName === "settings-anchor-flash"
+          )
+            clearFlash();
+        };
+        const clearFlash = () => {
+          anchor.classList.remove("settings-anchor-flash");
+          anchor.removeEventListener("animationend", onAnimationEnd);
+          window.clearTimeout(flashTimer);
+          if (flashCleanupRef.current === clearFlash)
+            flashCleanupRef.current = null;
+        };
         anchor.classList.add("settings-anchor-flash");
-        window.setTimeout(
-          () => anchor.classList.remove("settings-anchor-flash"),
-          1600,
-        );
+        anchor.addEventListener("animationend", onAnimationEnd);
+        flashTimer = window.setTimeout(clearFlash, duration + 100);
+        flashCleanupRef.current = clearFlash;
         setPendingAnchor(null);
         return;
       }

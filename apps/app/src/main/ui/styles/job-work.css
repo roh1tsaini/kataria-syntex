@@ -178,12 +178,6 @@
   font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
 }
-.job-summary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-inline);
-}
 .job-fact-note {
   margin-top: var(--space-0-5);
   color: var(--muted-foreground);
@@ -266,10 +260,6 @@
 .job-detail-footer {
   justify-content: space-between;
 }
-.job-detail-footer
-  > :last-child:not([data-shape="circle"], [data-size^="icon"]) {
-  flex: 1 1 auto;
-}
 .job-detail-danger {
   display: flex;
   justify-content: flex-start;
@@ -318,14 +308,10 @@
 .disclosure-row:first-child {
   border-top: 0;
 }
-/* The actions bar pins to the window bottom at every width, so it always
-   paints its own top hairline: while the form scrolls under it, the bar's
-   edge is the only line between travelling content and the bar, and content
-   never looks sliced in mid-air. A disclosure that closes the form therefore
-   keeps no closing edge of its own when the bar follows, so at rest exactly
-   one hairline separates the two, never two in parallel. The wrapper depths
-   cover every form shape, including packing and challans, whose markup stays
-   untouched. */
+/* The phone actions bar pins to the window bottom and paints its own top
+   hairline. A closing disclosure therefore drops its own bottom edge when the
+   bar follows, leaving exactly one hairline between the two. The wrapper
+   depths cover every form shape, including packing and challans. */
 .work-page-form:has(~ .work-page-actions) > .disclosure-group:last-child,
 .work-page-form:has(~ .work-page-actions) > * > .disclosure-group:last-child,
 .work-page-form:has(~ .work-page-actions)
@@ -488,6 +474,11 @@
   .job-facts > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
+  /* Phone detail footers stretch their last labelled action into the free space. */
+  .job-detail-footer
+    > :last-child:not([data-shape="circle"], [data-size^="icon"]) {
+    flex: 1 1 auto;
+  }
   /* Keep the page-end destructive action clear of the pinned footer. */
   .job-detail-danger {
     padding-block-end: var(--space-grid);
@@ -584,7 +575,7 @@
   }
 
   /* The shared base layer sticks every thead at z-index var(--z-sticky), the
-   * same layer as the wide .work-page-actions save bar, so an entry-table
+   * same layer as a .work-page-actions bar, so an entry-table
    * header could paint over the bar on a cold load. The wrap only scrolls
    * sideways, so the header takes no sticky position of its own and stays in
    * the normal flow, strictly below the bar. */
@@ -623,19 +614,19 @@
    * Pickers need the most room for their placeholder text, counts the
    * least. */
   .entry-col-code {
-    min-width: 176px;
+    min-width: calc(176px * var(--text-scale));
   }
   .entry-col-picker {
-    min-width: 184px;
+    min-width: calc(184px * var(--text-scale));
   }
   .entry-col-num {
-    min-width: 144px;
+    min-width: calc(144px * var(--text-scale));
   }
   .entry-col-count {
-    min-width: 128px;
+    min-width: calc(128px * var(--text-scale));
   }
   .entry-col-note {
-    min-width: 160px;
+    min-width: calc(160px * var(--text-scale));
   }
   /* A quiet asterisk marks a required column; the header text already names
    * the field, so the mark stays decorative. */
@@ -768,7 +759,7 @@
 
   /* The actions column also pins to the frame's trailing edge, so the remove
    * button stays visible while the data columns travel sideways. Its layer
-   * stays strictly below the wide .work-page-actions save bar
+   * stays strictly below a .work-page-actions bar
    * (var(--z-sticky)), and a crisp leading hairline marks the cut edge while
    * data columns hide behind it. */
   .entry-table :is(thead th:last-child, tbody td.entry-cell-actions) {

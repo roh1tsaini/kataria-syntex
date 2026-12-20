@@ -1521,6 +1521,40 @@ export function JobWorkSendForm({
       }
       onBack={requestBack}
       backDisabled={locked}
+      actions={
+        canSave ? (
+          <>
+            <OperationSaveRecovery {...operationSave} />
+            {!recovery && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() => {
+                    printAfterSave.current = true;
+                    formRef.current?.requestSubmit();
+                  }}
+                >
+                  <Printer aria-hidden />
+                  Save &amp; print slip
+                </Button>
+                <LoadingButton
+                  type="submit"
+                  form="job-work-send-fields"
+                  loading={operationSave.busy === "write"}
+                  disabled={locked}
+                  onClick={() => {
+                    printAfterSave.current = false;
+                  }}
+                >
+                  {initialDraft ? "Save changes" : "Save send"}
+                </LoadingButton>
+              </>
+            )}
+          </>
+        ) : undefined
+      }
     >
       {dialog}
       <form
@@ -1920,36 +1954,6 @@ export function JobWorkSendForm({
       </form>
 
       {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
-      <div className="work-page-actions">
-        {canSave && <OperationSaveRecovery {...operationSave} />}
-        {canSave && !recovery && (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={locked}
-              onClick={() => {
-                printAfterSave.current = true;
-                formRef.current?.requestSubmit();
-              }}
-            >
-              <Printer aria-hidden />
-              Save &amp; print slip
-            </Button>
-            <LoadingButton
-              type="submit"
-              form="job-work-send-fields"
-              loading={operationSave.busy === "write"}
-              disabled={locked}
-              onClick={() => {
-                printAfterSave.current = false;
-              }}
-            >
-              {initialDraft ? "Save changes" : "Save send"}
-            </LoadingButton>
-          </>
-        )}
-      </div>
     </WorkPage>
   );
 }

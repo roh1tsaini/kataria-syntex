@@ -272,9 +272,6 @@ export function demoOverviewApi({
               record.financialYear,
               record.partyName,
               record.deliveryLocationLabel ?? "",
-              record.broker ?? "",
-              record.buyersOrderNo ?? "",
-              record.invoiceNo ?? "",
               record.customHeading ?? "",
               record.remarks ?? "",
               ...record.rows.flatMap((row) => [

@@ -3,8 +3,9 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton } from "@/ui/components/motion";
 import { usePageHeading } from "@/ui/components/page-heading";
 import { useShellBackAction } from "@/ui/components/shell-back";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
+import { WorkPageActions } from "@/ui/components/work-page";
 // The work page geometry this placeholder borrows rides with it, so the page
 // header and body never paint unstyled while the route chunk loads.
 import "@/ui/components/shell.css";
@@ -61,10 +62,19 @@ export function WorkLayerSkeleton({
   // The placeholder heading is the loaded page's heading, so the phone title
   // pill names this layer exactly as it will once the record arrives.
   const headingRef = usePageHeading(title ?? "");
+  const wide = useWideLayout();
+  const renderedActions = actionLabel ? (
+    <WorkPageActions placement={wide ? "header" : "footer"}>
+      <Button disabled>{actionLabel}</Button>
+    </WorkPageActions>
+  ) : null;
   return (
     <PageLayout width={width} className="work-page" role="status">
       <span className="sr-only">Loading page…</span>
-      <div className="work-page-heading">
+      <div
+        className="work-page-heading"
+        data-work-page-actions={wide && renderedActions ? "true" : undefined}
+      >
         <div className="work-page-topline settings-back-wide">
           <SkeletonBack onBack={onBack} label={backLabel} />
         </div>
@@ -76,6 +86,9 @@ export function WorkLayerSkeleton({
               </h1>
             ) : (
               <Skeleton className="h-9 w-56 max-w-full" />
+            )}
+            {wide && renderedActions && (
+              <div className="page-header-action">{renderedActions}</div>
             )}
           </div>
           {description ? (
@@ -97,11 +110,7 @@ export function WorkLayerSkeleton({
           ))}
         </div>
         <Skeleton className="h-24 w-full rounded-(--radius-control)" />
-        {actionLabel && (
-          <div className="work-page-actions">
-            <Button disabled>{actionLabel}</Button>
-          </div>
-        )}
+        {!wide && renderedActions}
       </div>
     </PageLayout>
   );
