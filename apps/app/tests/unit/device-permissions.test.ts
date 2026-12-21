@@ -17,7 +17,6 @@ import {
 import {
   devicePermissions,
   isCameraScanSupported,
-  watchCameraAvailability,
   watchCameraScanSupported,
   type DevicePermissionsBridge,
   type DevicePermissionsMap,
@@ -140,7 +139,7 @@ describe("device permission registry and setup", () => {
       expect(entry.stepHeading).toBeTruthy();
       expect(entry.summary).toBeTruthy();
       expect(entry.reasons.every(Boolean)).toBe(true);
-      expect(entry.reasons).toHaveLength(2);
+      expect(entry.reasons.length).toBeGreaterThan(0);
       expect(entry.allowLabel).toBeTruthy();
       expect(entry.settingsHint).toBeTruthy();
     }
@@ -329,37 +328,6 @@ describe("device permission state", () => {
   });
 });
 
-describe("Android camera availability", () => {
-  test.each([
-    ["unavailable", false],
-    ["denied", true],
-  ] as const)(
-    "reports %s camera status as availability %s",
-    async (status, available) => {
-      const { window } = configureWindow("");
-      Object.assign(window, {
-        Capacitor: {
-          isNativePlatform: () => true,
-          getPlatform: () => "android",
-        },
-      });
-      setGlobal("navigator", { mediaDevices: { getUserMedia: () => {} } });
-      const bridge = devicePermissions();
-      if (!bridge) throw new Error("Expected the Android permission bridge");
-      const check = spyOn(bridge, "check").mockResolvedValue(status);
-      const result = Promise.withResolvers<boolean>();
-      const stop = watchCameraAvailability(result.resolve);
-      try {
-        expect(await result.promise).toBe(available);
-        expect(check).toHaveBeenCalledWith("camera");
-      } finally {
-        stop();
-        check.mockRestore();
-      }
-    },
-  );
-});
-
 describe("device permissions adapter preview", () => {
   test("production web and Electron ignore demo URL and session flags", () => {
     const sessionStorage = memoryStorage();
@@ -515,125 +483,5 @@ describe("watchCameraScanSupported", () => {
     });
     expect(emissions).toEqual([false]);
     stop();
-  });
-});
-
-describe("watchCameraAvailability camera gate", () => {
-  test("Electron emits false without probing enumerateDevices", async () => {
-    configureWindow("", memoryStorage(), {});
-    const enumerateDevices = mock(() => Promise.resolve([]));
-    setGlobal("navigator", {
-      mediaDevices: { getUserMedia: () => {}, enumerateDevices },
-    });
-    const result = Promise.withResolvers<boolean>();
-    const stop = watchCameraAvailability(result.resolve);
-    try {
-      expect(await result.promise).toBe(false);
-      expect(enumerateDevices).not.toHaveBeenCalled();
-    } finally {
-      stop();
-    }
-  });
-
-  test("web wide viewport emits false without probing enumerateDevices", async () => {
-    const { window } = configureWindow("");
-    const stub = matchMediaStub(true);
-    Object.assign(window, { matchMedia: stub.matchMedia });
-    const enumerateDevices = mock(() =>
-      Promise.resolve([{ kind: "videoinput" }]),
-    );
-    setGlobal("navigator", {
-      mediaDevices: { getUserMedia: () => {}, enumerateDevices },
-    });
-    const result = Promise.withResolvers<boolean>();
-    const stop = watchCameraAvailability(result.resolve);
-    try {
-      expect(await result.promise).toBe(false);
-      expect(enumerateDevices).not.toHaveBeenCalled();
-    } finally {
-      stop();
-    }
-  });
-
-  test("web phone viewport probes enumerateDevices", async () => {
-    const { window } = configureWindow("");
-    const stub = matchMediaStub(false);
-    Object.assign(window, { matchMedia: stub.matchMedia });
-    const enumerateDevices = mock(() =>
-      Promise.resolve([{ kind: "videoinput" }]),
-    );
-    setGlobal("navigator", {
-      mediaDevices: { getUserMedia: () => {}, enumerateDevices },
-    });
-    const result = Promise.withResolvers<boolean>();
-    const stop = watchCameraAvailability(result.resolve);
-    try {
-      expect(await result.promise).toBe(true);
-      expect(enumerateDevices).toHaveBeenCalledTimes(1);
-    } finally {
-      stop();
-    }
-  });
-
-  test("web resize from phone to wide stops probing and emits false", async () => {
-    const { window } = configureWindow("");
-    const stub = matchMediaStub(false);
-    Object.assign(window, { matchMedia: stub.matchMedia });
-    const enumerateDevices = mock(() =>
-      Promise.resolve([{ kind: "videoinput" }]),
-    );
-    setGlobal("navigator", {
-      mediaDevices: {
-        getUserMedia: () => {},
-        enumerateDevices,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      },
-    });
-    const emissions: boolean[] = [];
-    const stop = watchCameraAvailability((available) => {
-      emissions.push(available);
-    });
-    try {
-      await Promise.resolve();
-      expect(emissions).toEqual([true]);
-      stub.setWide(true);
-      expect(emissions).toEqual([true, false]);
-      expect(enumerateDevices).toHaveBeenCalledTimes(1);
-    } finally {
-      stop();
-    }
-  });
-
-  test("web resize from wide to phone starts probing", async () => {
-    const { window } = configureWindow("");
-    const stub = matchMediaStub(true);
-    Object.assign(window, { matchMedia: stub.matchMedia });
-    const enumerateDevices = mock(() =>
-      Promise.resolve([{ kind: "videoinput" }]),
-    );
-    setGlobal("navigator", {
-      mediaDevices: {
-        getUserMedia: () => {},
-        enumerateDevices,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      },
-    });
-    const emissions: boolean[] = [];
-    const stop = watchCameraAvailability((available) => {
-      emissions.push(available);
-    });
-    try {
-      expect(emissions).toEqual([false]);
-      expect(enumerateDevices).not.toHaveBeenCalled();
-      stub.setWide(false);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(enumerateDevices).toHaveBeenCalledTimes(1);
-      expect(emissions).toEqual([false, true]);
-    } finally {
-      stop();
-    }
   });
 });

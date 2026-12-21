@@ -1,17 +1,88 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
- * Picks `option` from the combobox labelled `field`. A string picks the option
- * whose whole text matches; a RegExp picks the first option it matches, which
- * suits an option named after a record number.
+ * Moves the pointer to a neutral spot in the work area, clear of the menu and
+ * of any row whose hover could open a different submenu.
+ */
+async function parkPointer(page: Page) {
+  const viewport = page.viewportSize();
+  if (!viewport) return;
+  await page.mouse.move(
+    Math.round(viewport.width / 2),
+    Math.round(viewport.height - 120),
+  );
+}
+
+/**
+ * Opens a wide filter row's submenu. The root opens with one click and the
+ * mount is awaited, because a sampled check read the pre-mount frame as closed
+ * and the second click that followed toggled the popover shut. The row then
+ * opens by its own key command with the pointer parked away from it, because a
+ * pointer resting on a row hovers it open and a click on a hover-open row
+ * closes it again. A register that re-renders while its data arrives can close
+ * the menu mid-flow, so the whole sequence is retried on a bounded budget
+ * instead of leaving a half-open surface behind.
+ */
+export async function openRegisterFilterChoice(
+  page: Page,
+  field: string,
+): Promise<Locator> {
+  const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parent = page.getByRole("menuitem", {
+    name: new RegExp(`^${escapedField}:`),
+  });
+  const submenu = page.locator(".register-filter-submenu:visible").last();
+  const menu = page.locator(".register-filter-menu:visible");
+  const steps = { timeout: 5_000 };
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await parkPointer(page);
+    if (!(await menu.count())) {
+      const trigger = page.locator(".register-filter-button:visible").first();
+      if (!(await trigger.count()))
+        throw new Error(`Could not find the Filters button for ${field}`);
+      // The register disables its filter trigger while it loads, so the click
+      // is only sent once the control answers.
+      await expect(trigger).toBeEnabled();
+      await trigger.click();
+      await expect(menu).toBeVisible();
+    }
+    if (!(await parent.count())) continue;
+    await parkPointer(page);
+    await parent.focus(steps);
+    await parent.press("ArrowRight", steps);
+    if (
+      (await parent.getAttribute("aria-expanded")) === "true" &&
+      (await submenu.isVisible())
+    ) {
+      return submenu;
+    }
+  }
+  throw new Error(`Could not open the ${field} filter submenu`);
+}
+
+/**
+ * Picks `option` from the combobox or cascading filter row labelled `field`.
+ * A string picks the option whose whole text matches; a RegExp picks the first
+ * matching option, which suits an option named after a record number.
  */
 export async function choose(
   page: Page,
   field: string,
   option: string | RegExp,
 ) {
-  await page.getByRole("combobox", { name: field, exact: true }).click();
+  const combobox = page.getByRole("combobox", { name: field, exact: true });
+  if (await combobox.count()) {
+    await combobox.click();
+    await page
+      .getByRole("option", { name: option, exact: typeof option === "string" })
+      .click();
+    return;
+  }
+  await openRegisterFilterChoice(page, field);
   await page
-    .getByRole("option", { name: option, exact: typeof option === "string" })
+    .getByRole("menuitemradio", {
+      name: option,
+      exact: typeof option === "string",
+    })
     .click();
 }

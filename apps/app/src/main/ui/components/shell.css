@@ -305,6 +305,9 @@
   flex-direction: column;
   gap: var(--space-5);
   overflow-y: auto;
+  /* The vertical scrollbar takes its width from the row, so a short viewport
+     would otherwise add a horizontal scrollbar under the rail icons too. */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   padding: 0 var(--space-3) var(--space-4);
   scrollbar-width: thin;
@@ -1070,6 +1073,13 @@
   display: flex;
   align-items: center;
 }
+/* The shell page frame is a vertical scroll extent, never a sideways one.
+   Dense entry tables keep their own local horizontal scroll wrappers. */
+@media (width >= 768px) {
+  .shell-page-frame {
+    overflow-x: clip;
+  }
+}
 /* Wide Back, title and actions share one parallel row. An action-bearing
    heading is the opaque sticky surface; its own padding replaces the gutter
    space it takes back with negative margins, so text keeps its original x/y
@@ -1099,6 +1109,7 @@
   }
   .work-page-heading[data-work-page-actions="true"] .page-header-main {
     flex-wrap: nowrap;
+    align-items: flex-start;
   }
   .work-page-heading[data-work-page-actions="true"] .page-title {
     min-width: 0;
@@ -1110,6 +1121,7 @@
   }
   .work-page-heading[data-work-page-actions="true"] .page-header-action {
     min-width: 0;
+    max-inline-size: 68%;
     flex: 0 1 auto;
     flex-wrap: nowrap;
   }
@@ -1158,24 +1170,79 @@
   padding-top: var(--space-grid);
   border-top: var(--border-w) solid var(--border);
 }
-/* On wide, actions share the sticky heading's top row. Labelled pills can
-   narrow and wrap their own text at enlarged type; circles keep their size.
-   The title takes the flexible space instead of widening or overlapping the
-   controls. Phones keep the separate sticky bottom bar below. */
+/* The heading is a container so one narrow band can tighten the top row from
+   the room the row really has, not from the window alone: with the wide
+   sidebar open, a 1024px window leaves the same space as a 768px one. */
+@media (width >= 768px) {
+  .work-page-heading {
+    container: work-heading / inline-size;
+  }
+}
+/* A tight top row keeps every page action on the one parallel line. The form
+   save actions take the compact control size and a 6px grouping gap, so the
+   title, Save and a packed-box launcher share the row at 768px without a
+   scrolled-away button edge. Only the two longest action rows, New challan and
+   Send to job worker, trade their 68 percent action cap and one title rung for
+   that fit; a details page keeps both. */
+@container work-heading (inline-size < 56rem) {
+  .work-page[data-work-page="challan-form"]
+    .work-page-heading[data-work-page-actions="true"]
+    .page-header-action,
+  .work-page[data-work-page="job-work-send-form"]
+    .work-page-heading[data-work-page-actions="true"]
+    .page-header-action {
+    max-inline-size: 100%;
+  }
+  /* One rung down keeps the full page name beside the action row instead of
+     clipping it to an ellipsis. */
+  .work-page[data-work-page="challan-form"]
+    .work-page-heading[data-work-page-actions="true"]
+    .page-title,
+  .work-page[data-work-page="job-work-send-form"]
+    .work-page-heading[data-work-page-actions="true"]
+    .page-title {
+    font-size: var(--text-title);
+  }
+  .work-page-heading[data-work-page-actions="true"]
+    .work-page-actions[data-placement="header"].form-page-actions {
+    gap: var(--space-1-5);
+  }
+  .work-page-heading[data-work-page-actions="true"]
+    .work-page-actions[data-placement="header"].form-page-actions
+    > button {
+    min-height: var(--control-h-sm);
+    gap: var(--space-1-5);
+    padding-inline: var(--space-2);
+    font-size: var(--text-control-sm);
+  }
+}
+/* On wide, actions share the sticky heading's top row. Oversized action groups
+   scroll within their own horizontal space instead of squeezing the title or
+   fragmenting labels into one-letter lines. The scroll box clips to its
+   padding edge and the focus ring paints in the outline offset outside the
+   button, so the same 6px focus room that ring-room gives elsewhere is added
+   and taken back by a matching negative margin: the first and last button keep
+   their exact position and the ring paints whole inside the clip. Phones keep
+   the bottom bar. */
 @media (width >= 768px) {
   .work-page-actions[data-placement="header"] {
     position: static;
     min-width: 0;
     flex: 0 1 auto;
+    justify-content: safe flex-end;
     flex-wrap: nowrap;
-    padding: 0;
+    margin: calc(-1 * var(--focus-room));
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    padding: var(--focus-room);
     border: 0;
     background: transparent;
+    scrollbar-width: thin;
   }
-  .work-page-actions[data-placement="header"]
-    > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
-    min-width: 0;
-    flex-shrink: 1;
+  .work-page-actions[data-placement="header"] > [data-slot="button"] {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   .shell-scroll,
   .shell-tab-pane.shell-scroll,
@@ -2292,11 +2359,16 @@
        leaves the rail entirely when the sidebar closes, so the toggle parks
        centered in the rail on the top row at every text scale. */
     --sidebar-collapsed-w: calc(var(--sidebar-rail-btn) + 2 * var(--space-3));
-    /* The top block's two fixed slots: the wordmark row matches the app bar
-       (the tab strip's own height once tabs raise the token), and the company
-       row keeps the large control height while open. */
+    /* The top row shares the app bar's height. The rounded Company through
+       Settings panel below it shares the work area panel's top edge. */
     --shell-brand-row-h: var(--app-bar-h);
     --shell-company-row-h: var(--control-h-lg);
+    /* Keep every row icon on its old x inside the 8px panel inset and hairline.
+       That keeps collapse motion stable and gives the compact rail equal room
+       on both sides of its controls. */
+    --sidebar-row-inset: calc(
+      var(--space-3) - var(--shell-frame-inset) - var(--border-w)
+    );
   }
   .app-shell-root {
     background: var(--sidebar);
@@ -2326,9 +2398,46 @@
     flex: 1 1 auto;
     border-right: 0;
     padding-top: max(var(--tl-inset), var(--safe-area-inset-top));
-    padding-bottom: calc(
-      var(--shell-frame-inset) + var(--safe-area-inset-bottom)
+    padding-bottom: 0;
+  }
+  .shell-sidebar-toggle[data-slot="button"] {
+    top: calc(
+      max(var(--tl-inset), var(--safe-area-inset-top)) +
+        (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
     );
+  }
+  /* The Company switcher through Settings form one opaque sibling of the
+     rounded work area. The brand and toggle stay above it on the outer frame.
+     Its top follows the shared brand or top bar, and both panels end 8px above
+     the window's bottom edge. The opaque fills match without a shadow or blur. */
+  .shell-sidebar-content {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    margin: 0 var(--shell-frame-inset) var(--shell-frame-inset);
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--background);
+    background-clip: padding-box;
+    /* The toggle keeps its original Company to Search keyboard order, but
+       paints absolutely above the panel on the outer frame. Overflow stays
+       visible for that one control; the opaque fill follows the rounded shape
+       and each scrolling or text-clipping row handles its own contents. */
+    overflow: visible;
+  }
+  .shell-sidebar-content
+    :is(
+      .shell-company-row,
+      .shell-search-trigger-wrap,
+      .shell-navigation,
+      .shell-sidebar-footer
+    ) {
+    padding-inline: var(--sidebar-row-inset);
+  }
+  .shell-sidebar-content .shell-sidebar-footer {
+    padding-bottom: var(--space-3);
   }
   /* The column stays transparent on the sidebar frame; the rounded work area
      panel is the direct work area child below the tab strip. */
@@ -2351,9 +2460,11 @@
   .app-shell-col > .shell-workspace {
     overflow: clip;
   }
+  /* No actual top bar still leaves room for the outer wordmark and toggle.
+     The sidebar and work panels therefore share the same start edge here too. */
   .app-shell-col:not([data-topbar="true"]) > .shell-workspace,
   .app-shell-col:not([data-topbar="true"]) > .shell-scroll {
-    margin-top: var(--shell-frame-inset);
+    margin-top: var(--shell-brand-row-h);
   }
   .shell-search-trigger {
     min-height: var(--sidebar-rail-btn);
@@ -2449,7 +2560,7 @@
   }
   .app-shell-root[data-sidebar="closed"] .shell-navigation {
     gap: var(--space-2);
-    padding: 0 var(--space-3) var(--space-3);
+    padding: 0 var(--sidebar-row-inset) var(--space-3);
   }
   .app-shell-root[data-sidebar="closed"]
     .shell-nav-section:first-child
@@ -2500,22 +2611,28 @@
   .app-shell-root {
     background: var(--sidebar);
   }
-  /* The whole page slides right as one full-height sheet to reveal the sidebar
+  /* The whole page slides right as one full-height column to reveal the sidebar
      beneath it: it keeps the full viewport height, so nothing detaches from the
      top or bottom edge, and its left edge lands exactly on the drawer's width so
-     the peeking strip is the sidebar itself. At rest it is the plain page again,
-     with no transform to give `position: fixed` descendants a containing block,
-     and no radius or shadow either. The sheet itself carries no radius at
-     any point, so its raster stays cached while it slides: only `transform`
-     transitions here. The rounded left corners live on the two corner caps
-     below, which scale in lockstep with the slide and are gone by the time
-     the sheet reaches its edge, so no corner notch is left on the last
-     frames of a close. */
+     the peeking strip is the sidebar itself. The outer column wears the sidebar
+     chrome above the rounded page sheet. At rest it has no transform to give
+     `position: fixed` descendants a containing block, and no outer radius or
+     shadow either. The column itself carries no radius at any point, so its
+     raster stays cached while it slides: only `transform` transitions here. The
+     rounded left corners live on the two corner caps below, which scale in
+     lockstep with the slide and are gone by the time the sheet reaches its edge,
+     so no corner notch is left on the last frames of a close. */
   .app-shell-col {
     position: relative;
     z-index: var(--z-page);
+    display: flex;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
     border-radius: var(--radius-none);
-    background: var(--background);
+    background: var(--sidebar);
     transform: none;
     transition: transform var(--duration-navigation) var(--ease-drawer);
   }
@@ -2704,11 +2821,10 @@
     pointer-events: none;
   }
   .mobile-shell-header {
-    position: absolute;
-    top: 0;
-    inset-inline: 0;
+    position: relative;
     z-index: var(--z-drawer);
     display: grid;
+    flex: 0 0 auto;
     min-height: calc(
       var(--app-bar-h) +
         max(var(--safe-area-inset-top), var(--chrome-top-inset))
@@ -2816,10 +2932,9 @@
   .mobile-shell-header .shell-page-topic-label-leaving {
     pointer-events: none;
   }
-  /* Behind-header scroll veil: hidden at rest at the top of the page, fading
-     in a solid canvas bar with a bottom hairline once content scrolls under
-     it. The fill sits on the base rule too, so the fade back out at the top
-     stays smooth instead of snapping the bar away. */
+  /* The header sits on the outer sidebar chrome, so no scroll veil or divider
+     paints behind it at any scroll offset. The element stays mounted as a
+     styling hook for the shell and its contracts. */
   .mobile-shell-header-backdrop {
     position: absolute;
     top: 0;
@@ -2828,34 +2943,43 @@
     z-index: -1;
     pointer-events: none;
     opacity: 0;
-    background: var(--background);
-    border-bottom: var(--border-w) solid var(--border);
-    transition: opacity var(--duration-morph-open) var(--ease-surface);
+    background: transparent;
+    border-bottom: 0;
+    transition: none;
   }
   .mobile-shell-header[data-scrolled="true"] .mobile-shell-header-backdrop {
-    opacity: 1;
-    background: var(--background);
-    border-bottom: var(--border-w) solid var(--border);
+    opacity: 0;
+    background: transparent;
+    border-bottom: 0;
+    transition: none;
   }
   @media (forced-colors: active) {
     .mobile-shell-header[data-scrolled] .mobile-shell-header-backdrop {
-      background: Canvas;
-      border-bottom: var(--border-w) solid var(--border);
+      opacity: 0;
+      background: transparent;
+      border-bottom: 0;
+      transition: none;
     }
   }
+  /* The page is an opaque sheet below the header, with the shared overlay
+     radius across its top corners and a square bottom edge. */
   .shell-scroll {
-    border-radius: inherit;
+    min-height: 0;
+    flex: 1 1 0;
+    overflow-y: auto;
     overflow-x: clip;
-    padding-top: calc(
-      var(--app-bar-h) +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset))
-    );
+    border-top: var(--border-w) solid var(--border);
+    border-radius: var(--radius-overlay) var(--radius-overlay)
+      var(--radius-none) var(--radius-none);
+    background: var(--background);
+    padding-top: 0;
     scrollbar-gutter: auto;
-    scroll-padding-top: calc(
-      var(--app-bar-h) +
-        max(var(--safe-area-inset-top), var(--chrome-top-inset)) +
-        var(--space-inline)
-    );
+    scroll-padding-top: var(--space-inline);
+  }
+  @media (forced-colors: active) {
+    .shell-scroll {
+      border-top-color: CanvasText;
+    }
   }
   .app-shell-col[data-work-actions="true"] > .shell-scroll {
     scroll-padding-bottom: calc(
@@ -3386,11 +3510,6 @@
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
       var(--ease-surface), var(--ease-surface), var(--ease-surface),
       var(--ease-surface), var(--ease-surface);
-  }
-  .mobile-shell-header[data-search-open="true"] .mobile-shell-header-backdrop {
-    opacity: 0;
-    transition-duration: var(--duration-morph-exit);
-    transition-timing-function: var(--ease-exit);
   }
   .mobile-shell-header[data-search-open="true"] .mobile-header-controls {
     pointer-events: none;
@@ -4025,7 +4144,6 @@
     .mobile-nav-host[data-search-handoff="true"]:not([data-search-open="true"])
       .mobile-nav-trigger[data-slot="button"],
     .mobile-shell-header-backdrop,
-    .mobile-shell-header[data-search-open="true"] .mobile-shell-header-backdrop,
     :root[data-keyboard-animated="false"] .phone-search-bar {
       transition: none;
     }

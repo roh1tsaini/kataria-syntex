@@ -24,6 +24,7 @@ import {
   SearchX,
   X,
 } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
 import {
   defaultRangeExtractor,
   measureElement as measureVirtualElement,
@@ -33,7 +34,15 @@ import {
   type VirtualItem,
   type Virtualizer,
 } from "@tanstack/react-virtual";
-import type { RegisterSort } from "@kataria-syntex/app-core/registers";
+import type {
+  RegisterSort,
+  RegisterPeriod,
+} from "@kataria-syntex/app-core/registers";
+import {
+  makeCustomRegisterPeriod,
+  registerPeriodParts,
+} from "@kataria-syntex/app-core/registers";
+import { fmtDay } from "@kataria-syntex/shared/format";
 
 import {
   PhoneFilterActionHostContext,
@@ -42,21 +51,20 @@ import {
 import { CountPill } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
+import {
+  RegisterFilterMenu,
+  RegisterFilterMenuField,
+} from "./register-filter-menu";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { DateField } from "@/ui/components/ui/date-field";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/ui/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -163,6 +171,7 @@ export function RegisterFilterField<Value extends string>({
   options: readonly { value: Value; label: string }[];
   onChange: (value: Value) => void;
 }) {
+  const phone = useFormFactor();
   const id = useId();
   const items = useMemo(
     () =>
@@ -173,6 +182,16 @@ export function RegisterFilterField<Value extends string>({
       )),
     [options],
   );
+  if (!phone) {
+    return (
+      <RegisterFilterMenuField
+        label={label}
+        value={value}
+        options={options}
+        onChange={onChange}
+      />
+    );
+  }
   return (
     <Field>
       <FieldLabel id={id}>{label}</FieldLabel>
@@ -190,6 +209,106 @@ export function RegisterFilterField<Value extends string>({
         <SelectContent alignItemWithTrigger={false}>{items}</SelectContent>
       </Select>
     </Field>
+  );
+}
+
+/** The active-filter chip text for a preset or an inclusive custom range. */
+export function registerPeriodLabel(period: RegisterPeriod): string {
+  const preset = REGISTER_PERIOD_OPTIONS.find(
+    (option) => option.value === period,
+  );
+  if (preset) return preset.label;
+  const custom = registerPeriodParts(period);
+  if (!custom) return period;
+  const first = custom.first ? fmtDay(custom.first) : "Any start";
+  const last = custom.last ? fmtDay(custom.last) : "Any end";
+  return `${first} to ${last}`;
+}
+
+/** Shared period presets with the wide cascading custom-range editor. */
+export function RegisterPeriodFilterField({
+  label,
+  value,
+  onChange,
+  showPhoneRange = false,
+}: {
+  label: string;
+  value: RegisterPeriod;
+  onChange: (value: RegisterPeriod) => void;
+  /** Analysis already shows these two fields on phone for every preset. */
+  showPhoneRange?: boolean;
+}) {
+  const phone = useFormFactor();
+  const id = useId();
+  const custom = registerPeriodParts(value);
+  const customValue = custom ? value : makeCustomRegisterPeriod("", "");
+  const options: { value: RegisterPeriod; label: string }[] = [
+    ...REGISTER_PERIOD_OPTIONS,
+    ...(phone && !custom
+      ? []
+      : [
+          {
+            value: customValue,
+            label: phone ? registerPeriodLabel(value) : "Custom range…",
+          },
+        ]),
+  ];
+  if (!phone) {
+    return (
+      <RegisterFilterMenuField
+        label={label}
+        value={value}
+        options={options}
+        onChange={onChange}
+        period
+      />
+    );
+  }
+  return (
+    <>
+      <Field>
+        <FieldLabel id={id}>{label}</FieldLabel>
+        <Select
+          value={value}
+          items={options}
+          onValueChange={(next) => {
+            if (next !== null) onChange(next);
+          }}
+          sheetTitle={label}
+        >
+          <SelectTrigger aria-labelledby={id} layout="field">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {(showPhoneRange || custom) && (
+        <>
+          <DateField
+            label="From date"
+            value={custom?.first ?? ""}
+            onChange={(first) =>
+              onChange(makeCustomRegisterPeriod(first, custom?.last ?? ""))
+            }
+            optional
+          />
+          <DateField
+            label="To date"
+            value={custom?.last ?? ""}
+            onChange={(last) =>
+              onChange(makeCustomRegisterPeriod(custom?.first ?? "", last))
+            }
+            optional
+          />
+        </>
+      )}
+    </>
   );
 }
 
@@ -491,7 +610,7 @@ export function RegisterToolbar<Key extends string>({
       aria-label={
         filters.length ? `${filterName}, ${filters.length} active` : filterName
       }
-      aria-haspopup="dialog"
+      aria-haspopup={phone ? "dialog" : "menu"}
       aria-expanded={filtersOpen}
       onClick={phone ? openPhoneFilters : undefined}
     >
@@ -535,41 +654,22 @@ export function RegisterToolbar<Key extends string>({
   );
   const filterContent = (
     <div className="register-filter-panel">
-      {phone && (
-        <RegisterSortField
-          value={sortValue}
-          items={sortItems}
-          onChange={changeSort}
-        >
-          {sortChoices}
-        </RegisterSortField>
-      )}
+      <RegisterSortField
+        value={sortValue}
+        items={sortItems}
+        onChange={changeSort}
+      >
+        {sortChoices}
+      </RegisterSortField>
       {children}
-      {phone ? (
-        children && (
-          <Button
-            variant="ghost"
-            onClick={onClearFilters}
-            disabled={!filters.length}
-          >
-            Clear filters
-          </Button>
-        )
-      ) : (
-        <div className="register-filter-footer">
-          {children ? (
-            <Button
-              variant="ghost"
-              onClick={onClearFilters}
-              disabled={!filters.length}
-            >
-              Clear filters
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Button onClick={() => setFiltersOpen(false)}>Done</Button>
-        </div>
+      {children && (
+        <Button
+          variant="ghost"
+          onClick={onClearFilters}
+          disabled={!filters.length}
+        >
+          Clear filters
+        </Button>
       )}
     </div>
   );
@@ -710,17 +810,15 @@ export function RegisterToolbar<Key extends string>({
               )}
             </InputGroup>
             {children && (
-              <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-                <PopoverTrigger render={filterButton} />
-                <PopoverContent
-                  align="end"
-                  collisionPadding={12}
-                  className="register-filter-popover"
+              <Menu.Root open={filtersOpen} onOpenChange={setFiltersOpen}>
+                <RegisterFilterMenu
+                  trigger={filterButton}
+                  activeCount={filters.length}
+                  onClearFilters={onClearFilters}
                 >
-                  <PopoverTitle>Filter records</PopoverTitle>
-                  <div className="ui-popup-scroll">{filterContent}</div>
-                </PopoverContent>
-              </Popover>
+                  {children}
+                </RegisterFilterMenu>
+              </Menu.Root>
             )}
             <Select
               value={sortValue}

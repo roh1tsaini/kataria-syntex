@@ -1595,7 +1595,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   const page = ruleBlock(phone, ".app-shell-col {");
   expect(page.length, "the phone page keeps its own rule").toBeGreaterThan(0);
   expect(tight(page), "a closed page is square and untransformed").toContain(
-    "border-radius:var(--radius-none);background:var(--background);transform:none;",
+    "border-radius:var(--radius-none);background:var(--sidebar);transform:none;",
   );
   expect(tight(page), "the closed page casts no drop shadow").not.toContain(
     "box-shadow",
@@ -1660,15 +1660,31 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   expect(tight(forcedPhone), "forced colors hides the corner caps").toContain(
     ".app-shell-corner{display:none;}",
   );
-  // The scroll container inherits the column's radius (0, except forced
-  // colors above) so scrolled cards clip cleanly while `::before` casts
-  // the outer shadow unhindered; the corner caps paint the clipped look
-  // over card corners.
+  // The scroll container is the opaque page sheet below the sidebar chrome.
+  // Its bounded flex height keeps scrolling inside the column, and its top
+  // corners clip cards to the same curved edge in every skin.
   const phoneScroll = ruleBlock(phone, ".shell-scroll {");
+  expect(phoneScroll, "the phone sheet keeps a bounded flex height").toContain(
+    "flex: 1 1 0;",
+  );
+  expect(phoneScroll, "the phone sheet owns its vertical scrolling").toContain(
+    "overflow-y: auto;",
+  );
   expect(
     tight(phoneScroll),
-    "the phone scroll container keeps inheriting the sheet radius",
-  ).toContain("border-radius:inherit;");
+    "the phone sheet rounds only its top corners",
+  ).toContain(
+    "border-radius:var(--radius-overlay)var(--radius-overlay)var(--radius-none)var(--radius-none);",
+  );
+  expect(phoneScroll, "the phone sheet paints the page canvas").toContain(
+    "background: var(--background);",
+  );
+  expect(phoneScroll, "the phone sheet keeps its crisp top edge").toContain(
+    "border-top: var(--border-w) solid var(--border);",
+  );
+  expect(phoneScroll, "the header owns the top chrome height").toContain(
+    "padding-top: 0;",
+  );
 
   // The left corners round while the drawer is open, on the caps scaled to
   // the settled radius, and they shrink 1:1 with a finger during a dismiss
@@ -2214,27 +2230,34 @@ test("surfaces are solid and opaque with no backdrop blur anywhere", () => {
   expect(phoneTopic).toContain("box-shadow:none;");
   expect(phoneTopic).not.toContain("backdrop-filter");
 
-  // The scrolled phone header backdrop is a solid --background fill with a
-  // 1px --border bottom edge: the gradient mask vignette and the scroll blur
-  // are gone, so content scrolls under a clean opaque bar.
-  const backdropScrolled = cssRules(shell).filter(
+  // The phone header sits on the sidebar chrome at every scroll offset. Its
+  // mounted backdrop stays fully transparent, with no divider, mask, blur or
+  // transition in the base, scrolled and forced-colors states.
+  const phoneShell = mediaBlocks(shell, "@media (width < 768px)").join("\n");
+  const phoneRules = cssRules(phoneShell);
+  const backdropRules = phoneRules.filter(
     (rule) =>
-      rule.selector.includes(".mobile-shell-header-backdrop") &&
-      rule.selector.includes('data-scrolled="true"'),
+      rule.selector === ".mobile-shell-header-backdrop" ||
+      (rule.selector.includes(".mobile-shell-header[data-scrolled") &&
+        rule.selector.includes(".mobile-shell-header-backdrop")),
   );
   expect(
-    backdropScrolled.length,
-    "the scrolled header backdrop keeps its rule",
-  ).toBeGreaterThan(0);
-  for (const rule of backdropScrolled) {
-    expect(
-      rule.body,
-      `\`${rule.selector}\` paints a solid background`,
-    ).toContain("background: var(--background)");
-    expect(
-      rule.body,
-      `\`${rule.selector}\` draws the bottom hairline`,
-    ).toContain("border-bottom");
+    backdropRules.length,
+    "the base, scrolled and forced-colors backdrop rules stay mounted",
+  ).toBe(3);
+  for (const rule of backdropRules) {
+    expect(rule.body, `\`${rule.selector}\` stays invisible`).toContain(
+      "opacity: 0",
+    );
+    expect(rule.body, `\`${rule.selector}\` paints no fill`).toContain(
+      "background: transparent",
+    );
+    expect(rule.body, `\`${rule.selector}\` draws no divider`).toContain(
+      "border-bottom: 0",
+    );
+    expect(rule.body, `\`${rule.selector}\` has no fade`).toContain(
+      "transition: none",
+    );
     expect(
       rule.body,
       `\`${rule.selector}\` carries no mask vignette`,
@@ -2244,21 +2267,50 @@ test("surfaces are solid and opaque with no backdrop blur anywhere", () => {
       `\`${rule.selector}\` states no backdrop filter`,
     ).not.toMatch(/(?:-webkit-)?backdrop-filter\s*:/);
   }
-  // The base backdrop rule keeps its opacity fade and paints no gradient
-  // mask vignette of its own.
-  const backdropRule = cssRules(shell).find(
-    (rule) => rule.selector === ".mobile-shell-header-backdrop",
+
+  // The header and the page sheet share one bounded column. The sheet paints
+  // the page canvas below the header and rounds only its two top corners.
+  const headerRule = phoneRules.find(
+    (rule) => rule.selector === ".mobile-shell-header",
+  );
+  expect(headerRule?.body, "the header stays in the column flow").toContain(
+    "position: relative",
+  );
+  expect(headerRule?.body, "the header keeps its natural height").toContain(
+    "flex: 0 0 auto",
+  );
+  const sheetRule = phoneRules.find(
+    (rule) =>
+      rule.selector === ".shell-scroll" && rule.body.includes("border-radius"),
   );
   expect(
-    backdropRule?.body,
-    "the scroll backdrop fades on the surface curve",
-  ).toContain(
-    "transition: opacity var(--duration-morph-open) var(--ease-surface)",
+    sheetRule?.body,
+    "the sheet fills the remaining column height",
+  ).toContain("flex: 1 1 0");
+  expect(sheetRule?.body, "the sheet paints the page canvas").toContain(
+    "background: var(--background)",
+  );
+  expect(sheetRule?.body, "the sheet keeps a crisp top hairline").toContain(
+    "border-top: var(--border-w) solid var(--border)",
+  );
+  expect(sheetRule?.body, "the sheet rounds its top corners").toContain(
+    "border-radius: var(--radius-overlay) var(--radius-overlay)",
+  );
+  expect(sheetRule?.body, "the sheet keeps square bottom corners").toContain(
+    "var(--radius-none) var(--radius-none)",
+  );
+  expect(sheetRule?.body, "the header owns the top chrome height").toContain(
+    "padding-top: 0",
+  );
+  const forcedSheetRule = phoneRules.find(
+    (rule) =>
+      rule.selector === ".shell-scroll" &&
+      rule.body.includes("border-top-color"),
   );
   expect(
-    backdropRule?.body,
-    "the base backdrop paints no gradient vignette",
-  ).not.toContain("mask-image");
+    forcedSheetRule?.body,
+    "forced colors gives the curved sheet a system edge",
+  ).toContain("border-top-color: CanvasText");
 
   // Page slides mark nothing on the stage: the old `data-transitioning`
   // flag paused no glass and hooked no scroll timeline, so it was removed
@@ -2357,9 +2409,9 @@ test("vignette fades and shade strips are gone from every surface", () => {
       expect(css, `${name} keeps no ${gone}`).not.toContain(gone);
     }
   }
-  // Only the phone corner caps' geometric quarter-discs keep a mask-image;
-  // the scrolled phone header backdrop is a solid fill with a bottom hairline
-  // now, and list/table/popup fades stay gone.
+  // Only the phone corner caps' geometric quarter-discs keep a mask-image.
+  // The phone header backdrop stays transparent, and list, table and popup
+  // fades stay gone.
   expect(
     cssRules(shell)
       .filter(
@@ -2464,13 +2516,14 @@ test("vignette fades and shade strips are gone from every surface", () => {
   const combobox = readSource("..", "components", "ui", "combobox.tsx");
   const moreMenu = readSource("..", "components", "more-menu.tsx");
   const whatsapp = readSource("..", "components", "whatsapp-toolbar.tsx");
-  const controls = readSource("..", "components", "register-controls.tsx");
+  const filterMenu = readSource("..", "components", "register-filter-menu.tsx");
   const dateField = readSource("..", "components", "ui", "date-field.tsx");
   for (const [name, source] of [
     ["the select popup", select],
     ["the combobox popup", combobox],
     ["the More menu", moreMenu],
     ["the WhatsApp account menu", whatsapp],
+    ["the filter menu", filterMenu],
   ] as const) {
     expect(source, `${name} clips instead of scrolling itself`).toContain(
       "overflow-hidden",
@@ -2485,10 +2538,13 @@ test("vignette fades and shade strips are gone from every surface", () => {
   expect(select, "the option list is the popup viewport").toContain(
     '"ui-popup-scroll"',
   );
+  expect(
+    filterMenu,
+    "the filter menu scrolls its rows in the popup viewport",
+  ).toContain("ui-popup-scroll");
   for (const [name, source] of [
     ["the More menu", moreMenu],
     ["the WhatsApp account menu", whatsapp],
-    ["the filter panel", controls],
     ["the calendar", dateField],
   ] as const) {
     expect(source, `${name} scrolls its rows in the popup viewport`).toContain(
@@ -3066,22 +3122,6 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   expect(appShell, "the column's inset is never transitioned").not.toMatch(
     /margin(?:InlineStart|-inline-start)/,
   );
-  // The floating Scan weight pill is genuinely `position: fixed; bottom: 0`, so
-  // it lifts on the compositor and follows a stepped keyboard on `translate`.
-  const weightInput = readSource("weight-input.css");
-  const scanPill = tight(ruleBlock(weightInput, ".weight-scan-pill"));
-  expect(scanPill, "the Scan pill pins at bottom 0").toContain("bottom:0;");
-  expect(
-    scanPill,
-    "the Scan pill lifts on the compositor, with the offset its row measured",
-  ).toContain("translate:-50%calc(-1*max(");
-  expect(
-    weightInput,
-    "a stepped keyboard moves the pill's translate, never its bottom",
-  ).toMatch(
-    /:root\[data-keyboard-animated="false"\] \.weight-scan-pill\s*\{[^}]*translate var\(--duration-morph-open\) var\(--ease-morph\)/,
-  );
-
   /* Register filter chips: one GPU FLIP, never a resting transform. */
   expect(
     registerControls,

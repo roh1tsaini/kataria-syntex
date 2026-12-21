@@ -41,6 +41,7 @@ import {
   readOperationHistory,
 } from "@kataria-syntex/app-core/operation-registers";
 import {
+  registerPeriodActive,
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
@@ -69,8 +70,9 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  REGISTER_PERIOD_OPTIONS,
   RegisterFilterField,
+  RegisterPeriodFilterField,
+  registerPeriodLabel,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -1316,15 +1318,11 @@ export function JobWorkPage() {
           },
         ]
       : []),
-    ...(sendFilters.period !== "all"
+    ...(registerPeriodActive(sendFilters.period)
       ? [
           {
             key: "period",
-            label: `Date: ${
-              REGISTER_PERIOD_OPTIONS.find(
-                (option) => option.value === sendFilters.period,
-              )?.label
-            }`,
+            label: `Date: ${registerPeriodLabel(sendFilters.period)}`,
             onRemove: () =>
               setSendFilters((current) => ({ ...current, period: "all" })),
           },
@@ -1346,15 +1344,11 @@ export function JobWorkPage() {
           },
         ]
       : []),
-    ...(receiveFilters.period !== "all"
+    ...(registerPeriodActive(receiveFilters.period)
       ? [
           {
             key: "period",
-            label: `Date: ${
-              REGISTER_PERIOD_OPTIONS.find(
-                (option) => option.value === receiveFilters.period,
-              )?.label
-            }`,
+            label: `Date: ${registerPeriodLabel(receiveFilters.period)}`,
             onRemove: () =>
               setReceiveFilters((current) => ({ ...current, period: "all" })),
           },
@@ -1510,10 +1504,9 @@ export function JobWorkPage() {
                       }))
                     }
                   />
-                  <RegisterFilterField
+                  <RegisterPeriodFilterField
                     label="Send date"
                     value={sendFilters.period}
-                    options={REGISTER_PERIOD_OPTIONS}
                     onChange={(period) =>
                       setSendFilters((current) => ({ ...current, period }))
                     }
@@ -1689,10 +1682,9 @@ export function JobWorkPage() {
                       }))
                     }
                   />
-                  <RegisterFilterField
+                  <RegisterPeriodFilterField
                     label="Receive date"
                     value={receiveFilters.period}
-                    options={REGISTER_PERIOD_OPTIONS}
                     onChange={(period) =>
                       setReceiveFilters((current) => ({ ...current, period }))
                     }

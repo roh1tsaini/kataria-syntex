@@ -37,6 +37,7 @@ import {
   readOperationRecord,
 } from "@kataria-syntex/app-core/operation-registers";
 import {
+  registerPeriodActive,
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
@@ -87,8 +88,9 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  REGISTER_PERIOD_OPTIONS,
   RegisterFilterField,
+  RegisterPeriodFilterField,
+  registerPeriodLabel,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -568,11 +570,11 @@ export function ChallansPage() {
           },
         ]
       : []),
-    ...(filters.period !== "all"
+    ...(registerPeriodActive(filters.period)
       ? [
           {
             key: "period",
-            label: `Date: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
+            label: `Date: ${registerPeriodLabel(filters.period)}`,
             onRemove: () =>
               setFilters((current) => ({ ...current, period: "all" })),
           },
@@ -853,10 +855,9 @@ export function ChallansPage() {
                   }))
                 }
               />
-              <RegisterFilterField
+              <RegisterPeriodFilterField
                 label="Challan date"
                 value={filters.period}
-                options={REGISTER_PERIOD_OPTIONS}
                 onChange={(period) =>
                   setFilters((current) => ({ ...current, period }))
                 }

@@ -1,5 +1,7 @@
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
-import type { WeightUnit } from "@/ui/lib/weight-scan";
+
+/** The unit staff read and type weights in on a form. */
+export type WeightUnit = "kg" | "g";
 
 /** Forms whose weights share one remembered kg/g choice per company. */
 export type WeightUnitForm = "receipt" | "packing" | "challan";

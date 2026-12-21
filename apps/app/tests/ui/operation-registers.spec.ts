@@ -825,17 +825,6 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
 }) => {
   test.skip(!isMobile, "Phone row sheet only");
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.addInitScript(() => {
-    navigator.mediaDevices.enumerateDevices = async () => [
-      {
-        deviceId: "test-camera",
-        groupId: "test",
-        kind: "videoinput",
-        label: "",
-        toJSON: () => ({}),
-      } as MediaDeviceInfo,
-    ];
-  });
   const { lotNo } = await seedDemoParties("KS-STEADY-1");
   await page.goto("/packing");
   await page.getByRole("button", { name: "New packing", exact: true }).click();
@@ -852,26 +841,6 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   const gross = box1.getByLabel("Gross weight", { exact: true });
   await gross.tap();
   await gross.fill("12.5");
-  // The Scan action is one persistent button docked inside the island card.
-  const scan = box1.getByRole("button", {
-    name: "Scan weight",
-    description: "For Gross weight",
-  });
-  await expect(scan).toBeVisible();
-  const docked = await box1.evaluate((sheet) => {
-    const scanBox = sheet
-      .querySelector(".weight-scan-sheet-button")
-      ?.getBoundingClientRect();
-    if (!scanBox) return false;
-    const sheetBox = sheet.getBoundingClientRect();
-    return (
-      scanBox.top >= sheetBox.top &&
-      scanBox.bottom <= sheetBox.bottom &&
-      scanBox.left >= sheetBox.left &&
-      scanBox.right <= sheetBox.right
-    );
-  });
-  expect(docked, "The Scan button stays inside the sheet card").toBe(true);
 
   const tick = box1.getByRole("button", { name: "Add box", exact: true });
   await tick.evaluate((button) => {
@@ -919,8 +888,6 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   expect(boxes?.click).toEqual(boxes?.pointerdown);
   await expect(packingForm.getByText(/10 cones/).first()).toBeVisible();
   await expect(packingForm.getByText(/Gross 12\.5/).first()).toBeVisible();
-  // The docked button leaves with the island it belongs to.
-  await expect(scan).toBeHidden();
 });
 
 test("packing folds lot details into a summary disclosure and opens it on manual change or invalid save", async ({

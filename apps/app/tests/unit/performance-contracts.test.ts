@@ -328,13 +328,17 @@ test("scroll and resize hot paths avoid layout queries and subtree MutationObser
   expect(
     enclosingBlock(appShell, "const observer = new MutationObserver(mirror)"),
   ).not.toContain("subtree");
-  // The other subtree observer is the Calculator's one-shot mount discovery:
-  // it runs only while the Calculator page is open and disconnects on the
-  // first match, so it never sits on a scroll path.
+  // Two mount-scoped observers may watch child insertions in a subtree: the
+  // Calculator's one-shot discovery, and the wide work heading's late mount
+  // or replacement. Child insertion is not a scroll path, and the heading
+  // observer skips work whenever the visible element has not changed.
   expect(
     appShell.match(/subtree/g) ?? [],
-    "only the Calculator mount discovery may observe a subtree",
-  ).toHaveLength(1);
+    "only the Calculator and work-heading mount discoveries observe subtrees",
+  ).toHaveLength(2);
+  expect(appShell).toMatch(
+    /headingMount\?\.observe\(stage \?\? container,\s*\{\s*childList: true,\s*subtree: true,\s*\}\)/,
+  );
   expect(appShell).toContain(
     "observer.observe(page, { childList: true, subtree: true });",
   );
@@ -348,26 +352,6 @@ test("scroll and resize hot paths avoid layout queries and subtree MutationObser
   expect(fabFoldEffect).toContain("createLayoutFrame(");
   expect(fabFoldEffect).toContain("new ResizeObserver(");
 
-  const weightInput = stripJsComments(
-    readApp("src/main/ui/components/weight-input.tsx"),
-  );
-  const scanPillIndex = weightInput.indexOf("function ScanPill(");
-  expect(scanPillIndex).toBeGreaterThan(0);
-  const scanPillSection = weightInput.slice(scanPillIndex);
-  const scanScrollEffect = enclosingBlock(
-    scanPillSection,
-    "const scrollFrame = createLayoutFrame(place)",
-  );
-  expect(scanScrollEffect).toContain(
-    "const scrollFrame = createLayoutFrame(place)",
-  );
-  expect(scanScrollEffect).toContain(
-    'window.addEventListener("scroll", scrollFrame.schedule',
-  );
-  expect(scanScrollEffect).toContain("capture: true");
-  expect(scanScrollEffect).toContain("passive: true");
-  expect(scanScrollEffect).toContain("scrollFrame.cancel()");
-
   // The heading morph measures on the commit that flips the pill, never on a
   // scroll event of its own: the page scroller samples geometry through
   // `createLayoutFrame` and this component only reads the result.
@@ -380,12 +364,10 @@ test("scroll and resize hot paths avoid layout queries and subtree MutationObser
 test("CSS keyboard lift uses GPU translate and never transitions bottom", () => {
   const shellCss = readApp("src/main/ui/components/shell.css");
   const primitivesCss = readApp("src/main/ui/components/ui/primitives.css");
-  const weightInputCss = readApp("src/main/ui/components/weight-input.css");
 
   const animatedFalseRules = [
     ...rulesMatching(shellCss, '[data-keyboard-animated="false"]'),
     ...rulesMatching(primitivesCss, '[data-keyboard-animated="false"]'),
-    ...rulesMatching(weightInputCss, '[data-keyboard-animated="false"]'),
   ];
   expect(animatedFalseRules.length).toBeGreaterThanOrEqual(4);
   for (const rule of animatedFalseRules) {
@@ -397,22 +379,6 @@ test("CSS keyboard lift uses GPU translate and never transitions bottom", () => 
 
   const searchBarRules = rulesMatching(shellCss, ".phone-search-bar");
   expect(searchBarRules.some((r) => r.body.includes("translate:"))).toBe(true);
-
-  // The floating Scan weight pill is the one pinned control that keeps
-  // `bottom: 0` and lifts the whole way on the compositor, so every keyboard
-  // frame is a recomposite. The page's save bar stays in flow and lifts on
-  // `bottom`, which is the only offset a sticky bar can ride.
-  {
-    const matching = rulesMatching(weightInputCss, ".weight-scan-pill");
-    expect(
-      matching.some(
-        (rule) =>
-          rule.body.includes("bottom: 0") &&
-          /(?:^|[;{\s])translate:/.test(rule.body),
-      ),
-      ".weight-scan-pill pins at bottom 0 and lifts via GPU translate",
-    ).toBe(true);
-  }
 
   // `.work-page-actions` is a sticky bar in document flow, so it rides the
   // keyboard inset on `bottom`. A `translate` there would drag the bar over the

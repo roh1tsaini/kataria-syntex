@@ -85,8 +85,8 @@ import {
   convertWeightText,
   readFormWeightUnit,
   rememberFormWeightUnit,
+  type WeightUnit,
 } from "@/ui/lib/form-weight-unit";
-import type { WeightUnit } from "@/ui/lib/weight-scan";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import { fmtInt } from "@kataria-syntex/shared/format";

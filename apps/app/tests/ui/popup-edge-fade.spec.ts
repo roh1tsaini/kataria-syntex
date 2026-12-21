@@ -1,5 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
+import { openRegisterFilterChoice } from "./fixtures/choose";
 
 /**
  * Menu and popover lists keep their own scroll containment through an inner
@@ -31,25 +32,22 @@ async function edgeOf(locator: Locator): Promise<EdgeState> {
   });
 }
 
-test("a cut-off select list scrolls inside the popup with no fade or shadow", async ({
+test("a cut-off filter submenu scrolls inside the popup with no fade or shadow", async ({
   page,
   isMobile,
 }) => {
   test.skip(Boolean(isMobile), "Phone opens the option sheet instead");
-  // A short window leaves ten options taller than the space below the trigger.
-  await page.setViewportSize({ width: 1440, height: 520 });
+  // A short window leaves the long option list taller than the viewport.
+  await page.setViewportSize({ width: 1440, height: 360 });
   await page.goto("/orders");
   await expect(page.locator(".app-shell-root")).toBeVisible();
 
   await page.getByRole("button", { name: "Filters" }).first().click();
-  await page
-    .locator(".register-filter-popover")
-    .getByRole("combobox", { name: "Party", exact: true })
-    .click();
-  const popup = page.locator('[data-slot="select-content"]:visible').first();
+  await openRegisterFilterChoice(page, "Party");
+  const popup = page.locator(".register-filter-submenu:visible").first();
   await expect(popup).toBeVisible();
-  const list = popup.locator('[role="listbox"]');
-  const search = popup.locator(".ui-select-search");
+  const list = popup.locator(".ui-popup-scroll");
+  const search = popup.locator(".register-filter-submenu-search");
   await expect(search).toBeVisible();
 
   // The popup keeps the whole surface and does no scrolling of its own.
@@ -98,7 +96,7 @@ test("a cut-off select list scrolls inside the popup with no fade or shadow", as
   ).toBe(0);
 });
 
-test("the filter popover clips its panel and keeps its title flat", async ({
+test("the compact filter menu scrolls its rows with no fade or shadow", async ({
   page,
   isMobile,
 }) => {
@@ -113,14 +111,15 @@ test("the filter popover clips its panel and keeps its title flat", async ({
   await expect(page.locator(".app-shell-root")).toBeVisible();
   await page.getByRole("button", { name: "Filters" }).first().click();
 
-  const popover = page.locator(".register-filter-popover");
+  const popover = page.locator(".register-filter-menu");
   await expect(popover).toBeVisible();
   const viewport = popover.locator(".ui-popup-scroll");
   await expect(viewport).toBeVisible();
 
-  // The title is chrome, not a row: it stays above the viewport, unfaded.
-  await expect(popover.locator('[data-slot="popover-title"]')).toHaveCount(1);
-  await expect(viewport.locator('[data-slot="popover-title"]')).toHaveCount(0);
+  // The compact menu has no separate heading or footer surface.
+  await expect(
+    popover.getByText("Filter records", { exact: true }),
+  ).toHaveCount(0);
   await expect(popover).toHaveCSS("overflow-y", "hidden");
   await expect(popover).toHaveCSS("mask-image", "none");
   await expect(popover).toHaveCSS("box-shadow", "none");
@@ -134,21 +133,14 @@ test("the filter popover clips its panel and keeps its title flat", async ({
   expect(start.mask, "the viewport paints no mask").toBe("none");
   expect(start.shadow, "the viewport casts no drop shadow").toBe("none");
 
-  const titleTop = await popover
-    .locator('[data-slot="popover-title"]')
-    .evaluate((node) => node.getBoundingClientRect().top);
+  const clear = popover.getByRole("menuitem", { name: "Clear filters" });
   await viewport.evaluate((node) => {
     (node as HTMLElement).scrollTop = (node as HTMLElement).scrollHeight;
   });
   const end = await edgeOf(viewport);
   expect(end.scroll, "the filter rows really scrolled").toBeGreaterThan(0);
   expect(end.mask, "the scrolled viewport still paints no mask").toBe("none");
-  expect(
-    await popover
-      .locator('[data-slot="popover-title"]')
-      .evaluate((node) => node.getBoundingClientRect().top),
-    "the title never moves with the rows",
-  ).toBeCloseTo(titleTop, 0);
+  await expect(clear).toBeInViewport();
 });
 
 test("the phone option sheet keeps the sheet body as its only scroller", async ({

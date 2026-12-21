@@ -265,18 +265,6 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
     ],
     resolve: {
       alias: [
-        // Browser tests script the scale reader; real builds never see this.
-        ...(uiTest
-          ? [
-              {
-                find: /^@\/lib\/scale-reading$/,
-                replacement: resolve(
-                  import.meta.dirname,
-                  "tests/ui/fixtures/fake-scale-reading.ts",
-                ),
-              },
-            ]
-          : []),
         { find: "@", replacement: resolve(import.meta.dirname, "src/main") },
       ],
       // Bun can physically nest react under apps/app even when versions match,

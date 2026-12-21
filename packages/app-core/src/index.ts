@@ -48,8 +48,12 @@ export { invalidateDataCaches, registerDataCache } from "./data-caches";
 
 export {
   registerPeriodBounds,
+  registerPeriodActive,
+  registerPeriodParts,
+  makeCustomRegisterPeriod,
   selectRecycleItems,
   type RegisterSort,
+  type RegisterPeriod,
   type RecycleFilters,
   type RecycleSortKey,
 } from "./registers";

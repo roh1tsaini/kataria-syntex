@@ -84,10 +84,9 @@ function fileAt(path: string): string | null {
 
 /**
  * Builds `dist-demo/` before serving. The build runs in `apps/app` with
- * `KC_UI_TEST=1`, which is what lets a demo build exist at all and what points
- * the bundle at the scripted scale reader. Output and exit code are
- * inherited: a failing build ends the run instead of starting a server that
- * serves nothing.
+ * `KC_UI_TEST=1`, which is what lets a demo build exist at all. Output and
+ * exit code are inherited: a failing build ends the run instead of starting
+ * a server that serves nothing.
  */
 function buildDemoBundle(): void {
   const build = Bun.spawnSync({

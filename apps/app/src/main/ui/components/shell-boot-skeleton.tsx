@@ -129,9 +129,8 @@ export function ShellBootSkeleton() {
            * phone DOM holds no desktop bars. */}
           {!phone && (
             <div className="shell-sidebar-panel">
-              {/* Mirrors the loaded shell's top block exactly: the wordmark
-               * row, the company row beneath it and the one toggle, so the
-               * handoff never shifts Search or the navigation rows. */}
+              {/* Mirrors the loaded shell: the wordmark and toggle sit on
+               * the outer frame above one rounded navigation panel. */}
               <div className="shell-sidebar-top">
                 <div className="shell-brand-row" style={dragStyle}>
                   <div
@@ -141,6 +140,8 @@ export function ShellBootSkeleton() {
                     <ThreadsWordmark collapsed={!sidebarOpen} />
                   </div>
                 </div>
+              </div>
+              <div className="shell-sidebar-content">
                 <div className="shell-company-row">
                   <div className="shell-company-control" style={noDragStyle}>
                     <Button
@@ -166,6 +167,8 @@ export function ShellBootSkeleton() {
                     </Button>
                   </div>
                 </div>
+                {/* Keeps the live shell's original keyboard order while the
+                 * absolute button paints above the rounded panel. */}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -177,70 +180,70 @@ export function ShellBootSkeleton() {
                 >
                   <SidebarIcon open={sidebarOpen} />
                 </Button>
-              </div>
-              <div className="shell-search-trigger-wrap">
-                <button
-                  type="button"
-                  className="shell-search-trigger"
-                  aria-label="Search"
-                  disabled
-                >
-                  <Search aria-hidden />
-                  <span>Search</span>
-                  <kbd>Ctrl K</kbd>
-                </button>
-              </div>
-              <nav aria-label="Main navigation" className="shell-navigation">
-                {navSections.map((section) => (
-                  <div key={section.title} className="shell-nav-section">
-                    <p className="shell-section-label">{section.title}</p>
-                    <div className="shell-nav-list">
-                      {section.items.map((item) => {
-                        const active = item.end
-                          ? pathname === item.to
-                          : pathname === item.to ||
-                            pathname.startsWith(`${item.to}/`);
-                        return (
-                          <span
-                            key={item.to}
-                            className={cn(
-                              "shell-nav-link",
-                              active && "shell-nav-link-active",
-                            )}
-                            aria-current={active ? "page" : undefined}
-                          >
-                            <item.icon aria-hidden />
-                            <span>{item.label}</span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </nav>
-              <div className="shell-sidebar-footer">
-                <span className="shell-nav-link">
-                  <Calculator aria-hidden />
-                  <span>Calculator</span>
-                </span>
-                <span className="shell-nav-link">
-                  <SettingsIcon aria-hidden />
-                  <span>Settings</span>
-                </span>
-                {!sidebarOpen && (
-                  <Button
+                <div className="shell-search-trigger-wrap">
+                  <button
                     type="button"
-                    variant="ghost"
-                    shape="control"
-                    aria-label={`Company: ${COMPANY_DETAILS.name}`}
-                    className="company-switcher company-switcher-rail"
+                    className="shell-search-trigger"
+                    aria-label="Search"
                     disabled
                   >
-                    <span className="company-switcher-mark" aria-hidden>
-                      <Building2 />
-                    </span>
-                  </Button>
-                )}
+                    <Search aria-hidden />
+                    <span>Search</span>
+                    <kbd>Ctrl K</kbd>
+                  </button>
+                </div>
+                <nav aria-label="Main navigation" className="shell-navigation">
+                  {navSections.map((section) => (
+                    <div key={section.title} className="shell-nav-section">
+                      <p className="shell-section-label">{section.title}</p>
+                      <div className="shell-nav-list">
+                        {section.items.map((item) => {
+                          const active = item.end
+                            ? pathname === item.to
+                            : pathname === item.to ||
+                              pathname.startsWith(`${item.to}/`);
+                          return (
+                            <span
+                              key={item.to}
+                              className={cn(
+                                "shell-nav-link",
+                                active && "shell-nav-link-active",
+                              )}
+                              aria-current={active ? "page" : undefined}
+                            >
+                              <item.icon aria-hidden />
+                              <span>{item.label}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </nav>
+                <div className="shell-sidebar-footer">
+                  <span className="shell-nav-link">
+                    <Calculator aria-hidden />
+                    <span>Calculator</span>
+                  </span>
+                  <span className="shell-nav-link">
+                    <SettingsIcon aria-hidden />
+                    <span>Settings</span>
+                  </span>
+                  {!sidebarOpen && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      shape="control"
+                      aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                      className="company-switcher company-switcher-rail"
+                      disabled
+                    >
+                      <span className="company-switcher-mark" aria-hidden>
+                        <Building2 />
+                      </span>
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           )}

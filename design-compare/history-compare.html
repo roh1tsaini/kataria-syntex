@@ -1,0 +1,2480 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Change history design comparison</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --background: #f5f6fa;
+        --foreground: #171920;
+        --card: #ffffff;
+        --popover: #ffffff;
+        --primary: #3c4baf;
+        --primary-foreground: #ffffff;
+        --muted: #edeff4;
+        --secondary-foreground: #434650;
+        --muted-foreground: #60636c;
+        --accent: #e4ebff;
+        --accent-foreground: #354396;
+        --border: #e1e3ea;
+        --input: #81838b;
+        --sidebar: #eef0f5;
+        --success: #1f6644;
+        --update: #6b46b5;
+        --info: #2a6496;
+        --success-soft: color-mix(in srgb, var(--card), var(--success) 8%);
+        --update-soft: color-mix(in srgb, var(--card), var(--update) 8%);
+        --info-soft: color-mix(in srgb, var(--card), var(--info) 8%);
+        --table-head: color-mix(in srgb, var(--muted) 42%, var(--card));
+        --surface-hover: color-mix(in srgb, var(--card), var(--foreground) 4%);
+        --surface-active: color-mix(in srgb, var(--card), var(--foreground) 9%);
+        --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
+        --radius-surface: 20px;
+        --radius-control: 12px;
+        --shape-sm: 6px;
+        --text-meta: 13px;
+        --text-body: 15px;
+        --text-dense: 14px;
+        --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-code: ui-monospace, "SFMono-Regular", Consolas, monospace;
+        --ease-feedback: cubic-bezier(0.16, 1, 0.3, 1);
+        --duration-fast: 100ms;
+      }
+
+      .dark {
+        color-scheme: dark;
+        --background: #0e1015;
+        --foreground: #eeeff3;
+        --card: #1d1f26;
+        --popover: #292c35;
+        --primary: #889ef6;
+        --primary-foreground: #0f153e;
+        --muted: #20232c;
+        --secondary-foreground: #d0d2d9;
+        --muted-foreground: #adb2bf;
+        --accent: #282f4d;
+        --accent-foreground: #baceff;
+        --border: #2c303c;
+        --input: #717276;
+        --sidebar: #0b0c10;
+        --success: #8ed9b0;
+        --update: #c3a8f5;
+        --info: #8cc2f0;
+        --success-soft: color-mix(in srgb, var(--card), var(--success) 14%);
+        --update-soft: color-mix(in srgb, var(--card), var(--update) 14%);
+        --info-soft: color-mix(in srgb, var(--card), var(--info) 14%);
+        --table-head: color-mix(in srgb, var(--foreground) 6%, var(--card));
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-width: 0;
+        background: var(--background);
+        scroll-behavior: smooth;
+        scroll-padding-top: 20px;
+      }
+
+      body {
+        min-width: 0;
+        margin: 0;
+        overflow-x: hidden;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: var(--text-body);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      select {
+        font: inherit;
+      }
+
+      button {
+        color: inherit;
+        user-select: none;
+      }
+
+      button,
+      [role="button"],
+      select {
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      button:focus-visible,
+      select:focus-visible,
+      [tabindex]:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+      }
+
+      a {
+        color: var(--primary);
+      }
+
+      svg {
+        display: block;
+        flex: none;
+      }
+
+      .page {
+        width: min(100%, 1440px);
+        margin-inline: auto;
+        padding: 40px 32px 72px;
+      }
+
+      .review-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 28px;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 8px;
+        color: var(--accent-foreground);
+        font-size: var(--text-meta);
+        font-weight: 650;
+      }
+
+      .eyebrow::before {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--primary);
+        content: "";
+      }
+
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin-top: 0;
+      }
+
+      h1 {
+        max-width: 720px;
+        margin-bottom: 10px;
+        font-size: clamp(28px, 3vw, 38px);
+        line-height: 1.15;
+        letter-spacing: -0.025em;
+      }
+
+      .review-intro {
+        max-width: 700px;
+        margin-bottom: 0;
+        color: var(--muted-foreground);
+        font-size: 16px;
+      }
+
+      .draft-note {
+        max-width: 290px;
+        margin: 4px 0 0;
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--card);
+        color: var(--muted-foreground);
+        font-size: var(--text-meta);
+      }
+
+      .comparison-section {
+        margin-bottom: 24px;
+      }
+
+      .section-heading {
+        margin-bottom: 10px;
+        font-size: 20px;
+        line-height: 1.25;
+        letter-spacing: -0.015em;
+      }
+
+      .comparison-table,
+      .data-table {
+        width: 100%;
+        border-spacing: 0;
+        border-collapse: separate;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .comparison-table {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--card);
+      }
+
+      .comparison-table th,
+      .comparison-table td {
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      .comparison-table tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .comparison-table thead th {
+        background: var(--table-head);
+        color: var(--muted-foreground);
+        font-size: var(--text-meta);
+        font-weight: 550;
+      }
+
+      .comparison-table tbody th {
+        width: 255px;
+        border-bottom: 1px solid var(--border);
+        font-size: var(--text-dense);
+        font-weight: 650;
+      }
+
+      .comparison-table tbody tr:last-child th {
+        border-bottom: 0;
+      }
+
+      .comparison-table td {
+        color: var(--secondary-foreground);
+        font-size: var(--text-dense);
+      }
+
+      .comparison-table tbody tr {
+        transition: background-color var(--duration-fast) var(--ease-feedback);
+      }
+
+      @media (hover: hover) {
+        .comparison-table tbody tr:hover {
+          background: var(--surface-hover);
+        }
+      }
+
+      .recommended-inline {
+        display: inline-flex;
+        margin-left: 6px;
+        padding: 1px 7px;
+        border: 1px solid color-mix(in srgb, var(--success) 28%, var(--border));
+        border-radius: 999px;
+        background: var(--success-soft);
+        color: var(--success);
+        font-size: 11px;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+
+      .gallery-controls {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: minmax(340px, 1.5fr) auto auto;
+        gap: 12px;
+        margin-bottom: 40px;
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-surface);
+        background: var(--card);
+      }
+
+      .control-field {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+
+      .control-field legend {
+        margin-bottom: 6px;
+        padding: 0;
+        color: var(--muted-foreground);
+        font-size: var(--text-meta);
+        font-weight: 550;
+      }
+
+      .segmented {
+        display: flex;
+        min-width: 0;
+        gap: 4px;
+        padding: 3px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--muted);
+      }
+
+      .segment {
+        display: inline-flex;
+        min-width: 0;
+        min-height: 36px;
+        flex: 1 1 auto;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 7px 12px;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--secondary-foreground);
+        font-size: var(--text-dense);
+        font-weight: 550;
+        cursor: pointer;
+        transition:
+          background-color var(--duration-fast) var(--ease-feedback),
+          border-color var(--duration-fast) var(--ease-feedback),
+          color var(--duration-fast) var(--ease-feedback);
+      }
+
+      .segment[aria-pressed="true"] {
+        border-color: var(--chip-active-border);
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+
+      @media (hover: hover) {
+        .segment:not([aria-pressed="true"]):hover {
+          background: var(--surface-hover);
+          color: var(--foreground);
+        }
+      }
+
+      .segment:active {
+        background: var(--surface-active);
+      }
+
+      .segment[aria-pressed="true"]:active {
+        background: var(--primary);
+      }
+
+      .segment svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .option-stack {
+        display: grid;
+        gap: 52px;
+      }
+
+      .design-option {
+        min-width: 0;
+      }
+
+      .option-heading {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr) auto;
+        gap: 14px;
+        align-items: center;
+        width: min(100%, 1120px);
+        margin: 0 auto 14px;
+      }
+
+      .option-letter {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        place-items: center;
+        border: 1px solid var(--chip-active-border);
+        border-radius: var(--radius-control);
+        background: var(--accent);
+        color: var(--accent-foreground);
+        font-size: 20px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .option-title-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .option-heading h2 {
+        margin: 0;
+        font-size: 21px;
+        line-height: 1.25;
+        letter-spacing: -0.015em;
+      }
+
+      .option-description {
+        margin: 4px 0 0;
+        color: var(--muted-foreground);
+        font-size: var(--text-meta);
+      }
+
+      .recommendation-badge,
+      .status-badge,
+      .count-badge {
+        display: inline-flex;
+        width: fit-content;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 650;
+        line-height: 1.35;
+        white-space: nowrap;
+      }
+
+      .recommendation-badge {
+        gap: 5px;
+        padding: 3px 9px;
+        border: 1px solid color-mix(in srgb, var(--success) 28%, var(--border));
+        background: var(--success-soft);
+        color: var(--success);
+      }
+
+      .pick-button {
+        display: inline-flex;
+        min-height: 40px;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 8px 14px;
+        border: 1px solid var(--input);
+        border-radius: var(--radius-control);
+        background: var(--card);
+        color: var(--foreground);
+        font-size: var(--text-dense);
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background-color var(--duration-fast) var(--ease-feedback),
+          border-color var(--duration-fast) var(--ease-feedback),
+          color var(--duration-fast) var(--ease-feedback);
+      }
+
+      .pick-button::before {
+        content: "+";
+        font-size: 18px;
+        font-weight: 500;
+        line-height: 1;
+      }
+
+      .pick-button[aria-pressed="true"] {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+
+      .pick-button[aria-pressed="true"]::before {
+        content: "✓";
+        font-size: 14px;
+      }
+
+      @media (hover: hover) {
+        .pick-button:not([aria-pressed="true"]):hover {
+          background: var(--surface-hover);
+        }
+      }
+
+      .pick-button:active {
+        background: var(--surface-active);
+      }
+
+      .pick-button[aria-pressed="true"]:active {
+        background: var(--primary);
+      }
+
+      .preview-frame {
+        container: history-preview / inline-size;
+        width: 1120px;
+        max-width: 100%;
+        margin-inline: auto;
+        padding: 24px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-surface);
+        background: var(--background);
+        transition: width 180ms var(--ease-feedback);
+      }
+
+      body[data-size="phone"] .preview-frame {
+        width: 390px;
+        padding: 16px;
+      }
+
+      .history-screen {
+        min-width: 0;
+        color: var(--foreground);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .screen-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .screen-heading-group {
+        min-width: 0;
+      }
+
+      .screen-header h3 {
+        margin-bottom: 3px;
+        font-size: 24px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+
+      .record-name {
+        margin: 0;
+        color: var(--secondary-foreground);
+        font-size: var(--text-dense);
+        font-weight: 550;
+        overflow-wrap: anywhere;
+      }
+
+      .retention-note {
+        margin: 3px 0 0;
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
+
+      .screen-count {
+        flex: none;
+        padding: 4px 9px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--muted);
+        color: var(--secondary-foreground);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .filter-chips {
+        display: flex;
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .filter-chip {
+        min-height: 32px;
+        padding: 5px 11px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--card);
+        color: var(--secondary-foreground);
+        font-size: 13px;
+        font-weight: 550;
+        cursor: pointer;
+        transition:
+          background-color var(--duration-fast) var(--ease-feedback),
+          border-color var(--duration-fast) var(--ease-feedback),
+          color var(--duration-fast) var(--ease-feedback);
+      }
+
+      .filter-chip .chip-count {
+        margin-left: 5px;
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
+
+      .filter-chip[aria-pressed="true"] {
+        border-color: var(--chip-active-border);
+        background: var(--accent);
+        color: var(--accent-foreground);
+      }
+
+      .filter-chip[aria-pressed="true"]::before {
+        margin-right: 5px;
+        content: "✓";
+      }
+
+      .filter-chip[aria-pressed="true"] .chip-count {
+        color: inherit;
+      }
+
+      @media (hover: hover) {
+        .filter-chip:not([aria-pressed="true"]):hover {
+          background: var(--surface-hover);
+          color: var(--foreground);
+        }
+      }
+
+      .field-filter {
+        min-width: 150px;
+        min-height: 36px;
+        padding: 6px 30px 6px 10px;
+        border: 1px solid var(--input);
+        border-radius: 10px;
+        background: var(--card);
+        color: var(--foreground);
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .table-frame {
+        min-width: 0;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--card);
+      }
+
+      .data-table {
+        table-layout: fixed;
+        background: var(--card);
+        color: var(--foreground);
+        font-size: var(--text-dense);
+      }
+
+      .data-table th,
+      .data-table td {
+        min-width: 0;
+        padding: 10px 12px;
+        text-align: left;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+      }
+
+      .data-table thead th {
+        height: 40px;
+        border-bottom: 1px solid var(--border);
+        background: var(--table-head);
+        color: var(--muted-foreground);
+        font-size: 13px;
+        font-weight: 550;
+        vertical-align: middle;
+      }
+
+      .data-table tbody td {
+        border-bottom: 1px solid var(--border);
+      }
+
+      .data-table tbody tr:last-child td,
+      .data-table tbody tr:last-child th {
+        border-bottom: 0;
+      }
+
+      .data-table tbody .change-row {
+        transition: background-color var(--duration-fast) var(--ease-feedback);
+      }
+
+      @media (hover: hover) {
+        .data-table tbody .change-row:hover {
+          background: var(--surface-hover);
+        }
+      }
+
+      .unified-table .when-col {
+        width: 158px;
+      }
+
+      .unified-table .who-col {
+        width: 130px;
+      }
+
+      .unified-table .field-col {
+        width: 176px;
+      }
+
+      .unified-table .before-col,
+      .unified-table .after-col {
+        width: auto;
+      }
+
+      .date-separator td {
+        padding-block: 6px;
+        background: var(--table-head);
+        color: var(--muted-foreground);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .date-separator:first-child td {
+        border-top: 0;
+      }
+
+      .event-kind {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted-foreground);
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .time-text {
+        color: var(--secondary-foreground);
+        font-size: 13px;
+        white-space: normal;
+      }
+
+      .who-text {
+        color: var(--secondary-foreground);
+        font-size: 13px;
+      }
+
+      .field-name {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+
+      .value {
+        display: inline-flex;
+        width: fit-content;
+        max-width: 100%;
+        align-items: baseline;
+        justify-self: start;
+        padding: 2px 7px;
+        border-radius: var(--shape-sm);
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .before-value {
+        background: var(--muted);
+        color: var(--muted-foreground);
+        text-decoration-line: line-through;
+      }
+
+      .after-value {
+        background: var(--accent);
+        color: var(--accent-foreground);
+        font-weight: 500;
+      }
+
+      .created-value {
+        background: var(--success-soft);
+        color: var(--success);
+      }
+
+      .empty-value {
+        padding-inline: 0;
+        background: transparent;
+        color: var(--muted-foreground);
+        font-style: italic;
+        font-weight: 400;
+        text-decoration: none;
+      }
+
+      .mobile-label,
+      .mobile-row-context {
+        display: none;
+      }
+
+      .empty-filter {
+        padding: 24px;
+        color: var(--muted-foreground);
+        text-align: center;
+      }
+
+      .matrix-note {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 0 10px;
+        color: var(--muted-foreground);
+        font-size: var(--text-meta);
+      }
+
+      .matrix-note strong {
+        color: var(--secondary-foreground);
+        font-weight: 550;
+      }
+
+      .matrix-scroll {
+        max-width: 100%;
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--card);
+        scrollbar-color: var(--input) var(--muted);
+        scrollbar-width: thin;
+      }
+
+      .matrix-table {
+        min-width: 850px;
+        font-size: 13px;
+      }
+
+      .matrix-table .matrix-field-col {
+        width: 178px;
+      }
+
+      .matrix-table th,
+      .matrix-table td {
+        min-width: 160px;
+        padding: 10px 12px;
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .matrix-table tr > :last-child {
+        border-right: 0;
+      }
+
+      .matrix-table tbody tr:last-child > * {
+        border-bottom: 0;
+      }
+
+      .matrix-table thead th {
+        vertical-align: bottom;
+      }
+
+      .matrix-table .matrix-field-heading,
+      .matrix-table .matrix-field-cell {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        width: 178px;
+        min-width: 178px;
+        background: var(--card);
+      }
+
+      .matrix-table .matrix-field-heading {
+        z-index: 2;
+        background: var(--table-head);
+      }
+
+      .matrix-table .matrix-field-cell {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+
+      .snapshot-title {
+        display: block;
+        color: var(--foreground);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .snapshot-subtitle {
+        display: block;
+        margin-top: 1px;
+        font-size: 11px;
+        font-weight: 500;
+      }
+
+      .matrix-table td {
+        overflow-wrap: normal;
+        color: var(--secondary-foreground);
+        transition: background-color var(--duration-fast) var(--ease-feedback);
+      }
+
+      .matrix-table td.changed {
+        border-left: 3px solid var(--primary);
+        background: var(--accent);
+        color: var(--accent-foreground);
+        font-weight: 550;
+      }
+
+      .matrix-table td.created-cell {
+        border-left: 3px solid var(--success);
+        background: var(--success-soft);
+        color: var(--success);
+      }
+
+      .matrix-table td.changed:focus-visible,
+      .matrix-table td.created-cell:focus-visible {
+        position: relative;
+        z-index: 1;
+        outline-offset: -3px;
+      }
+
+      @media (hover: hover) {
+        .matrix-table td.changed:hover,
+        .matrix-table td.created-cell:hover {
+          background: var(--surface-active);
+          color: var(--foreground);
+        }
+      }
+
+      .matrix-blank {
+        color: var(--muted-foreground);
+        font-style: italic;
+        font-weight: 400;
+      }
+
+      .timeline-ledger {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--card);
+      }
+
+      .timeline-event {
+        position: relative;
+        display: grid;
+        grid-template-columns: 158px minmax(0, 1fr);
+      }
+
+      .timeline-event + .timeline-event {
+        border-top: 1px solid var(--border);
+      }
+
+      .timeline-meta {
+        position: relative;
+        padding: 14px 16px;
+        border-right: 1px solid var(--border);
+        background: var(--table-head);
+      }
+
+      .timeline-meta::after {
+        position: absolute;
+        top: 20px;
+        right: -5px;
+        width: 9px;
+        height: 9px;
+        border: 2px solid var(--card);
+        border-radius: 50%;
+        background: var(--primary);
+        content: "";
+      }
+
+      .timeline-time {
+        display: block;
+        color: var(--foreground);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .timeline-date {
+        display: block;
+        margin-top: 1px;
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
+
+      .timeline-author {
+        display: block;
+        margin-top: 8px;
+        color: var(--secondary-foreground);
+        font-size: 12px;
+      }
+
+      .status-badge {
+        margin-top: 8px;
+        padding: 3px 8px;
+        border: 1px solid color-mix(in srgb, var(--update) 28%, var(--border));
+        background: var(--update-soft);
+        color: var(--update);
+      }
+
+      .status-badge.created {
+        border-color: color-mix(in srgb, var(--success) 28%, var(--border));
+        background: var(--success-soft);
+        color: var(--success);
+      }
+
+      .ledger-changes {
+        min-width: 0;
+        padding: 4px 16px;
+      }
+
+      .ledger-change {
+        display: grid;
+        grid-template-columns: minmax(110px, 160px) minmax(0, 1fr);
+        gap: 12px;
+        align-items: baseline;
+        padding-block: 10px;
+      }
+
+      .ledger-change + .ledger-change {
+        border-top: 1px solid var(--border);
+      }
+
+      .ledger-field {
+        color: var(--muted-foreground);
+        font-size: 13px;
+        font-weight: 550;
+        overflow-wrap: anywhere;
+      }
+
+      .ledger-values {
+        display: grid;
+        grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+      }
+
+      .change-arrow {
+        width: 15px;
+        height: 15px;
+        color: var(--muted-foreground);
+      }
+
+      .grouped-table .event-band-row td {
+        padding: 9px 12px;
+        background: var(--table-head);
+      }
+
+      .event-band {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px 10px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+      }
+
+      .event-band time {
+        color: var(--foreground);
+        font-weight: 650;
+      }
+
+      .event-band .status-badge {
+        margin: 0 0 0 auto;
+      }
+
+      .grouped-table .field-col {
+        width: 220px;
+      }
+
+      .grouped-table .before-col,
+      .grouped-table .after-col {
+        width: calc((100% - 220px) / 2);
+      }
+
+      .snapshot-panel {
+        margin-bottom: 14px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--card);
+      }
+
+      .snapshot-panel-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+        background: var(--table-head);
+      }
+
+      .snapshot-panel-heading h4,
+      .log-heading {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 650;
+      }
+
+      .current-label {
+        color: var(--success);
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .current-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin: 0;
+      }
+
+      .current-fact {
+        min-width: 0;
+        padding: 10px 14px;
+        border-right: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .current-fact:nth-child(3n) {
+        border-right: 0;
+      }
+
+      .current-fact:nth-last-child(-n + 3) {
+        border-bottom: 0;
+      }
+
+      .current-fact dt {
+        margin-bottom: 3px;
+        color: var(--muted-foreground);
+        font-size: 12px;
+        font-weight: 550;
+      }
+
+      .current-fact dd {
+        margin: 0;
+        color: var(--foreground);
+        font-size: 13px;
+        font-weight: 550;
+        overflow-wrap: normal;
+      }
+
+      .log-heading {
+        margin: 0 0 8px;
+      }
+
+      .split-table .when-col {
+        width: 170px;
+      }
+
+      .split-table .field-col {
+        width: 190px;
+      }
+
+      .split-table .who-col {
+        width: 120px;
+      }
+
+      .inline-diff {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .gallery-status {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        z-index: 10;
+        max-width: min(380px, calc(100vw - 32px));
+        margin: 0;
+        padding: 12px 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        background: var(--popover);
+        color: var(--foreground);
+        font-size: var(--text-dense);
+        pointer-events: none;
+      }
+
+      .gallery-status:empty {
+        display: none;
+      }
+
+      .footer-note {
+        max-width: 1120px;
+        margin: 40px auto 0;
+        color: var(--muted-foreground);
+        font-size: var(--text-meta);
+        text-align: center;
+      }
+
+      @media (max-width: 1000px) {
+        .gallery-controls {
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .record-control {
+          grid-column: 1 / -1;
+        }
+
+        .unified-table .when-col {
+          width: 136px;
+        }
+
+        .unified-table .who-col {
+          width: 112px;
+        }
+
+        .unified-table .field-col {
+          width: 145px;
+        }
+      }
+
+      @media (max-width: 767px) {
+        .page {
+          padding: 24px 16px 52px;
+        }
+
+        .review-header {
+          display: block;
+        }
+
+        .draft-note {
+          max-width: none;
+          margin-top: 16px;
+        }
+
+        .gallery-controls {
+          grid-template-columns: 1fr;
+          margin-bottom: 32px;
+          padding: 12px;
+        }
+
+        .record-control {
+          grid-column: auto;
+        }
+
+        .segment {
+          min-height: 44px;
+          padding-inline: 9px;
+        }
+
+        .comparison-table thead {
+          display: none;
+        }
+
+        .comparison-table,
+        .comparison-table tbody,
+        .comparison-table tr,
+        .comparison-table th,
+        .comparison-table td {
+          display: block;
+          width: 100%;
+        }
+
+        .comparison-table tbody th {
+          padding-bottom: 6px;
+          border-bottom: 0;
+          background: var(--table-head);
+        }
+
+        .comparison-table tbody td {
+          padding-block: 7px;
+          border-bottom: 0;
+        }
+
+        .comparison-table tbody td::before {
+          display: block;
+          margin-bottom: 1px;
+          color: var(--muted-foreground);
+          content: attr(data-label);
+          font-size: 12px;
+          font-weight: 550;
+        }
+
+        .comparison-table tbody tr:last-child td:last-child {
+          border-bottom: 0;
+        }
+
+        .comparison-table tbody td:last-child {
+          border-bottom: 1px solid var(--border);
+        }
+
+        .option-stack {
+          gap: 40px;
+        }
+
+        .option-heading {
+          grid-template-columns: 44px minmax(0, 1fr);
+          gap: 10px;
+        }
+
+        .option-letter {
+          width: 40px;
+          height: 40px;
+          align-self: start;
+        }
+
+        .option-heading h2 {
+          font-size: 19px;
+        }
+
+        .pick-button {
+          grid-column: 1 / -1;
+          min-height: 44px;
+        }
+
+        .preview-frame,
+        body[data-size="phone"] .preview-frame {
+          padding: 12px;
+        }
+
+        .screen-header h3 {
+          font-size: 22px;
+        }
+
+        .screen-count {
+          padding-inline: 7px;
+        }
+
+        .data-table:not(.matrix-table),
+        .data-table:not(.matrix-table) tbody,
+        .data-table:not(.matrix-table) tr,
+        .data-table:not(.matrix-table) td {
+          display: block;
+          width: 100%;
+        }
+
+        .data-table:not(.matrix-table) thead {
+          display: none;
+        }
+
+        .data-table:not(.matrix-table) .change-row {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          border-bottom: 1px solid var(--border);
+        }
+
+        .data-table:not(.matrix-table) tbody tr.change-row:last-child {
+          border-bottom: 0;
+        }
+
+        .data-table:not(.matrix-table) .change-row td {
+          padding: 6px 10px;
+          border-bottom: 0;
+        }
+
+        .data-table:not(.matrix-table) .change-row td::before {
+          display: block;
+          margin-bottom: 2px;
+          color: var(--muted-foreground);
+          content: attr(data-label);
+          font-size: 11px;
+          font-weight: 550;
+        }
+
+        .data-table:not(.matrix-table) .change-row .mobile-full {
+          grid-column: 1 / -1;
+        }
+
+        .data-table:not(.matrix-table) .change-row .mobile-half {
+          grid-column: span 1;
+        }
+
+        .data-table:not(.matrix-table) .change-row .mobile-diff {
+          grid-column: 1 / -1;
+        }
+
+        .data-table:not(.matrix-table) .change-row .mobile-row-context {
+          display: block;
+          margin-top: 4px;
+          color: var(--muted-foreground);
+          font-size: 11px;
+          font-weight: 400;
+        }
+
+        .data-table:not(.matrix-table) .date-separator td,
+        .data-table:not(.matrix-table) .event-band-row td {
+          padding: 7px 10px;
+          border-bottom: 0;
+        }
+
+        .unified-table .change-row td.when-cell,
+        .unified-table .change-row td.who-cell {
+          display: none;
+        }
+
+        .unified-table .change-row td.field-cell {
+          padding-top: 10px;
+        }
+
+        .unified-table .change-row td.after-cell {
+          padding-bottom: 10px;
+        }
+
+        .split-table .change-row td.when-cell,
+        .split-table .change-row td.who-cell {
+          display: block;
+        }
+
+        .split-table .change-row td.when-cell {
+          padding-top: 10px;
+        }
+
+        .split-table .change-row td.who-cell {
+          padding-top: 10px;
+        }
+
+        .grouped-table .change-row td.field-cell {
+          padding-top: 10px;
+        }
+
+        .grouped-table .change-row td.after-cell {
+          padding-bottom: 10px;
+        }
+
+        .event-band .status-badge {
+          margin-left: 0;
+        }
+
+        .timeline-event {
+          grid-template-columns: 92px minmax(0, 1fr);
+        }
+
+        .timeline-meta {
+          padding: 12px 10px;
+        }
+
+        .timeline-meta::after {
+          top: 19px;
+        }
+
+        .timeline-author {
+          overflow-wrap: anywhere;
+        }
+
+        .ledger-changes {
+          padding-inline: 12px;
+        }
+
+        .ledger-change {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 5px;
+        }
+
+        .ledger-values {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 4px;
+        }
+
+        .ledger-values .change-arrow {
+          transform: rotate(90deg);
+        }
+
+        .current-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .current-fact,
+        .current-fact:nth-child(3n) {
+          border-right: 1px solid var(--border);
+          border-bottom: 1px solid var(--border);
+        }
+
+        .current-fact:nth-child(2n) {
+          border-right: 0;
+        }
+
+        .current-fact:nth-last-child(-n + 2) {
+          border-bottom: 0;
+        }
+
+        .matrix-scroll-hint {
+          display: inline;
+        }
+
+        .gallery-status {
+          right: 16px;
+          bottom: 16px;
+          left: 16px;
+          max-width: none;
+        }
+      }
+
+      @media (min-width: 768px) {
+        .matrix-scroll-hint {
+          display: none;
+        }
+      }
+
+      @media (max-width: 430px) {
+        .page {
+          padding-inline: 12px;
+        }
+
+        h1 {
+          font-size: 28px;
+        }
+
+        .record-control .segmented {
+          display: grid;
+          grid-template-columns: 1fr;
+        }
+
+        .filter-bar {
+          align-items: stretch;
+        }
+
+        .filter-chips {
+          width: 100%;
+        }
+
+        .field-filter {
+          width: 100%;
+        }
+
+        .screen-header {
+          gap: 8px;
+        }
+
+        .screen-count {
+          font-size: 11px;
+        }
+
+        .current-fact {
+          padding-inline: 10px;
+        }
+
+        .matrix-note {
+          display: block;
+        }
+
+        .matrix-note span {
+          display: block;
+          margin-top: 3px;
+        }
+      }
+
+      @container history-preview (width < 600px) {
+        .screen-header {
+          gap: 8px;
+        }
+
+        .screen-header h3 {
+          font-size: 22px;
+        }
+
+        .screen-count {
+          padding-inline: 7px;
+          font-size: 11px;
+        }
+
+        .filter-bar {
+          align-items: stretch;
+        }
+
+        .filter-chips {
+          width: 100%;
+        }
+
+        .field-filter {
+          width: 100%;
+          min-height: 44px;
+        }
+
+        .data-table:not(.matrix-table),
+        .data-table:not(.matrix-table) tbody,
+        .data-table:not(.matrix-table) tr,
+        .data-table:not(.matrix-table) td {
+          display: block;
+          width: 100%;
+        }
+
+        .data-table:not(.matrix-table) thead {
+          display: none;
+        }
+
+        .data-table:not(.matrix-table) .change-row {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          border-bottom: 1px solid var(--border);
+        }
+
+        .data-table:not(.matrix-table) tbody tr.change-row:last-child {
+          border-bottom: 0;
+        }
+
+        .data-table:not(.matrix-table) .change-row td {
+          padding: 6px 10px;
+          border-bottom: 0;
+        }
+
+        .data-table:not(.matrix-table) .change-row td::before {
+          display: block;
+          margin-bottom: 2px;
+          color: var(--muted-foreground);
+          content: attr(data-label);
+          font-size: 11px;
+          font-weight: 550;
+        }
+
+        .data-table:not(.matrix-table) .change-row .mobile-full,
+        .data-table:not(.matrix-table) .change-row .mobile-diff {
+          grid-column: 1 / -1;
+        }
+
+        .data-table:not(.matrix-table) .change-row .mobile-half {
+          grid-column: span 1;
+        }
+
+        .data-table:not(.matrix-table) .change-row .mobile-row-context {
+          display: block;
+          margin-top: 4px;
+          color: var(--muted-foreground);
+          font-size: 11px;
+          font-weight: 400;
+        }
+
+        .data-table:not(.matrix-table) .date-separator td,
+        .data-table:not(.matrix-table) .event-band-row td {
+          padding: 7px 10px;
+          border-bottom: 0;
+        }
+
+        .unified-table .change-row td.when-cell,
+        .unified-table .change-row td.who-cell {
+          display: none;
+        }
+
+        .unified-table .change-row td.field-cell,
+        .grouped-table .change-row td.field-cell {
+          padding-top: 10px;
+        }
+
+        .data-table.unified-table .change-row td.before-cell,
+        .data-table.unified-table .change-row td.after-cell,
+        .data-table.grouped-table .change-row td.before-cell,
+        .data-table.grouped-table .change-row td.after-cell {
+          grid-column: 1 / -1;
+        }
+
+        .unified-table .change-row td.after-cell,
+        .grouped-table .change-row td.after-cell {
+          padding-bottom: 10px;
+        }
+
+        .split-table .change-row td.when-cell,
+        .split-table .change-row td.who-cell {
+          display: block;
+          padding-top: 10px;
+        }
+
+        .split-table .change-row td.when-cell {
+          grid-column: 1;
+          grid-row: 1;
+        }
+
+        .split-table .change-row td.who-cell {
+          grid-column: 2;
+          grid-row: 1;
+        }
+
+        .split-table .change-row td.field-cell {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
+
+        .split-table .change-row td.diff-cell {
+          grid-column: 1 / -1;
+          grid-row: 3;
+        }
+
+        .event-band .status-badge {
+          margin-left: 0;
+        }
+
+        .timeline-event {
+          grid-template-columns: 92px minmax(0, 1fr);
+        }
+
+        .timeline-meta {
+          padding: 12px 10px;
+        }
+
+        .timeline-meta::after {
+          top: 19px;
+        }
+
+        .timeline-author {
+          overflow-wrap: anywhere;
+        }
+
+        .ledger-changes {
+          padding-inline: 12px;
+        }
+
+        .ledger-change {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 5px;
+        }
+
+        .ledger-values {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 4px;
+        }
+
+        .ledger-values .change-arrow {
+          transform: rotate(90deg);
+        }
+
+        .current-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .current-fact,
+        .current-fact:nth-child(3n) {
+          padding-inline: 10px;
+          border-right: 1px solid var(--border);
+          border-bottom: 1px solid var(--border);
+        }
+
+        .current-fact:nth-child(2n) {
+          border-right: 0;
+        }
+
+        .current-fact:nth-last-child(-n + 2) {
+          border-bottom: 0;
+        }
+
+        .matrix-scroll-hint {
+          display: inline;
+        }
+
+        .matrix-table {
+          min-width: 800px;
+        }
+
+        .matrix-table .matrix-field-heading,
+        .matrix-table .matrix-field-cell {
+          width: 132px;
+          min-width: 132px;
+        }
+
+        .matrix-table th,
+        .matrix-table td {
+          padding: 10px;
+        }
+
+        .matrix-note {
+          display: block;
+        }
+
+        .matrix-note span {
+          display: block;
+          margin-top: 3px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+        }
+      }
+
+      @media (forced-colors: active) {
+        .segment[aria-pressed="true"],
+        .pick-button[aria-pressed="true"],
+        .filter-chip[aria-pressed="true"],
+        .matrix-table td.changed,
+        .matrix-table td.created-cell {
+          border-color: Highlight;
+          background: Highlight;
+          color: HighlightText;
+        }
+
+        .timeline-meta::after {
+          background: CanvasText;
+        }
+      }
+    </style>
+  </head>
+  <body data-size="wide">
+    <main class="page">
+      <header class="review-header">
+        <div>
+          <p class="eyebrow">Change history design review</p>
+          <h1>Five ways to see every change</h1>
+          <p class="review-intro">
+            Compare the same record in all five layouts. Every change is visible by default, with no Version 1 or Version 2 cards.
+          </p>
+        </div>
+        <p class="draft-note">
+          Pick a design to save a local draft in this browser. This does not approve a design or change the app.
+        </p>
+      </header>
+
+      <section class="comparison-section" aria-labelledby="comparison-title">
+        <h2 class="section-heading" id="comparison-title">Quick comparison</h2>
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th scope="col">Option</th>
+              <th scope="col">Strength</th>
+              <th scope="col">Tradeoff</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><a href="#option-a">A · Unified Activity Table</a><span class="recommended-inline">Recommended</span></th>
+              <td data-label="Strength">Fastest scan of each edit</td>
+              <td data-label="Tradeoff">Time and person repeat on each row</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#option-b">B · Field History Matrix</a></th>
+              <td data-label="Strength">Best for tracing one field</td>
+              <td data-label="Tradeoff">Needs sideways scrolling on phone</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#option-c">C · Compact Timeline Ledger</a></th>
+              <td data-label="Strength">Clear order of events</td>
+              <td data-label="Tradeoff">The rail takes horizontal space</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#option-d">D · Flat Grouped Diff Table</a></th>
+              <td data-label="Strength">Clean grouping without cards</td>
+              <td data-label="Tradeoff">Date bands interrupt field scanning</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#option-e">E · Snapshot + Change Log</a></th>
+              <td data-label="Strength">Current facts and changes together</td>
+              <td data-label="Tradeoff">Latest values appear twice</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="gallery-controls" aria-label="Gallery settings">
+        <fieldset class="control-field record-control">
+          <legend>Record</legend>
+          <div class="segmented">
+            <button class="segment" type="button" data-record="party" aria-pressed="true">
+              Party: Second demo company
+            </button>
+            <button class="segment" type="button" data-record="order" aria-pressed="false">
+              Order: ORD-2
+            </button>
+          </div>
+        </fieldset>
+        <fieldset class="control-field">
+          <legend>Color mode</legend>
+          <div class="segmented">
+            <button class="segment" type="button" data-theme="light" aria-pressed="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/></svg>
+              Light
+            </button>
+            <button class="segment" type="button" data-theme="dark" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
+              Dark
+            </button>
+          </div>
+        </fieldset>
+        <fieldset class="control-field">
+          <legend>Preview width</legend>
+          <div class="segmented">
+            <button class="segment" type="button" data-size="wide" aria-pressed="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8M12 18v4"/></svg>
+              Wide
+            </button>
+            <button class="segment" type="button" data-size="phone" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg>
+              Phone · 390px
+            </button>
+          </div>
+        </fieldset>
+      </section>
+
+      <div class="option-stack">
+        <section class="design-option" id="option-a" aria-labelledby="option-a-title">
+          <header class="option-heading">
+            <span class="option-letter" aria-hidden="true">A</span>
+            <div>
+              <div class="option-title-line">
+                <h2 id="option-a-title">Unified Activity Table</h2>
+                <span class="recommendation-badge">✓ Recommended candidate</span>
+              </div>
+              <p class="option-description">One table, every changed field, quiet date separators and useful filters.</p>
+            </div>
+            <button class="pick-button" type="button" data-pick="A" aria-pressed="false">Pick this option</button>
+          </header>
+          <div class="preview-frame"><div class="history-screen" id="preview-a"></div></div>
+        </section>
+
+        <section class="design-option" id="option-b" aria-labelledby="option-b-title">
+          <header class="option-heading">
+            <span class="option-letter" aria-hidden="true">B</span>
+            <div>
+              <div class="option-title-line"><h2 id="option-b-title">Field History Matrix</h2></div>
+              <p class="option-description">Fields run down, time runs across, changed cells carry a soft tint and edge.</p>
+            </div>
+            <button class="pick-button" type="button" data-pick="B" aria-pressed="false">Pick this option</button>
+          </header>
+          <div class="preview-frame"><div class="history-screen" id="preview-b"></div></div>
+        </section>
+
+        <section class="design-option" id="option-c" aria-labelledby="option-c-title">
+          <header class="option-heading">
+            <span class="option-letter" aria-hidden="true">C</span>
+            <div>
+              <div class="option-title-line"><h2 id="option-c-title">Compact Timeline Ledger</h2></div>
+              <p class="option-description">One vertical event rail with fully visible old-to-new rows beside it.</p>
+            </div>
+            <button class="pick-button" type="button" data-pick="C" aria-pressed="false">Pick this option</button>
+          </header>
+          <div class="preview-frame"><div class="history-screen" id="preview-c"></div></div>
+        </section>
+
+        <section class="design-option" id="option-d" aria-labelledby="option-d-title">
+          <header class="option-heading">
+            <span class="option-letter" aria-hidden="true">D</span>
+            <div>
+              <div class="option-title-line"><h2 id="option-d-title">Flat Grouped Diff Table</h2></div>
+              <p class="option-description">Thin event bands divide one consistent Before and After table.</p>
+            </div>
+            <button class="pick-button" type="button" data-pick="D" aria-pressed="false">Pick this option</button>
+          </header>
+          <div class="preview-frame"><div class="history-screen" id="preview-d"></div></div>
+        </section>
+
+        <section class="design-option" id="option-e" aria-labelledby="option-e-title">
+          <header class="option-heading">
+            <span class="option-letter" aria-hidden="true">E</span>
+            <div>
+              <div class="option-title-line"><h2 id="option-e-title">Current Snapshot + Change Log</h2></div>
+              <p class="option-description">Verify the record as it is now, then read what changed underneath.</p>
+            </div>
+            <button class="pick-button" type="button" data-pick="E" aria-pressed="false">Pick this option</button>
+          </header>
+          <div class="preview-frame"><div class="history-screen" id="preview-e"></div></div>
+        </section>
+      </div>
+
+      <p class="footer-note">These are design samples with realistic demo data. Picking an option does not change the product.</p>
+    </main>
+    <p class="gallery-status" id="gallery-status" role="status" aria-live="polite"></p>
+
+    <script>
+      const NOT_RECORDED = "Not recorded";
+      const arrowIcon = '<svg class="change-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+      const records = {
+        party: {
+          title: "Party: Second demo company",
+          description: "Second demo company",
+          events: [
+            {
+              id: "party-today",
+              day: "20 December 2026",
+              date: "20 Dec",
+              time: "2:14 pm",
+              iso: "2026-12-20T14:14:00+05:30",
+              author: "Demo user",
+              kind: "Edited",
+              changes: [
+                { field: "Email", before: NOT_RECORDED, after: "accounts@seconddemo.in" },
+                { field: "Phone numbers", before: "+91 98765 43210", after: "+91 98765 43210, +91 261 234 5678" }
+              ]
+            },
+            {
+              id: "party-19",
+              day: "19 December 2026",
+              date: "19 Dec",
+              time: "11:06 am",
+              iso: "2026-12-19T11:06:00+05:30",
+              author: "Rohit Kataria",
+              kind: "Edited",
+              changes: [
+                { field: "Address", before: "18, Ring Road, Surat", after: "Plot 42, GIDC Estate, Surat" },
+                { field: "GST number", before: NOT_RECORDED, after: "24AAECS1234F1Z5" }
+              ]
+            },
+            {
+              id: "party-16",
+              day: "16 December 2026",
+              date: "16 Dec",
+              time: "4:42 pm",
+              iso: "2026-12-16T16:42:00+05:30",
+              author: "Demo user",
+              kind: "Edited",
+              changes: [
+                { field: "Website", before: "seconddemo.in", after: "www.seconddemo.in" }
+              ]
+            },
+            {
+              id: "party-created",
+              day: "12 December 2026",
+              date: "12 Dec",
+              time: "9:30 am",
+              iso: "2026-12-12T09:30:00+05:30",
+              author: "Demo user",
+              kind: "Created",
+              changes: [
+                { field: "Name", before: NOT_RECORDED, after: "Second demo company" },
+                { field: "Address", before: NOT_RECORDED, after: "18, Ring Road, Surat" },
+                { field: "Phone numbers", before: NOT_RECORDED, after: "+91 98765 43210" },
+                { field: "Website", before: NOT_RECORDED, after: "seconddemo.in" }
+              ]
+            }
+          ],
+          snapshots: [
+            ["Latest / Current", "Now"],
+            ["19 Dec", "Before latest"],
+            ["16 Dec", "Earlier edit"],
+            ["Created", "12 Dec"]
+          ],
+          matrix: [
+            { field: "Address", values: ["Plot 42, GIDC Estate, Surat", "Plot 42, GIDC Estate, Surat", "18, Ring Road, Surat", "18, Ring Road, Surat"] },
+            { field: "Phone numbers", values: ["+91 98765 43210, +91 261 234 5678", "+91 98765 43210", "+91 98765 43210", "+91 98765 43210"] },
+            { field: "Email", values: ["accounts@seconddemo.in", NOT_RECORDED, NOT_RECORDED, NOT_RECORDED] },
+            { field: "Website", values: ["www.seconddemo.in", "www.seconddemo.in", "www.seconddemo.in", "seconddemo.in"] },
+            { field: "GST number", values: ["24AAECS1234F1Z5", "24AAECS1234F1Z5", NOT_RECORDED, NOT_RECORDED] },
+            { field: "Name", values: ["Second demo company", "Second demo company", "Second demo company", "Second demo company"] }
+          ],
+          current: [
+            ["Name", "Second demo company"],
+            ["Address", "Plot 42, GIDC Estate, Surat"],
+            ["Phone numbers", "+91 98765 43210, +91 261 234 5678"],
+            ["Email", "accounts@seconddemo.in"],
+            ["Website", "www.seconddemo.in"],
+            ["GST number", "24AAECS1234F1Z5"]
+          ]
+        },
+        order: {
+          title: "Order: ORD-2",
+          description: "ORD-2 · Shreeji Yarns",
+          events: [
+            {
+              id: "order-today",
+              day: "20 December 2026",
+              date: "20 Dec",
+              time: "2:14 pm",
+              iso: "2026-12-20T14:14:00+05:30",
+              author: "Demo user",
+              kind: "Edited",
+              changes: [
+                { field: "Status", before: "Open", after: "In progress" },
+                { field: "Notes", before: NOT_RECORDED, after: "Deliver in two lots" }
+              ]
+            },
+            {
+              id: "order-19",
+              day: "19 December 2026",
+              date: "19 Dec",
+              time: "11:06 am",
+              iso: "2026-12-19T11:06:00+05:30",
+              author: "Rohit Kataria",
+              kind: "Edited",
+              changes: [
+                { field: "Due / Delivery date", before: "24 Dec 2026", after: "28 Dec 2026" },
+                { field: "Item 1 target weight", before: "100 kg", after: "125 kg" }
+              ]
+            },
+            {
+              id: "order-16",
+              day: "16 December 2026",
+              date: "16 Dec",
+              time: "4:42 pm",
+              iso: "2026-12-16T16:42:00+05:30",
+              author: "Demo user",
+              kind: "Edited",
+              changes: [
+                { field: "Item 1 color", before: "Undyed / Raw", after: "Navy Blue" }
+              ]
+            },
+            {
+              id: "order-created",
+              day: "12 December 2026",
+              date: "12 Dec",
+              time: "9:30 am",
+              iso: "2026-12-12T09:30:00+05:30",
+              author: "Demo user",
+              kind: "Created",
+              changes: [
+                { field: "Party", before: NOT_RECORDED, after: "Shreeji Yarns" },
+                { field: "Status", before: NOT_RECORDED, after: "Open" },
+                { field: "Due / Delivery date", before: NOT_RECORDED, after: "24 Dec 2026" },
+                { field: "Item 1 target weight", before: NOT_RECORDED, after: "100 kg" },
+                { field: "Item 1 color", before: NOT_RECORDED, after: "Undyed / Raw" }
+              ]
+            }
+          ],
+          snapshots: [
+            ["Latest / Current", "Now"],
+            ["19 Dec", "Before latest"],
+            ["16 Dec", "Earlier edit"],
+            ["Created", "12 Dec"]
+          ],
+          matrix: [
+            { field: "Status", values: ["In progress", "Open", "Open", "Open"] },
+            { field: "Due / Delivery date", values: ["28 Dec 2026", "28 Dec 2026", "24 Dec 2026", "24 Dec 2026"] },
+            { field: "Notes", values: ["Deliver in two lots", NOT_RECORDED, NOT_RECORDED, NOT_RECORDED] },
+            { field: "Item 1 target weight", values: ["125 kg", "125 kg", "100 kg", "100 kg"] },
+            { field: "Item 1 color", values: ["Navy Blue", "Navy Blue", "Navy Blue", "Undyed / Raw"] },
+            { field: "Party", values: ["Shreeji Yarns", "Shreeji Yarns", "Shreeji Yarns", "Shreeji Yarns"] },
+            { field: "Item 1 denier / quality", values: ["150/48", "150/48", "150/48", "150/48"] }
+          ],
+          current: [
+            ["Party", "Shreeji Yarns"],
+            ["Status", "In progress"],
+            ["Due / Delivery date", "28 Dec 2026"],
+            ["Item 1 target weight", "125 kg"],
+            ["Item 1 color", "Navy Blue"],
+            ["Notes", "Deliver in two lots"]
+          ]
+        }
+      };
+
+      const state = {
+        record: "party",
+        theme: "light",
+        size: "wide",
+        activityKind: "All changes",
+        activityField: "All fields",
+        pick: null
+      };
+
+      const escapeHtml = (value) =>
+        String(value).replace(/[&<>'"]/g, (character) => {
+          const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" };
+          return entities[character];
+        });
+
+      const readableMarkup = (value) =>
+        escapeHtml(value).replace(/@/g, "@<wbr>").replace(/^www\./, "www.<wbr>");
+
+      const readDraft = (key) => {
+        try {
+          return window.localStorage.getItem(key);
+        } catch {
+          return null;
+        }
+      };
+
+      const saveDraft = (key, value) => {
+        try {
+          window.localStorage.setItem(key, value);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      const totalChanges = (record) =>
+        record.events.reduce((total, event) => total + event.changes.length, 0);
+
+      const timeMarkup = (event, includeDay = false) =>
+        `<time class="time-text" datetime="${event.iso}">${escapeHtml(includeDay ? `${event.day} · ${event.time}` : `${event.date} · ${event.time}`)}</time>`;
+
+      const badgeMarkup = (kind) =>
+        `<span class="status-badge${kind === "Created" ? " created" : ""}">${kind}</span>`;
+
+      const valueMarkup = (value, side, kind = "Edited") => {
+        const empty = value === NOT_RECORDED;
+        const classes = ["value"];
+        if (empty) {
+          classes.push("empty-value");
+        } else if (side === "before") {
+          classes.push("before-value");
+        } else {
+          classes.push("after-value");
+          if (kind === "Created") classes.push("created-value");
+        }
+        return `<span class="${classes.join(" ")}">${readableMarkup(value)}</span>`;
+      };
+
+      const screenHeader = (record) => {
+        const count = totalChanges(record);
+        return `
+          <header class="screen-header">
+            <div class="screen-heading-group">
+              <h3>Change history</h3>
+              <p class="record-name">${escapeHtml(record.description)}</p>
+              <p class="retention-note">Saved changes are kept for 30 days · Newest first</p>
+            </div>
+            <span class="screen-count">${count} changes</span>
+          </header>`;
+      };
+
+      const allFields = (record) => {
+        const fields = [];
+        record.events.forEach((event) => {
+          event.changes.forEach((change) => {
+            if (!fields.includes(change.field)) fields.push(change.field);
+          });
+        });
+        return fields;
+      };
+
+      const filteredEvents = (record) =>
+        record.events
+          .filter((event) => state.activityKind === "All changes" || event.kind === state.activityKind)
+          .map((event) => ({
+            ...event,
+            changes: event.changes.filter(
+              (change) => state.activityField === "All fields" || change.field === state.activityField
+            )
+          }))
+          .filter((event) => event.changes.length > 0);
+
+      function renderActivity(focusTarget) {
+        const record = records[state.record];
+        const events = filteredEvents(record);
+        const counts = {
+          "All changes": totalChanges(record),
+          Edited: record.events.filter((event) => event.kind === "Edited").reduce((sum, event) => sum + event.changes.length, 0),
+          Created: record.events.filter((event) => event.kind === "Created").reduce((sum, event) => sum + event.changes.length, 0)
+        };
+        const kindButtons = Object.entries(counts)
+          .map(
+            ([kind, count]) =>
+              `<button class="filter-chip" type="button" data-activity-kind="${kind}" aria-pressed="${state.activityKind === kind}">${kind}<span class="chip-count">${count}</span></button>`
+          )
+          .join("");
+        const fieldOptions = ["All fields", ...allFields(record)]
+          .map((field) => `<option value="${escapeHtml(field)}"${state.activityField === field ? " selected" : ""}>${escapeHtml(field)}</option>`)
+          .join("");
+        let previousDay = "";
+        const rows = events
+          .map((event) => {
+            const separator = previousDay !== event.day
+              ? `<tr class="date-separator"><td colspan="5">${escapeHtml(event.day)}</td></tr>`
+              : "";
+            previousDay = event.day;
+            return separator + event.changes.map((change) => `
+              <tr class="change-row">
+                <td class="when-cell mobile-half" data-label="When">${timeMarkup(event)}<span class="event-kind">${event.kind}</span></td>
+                <td class="who-cell mobile-half" data-label="Who"><span class="who-text">${escapeHtml(event.author)}</span></td>
+                <td class="field-cell mobile-full" data-label="Field">
+                  <span class="field-name">${escapeHtml(change.field)}</span>
+                  <span class="mobile-row-context">${escapeHtml(`${event.date} · ${event.time} · ${event.author} · ${event.kind}`)}</span>
+                </td>
+                <td class="before-cell mobile-half" data-label="Before">${valueMarkup(change.before, "before", event.kind)}</td>
+                <td class="after-cell mobile-half" data-label="After">${valueMarkup(change.after, "after", event.kind)}</td>
+              </tr>`).join("");
+          })
+          .join("");
+
+        document.querySelector("#preview-a").innerHTML = `
+          ${screenHeader(record)}
+          <div class="filter-bar">
+            <div class="filter-chips" role="group" aria-label="Filter by change type">${kindButtons}</div>
+            <select class="field-filter" id="activity-field" aria-label="Filter by field">${fieldOptions}</select>
+          </div>
+          <div class="table-frame">
+            ${rows ? `
+              <table class="data-table unified-table">
+                <thead><tr><th class="when-col" scope="col">When</th><th class="who-col" scope="col">Who</th><th class="field-col" scope="col">Field</th><th class="before-col" scope="col">Before</th><th class="after-col" scope="col">After</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table>` : '<p class="empty-filter">No changes match these filters.</p>'}
+          </div>`;
+
+        document.querySelectorAll("[data-activity-kind]").forEach((button) => {
+          button.addEventListener("click", () => {
+            state.activityKind = button.dataset.activityKind;
+            renderActivity({ type: "kind", value: state.activityKind });
+          });
+        });
+        document.querySelector("#activity-field").addEventListener("change", (event) => {
+          state.activityField = event.target.value;
+          renderActivity({ type: "field", value: state.activityField });
+        });
+        if (focusTarget?.type === "kind") {
+          document.querySelector(`[data-activity-kind="${focusTarget.value}"]`)?.focus();
+        }
+        if (focusTarget?.type === "field") {
+          document.querySelector("#activity-field")?.focus();
+        }
+      }
+
+      function renderMatrix() {
+        const record = records[state.record];
+        const snapshotHeaders = record.snapshots
+          .map(([title, subtitle]) => `<th scope="col"><span class="snapshot-title">${escapeHtml(title)}</span><span class="snapshot-subtitle">${escapeHtml(subtitle)}</span></th>`)
+          .join("");
+        const rows = record.matrix
+          .map((row) => {
+            const cells = row.values
+              .map((value, index) => {
+                const changed = index < row.values.length - 1 && value !== row.values[index + 1];
+                const created = index === row.values.length - 1 && value !== NOT_RECORDED;
+                const interactive = changed || created;
+                const className = changed ? "changed" : created ? "created-cell" : "";
+                const note = changed ? "Changed in this snapshot" : created ? "First saved value" : "";
+                const label = `${row.field}, ${record.snapshots[index][0]}: ${value}${note ? `, ${note}` : ""}`;
+                return `<td${className ? ` class="${className}"` : ""}${interactive ? ' tabindex="0"' : ""} title="${escapeHtml(note)}" aria-label="${escapeHtml(label)}"><span class="${value === NOT_RECORDED ? "matrix-blank" : ""}">${readableMarkup(value)}</span></td>`;
+              })
+              .join("");
+            return `<tr><th class="matrix-field-cell" scope="row">${escapeHtml(row.field)}</th>${cells}</tr>`;
+          })
+          .join("");
+        document.querySelector("#preview-b").innerHTML = `
+          ${screenHeader(record)}
+          <p class="matrix-note"><strong>Tinted cells show where a field changed.</strong><span class="matrix-scroll-hint">Swipe sideways to see all dates.</span></p>
+          <div class="matrix-scroll" role="region" aria-label="Field history matrix" tabindex="0">
+            <table class="data-table matrix-table">
+              <thead><tr><th class="matrix-field-heading matrix-field-col" scope="col">Field</th>${snapshotHeaders}</tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>`;
+      }
+
+      function renderTimeline() {
+        const record = records[state.record];
+        const events = record.events
+          .map((event) => `
+            <section class="timeline-event" aria-label="${escapeHtml(`${event.day}, ${event.time}, ${event.kind}`)}">
+              <div class="timeline-meta">
+                <time class="timeline-time" datetime="${event.iso}">${escapeHtml(event.time)}</time>
+                <span class="timeline-date">${escapeHtml(event.date)}</span>
+                <span class="timeline-author">${escapeHtml(event.author)}</span>
+                ${badgeMarkup(event.kind)}
+              </div>
+              <div class="ledger-changes">
+                ${event.changes.map((change) => `
+                  <div class="ledger-change">
+                    <span class="ledger-field">${escapeHtml(change.field)}</span>
+                    <div class="ledger-values">
+                      ${valueMarkup(change.before, "before", event.kind)}
+                      ${arrowIcon}
+                      ${valueMarkup(change.after, "after", event.kind)}
+                    </div>
+                  </div>`).join("")}
+              </div>
+            </section>`)
+          .join("");
+        document.querySelector("#preview-c").innerHTML = `
+          ${screenHeader(record)}
+          <div class="timeline-ledger">${events}</div>`;
+      }
+
+      function renderGrouped() {
+        const record = records[state.record];
+        const rows = record.events
+          .map((event) => `
+            <tr class="event-band-row">
+              <td colspan="3">
+                <div class="event-band">
+                  ${timeMarkup(event, true)}
+                  <span>${escapeHtml(event.author)}</span>
+                  ${badgeMarkup(event.kind)}
+                </div>
+              </td>
+            </tr>
+            ${event.changes.map((change) => `
+              <tr class="change-row">
+                <td class="field-cell mobile-full" data-label="Field"><span class="field-name">${escapeHtml(change.field)}</span></td>
+                <td class="before-cell mobile-half" data-label="Before">${valueMarkup(change.before, "before", event.kind)}</td>
+                <td class="after-cell mobile-half" data-label="After">${valueMarkup(change.after, "after", event.kind)}</td>
+              </tr>`).join("")}`)
+          .join("");
+        document.querySelector("#preview-d").innerHTML = `
+          ${screenHeader(record)}
+          <div class="table-frame">
+            <table class="data-table grouped-table">
+              <thead><tr><th class="field-col" scope="col">Field</th><th class="before-col" scope="col">Before</th><th class="after-col" scope="col">After</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>`;
+      }
+
+      function renderSplit() {
+        const record = records[state.record];
+        const currentFacts = record.current
+          .map(([field, value]) => `<div class="current-fact"><dt>${escapeHtml(field)}</dt><dd>${readableMarkup(value)}</dd></div>`)
+          .join("");
+        const rows = record.events
+          .flatMap((event) => event.changes.map((change) => ({ event, change })))
+          .map(({ event, change }) => `
+            <tr class="change-row">
+              <td class="when-cell mobile-half" data-label="When">${timeMarkup(event)}<span class="event-kind">${event.kind}</span></td>
+              <td class="field-cell mobile-full" data-label="Field"><span class="field-name">${escapeHtml(change.field)}</span></td>
+              <td class="diff-cell mobile-diff" data-label="Old to new">
+                <div class="inline-diff">
+                  ${valueMarkup(change.before, "before", event.kind)}
+                  ${arrowIcon}
+                  ${valueMarkup(change.after, "after", event.kind)}
+                </div>
+              </td>
+              <td class="who-cell mobile-half" data-label="Who"><span class="who-text">${escapeHtml(event.author)}</span></td>
+            </tr>`)
+          .join("");
+        document.querySelector("#preview-e").innerHTML = `
+          ${screenHeader(record)}
+          <section class="snapshot-panel" aria-labelledby="current-snapshot-${state.record}">
+            <div class="snapshot-panel-heading">
+              <h4 id="current-snapshot-${state.record}">Right now</h4>
+              <span class="current-label">Current values</span>
+            </div>
+            <dl class="current-grid">${currentFacts}</dl>
+          </section>
+          <h4 class="log-heading">What changed</h4>
+          <div class="table-frame">
+            <table class="data-table split-table">
+              <thead><tr><th class="when-col" scope="col">When</th><th class="field-col" scope="col">Field</th><th scope="col">Old to new</th><th class="who-col" scope="col">Who</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>`;
+      }
+
+      function renderAll() {
+        renderActivity();
+        renderMatrix();
+        renderTimeline();
+        renderGrouped();
+        renderSplit();
+      }
+
+      function applyControls() {
+        document.documentElement.classList.toggle("dark", state.theme === "dark");
+        document.body.dataset.size = state.size;
+        document.querySelectorAll("[data-record]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.record === state.record));
+        });
+        document.querySelectorAll("[data-theme]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.theme === state.theme));
+        });
+        document.querySelectorAll("[data-size]").forEach((button) => {
+          if (button.tagName === "BUTTON") {
+            button.setAttribute("aria-pressed", String(button.dataset.size === state.size));
+          }
+        });
+      }
+
+      function updatePickButtons() {
+        document.querySelectorAll("[data-pick]").forEach((button) => {
+          const selected = button.dataset.pick === state.pick;
+          button.setAttribute("aria-pressed", String(selected));
+          button.textContent = selected ? `Option ${state.pick} picked` : "Pick this option";
+        });
+      }
+
+      let statusTimer;
+      function showStatus(message) {
+        const status = document.querySelector("#gallery-status");
+        window.clearTimeout(statusTimer);
+        status.textContent = message;
+        statusTimer = window.setTimeout(() => {
+          status.textContent = "";
+        }, 5000);
+      }
+
+      document.querySelectorAll("[data-record]").forEach((button) => {
+        button.addEventListener("click", () => {
+          if (state.record === button.dataset.record) return;
+          state.record = button.dataset.record;
+          state.activityKind = "All changes";
+          state.activityField = "All fields";
+          applyControls();
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("[data-theme]").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.theme = button.dataset.theme;
+          saveDraft("history-compare-theme", state.theme);
+          applyControls();
+        });
+      });
+
+      document.querySelectorAll("button[data-size]").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.size = button.dataset.size;
+          applyControls();
+        });
+      });
+
+      document.querySelectorAll("[data-pick]").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.pick = button.dataset.pick;
+          const saved = saveDraft("history-compare-pick", state.pick);
+          updatePickButtons();
+          showStatus(`Option ${state.pick} ${saved ? "saved as a local draft" : "picked for this visit"}. The app has not changed.`);
+        });
+      });
+
+      const savedTheme = readDraft("history-compare-theme");
+      if (savedTheme === "light" || savedTheme === "dark") state.theme = savedTheme;
+      const savedPick = readDraft("history-compare-pick");
+      if (["A", "B", "C", "D", "E"].includes(savedPick)) state.pick = savedPick;
+      applyControls();
+      updatePickButtons();
+      renderAll();
+    </script>
+  </body>
+</html>

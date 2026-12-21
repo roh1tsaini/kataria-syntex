@@ -301,7 +301,6 @@ test("heading figures take the heading line-height", () => {
   // line-height instead of a raw ratio: text size changes then never crop the
   // number inside its own box.
   const styles = [
-    ["the weight scan reading", "camera-scanner.css", "\n.weight-scan-value {"],
     ["the draft totals", "draft-forms.css", "\n.draft-total-value {"],
   ] as const;
 

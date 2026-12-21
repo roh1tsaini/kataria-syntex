@@ -187,7 +187,7 @@ function nearestSheetScroller(
 
 /**
  * The keyboard lift's static geometry for one field and viewport: the
- * sheet tokens, the resolved scroller and the scan/top bar heights. The
+ * sheet tokens, the resolved scroller and the top bar height. The
  * IME animation calls the lift per frame, and most of these reads cannot
  * change while the keyboard moves; keying the cache on the field and the
  * viewport height, and dropping it on structure, resize-observer and
@@ -200,7 +200,6 @@ type LiftGeometryCache = {
   minSheetTop: number;
   baseBottom: number;
   scroller: HTMLElement | null;
-  scanBarHeight: number;
   topBarHeight: number;
 };
 
@@ -209,8 +208,7 @@ type LiftGeometryCache = {
  * size, and keep the focused field readable above a soft keyboard with the
  * least motion: the field's scroller scrolls first, the island lifts only
  * for what scrolling cannot reveal (`--sheet-keyboard-lift`), the scrollers
- * carry keyboard scroll room (`--sheet-keyboard-pad`), and the in-card scan
- * slot pins itself on the keyboard (`--sheet-keyboard-covered`).
+ * carry keyboard scroll room (`--sheet-keyboard-pad`).
  */
 export function useSheetResizeMotion(enabled: boolean) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
@@ -333,9 +331,8 @@ export function useSheetResizeMotion(enabled: boolean) {
     }
 
     const content = new MutationObserver((records) => {
-      // Any structural batch outside the virtual list can move the scan
-      // slot, the top bar or the scroller the lift resolved, so the cached
-      // geometry is stale.
+      // Any structural batch outside the virtual list can move the top bar
+      // or the scroller the lift resolved, so the cached geometry is stale.
       if (!onlyVirtualListRecords(records)) liftGeometry = null;
       if (!isOpen() || reducedMotion?.matches) {
         reset();
@@ -485,9 +482,6 @@ export function useSheetResizeMotion(enabled: boolean) {
           SHEET_ISLAND_GAP_FALLBACK,
         );
         const safeBottom = sheetToken(styles, "--safe-area-inset-bottom", 0);
-        const scanSlot = element.querySelector<HTMLElement>(
-          '[data-slot="sheet-scan-slot"]',
-        );
         liftGeometry = {
           field,
           viewportHeight: fixedBottom,
@@ -496,17 +490,12 @@ export function useSheetResizeMotion(enabled: boolean) {
           scroller: field
             ? nearestSheetScroller(field, element)
             : element.querySelector<HTMLElement>(KNOWN_SHEET_SCROLLERS),
-          // An empty slot collapses to nothing, so its height counts only
-          // once the scan pill fills it; the focused field clears that bar
-          // too, not just the keys.
-          scanBarHeight: scanSlot ? scanSlot.offsetHeight : 0,
           topBarHeight:
             element.querySelector<HTMLElement>(".sheet-top-bar")
               ?.offsetHeight ?? 0,
         };
       }
-      const { minSheetTop, baseBottom, scroller, scanBarHeight, topBarHeight } =
-        liftGeometry;
+      const { minSheetTop, baseBottom, scroller, topBarHeight } = liftGeometry;
       const maxAtRest = Math.max(0, fixedBottom - minSheetTop - baseBottom);
       const restingPopupBottom = fixedBottom - baseBottom;
 
@@ -564,9 +553,10 @@ export function useSheetResizeMotion(enabled: boolean) {
         // scrollable content.
         let maxScrollable = 0;
         if (unpaddedHeight >= maxAtRest - 1) {
-          const pinnedPad =
-            Math.max(0, Math.round(restingPopupBottom - visibleBottom)) +
-            scanBarHeight;
+          const pinnedPad = Math.max(
+            0,
+            Math.round(restingPopupBottom - visibleBottom),
+          );
           if (scroller) {
             maxScrollable = Math.max(
               0,
@@ -587,7 +577,7 @@ export function useSheetResizeMotion(enabled: boolean) {
         // pure adjustment computes the full lift from scratch every time.
         adjustment = computeSheetKeyboardAdjustment({
           fieldBottom: restingFieldBottom,
-          visibleBottom: visibleBottom - scanBarHeight,
+          visibleBottom,
           clearance: KEYBOARD_FIELD_CLEARANCE,
           maxScrollable,
           sheetTop: restingPopupTop,
@@ -598,8 +588,7 @@ export function useSheetResizeMotion(enabled: boolean) {
       }
 
       // How much of the island's bottom edge will rest behind the keyboard
-      // once the new lift lands; the scan slot rides up by exactly this to
-      // stay inside the card while sitting on the keyboard.
+      // once the new lift lands.
       const projectedBottom = restingPopupBottom - nextLift;
       const rawCovered = Math.max(
         0,
@@ -616,7 +605,7 @@ export function useSheetResizeMotion(enabled: boolean) {
         // so pad freely for scroll room; any other card stays crisp at its
         // natural height with no pad at all.
         if (pinnedAtMaxHeight) {
-          const nextPad = rawCovered + scanBarHeight;
+          const nextPad = rawCovered;
           currentPad = nextPad;
           nextPadValue = `${nextPad}px`;
         } else {
@@ -631,10 +620,9 @@ export function useSheetResizeMotion(enabled: boolean) {
         nextPadValue = null;
       }
 
-      // The covered height can never exceed the card's own body height, so
-      // the scan bar never translates up onto the top bar.
+      // The covered height can never exceed the card's own body height.
       const covered = Math.min(
-        Math.max(0, Math.round(unpaddedHeight - topBarHeight - scanBarHeight)),
+        Math.max(0, Math.round(unpaddedHeight - topBarHeight)),
         rawCovered,
       );
 
@@ -650,8 +638,7 @@ export function useSheetResizeMotion(enabled: boolean) {
         // clamped at minSheetTop pins the card at its ceiling, so the pad
         // written above leaves exactly this much scrollable.
         const deficit = Math.round(
-          restingFieldBottom -
-            (visibleBottom - scanBarHeight - KEYBOARD_FIELD_CLEARANCE),
+          restingFieldBottom - (visibleBottom - KEYBOARD_FIELD_CLEARANCE),
         );
         const unreached = Math.max(
           0,

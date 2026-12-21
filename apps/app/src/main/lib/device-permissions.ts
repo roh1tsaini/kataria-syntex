@@ -24,10 +24,9 @@ const permissionDetails = {
   camera: {
     title: "Camera",
     stepHeading: "Allow camera access",
-    summary: "Scan weighing-scale displays and device sign-in QR codes.",
+    summary: "Scan device sign-in QR codes.",
     reasons: [
-      "Read yarn weights directly from factory LED scales.",
-      "Scan QR codes when approving a sign-in on another device.",
+      "Scan QR codes when signing in or approving a sign-in on another device.",
     ],
     allowLabel: "Allow camera",
     settingsHint: "Turn camera access back on in Android settings.",

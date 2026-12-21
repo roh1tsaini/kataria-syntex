@@ -90,11 +90,14 @@ import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
-import { convertWeightText, weightTextFromKg } from "@/ui/lib/form-weight-unit";
-import type { WeightUnit } from "@/ui/lib/weight-scan";
+import {
+  convertWeightText,
+  weightTextFromKg,
+  type WeightUnit,
+} from "@/ui/lib/form-weight-unit";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import "@/ui/styles/job-work.css";
@@ -846,18 +849,24 @@ type RowSheetState = {
 };
 
 /**
- * Picks several unused packed boxes at once. Wide keeps the checklist in a
- * popover beside the row actions; phone opens the same checklist as a bottom
- * island.
+ * Picks several unused packed boxes at once. Wide places the launcher on the
+ * page's top action row beside Save and keeps the checklist in a popover;
+ * phone keeps it beside Add loose row and opens the same checklist as a
+ * bottom island.
  */
 function PackedBoxPicker({
   boxes,
   colorNameById,
   onPick,
+  disabled,
+  wide,
 }: {
   boxes: readonly StockChoice[];
   colorNameById: ReadonlyMap<string, string>;
   onPick: (ids: readonly string[]) => void;
+  disabled?: boolean;
+  /** Page action row: the trigger matches the header buttons. */
+  wide?: boolean;
 }) {
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
@@ -908,7 +917,8 @@ function PackedBoxPicker({
     <Button
       type="button"
       variant="outline"
-      size="sm"
+      size={wide ? "default" : "sm"}
+      disabled={disabled}
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={phone ? () => setOpen(true) : undefined}
@@ -1270,6 +1280,7 @@ export function JobWorkSendForm({
   );
 
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const formRef = useRef<HTMLFormElement>(null);
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
@@ -1521,12 +1532,24 @@ export function JobWorkSendForm({
       }
       onBack={requestBack}
       backDisabled={locked}
+      actionsClassName="form-page-actions"
       actions={
         canSave ? (
           <>
             <OperationSaveRecovery {...operationSave} />
             {!recovery && (
               <>
+                {/* Wide leads with the packed-box launcher; phones keep it
+                    beside Add loose row and the pinned bar holds saves only. */}
+                {wide && pickableStock.length > 0 && (
+                  <PackedBoxPicker
+                    boxes={pickableStock}
+                    colorNameById={colorNameById}
+                    onPick={addPackedBoxRows}
+                    disabled={locked}
+                    wide
+                  />
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -1875,7 +1898,9 @@ export function JobWorkSendForm({
               <Plus aria-hidden />
               Add loose row
             </Button>
-            {pickableStock.length > 0 && (
+            {/* Phones keep the launcher beside Add loose row; wide shows it on
+                the page's top action row instead. */}
+            {!wide && pickableStock.length > 0 && (
               <PackedBoxPicker
                 boxes={pickableStock}
                 colorNameById={colorNameById}

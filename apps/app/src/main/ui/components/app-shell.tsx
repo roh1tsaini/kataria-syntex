@@ -1057,108 +1057,137 @@ function PhoneWorkActionsSync({
     scrollRef,
   ]);
 
-  // Attach observers in an effect after mount commit: when AppShell boots
-  // behind an outer Suspense boundary, DOM refs may still be unset during the
-  // initial layout effect pass and populate before effects run.
+  // Attach observers after mount commit. An outer Suspense boundary can leave
+  // the refs unset during the first effect pass, so retry only that attachment
+  // on the next frame instead of leaving the sticky heading unmeasured.
   useEffect(() => {
-    const root = rootRef.current;
-    const column = pageRef.current;
-    const container = scrollRef.current;
-    if (!root || !column || !container) return;
-    let bar: HTMLElement | null = null;
-    let heading: HTMLElement | null = null;
-    const measureHeading = () => {
-      if (
-        phone ||
-        heading === null ||
-        !heading.isConnected ||
-        heading.closest("[hidden], [inert], .shell-page-exit") !== null
-      ) {
-        root.style.removeProperty("--work-heading-h");
+    let attachFrame: number | null = null;
+    let disconnect: (() => void) | null = null;
+    const attach = () => {
+      const root = rootRef.current;
+      const column = pageRef.current;
+      const container = scrollRef.current;
+      if (!root || !column || !container) {
+        attachFrame = requestAnimationFrame(attach);
         return;
       }
-      root.style.setProperty(
-        "--work-heading-h",
-        `${heading.getBoundingClientRect().height}px`,
-      );
-    };
-    const syncHeading = () => {
-      const next = phone ? null : visibleWorkPageHeading(container);
-      if (next !== heading) {
-        headingResize.disconnect();
-        heading = next;
-        if (heading) headingResize.observe(heading);
-      }
-      measureHeading();
-    };
-    const headingResize = new ResizeObserver(measureHeading);
-    // One rect read per coalesced frame, and only while a bar exists: the bar
-    // is sticky, so its own edge is the answer for both the docked state and
-    // the bottom padding the page reserves for it. The keyboard's visible edge
-    // comes from the shared store, because a keyboard that resized the layout
-    // keeps `--keyboard-inset` at 0 while moving the visible bottom up.
-    const pinnedFrame = createLayoutFrame(() => {
-      const pinned =
-        bar !== null &&
-        bar.getBoundingClientRect().bottom >=
-          getKeyboardInsetState().visibleBottom - WORK_ACTIONS_PINNED_SLACK;
-      setBoolAttr(column, "data-work-actions-pinned", pinned);
-      // The floating Search circle is a sibling of the page column, so the one
-      // attribute it answers to is written on the shell root instead of an
-      // ancestor `:has()` scan.
-      setBoolAttr(root, "data-work-actions-pinned", pinned);
-    });
-    const sync = () => {
-      bar = visibleWorkPageActions(container);
-      if (phone) {
-        setBoolAttr(column, "data-work-actions", bar !== null);
-        // The Search circle and the floating action are siblings of the page
-        // column, so the one attribute they answer to is written on the shell
-        // root as well, and no ancestor `:has()` scan is needed.
-        setBoolAttr(root, "data-work-actions", bar !== null);
-        setBoolAttr(column, "data-register", hasRegisterContent(container));
-        pinnedFrame.schedule();
-      } else {
-        if (!tabbed) setBoolAttr(container, "data-work-actions", bar !== null);
-      }
-      syncHeading();
-    };
-    sync();
-    // A work page can reveal its action bar once async record data loads,
-    // which resizes `.shell-main` / `.shell-page-stage` before paint while
-    // keeping register scrolling free of observer callbacks.
-    const resize = new ResizeObserver(sync);
-    const main = container.firstElementChild;
-    if (main) resize.observe(main);
-    const stage = container.querySelector(".shell-page-stage");
-    if (stage && stage !== main) resize.observe(stage);
-    // The docked state moves with the scroll, so it is sampled through the
-    // shared layout frame instead of inside the scroll event.
-    if (phone) {
-      container.addEventListener("scroll", pinnedFrame.schedule, {
-        passive: true,
+      attachFrame = null;
+      let bar: HTMLElement | null = null;
+      let heading: HTMLElement | null = null;
+      const measureHeading = () => {
+        if (
+          phone ||
+          heading === null ||
+          !heading.isConnected ||
+          heading.closest("[hidden], [inert], .shell-page-exit") !== null
+        ) {
+          root.style.removeProperty("--work-heading-h");
+          return;
+        }
+        root.style.setProperty(
+          "--work-heading-h",
+          `${heading.getBoundingClientRect().height}px`,
+        );
+      };
+      const syncHeading = () => {
+        const next = phone ? null : visibleWorkPageHeading(container);
+        if (next !== heading) {
+          headingResize.disconnect();
+          heading = next;
+          if (heading) headingResize.observe(heading);
+        }
+        measureHeading();
+      };
+      const headingResize = new ResizeObserver(measureHeading);
+      // One rect read per coalesced frame, and only while a bar exists: the bar
+      // is sticky, so its own edge is the answer for both the docked state and
+      // the bottom padding the page reserves for it. The keyboard's visible edge
+      // comes from the shared store, because a keyboard that resized the layout
+      // keeps `--keyboard-inset` at 0 while moving the visible bottom up.
+      const pinnedFrame = createLayoutFrame(() => {
+        const pinned =
+          bar !== null &&
+          bar.getBoundingClientRect().bottom >=
+            getKeyboardInsetState().visibleBottom - WORK_ACTIONS_PINNED_SLACK;
+        setBoolAttr(column, "data-work-actions-pinned", pinned);
+        // The floating Search circle is a sibling of the page column, so the one
+        // attribute it answers to is written on the shell root instead of an
+        // ancestor `:has()` scan.
+        setBoolAttr(root, "data-work-actions-pinned", pinned);
       });
-    }
-    // The keyboard moves the visible bottom without a scroll or a resize of
-    // the page column, so the pinned check follows the shared store too.
-    const unsubscribeKeyboard = phone
-      ? subscribeKeyboardInsetState(pinnedFrame.schedule)
-      : null;
-    return () => {
-      resize.disconnect();
-      headingResize.disconnect();
-      root.style.removeProperty("--work-heading-h");
-      container.removeEventListener("scroll", pinnedFrame.schedule);
-      pinnedFrame.cancel();
-      unsubscribeKeyboard?.();
+      const sync = () => {
+        bar = visibleWorkPageActions(container);
+        if (phone) {
+          setBoolAttr(column, "data-work-actions", bar !== null);
+          // The Search circle and the floating action are siblings of the page
+          // column, so the one attribute they answer to is written on the shell
+          // root as well, and no ancestor `:has()` scan is needed.
+          setBoolAttr(root, "data-work-actions", bar !== null);
+          setBoolAttr(column, "data-register", hasRegisterContent(container));
+          pinnedFrame.schedule();
+        } else {
+          if (!tabbed)
+            setBoolAttr(container, "data-work-actions", bar !== null);
+        }
+        syncHeading();
+      };
+      sync();
+      // A work page can reveal its action bar once async record data loads,
+      // which resizes `.shell-main` / `.shell-page-stage` before paint while
+      // keeping register scrolling free of observer callbacks.
+      const resize = new ResizeObserver(sync);
+      const main = container.firstElementChild;
+      if (main) resize.observe(main);
+      const stage = container.querySelector(".shell-page-stage");
+      if (stage && stage !== main) resize.observe(stage);
+      // Fixed-height tab stages do not resize when their lazy work page mounts.
+      // Watch DOM insertions only, never scroll or style mutations. Matching a
+      // replacement heading also matters when loading resolves to a real record.
+      // `sync` is a no-op whenever the visible heading has not changed.
+      const headingMount = phone
+        ? null
+        : new MutationObserver(() => {
+            if (visibleWorkPageHeading(container) === heading) return;
+            sync();
+          });
+      headingMount?.observe(stage ?? container, {
+        childList: true,
+        subtree: true,
+      });
+      // The docked state moves with the scroll, so it is sampled through the
+      // shared layout frame instead of inside the scroll event.
       if (phone) {
-        delete column.dataset.workActions;
-        delete column.dataset.workActionsPinned;
-        delete column.dataset.register;
-        delete root.dataset.workActions;
-        delete root.dataset.workActionsPinned;
+        container.addEventListener("scroll", pinnedFrame.schedule, {
+          passive: true,
+        });
       }
-      delete container.dataset.workActions;
+      // The keyboard moves the visible bottom without a scroll or a resize of
+      // the page column, so the pinned check follows the shared store too.
+      const unsubscribeKeyboard = phone
+        ? subscribeKeyboardInsetState(pinnedFrame.schedule)
+        : null;
+      disconnect = () => {
+        resize.disconnect();
+        headingResize.disconnect();
+        headingMount?.disconnect();
+        root.style.removeProperty("--work-heading-h");
+        container.removeEventListener("scroll", pinnedFrame.schedule);
+        pinnedFrame.cancel();
+        unsubscribeKeyboard?.();
+        if (phone) {
+          delete column.dataset.workActions;
+          delete column.dataset.workActionsPinned;
+          delete column.dataset.register;
+          delete root.dataset.workActions;
+          delete root.dataset.workActionsPinned;
+        }
+        delete container.dataset.workActions;
+      };
+    };
+    attach();
+    return () => {
+      if (attachFrame !== null) cancelAnimationFrame(attachFrame);
+      disconnect?.();
     };
   }, [
     phone,
@@ -2235,10 +2264,9 @@ function Shell({
                     change. */}
                 {!phone && (
                   <div className="shell-sidebar-panel">
-                    {/* The top block keeps one height in both sidebar states:
-                        the wordmark row, the company row under it and the one
-                        toggle that glides between them, so Search and every
-                        navigation row below never shift on a toggle. */}
+                    {/* The wordmark and toggle stay on the outer frame.
+                        Everything below their top row sits in the rounded
+                        sidebar panel beside the work area. */}
                     <div className="shell-sidebar-top">
                       <div className="shell-brand-row" style={dragStyle}>
                         <div
@@ -2248,6 +2276,8 @@ function Shell({
                           <ThreadsWordmark collapsed={!sidebarOpen} />
                         </div>
                       </div>
+                    </div>
+                    <div className="shell-sidebar-content">
                       <div className="shell-company-row">
                         <div
                           className="shell-company-control"
@@ -2257,6 +2287,8 @@ function Shell({
                           <CompanySwitcher variant="sidebar" />
                         </div>
                       </div>
+                      {/* Absolutely positioned above the panel. It stays
+                          between Company and Search in keyboard order. */}
                       <Button
                         ref={sidebarToggleRef}
                         variant="ghost"
@@ -2274,49 +2306,49 @@ function Shell({
                       >
                         <SidebarIcon open={sidebarOpen} />
                       </Button>
-                    </div>
-                    <div className="shell-search-trigger-wrap">
-                      <button
-                        type="button"
-                        // The label is spread first so the hover and focus that
-                        // warm the dialog chunk run beside it, not instead of
-                        // it.
-                        {...searchTooltip}
-                        onClick={(event) => openSearch(event.currentTarget)}
-                        onPointerEnter={(event) => {
-                          preloadSearchDialog();
-                          searchTooltip.onPointerEnter(event);
-                        }}
-                        onFocus={(event) => {
-                          preloadSearchDialog();
-                          searchTooltip.onFocus(event);
-                        }}
-                        aria-label="Search"
-                        className="shell-search-trigger"
-                      >
-                        <Search aria-hidden />
-                        <span>Search</span>
-                        <kbd>Ctrl K</kbd>
-                      </button>
-                    </div>
-                    <Navigation
-                      id="desktop-navigation"
-                      collapsed={!sidebarOpen}
-                      onNavigate={closeCalculatorForNavigation}
-                    />
-                    <div className="shell-sidebar-footer">
-                      <CalculatorSidebarButton
-                        open={calculatorOpen}
-                        floating={floatingCalculator}
-                        collapsed={!sidebarOpen}
-                        onOpen={openCalculator}
-                      />
-                      <RouteLinks
-                        routes={settingsLinks}
+                      <div className="shell-search-trigger-wrap">
+                        <button
+                          type="button"
+                          // The label is spread first so the hover and focus that
+                          // warm the dialog chunk run beside it, not instead of
+                          // it.
+                          {...searchTooltip}
+                          onClick={(event) => openSearch(event.currentTarget)}
+                          onPointerEnter={(event) => {
+                            preloadSearchDialog();
+                            searchTooltip.onPointerEnter(event);
+                          }}
+                          onFocus={(event) => {
+                            preloadSearchDialog();
+                            searchTooltip.onFocus(event);
+                          }}
+                          aria-label="Search"
+                          className="shell-search-trigger"
+                        >
+                          <Search aria-hidden />
+                          <span>Search</span>
+                          <kbd>Ctrl K</kbd>
+                        </button>
+                      </div>
+                      <Navigation
+                        id="desktop-navigation"
                         collapsed={!sidebarOpen}
                         onNavigate={closeCalculatorForNavigation}
                       />
-                      {!sidebarOpen && <CompanySwitcher variant="rail" />}
+                      <div className="shell-sidebar-footer">
+                        <CalculatorSidebarButton
+                          open={calculatorOpen}
+                          floating={floatingCalculator}
+                          collapsed={!sidebarOpen}
+                          onOpen={openCalculator}
+                        />
+                        <RouteLinks
+                          routes={settingsLinks}
+                          collapsed={!sidebarOpen}
+                          onNavigate={closeCalculatorForNavigation}
+                        />
+                        {!sidebarOpen && <CompanySwitcher variant="rail" />}
+                      </div>
                     </div>
                   </div>
                 )}

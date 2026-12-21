@@ -590,12 +590,58 @@ for (const mode of ["light", "dark"] as const) {
       page.getByRole("button", { name: "New order", exact: true }),
     ).toBeVisible();
     const scroll = page.locator(".shell-scroll");
+    const backdrop = page.locator(".mobile-shell-header-backdrop");
+    // The phone sheet stacks below the header instead of sliding under it:
+    // the scroll's top edge is the header's bottom edge on the app bar's exact
+    // 68px, and the sheet wears the overlay radius across its top corners with
+    // a square bottom edge. The header paints no divider and no scroll veil,
+    // at rest or scrolled, and never overlaps the page content.
+    const rest = await page.evaluate(() => {
+      const headerEl = document.querySelector(".mobile-shell-header");
+      const scrollEl = document.querySelector(".shell-scroll");
+      const mainEl = document.querySelector(".shell-main");
+      if (!headerEl || !scrollEl || !mainEl) throw new Error("Missing shell");
+      const headerRect = headerEl.getBoundingClientRect();
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const scrollStyle = getComputedStyle(scrollEl);
+      return {
+        headerTop: headerRect.top,
+        headerBottom: headerRect.bottom,
+        scrollTop: scrollRect.top,
+        mainTop: mainEl.getBoundingClientRect().top,
+        headerBorderBottomWidth: getComputedStyle(headerEl).borderBottomWidth,
+        radii: [
+          scrollStyle.borderTopLeftRadius,
+          scrollStyle.borderTopRightRadius,
+          scrollStyle.borderBottomLeftRadius,
+          scrollStyle.borderBottomRightRadius,
+        ],
+      };
+    });
     expect(
-      await scroll.evaluate((element) => element.getBoundingClientRect().top),
-    ).toBe(0);
-    const initialTop = await header.evaluate(
-      (element) => element.getBoundingClientRect().top,
-    );
+      Math.abs(rest.scrollTop - rest.headerBottom),
+      "the sheet starts on the header's bottom edge",
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      rest.scrollTop,
+      "the header band keeps the app bar's exact height",
+    ).toBe(68);
+    expect(rest.radii, "the sheet rounds only its top corners").toEqual([
+      "28px",
+      "28px",
+      "0px",
+      "0px",
+    ]);
+    expect(
+      rest.headerBorderBottomWidth,
+      "the header paints no divider under itself",
+    ).toBe("0px");
+    expect(
+      rest.headerBottom <= rest.mainTop,
+      "the header never overlaps the page content",
+    ).toBe(true);
+    await expect(backdrop).toHaveCSS("opacity", "0");
+    const initialTop = rest.headerTop;
     await scroll.evaluate((element) => {
       element.scrollTop = 260;
     });
@@ -606,19 +652,47 @@ for (const mode of ["light", "dark"] as const) {
     expect(
       await header.evaluate((element) => element.getBoundingClientRect().top),
     ).toBe(initialTop);
+    await expect(backdrop).toHaveCSS("opacity", "0");
     expect(
-      await header.evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        const underneath = document.elementFromPoint(
-          rect.right - 4,
-          rect.bottom - 2,
-        );
-        return (
-          underneath !== null &&
-          document.querySelector(".shell-main")?.contains(underneath)
-        );
-      }),
+      await header.evaluate(
+        (element) => getComputedStyle(element).borderBottomWidth,
+      ),
+    ).toBe("0px");
+    // Scrolled, the top of the sheet hit-tests to the sheet's own content,
+    // never to the header, and the header band never hit-tests to the page.
+    const hitTest = await page.evaluate(() => {
+      const headerEl = document.querySelector(".mobile-shell-header");
+      const scrollEl = document.querySelector(".shell-scroll");
+      const mainEl = document.querySelector(".shell-main");
+      if (!headerEl || !scrollEl || !mainEl) throw new Error("Missing shell");
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const headerRect = headerEl.getBoundingClientRect();
+      const inSheet = document.elementFromPoint(
+        scrollRect.left + scrollRect.width / 2,
+        scrollRect.top + 8,
+      );
+      const inBand = document.elementFromPoint(
+        headerRect.left + headerRect.width / 2,
+        headerRect.bottom - 2,
+      );
+      return {
+        sheetHitInside: inSheet !== null && scrollEl.contains(inSheet),
+        sheetHitInHeader: inSheet !== null && headerEl.contains(inSheet),
+        bandHitInMain: inBand !== null && mainEl.contains(inBand),
+      };
+    });
+    expect(
+      hitTest.sheetHitInside,
+      "the sheet's top edge hit-tests to its own content",
     ).toBe(true);
+    expect(
+      hitTest.sheetHitInHeader,
+      "the header never covers the sheet's top edge",
+    ).toBe(false);
+    expect(
+      hitTest.bandHitInMain,
+      "the header band never hit-tests to the page content",
+    ).toBe(false);
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
     const menu = page.getByRole("button", menuName).filter({ visible: true });
     await expect(drawer).toBeHidden();
@@ -1916,6 +1990,8 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       const style = getComputedStyle(element);
       return {
         top: rect.top,
+        left: rect.left,
+        bottom: rect.bottom,
         borderTopLeftRadius: style.borderTopLeftRadius,
         borderBottomRightRadius: style.borderBottomRightRadius,
         marginTop: style.marginTop,
@@ -1936,6 +2012,35 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     Math.abs(workPanel.top - (topbar.top + topbar.height)),
     "the rounded work area starts on the tab strip's bottom edge",
   ).toBeLessThanOrEqual(1);
+  const sidebarPanel = await page
+    .locator(".shell-sidebar-content")
+    .evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        top: rect.top,
+        left: rect.left,
+        right: rect.right,
+        bottom: rect.bottom,
+        borderTopLeftRadius: style.borderTopLeftRadius,
+        borderBottomRightRadius: style.borderBottomRightRadius,
+        borderTopWidth: style.borderTopWidth,
+        boxShadow: style.boxShadow,
+        backdropFilter: style.backdropFilter,
+      };
+    });
+  expect(sidebarPanel).toMatchObject({
+    left: 8,
+    borderTopLeftRadius: "20px",
+    borderBottomRightRadius: "20px",
+    borderTopWidth: "1px",
+    boxShadow: "none",
+    backdropFilter: "none",
+  });
+  expect(sidebarPanel.top).toBe(workPanel.top);
+  expect(sidebarPanel.bottom).toBe(workPanel.bottom);
+  expect(workPanel.left - sidebarPanel.right).toBe(8);
+  expect(workPanel.bottom).toBe((page.viewportSize()?.height ?? 0) - 8);
   const shellColors = await page.evaluate(() => {
     const root = document.querySelector(".app-shell-root");
     if (!root) throw new Error("Missing shell root");

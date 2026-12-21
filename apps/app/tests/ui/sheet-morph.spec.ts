@@ -10,24 +10,11 @@ import {
 const FIELD_CLEARANCE = 16;
 
 /**
- * Opens the fixture row sheet that docks a Scan button and takes a `rows`
+ * Opens the fixture row sheet that holds weight fields and takes a `rows`
  * count of extra fields: a short resting island by default, a tall one pinned
  * at its maximum height with enough rows.
  */
 async function openScanSheet(page: Page, rows = 0) {
-  await page.addInitScript(() => {
-    const devices = navigator.mediaDevices;
-    if (!devices) return;
-    devices.enumerateDevices = async () => [
-      {
-        deviceId: "test-camera",
-        groupId: "test",
-        kind: "videoinput",
-        label: "",
-        toJSON: () => ({}),
-      } as MediaDeviceInfo,
-    ];
-  });
   await page.goto(
     rows > 0
       ? `/tests/ui/fixtures/overlays.html?kind=scan&rows=${rows}`
@@ -361,7 +348,6 @@ test("a covered field on a short sheet lifts only the covered pixels", async ({
   const resting = await page.evaluate(() => {
     const viewport = window.visualViewport;
     const island = document.querySelector('[data-slot="dialog-content"]');
-    const slot = island?.querySelector('[data-slot="sheet-scan-slot"]');
     const focused = document.activeElement;
     if (
       !viewport ||
@@ -380,7 +366,6 @@ test("a covered field on a short sheet lifts only the covered pixels", async ({
       sheetTop: island.getBoundingClientRect().top,
       minSheetTop:
         token("--sheet-top-gap", 16) + token("--safe-area-inset-top", 0),
-      scanBarHeight: slot instanceof HTMLElement ? slot.offsetHeight : 0,
       viewportBottom: viewport.offsetTop + viewport.height,
     };
   });
@@ -391,11 +376,7 @@ test("a covered field on a short sheet lifts only the covered pixels", async ({
     Math.max(
       0,
       Math.round(
-        resting.fieldBottom -
-          (resting.viewportBottom -
-            320 -
-            resting.scanBarHeight -
-            FIELD_CLEARANCE),
+        resting.fieldBottom - (resting.viewportBottom - 320 - FIELD_CLEARANCE),
       ),
     ),
   );
@@ -418,29 +399,19 @@ test("a covered field on a short sheet lifts only the covered pixels", async ({
   if (!before || !after) throw new Error("Missing sheet geometry");
   expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
 
-  // The live focused field itself now clears the scan strip's edge, not
-  // just the keyboard.
+  // The live focused field itself now clears the keyboard's edge.
   await expect(field).toBeFocused();
   const clear = await page.evaluate(() => {
     const viewport = window.visualViewport;
-    const island = document.querySelector('[data-slot="dialog-content"]');
-    const slot = island?.querySelector('[data-slot="sheet-scan-slot"]');
     const focused = document.activeElement;
-    if (
-      !viewport ||
-      !(slot instanceof HTMLElement) ||
-      !(focused instanceof HTMLElement)
-    )
+    if (!viewport || !(focused instanceof HTMLElement))
       throw new Error("Missing keyboard clear geometry");
     return {
       fieldBottom: focused.getBoundingClientRect().bottom,
-      scanBarHeight: slot.offsetHeight,
       visibleBottom: viewport.offsetTop + viewport.height,
     };
   });
-  expect(clear.fieldBottom).toBeLessThanOrEqual(
-    clear.visibleBottom - clear.scanBarHeight,
-  );
+  expect(clear.fieldBottom).toBeLessThanOrEqual(clear.visibleBottom);
 });
 
 test("a tall pinned sheet scrolls its body instead of lifting", async ({
@@ -465,13 +436,11 @@ test("a tall pinned sheet scrolls its body instead of lifting", async ({
     )
     .toBeGreaterThan(0);
   // A pinned island pads its scroller with the pixels its resting bottom
-  // edge sits behind the keyboard plus the scan strip that rides the
-  // keys, so read the exact value the controller derives from live
-  // geometry instead of assuming the raw keyboard inset.
+  // edge sits behind the keyboard, so read the exact value the controller
+  // derives from live geometry instead of assuming the raw keyboard inset.
   const expectedPad = await page.evaluate(() => {
     const viewport = window.visualViewport;
     const island = document.querySelector('[data-slot="dialog-content"]');
-    const slot = island?.querySelector('[data-slot="sheet-scan-slot"]');
     if (!viewport || !(island instanceof HTMLElement))
       throw new Error("Missing pinned pad geometry");
     const token = (name: string, fallback: number) => {
@@ -492,9 +461,7 @@ test("a tall pinned sheet scrolls its body instead of lifting", async ({
           (viewport.offsetTop + viewport.height),
       ),
     );
-    return `${
-      rawCovered + (slot instanceof HTMLElement ? slot.offsetHeight : 0)
-    }px`;
+    return `${rawCovered}px`;
   });
   await expect
     .poll(() => sheetKeyboardState(page).then((state) => state.pad))

@@ -66,11 +66,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Unused party columns:** `parties.booking_station`, `parties.godown_address` and `parties.distance_km` stay in the schema, but no production code reads or writes them; only test fixtures mention them. Dropping them needs a destructive DROP migration authorized by Rohit plus a backup check first.
 - **Legacy company terms:** `companies.terms` is written by no production code and read only as a fallback for old challans whose series has no own terms ([challan-view.ts](../../packages/shared/src/challan-view.ts) sets `firm.terms = seriesTerms || companyTerms`). Schedule the DROP only once old challan terms are no longer needed.
 
-**Weight scanning** ([Weight scanning](spec.md#weight-scanning))
-
-- **Other scale types:** only seven-segment LED displays in kg are in scope; decide whether LCD (dark digits on grey), dot-matrix, gram or pound displays and counting scales need support.
-- **Lock feel:** the lock rule is an engineering default; adjust it after staff try it on the factory scales.
-
 **Desktop WhatsApp sharing** ([WhatsApp sharing](spec.md#desktop-whatsapp-sharing))
 
 - **More file types:** only challan PDFs can be shared today; decide whether other documents (reports, spreadsheets, photos) should get the same action.
@@ -102,8 +97,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, packing and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production (`spec.md` Section 6).
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Shell and device acceptance:** recheck Electron (`APP_URL`) and Android APK (`VITE_API_URL` or `APP_URL`) builds against the configured origin; verify packaged Electron window behavior, app-close and restart persistent staff sign-in and live revocation across web, Electron and Android.
-- **Android keyboard insets on real phones (owner-verified pending):** verify the APK keyboard flow (`adjustResize` with edge-to-edge `setDecorFitsSystemWindows(false)`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) across Android API 24 to 29 (stepped keyboard insets), API 30 to 34 (animated insets) and API 35 to 36 (edge-to-edge), plus the physical phone feel of minimal-lift sheets and the in-card **Scan weight** strip ([Soft keyboard](design.md#soft-keyboard)).
-- **Weight scan on real scales:** check reading accuracy, lock speed and glare advice with the factory's green and red LED scales on Android phones and any office webcam, in normal and bright light; record misreads before changing the lock rule.
+- **Android keyboard insets on real phones (owner-verified pending):** verify the APK keyboard flow (`adjustResize` with edge-to-edge `setDecorFitsSystemWindows(false)`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) across Android API 24 to 29 (stepped keyboard insets), API 30 to 34 (animated insets) and API 35 to 36 (edge-to-edge), plus the physical phone feel of minimal-lift sheets above the keyboard ([Soft keyboard](design.md#soft-keyboard)).
 - **Owner-verified pending (physical devices and print):** Android physical layout, camera, motion and signed-APK install; desktop and Android challan printing, Save as PDF and physical A5 layout; physical proofs of the two-up A5 delivery challan, six-up A4 carton stickers on the shop's label stock and the A4 sales challan report.
 - **Backup and capacity verification:** verify the provider-managed snapshot and restore procedure in [DEPLOY.md](../../DEPLOY.md) Backups, and measure real database and image growth against [spec.md](spec.md) Section 11 for the 10–20 year horizon.
 

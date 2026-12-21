@@ -269,10 +269,6 @@
   --scanner-corner-size: 36px;
   --scanner-corner-width: 4px;
   --scanner-feedback-space: 64px;
-  --scale-guide-w: 320px;
-  --scale-guide-ratio: 3;
-  --weight-scan-dialog-w: 560px;
-  --weight-scan-stage-h: 300px;
   --content-max-auth: 448px;
   /* The downloads page: wider than a sign-in card, narrower than a register. */
   --content-max-download: 960px;
@@ -479,7 +475,6 @@
       .ui-check-box,
       .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
       .page-primary-action,
-      .weight-scan-pill,
       [class~="transition-colors"],
       [class~="transition-all"]
     ) {

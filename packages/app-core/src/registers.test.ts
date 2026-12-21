@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import type { RecycleItem } from "@kataria-syntex/shared";
-import { selectRecycleItems } from "./registers";
+import {
+  makeCustomRegisterPeriod,
+  registerPeriodBounds,
+  registerPeriodActive,
+  registerPeriodParts,
+  selectRecycleItems,
+} from "./registers";
 
 const now = new Date(2026, 9, 28, 12);
 const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
@@ -91,4 +97,65 @@ test("retained items without a deadline sort after dated records", () => {
       ),
     ),
   ).toEqual(["soon", "later"]);
+});
+
+test("custom register ranges are inclusive and support open ends", () => {
+  expect(registerPeriodActive(makeCustomRegisterPeriod("", ""))).toBe(false);
+  expect(registerPeriodActive(makeCustomRegisterPeriod("2026-10-12", ""))).toBe(
+    true,
+  );
+  const items = [
+    { ...binned("older", 1), deletedAt: new Date(2026, 9, 10).toISOString() },
+    { ...binned("start", 2), deletedAt: new Date(2026, 9, 12).toISOString() },
+    { ...binned("end", 3), deletedAt: new Date(2026, 9, 20).toISOString() },
+    { ...binned("newer", 4), deletedAt: new Date(2026, 9, 26).toISOString() },
+  ];
+  const custom = makeCustomRegisterPeriod("2026-10-12", "2026-10-20");
+  expect(registerPeriodParts(custom)).toEqual({
+    first: "2026-10-12",
+    last: "2026-10-20",
+  });
+  expect(registerPeriodBounds(custom)).toEqual({
+    first: "2026-10-12",
+    last: "2026-10-20",
+  });
+  expect(
+    ids(
+      selectRecycleItems(
+        items,
+        "",
+        { period: custom, deadline: "all" },
+        { key: "deletedAt", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["start", "end"]);
+  expect(
+    ids(
+      selectRecycleItems(
+        items,
+        "",
+        {
+          period: makeCustomRegisterPeriod("2026-10-20", ""),
+          deadline: "all",
+        },
+        { key: "deletedAt", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["end", "newer"]);
+  expect(
+    ids(
+      selectRecycleItems(
+        items,
+        "",
+        {
+          period: makeCustomRegisterPeriod("", "2026-10-12"),
+          deadline: "all",
+        },
+        { key: "deletedAt", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["older", "start"]);
 });

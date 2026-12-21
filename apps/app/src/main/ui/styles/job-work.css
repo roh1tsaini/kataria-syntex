@@ -514,6 +514,8 @@
    * border or radius of its own, so its hairlines stay crisp inside the frame. */
   .entry-table-wrap {
     min-width: 0;
+    max-width: 100%;
+    contain: inline-size;
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius-surface);
     background: var(--card);

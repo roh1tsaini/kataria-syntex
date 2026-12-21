@@ -16,7 +16,7 @@ type CameraError = Extract<CameraState, { status: "error" }>;
 
 /**
  * Plain-English camera failures. `alternative` names what staff can do without
- * the camera, for example "enter the login code" or "type the weight".
+ * the camera, for example "enter the login code".
  */
 function cameraError(error: unknown, alternative: string): CameraError {
   const name = error instanceof DOMException ? error.name : "";

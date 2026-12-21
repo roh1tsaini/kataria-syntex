@@ -1,5 +1,5 @@
-/* Shared live-camera scanner: QR login and weight scan. Values: design.md
-   "QR scanner" and "Weight scan" recipes. */
+/* Shared live-camera scanner for QR sign-in and device approval. Values:
+   design.md "QR scanner" recipe. */
 
 .camera-scanner-header {
   display: flex;
@@ -19,7 +19,7 @@
 /* Match the app's centered phone header when fullscreen on phone: the same
    opaque `--phone-bar-surface` fill and bottom hairline, so the scanner header
    reads as one solid bar over the live video. */
-.weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
+.camera-scanner[data-presentation="fullscreen"] .camera-scanner-header {
   display: grid;
   min-height: calc(
     var(--app-bar-h) + max(var(--safe-area-inset-top), var(--chrome-top-inset))
@@ -34,11 +34,6 @@
     max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
     max(var(--gutter), var(--safe-area-inset-left));
   background: var(--phone-bar-surface);
-}
-
-.weight-scan[data-presentation="fullscreen"] .weight-scan-heading {
-  align-items: center;
-  text-align: center;
 }
 
 .camera-scanner-stage {
@@ -197,20 +192,6 @@
   text-align: center;
 }
 
-/* A scale display is wide and short, so its guide is too. */
-.camera-scanner-guide[data-shape="display"] {
-  --scanner-guide-radius: var(--radius-control);
-  width: min(
-    var(--scale-guide-w),
-    calc(100cqw - var(--space-group) * 2),
-    calc(
-      (100cqh - var(--space-group) * 2 - var(--scanner-feedback-space)) *
-        var(--scale-guide-ratio)
-    )
-  );
-  aspect-ratio: var(--scale-guide-ratio);
-}
-
 .camera-scanner-torch {
   position: absolute;
   top: var(--space-grid);
@@ -248,150 +229,4 @@
   .camera-scanner-torch.ui-button[data-shape="circle"][aria-pressed="true"]:hover {
     background: var(--primary-hover);
   }
-}
-
-.weight-scan-heading {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-
-.weight-scan-footer {
-  gap: var(--space-inline);
-}
-
-.weight-scan-reading {
-  display: flex;
-  /* The reading's width, not the window's, decides how far a long number can
-     grow before it has to shrink. */
-  container-type: inline-size;
-  justify-content: center;
-}
-
-.weight-scan-value {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1-5);
-  color: var(--muted-foreground);
-  font-family: var(--font-heading);
-  /* The dialog shrink-fits a long reading from the reading's own width, so a
-     misread never pushes the footer wider than the dialog. */
-  font-size: var(--text-page);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: var(--leading-heading);
-}
-
-.weight-scan-reading[data-locked="true"] .weight-scan-value {
-  color: var(--foreground);
-}
-
-.weight-scan-unit {
-  color: var(--muted-foreground);
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  font-weight: 500;
-}
-
-.weight-scan-problem {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-inline);
-  padding: var(--space-inline) var(--control-px);
-  border-radius: var(--radius-control);
-  background: var(--warning-soft);
-  color: var(--foreground);
-  font-size: var(--text-meta);
-  text-align: start;
-}
-
-.weight-scan-problem svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  flex-shrink: 0;
-  color: var(--warning);
-}
-
-/* Overlay tips on the camera stage so the footer never shifts height. The card
-   paints its own opaque `--popover` fill through the shared tint token, so the
-   live video never bleeds through the words. */
-.weight-scan-help {
-  position: absolute;
-  top: var(--space-grid);
-  left: 50%;
-  z-index: var(--z-base);
-  display: flex;
-  width: min(var(--approval-dialog-w), calc(100% - var(--space-group) * 2));
-  flex-direction: column;
-  gap: var(--space-1-5);
-  padding: var(--control-px);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: color-mix(
-    in srgb,
-    var(--popover) var(--overlay-popover-tint),
-    transparent
-  );
-  background-clip: padding-box;
-  color: var(--popover-foreground);
-  text-align: start;
-  transform: translateX(-50%);
-}
-
-/* Never cover Torch, which sits in the top-right corner of the stage. */
-.camera-scanner-torch ~ .weight-scan-help {
-  top: calc(var(--space-grid) * 2 + max(var(--control-h), var(--touch-min)));
-}
-
-.weight-scan-help h2 {
-  font-size: var(--text-body);
-  font-weight: 600;
-}
-
-.weight-scan-help ul {
-  padding-inline-start: var(--space-group);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  list-style: disc;
-}
-
-.weight-scan-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-inline);
-}
-
-.weight-scan-actions > * {
-  flex: 1 1 12rem;
-}
-
-/* Wide layouts: the same scanner in a centered dialog. */
-.weight-scan[data-presentation="dialog"] {
-  display: flex;
-  max-width: var(--weight-scan-dialog-w);
-  flex-direction: column;
-  gap: 0;
-  overflow: hidden;
-  padding: 0;
-}
-
-.weight-scan[data-presentation="dialog"] .camera-scanner-header {
-  padding: var(--overlay-padding);
-  padding-inline-end: calc(
-    var(--overlay-padding) + max(var(--control-h-sm), var(--touch-min)) +
-      var(--space-inline)
-  );
-  background: transparent;
-}
-
-.weight-scan[data-presentation="dialog"] .camera-scanner-stage {
-  height: var(--weight-scan-stage-h);
-  flex: none;
-}
-
-.weight-scan[data-presentation="dialog"] .camera-scanner-footer {
-  padding: var(--overlay-padding);
-  background: transparent;
 }

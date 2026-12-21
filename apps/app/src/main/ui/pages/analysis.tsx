@@ -38,6 +38,7 @@ import {
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
+  registerPeriodActive,
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
@@ -67,8 +68,8 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  REGISTER_PERIOD_OPTIONS,
-  RegisterFilterField,
+  RegisterPeriodFilterField,
+  registerPeriodLabel,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -87,7 +88,6 @@ import {
 } from "@/ui/components/ui/empty";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
-import { DateField } from "@/ui/components/ui/date-field";
 import "@/ui/styles/analysis.css";
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
@@ -690,11 +690,9 @@ export function AnalysisPage() {
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search).trim();
   const [period, setPeriod] = useState<RegisterPeriod>("all");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
   const bounds = useMemo(() => registerPeriodBounds(period), [period]);
-  const first = from || bounds?.first;
-  const last = to || bounds?.last;
+  const first = bounds?.first;
+  const last = bounds?.last;
   const criteria = useMemo(
     () => ({
       tab,
@@ -814,45 +812,21 @@ export function AnalysisPage() {
 
   const filters = useMemo(
     () => [
-      ...(period !== "all"
+      ...(registerPeriodActive(period)
         ? [
             {
               key: "period",
-              label: `Date: ${
-                REGISTER_PERIOD_OPTIONS.find(
-                  (option) => option.value === period,
-                )?.label ?? period
-              }`,
+              label: `Date: ${registerPeriodLabel(period)}`,
               onRemove: () => setPeriod("all"),
             },
           ]
         : []),
-      ...(from
-        ? [
-            {
-              key: "from",
-              label: `From: ${fmtDay(from)}`,
-              onRemove: () => setFrom(""),
-            },
-          ]
-        : []),
-      ...(to
-        ? [
-            {
-              key: "to",
-              label: `To: ${fmtDay(to)}`,
-              onRemove: () => setTo(""),
-            },
-          ]
-        : []),
     ],
-    [period, from, to],
+    [period],
   );
-  const hasCriteria = Boolean(search.trim() || period !== "all" || from || to);
+  const hasCriteria = Boolean(search.trim() || registerPeriodActive(period));
   const clearFilters = () => {
     setPeriod("all");
-    setFrom("");
-    setTo("");
   };
   const clearAll = () => {
     setSearch("");
@@ -1331,19 +1305,12 @@ export function AnalysisPage() {
               onClearFilters={clearFilters}
               onClearAll={clearAll}
             >
-              <RegisterFilterField
+              <RegisterPeriodFilterField
                 label="Period"
                 value={period}
-                options={REGISTER_PERIOD_OPTIONS}
                 onChange={setPeriod}
+                showPhoneRange
               />
-              <DateField
-                label="From date"
-                value={from}
-                onChange={setFrom}
-                optional
-              />
-              <DateField label="To date" value={to} onChange={setTo} optional />
             </RegisterToolbar>
             {/* The view tabs sit above the register card on every screen,
                 never inside the card itself. */}

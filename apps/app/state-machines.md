@@ -104,8 +104,6 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 5      | Save guard depth              | implicit | [use-pending-save-guard.ts](src/main/ui/hooks/use-pending-save-guard.ts)                                           | unlocked, held                                                                    |
 | 5      | Camera stream                 | implicit | [use-camera-stream.ts](src/main/ui/hooks/use-camera-stream.ts)                                                     | idle, opening, live, failed, stopped                                              |
 | 5      | QR decoder                    | implicit | [qr-decoder.ts](src/main/lib/qr-decoder.ts), [qr-reader-worker.ts](src/main/lib/qr-reader-worker.ts)               | cold, warm, busy, closed                                                          |
-| 5      | Scale reader pool             | explicit | [engine.ts](src/main/lib/scale-reading/engine.ts)                                                                  | unstarted, leased, released, restarted                                            |
-| 5      | Weight scan lock              | explicit | [weight-scan.ts](src/main/ui/lib/weight-scan.ts)                                                                   | searching, locked, stale                                                          |
 | 5      | Device permissions            | explicit | [device-permissions.ts](src/main/lib/device-permissions.ts)                                                        | `prompt`, `granted`, `denied`, unsupported                                        |
 | 5      | Haptics preference            | explicit | `kataria-haptics.v1`                                                                                               | enabled, disabled                                                                 |
 | 5      | Chunk reload guard            | implicit | [lazy-route.ts](src/main/lib/lazy-route.ts)                                                                        | armed, spent                                                                      |
@@ -124,7 +122,6 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 6      | Android document print        | implicit | [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/DocumentPrintPlugin.kt)   | idle, rendering, printing, destroyed                                              |
 | 6      | Auth and QR polling UI        | implicit | [auth.tsx](src/main/ui/pages/auth.tsx)                                                                             | form, polling, approved, claimed, failed                                          |
 | 6      | Update dialog                 | derived  | [updates.ts](src/main/store/updates.ts)                                                                            | hidden, required, optional, failed                                                |
-| 6      | Weight scan dialog            | derived  | [weight-scan-dialog.tsx](src/main/ui/components/weight-scan-dialog.tsx)                                            | closed, scanning, locked, applied                                                 |
 
 ## Domain 1 - Server authentication, access and Telegram administration
 
@@ -442,7 +439,7 @@ Only `quality` has a duplicate-name rule today; see `SM-12` and `SM-D2`.
 - The bucket is one hour, stated once in the owner copy in [diagnostic-alert.ts](src/server/lib/diagnostic-alert.ts).
 - `maintainDiagnostics` trims old rows on a schedule.
 
-## Domain 5 - Shared client core, stores, safe saves, navigation and scanners
+## Domain 5 - Shared client core, stores, safe saves, navigation and QR scanning
 
 ### Client auth session store
 
@@ -588,12 +585,6 @@ The store holds local workspace only: no business data and no drafts. `reconcile
 - [qr-decoder.ts](src/main/lib/qr-decoder.ts) parses a scanned payload; [qr-reader-worker.ts](src/main/lib/qr-reader-worker.ts) keeps one decoder in a worker so the main thread never decodes.
 - Decoder state is cold, warm, busy, closed. A closed worker is replaced on the next start rather than reused.
 
-### Scale reader lease pool and weight-scan lock
-
-- `createScaleReaderPool` in [engine.ts](src/main/lib/scale-reading/engine.ts) keeps one warm worker. A lease increments `leases`, the last release retires the worker, and a broken worker moves the open lease to a fresh one.
-- `createReadingLock` in [weight-scan.ts](src/main/ui/lib/weight-scan.ts) accepts a reading only after `LOCK_MIN_SPAN_MS` (300) of steady frames with no gap above `LOCK_MAX_GAP_MS` (1000).
-- `SCAN_INTERVAL_MS` is 75 and `NO_READ_HELP_MS` is 4000. Those constants are stated once here; the dialog reads them from this lib.
-
 ### Device permissions
 
 [device-permissions.ts](src/main/lib/device-permissions.ts) reads the native bridge once and caches one shared store. States are `prompt`, `granted`, `denied` and unsupported.
@@ -725,12 +716,11 @@ Failure codes are stable strings (`CODE_*`), never exception text. A failed or c
 - [KeyboardInsetsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/KeyboardInsetsPlugin.kt): installs one animation callback and reports insets, releasing on destroy.
 - [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/DocumentPrintPlugin.kt): idle, rendering, printing, destroyed. `printingView` is the single-render guard and `pendingCall` is settled once, so a main-frame load error, a renderer crash and destroy each clear both; `handleOnDestroy` destroys the view on the main looper.
 
-### Auth, QR, update and weight-scan UI flows
+### Auth, QR and update UI flows
 
 - Auth page: one identifier and code form for owner and staff, with QR sign-in beside it on wide or behind **Log in via QR** on phone; then QR polling, approved, claimed. A 401 from a login flow means the attempt failed, not that the session died.
 - QR approve panel: offers approve only while the request is pending and unexpired, and shows the 4-character suffix to match.
 - Update dialog: shown when `requiredMinVersion` is above the running build. Copy comes from `UPDATE_ACTION_COPY`, one line per host.
-- Weight scan dialog: scanning, then locked, then applied. It uses the shared reading lock and never writes a weight it did not lock.
 
 ## Prioritized issues and grouped fixes
 

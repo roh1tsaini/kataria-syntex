@@ -88,8 +88,8 @@ function Overlays() {
         <RowSheetDialog
           open={open}
           onOpenChange={setOpen}
-          title="Scan weight sheet"
-          description="One Scan button serves every weight field in the island."
+          title="Weight sheet"
+          description="Two weight fields in one island sheet."
           submitLabel="Save changes"
           onSubmit={() => true}
         >

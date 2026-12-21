@@ -6,7 +6,33 @@ export type RegisterSort<Key extends string> = {
   direction: "asc" | "desc";
 };
 
-type RegisterPeriod = "all" | "today" | "week" | "month" | "this-month";
+export type RegisterPeriod =
+  | "all"
+  | "today"
+  | "week"
+  | "month"
+  | "this-month"
+  | `custom:${string}:${string}`;
+
+const CUSTOM_PERIOD_PREFIX = "custom:";
+
+export function makeCustomRegisterPeriod(
+  first: string,
+  last: string,
+): RegisterPeriod {
+  return `${CUSTOM_PERIOD_PREFIX}${first}:${last}`;
+}
+
+export function registerPeriodParts(period: string) {
+  if (!period.startsWith(CUSTOM_PERIOD_PREFIX)) return null;
+  const value = period.slice(CUSTOM_PERIOD_PREFIX.length);
+  const separator = value.indexOf(":");
+  if (separator < 0) return { first: "", last: "" };
+  return {
+    first: value.slice(0, separator),
+    last: value.slice(separator + 1),
+  };
+}
 export type RecycleSortKey = keyof Pick<
   RecycleItem,
   "title" | "deletedAt" | "purgeAt"
@@ -40,7 +66,15 @@ function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+export function registerPeriodActive(period: RegisterPeriod) {
+  if (period === "all") return false;
+  const custom = registerPeriodParts(period);
+  return !custom || Boolean(custom.first || custom.last);
+}
+
 export function registerPeriodBounds(period: RegisterPeriod, now = new Date()) {
+  const custom = registerPeriodParts(period);
+  if (custom) return custom;
   if (period === "all") return null;
   const start = new Date(now);
   if (period === "week") start.setDate(start.getDate() - 6);
@@ -148,7 +182,8 @@ export function selectRecycleItems(
     if (words.length && !matchesRecycleItem(words, item)) continue;
     if (period) {
       const day = localDay(new Date(parsedTime(item.deletedAt)));
-      if (day < period.first || day > period.last) continue;
+      if (period.first && day < period.first) continue;
+      if (period.last && day > period.last) continue;
     }
     if (filters.deadline !== "all") {
       const purgeAt = item.purgeAt !== null ? parsedTime(item.purgeAt) : null;

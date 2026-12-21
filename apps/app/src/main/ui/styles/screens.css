@@ -1056,30 +1056,142 @@
   flex: 0 0 auto;
 }
 
-/* The popover keeps the surface and the padded frame; the panel's own scroll
-   rides the inner `.ui-popup-scroll` viewport, so the title stays fixed and
-   only the rows scroll. */
-.register-filter-popover.ui-popover {
-  width: min(22.5rem, calc(100vw - 1.5rem));
-  max-height: min(var(--available-height, 100dvh), calc(100dvh - 1.5rem));
+.register-filter-menu.ui-menu {
+  inline-size: min(20rem, var(--popup-available-inline-size));
+}
+
+.register-filter-submenu.ui-menu {
+  inline-size: min(18rem, var(--popup-available-inline-size));
+  min-inline-size: min(12rem, var(--popup-available-inline-size));
+}
+
+.register-filter-parent {
+  font-weight: 500;
+}
+
+.register-filter-parent[data-popup-open] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.register-filter-parent-label,
+.register-filter-option-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.register-filter-parent-value {
+  min-width: 0;
+  max-width: 56%;
+  margin-inline-start: auto;
   overflow: hidden;
-  padding: var(--space-grid);
-  gap: var(--space-grid);
+  color: var(--muted-foreground);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.register-filter-parent-chevron {
+  flex: 0 0 auto;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--muted-foreground);
+}
+
+.register-filter-menu-divider {
+  block-size: 0;
+  margin: var(--menu-padding) calc(-1 * var(--menu-padding));
+  border: 0;
+  border-top: var(--border-w) solid var(--border);
+}
+
+.register-filter-clear {
+  color: var(--foreground);
+}
+
+.register-filter-clear[data-disabled] {
+  color: var(--muted-foreground);
+}
+
+.register-filter-submenu-search {
+  padding-bottom: var(--menu-padding);
+}
+
+.register-filter-submenu-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+.register-filter-submenu [role="group"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.register-filter-option[aria-checked="true"] {
+  background: transparent;
+  color: var(--popover-foreground);
+  font-weight: 500;
+}
+
+.register-filter-option[aria-checked="true"]:is(
+    [data-highlighted],
+    :hover,
+    :focus-visible
+  ) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.register-filter-option-check {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  margin-inline-start: auto;
+  color: var(--primary);
+}
+
+.register-filter-option-check svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.register-filter-custom-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.register-filter-custom-dates label {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+.register-filter-custom-dates .ui-input {
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+
+@media (forced-colors: active) {
+  .register-filter-option[aria-checked="true"] .register-filter-option-check {
+    color: Highlight;
+  }
 }
 
 .register-filter-panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-grid);
-}
-
-.register-filter-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline);
-  padding-top: var(--space-grid);
-  border-top: var(--border-w) solid var(--border);
 }
 
 /* The chip row mounts and unmounts as a whole. `register-controls.tsx` FLIPs
@@ -2568,9 +2680,6 @@ button.receipt-title {
   }
   .register-toolbar {
     flex: 1 1 auto;
-  }
-  .register-filter-footer {
-    flex-wrap: wrap;
   }
   .register-reveal-end {
     /* The band spans the full card width so a loading or error line is never

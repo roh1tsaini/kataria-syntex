@@ -183,12 +183,6 @@ function DialogContent({
           ) : (
             children
           )}
-          {/* The in-card Scan weight bar: empty (and so invisible) until the
-              weight input portals its pill in, and hidden while a nested
-              choice fills the island. */}
-          {presentation === "form" && (
-            <div className="sheet-scan-slot" data-slot="sheet-scan-slot" />
-          )}
           {showCloseButton && (
             <DialogPrimitive.Close
               data-slot="dialog-close"

@@ -98,15 +98,41 @@
   display: none;
 }
 
-/* The phone header floats over the page, so the stage starts below it. Its
-   height tracks both the app bar and a text-scaled header circle/pill so an
-   enlarged 150% title pill never overlaps the tape line below it. */
+/* The phone page keeps its full-window mount, while its canvas wears the same
+   outer chrome and rounded sheet as the workspace below it. The header height
+   tracks both the app bar and a text-scaled circle so enlarged text cannot
+   overlap the tape. */
 @media (width < 768px) {
-  .calculator-page-stage {
-    padding-block-start: calc(
+  .calculator-page {
+    --calculator-phone-header-h: calc(
       max(var(--app-bar-h), calc(var(--control-h) + var(--space-3) * 2)) +
         max(var(--safe-area-inset-top), var(--chrome-top-inset))
     );
+    background: var(--sidebar);
+  }
+  .calculator-page::before {
+    position: absolute;
+    z-index: 0;
+    inset-block: var(--calculator-phone-header-h) 0;
+    inset-inline: 0;
+    border-top: var(--border-w) solid var(--border);
+    border-radius: var(--radius-overlay) var(--radius-overlay)
+      var(--radius-none) var(--radius-none);
+    background: var(--background);
+    content: "";
+    pointer-events: none;
+  }
+  .calculator-page-stage {
+    position: relative;
+    z-index: 1;
+    margin-block-start: var(--calculator-phone-header-h);
+    /* The compact sheet gutter keeps the enlarged-text keypad on one screen. */
+    padding-block-start: var(--space-2);
+  }
+  @media (forced-colors: active) {
+    .calculator-page::before {
+      border-top-color: CanvasText;
+    }
   }
 }
 

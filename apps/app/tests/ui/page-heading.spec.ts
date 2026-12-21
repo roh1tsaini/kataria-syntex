@@ -90,7 +90,7 @@ function pageSearchCircle(page: Page) {
 }
 
 for (const mode of ["light", "dark"] as const) {
-  test(`${mode} phone header keeps centered title visible and solid backdrop on scroll`, async ({
+  test(`${mode} phone header keeps its centered title and curvy sheet on scroll`, async ({
     page,
     isMobile,
   }) => {
@@ -125,6 +125,9 @@ for (const mode of ["light", "dark"] as const) {
     await expect(topic).toHaveCSS("box-shadow", "none");
     await expect(bar).toHaveAttribute("data-scrolled", "false");
     await expect(backdrop).toHaveCSS("opacity", "0");
+    await expect(backdrop).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
+    await expect(backdrop).toHaveCSS("transition-property", "none");
 
     await expect(headerCircles(page)).toHaveCount(2);
     for (const control of await headerCircles(page).all()) {
@@ -132,8 +135,8 @@ for (const mode of ["light", "dark"] as const) {
       await expect(control).toHaveCSS("border-radius", "9999px");
     }
 
-    // Scrolling past 2px activates the solid behind-header backdrop: an
-    // opaque --background fill with a 1px bottom hairline, no blur, no mask.
+    // Scrolling changes the state flag but never paints a bar or divider.
+    // The page sheet keeps its own canvas, hairline and curved top edge.
     await scroll.evaluate((element) => {
       element.scrollTop = 2;
     });
@@ -142,15 +145,13 @@ for (const mode of ["light", "dark"] as const) {
       element.scrollTop = 200;
     });
     await expect(bar).toHaveAttribute("data-scrolled", "true");
-    await expect(backdrop).toHaveCSS("opacity", "1");
+    await expect(backdrop).toHaveCSS("opacity", "0");
+    await expect(backdrop).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
+    await expect(backdrop).toHaveCSS("transition-property", "none");
     await expect(backdrop).toHaveCSS("backdrop-filter", "none");
     await expect(backdrop).toHaveCSS("mask-image", "none");
     await expect(backdrop).toHaveCSS("pointer-events", "none");
-    // The scrolled backdrop is a solid --background fill, not a translucent
-    // gradient: its background-color resolves to the opaque canvas color.
-    const backdropBg = await backdrop.evaluate(
-      (element) => getComputedStyle(element).backgroundColor,
-    );
     const canvasBg = await page.evaluate(() => {
       const probe = document.createElement("div");
       probe.style.backgroundColor = "var(--background)";
@@ -159,11 +160,33 @@ for (const mode of ["light", "dark"] as const) {
       probe.remove();
       return colour;
     });
-    expect(backdropBg).toBe(canvasBg);
-    const borderBottom = await backdrop.evaluate(
-      (element) => getComputedStyle(element).borderBottomWidth,
-    );
-    expect(Number.parseFloat(borderBottom)).toBeGreaterThanOrEqual(1);
+    const sheet = await scroll.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const bounds = element.getBoundingClientRect();
+      const header = document
+        .querySelector(".mobile-shell-header")
+        ?.getBoundingClientRect();
+      if (!header) throw new Error("Missing phone header");
+      return {
+        backgroundColor: style.backgroundColor,
+        borderTopWidth: style.borderTopWidth,
+        borderTopLeftRadius: style.borderTopLeftRadius,
+        borderTopRightRadius: style.borderTopRightRadius,
+        borderBottomLeftRadius: style.borderBottomLeftRadius,
+        borderBottomRightRadius: style.borderBottomRightRadius,
+        overflowY: style.overflowY,
+        top: bounds.top,
+        headerBottom: header.bottom,
+      };
+    });
+    expect(sheet.backgroundColor).toBe(canvasBg);
+    expect(Number.parseFloat(sheet.borderTopWidth)).toBeGreaterThanOrEqual(1);
+    expect(sheet.borderTopLeftRadius).toBe("28px");
+    expect(sheet.borderTopRightRadius).toBe("28px");
+    expect(sheet.borderBottomLeftRadius).toBe("0px");
+    expect(sheet.borderBottomRightRadius).toBe("0px");
+    expect(sheet.overflowY).toBe("auto");
+    expect(sheet.top).toBeCloseTo(sheet.headerBottom, 0);
 
     for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", "none");
@@ -178,9 +201,12 @@ for (const mode of ["light", "dark"] as const) {
       );
     }
 
-    // Fallbacks: forced colors and high contrast keep the same solid surface.
+    // Fallbacks keep the backdrop invisible and the sheet edge visible.
     await page.emulateMedia({ forcedColors: "active" });
+    await expect(backdrop).toHaveCSS("opacity", "0");
+    await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
     await expect(backdrop).toHaveCSS("backdrop-filter", "none");
+    await expect(scroll).toHaveCSS("border-top-width", "1px");
     for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", "none");
     }
@@ -188,6 +214,8 @@ for (const mode of ["light", "dark"] as const) {
     await page.evaluate(() => {
       document.documentElement.dataset.contrast = "high";
     });
+    await expect(backdrop).toHaveCSS("opacity", "0");
+    await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
     await expect(backdrop).toHaveCSS("backdrop-filter", "none");
     for (const control of await headerCircles(page).all()) {
       await expect(control).toHaveCSS("backdrop-filter", "none");
@@ -195,6 +223,8 @@ for (const mode of ["light", "dark"] as const) {
     await page.evaluate(() => {
       delete document.documentElement.dataset.contrast;
     });
+    await expect(backdrop).toHaveCSS("opacity", "0");
+    await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
     await expect(backdrop).toHaveCSS("backdrop-filter", "none");
     await expect(topic).toHaveCSS("opacity", "1");
     await expect(topic).toHaveText("Orders");
@@ -209,7 +239,10 @@ for (const mode of ["light", "dark"] as const) {
     await expectPhoneHeaderRow(page, topic);
     await expect(topic).toHaveCSS("text-align", "center");
     const menu = await headerCircles(page).first().boundingBox();
-    if (!menu) throw new Error("Missing phone controls");
+    const scrollBounds = await scroll.boundingBox();
+    if (!menu || !scrollBounds) throw new Error("Missing phone controls");
+    expect(scrollBounds.y).toBeCloseTo(barBounds.y + barBounds.height, 0);
+    // Header gaps hit inert chrome, never page content or an interactive control.
     for (const gapX of [menu.x + menu.width + 5, bounds.x + bounds.width + 5]) {
       expect(
         await page.evaluate(
@@ -217,7 +250,8 @@ for (const mode of ["light", "dark"] as const) {
             const hit = document.elementFromPoint(x, y);
             return (
               hit !== null &&
-              Boolean(document.querySelector(".shell-main")?.contains(hit))
+              !hit.closest("button, a, input, select, textarea") &&
+              !Boolean(document.querySelector(".shell-scroll")?.contains(hit))
             );
           },
           { x: gapX, y: bounds.y + bounds.height / 2 },
@@ -292,7 +326,9 @@ test("phone header scroll state respects reduced motion and layout changes", asy
     .poll(() => scroll.evaluate((element) => element.scrollTop))
     .toBe(400);
   await expect(bar).toHaveAttribute("data-scrolled", "true");
-  await expect(backdrop).toHaveCSS("opacity", "1");
+  await expect(backdrop).toHaveCSS("opacity", "0");
+  await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
+  await expect(backdrop).toHaveCSS("transition-property", "none");
   expect(
     await backdrop.evaluate((element) => element.getAnimations().length),
   ).toBe(0);
@@ -322,6 +358,8 @@ test("phone header scroll state respects reduced motion and layout changes", asy
     element.scrollTop = 0;
   });
   await expect(bar).toHaveAttribute("data-scrolled", "false");
+  await expect(backdrop).toHaveCSS("opacity", "0");
+  await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
 });
 
 test("wide company and page controls remain visible while scrolling", async ({
@@ -454,10 +492,10 @@ test("centered phone title fits 390px and 320px including 150% text", async ({
       element.scrollTop = 450;
     });
     await expect(bar).toHaveAttribute("data-scrolled", "true");
-    await expect(bar.locator(".mobile-shell-header-backdrop")).toHaveCSS(
-      "backdrop-filter",
-      "none",
-    );
+    const backdrop = bar.locator(".mobile-shell-header-backdrop");
+    await expect(backdrop).toHaveCSS("backdrop-filter", "none");
+    await expect(backdrop).toHaveCSS("opacity", "0");
+    await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -469,7 +507,7 @@ test("centered phone title fits 390px and 320px including 150% text", async ({
   }
 });
 
-test("long phone titles truncate cleanly and Search hides the scroll backdrop", async ({
+test("long phone titles truncate cleanly and Search keeps the backdrop hidden", async ({
   page,
   isMobile,
 }) => {
@@ -508,7 +546,8 @@ test("long phone titles truncate cleanly and Search hides the scroll backdrop", 
     element.scrollTop = 900;
   });
   await expect(bar).toHaveAttribute("data-scrolled", "true");
-  await expect(backdrop).toHaveCSS("opacity", "1");
+  await expect(backdrop).toHaveCSS("opacity", "0");
+  await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
 
   // Bold borders reach the floating circles while the title stays pill-free.
   const circle = page.locator(".mobile-search-circle");
@@ -536,10 +575,14 @@ test("long phone titles truncate cleanly and Search hides the scroll backdrop", 
     element.scrollTop = 450;
   });
   await expect(bar).toHaveAttribute("data-scrolled", "true");
+  await expect(backdrop).toHaveCSS("opacity", "0");
+  await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
   await expect(backdrop).toHaveCSS("backdrop-filter", "none");
   await page.keyboard.press("Control+k");
   await expect(bar).toHaveAttribute("data-search-open", "true");
   await expect(backdrop).toHaveCSS("opacity", "0");
+  await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
+  await expect(backdrop).toHaveCSS("transition-property", "none");
   await expect(backdrop).toHaveCSS("backdrop-filter", "none");
   for (const control of await headerCircles(page).all()) {
     await expect(control).toHaveCSS("backdrop-filter", "none");
@@ -552,7 +595,9 @@ test("long phone titles truncate cleanly and Search hides the scroll backdrop", 
   ).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Exit search" }).click();
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
-  await expect(backdrop).toHaveCSS("opacity", "1");
+  await expect(backdrop).toHaveCSS("opacity", "0");
+  await expect(backdrop).toHaveCSS("border-bottom-width", "0px");
+  await expect(backdrop).toHaveCSS("transition-property", "none");
   await expect(backdrop).toHaveCSS("backdrop-filter", "none");
 });
 

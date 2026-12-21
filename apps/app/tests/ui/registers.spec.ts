@@ -7,7 +7,7 @@ import {
 } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { serveDemoApi } from "./fixtures/demo-api";
-import { choose } from "./fixtures/choose";
+import { choose, openRegisterFilterChoice } from "./fixtures/choose";
 import { hold } from "./fixtures/hold";
 
 function visibleRows(page: Page) {
@@ -74,7 +74,7 @@ async function expectSort(page: Page, expected: string) {
 function filterSurface(page: Page) {
   return isPhoneViewport(page)
     ? page.locator('[data-slot="field-action-sheet-content"]:visible')
-    : page.locator('[data-slot="popover-content"]:visible');
+    : page.locator(".register-filter-menu:visible");
 }
 
 async function closeFilters(page: Page) {
@@ -83,7 +83,9 @@ async function closeFilters(page: Page) {
   if (await done.isVisible()) {
     await done.click();
   } else {
-    await page.keyboard.press("Escape");
+    for (let layer = 0; layer < 3 && (await surface.count()); layer += 1) {
+      await page.keyboard.press("Escape");
+    }
   }
   await expect(surface).toHaveCount(0);
 }
@@ -130,6 +132,203 @@ let demoApi: ReturnType<typeof createDemoApi>;
 test.beforeEach(async ({ page }) => {
   demoApi = createDemoApi();
   await serveDemoApi(page, demoApi);
+});
+
+test("wide filters use compact keyboard-accessible cascading rows", async ({
+  page,
+}) => {
+  test.skip(isPhoneViewport(page), "Wide menu presentation");
+  await page.goto("/packing");
+  await filterTrigger(page).click();
+  const filters = filterSurface(page);
+  await expect(filters).toBeVisible();
+  await expect(
+    filters.getByText("Filter records", { exact: true }),
+  ).toHaveCount(0);
+  await expect(filters.getByRole("button", { name: "Done" })).toHaveCount(0);
+  const parent = filters.getByRole("menuitem", { name: /^Packing status:/ });
+  await expect(parent.locator(".register-filter-parent-chevron")).toBeVisible();
+  await expect(
+    filters.getByRole("menuitem", { name: "Clear filters" }),
+  ).toHaveAttribute("data-disabled");
+  await parent.focus();
+  await parent.press("ArrowRight");
+  await expect(parent).toHaveAttribute("aria-expanded", "true");
+  const selected = page.getByRole("menuitemradio", {
+    name: "All batches",
+    exact: true,
+  });
+  await expect(selected).toHaveAttribute("aria-checked", "true");
+  await expect(selected).toHaveAttribute("data-selected", "");
+  await expect(
+    selected.locator(".register-filter-option-check svg"),
+  ).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
+  await expect(parent).toBeFocused();
+  await parent.hover();
+  await expect(selected).toBeVisible();
+  await choose(page, "Packing status", "Has reject boxes");
+  await filterTrigger(page, 1).click();
+  await filters.getByRole("menuitem", { name: "Clear filters" }).click();
+  await expect(filterTrigger(page)).toBeVisible();
+  await expect(filterSurface(page)).toHaveCount(0);
+});
+
+test("wide submenus clear the parent on right, left and bottom", async ({
+  page,
+}) => {
+  test.skip(isPhoneViewport(page), "Wide menu presentation");
+  const filters = filterSurface(page);
+  const menu = page.locator(".register-filter-submenu:visible");
+  const openJobWorker = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/job-work");
+    await filterTrigger(page).click();
+    const submenu = await openRegisterFilterChoice(page, "Job worker");
+    await expect(submenu).toBeVisible();
+  };
+  const checkPlacement = async (
+    viewport: { width: number; height: number },
+    expectedSide: string,
+  ) => {
+    await expect(menu).toHaveAttribute("data-side", expectedSide);
+    const filterBox = await filters.boundingBox();
+    const menuBox = await menu.boundingBox();
+    if (!filterBox || !menuBox)
+      throw new Error("The filter menu and submenu must both be painted");
+    const overlapWidth = Math.max(
+      0,
+      Math.min(filterBox.x + filterBox.width, menuBox.x + menuBox.width) -
+        Math.max(filterBox.x, menuBox.x),
+    );
+    const overlapHeight = Math.max(
+      0,
+      Math.min(filterBox.y + filterBox.height, menuBox.y + menuBox.height) -
+        Math.max(filterBox.y, menuBox.y),
+    );
+    expect(overlapWidth * overlapHeight).toBe(0);
+    expect(menuBox.x).toBeGreaterThanOrEqual(0);
+    expect(menuBox.y).toBeGreaterThanOrEqual(0);
+    expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width);
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
+  };
+
+  await openJobWorker(1440, 900);
+  await expect(
+    page.getByRole("searchbox", { name: "Search options" }),
+  ).toBeVisible();
+  await checkPlacement({ width: 1440, height: 900 }, "right");
+  await openJobWorker(1280, 720);
+  await checkPlacement({ width: 1280, height: 720 }, "right");
+
+  // Force the anchor against the right viewport edge to verify the left flip.
+  // The move has to happen while the menu is shut: a fixed-position button
+  // left the open popover behind, so the click that followed landed on the
+  // detached trigger and the run flaked. Escape first, then park the trigger.
+  await closeFilters(page);
+  await filterTrigger(page).evaluate((element) => {
+    const button = element as HTMLElement;
+    button.style.position = "fixed";
+    button.style.right = "12px";
+    button.style.top = "318px";
+    button.style.zIndex = "45";
+  });
+  await filterTrigger(page).click();
+  const submenu = await openRegisterFilterChoice(page, "Job worker");
+  await expect(submenu).toBeVisible();
+  await checkPlacement({ width: 1280, height: 720 }, "left");
+
+  // A fresh document clears the forced position before the breakpoint check.
+  await openJobWorker(768, 1024);
+  await checkPlacement({ width: 768, height: 1024 }, "bottom");
+});
+
+test("wide date submenus apply and clear inclusive custom ranges", async ({
+  page,
+}) => {
+  test.skip(isPhoneViewport(page), "Phone keeps its existing date fields");
+  await page.goto("/packing");
+  await filterTrigger(page).click();
+  await choose(page, "Packed date", "Custom range…");
+  await closeFilters(page);
+  await expect(filterTrigger(page)).toBeVisible();
+  await filterTrigger(page).click();
+  await choose(page, "Packed date", "Custom range…");
+  await page.getByLabel("From date", { exact: true }).fill("2026-01-01");
+  await page.getByLabel("To date", { exact: true }).fill("2026-12-31");
+  await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
+  await closeFilters(page);
+  await expect(
+    page.getByRole("button", {
+      name: "Remove Packed: 01 Jan 2026 to 31 Dec 2026 filter",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await filterTrigger(page, 1).click();
+  await filterSurface(page)
+    .getByRole("menuitem", { name: "Clear filters", exact: true })
+    .click();
+  await expect(filterTrigger(page)).toBeVisible();
+  await filterTrigger(page).click();
+  await choose(page, "Packed date", "Custom range…");
+  await choose(page, "Packed date", "Any date");
+  await expect(filterTrigger(page)).toBeVisible();
+});
+
+test("every filter-bearing register opens the shared cascading menu", async ({
+  page,
+}) => {
+  test.skip(isPhoneViewport(page), "Wide menu presentation");
+  const ordersResponse = await demoApi.request(
+    "http://localhost/api/orders?company=demo-company",
+  );
+  const { orders } = (await ordersResponse.json()) as {
+    orders: { id: string; revision: number }[];
+  };
+  const order = orders[0];
+  if (!order) throw new Error("Missing demo order");
+  const deleted = await demoApi.request(
+    `http://localhost/api/orders/${order.id}?company=demo-company`,
+    {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision: order.revision }),
+    },
+  );
+  expect(deleted.ok).toBe(true);
+  const cases = [
+    { route: "/orders", field: "Status" },
+    { route: "/packing", field: "Packing status" },
+    { route: "/challans", field: "Challan type" },
+    { route: "/job-work", field: "Job worker" },
+    { route: "/analysis", field: "Period" },
+    { route: "/recycle-bin", field: "Deleted date" },
+  ];
+  for (const { route, field } of cases) {
+    await page.goto(route);
+    await filterTrigger(page).click();
+    const filters = filterSurface(page);
+    await expect(filters).toBeVisible();
+    await openRegisterFilterChoice(page, field);
+    await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(
+      1,
+    );
+    await expect(
+      filters.getByRole("menuitem", { name: /^Clear filters$/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+  }
+  // Masters sorts and searches but has no filter fields, so it does not show
+  // the filter action or an empty filter menu.
+  await page.goto("/masters");
+  await expect(
+    page.getByRole("button", { name: "Filters", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("combobox", { name: "Sort records", exact: true }),
+  ).toBeVisible();
 });
 
 test("search and filters combine, chips remove filters, and empty results can be reset", async ({

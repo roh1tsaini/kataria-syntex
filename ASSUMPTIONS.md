@@ -82,12 +82,9 @@ Keep one short plain-English entry per decision under the right heading, newest 
 
 ## Design and look
 
-- **Decision:** every weight field names the measurement in its label (`Net weight`, `Gross weight`, `Tare weight`) and shows its unit inside the box. See [Weight scan](apps/app/design.md#weight-scan).
+- **Decision:** every weight field names the measurement in its label (`Net weight`, `Gross weight`, `Tare weight`) and shows its unit inside the box. See [Weight input](apps/app/design.md#weight-input).
   - **Why:** different forms placed the unit in different places, making the same weight box look inconsistent.
   - **Undo:** move units back into field labels such as `Gross (kg)`.
-- **Decision:** on phone, a row sheet holds the **Scan weight** pill's gap until the tap leaving the weight field has landed, so tapping the sheet's Tick right after typing a weight never misses. See [Weight scan](apps/app/design.md#weight-scan).
-  - **Why:** the sheet used to drop as the keyboard closed, moving the Tick away under the finger.
-  - **Undo:** collapse the gap immediately on blur in `apps/app/src/main/ui/components/weight-input.tsx`.
 - **Decision:** phone popups put their actions in a top bar (X on the left, title in the middle, Tick on the right) instead of a bottom footer, keeping the responsive bottom footer only for delete and other field-free confirmations. See [Shared components](apps/app/design.md#30-shared-components).
   - **Why:** Rohit confirmed the top-bar pattern; only the confirmation-dialog exception is an assumption.
   - **Undo:** move confirmation dialogs to the top bar too.
@@ -122,7 +119,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** page titles stop jumping sideways between registers and forms, Orders stays consistent across views, and wide rows open as easily as phone cards.
   - **Undo:** re-center `.page-layout[data-width="form"]` in `apps/app/src/main/ui/components/shell.css`, move `ORD-N` back to the Orders title, or remove row click handling in `apps/app/src/main/ui/components/register-card.tsx`.
 
-- **Decision:** haptic feedback is one device preference, on by default, fired only where the app already gives visible feedback: phone sidebar open and close, Calculator keys and copy, a locked weight scan, a QR scan and notices. Android uses the official `@capacitor/haptics` plugin, and web and desktop fire `navigator.vibrate` on any host that exposes it, whatever the pointer type; hosts without vibration hardware stay silent. See [Haptic feedback](apps/app/spec.md#haptic-feedback).
+- **Decision:** haptic feedback is one device preference, on by default, fired only where the app already gives visible feedback: phone sidebar open and close, Calculator keys and copy, a QR scan and notices. Android uses the official `@capacitor/haptics` plugin, and web and desktop fire `navigator.vibrate` on any host that exposes it, whatever the pointer type; hosts without vibration hardware stay silent. See [Haptic feedback](apps/app/spec.md#haptic-feedback).
   - **Why:** short vibration helps staff confirm a scan or save without looking at the screen, while a single switch keeps it quiet wherever it is not wanted.
   - **Undo:** remove the switch and the `triggerHaptic` calls, or narrow the trigger list.
 
@@ -135,7 +132,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** the active-code screen refreshes every 15 seconds while open, so logging empty polls would waste free-tier database writes, and storing only IDs guarantees codes never enter audit logs.
   - **Undo:** log empty polls or add extra audit columns in a migration.
 - **Decision:** on Android, keep the app window edge to edge under the soft keyboard: `windowSoftInputMode="adjustResize"` in `apps/android/android/app/src/main/AndroidManifest.xml` (so Android dispatches the keyboard insets on every supported API level), `WindowCompat.setDecorFitsSystemWindows(window, false)` and `KeyboardInsetsPlugin.kt` reporting the keyboard inset and safe areas to the page, and `SystemBars` with `insetsHandling: "disable"` in `apps/android/capacitor.config.ts`; the web app sets `interactive-widget=resizes-content` in its viewport meta tag ([spec.md](apps/app/spec.md) Section 5.1). The unused Capacitor status-bar plugin stays out. See [Soft keyboard](apps/app/design.md#soft-keyboard). Physical Android API 24 to 36 verification stays pending until tested on devices.
-  - **Why:** one shared keyboard measurement in every shell keeps sheets lifting only the minimum, the save bar pinned above the keyboard and the **Scan weight** action reachable, and the app controls status-bar colours itself.
+  - **Why:** one shared keyboard measurement in every shell keeps sheets lifting only the minimum, the save bar pinned above the keyboard, and the app controls status-bar colours itself.
   - **Undo:** drop the `SystemBars` `insetsHandling` setting and remove `KeyboardInsetsPlugin.kt`, so Capacitor's SystemBars pads the window and the WebView resizes for the keyboard again (the web `visualViewport` path stays).
 - **Decision:** Home loads the process overview in one permission-checked server request with full lane counts, net-kg totals and up to 20 active records per permitted lane, then loads 50-record pages on demand (`maxPages: 5`).
   - **Why:** one request fills Board and List right away without over-fetching full registers or hiding summary totals.
@@ -169,8 +166,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 
 - **Live TiDB setup and private secrets:** create the TiDB Cloud Starter Free databases (`kataria_syntex` and `kataria_syntex_dev`), add GitHub/Worker secrets and variables (`TIDB_DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID`, `TOTP_ENCRYPTION_KEY`, `APP_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, Android release keystore secrets), check existing R2 free-tier usage, and authorize the first live migration and deployment ([DEPLOY.md](DEPLOY.md)).
 - **Website Turnstile keys:** create the Cloudflare Turnstile widget and store `TURNSTILE_SITE_KEY` (GitHub variable) and `TURNSTILE_SECRET_KEY` (Worker secret) so live website inquiries are accepted ([DEPLOY.md](DEPLOY.md#website-inquiry-security)).
-- **Android keyboard on a real phone:** check the edge-to-edge APK keyboard flow (`adjustResize`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) on Android API 24 to 29, 30 to 34 and 35 to 36, and the phone feel of minimal-lift sheets, the in-card **Scan weight** strip and the pinned save bar above the keyboard. `user-verified pending`.
-- **Camera weight scan on real factory scales:** test reading accuracy, lock speed and glare handling on the shop's green and red LED scales using Android phones and any office webcam in normal and bright light. `user-verified pending`.
+- **Android keyboard on a real phone:** check the edge-to-edge APK keyboard flow (`adjustResize`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) on Android API 24 to 29, 30 to 34 and 35 to 36, and the phone feel of minimal-lift sheets and the pinned save bar above the keyboard. `user-verified pending`.
 - **Physical printing and label fit:** print and check real paper proofs from desktop and Android for the two-up A5 landscape delivery challan (including 3-copy Triplicate and continuation pages), six-up A4 carton stickers on real label stock and the A4 sales challan report. `user-verified pending`.
 - **QR code scanning on real phones:** test scanning device sign-in QR codes with real phone cameras. `user-verified pending`.
 - **App installation, updates and motion on real devices:** install the signed Android APK and packaged desktop builds, and verify Android permissions setup, in-place updates, sliding phone drawer motion, touch scrolling and persistent sign-in across app and device restarts. `user-verified pending`.

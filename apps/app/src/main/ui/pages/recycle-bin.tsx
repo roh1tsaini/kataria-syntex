@@ -16,6 +16,7 @@ import type { RecycleBinCriteria } from "@kataria-syntex/shared/recycle-bin";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
+  registerPeriodActive,
   registerPeriodBounds,
   type RecycleFilters,
   type RecycleSortKey,
@@ -44,8 +45,9 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  REGISTER_PERIOD_OPTIONS,
   RegisterFilterField,
+  RegisterPeriodFilterField,
+  registerPeriodLabel,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -387,12 +389,25 @@ const RecycleTableList = memo(function RecycleTableList({
 function periodIsoBounds(period: RecycleFilters["period"]) {
   const bounds = registerPeriodBounds(period);
   if (!bounds) return {};
-  const [y1, m1, d1] = bounds.first.split("-").map(Number);
-  const [y2, m2, d2] = bounds.last.split("-").map(Number);
-  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return {};
+  const boundary = (day: string, end: boolean) => {
+    if (!day) return undefined;
+    const [year, month, date] = day.split("-").map(Number);
+    if (!year || !month || !date) return undefined;
+    return new Date(
+      year,
+      month - 1,
+      date,
+      end ? 23 : 0,
+      end ? 59 : 0,
+      end ? 59 : 0,
+      end ? 999 : 0,
+    ).toISOString();
+  };
+  const deletedAfter = boundary(bounds.first, false);
+  const deletedBefore = boundary(bounds.last, true);
   return {
-    deletedAfter: new Date(y1, m1 - 1, d1, 0, 0, 0, 0).toISOString(),
-    deletedBefore: new Date(y2, m2 - 1, d2, 23, 59, 59, 999).toISOString(),
+    ...(deletedAfter ? { deletedAfter } : {}),
+    ...(deletedBefore ? { deletedBefore } : {}),
   };
 }
 
@@ -509,11 +524,11 @@ export function RecycleBinPage() {
     />
   );
   const activeFilters = [
-    ...(filters.period !== "all"
+    ...(registerPeriodActive(filters.period)
       ? [
           {
             key: "period",
-            label: `Deleted: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
+            label: `Deleted: ${registerPeriodLabel(filters.period)}`,
             onRemove: () =>
               setFilters((current) => ({ ...current, period: "all" })),
           },
@@ -575,10 +590,9 @@ export function RecycleBinPage() {
             onClearFilters={() => setFilters(EMPTY_FILTERS)}
             onClearAll={clearAll}
           >
-            <RegisterFilterField
+            <RegisterPeriodFilterField
               label="Deleted date"
               value={filters.period}
-              options={REGISTER_PERIOD_OPTIONS}
               onChange={(period) =>
                 setFilters((current) => ({ ...current, period }))
               }

@@ -1733,7 +1733,7 @@ export function prewarmAndroidToken(): void {
   void readAndroidToken();
 }
 
-// ── Camera capability (used by the weight Scan action) ──────────────────────
+// ── Camera capability (used by QR sign-in and device approval) ──────────────
 
 /** The viewport width at which web layouts switch from phone to wide. Camera
  *  scanning is a phone-only capability, so wide web viewports never scan. */
@@ -1774,95 +1774,6 @@ export function watchCameraScanSupported(
   const listener = () => onChange(isCameraScanSupported());
   query.addEventListener("change", listener);
   return () => query.removeEventListener("change", listener);
-}
-
-/**
- * Reports camera availability for the Scan action. Camera scanning is
- * phone-only: Electron and wide web viewports emit false immediately without
- * probing devices. Android checks the native permission. Phone web looks for
- * a video input and watches for device changes. On web, crossing the 768px
- * boundary starts or stops probing so a resize updates availability at once.
- */
-export function watchCameraAvailability(
-  onChange: (available: boolean) => void,
-): () => void {
-  const host = detectHost();
-  let active = true;
-  let removeDeviceListener: (() => void) | null = null;
-
-  const probe = () => {
-    const devices = navigator.mediaDevices;
-    if (!devices?.getUserMedia) {
-      onChange(false);
-      return;
-    }
-    if (host === "android") {
-      void androidPermissions.check("camera").then(
-        (status) => {
-          if (active) onChange(status !== "unavailable");
-        },
-        () => {
-          // Offer Scan when the check fails; the camera request still asks.
-          if (active) onChange(true);
-        },
-      );
-      return;
-    }
-    const check = () => {
-      if (!active) return;
-      if (typeof devices.enumerateDevices !== "function") {
-        onChange(false);
-        return;
-      }
-      devices.enumerateDevices().then(
-        (list) => {
-          if (active) onChange(list.some((item) => item.kind === "videoinput"));
-        },
-        () => {
-          if (active) onChange(false);
-        },
-      );
-    };
-    check();
-    devices.addEventListener?.("devicechange", check);
-    removeDeviceListener = () => {
-      devices.removeEventListener?.("devicechange", check);
-    };
-  };
-
-  const update = () => {
-    removeDeviceListener?.();
-    removeDeviceListener = null;
-    if (!active) return;
-    // Electron and wide web never probe for cameras at all.
-    if (!isCameraScanSupported()) {
-      onChange(false);
-      return;
-    }
-    probe();
-  };
-
-  update();
-
-  // Only web viewports change width; Android and Electron are fixed.
-  if (
-    host === "web" &&
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function"
-  ) {
-    const query = window.matchMedia(CAMERA_SCAN_WIDE_QUERY);
-    query.addEventListener("change", update);
-    return () => {
-      active = false;
-      query.removeEventListener("change", update);
-      removeDeviceListener?.();
-    };
-  }
-
-  return () => {
-    active = false;
-    removeDeviceListener?.();
-  };
 }
 
 // ── Clipboard (used by Copy link) ───────────────────────────────────────────

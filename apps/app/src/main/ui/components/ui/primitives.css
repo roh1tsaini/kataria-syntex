@@ -1667,53 +1667,6 @@
   margin-inline: 0;
 }
 
-/* The in-card Scan weight bar along a phone form island's bottom edge: the
-   mirror of the top bar, edge to edge inside the card. It stays empty and
-   invisible on sheets with no weight inputs, and a nested choice view
-   replaces the whole form, bar included. While the keyboard covers the
-   card's lower edge, the sheet controller reports the covered height and
-   the bar translates up by exactly that, sitting on the keyboard while
-   remaining inside the white card. */
-.sheet-scan-slot:empty,
-[data-choosing="true"] .sheet-scan-slot {
-  display: none;
-}
-
-.sheet-scan-slot {
-  position: relative;
-  z-index: var(--z-sticky);
-  display: flex;
-  flex-shrink: 0;
-  justify-content: center;
-  margin-inline: calc(-1 * var(--overlay-padding));
-  margin-bottom: 0;
-  padding: var(--space-3) var(--overlay-padding);
-  background: var(--popover);
-  border-top: var(--border-w) solid var(--border);
-  transform: translateY(calc(-1 * var(--sheet-keyboard-covered, 0px)));
-}
-
-/* The bar keeps pace with the island's own drawer curve unless the platform
-   animates the keyboard itself; then it follows the covered height
-   natively instead of lagging behind a transition. The keyboard module
-   sets `data-keyboard-animated` to "false" only where the inset arrives
-   in one step. */
-:root[data-keyboard-animated="false"] .sheet-scan-slot {
-  transition: transform var(--duration-navigation) var(--ease-drawer);
-}
-
-/* Once the shared Scan button fills the slot, the island drops its own
-   bottom padding (the mirror of the top bar cancelling the island's top
-   padding), and the body stops pulling its bottom margin out, so the bar
-   keeps one seam-free strip flush at the card's edge. */
-.ui-form-dialog:has(> .sheet-scan-slot:not(:empty)) {
-  padding-block-end: 0;
-}
-
-.ui-form-dialog:has(> .sheet-scan-slot:not(:empty)) > .row-sheet-body {
-  margin-block-end: 0;
-}
-
 @media (forced-colors: active) {
   :is(.ui-form-dialog, .ui-field-sheet, .ui-alert-dialog) {
     border-color: CanvasText;
@@ -1764,13 +1717,6 @@
   .ui-form-dialog.row-sheet {
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-
-  /* While the island itself scrolls on a short screen, the Scan bar pins to
-     the bottom edge like the top bar pins to the top. */
-  .ui-form-dialog.row-sheet > .sheet-scan-slot {
-    position: sticky;
-    inset-block-end: 0;
   }
 }
 

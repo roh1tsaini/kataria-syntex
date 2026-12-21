@@ -157,8 +157,12 @@ test("browser Back returns through the task and Forward reopens it", async ({
   // A shorter window lets the compact demo rows scroll the page.
   if (wide) await page.setViewportSize({ width: 1440, height: 480 });
   await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
-  // The page scrolls the register on every layout.
+  await expect(
+    registerRows(page)
+      .first()
+      .getByRole("button", { name: /^Details for / }),
+  ).toBeVisible();
+  // Wait for a real record, not an equally sized register-loading row.
   const scroll = page.locator(SCROLL_CONTAINER).first();
   await scroll.evaluate((element) => {
     element.scrollTop = 180;
@@ -897,7 +901,7 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
   isMobile,
 }) => {
   test.skip(isMobile, "The top-parallel action row is the wide presentation");
-  await page.setViewportSize({ width: 1440, height: 640 });
+  await page.setViewportSize({ width: 1440, height: 480 });
   expect(
     await page.evaluate(
       () => matchMedia("(hover: hover) and (pointer: fine)").matches,
@@ -906,7 +910,9 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
   ).toBe(true);
   expect(isMobile, "the wide project fixture stays desktop").toBe(false);
 
-  const form = await newOrder(page);
+  await page.goto("/orders?task=new");
+  const form = orderFormPage(page);
+  await expect(form).toBeVisible();
   const heading = form.locator(
     '.work-page-heading[data-work-page-actions="true"]',
   );
@@ -997,6 +1003,101 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("narrow wide action groups keep full labels on one line", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The scrollable wide action group needs a PC viewport");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/packing");
+  await expect(page.locator(".record-link").first()).toBeVisible();
+  await page.locator(".record-link").first().click();
+  const detail = page.locator('[data-work-page="packing-detail"]');
+  await expect(detail).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.dataset.textSize = "150";
+    document.documentElement.setAttribute("data-text-large", "");
+    document.documentElement.style.setProperty("--text-scale", "1.5");
+  });
+  const openSidebar = page.getByRole("button", {
+    name: "Open sidebar",
+    exact: true,
+  });
+  if (await openSidebar.count()) await openSidebar.click();
+
+  const heading = detail.locator(
+    '.work-page-heading[data-work-page-actions="true"]',
+  );
+  const group = heading.locator('.work-page-actions[data-placement="header"]');
+  await expect(group).toBeVisible();
+  await expect(group).toHaveCSS("overflow-x", "auto");
+  const metrics = await group.evaluate((element) => {
+    const scroller = element.closest(".shell-scroll");
+    return {
+      needsInnerScroll: element.scrollWidth > element.clientWidth,
+      outerOverflow: scroller ? scroller.scrollWidth - scroller.clientWidth : 0,
+      firstActionStart: element
+        .querySelector('[data-slot="button"]')
+        ?.getBoundingClientRect().left,
+      groupStart: element.getBoundingClientRect().left,
+      labels: Array.from(element.querySelectorAll('[data-slot="button"]'))
+        .filter((button) => (button.textContent ?? "").trim().length > 0)
+        .map((button) => {
+          const buttonStyle = getComputedStyle(button);
+          const buttonBox = button.getBoundingClientRect();
+          const lines = new Set<number>();
+          const walker = document.createTreeWalker(
+            button,
+            NodeFilter.SHOW_TEXT,
+          );
+          let text = walker.nextNode();
+          while (text) {
+            if (text.nodeValue?.trim()) {
+              const range = document.createRange();
+              range.selectNodeContents(text);
+              for (const rect of range.getClientRects()) {
+                if (rect.width > 0 && rect.height > 0) {
+                  lines.add(Math.round(rect.y));
+                }
+              }
+              range.detach();
+            }
+            text = walker.nextNode();
+          }
+          return {
+            text: button.textContent?.trim(),
+            whiteSpace: buttonStyle.whiteSpace,
+            lines: lines.size,
+            width: buttonBox.width,
+          };
+        }),
+    };
+  });
+  // This seeded three-action detail really needs the inner action scroller.
+  expect(metrics.needsInnerScroll).toBe(true);
+  expect(metrics.outerOverflow).toBeLessThanOrEqual(1);
+  expect(metrics.firstActionStart).not.toBeUndefined();
+  expect(metrics.firstActionStart).toBeGreaterThanOrEqual(
+    metrics.groupStart - 0.5,
+  );
+  expect(metrics.labels.length).toBeGreaterThanOrEqual(3);
+  for (const label of metrics.labels) {
+    expect(
+      label.text?.length,
+      "every action retains its full label",
+    ).toBeGreaterThan(3);
+    expect(
+      label.whiteSpace,
+      `${label.text}: text never breaks into letters`,
+    ).toBe("nowrap");
+    expect(label.lines, `${label.text}: all words stay on one line`).toBe(1);
+    expect(
+      label.width,
+      `${label.text}: keeps its full pill width`,
+    ).toBeGreaterThan(70);
+  }
 });
 
 /** How far a work page's sticky save bar sits above the bottom of its scroller. */

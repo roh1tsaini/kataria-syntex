@@ -35,6 +35,7 @@ import {
   readOperationRecord,
 } from "@kataria-syntex/app-core/operation-registers";
 import {
+  registerPeriodActive,
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
@@ -85,8 +86,9 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  REGISTER_PERIOD_OPTIONS,
   RegisterFilterField,
+  RegisterPeriodFilterField,
+  registerPeriodLabel,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -586,11 +588,11 @@ export function PackingPage() {
           },
         ]
       : []),
-    ...(filters.period !== "all"
+    ...(registerPeriodActive(filters.period)
       ? [
           {
             key: "period",
-            label: `Packed: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
+            label: `Packed: ${registerPeriodLabel(filters.period)}`,
             onRemove: () =>
               setFilters((current) => ({ ...current, period: "all" })),
           },
@@ -873,10 +875,9 @@ export function PackingPage() {
                   }))
                 }
               />
-              <RegisterFilterField
+              <RegisterPeriodFilterField
                 label="Packed date"
                 value={filters.period}
-                options={REGISTER_PERIOD_OPTIONS}
                 onChange={(period) =>
                   setFilters((current) => ({ ...current, period }))
                 }

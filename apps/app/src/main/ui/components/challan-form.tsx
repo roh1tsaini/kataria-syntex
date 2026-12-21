@@ -102,14 +102,14 @@ import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   convertWeightText,
   readFormWeightUnit,
   rememberFormWeightUnit,
   weightTextFromKg,
+  type WeightUnit,
 } from "@/ui/lib/form-weight-unit";
-import type { WeightUnit } from "@/ui/lib/weight-scan";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import { fmtInt } from "@kataria-syntex/shared/format";
@@ -837,7 +837,8 @@ function isBlankRow(row: ChallanItemDraft): boolean {
 
 /**
  * Picks several unused packed boxes at once, one checklist for the whole
- * challan. Wide keeps it in a popover beside Add item; phone opens the same
+ * challan. Wide places the launcher on the page's top action row beside Save
+ * and opens a popover; phone keeps it beside Add item and opens the same
  * checklist as a bottom island.
  */
 function PackedBoxPicker({
@@ -845,11 +846,14 @@ function PackedBoxPicker({
   colorNameById,
   onPick,
   disabled,
+  wide,
 }: {
   boxes: readonly StockChoice[];
   colorNameById: ReadonlyMap<string, string>;
   onPick: (ids: readonly string[]) => void;
   disabled?: boolean;
+  /** Page action row: the trigger matches the header buttons. */
+  wide?: boolean;
 }) {
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
@@ -901,7 +905,7 @@ function PackedBoxPicker({
     <Button
       type="button"
       variant="outline"
-      size="sm"
+      size={wide ? "default" : "sm"}
       disabled={disabled}
       aria-haspopup="dialog"
       aria-expanded={open}
@@ -1273,6 +1277,7 @@ export function ChallanForm({
   );
 
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const typeLabelId = useId();
   const typeNoteId = `${typeLabelId}-note`;
   const rowsErrorId = useId();
@@ -1884,12 +1889,24 @@ export function ChallanForm({
       }
       onBack={requestBack}
       backDisabled={locked}
+      actionsClassName="form-page-actions"
       actions={
         canSave ? (
           <>
             <OperationSaveRecovery {...operationSave} />
             {!recovery && (
               <>
+                {/* Wide leads with the packed-box launcher; phones keep it
+                    beside Add item and the pinned bar holds saves only. */}
+                {wide && unusedPackedBoxes.length > 0 && (
+                  <PackedBoxPicker
+                    boxes={unusedPackedBoxes}
+                    colorNameById={colorNameById}
+                    onPick={addPackedBoxRows}
+                    disabled={locked}
+                    wide
+                  />
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -2372,7 +2389,9 @@ export function ChallanForm({
                   <Plus aria-hidden />
                   Add item
                 </Button>
-                {unusedPackedBoxes.length > 0 && (
+                {/* Phones keep the launcher beside Add item; wide shows it on
+                    the page's top action row instead. */}
+                {!wide && unusedPackedBoxes.length > 0 && (
                   <PackedBoxPicker
                     boxes={unusedPackedBoxes}
                     colorNameById={colorNameById}
