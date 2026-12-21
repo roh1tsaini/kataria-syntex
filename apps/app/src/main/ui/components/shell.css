@@ -124,26 +124,24 @@
   min-width: 0;
   align-items: center;
 }
-/* The company row transitions shut when the sidebar collapses so Search sits
-   cleanly beneath the wordmark row with no empty slot. */
+/* The company row keeps its slot in both sidebar states so the company
+   control stays in place while the sidebar collapses to the rail. */
 .shell-company-row {
   display: grid;
   grid-template-rows: 1fr;
+  min-height: var(--shell-company-row-h);
   align-items: center;
   padding-inline: var(--space-3);
-  transition: grid-template-rows var(--duration-navigation) var(--ease-surface);
 }
 .shell-company-control {
   display: flex;
   min-width: 0;
   min-height: 0;
   flex: 1;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 .shell-company-row > .shell-company-control {
   min-height: var(--shell-company-row-h);
   align-items: center;
-  overflow: hidden;
 }
 /* Open/close is a disclosure, but its expanded state is shown by the sidebar
    itself, not by a filled button. One button stays mounted across both states
@@ -2494,9 +2492,9 @@
      morph-exit beat while its letters weave toward `t.`, and the brand row
      keeps its height so the toggle stays on the top row, centered in the
      narrow rail. Opening delays the fade-in until the rail has widened past
-     the toggle, so the two never overlap. The company row collapses away so
-     Search sits cleanly below the header row, and every collapsed icon button
-     keeps its icon x locked while staying crisp. */
+     the toggle, so the two never overlap. The company row keeps its slot and
+     swaps to the compact mark, and every collapsed icon button keeps its icon
+     x locked while staying crisp. */
   .shell-brand-wordmark {
     transition:
       opacity var(--duration-fast) var(--ease-out) var(--duration-morph-exit),
@@ -2511,21 +2509,13 @@
       opacity var(--duration-morph-exit) var(--ease-exit),
       visibility 0s var(--duration-morph-exit);
   }
-  .app-shell-root[data-sidebar="closed"] .shell-company-row {
-    grid-template-rows: 0fr;
-  }
   .app-shell-root[data-sidebar="closed"]
     .shell-company-row
     > .shell-company-control {
-    min-height: 0;
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-company-control {
-    opacity: 0;
-    pointer-events: none;
-    overflow: hidden;
+    justify-content: center;
   }
   .app-shell-root[data-sidebar="closed"] .shell-search-trigger-wrap {
-    padding-top: var(--space-2);
+    padding-top: var(--space-1-5);
     padding-bottom: var(--space-2);
   }
   .app-shell-root[data-sidebar="closed"] .shell-search-trigger {
@@ -3464,8 +3454,6 @@
   .app-shell-root[data-sidebar="closed"] .shell-sidebar,
   .shell-brand-wordmark,
   .app-shell-root[data-sidebar="closed"] .shell-brand-wordmark,
-  .shell-company-row,
-  .shell-company-control,
   .shell-nav-link > span,
   .shell-search-trigger > span,
   .shell-search-trigger > kbd,

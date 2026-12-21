@@ -530,7 +530,7 @@ export function PermissionsPane() {
         <div className="settings-section-heading">
           <h2
             id="permissions-access-heading"
-            className="settings-section-title"
+            className="settings-section-title sr-only"
           >
             Access on this device
           </h2>

@@ -1118,21 +1118,26 @@ function SettingsWindow() {
                 </div>
               ) : (
                 <div className="settings-search-results">
-                  {hits.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      className="settings-search-hit"
-                      onClick={() => goToHit(entry)}
-                    >
-                      <span className="settings-search-hit-title">
-                        {entry.title}
-                      </span>
-                      <span className="settings-search-hit-category">
-                        {SECTION_META[entry.section].label}
-                      </span>
-                    </button>
-                  ))}
+                  {hits.map((entry) => {
+                    const category = SECTION_META[entry.section].label;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className="settings-search-hit"
+                        onClick={() => goToHit(entry)}
+                      >
+                        <span className="settings-search-hit-title">
+                          {entry.title}
+                        </span>
+                        {category !== entry.title && (
+                          <span className="settings-search-hit-category">
+                            {category}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                   {hits.length === 0 && (
                     <p className="settings-search-empty">
                       No settings match your search.

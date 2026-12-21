@@ -144,27 +144,42 @@ export function ShellBootSkeleton() {
               <div className="shell-sidebar-content">
                 <div className="shell-company-row">
                   <div className="shell-company-control" style={noDragStyle}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      shape="control"
-                      aria-label={`Company: ${COMPANY_DETAILS.name}`}
-                      className="company-switcher company-switcher-sidebar"
-                      disabled
-                    >
-                      <span className="company-switcher-mark" aria-hidden>
-                        <Building2 />
-                      </span>
-                      <span className="company-switcher-text">
-                        <span className="company-switcher-label">
-                          {COMPANY_DETAILS.name}
+                    {sidebarOpen ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        shape="control"
+                        aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                        className="company-switcher company-switcher-sidebar"
+                        disabled
+                      >
+                        <span className="company-switcher-mark" aria-hidden>
+                          <Building2 />
                         </span>
-                      </span>
-                      <ChevronDown
-                        className="company-switcher-chevron"
-                        aria-hidden
-                      />
-                    </Button>
+                        <span className="company-switcher-text">
+                          <span className="company-switcher-label">
+                            {COMPANY_DETAILS.name}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          className="company-switcher-chevron"
+                          aria-hidden
+                        />
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        shape="control"
+                        aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                        className="company-switcher company-switcher-rail"
+                        disabled
+                      >
+                        <span className="company-switcher-mark" aria-hidden>
+                          <Building2 />
+                        </span>
+                      </Button>
+                    )}
                   </div>
                 </div>
                 {/* Keeps the live shell's original keyboard order while the
@@ -229,20 +244,6 @@ export function ShellBootSkeleton() {
                     <SettingsIcon aria-hidden />
                     <span>Settings</span>
                   </span>
-                  {!sidebarOpen && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      shape="control"
-                      aria-label={`Company: ${COMPANY_DETAILS.name}`}
-                      className="company-switcher company-switcher-rail"
-                      disabled
-                    >
-                      <span className="company-switcher-mark" aria-hidden>
-                        <Building2 />
-                      </span>
-                    </Button>
-                  )}
                 </div>
               </div>
             </div>

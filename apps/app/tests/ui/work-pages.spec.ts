@@ -604,9 +604,7 @@ test("wide Settings search jumps cleanly to the Contrast and Controls parts", as
   await expect(hits.locator(".settings-search-hit-title")).toHaveText(
     "Contrast",
   );
-  await expect(hits.locator(".settings-search-hit-category")).toHaveText(
-    "Contrast",
-  );
+  await expect(hits.locator(".settings-search-hit-category")).toHaveCount(0);
   await hits.first().click();
   await expect(page).toHaveURL(/section=contrast/);
   await expect(dialog.locator(".settings-dialog-header h1")).toHaveText(

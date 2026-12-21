@@ -338,6 +338,7 @@ export function PendingRegisterToolbar({
   showFilters = true,
   description,
   title,
+  srOnlyTitle = false,
   searchLabel = "Search records",
   placeholder = "Search",
   sortLabel = "Date: newest first",
@@ -348,6 +349,11 @@ export function PendingRegisterToolbar({
   description?: string;
   /** The route's real heading, rendered as the loaded toolbar's real h2. */
   title: string;
+  /**
+   * Mirrors the loaded toolbar's hidden-title layout, so the count pill's slot
+   * and the toolbar row keep the same box when the data lands.
+   */
+  srOnlyTitle?: boolean;
   /** The loaded search input's accessible name. */
   searchLabel?: string;
   /** The loaded search input's placeholder copy. */
@@ -416,8 +422,15 @@ export function PendingRegisterToolbar({
     </div>
   ) : null;
   return (
-    <div className="register-tools" aria-hidden>
-      <div className="register-heading">
+    <div
+      className="register-tools"
+      aria-hidden
+      data-title-hidden={srOnlyTitle ? "true" : undefined}
+    >
+      <div
+        className="register-heading"
+        data-title-hidden={srOnlyTitle ? "true" : undefined}
+      >
         <h2>{title}</h2>
         {/* The fetched count is the toolbar's only unknown. */}
         <CountPillSkeleton />

@@ -823,6 +823,7 @@ export function ChallansPage() {
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
               loading={recordsQuery.isPending}
+              srOnlyTitle
               title="Challans"
               count={companyId && summary ? matchingCount : undefined}
               total={companyId && summary ? totalSaved : undefined}

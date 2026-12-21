@@ -2125,7 +2125,9 @@ export function PackingForm({
           openWhen={Boolean(headerErrors.remarks)}
         >
           <Field data-invalid={Boolean(headerErrors.remarks) || undefined}>
-            <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
+            <FieldLabel htmlFor={remarksId} className="sr-only">
+              Remarks
+            </FieldLabel>
             <Textarea
               id={remarksId}
               rows={2}

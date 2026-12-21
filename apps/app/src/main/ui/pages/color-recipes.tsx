@@ -778,6 +778,7 @@ export function ColorRecipesPage() {
 
           <section className="register-section">
             <RegisterToolbar
+              srOnlyTitle
               title="Color recipes"
               loading={loading}
               count={loading || failed ? undefined : filtered.length}

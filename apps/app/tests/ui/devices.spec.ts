@@ -85,6 +85,14 @@ async function expectFits(page: Page) {
     .evaluateAll((elements) =>
       elements.flatMap((element) => {
         if (!element.getClientRects().length) return [];
+        if (element.classList.contains("sr-only")) return [];
+        const style = getComputedStyle(element);
+        if (
+          style.clipPath === "inset(50%)" ||
+          style.clip === "rect(0px, 0px, 0px, 0px)"
+        ) {
+          return [];
+        }
         return element.scrollWidth > element.clientWidth + 1
           ? [element.className]
           : [];

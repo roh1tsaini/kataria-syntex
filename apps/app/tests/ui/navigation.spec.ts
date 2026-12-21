@@ -2123,6 +2123,10 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   await expect(page).toHaveURL(/\/packing$/);
 
   const sidebar = page.locator(".shell-sidebar");
+  const openCompanyBox = await sidebar
+    .locator(".shell-company-row .company-switcher")
+    .boundingBox();
+  if (!openCompanyBox) throw new Error("Missing open company switcher");
   const readSidebarWidth = () =>
     sidebar.evaluate((element) => element.getBoundingClientRect().width);
   const readWorkLeft = () =>
@@ -2227,13 +2231,23 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   await expect(page.locator(".ui-tooltip")).toHaveText("Orders");
   await page.mouse.move(0, 0);
   await expect(page.locator(".ui-tooltip")).toHaveCount(0);
-  await expect(
-    sidebar.locator(".shell-sidebar-footer .company-switcher-rail"),
-  ).toBeVisible();
-  await expect(sidebar.locator(".shell-company-control")).toHaveAttribute(
+  const closedCompany = sidebar.locator(
+    ".shell-company-row .company-switcher-rail",
+  );
+  await expect(closedCompany).toBeVisible();
+  const closedCompanyBox = await closedCompany.boundingBox();
+  if (!closedCompanyBox) throw new Error("Missing closed company switcher");
+  expect(
+    Math.abs(closedCompanyBox.y - openCompanyBox.y),
+    "the company switcher stays at the same y when the sidebar closes",
+  ).toBeLessThanOrEqual(1);
+  await expect(sidebar.locator(".shell-company-control")).not.toHaveAttribute(
     "inert",
     "",
   );
+  await expect(
+    sidebar.locator(".shell-sidebar-footer .company-switcher-rail"),
+  ).toHaveCount(0);
 
   // Opening the sidebar glides right with no leftward jump and returns to
   // the same open resting position.
@@ -2258,6 +2272,14 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   await expect
     .poll(async () => Math.abs((await readSidebarWidth()) - openSidebarWidth))
     .toBeLessThanOrEqual(0.5);
+  const reopenedCompanyBox = await sidebar
+    .locator(".shell-company-row .company-switcher-sidebar")
+    .boundingBox();
+  if (!reopenedCompanyBox) throw new Error("Missing reopened company switcher");
+  expect(
+    Math.abs(reopenedCompanyBox.y - openCompanyBox.y),
+    "the company switcher returns to the same y when the sidebar opens",
+  ).toBeLessThanOrEqual(1);
 });
 
 test("the Settings shortcut card lists the shortcuts the shell answers and stays off a phone", async ({

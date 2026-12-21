@@ -581,6 +581,7 @@ export function RecycleBinPage() {
         <section ref={registerSectionRef} className="register-section">
           <RegisterToolbar
             loading={!query.data}
+            srOnlyTitle
             title="Deleted records"
             count={summary?.count ?? rows.length}
             total={summary?.total}

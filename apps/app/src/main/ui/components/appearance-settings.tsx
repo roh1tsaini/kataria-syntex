@@ -434,14 +434,14 @@ export function ContrastSettings() {
       aria-labelledby={`${id}-title`}
     >
       <div className="appearance-section-head">
-        <h3 id={`${id}-title`} className="appearance-legend">
+        <h3 id={`${id}-title`} className="appearance-legend sr-only">
           Contrast
         </h3>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="appearance-reset"
+          className="appearance-reset ml-auto"
           disabled={!changed}
           onClick={resetContrast}
         >

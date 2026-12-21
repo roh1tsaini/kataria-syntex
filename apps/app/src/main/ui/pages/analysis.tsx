@@ -1285,6 +1285,7 @@ export function AnalysisPage() {
           <section className="register-section">
             <RegisterToolbar
               loading={analysis.isPending}
+              srOnlyTitle
               title={activeMeta.title}
               count={data?.tab === tab ? rows.length : undefined}
               search={search}

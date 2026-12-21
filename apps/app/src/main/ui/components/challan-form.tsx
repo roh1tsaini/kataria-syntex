@@ -1003,7 +1003,7 @@ function PackedBoxPicker({
         collisionPadding={12}
         className="draft-pick-popover"
       >
-        <PopoverTitle>Pick packed boxes</PopoverTitle>
+        <PopoverTitle className="sr-only">Pick packed boxes</PopoverTitle>
         <p className="draft-pick-hint">
           Boxes already on this challan are not listed.
         </p>

@@ -238,7 +238,7 @@ export function DevicesPanel({
             <h2
               id="devices-heading"
               tabIndex={-1}
-              className="settings-section-title"
+              className="settings-section-title sr-only"
             >
               Signed-in devices
             </h2>

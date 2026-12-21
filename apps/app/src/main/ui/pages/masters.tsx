@@ -883,6 +883,7 @@ export function MastersPage() {
               inert={changingList || records === null}
             >
               <RegisterToolbar
+                srOnlyTitle
                 title={list.label}
                 loading={records === null}
                 count={firstPage?.count}

@@ -179,6 +179,14 @@ test("wide submenus clear the parent on right, left and bottom", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Wide menu presentation");
+  // The demo ships 7 parties plus All job workers (8 options), under the
+  // 9-option search threshold; seed one more so the submenu shows search.
+  const created = await demoApi.request("http://localhost/api/parties", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Extra Party One" }),
+  });
+  expect(created.status).toBe(201);
   const filters = filterSurface(page);
   const menu = page.locator(".register-filter-submenu:visible");
   const openJobWorker = async (width: number, height: number) => {

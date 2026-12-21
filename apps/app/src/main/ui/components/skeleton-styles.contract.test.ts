@@ -1554,6 +1554,32 @@ test("the phone header owns Calculator as one more circle of its own family", ()
     "Calculator sits directly above Settings",
   ).toBeLessThan(wideFooter.indexOf("routes={settingsLinks}"));
 
+  // The wide company row stays mounted in the closed rail: no closed-sidebar
+  // rule collapses it to zero height or hides the company control.
+  const closedRules = cssRules(shell).filter((rule) =>
+    rule.selector.includes('[data-sidebar="closed"]'),
+  );
+  const closedCompanyRow = closedRules.filter((rule) =>
+    /(?:^|[\s>])\.shell-company-row(?:$|[\s>.:])/.test(rule.selector),
+  );
+  expect(
+    closedCompanyRow.some((rule) =>
+      /grid-template-rows:\s*0fr/.test(rule.body),
+    ),
+    "the closed sidebar never collapses the company row",
+  ).toBe(false);
+  const closedCompanyControl = closedRules.filter((rule) =>
+    /\.shell-company-control(?:$|[\s>.:])/.test(rule.selector),
+  );
+  for (const rule of closedCompanyControl) {
+    expect(
+      rule.body,
+      "the closed sidebar never hides the company control",
+    ).not.toMatch(
+      /\b(?:opacity\s*:\s*0(?![.\d])|display\s*:\s*none|visibility\s*:\s*hidden)\b/,
+    );
+  }
+
   // Closing the drawer hands focus back to its own Menu circle, exactly as it
   // does on every other page: the Calculator page is a page of the shell, so
   // there is no dialog above it to receive that focus instead.

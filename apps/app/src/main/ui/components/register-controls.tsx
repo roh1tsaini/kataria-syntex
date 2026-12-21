@@ -323,6 +323,7 @@ export function RegisterHeading({
   description,
   countLabel = "matching records",
   loading = false,
+  srOnlyTitle = false,
 }: {
   /** Set when the section names itself through aria-labelledby. */
   id?: string;
@@ -341,10 +342,19 @@ export function RegisterHeading({
    * figure is known.
    */
   loading?: boolean;
+  /**
+   * True when the page header or active tab already names the screen. The h2
+   * stays mounted for assistive technology and is clipped to a 1px box; the
+   * count pill stays visible and joins the toolbar row.
+   */
+  srOnlyTitle?: boolean;
 }) {
   const label = loading ? null : registerCountLabel(count, total);
   return (
-    <div className="register-heading">
+    <div
+      className="register-heading"
+      data-title-hidden={srOnlyTitle ? "true" : undefined}
+    >
       <h2 id={id}>{title}</h2>
       {label !== null ? (
         <span
@@ -449,6 +459,7 @@ export function RegisterToolbar<Key extends string>({
   count,
   total,
   loading = false,
+  srOnlyTitle = false,
   search,
   onSearchChange,
   searchLabel,
@@ -473,6 +484,12 @@ export function RegisterToolbar<Key extends string>({
    * Counts that are still undefined imply the same state on their own.
    */
   loading?: boolean;
+  /**
+   * True when the page header or active tab already names the screen. The h2
+   * stays mounted for assistive technology and is clipped to a 1px box; the
+   * count pill stays visible and joins the toolbar row.
+   */
+  srOnlyTitle?: boolean;
   search: string;
   onSearchChange: (value: string) => void;
   searchLabel: string;
@@ -735,13 +752,18 @@ export function RegisterToolbar<Key extends string>({
     }
   }, [filterSignature]);
   return (
-    <div className="register-tools" ref={toolsRef}>
+    <div
+      className="register-tools"
+      ref={toolsRef}
+      data-title-hidden={srOnlyTitle ? "true" : undefined}
+    >
       <RegisterHeading
         title={title}
         count={count}
         total={total}
         description={description}
         loading={pending}
+        srOnlyTitle={srOnlyTitle}
       />
       <>
         {phone ? (

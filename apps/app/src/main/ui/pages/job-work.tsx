@@ -1463,6 +1463,7 @@ export function JobWorkPage() {
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
                   loading={sendQuery.isPending}
+                  srOnlyTitle
                   title="Sent to job workers"
                   count={
                     companyId && sendSummary ? sendSummary.count : undefined
@@ -1643,6 +1644,7 @@ export function JobWorkPage() {
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
                   loading={receiveQuery.isPending}
+                  srOnlyTitle
                   title="Received from job workers"
                   count={
                     companyId && receiveSummary

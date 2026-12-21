@@ -253,7 +253,7 @@ function HomeSkeleton() {
   )?.name;
   return (
     <PageLayout width="wide" role="status" aria-label="Loading overview…">
-      <StaticPageHeader title="Overview" />
+      <StaticPageHeader title="Home" />
       {boardColumns > 0 && (
         <MetricStrip
           className="register-summary home-summary"
@@ -631,6 +631,7 @@ function RecycleBinSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Deleted records"
+          srOnlyTitle
           searchLabel="Search deleted records"
           placeholder="Search deleted records"
         />
@@ -727,6 +728,7 @@ function OrdersSkeleton() {
           showViewControl
           view={view}
           title="Orders"
+          srOnlyTitle
           searchLabel="Search orders"
           placeholder="Search orders"
         />
@@ -776,6 +778,7 @@ function PackingSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Packing entries"
+          srOnlyTitle
           searchLabel="Search packing entries"
           placeholder="Search lot, shade or box"
         />
@@ -819,6 +822,7 @@ function JobWorkSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Sent to job workers"
+          srOnlyTitle
           searchLabel="Search job work sends"
           placeholder="Search send no, worker, lot or box"
           sortLabel="Sent: Date: newest first"
@@ -862,6 +866,7 @@ function ChallansSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Challans"
+          srOnlyTitle
           searchLabel="Search challan entries"
           placeholder="Search challan no, party or lot"
         />
@@ -930,6 +935,7 @@ function AnalysisSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Job worker balances"
+          srOnlyTitle
           searchLabel="Search match and analysis"
           placeholder="Search worker, lot, order or shade"
           sortLabel="Pending: high to low"
@@ -966,6 +972,7 @@ function ColorRecipesSkeleton() {
         <PendingRegisterToolbar
           showFilters={false}
           title="Color recipes"
+          srOnlyTitle
           searchLabel="Search color recipes"
           placeholder="Search denier, color or note"
           sortLabel="Name: A to Z"
@@ -1019,6 +1026,7 @@ function MastersSkeleton() {
         <PendingRegisterToolbar
           showFilters={false}
           title={list.label}
+          srOnlyTitle
           searchLabel={MASTER_SEARCH[list.kind]}
           placeholder={MASTER_SEARCH[list.kind]}
           sortLabel="Name: A to Z"

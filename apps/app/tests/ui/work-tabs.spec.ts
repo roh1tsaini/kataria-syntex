@@ -865,7 +865,7 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
   await page.goto("/orders");
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   const company = page.locator(
-    ".shell-sidebar .shell-company-control:not([inert]) .company-switcher, .shell-sidebar .company-switcher-rail",
+    ".shell-sidebar .shell-company-row .company-switcher",
   );
   await expect(company).toBeVisible();
   await company.click();
@@ -952,8 +952,8 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
     expect(
       Math.abs(firstTabBox.x - (sidebarBox.x + sidebarBox.width)),
     ).toBeLessThanOrEqual(1);
-    // The active company control follows the sidebar state: the full switcher
-    // in the open panel and the compact mark in the closed rail footer.
+    // The active company control follows the sidebar state in the top company
+    // row: the full switcher when open and the compact mark when closed.
     await expect(company).toBeVisible();
     await expect(company).toHaveClass(
       sidebarOpen ? /company-switcher-sidebar/ : /company-switcher-rail/,
@@ -1030,10 +1030,12 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
   await expect(company).toBeVisible();
   await expect(company).toHaveClass(/company-switcher-rail/);
   await expect(company.locator(".company-switcher-label")).toHaveCount(0);
-  await expect(page.locator(".shell-company-control").first()).toHaveAttribute(
-    "inert",
-    "",
-  );
+  const companyControl = page.locator(".shell-sidebar .shell-company-control");
+  await expect(companyControl).not.toHaveAttribute("inert", "");
+  await expect(company).toBeEnabled();
+  await company.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open sidebar" }).click();
   await expect(company).toHaveAccessibleName(/^Company: /);
   await expect(company).toHaveClass(/company-switcher-sidebar/);

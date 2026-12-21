@@ -1197,6 +1197,7 @@ export function OrdersPage() {
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
                   loading={!firstPage}
+                  srOnlyTitle
                   title="Orders"
                   count={firstPage?.summary.totalMatching}
                   total={

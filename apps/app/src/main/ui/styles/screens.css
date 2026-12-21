@@ -736,6 +736,58 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A register whose title the page chrome already names keeps its h2 for
+ * assistive technology and its count pill for the eye: the title clips to a
+ * 1px box instead of leaving an empty heading line, and the pill sits at the
+ * row's end on phone or joins the toolbar row on wide. */
+.register-heading[data-title-hidden="true"] {
+  position: relative;
+  justify-content: flex-end;
+}
+
+.register-heading[data-title-hidden="true"] h2 {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.register-tools[data-title-hidden="true"] {
+  gap: var(--space-2);
+}
+
+@media (width >= 768px) {
+  .register-tools[data-title-hidden="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-inline);
+    row-gap: var(--surface-padding);
+  }
+
+  .register-tools[data-title-hidden="true"] > .register-toolbar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .register-tools[data-title-hidden="true"] > .register-heading {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .register-tools[data-title-hidden="true"] > .register-filter-chips {
+    grid-column: 1 / -1;
+  }
+}
+
 .register-toolbar {
   display: flex;
   min-width: 0;

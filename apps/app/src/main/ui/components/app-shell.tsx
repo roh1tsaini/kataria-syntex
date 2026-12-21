@@ -2029,16 +2029,7 @@ function Shell({
   }, [calculatorRoute, closeCalculatorForNavigation]);
 
   function toggleWideSidebar(moveFocus: boolean) {
-    // The collapsed rail keeps its links interactive, but the faded header
-    // company control becomes inert when closing and the rail footer company
-    // control unmounts when opening, so focus on either returns to the toggle.
-    const active = document.activeElement;
-    sidebarFocusRef.current =
-      moveFocus ||
-      (active instanceof Element &&
-        (sidebarOpen
-          ? active.closest(".shell-company-control") !== null
-          : active.closest(".company-switcher-rail") !== null));
+    sidebarFocusRef.current = moveFocus;
     toggleSidebar(sidebarOpen);
   }
   useLayoutEffect(() => {
@@ -2282,9 +2273,10 @@ function Shell({
                         <div
                           className="shell-company-control"
                           style={noDragStyle}
-                          inert={!sidebarOpen}
                         >
-                          <CompanySwitcher variant="sidebar" />
+                          <CompanySwitcher
+                            variant={sidebarOpen ? "sidebar" : "rail"}
+                          />
                         </div>
                       </div>
                       {/* Absolutely positioned above the panel. It stays
@@ -2347,7 +2339,6 @@ function Shell({
                           collapsed={!sidebarOpen}
                           onNavigate={closeCalculatorForNavigation}
                         />
-                        {!sidebarOpen && <CompanySwitcher variant="rail" />}
                       </div>
                     </div>
                   </div>

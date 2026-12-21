@@ -504,6 +504,27 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
       `the ${label} wordmark collapses on the sidebar state`,
     ).toContain("collapsed={!sidebarOpen}");
   }
+  const bootTop = topBlock(boot);
+  expect(
+    bootTop.indexOf("company-switcher-rail"),
+    "the closed boot keeps the compact company mark in the top company row",
+  ).toBeGreaterThan(bootTop.indexOf('className="shell-company-row"'));
+  expect(
+    bootTop,
+    "the boot company row also paints the open company pill",
+  ).toContain("company-switcher-sidebar");
+  const bootFooterAt = boot.indexOf('className="shell-sidebar-footer"');
+  expect(bootFooterAt).toBeGreaterThan(-1);
+  expect(
+    boot.slice(bootFooterAt, boot.indexOf("</div>", bootFooterAt)),
+    "the boot sidebar footer holds no company switcher",
+  ).not.toContain("company-switcher");
+  const shellFooterAt = shell.indexOf('className="shell-sidebar-footer"');
+  expect(shellFooterAt).toBeGreaterThan(-1);
+  expect(
+    shell.slice(shellFooterAt, shell.indexOf("</div>", shellFooterAt)),
+    "the wide sidebar footer holds no company switcher",
+  ).not.toContain("CompanySwitcher");
 });
 
 test("phone registers carry no field of their own and keep the wide inline search", () => {

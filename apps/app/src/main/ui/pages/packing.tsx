@@ -848,6 +848,7 @@ export function PackingPage() {
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
               loading={recordsQuery.isPending}
+              srOnlyTitle
               title="Packing entries"
               count={companyId && summary ? matchingCount : undefined}
               total={companyId && summary ? totalSaved : undefined}

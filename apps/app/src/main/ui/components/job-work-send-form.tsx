@@ -1015,7 +1015,7 @@ function PackedBoxPicker({
         collisionPadding={12}
         className="draft-pick-popover"
       >
-        <PopoverTitle>Pick packed boxes</PopoverTitle>
+        <PopoverTitle className="sr-only">Pick packed boxes</PopoverTitle>
         <p className="draft-pick-hint">
           Boxes already on this send are not listed.
         </p>
@@ -1913,7 +1913,9 @@ export function JobWorkSendForm({
         <div className="job-section">
           <DisclosureRow summary="Remarks" defaultOpen={Boolean(remarks)}>
             <Field>
-              <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
+              <FieldLabel htmlFor={remarksId} className="sr-only">
+                Remarks
+              </FieldLabel>
               <Textarea
                 id={remarksId}
                 rows={2}
