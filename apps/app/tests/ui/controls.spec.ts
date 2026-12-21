@@ -531,7 +531,8 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   const savedPosition = await parentScroll.evaluate(
     (element) => element.scrollTop,
   );
-  expect(savedPosition).toBeGreaterThan(100);
+  // The 500px-tall viewport leaves about 83px of scroll range on Orders.
+  expect(savedPosition).toBeGreaterThan(50);
   await (await companyControl(page)).click();
   // Even with >4 companies, Select opens as a bounded popup/island list rather
   // than replacing the workspace with a full choice page.

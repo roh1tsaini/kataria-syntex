@@ -94,8 +94,8 @@ export function useAnchorVisible<T extends HTMLElement>(
 }
 
 /**
- * The workspace areas search covers, in the order the Search page lists its
- * chips. A route opens the page on its own area, so tapping the circle on
+ * The workspace areas search covers, in the order the Search filters list
+ * them. A route opens the page on its own area, so tapping the circle on
  * Receipts starts on Receipts instead of making the person narrow it by hand.
  */
 const ROUTE_SEARCH_FILTERS: readonly (readonly [string, SearchFilterId])[] = [
@@ -107,7 +107,7 @@ const ROUTE_SEARCH_FILTERS: readonly (readonly [string, SearchFilterId])[] = [
 ];
 
 /**
- * The Search page's first category chip for a route. Everything that is not a
+ * The Search page's starting filter for a route. Everything that is not a
  * workspace area of its own, such as Home or the recycle bin, starts on All so
  * the person sees every match.
  */

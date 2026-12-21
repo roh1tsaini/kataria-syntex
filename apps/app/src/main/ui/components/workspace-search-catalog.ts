@@ -424,7 +424,7 @@ export function workspaceSearchCatalog(
       canUse(user, entry.permission) &&
       words.every((word) => wordMatchScore(entry.haystack, word) > 0),
   );
-  // An empty query keeps the catalog order exactly as the chips list it.
+  // An empty query keeps the catalog order exactly as the filters list it.
   if (words.length === 0) return matched;
   // Rank whole-word matches ahead of word-start prefixes so a typed word
   // finds the destination named after it first; equal scores keep the

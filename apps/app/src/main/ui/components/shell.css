@@ -3901,7 +3901,8 @@
      through `--phone-keyboard-lift` for both the resting safe-area slot and
      `--keyboard-inset`, so opening search stays aligned with the circle and
      `--safe-area-inset-bottom` collapsing to 0px never snaps `bottom` by a
-     frame. */
+     frame. The Exit circle lives in the top header now, so the pill owns the
+     full bar width. */
   .phone-search-bar {
     position: fixed;
     z-index: calc(var(--z-base) + 1);
@@ -3915,8 +3916,7 @@
     translate: 0 calc(-1 * var(--phone-keyboard-lift));
     height: var(--control-h);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--control-h);
-    gap: var(--space-2-5);
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
     pointer-events: auto;
   }
@@ -3961,32 +3961,44 @@
     outline: 0;
     color: var(--foreground);
   }
-  /* The overlay owns no box of its own: the page surface, the results and the
-     bar sit where their own rules put them, so the bar can be pinned to the
-     bottom edge instead of the top one. */
+  /* The overlay owns the full-screen sidebar canvas, while its page surface,
+     results and bar sit where their own rules put them. */
   .phone-search-overlay {
+    --phone-search-header-h: calc(
+      max(var(--app-bar-h), calc(var(--control-h) + var(--space-3) * 2)) +
+        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    );
     position: fixed;
     inset: 0;
     z-index: var(--z-search);
+    background: var(--sidebar);
     pointer-events: none;
   }
   /* Search replaces the app instead of floating over it: one opaque page
-     surface, no dimming and no blur, so it reads as a page and not a popup. */
+     surface below the header line, no dimming and no blur, so it reads as a
+     page and not a popup. */
   .phone-search-surface {
     position: absolute;
-    inset: 0;
+    inset: var(--phone-search-header-h) 0 0;
+    border-top: var(--border-w) solid var(--border);
+    border-radius: var(--radius-overlay) var(--radius-overlay)
+      var(--radius-none) var(--radius-none);
     background: var(--background);
+    background-clip: padding-box;
     pointer-events: auto;
   }
-  /* The page's own content runs edge to edge, from the top of the screen down to
-     just above the search bar, so neither the bar nor the keyboard covers a
-     row. It scrolls as one surface: on a short phone, at enlarged text or with
-     the keyboard open, the heading and the chips travel with the results
-     instead of squeezing them into what is left. */
+  @media (forced-colors: active) {
+    .phone-search-surface {
+      border-top-color: CanvasText;
+    }
+  }
+  /* The page content starts below the header line, clips to the surface's
+     rounded top corners and ends above the bar, so neither the bar nor the
+     keyboard covers a row. It scrolls as one surface. */
   .phone-search-results {
     position: absolute;
     inset-inline: 0;
-    top: 0;
+    top: var(--phone-search-header-h);
     --phone-keyboard-lift: max(
       var(--space-group) + var(--safe-area-inset-bottom),
       var(--keyboard-inset, 0px) + var(--space-3)
@@ -3997,11 +4009,11 @@
     display: flex;
     min-width: 0;
     flex-direction: column;
-    padding: calc(
-        var(--gutter) + max(var(--safe-area-inset-top), var(--chrome-top-inset))
-      )
+    padding: calc(var(--space-grid) + var(--space-4))
       max(var(--gutter), var(--safe-area-inset-right)) var(--space-grid)
       max(var(--gutter), var(--safe-area-inset-left));
+    border-radius: var(--radius-overlay) var(--radius-overlay)
+      var(--radius-none) var(--radius-none);
     overflow-y: auto;
     overflow-x: clip;
     overscroll-behavior: contain;
@@ -4020,24 +4032,44 @@
   .phone-search-results::-webkit-scrollbar {
     display: none;
   }
+  /* The animated top row matches the shell header grid: Exit circle, centered
+     title and the filter circle on the sidebar canvas. */
   .phone-search-header {
-    display: flex;
-    flex-shrink: 0;
-    align-items: baseline;
-    padding-block-end: var(--space-3);
+    position: relative;
+    z-index: calc(var(--z-base) + 1);
+    display: grid;
+    grid-template-columns: var(--control-h) minmax(0, 1fr) var(--control-h);
+    align-items: start;
+    gap: var(--space-2-5);
+    padding: var(--shell-header-padding-top)
+      max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
+      max(var(--gutter), var(--safe-area-inset-left));
+    pointer-events: auto;
   }
   .phone-search-title {
+    min-width: 0;
+    max-width: 100%;
+    align-self: center;
+    justify-self: center;
+    overflow: hidden;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--foreground);
     font-family: var(--font-heading);
-    font-size: var(--text-page);
+    font-size: var(--text-section);
     font-weight: 600;
-    /* The Search page names itself with its own page title. */
     letter-spacing: var(--tracking-page);
-    line-height: 1.15;
+    line-height: var(--leading-heading);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* The pill's own clear sits inside it, so dropping the words never closes
      the page or moves the field out from under the keyboard. It is a small
      trailing X, not a second circle: one glyph means one action, so only the
-     Exit circle beside the bar carries the 20px step and this one stays on
+     Exit circle in the header carries the 20px step and this one stays on
      the 16px step inside a 28px box. The box reads as part of the field, and
      the tap target below still reaches the touch minimum. */
   .phone-search-pill .phone-search-clear[data-slot="button"] {
@@ -4070,28 +4102,45 @@
   .phone-search-pill .phone-search-clear[data-slot="button"]:focus-visible {
     outline-offset: var(--space-0-5);
   }
-  /* Heading, chips and results flow as one page inside the surface above, so a
-     short phone or a large text scale never squeezes the list between a fixed
-     header and the bottom bar. */
+  /* Results flow inside the surface above, so a short phone or a large text
+     scale never squeezes the list between a fixed header and the bottom bar. */
   .phone-search-results > .search-results-pane,
   .phone-search-results .choice-options {
     flex: none;
     min-height: auto;
     overflow: visible;
   }
-  /* The Exit circles the bar beside the pill, so it is a `.mobile-shell-circle`
-     too and keeps that family's fast colour feedback while its own open and
-     close ride the morph curve with the pill. */
+  /* The Exit circle lives in the header and keeps the `.mobile-shell-circle`
+     family's fast colour feedback while the header rides the morph curve. */
   .phone-search-exit[data-slot="button"] {
     width: var(--control-h);
     height: var(--control-h);
     pointer-events: auto;
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      border-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out),
-      opacity var(--duration-morph-open) var(--ease-surface),
-      transform var(--duration-morph-open) var(--ease-surface);
+  }
+  /* The filter circle sits at the header's end, with a count badge when a
+     scope is active. */
+  .phone-search-header .search-filter-trigger[data-slot="button"] {
+    position: relative;
+    width: var(--control-h);
+    height: var(--control-h);
+    justify-self: end;
+    pointer-events: auto;
+  }
+  .phone-search-header
+    .search-filter-trigger[data-slot="button"][data-active="true"] {
+    border-color: var(--primary);
+    color: var(--foreground);
+    background: color-mix(
+      in srgb,
+      var(--accent) 60%,
+      var(--navigation-control-surface)
+    );
+  }
+  @media (forced-colors: active) {
+    .phone-search-header
+      .search-filter-trigger[data-slot="button"][data-active="true"] {
+      border-color: Highlight;
+    }
   }
   /* Opening and closing ride `transform` and `opacity` only. An animated
      `clip-path` re-rasterises the pill on every frame, which is the one thing a
@@ -4105,7 +4154,8 @@
       transform var(--duration-morph-open) var(--ease-surface);
   }
   .phone-search-surface,
-  .phone-search-results {
+  .phone-search-results,
+  .phone-search-header {
     transition:
       opacity var(--duration-morph-open) var(--ease-surface),
       transform var(--duration-morph-open) var(--ease-surface);
@@ -4115,7 +4165,7 @@
   .phone-search-surface,
   .phone-search-results,
   .phone-search-pill,
-  .phone-search-exit {
+  .phone-search-header {
     transform-origin: center center;
   }
   /* Open and closed share one motion contract with the Calculator page: fade
@@ -4124,7 +4174,7 @@
   [data-phase="open"]
     > :is(
       .phone-search-pill,
-      .phone-search-exit,
+      .phone-search-header,
       .phone-search-surface,
       .phone-search-results
     ) {
@@ -4134,7 +4184,7 @@
   [data-phase="closed"]
     > :is(
       .phone-search-pill,
-      .phone-search-exit,
+      .phone-search-header,
       .phone-search-surface,
       .phone-search-results
     ) {
@@ -4143,7 +4193,13 @@
   }
   /* The first frame is the closed circle: the page underneath keeps its taps
      until the surface has faded in. */
-  [data-phase="closed"] > :is(.phone-search-surface, .phone-search-results) {
+  [data-phase="closed"]
+    > :is(
+      .phone-search-bar,
+      .phone-search-surface,
+      .phone-search-results,
+      .phone-search-header
+    ) {
     pointer-events: none;
   }
   :is(.phone-search-bar, .phone-search-overlay)[data-state="closing"] {
@@ -4152,7 +4208,7 @@
   [data-state="closing"]
     > :is(
       .phone-search-pill,
-      .phone-search-exit,
+      .phone-search-header,
       .phone-search-surface,
       .phone-search-results
     ) {
@@ -4166,23 +4222,12 @@
     opacity: 0;
     transform: translate3d(0, var(--space-3), 0) scale(0.96);
   }
-  /* The closing bar hands the exit its own exit curve while the circle's colour
-     feedback stays in the fast category, so a hover or press released mid-close
-     never drags behind the fade. */
-  [data-state="closing"] > .phone-search-exit[data-slot="button"] {
-    transition-duration:
-      var(--duration-fast), var(--duration-fast), var(--duration-fast),
-      var(--duration-morph-exit), var(--duration-morph-exit);
-    transition-timing-function:
-      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
-      var(--ease-exit);
-  }
   /* Reduced motion stops every phone morph and Search fade. Its rules sit earlier
      in this block, so each state it can wear is named here to outweigh them by
      specificity. */
   @media (prefers-reduced-motion: reduce) {
     .phone-search-pill,
-    .phone-search-exit[data-slot="button"],
+    .phone-search-header,
     .phone-search-surface,
     .phone-search-results,
     .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
