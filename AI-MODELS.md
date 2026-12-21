@@ -15,11 +15,11 @@ The main conversation agent is the coordinator: the guiding model Rohit talks wi
 
 ## Model roster
 
-| Role                                                                                                                                                                     | Model                     | Model ID            | Provider instance                   | Thinking                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ------------------- | ----------------------------------- | -------------------------------------------------- |
-| All sub-agent work: finding and reading code/docs, solving, editing code/docs/tests, running builds/tests/checks/scripts/git, visual inspection, audits and final checks | Mistral 5 Flash (Preview) | `mistral-5-0-flash` | Built-in Mistral provider (harness) | Max thinking ([Thinking levels](#thinking-levels)) |
+| Role                                                                                                                                                                     | Model                               | Model ID                                                                     | Provider instance       | Thinking                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------ |
+| All sub-agent work: finding and reading code/docs, solving, editing code/docs/tests, running builds/tests/checks/scripts/git, visual inspection, audits and final checks | DeepSeek V4.1 Flash 1214 Ultra-fast | `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast` | `opencode` (`OpenCode`) | `variant: "max"` ([Thinking levels](#thinking-levels)) |
 
-Sub-agents use Mistral 5 Flash for all work. Any other model, provider or account is out of scope without Rohit's approval. If the model fails, is unavailable, or hits its usage limit, stop and ask Rohit.
+Sub-agents use DeepSeek V4.1 Flash 1214 Ultra-fast for all work. Any other model, provider or account is out of scope without Rohit's approval. If the model fails, is unavailable, or hits its usage limit, stop and ask Rohit.
 
 ## Work flow
 
@@ -50,8 +50,8 @@ When a task sits near the line, treat it as small.
 
 ## Thinking levels
 
-- Set thinking to `max` whenever live capabilities expose it for `mistral-5-0-flash` (`thinking` in the harness config).
-- If the thinking option is exposed without `max`, stop and ask Rohit instead of picking a lower level.
+- Set the thinking option to `variant: "max"` whenever live capabilities expose it for `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast`.
+- If the thinking option is exposed without a `max` variant, stop and ask Rohit instead of picking a lower level.
 - Omit the option when live capabilities expose none; never guess or pass an unsupported value.
 - Never lower thinking level to save time. Split the work into smaller tasks instead.
 
@@ -60,7 +60,7 @@ When a task sits near the line, treat it as small.
 When a sub-agent hits a transient error, resume its thread up to three times if the harness supports resuming; otherwise start a fresh sub-agent. A fresh sub-agent starts from nothing, so the briefing and reasoning get paid for twice.
 
 - If the sub-agent stays stuck, start a fresh sub-agent with the findings so far, and say why.
-- If `mistral-5-0-flash` fails, is unavailable, or hits its usage limit, stop and ask Rohit.
+- If `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast` fails, is unavailable, or hits its usage limit, stop and ask Rohit.
 - Always use a fresh sub-agent for a separate audit or final-check pass.
 
 ## Vision
@@ -83,7 +83,7 @@ Sub-agents inspect screenshots, mockups and rendered UI states and report concre
 
 ## Guardrails
 
-- Check live capabilities before the first delegation so `mistral-5-0-flash` is on an enabled provider, and apply [Thinking levels](#thinking-levels).
+- Check live capabilities before the first delegation so `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast` is on an enabled provider, and apply [Thinking levels](#thinking-levels).
 - Never assign execution to any model outside this roster without Rohit's approval, and never switch models silently. If the roster model is unavailable, stop and ask Rohit.
 - Keep decision ownership with the coordinator and execution with sub-agents: the coordinator decides, plans and writes clear prompts, while sub-agents do all the finding, solving, editing, testing, seeing and checking.
 - Once work qualifies for the final check, never drop it; say it is outstanding.
