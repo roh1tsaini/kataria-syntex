@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, queryOptions } from "@tanstack/react-query";
-import { Eye, FlaskConical, PencilLine, Plus, Trash } from "lucide-react";
+import { FlaskConical, PencilLine, Plus, Trash } from "lucide-react";
 import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
@@ -25,7 +25,6 @@ import {
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
 import { foldSearch, fmtDay } from "@kataria-syntex/shared/format";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
@@ -149,7 +148,6 @@ type ColorRecipeRowProps = {
   /** Defined on a phone card, undefined on a wide table row. */
   start?: number;
   measure: (element: HTMLElement | null) => void;
-  canManage: boolean;
   onOpen: (record: ColorRecipeRecord) => void;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
 };
@@ -161,14 +159,13 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
   isLast,
   start,
   measure,
-  canManage,
   onOpen,
   actionsFor,
 }: ColorRecipeRowProps) {
   // The denier and color open the record itself; the menu carries the same
   // action, the way every register row works.
   const label = recipeLabel(record);
-  const openLabel = `${canManage ? "Edit" : "View"} ${label}`;
+  const openLabel = `Edit ${label}`;
   const actions = actionsFor(record);
   if (start !== undefined) {
     return (
@@ -234,14 +231,12 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
 const ColorRecipeCardList = memo(function ColorRecipeCardList({
   rows,
   windowKey,
-  canManage,
   onOpen,
   actionsFor,
   footer,
 }: {
   rows: readonly ColorRecipeRecord[];
   windowKey: string;
-  canManage: boolean;
   onOpen: (record: ColorRecipeRecord) => void;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
   footer: ReactNode;
@@ -271,7 +266,6 @@ const ColorRecipeCardList = memo(function ColorRecipeCardList({
               isLast={virtualRow.index === rows.length - 1}
               start={virtualRow.start}
               measure={cardsWindow.measureElement}
-              canManage={canManage}
               onOpen={onOpen}
               actionsFor={actionsFor}
             />
@@ -287,7 +281,6 @@ const ColorRecipeCardList = memo(function ColorRecipeCardList({
 const ColorRecipeTableList = memo(function ColorRecipeTableList({
   rows,
   windowKey,
-  canManage,
   onOpen,
   actionsFor,
   footer,
@@ -296,7 +289,6 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
 }: {
   rows: readonly ColorRecipeRecord[];
   windowKey: string;
-  canManage: boolean;
   onOpen: (record: ColorRecipeRecord) => void;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
   footer: ReactNode;
@@ -348,7 +340,6 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
                   index={virtualRow.index}
                   isLast={virtualRow.index === rows.length - 1}
                   measure={tableWindow.measureElement}
-                  canManage={canManage}
                   onOpen={onOpen}
                   actionsFor={actionsFor}
                 />
@@ -385,8 +376,6 @@ function ColorRecipeFormDialog({
   onClose: () => void;
   onSaved: (item: ColorRecipeRecord, editing: boolean) => void;
 }) {
-  const user = useAuth((state) => state.user);
-  const canManage = canWork(user, "masters.manage");
   const [denier, setDenier] = useState<string | null>(record?.denier ?? null);
   const [colorId, setColorId] = useState<string | null>(
     record?.colorId ?? null,
@@ -418,10 +407,10 @@ function ColorRecipeFormDialog({
   // A pending save holds the browser-history trap and blocks navigation.
   usePendingSaveGuard(saving);
   const { requestBack, dialog } = useDiscardGuard(
-    canManage && JSON.stringify([denier, colorId, note]) !== baseline,
+    JSON.stringify([denier, colorId, note]) !== baseline,
     onClose,
   );
-  const title = `${canManage ? (record ? "Edit" : "Add") : "View"} recipe`;
+  const title = `${record ? "Edit" : "Add"} recipe`;
 
   // Both pickers list the active masters, the same stores the Orders and
   // Packing forms read; a reopened record keeps its saved denier and color
@@ -455,8 +444,7 @@ function ColorRecipeFormDialog({
     });
 
   async function submit() {
-    if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
-      return;
+    if (pending.current) return;
     const parsed = colorRecipeInputSchema.safeParse({
       denier: denier ?? "",
       colorId: colorId ?? "",
@@ -533,10 +521,7 @@ function ColorRecipeFormDialog({
               void submit();
             }}
           >
-            <fieldset
-              disabled={saving || !canManage}
-              className="work-page-form"
-            >
+            <fieldset disabled={saving} className="work-page-form">
               {notice && <ScreenNotice tone="error">{notice}</ScreenNotice>}
               <PickerField
                 label="Denier"
@@ -591,20 +576,18 @@ function ColorRecipeFormDialog({
           <DialogClose
             render={
               <Button variant="outline" disabled={saving}>
-                {canManage ? "Cancel" : "Close"}
+                Cancel
               </Button>
             }
           />
-          {canManage && (
-            <LoadingButton
-              type="submit"
-              form={formId}
-              loading={saving}
-              disabled={saving}
-            >
-              {record ? "Save changes" : "Add recipe"}
-            </LoadingButton>
-          )}
+          <LoadingButton
+            type="submit"
+            form={formId}
+            loading={saving}
+            disabled={saving}
+          >
+            {record ? "Save changes" : "Add recipe"}
+          </LoadingButton>
         </div>
       </DialogContent>
     </Dialog>
@@ -614,7 +597,6 @@ function ColorRecipeFormDialog({
 export function ColorRecipesPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const canManage = canWork(user, "masters.manage");
   const phone = useFormFactor();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<RegisterSort<"name">>(DEFAULT_SORT);
@@ -671,7 +653,6 @@ export function ColorRecipesPage() {
   const revealEnd = useRegisterRevealEnd(reveal);
 
   const openCreate = useCallback(() => {
-    if (!canWork(useAuth.getState().user, "masters.manage")) return;
     setDialog({ record: null });
   }, []);
   const openRecord = useCallback((record: ColorRecipeRecord) => {
@@ -714,24 +695,20 @@ export function ColorRecipesPage() {
   const actionsFor = useCallback(
     (record: ColorRecipeRecord): RegisterAction[] => [
       {
-        label: canManage ? "Edit" : "View",
-        name: `${canManage ? "Edit" : "View"} ${recipeLabel(record)}`,
-        icon: canManage ? PencilLine : Eye,
+        label: "Edit",
+        name: `Edit ${recipeLabel(record)}`,
+        icon: PencilLine,
         onSelect: () => openRecord(record),
       },
-      ...(canManage
-        ? [
-            {
-              label: "Delete",
-              name: `Delete ${recipeLabel(record)}`,
-              icon: Trash,
-              destructive: true,
-              onSelect: () => deleteRecipe(record),
-            },
-          ]
-        : []),
+      {
+        label: "Delete",
+        name: `Delete ${recipeLabel(record)}`,
+        icon: Trash,
+        destructive: true,
+        onSelect: () => deleteRecipe(record),
+      },
     ],
-    [canManage, deleteRecipe, openRecord],
+    [deleteRecipe, openRecord],
   );
 
   // A save lands in the cache of the account that opened the dialog; an
@@ -766,13 +743,11 @@ export function ColorRecipesPage() {
           <PageHeader
             title="Color recipes"
             action={
-              canManage && (
-                <PagePrimaryAction
-                  onClick={openCreate}
-                  icon={<Plus aria-hidden />}
-                  label="Add recipe"
-                />
-              )
+              <PagePrimaryAction
+                onClick={openCreate}
+                icon={<Plus aria-hidden />}
+                label="Add recipe"
+              />
             }
           />
 
@@ -842,7 +817,6 @@ export function ColorRecipesPage() {
                 <ColorRecipeCardList
                   rows={reveal.rows}
                   windowKey={viewKey}
-                  canManage={canManage}
                   onOpen={openRecord}
                   actionsFor={actionsFor}
                   footer={revealEnd}
@@ -851,7 +825,6 @@ export function ColorRecipesPage() {
                 <ColorRecipeTableList
                   rows={reveal.rows}
                   windowKey={viewKey}
-                  canManage={canManage}
                   onOpen={openRecord}
                   actionsFor={actionsFor}
                   footer={revealEnd}

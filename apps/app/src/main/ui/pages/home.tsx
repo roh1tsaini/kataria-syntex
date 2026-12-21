@@ -13,7 +13,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type {
@@ -78,16 +77,7 @@ export function HomePage() {
   const companies = useMasters((state) => state.companies);
   const loaded = useMasters((state) => state.loaded);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
-  const scope = `${user?.id ?? ""}:${companyId ?? ""}:${user?.role ?? ""}:${user?.permissionVersion ?? ""}:${user?.workRole?.id ?? ""}:${user?.workRole?.version ?? ""}`;
-  const ordersAllowed =
-    canWork(user, "orders.view") || canWork(user, "orders.manage");
-  const jobWorkAllowed =
-    canWork(user, "job_work.manage") || canWork(user, "stock.view");
-  const packingAllowed =
-    canWork(user, "stock.view") || canWork(user, "packing.manage");
-  const challansAllowed =
-    canWork(user, "stock.view") || canWork(user, "challans.manage");
-  const canManageOrders = canWork(user, "orders.manage");
+  const scope = `${user?.id ?? ""}:${companyId ?? ""}`;
   const [masterError, setMasterError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [search, setSearch] = useState("");
@@ -252,22 +242,6 @@ export function HomePage() {
 
   const company = companies.find((item) => item.id === companyId);
   const noCompany = loaded && companies.length === 0;
-  const canAddCompany = noCompany && canWork(user, "masters.manage");
-
-  // One notice per topic: a role that misses one source reads one line group,
-  // and a bad load offers one Try again instead of one per failure.
-  const deniedSources = [
-    ...(ordersAllowed ? [] : ["Orders are unavailable with your access."]),
-    ...(jobWorkAllowed ? [] : ["Job work is unavailable with your access."]),
-    ...(packingAllowed ? [] : ["Packing is unavailable with your access."]),
-    ...(challansAllowed ? [] : ["Challans are unavailable with your access."]),
-  ];
-  // A role covering no source at all reads the overview's own empty state
-  // instead, so the same fact never appears twice on one screen.
-  const accessNotes =
-    !ordersAllowed && !jobWorkAllowed && !packingAllowed && !challansAllowed
-      ? []
-      : deniedSources;
   const overviewErrors = overviewError ? [overviewError] : [];
 
   const refresh = useCallback(() => {
@@ -281,12 +255,7 @@ export function HomePage() {
   // the latest lanes through a ref and keep one stable identity: the
   // auto-load observers key off the loader and must not recreate (and
   // re-fire) on every Home render.
-  const laneControllers = [
-    ...(ordersAllowed ? [ordersLane] : []),
-    ...(jobWorkAllowed ? [jobWorkLane] : []),
-    ...(packingAllowed ? [packingLane] : []),
-    ...(challansAllowed ? [challansLane] : []),
-  ];
+  const laneControllers = [ordersLane, jobWorkLane, packingLane, challansLane];
   const lanesRef = useRef(laneControllers);
   lanesRef.current = laneControllers;
   const hasNextPage = laneControllers.some((q) => q.hasNextPage);
@@ -316,23 +285,15 @@ export function HomePage() {
   }, []);
 
   const totalMatching =
-    (ordersAllowed
-      ? (ordersPages.at(-1)?.count ?? overview?.summary.ordersCount ?? 0)
-      : 0) +
-    (jobWorkAllowed
-      ? (jobWorkPages.at(-1)?.count ?? overview?.summary.jobWorkCount ?? 0)
-      : 0) +
-    (packingAllowed
-      ? (packingPages.at(-1)?.count ?? overview?.summary.packingCount ?? 0)
-      : 0) +
-    (challansAllowed
-      ? (challansPages.at(-1)?.count ?? overview?.summary.challansCount ?? 0)
-      : 0);
+    (ordersPages.at(-1)?.count ?? overview?.summary.ordersCount ?? 0) +
+    (jobWorkPages.at(-1)?.count ?? overview?.summary.jobWorkCount ?? 0) +
+    (packingPages.at(-1)?.count ?? overview?.summary.packingCount ?? 0) +
+    (challansPages.at(-1)?.count ?? overview?.summary.challansCount ?? 0);
   const shownCount =
-    (ordersAllowed ? orderItems.length : 0) +
-    (jobWorkAllowed ? jobWorkItems.length : 0) +
-    (packingAllowed ? packingItems.length : 0) +
-    (challansAllowed ? challanItems.length : 0);
+    orderItems.length +
+    jobWorkItems.length +
+    packingItems.length +
+    challanItems.length;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const revealStart = (
     <RegisterServerStart
@@ -358,25 +319,25 @@ export function HomePage() {
   );
   const overviewCounts = useMemo(
     () => ({
-      ...(ordersAllowed && overview?.summary.ordersCount !== null
+      ...(overview?.summary.ordersCount !== null
         ? {
             orders:
               ordersPages.at(-1)?.count ?? overview?.summary.ordersCount ?? 0,
           }
         : {}),
-      ...(jobWorkAllowed && overview?.summary.jobWorkCount !== null
+      ...(overview?.summary.jobWorkCount !== null
         ? {
             job_work:
               jobWorkPages.at(-1)?.count ?? overview?.summary.jobWorkCount ?? 0,
           }
         : {}),
-      ...(packingAllowed && overview?.summary.packingCount !== null
+      ...(overview?.summary.packingCount !== null
         ? {
             packing:
               packingPages.at(-1)?.count ?? overview?.summary.packingCount ?? 0,
           }
         : {}),
-      ...(challansAllowed && overview?.summary.challansCount !== null
+      ...(overview?.summary.challansCount !== null
         ? {
             challans:
               challansPages.at(-1)?.count ??
@@ -386,10 +347,6 @@ export function HomePage() {
         : {}),
     }),
     [
-      ordersAllowed,
-      jobWorkAllowed,
-      packingAllowed,
-      challansAllowed,
       overview?.summary.ordersCount,
       overview?.summary.jobWorkCount,
       overview?.summary.packingCount,
@@ -404,7 +361,7 @@ export function HomePage() {
     const summary = overview?.summary;
     const overdue = summary?.jobWorkOverdueCount ?? 0;
     return [
-      ...(ordersAllowed && summary?.ordersCount !== null
+      ...(summary?.ordersCount !== null
         ? [
             {
               label: "Active orders",
@@ -413,7 +370,7 @@ export function HomePage() {
             },
           ]
         : []),
-      ...(jobWorkAllowed && summary?.jobWorkCount !== null
+      ...(summary?.jobWorkCount !== null
         ? [
             {
               label: "With job workers",
@@ -430,7 +387,7 @@ export function HomePage() {
             },
           ]
         : []),
-      ...(packingAllowed && summary?.packingAvailableBoxesCount !== null
+      ...(summary?.packingAvailableBoxesCount !== null
         ? [
             {
               label: "Available packed stock",
@@ -449,7 +406,7 @@ export function HomePage() {
             },
           ]
         : []),
-      ...(challansAllowed && summary?.challansCount !== null
+      ...(summary?.challansCount !== null
         ? [
             {
               label: "Challans",
@@ -462,13 +419,7 @@ export function HomePage() {
           ]
         : []),
     ];
-  }, [
-    overview?.summary,
-    ordersAllowed,
-    jobWorkAllowed,
-    packingAllowed,
-    challansAllowed,
-  ]);
+  }, [overview?.summary]);
   const openOrderStatus = useCallback(
     (order: OrderRecord) => {
       setStatusOrder(order);
@@ -488,7 +439,7 @@ export function HomePage() {
           <PageHeader
             title="Home"
             action={
-              canAddCompany && (
+              noCompany && (
                 <PagePrimaryAction
                   onClick={() =>
                     navigate("/masters?list=company&task=form&select=1")
@@ -530,9 +481,6 @@ export function HomePage() {
             )
           ) : (
             <>
-              {accessNotes.length > 0 && (
-                <ScreenNotice tone="info">{accessNotes.join(" ")}</ScreenNotice>
-              )}
               {overviewErrors.length > 0 && (
                 <ScreenNotice
                   tone="error"
@@ -557,23 +505,18 @@ export function HomePage() {
               )}
               <ProcessOverview
                 loading={initialQuery.isPending && !overview}
-                ordersLoading={ordersAllowed && !overview && !overviewError}
-                jobWorkLoading={jobWorkAllowed && !overview && !overviewError}
-                packingLoading={packingAllowed && !overview && !overviewError}
-                challansLoading={challansAllowed && !overview && !overviewError}
+                ordersLoading={!overview && !overviewError}
+                jobWorkLoading={!overview && !overviewError}
+                packingLoading={!overview && !overviewError}
+                challansLoading={!overview && !overviewError}
                 orders={orderItems}
                 jobWork={jobWorkItems}
                 packing={packingItems}
                 challans={challanItems}
-                ordersAllowed={ordersAllowed}
-                jobWorkAllowed={jobWorkAllowed}
-                packingAllowed={packingAllowed}
-                challansAllowed={challansAllowed}
                 ordersReady={Boolean(overview?.orders)}
                 jobWorkReady={Boolean(overview?.job_work)}
                 packingReady={Boolean(overview?.packing)}
                 challansReady={Boolean(overview?.challans)}
-                canManageOrders={canManageOrders}
                 counts={overviewCounts}
                 totalCount={totalMatching}
                 search={search}

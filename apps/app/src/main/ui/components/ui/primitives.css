@@ -649,7 +649,7 @@
 }
 
 /* The row that adds a new record to a list menu or choice sheet, such as
-   Add company or Add work role: `.ui-menu-add-row`, either paired with a ghost
+   Add company or Add party: `.ui-menu-add-row`, either paired with a ghost
    Button through `MENU_ADD_ROW_CLASS` or carried by a select, menu or combobox
    item on its own. It reads as an action in primary text at rest, then takes
    the same accent fill and accent text a highlighted option row shows, so one

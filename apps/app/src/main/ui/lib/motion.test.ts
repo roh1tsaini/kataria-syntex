@@ -247,7 +247,7 @@ describe("planPageTransition", () => {
     expect(
       planPageTransition(
         "/settings?section=profile",
-        "/settings?section=security",
+        "/settings?section=account",
         wide,
       ),
     ).toEqual({ kind: "instant", resetScroll: false });
@@ -292,7 +292,7 @@ describe("planPageTransition", () => {
     expect(
       planPageTransition(
         "/settings?section=profile",
-        "/settings?section=security",
+        "/settings?section=account",
         phone,
       ),
     ).toEqual({ kind: "instant", resetScroll: false });

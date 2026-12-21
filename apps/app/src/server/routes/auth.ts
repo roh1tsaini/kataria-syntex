@@ -1,11 +1,8 @@
 import { Hono } from "hono";
 import { authLoginRoute } from "./auth-login";
-import { authStaffRoute } from "./auth-staff";
 import { authPublicRoute } from "./auth-public";
 import { authSessionRoute } from "./auth-session";
 import { authQrRoute } from "./auth-qr";
-import { authWorkRolesRoute } from "./auth-work-roles";
-import { authTelegramAdminsRoute } from "./auth-telegram-admins";
 import type { AuthEnv } from "./auth-shared";
 import { consumeFastBudget } from "../lib/fast-budget";
 import { clientIp } from "./auth-shared";
@@ -21,8 +18,5 @@ export const authRoute = new Hono<AuthEnv>()
   })
   .route("/", authPublicRoute)
   .route("/", authLoginRoute)
-  .route("/", authStaffRoute)
   .route("/", authSessionRoute)
-  .route("/", authQrRoute)
-  .route("/", authWorkRolesRoute)
-  .route("/", authTelegramAdminsRoute);
+  .route("/", authQrRoute);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Download, QrCode } from "lucide-react";
+import { Download } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
@@ -25,11 +25,9 @@ import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import "@/ui/styles/signed-out.css";
 
 /**
- * One sign-in screen for every role. Phone paints the identifier form with a
- * "Log in via QR" button that reveals the QR panel on demand; wide layouts
- * paint a split screen with the QR already running beside the form. No role
- * tabs, no setup links, no delivery-channel copy: the server derives everything
- * from the identifier and the approving session.
+ * One sign-in screen for everyone. Phone paints the single-box sign-in form;
+ * wide layouts paint a split screen with the QR panel starting automatically
+ * beside the form. No extra tabs, no setup links, no delivery-channel copy.
  */
 export function AuthPage() {
   const configLoader = useAuth((s) => s.loadAuthConfig);
@@ -44,8 +42,6 @@ export function AuthPage() {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  // Phone only: whether the QR panel replaces the identifier form.
-  const [showQr, setShowQr] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -129,22 +125,10 @@ export function AuthPage() {
                 </p>
               </div>
             )
-          ) : isWide ? (
-            <LoginForm siteKey={siteKey} />
-          ) : showQr ? (
-            <QrLoginPanel siteKey={siteKey} onBack={() => setShowQr(false)} />
           ) : (
-            <>
-              <LoginForm siteKey={siteKey} />
-              <div className="flex flex-col gap-2 border-t border-border pt-4">
-                <Button variant="outline" onClick={() => setShowQr(true)}>
-                  <QrCode aria-hidden />
-                  Log in via QR
-                </Button>
-              </div>
-            </>
+            <LoginForm siteKey={siteKey} />
           )}
-          {config && (isWide || !showQr) && <FieldError>{error}</FieldError>}
+          {config && <FieldError>{error}</FieldError>}
           {/* Demo mode has no accounts to sign in with, so the sample
               workspace button stays on every layout, like the skeleton. */}
           {demo && (
@@ -189,7 +173,7 @@ export function AuthPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <QrLoginPanel siteKey={siteKey} autoStart />
+                  <QrLoginPanel siteKey={siteKey} />
                 </CardContent>
               </Card>
             </div>

@@ -1,16 +1,16 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { configureCore } from "../adapter";
+import { registerDataCache } from "../data-caches";
 import { useAuth } from "./auth";
 
 const cachedUser = {
-  id: "staff-1",
-  name: "Staff Member",
-  username: null,
-  workRole: null,
-  phone: null,
+  id: "user-1",
+  name: "Test User",
+  phone: "+919876543210",
   email: null,
-  role: "staff" as const,
-  permissionVersion: 1,
+  status: "active" as const,
+  authVersion: 1,
+  createdAt: "2026-11-05T12:00:00.000Z",
 };
 
 /**
@@ -52,7 +52,7 @@ function configureSessionCache(cached = true) {
 
 afterEach(() => mock.restore());
 
-test("bootstrap keeps a cached staff session when the server returns 503", async () => {
+test("bootstrap keeps a cached session when the server returns 503", async () => {
   const { values, tokenWrites } = configureSessionCache();
   spyOn(globalThis, "fetch").mockResolvedValue(
     Response.json({ error: "auth_not_ready" }, { status: 503 }),
@@ -89,7 +89,7 @@ test("concurrent bootstraps share one request and keep an unchanged profile", as
   expect(useAuth.getState().user).toEqual(renamed);
 });
 
-test("bootstrap keeps a cached staff session when the network is offline", async () => {
+test("bootstrap keeps a cached session when the network is offline", async () => {
   const { values, tokenWrites } = configureSessionCache();
   const offlineFetch: typeof fetch = Object.assign(
     async () => {
@@ -169,6 +169,50 @@ test("a 401 on a live session reports the session as expired", async () => {
   });
   expect(values.has("offline.session.v1")).toBe(false);
   expect(tokenWrites).toEqual([null]);
+});
+
+test("a changed X-Auth-Version refreshes the profile and clears account caches", async () => {
+  const { values } = configureSessionCache(false);
+  const clearCache = mock(() => {});
+  registerDataCache(clearCache);
+  useAuth.setState({ status: "authed", user: cachedUser });
+  const updated = { ...cachedUser, name: "Updated Name", authVersion: 2 };
+  const fetcher = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ devices: [] }, { headers: { "X-Auth-Version": "2" } }),
+    )
+    .mockResolvedValueOnce(Response.json({ user: updated }));
+  const refreshed = new Promise<void>((resolve) => {
+    const unsubscribe = useAuth.subscribe((state) => {
+      if (state.user?.name === "Updated Name") {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+
+  await useAuth.getState().refreshDevices();
+  await refreshed;
+
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(useAuth.getState().user).toEqual(updated);
+  expect(clearCache).toHaveBeenCalled();
+  expect(values.get("offline.session.v1")).toBe(
+    JSON.stringify({ user: updated }),
+  );
+});
+
+test("a matching X-Auth-Version does not refresh the profile", async () => {
+  configureSessionCache(false);
+  useAuth.setState({ status: "authed", user: cachedUser });
+  const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ devices: [] }, { headers: { "X-Auth-Version": "1" } }),
+  );
+
+  await useAuth.getState().refreshDevices();
+
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(useAuth.getState().user).toEqual(cachedUser);
 });
 
 test("an explicit sign-out leaves no ended-session reason", async () => {

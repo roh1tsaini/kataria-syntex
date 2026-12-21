@@ -1,9 +1,5 @@
 import { NEVER, ZodError, enum as zEnum, object, string } from "zod";
-import type {
-  CreateStaffInput,
-  UpdateStaffInput,
-} from "@kataria-syntex/shared/auth";
-import { normalizeEmail, normalizeUsername } from "../lib/identifier";
+import { normalizeEmail } from "../lib/identifier";
 import { normalizePhone } from "../lib/phone";
 import { AuthFlowError } from "./errors";
 
@@ -12,24 +8,11 @@ const invalidIdentifier = {
   message: "invalid_identifier",
 };
 
-export const staffIdSchema = string()
+export const userIdSchema = string()
   .uuid()
   .transform((value) => value.toLowerCase());
 
-const name = string().trim().min(1).max(60);
-const username = string()
-  .trim()
-  .min(3)
-  .max(32)
-  .regex(/^[A-Za-z][A-Za-z0-9._-]*$/)
-  .transform((value, ctx) => {
-    const normalized = normalizeUsername(value);
-    if (!normalized) {
-      ctx.addIssue(invalidIdentifier);
-      return NEVER;
-    }
-    return normalized;
-  });
+const name = string().trim().min(1).max(100);
 const phone = string()
   .trim()
   .min(10)
@@ -57,32 +40,38 @@ const email = string()
   })
   .nullable()
   .optional();
-const workRoleId = string()
-  .uuid()
-  .transform((value) => value.toLowerCase());
 const status = zEnum(["active", "disabled"]);
 
-export const staffCreateInputSchema = object({
+export type UserCreateInput = {
+  name: string;
+  phone: string;
+  email?: string | null;
+};
+
+export type UserUpdateInput = {
+  name?: string;
+  phone?: string;
+  email?: string | null;
+  status?: "active" | "disabled";
+};
+
+export const userCreateInputSchema = object({
   name,
-  username,
   phone,
   email,
-  workRoleId,
 }).strict();
 
-export const staffUpdateInputSchema = object({
+export const userUpdateInputSchema = object({
   name: name.optional(),
-  username: username.optional(),
   phone: phone.optional(),
   email,
-  workRoleId: workRoleId.optional(),
   status: status.optional(),
 })
   .strict()
   .refine((value) => Object.values(value).some((item) => item !== undefined));
 
-export const staffCursorSchema = object({
-  cursor: staffIdSchema.optional(),
+export const userCursorSchema = object({
+  cursor: userIdSchema.optional(),
 }).strict();
 
 function inputError(error: ZodError): AuthFlowError {
@@ -94,36 +83,32 @@ function inputError(error: ZodError): AuthFlowError {
   );
 }
 
-export function requireStaffId(value: unknown): string {
-  const parsed = staffIdSchema.safeParse(value);
+export function requireUserId(value: unknown): string {
+  const parsed = userIdSchema.safeParse(value);
   if (!parsed.success) throw inputError(parsed.error);
   return parsed.data;
 }
 
-export function requireStaffCreateInput(value: unknown): CreateStaffInput {
-  const parsed = staffCreateInputSchema.safeParse(value);
+export function requireUserCreateInput(value: unknown): UserCreateInput {
+  const parsed = userCreateInputSchema.safeParse(value);
   if (!parsed.success) throw inputError(parsed.error);
   const data = parsed.data;
-  const input: CreateStaffInput = {
+  const input: UserCreateInput = {
     name: data.name,
-    username: data.username,
     phone: data.phone,
-    workRoleId: data.workRoleId,
   };
   if (data.email !== undefined) input.email = data.email;
   return input;
 }
 
-export function requireStaffUpdateInput(value: unknown): UpdateStaffInput {
-  const parsed = staffUpdateInputSchema.safeParse(value);
+export function requireUserUpdateInput(value: unknown): UserUpdateInput {
+  const parsed = userUpdateInputSchema.safeParse(value);
   if (!parsed.success) throw inputError(parsed.error);
   const data = parsed.data;
-  const input: UpdateStaffInput = {};
+  const input: UserUpdateInput = {};
   if (data.name !== undefined) input.name = data.name;
-  if (data.username !== undefined) input.username = data.username;
   if (data.phone !== undefined) input.phone = data.phone;
   if (data.email !== undefined) input.email = data.email;
-  if (data.workRoleId !== undefined) input.workRoleId = data.workRoleId;
   if (data.status !== undefined) input.status = data.status;
   return input;
 }

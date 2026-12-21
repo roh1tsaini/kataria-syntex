@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import {
   OVERVIEW_INITIAL_BATCH,
   OVERVIEW_LANE_BATCH,
-  canWork,
   fmtDay,
   formatOrderNumber,
   overviewCriteriaSchema,
@@ -117,7 +116,7 @@ export function demoOverviewApi({
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const criteria = parsed.data;
     const scope = await registerScope(
-      { userId: data.user.id, permissionVersion: data.user.permissionVersion },
+      { userId: data.user.id, authVersion: data.user.authVersion },
       "overview",
       { company: criteria.company, q: criteria.q },
     );
@@ -133,18 +132,10 @@ export function demoOverviewApi({
     const company = criteria.company;
     const words = registerWords(criteria.q);
     const allowed = {
-      orders:
-        canWork(data.user, "orders.view") ||
-        canWork(data.user, "orders.manage"),
-      job_work:
-        canWork(data.user, "job_work.manage") ||
-        canWork(data.user, "stock.view"),
-      packing:
-        canWork(data.user, "stock.view") ||
-        canWork(data.user, "packing.manage"),
-      challans:
-        canWork(data.user, "stock.view") ||
-        canWork(data.user, "challans.manage"),
+      orders: true,
+      job_work: true,
+      packing: true,
+      challans: true,
     };
     const batchSize = criteria.lane
       ? OVERVIEW_LANE_BATCH
@@ -332,7 +323,6 @@ export function demoOverviewApi({
     };
 
     if (criteria.lane === "orders") {
-      if (!allowed.orders) return c.json({ error: "forbidden" }, 403);
       const all = matchingOrders();
       const page = paginateLane(all, batchSize, cursor, (item, edge) => ({
         scope,
@@ -349,7 +339,6 @@ export function demoOverviewApi({
     }
 
     if (criteria.lane === "job_work") {
-      if (!allowed.job_work) return c.json({ error: "forbidden" }, 403);
       const all = matchingSends();
       const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
         scope,
@@ -370,7 +359,6 @@ export function demoOverviewApi({
     }
 
     if (criteria.lane === "packing") {
-      if (!allowed.packing) return c.json({ error: "forbidden" }, 403);
       const all = matchingPacking();
       const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
         scope,
@@ -391,7 +379,6 @@ export function demoOverviewApi({
     }
 
     if (criteria.lane === "challans") {
-      if (!allowed.challans) return c.json({ error: "forbidden" }, 403);
       const all = matchingChallans();
       const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
         scope,

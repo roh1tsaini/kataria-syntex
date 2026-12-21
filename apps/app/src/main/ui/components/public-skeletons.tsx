@@ -58,9 +58,9 @@ function PublicHeaderSkeleton() {
 }
 
 /**
- * The sign-in loading frame. One screen for every role: the brand row, the
+ * The sign-in loading frame. One screen for everyone: the brand row, the
  * card heading and the waiting block the loaded page paints while settings
- * load. No step tabs, no role split: the copy is the same for everyone.
+ * load. No step tabs: the copy is the same for everyone.
  */
 export function AuthSkeleton() {
   const demo = import.meta.env.MODE === "demo";
@@ -161,7 +161,7 @@ export function ScanApproveSkeleton() {
                * wait as skeletons. */}
               <dl aria-busy className="approval-details">
                 <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">Claims to be</dt>
+                  <dt className="text-muted-foreground">Device</dt>
                   <dd className="font-medium text-foreground">
                     <Skeleton className="h-3 w-28 max-w-full" />
                   </dd>
@@ -170,6 +170,12 @@ export function ScanApproveSkeleton() {
                   <dt className="text-muted-foreground">Signs in as</dt>
                   <dd className="font-medium text-foreground">
                     <Skeleton className="h-3 w-20 max-w-full" />
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted-foreground">Expires</dt>
+                  <dd className="font-medium text-foreground">
+                    <Skeleton className="h-3 w-24 max-w-full" />
                   </dd>
                 </div>
               </dl>

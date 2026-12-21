@@ -45,14 +45,12 @@ export function jobWorkSendPendingKg(record: JobWorkSendRecord): number {
 
 export function JobWorkSendDetails({
   record,
-  canManage,
   onBack,
   onEdit,
   onHistory,
   onDelete,
 }: {
   record: JobWorkSendRecord;
-  canManage: boolean;
   onBack: () => void;
   onEdit: () => void;
   onHistory: () => void;
@@ -94,17 +92,13 @@ export function JobWorkSendDetails({
 
   const moreItems: MoreMenuItem[] = [
     { id: "print", label: "Print slip", icon: Printer, onSelect: print },
-    ...(canManage
-      ? [
-          {
-            id: "close",
-            label: record.closedManually ? "Reopen send" : "Close send",
-            icon: record.closedManually ? RotateCcw : CheckCircle2,
-            onSelect: toggleClosed,
-            disabled: closeSend.isPending,
-          },
-        ]
-      : []),
+    {
+      id: "close",
+      label: record.closedManually ? "Reopen send" : "Close send",
+      icon: record.closedManually ? RotateCcw : CheckCircle2,
+      onSelect: toggleClosed,
+      disabled: closeSend.isPending,
+    },
     {
       id: "change-history",
       label: "Change history",
@@ -112,12 +106,12 @@ export function JobWorkSendDetails({
       onSelect: onHistory,
     },
   ];
-  const primary = canManage ? (
+  const primary = (
     <Button onClick={onEdit}>
       <PencilLine aria-hidden="true" />
       Edit send
     </Button>
-  ) : null;
+  );
   const actions = (
     <>
       <Button
@@ -307,17 +301,12 @@ export function JobWorkSendDetails({
         ))}
       </section>
 
-      {canManage && (
-        <div className="job-detail-danger">
-          <Button
-            variant="destructive-outline"
-            onClick={() => onDelete(record)}
-          >
-            <Trash aria-hidden="true" />
-            Delete send
-          </Button>
-        </div>
-      )}
+      <div className="job-detail-danger">
+        <Button variant="destructive-outline" onClick={() => onDelete(record)}>
+          <Trash aria-hidden="true" />
+          Delete send
+        </Button>
+      </div>
     </WorkPage>
   );
 }

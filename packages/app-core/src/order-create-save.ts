@@ -95,7 +95,7 @@ const INVALID_INPUT: OrderCreateSaveError = {
 };
 const INVALID_CONTEXT: OrderCreateSaveError = {
   code: "invalid_context",
-  message: "Your session, company or permissions changed. Reopen the form.",
+  message: "Your session or company changed. Reopen the form.",
 };
 const PAYLOAD_MISMATCH: OrderCreateSaveError = {
   code: "payload_mismatch",
@@ -125,8 +125,8 @@ const LOOKUP_FAILED: OrderCreateSaveError = {
   message: "The save could not be confirmed yet. Check again before retrying.",
 };
 
-// Identity only: a permission or role bump for the same user and company
-// must not orphan a save.
+// Identity only: an auth-version bump for the same user and company must not
+// orphan a save.
 function sameContext(
   left: OrderCreateSaveContext,
   right: OrderCreateSaveContext,

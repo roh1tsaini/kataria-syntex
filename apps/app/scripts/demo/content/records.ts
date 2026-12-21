@@ -1,4 +1,5 @@
-import type { Device, useAuth } from "@kataria-syntex/app-core";
+import type { Device } from "@kataria-syntex/app-core";
+import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import {
   IN_HOUSE_PARTY_ID,
   IN_HOUSE_PARTY_NAME,
@@ -7,18 +8,7 @@ import {
   type MasterInput,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
-import type {
-  ActiveLoginCode,
-  Company,
-  Party,
-  Quality,
-  StaffAccount,
-  ManagementEvent,
-  TelegramAdministrator,
-  WorkRole,
-  WorkRoleAccess,
-} from "@kataria-syntex/shared";
-import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared";
+import type { Company, Party, Quality } from "@kataria-syntex/shared";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
@@ -67,144 +57,15 @@ export function createDemoRecords() {
   const now = Date.now();
   const day = 86_400_000;
   const ago = (days: number) => new Date(now - days * day).toISOString();
-  const user: NonNullable<ReturnType<typeof useAuth.getState>["user"]> = {
+  const user: AuthUser = {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     name: "Demo user",
     email: "demo@example.test",
     phone: "+919987654321",
-    username: null,
-    role: "super_admin",
-    permissionVersion: 1,
-    workRole: null,
+    status: "active",
+    authVersion: 1,
+    createdAt: ago(30),
   };
-  const primaryTelegramOwnerId = "900000001";
-  const viewRoleId = "33333333-3333-4333-8333-333333333333";
-  const allRoleId = "44444444-4444-4444-8444-444444444444";
-  const workRoles: WorkRole[] = [
-    {
-      id: viewRoleId,
-      name: "Stock viewer",
-      permissions: ["stock.view"],
-      allWorkPermissions: false,
-      version: 1,
-      createdAt: ago(30),
-      updatedAt: ago(30),
-      createdBy: user.id,
-      updatedBy: user.id,
-    },
-    {
-      id: allRoleId,
-      name: "All work permissions",
-      permissions: [...WORK_ROLE_PERMISSION_CATALOG],
-      allWorkPermissions: true,
-      version: 1,
-      createdAt: ago(30),
-      updatedAt: ago(30),
-      createdBy: user.id,
-      updatedBy: user.id,
-    },
-  ];
-  // The sample account carries the full permission catalog, so every demo
-  // screen (job work included) opens without a separate sign-in.
-  const ownerWorkRole: WorkRoleAccess = {
-    id: allRoleId,
-    name: "All work permissions",
-    permissions: [...WORK_ROLE_PERMISSION_CATALOG],
-    allWorkPermissions: true,
-    version: 1,
-  };
-  user.workRole = ownerWorkRole;
-  const staff: StaffAccount[] = [
-    {
-      id: "11111111-1111-4111-8111-111111111111",
-      name: "Packing operator",
-      phone: "+919876543210",
-      email: null,
-      username: "packing.operator",
-      role: "staff",
-      workRoleId: viewRoleId,
-      workRoleName: "Stock viewer",
-      status: "active",
-      permissionVersion: 1,
-    },
-    {
-      id: "22222222-2222-4222-8222-222222222222",
-      name: "Stock manager",
-      phone: "+919876543211",
-      email: null,
-      username: "stock.manager",
-      role: "staff",
-      workRoleId: allRoleId,
-      workRoleName: "All work permissions",
-      status: "active",
-      permissionVersion: 1,
-    },
-  ];
-  // Live sample sign-in codes for the owner's protected code view. Only staff
-  // codes are ever listed; the owner's own codes stay private and never appear.
-  const loginCodes: ActiveLoginCode[] = [
-    {
-      requestId: "b2000000-0000-4000-8000-000000000001",
-      userId: "11111111-1111-4111-8111-111111111111",
-      name: "Packing operator",
-      username: "packing.operator",
-      deviceLabel: "Android phone",
-      expiresAt: new Date(now + 4 * 60_000).toISOString(),
-      code: "48151623",
-    },
-    {
-      requestId: "b2000000-0000-4000-8000-000000000002",
-      userId: "22222222-2222-4222-8222-222222222222",
-      name: "Stock manager",
-      username: "stock.manager",
-      deviceLabel: "Factory computer",
-      expiresAt: new Date(now + 2 * 60_000).toISOString(),
-      code: "90210947",
-    },
-  ];
-  const telegramAdmins: TelegramAdministrator[] = [
-    {
-      telegramId: "712345678",
-      enabled: true,
-      createdAt: ago(12),
-      updatedAt: ago(2),
-    },
-    {
-      telegramId: "823456789",
-      enabled: false,
-      createdAt: ago(20),
-      updatedAt: ago(7),
-    },
-  ];
-  const managementEvents: ManagementEvent[] = [
-    {
-      id: "a1000000-0000-4000-8000-000000000001",
-      actorSource: "session",
-      actorId: user.id,
-      ownerUserId: user.id,
-      action: "admin.add",
-      subjectId: "712345678",
-      at: ago(4),
-    },
-    {
-      id: "a1000000-0000-4000-8000-000000000002",
-      actorSource: "telegram",
-      actorId: "712345678",
-      ownerUserId: user.id,
-      action: "admin.remove",
-      subjectId: "634567890",
-      at: ago(3),
-    },
-    {
-      id: "a1000000-0000-4000-8000-000000000003",
-      actorSource: "session",
-      actorId: user.id,
-      ownerUserId: user.id,
-      action: "staff.reset",
-      subjectId: "11111111-1111-4111-8111-111111111111",
-      at: ago(1),
-    },
-  ];
   const companies: Company[] = [
     { id: "demo-company", name: "Kataria Syntex" },
     { id: "demo-company-2", name: "Second demo company" },
@@ -1117,12 +978,6 @@ export function createDemoRecords() {
 
   return {
     user,
-    primaryTelegramOwnerId,
-    workRoles,
-    staff,
-    loginCodes,
-    telegramAdmins,
-    managementEvents,
     companies,
     parties,
     qualities,

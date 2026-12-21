@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Plus, Trash, TriangleAlert } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   packingBoxWeights,
   roundKg3,
@@ -879,7 +878,6 @@ export function JobWorkReceiveForm({
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const canSave = canWork(user, "job_work.manage");
   const operationSave = useOperationSave("job_work_receive");
   const { save, locked, recovery } = operationSave;
   const parties = useMasters((state) => state.parties);
@@ -891,7 +889,6 @@ export function JobWorkReceiveForm({
     (state) => state.rememberTubeTare,
   );
   const rememberBoxTare = useDraftWorkspaces((state) => state.rememberBoxTare);
-  const canCreateParty = canWork(user, "masters.manage");
 
   const colorsQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -1439,7 +1436,7 @@ export function JobWorkReceiveForm({
   };
 
   const handleSubmit = () => {
-    if (!canSave || locked) return;
+    if (locked) return;
     const nextHeader: { date?: string; jobWorkerId?: string } = {};
     if (invalidDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       nextHeader.date = "Choose a valid receive date.";
@@ -1568,21 +1565,19 @@ export function JobWorkReceiveForm({
       onBack={requestBack}
       backDisabled={locked}
       actions={
-        canSave ? (
-          <>
-            <OperationSaveRecovery {...operationSave} />
-            {!recovery && (
-              <LoadingButton
-                type="submit"
-                form="job-work-receive-fields"
-                loading={operationSave.busy === "write"}
-                disabled={locked}
-              >
-                {initialDraft ? "Save changes" : "Save receive"}
-              </LoadingButton>
-            )}
-          </>
-        ) : undefined
+        <>
+          <OperationSaveRecovery {...operationSave} />
+          {!recovery && (
+            <LoadingButton
+              type="submit"
+              form="job-work-receive-fields"
+              loading={operationSave.busy === "write"}
+              disabled={locked}
+            >
+              {initialDraft ? "Save changes" : "Save receive"}
+            </LoadingButton>
+          )}
+        </>
       }
     >
       {dialog}
@@ -1591,7 +1586,7 @@ export function JobWorkReceiveForm({
         id="job-work-receive-fields"
         className="work-page-form"
         noValidate
-        inert={!canSave || locked}
+        inert={locked}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -1622,12 +1617,8 @@ export function JobWorkReceiveForm({
             placeholder="Choose job worker"
             error={headerErrors.jobWorkerId}
             required
-            addLabel={canCreateParty ? "Add job worker" : undefined}
-            onAdd={
-              canCreateParty
-                ? (name) => addParty(name).then((party) => party.id)
-                : undefined
-            }
+            addLabel="Add job worker"
+            onAdd={(name) => addParty(name).then((party) => party.id)}
             onChange={(id) => {
               setJobWorkerId(id);
               setHeaderErrors((current) => ({

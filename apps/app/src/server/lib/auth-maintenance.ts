@@ -1,8 +1,8 @@
 import { and, asc, inArray, lte } from "drizzle-orm";
 import {
+  loginCodes,
   qrLogins,
   rateLimits,
-  staffLogins,
   telegramPendingActions,
 } from "../db/schema";
 import { changedRows, type Db } from "./db";
@@ -11,28 +11,31 @@ import { changedRows, type Db } from "./db";
 export async function cleanupAuthState(db: Db, now = new Date()) {
   const at = now.toISOString();
   const oldWindow = new Date(now.getTime() - 86_400_000).toISOString();
-  // Keep expired request rows through the account request-budget window.
-  const staffCutoff = new Date(now.getTime() - 15 * 60_000).toISOString();
-  const staffRequests = await db
-    .select({ id: staffLogins.id })
-    .from(staffLogins)
-    .where(lte(staffLogins.expiresAt, staffCutoff))
-    .orderBy(asc(staffLogins.expiresAt), asc(staffLogins.id))
+  // Keep expired login challenges through the account request-budget window.
+  const loginCutoff = new Date(now.getTime() - 15 * 60_000).toISOString();
+  const loginRequests = await db
+    .select({ id: loginCodes.id })
+    .from(loginCodes)
+    .where(lte(loginCodes.expiresAt, loginCutoff))
+    .orderBy(asc(loginCodes.expiresAt), asc(loginCodes.id))
     .limit(100);
-  if (staffRequests.length)
-    await db.delete(staffLogins).where(
-      and(
-        lte(staffLogins.expiresAt, staffCutoff),
-        inArray(
-          staffLogins.id,
-          staffRequests.map((row) => row.id),
+  let deletedLoginCodes = 0;
+  if (loginRequests.length)
+    deletedLoginCodes = changedRows(
+      await db.delete(loginCodes).where(
+        and(
+          lte(loginCodes.expiresAt, loginCutoff),
+          inArray(
+            loginCodes.id,
+            loginRequests.map((row) => row.id),
+          ),
         ),
       ),
     );
   const proposals = await db
     .select({ nonce: telegramPendingActions.nonce })
     .from(telegramPendingActions)
-    .where(lte(telegramPendingActions.expiresAt, staffCutoff))
+    .where(lte(telegramPendingActions.expiresAt, loginCutoff))
     .orderBy(
       asc(telegramPendingActions.expiresAt),
       asc(telegramPendingActions.nonce),
@@ -43,7 +46,7 @@ export async function cleanupAuthState(db: Db, now = new Date()) {
     deletedTelegramActions = changedRows(
       await db.delete(telegramPendingActions).where(
         and(
-          lte(telegramPendingActions.expiresAt, staffCutoff),
+          lte(telegramPendingActions.expiresAt, loginCutoff),
           inArray(
             telegramPendingActions.nonce,
             proposals.map((row) => row.nonce),
@@ -51,9 +54,6 @@ export async function cleanupAuthState(db: Db, now = new Date()) {
         ),
       ),
     );
-  // Purpose-agnostic expiry sweep: covers every QR request kind (owner,
-  // self, staff, owner_proof) and both claim methods (qr, otp), so step-up
-  // proof requests and self-approval rows are collected on the same schedule.
   const requests = await db
     .select({ id: qrLogins.id })
     .from(qrLogins)
@@ -92,5 +92,10 @@ export async function cleanupAuthState(db: Db, now = new Date()) {
         ),
       ),
     );
-  return { deletedRequests, deletedWindows, deletedTelegramActions };
+  return {
+    deletedLoginCodes,
+    deletedTelegramActions,
+    deletedRequests,
+    deletedWindows,
+  };
 }

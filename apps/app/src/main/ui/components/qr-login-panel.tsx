@@ -6,7 +6,6 @@ import { safeNextPath } from "@kataria-syntex/shared/next-path";
 import type { QrLoginStartResult } from "@kataria-syntex/shared/auth";
 import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
-import { LoadingButton } from "@/ui/components/loading-button";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import { Button } from "@/ui/components/ui/button";
 import { FieldError } from "@/ui/components/ui/field";
@@ -15,28 +14,19 @@ import { Spinner } from "@/ui/components/ui/spinner";
 type QrStatus = "idle" | "starting" | "pending" | "expired" | "not_found";
 
 /**
- * QR sign-in, one flow for every role. The client never chooses a purpose;
- * the server derives it from the approving session. The panel either starts
- * on mount (`autoStart`, the wide split-screen) or waits for a tap
- * (`Log in via QR`, the phone layout). Polling pauses while the tab is hidden
- * or offline and backs off on failure, so a locked phone does not drain
- * battery and a flaky connection does not hammer the server. Copy stays
- * neutral: no delivery channel, no second-factor names, no role names.
+ * QR sign-in for the wide split screen. In a plain browser the compact
+ * Turnstile widget renders in the card and the request starts automatically
+ * once it supplies a token; native, Electron and demo shells start at once.
+ * Each restart resets the widget so a fresh token is requested and tokens are
+ * never reused. Polling pauses while the tab is hidden or offline and backs
+ * off on failure. Copy stays neutral: no delivery-channel names.
  */
-export function QrLoginPanel({
-  siteKey,
-  autoStart = false,
-  onBack,
-}: {
-  siteKey: string | null;
-  /** Start the QR request on mount instead of waiting for a button tap. */
-  autoStart?: boolean;
-  /** Phone only: a way back to the identifier form. */
-  onBack?: () => void;
-}) {
+export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
   const startQrLogin = useAuth((s) => s.startQrLogin);
   const pollQrLogin = useAuth((s) => s.pollQrLogin);
   const navigate = useNavigate();
+  const demo = import.meta.env.MODE === "demo";
+  const needsChallenge = isPlainBrowser() && !demo;
   const [params] = useSearchParams();
   const [status, setStatus] = useState<QrStatus>("idle");
   const [result, setResult] = useState<QrLoginStartResult | null>(null);
@@ -78,12 +68,13 @@ export function QrLoginPanel({
 
   async function begin() {
     if (startFlight.current) return;
+    const usedToken = token;
     startFlight.current = true;
     setStatus("starting");
     setError(null);
     try {
       const next = await startQrLogin({
-        ...(token ? { turnstileToken: token } : {}),
+        ...(usedToken ? { turnstileToken: usedToken } : {}),
       });
       setResult(next);
       setStatus("pending");
@@ -98,11 +89,14 @@ export function QrLoginPanel({
     }
   }
 
-  // Auto-start on mount for the wide split-screen.
+  // Start automatically once a Turnstile token arrives in a plain browser,
+  // or immediately in shells that need no browser challenge.
   useEffect(() => {
-    if (autoStart && status === "idle") void begin();
+    if (status !== "idle") return;
+    if (needsChallenge && !token) return;
+    void begin();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart]);
+  }, [status, token, needsChallenge]);
 
   // Poll while waiting for approval.
   useEffect(() => {
@@ -157,38 +151,15 @@ export function QrLoginPanel({
     setError(null);
     setToken(null);
     setReset((value) => value + 1);
-    if (autoStart) void begin();
   }
 
   return (
     <div ref={ref} className="flex flex-col gap-4">
-      {(status === "idle" || status === "starting") && !autoStart && (
-        <>
-          {status === "idle" && (
-            <>
-              <p className="text-(length:--text-body) text-muted-foreground">
-                Scan a QR code with a device that is already signed in.
-              </p>
-              <AuthChallenge
-                siteKey={siteKey}
-                onToken={setToken}
-                reset={reset}
-              />
-            </>
-          )}
-          <LoadingButton
-            type="button"
-            size="lg"
-            loading={status === "starting"}
-            disabled={status === "starting" || (isPlainBrowser() && !token)}
-            onClick={() => void begin()}
-          >
-            Log in via QR
-          </LoadingButton>
-        </>
+      {needsChallenge && (
+        <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
       )}
 
-      {status === "starting" && autoStart && (
+      {status === "starting" && (
         <div
           className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
           role="status"
@@ -230,12 +201,6 @@ export function QrLoginPanel({
             )}
           </>
         )}
-
-      {onBack && status !== "starting" && (
-        <Button type="button" variant="ghost" onClick={onBack}>
-          Back
-        </Button>
-      )}
 
       <FieldError>{error}</FieldError>
     </div>

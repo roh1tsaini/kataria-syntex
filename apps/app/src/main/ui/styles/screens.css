@@ -1019,9 +1019,12 @@
 
 /* Narrower than four controls' worth of room, the search takes a line of its
  * own, so Filters, sort and List/Board stay together on the next line instead
- * of leaving one of them alone under a crowded row. Toolbars without a sort
- * choice, such as Home's, keep their single row. */
-@container register-tools (width < 34rem) {
+ * of leaving one of them alone under a crowded row. The threshold is in `em`
+ * against the tools' body-size font (36.25em equals 34rem at the default
+ * text size), so it grows with the text-size setting like the controls do
+ * instead of stranding the view switch on a third row at enlarged text.
+ * Toolbars without a sort choice, such as Home's, keep their single row. */
+@container register-tools (width < 36.25em) {
   .register-toolbar:has(> .register-sort-picker) > .register-search {
     flex-basis: 100%;
     max-inline-size: none;

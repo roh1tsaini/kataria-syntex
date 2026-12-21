@@ -1,18 +1,16 @@
 import { createMiddleware } from "hono/factory";
 import { getCookie, setCookie } from "hono/cookie";
-import { and, eq, gt, isNull } from "drizzle-orm";
-import { parseUserRole } from "@kataria-syntex/shared/auth-core";
-import type { AuthUser, UserRole } from "@kataria-syntex/shared/auth-core";
-import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
+import { and, eq, isNull } from "drizzle-orm";
+import { parseUserStatus } from "@kataria-syntex/shared/auth-core";
+import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import { toDate, toIso } from "../lib/datetime";
-import { changedRows, getDb, type Db } from "../lib/db";
+import { changedRows, getDb } from "../lib/db";
+import type { Db } from "../lib/db";
 import type { Env } from "../env";
 import { appSettings, devices, sessions, users } from "../db/schema";
 import { generateId, generateToken, sha256Hex } from "../lib/token";
 import { apiError } from "../lib/api-error";
 import { OWNER_SETTING_KEY } from "./owner-setting";
-import { workRoleAccessFromRow } from "./work-access";
-import { workRoles } from "../db/work-roles";
 import {
   alertDeviceBurst,
   consumeDeviceBurst,
@@ -21,87 +19,33 @@ import {
 
 export type AuthContext = {
   userId: string;
-  sessionId: string;
   deviceId: string;
-  role: UserRole;
-  permissionVersion: number;
-  workRoleId?: string | null;
-  workRoleVersion?: number;
-  workPermissions?: WorkPermission[];
+  sessionId: string;
+  authVersion: number;
 };
 export type AuthVariables = {
   auth: AuthContext;
-  /** True when this account is the configured super admin, read with the session. */
+  /** True when this account is the configured primary owner, read with the session. */
   configuredOwner?: boolean;
   requestId?: string;
   profile?: AuthUser;
   currentDevice?: { id: string; label: string; platform: string };
 };
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // Persistent browser cookies need a finite Max-Age; server validity is still
-// governed by the session row and owner/staff revocation checks.
+// governed by the session row and account/device revocation checks.
 const PERSISTENT_COOKIE_MAX_AGE_SECONDS = 2_147_483_647;
 const PRESENCE_INTERVAL_MS = 5 * 60 * 1000;
 
-export function sessionCookieMaxAgeSeconds(role: UserRole): number {
-  return role === "super_admin"
-    ? Math.floor(SESSION_TTL_MS / 1000)
-    : PERSISTENT_COOKIE_MAX_AGE_SECONDS;
-}
-
-/**
- * Owner step-up proof recency window: a sensitive owner action needs a proof
- * code verified within this window (POST /api/auth/owner/proof/verify).
- */
-export const OWNER_PROOF_RECENCY_MS = 5 * 60_000;
-
-/**
- * True when an owner step-up proof timestamp is still recent enough to
- * authorize a sensitive owner action. Reads the existing
- * `sessions.totpVerifiedAt` column; the legacy column name is kept for a
- * zero-migration rollout and now stamps the owner's last proof code
- * verification, not an authenticator check.
- */
-export function recentOwnerProof(
-  verifiedAt: string | null,
-  now = Date.now(),
-): boolean {
-  if (!verifiedAt) return false;
-  const verified = Date.parse(verifiedAt);
-  return (
-    Number.isFinite(verified) &&
-    verified <= now &&
-    now - verified <= OWNER_PROOF_RECENCY_MS
-  );
-}
-
-/**
- * Stamps an owner step-up proof on a live session row (the existing
- * `sessions.totpVerifiedAt` column). Callers must already hold the session
- * lock and have proven the session belongs to the configured owner
- * (lockSuperAdmin); this write only guards revocation. Returns true when the
- * row was stamped.
- */
-export async function markOwnerProofVerified(
-  d: Db,
-  sessionId: string,
-  verifiedAt: Date | string = new Date(),
-): Promise<boolean> {
-  const at = typeof verifiedAt === "string" ? verifiedAt : toIso(verifiedAt);
-  const stamped = await d
-    .update(sessions)
-    .set({ totpVerifiedAt: at })
-    .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt)));
-  return changedRows(stamped) === 1;
+export function sessionCookieMaxAgeSeconds(): number {
+  return PERSISTENT_COOKIE_MAX_AGE_SECONDS;
 }
 
 export type SessionState = {
   userId: string;
   sessionId: string;
   deviceId: string;
-  role: string;
   status: string;
-  permissionVersion: number;
+  authVersion: number;
   sessionRevokedAt: string | null;
   deviceRevokedAt: string | null;
   expiresAt: string | null;
@@ -112,20 +56,16 @@ export function authenticatedIdentity(
   row: SessionState | undefined,
   now: Date,
 ): AuthContext | null {
-  const role = row ? parseUserRole(row.role) : null;
   if (
     !row ||
-    !role ||
     row.status !== "active" ||
     row.sessionRevokedAt ||
     row.deviceRevokedAt ||
-    !Number.isSafeInteger(row.permissionVersion) ||
-    row.permissionVersion < 1
+    !Number.isSafeInteger(row.authVersion) ||
+    row.authVersion < 1
   )
     return null;
-  if (row.expiresAt === null) {
-    if (role === "super_admin") return null;
-  } else {
+  if (row.expiresAt !== null) {
     const expiry = toDate(row.expiresAt).getTime();
     if (!Number.isFinite(expiry) || expiry <= now.getTime()) return null;
   }
@@ -133,8 +73,7 @@ export function authenticatedIdentity(
     userId: row.userId,
     sessionId: row.sessionId,
     deviceId: row.deviceId,
-    role,
-    permissionVersion: row.permissionVersion,
+    authVersion: row.authVersion,
   };
 }
 
@@ -157,32 +96,27 @@ export const requireAuth = createMiddleware<{
     .select({
       userId: users.id,
       name: users.name,
-      username: users.username,
       phone: users.phone,
       email: users.email,
+      status: users.status,
+      authVersion: users.authVersion,
+      createdAt: users.createdAt,
       sessionId: sessions.id,
       deviceId: devices.id,
       deviceLabel: devices.label,
       devicePlatform: devices.platform,
-      role: users.role,
-      status: users.status,
-      permissionVersion: users.permissionVersion,
-      workRoleId: users.workRoleId,
       sessionRevokedAt: sessions.revokedAt,
       deviceRevokedAt: devices.revokedAt,
       expiresAt: sessions.expiresAt,
       lastSeenAt: devices.lastSeenAt,
-      workRole: workRoles,
       ownerSettingValue: appSettings.value,
     })
     .from(sessions)
     .innerJoin(devices, eq(sessions.deviceId, devices.id))
     .innerJoin(users, eq(devices.userId, users.id))
-    .leftJoin(workRoles, eq(users.workRoleId, workRoles.id))
-    // The configured owner resolves with the session: a super admin check must
-    // not cost another round trip. The join matches the setting key only, so the
-    // comparison below stays a byte-exact JavaScript match instead of a
-    // case-insensitive collation that a stored id could satisfy loosely.
+    // The configured owner resolves with the session so owner-aware routing
+    // never costs another round trip. The join matches the setting key only,
+    // so the comparison below stays a byte-exact JavaScript match.
     .leftJoin(appSettings, eq(appSettings.key, OWNER_SETTING_KEY))
     .where(eq(sessions.tokenHash, await sha256Hex(token)))
     .limit(1);
@@ -190,13 +124,11 @@ export const requireAuth = createMiddleware<{
   const now = new Date();
   const auth = authenticatedIdentity(row, now);
   if (!auth || !row) return apiError(c, "unauthorized", 401);
-  const workRole =
-    auth.role === "super_admin" ? null : workRoleAccessFromRow(row.workRole);
-  auth.workRoleId = workRole?.id ?? null;
-  auth.workRoleVersion = workRole?.version ?? 0;
-  c.header("X-Work-Role-Version", String(auth.workRoleVersion));
-  // Throttle only this device and only before renewal/presence writes. Sign-out
-  // stays reachable so a throttled device can always end its own session.
+  const status = parseUserStatus(row.status);
+  if (!status || status !== "active") return apiError(c, "unauthorized", 401);
+  c.header("X-Auth-Version", String(auth.authVersion));
+  // Throttle only this device and only before presence writes. Sign-out stays
+  // reachable so a throttled device can always end its own session.
   if (!isBurstExempt(c.req.method, c.req.path)) {
     const burst = consumeDeviceBurst(auth.deviceId, now.getTime());
     if (!burst.allowed) {
@@ -206,64 +138,38 @@ export const requireAuth = createMiddleware<{
       } catch {
         void notice;
       }
-      c.header("X-User-Role", auth.role);
-      c.header("X-Permission-Version", String(auth.permissionVersion));
       c.header("Retry-After", String(burst.retryAfterSeconds));
       return apiError(c, "rate_limited", 429);
     }
   }
-  // Keep presence current without assigning an expiry to persistent staff sessions.
+  // Keep presence current without assigning an expiry to persistent sessions.
   const updatePresence =
     now.getTime() - toDate(row.lastSeenAt).getTime() >= PRESENCE_INTERVAL_MS;
-  const renewSession =
-    row.expiresAt !== null &&
-    (updatePresence ||
-      toDate(row.expiresAt).getTime() - now.getTime() <
-        SESSION_TTL_MS - PRESENCE_INTERVAL_MS);
-  if (renewSession || updatePresence) {
-    const writes: PromiseLike<unknown>[] = [];
-    if (renewSession) {
-      writes.push(
-        db
-          .update(sessions)
-          .set({ expiresAt: toIso(new Date(now.getTime() + SESSION_TTL_MS)) })
-          .where(
-            and(
-              eq(sessions.id, auth.sessionId),
-              isNull(sessions.revokedAt),
-              gt(sessions.expiresAt, toIso(now)),
-            ),
-          ),
-      );
-    }
+  if (updatePresence) {
     if (getCookie(c, "kc_session") === token) {
       setCookie(c, "kc_session", token, {
         httpOnly: true,
         secure: c.req.url.startsWith("https:"),
         sameSite: "Lax",
         path: "/",
-        maxAge: sessionCookieMaxAgeSeconds(auth.role),
+        maxAge: sessionCookieMaxAgeSeconds(),
       });
     }
-    if (updatePresence) {
-      writes.push(
-        db
-          .update(devices)
-          .set({ lastSeenAt: toIso(now) })
-          .where(and(eq(devices.id, auth.deviceId), isNull(devices.revokedAt))),
+    const presence = db
+      .update(devices)
+      .set({ lastSeenAt: toIso(now) })
+      .where(and(eq(devices.id, auth.deviceId), isNull(devices.revokedAt)))
+      .then(
+        () => undefined,
+        () => undefined,
       );
-    }
-    // Presence and renewal are side effects of an already-authenticated
-    // request, not part of its answer: keep them off the request path so the
-    // first tap after a pause never waits for them. The revocation and expiry
-    // guards above still apply, so a late flush cannot resurrect a revoked
-    // session or device, and a failed flush leaves the stored values
-    // unchanged, so the next request retries it.
-    const flush = Promise.all(writes).catch(() => undefined);
+    // Presence is a side effect of an already-authenticated request, not part
+    // of its answer: keep it off the request path. The revocation guard still
+    // applies, so a late flush cannot mark a revoked device as active.
     try {
-      c.executionCtx.waitUntil(flush);
+      c.executionCtx.waitUntil(presence);
     } catch {
-      void flush;
+      void presence;
     }
   }
   c.set("auth", auth);
@@ -276,20 +182,17 @@ export const requireAuth = createMiddleware<{
   c.set("profile", {
     id: auth.userId,
     name: row.name,
-    username: row.username,
     phone: row.phone,
     email: row.email,
-    role: auth.role,
-    permissionVersion: auth.permissionVersion,
-    workRole,
+    status,
+    authVersion: auth.authVersion,
+    createdAt: row.createdAt,
   });
   c.set("currentDevice", {
     id: auth.deviceId,
     label: row.deviceLabel,
     platform: row.devicePlatform,
   });
-  c.header("X-User-Role", auth.role);
-  c.header("X-Permission-Version", String(auth.permissionVersion));
   await next();
 });
 
@@ -311,24 +214,19 @@ export async function createSessionForUser(
   meta: DeviceMeta,
   security?: {
     approvedAt: string;
-    /** Owner step-up proof timestamp, stored in the legacy `sessions.totpVerifiedAt` column. */
-    ownerProofVerifiedAt?: string;
   },
   reserved?: ReservedDevice,
 ): Promise<{ token: string }> {
   const now = new Date();
   const nowIso = toIso(now);
-  // Base the lifetime on the account's current role, not caller-supplied login metadata.
   const account = (
     await d
-      .select({ role: users.role, status: users.status })
+      .select({ status: users.status })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
   )[0];
-  const role = parseUserRole(account?.role);
-  if (!role || account?.status !== "active")
-    throw new Error("invalid_session_user");
+  if (account?.status !== "active") throw new Error("invalid_session_user");
   const installationId = meta.installationId;
   if (
     installationId !== undefined &&
@@ -410,13 +308,7 @@ export async function createSessionForUser(
     deviceId: device.id,
     tokenHash: await sha256Hex(token),
     createdAt: nowIso,
-    expiresAt:
-      role === "super_admin"
-        ? toIso(new Date(now.getTime() + SESSION_TTL_MS))
-        : null,
-    // Legacy column name, kept for a zero-migration rollout: stamps the
-    // owner's step-up proof verification, not an authenticator check.
-    totpVerifiedAt: security?.ownerProofVerifiedAt ?? null,
+    expiresAt: null,
   });
   return { token };
 }

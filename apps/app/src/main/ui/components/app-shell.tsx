@@ -60,7 +60,6 @@ import {
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
-  canOpenNavItem,
   firstWorkPath,
   type NavItem,
 } from "@/ui/components/nav-config";
@@ -82,7 +81,6 @@ import {
   useOpenSettings,
 } from "@/ui/hooks/use-settings-navigation";
 import { clearRegisterColumnWidths } from "@/ui/components/register-loading";
-import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
 import {
   clearWorkLayerScrollOffsets,
   OVERLAY_SHEET_PARAM,
@@ -249,19 +247,16 @@ const RouteLinks = memo(function RouteLinks({
   circle?: boolean;
 }) {
   const phone = useFormFactor();
-  const user = useAuth((state) => state.user);
-  return routes
-    .filter((item) => canOpenNavItem(user, item))
-    .map((item) => (
-      <NavItemLink
-        key={item.to}
-        item={item}
-        phone={phone}
-        collapsed={collapsed}
-        circle={circle}
-        onNavigate={onNavigate}
-      />
-    ));
+  return routes.map((item) => (
+    <NavItemLink
+      key={item.to}
+      item={item}
+      phone={phone}
+      collapsed={collapsed}
+      circle={circle}
+      onNavigate={onNavigate}
+    />
+  ));
 });
 
 /**
@@ -361,7 +356,7 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // Shared by every render of this shell: a drawer or calculator repaint must
   // not allocate a fresh URLSearchParams for the same address.
   const hasTask = useMemo(
-    () => new URLSearchParams(location.search).has(TASK_PARAM),
+    () => new URLSearchParams(location.search).has(WORK_LAYER_PARAM),
     [location.search],
   );
   // Keep the route mounted while its fields and controls reflow at the
@@ -383,14 +378,14 @@ export function AppShell({ children, renderPage }: AppShellProps) {
       switches: company.id === null ? company.switches : company.switches + 1,
     });
   // The account scope remounts the choice host and the shell chrome on a
-  // sign-in, permission or role change. A company switch stays out of the
+  // sign-in or account change. A company switch stays out of the
   // chrome key on purpose: the sidebar, headers and drawer keep their mount,
   // and the workspace region inside the shell is keyed instead, so switching
   // companies never flashes the chrome. The form factor stays out of it for the
   // same reason: one shell serves both layouts, so a window crossing 768px
   // keeps its sidebar, its open calculator and the page it was holding instead
   // of tearing the whole subtree down and building it again.
-  const accountScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}`;
+  const accountScope = `${user?.id}:${user?.authVersion}`;
   const accessScope = `${accountScope}:${company.switches}`;
   const scope = `${accessScope}:${workspacePhone}`;
   const settledScope = useRef<string | null>(null);
@@ -458,7 +453,7 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // The calculator's two presentations swap places when the window crosses
   // 768px, which remounts the shell, so its open state lives above that key: a
   // resize keeps the calculator open instead of dropping it and stranding the
-  // history entry its page was holding. A sign-in, permission or role change
+  // history entry its page was holding. A sign-in or account change
   // remounts the shell for a different account, so an open calculator there
   // belongs to nobody and closes.
   const [calculatorOpen, setCalculatorOpen] = useState(false);
@@ -521,8 +516,7 @@ function ChoiceResetOnCompanySwitch({ switches }: { switches: number }) {
 
 /**
  * Owns the work-tab bookkeeping for the shell's workspace region: the
- * empty-workspace reset on mount, the permission reconcile and the
- * route-to-tab sync. It hands the visible tabs to the chrome that renders
+ * empty-workspace reset on mount and the route-to-tab sync. It hands the visible tabs to the chrome that renders
  * them. Keyed remounting (a company switch on a wide layout) starts an empty
  * workspace exactly like a fresh shell, while the chrome around the region
  * keeps its mount.
@@ -1403,7 +1397,6 @@ function Shell({
 }) {
   const location = useLocation();
   const outlet = useOutlet();
-  const user = useAuth((state) => state.user);
   const choice = useChoiceHost();
   const phone = useFormFactor();
   // Kept mounted from the first open until its own exit reports back, so a page
@@ -1558,12 +1551,7 @@ function Shell({
     () => new URLSearchParams(location.search),
     [location.search],
   );
-  const settingsTask =
-    settingsWide &&
-    user?.role === "super_admin" &&
-    params.get("section") === "security" &&
-    parseSecurityTasks(params.get(TASK_PARAM)).length > 0;
-  const firstPath = firstWorkPath(user);
+  const firstPath = firstWorkPath();
   const fallbackPath = firstPath === "/settings" ? "/" : firstPath;
   const lastWorkHref = useRef(fallbackPath);
   const currentHref = `${location.pathname}${location.search}${location.hash}`;
@@ -1594,10 +1582,7 @@ function Shell({
     supportsWhatsAppTab() &&
     workspaceOpen;
   const tabbed =
-    workTabsAvailable &&
-    (settingsWide ||
-      whatsAppRoute ||
-      Boolean(tabRoute && canOpenNavItem(user, tabRoute)));
+    workTabsAvailable && (settingsWide || whatsAppRoute || Boolean(tabRoute));
   // The top bar is the only direct-child header of the page column, so the
   // column states its presence and `shell.css` reads that instead of a
   // `:has(> .shell-topbar)` on every frame child change.
@@ -1651,11 +1636,7 @@ function Shell({
       return (
         root.querySelector<HTMLElement>(
           ".shell-tab-pane.shell-scroll:not([hidden])",
-        ) ??
-        root.querySelector<HTMLElement>(
-          ".settings-task-workspace.shell-scroll:not([hidden])",
-        ) ??
-        (tabbed ? null : scrollRef.current)
+        ) ?? (tabbed ? null : scrollRef.current)
       );
     },
   );
@@ -2605,8 +2586,6 @@ function Shell({
                                   ? "settings-retained-workspace"
                                   : undefined
                               }
-                              hidden={settingsTask}
-                              inert={settingsTask}
                             >
                               {tabbed && renderPage ? (
                                 <WorkTabPages
@@ -2644,28 +2623,18 @@ function Shell({
                                     ? "settings-task-workspace shell-scroll"
                                     : undefined
                                 }
-                                hidden={!settingsTask}
-                                inert={!settingsTask}
+                                hidden
+                                inert
                               >
-                                {/* The page carries the gutter and the
-                                    safe-area inset, so the sticky save bar
-                                    docks flush against the scroll box like
-                                    the wide work tabs. */}
-                                <div
-                                  className={
-                                    tabbed ? "settings-task-page" : undefined
+                                <Suspense
+                                  fallback={
+                                    <DelayedSkeleton>
+                                      {routeSkeleton("/settings")}
+                                    </DelayedSkeleton>
                                   }
                                 >
-                                  <Suspense
-                                    fallback={
-                                      <DelayedSkeleton>
-                                        {routeSkeleton("/settings")}
-                                      </DelayedSkeleton>
-                                    }
-                                  >
-                                    {children ?? outlet}
-                                  </Suspense>
-                                </div>
+                                  {children ?? outlet}
+                                </Suspense>
                               </div>
                             )}
                           </div>

@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import { is } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
-import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
 import * as dbSchema from "./schema";
 
 const DRIZZLE_FOLDER = fileURLToPath(
@@ -686,32 +685,5 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
         [...migratedTable.fks.entries()].sort(),
       );
     }
-  });
-
-  test("the latest all_work_permissions update matches WORK_ROLE_PERMISSION_CATALOG", () => {
-    const migrations = readMigrationFiles({ migrationsFolder: DRIZZLE_FOLDER });
-    let lastPermissions: string[] | null = null;
-
-    for (const migration of migrations) {
-      for (const chunk of migration.sql) {
-        const jsonArrayMatch =
-          /UPDATE\s+`work_roles`[\s\S]*?JSON_ARRAY\(([^)]+)\)/i.exec(chunk);
-        if (jsonArrayMatch?.[1]) {
-          lastPermissions = [...jsonArrayMatch[1].matchAll(/'([^']+)'/g)].map(
-            (match) => match[1] ?? "",
-          );
-          continue;
-        }
-        const literalMatch =
-          /UPDATE\s+`work_roles`\s+SET\s+`permissions`\s*=\s*'(\[[^\]]+\])'/i.exec(
-            chunk,
-          );
-        if (literalMatch?.[1]) {
-          lastPermissions = JSON.parse(literalMatch[1]) as string[];
-        }
-      }
-    }
-
-    expect(lastPermissions).toEqual([...WORK_ROLE_PERMISSION_CATALOG]);
   });
 });

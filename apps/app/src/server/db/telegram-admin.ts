@@ -1,7 +1,6 @@
 import { and, eq, gt } from "drizzle-orm";
 import {
   index,
-  int,
   mysqlTable,
   text,
   uniqueIndex,
@@ -10,27 +9,12 @@ import {
 import {
   assertVerifiedTelegramActor,
   authorizeTelegramAdmin,
-  telegramAdminTargetId,
   type TelegramActor,
   type TelegramAuthorityEnvironment,
 } from "../auth/telegram-authority";
 import type { Db, Transaction } from "../lib/db";
 import { changedRows, isDuplicateKey } from "../lib/db";
-import { isRecord } from "../lib/validate";
 import { AuthorizationError } from "../auth/errors";
-import { MANAGEMENT_ACTIONS } from "@kataria-syntex/shared/security-admin-core";
-import type { ManagementAction } from "@kataria-syntex/shared/security-admin-core";
-
-export const telegramAdmins = mysqlTable(
-  "telegram_admins",
-  {
-    telegramId: varchar("telegram_id", { length: 16 }).primaryKey(),
-    enabled: int("enabled").notNull().default(1),
-    createdAt: varchar("created_at", { length: 24 }).notNull(),
-    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-  },
-  (table) => [index("idx_telegram_admins_enabled").on(table.enabled)],
-);
 
 export const telegramPendingActions = mysqlTable(
   "telegram_pending_actions",
@@ -39,10 +23,8 @@ export const telegramPendingActions = mysqlTable(
     // Telegram update IDs are globally unique for this bot and prevent replayed proposals.
     sourceUpdateId: varchar("source_update_id", { length: 20 }).notNull(),
     actorId: varchar("actor_id", { length: 16 }).notNull(),
-    // Legacy column name kept (zero-migration). Commands run in private chats
-    // since the unified auth redesign, so this stores the private chat id,
-    // which always equals the actor id there.
-    groupId: varchar("group_id", { length: 17 }).notNull(),
+    // Commands run in private chats, so the chat id always equals the actor id.
+    chatId: varchar("chat_id", { length: 17 }).notNull(),
     actionKind: varchar("action_kind", { length: 32 }).notNull(),
     payloadJson: text("payload_json").notNull(),
     status: varchar("status", { length: 10 }).notNull(),
@@ -57,9 +39,24 @@ export const telegramPendingActions = mysqlTable(
   ],
 );
 
-const TELEGRAM_ACTION_KINDS = MANAGEMENT_ACTIONS;
+export const TELEGRAM_ACTION_KINDS = [
+  "user.create",
+  "user.update",
+  "user.reset",
+  "owner.otp.issue",
+  "device.revoke",
+] as const;
 
-type TelegramActionKind = ManagementAction;
+export type TelegramActionKind = (typeof TELEGRAM_ACTION_KINDS)[number];
+
+export function isTelegramActionKind(
+  value: unknown,
+): value is TelegramActionKind {
+  return (
+    typeof value === "string" &&
+    (TELEGRAM_ACTION_KINDS as readonly string[]).includes(value)
+  );
+}
 
 type TelegramSafeJson =
   | null
@@ -91,13 +88,6 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type JsonState = { nodes: number; seen: WeakSet<object> };
-
-function isActionKind(value: unknown): value is TelegramActionKind {
-  return (
-    typeof value === "string" &&
-    (TELEGRAM_ACTION_KINDS as readonly string[]).includes(value)
-  );
-}
 
 function safeJsonValue(
   value: unknown,
@@ -147,25 +137,18 @@ function safeJsonValue(
   return normalized;
 }
 
-function prepareAction(
-  env: TelegramAuthorityEnvironment,
-  input: TelegramActionInput,
-): {
+function prepareAction(input: TelegramActionInput): {
   kind: TelegramActionKind;
   payload: TelegramSafeJson;
   payloadJson: string;
 } {
-  if (!input || !isActionKind(input.kind)) throw new Error(INVALID_ACTION);
+  if (!input || !isTelegramActionKind(input.kind))
+    throw new Error(INVALID_ACTION);
   const payload = safeJsonValue(
     input.payload,
     { nodes: 0, seen: new WeakSet() },
     0,
   );
-  if (input.kind === "admin.add" || input.kind === "admin.remove") {
-    if (!isRecord(payload) || !("telegramId" in payload))
-      throw new Error(INVALID_ACTION);
-    telegramAdminTargetId(env, payload.telegramId);
-  }
   const payloadJson = JSON.stringify(payload);
   if (new TextEncoder().encode(payloadJson).byteLength > MAX_PAYLOAD_BYTES)
     throw new Error(INVALID_ACTION);
@@ -194,10 +177,7 @@ function parseStoredPayload(value: string): TelegramSafeJson {
   }
 }
 
-function assertExpectation(
-  env: TelegramAuthorityEnvironment,
-  expected: TelegramPendingActionExpectation,
-) {
+function assertExpectation(expected: TelegramPendingActionExpectation) {
   if (
     !expected ||
     typeof expected.nonce !== "string" ||
@@ -205,7 +185,7 @@ function assertExpectation(
   )
     throw new AuthorizationError();
   try {
-    return prepareAction(env, expected);
+    return prepareAction(expected);
   } catch {
     throw new AuthorizationError();
   }
@@ -220,13 +200,12 @@ type TelegramAdminDatabase = Db | Transaction;
 
 async function findExpectedPendingAction(
   db: TelegramAdminDatabase,
-  env: TelegramAuthorityEnvironment,
   actor: TelegramActor,
   expected: TelegramPendingActionExpectation,
   now: number,
 ): Promise<TelegramPendingAction> {
   assertVerifiedTelegramActor(actor, now);
-  const prepared = assertExpectation(env, expected);
+  const prepared = assertExpectation(expected);
   const row = (
     await db
       .select()
@@ -241,7 +220,7 @@ async function findExpectedPendingAction(
     !Number.isFinite(expiresAt) ||
     expiresAt <= now ||
     row.actorId !== actor.actorId ||
-    row.groupId !== actor.chatId ||
+    row.chatId !== actor.chatId ||
     row.actionKind !== prepared.kind ||
     row.payloadJson !== prepared.payloadJson
   ) {
@@ -256,7 +235,7 @@ async function findExpectedPendingAction(
   };
 }
 
-/** Lock authority through proposal insertion so removal cannot miss an in-flight proposal. */
+/** Creates a single-use confirmation proposal for the configured Telegram admin. */
 export async function createTelegramPendingAction(
   db: Transaction,
   env: TelegramAuthorityEnvironment,
@@ -265,7 +244,7 @@ export async function createTelegramPendingAction(
 ): Promise<TelegramPendingAction | null> {
   assertVerifiedTelegramActor(actor);
   await authorizeTelegramAdmin(db, env, actor, { lock: true });
-  const prepared = prepareAction(env, action);
+  const prepared = prepareAction(action);
   const now = Date.now();
   const createdAt = isoTime(now);
   const expiresAt = isoTime(now + CONFIRMATION_LIFETIME_MS);
@@ -275,7 +254,7 @@ export async function createTelegramPendingAction(
       nonce,
       sourceUpdateId: actor.updateId,
       actorId: actor.actorId,
-      groupId: actor.chatId,
+      chatId: actor.chatId,
       actionKind: prepared.kind,
       payloadJson: prepared.payloadJson,
       status: "pending",
@@ -291,7 +270,7 @@ export async function createTelegramPendingAction(
   return { nonce, kind: prepared.kind, payload: prepared.payload, expiresAt };
 }
 
-/** Reads only the exact pending proposal for its original authorized actor and group. */
+/** Reads only the exact pending proposal for its original authorized actor and chat. */
 export async function readTelegramPendingAction(
   db: TelegramAdminDatabase,
   env: TelegramAuthorityEnvironment,
@@ -299,7 +278,7 @@ export async function readTelegramPendingAction(
   expected: TelegramPendingActionExpectation,
 ): Promise<TelegramPendingAction> {
   await authorizeTelegramAdmin(db, env, actor);
-  return findExpectedPendingAction(db, env, actor, expected, Date.now());
+  return findExpectedPendingAction(db, actor, expected, Date.now());
 }
 
 /** Consumes the exact proposal with a single-use CAS inside the caller's transaction. */
@@ -311,14 +290,8 @@ export async function consumeTelegramPendingAction(
 ): Promise<TelegramPendingAction> {
   const now = Date.now();
   await authorizeTelegramAdmin(tx, env, actor, { lock: true });
-  const pending = await findExpectedPendingAction(
-    tx,
-    env,
-    actor,
-    expected,
-    now,
-  );
-  const prepared = assertExpectation(env, expected);
+  const pending = await findExpectedPendingAction(tx, actor, expected, now);
+  const prepared = assertExpectation(expected);
   const at = isoTime(now);
   const consumed = await tx
     .update(telegramPendingActions)
@@ -327,7 +300,7 @@ export async function consumeTelegramPendingAction(
       and(
         eq(telegramPendingActions.nonce, expected.nonce),
         eq(telegramPendingActions.actorId, actor.actorId),
-        eq(telegramPendingActions.groupId, actor.chatId),
+        eq(telegramPendingActions.chatId, actor.chatId),
         eq(telegramPendingActions.actionKind, prepared.kind),
         eq(telegramPendingActions.payloadJson, prepared.payloadJson),
         eq(telegramPendingActions.status, "pending"),
@@ -338,7 +311,7 @@ export async function consumeTelegramPendingAction(
   return pending;
 }
 
-/** Cancels the exact proposal with a CAS; expiry, replay and revoked ACLs are rejected. */
+/** Cancels the exact proposal with a CAS; expiry and replay are rejected. */
 export async function cancelTelegramPendingAction(
   tx: Transaction,
   env: TelegramAuthorityEnvironment,
@@ -347,8 +320,8 @@ export async function cancelTelegramPendingAction(
 ): Promise<void> {
   const now = Date.now();
   await authorizeTelegramAdmin(tx, env, actor, { lock: true });
-  await findExpectedPendingAction(tx, env, actor, expected, now);
-  const prepared = assertExpectation(env, expected);
+  await findExpectedPendingAction(tx, actor, expected, now);
+  const prepared = assertExpectation(expected);
   const at = isoTime(now);
   const cancelled = await tx
     .update(telegramPendingActions)
@@ -357,7 +330,7 @@ export async function cancelTelegramPendingAction(
       and(
         eq(telegramPendingActions.nonce, expected.nonce),
         eq(telegramPendingActions.actorId, actor.actorId),
-        eq(telegramPendingActions.groupId, actor.chatId),
+        eq(telegramPendingActions.chatId, actor.chatId),
         eq(telegramPendingActions.actionKind, prepared.kind),
         eq(telegramPendingActions.payloadJson, prepared.payloadJson),
         eq(telegramPendingActions.status, "pending"),

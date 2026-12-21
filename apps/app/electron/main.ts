@@ -665,11 +665,7 @@ async function handleApi(raw: unknown) {
       }
     }
     const authorityHeaders: Record<string, string> = {};
-    for (const name of [
-      "X-User-Role",
-      "X-Permission-Version",
-      "X-Work-Role-Version",
-    ]) {
+    for (const name of ["X-Auth-Version"]) {
       const value = res.headers.get(name);
       if (value !== null) authorityHeaders[name] = value;
     }

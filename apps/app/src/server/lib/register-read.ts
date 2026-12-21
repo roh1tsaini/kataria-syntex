@@ -16,20 +16,13 @@ import type { ZodType } from "zod";
 export const REGISTER_BATCH = 50;
 
 export async function registerScope(
-  auth: {
-    userId: string;
-    permissionVersion: number;
-    workRoleId?: string | null;
-    workRoleVersion?: number;
-  },
+  auth: { userId: string; authVersion: number },
   dataset: string,
   criteria: object,
 ) {
   const input = JSON.stringify([
     auth.userId,
-    auth.permissionVersion,
-    auth.workRoleId,
-    auth.workRoleVersion,
+    auth.authVersion,
     dataset,
     criteria,
   ]);

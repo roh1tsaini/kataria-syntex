@@ -134,8 +134,8 @@
   }
 }
 
-/* The owner page keeps polling while the other device approves, so the wait
-   stays visible instead of looking frozen. */
+/* The waiting page keeps polling while the other device approves, so the
+   wait stays visible instead of looking frozen. */
 .auth-waiting {
   display: flex;
   align-items: center;
@@ -302,8 +302,8 @@
 }
 
 /* Request facts: one facts-list recipe, mirrored value for value by
-   `.device-approval-request` in device-approval.css, so the same two facts
-   read identically on this page and in the owner's approval dialog. Rows keep
+   `.device-approval-request` in device-approval.css, so the same facts read
+   identically on this page and in the approval dialog. Rows keep
    the label left and the value right, and 62% is the width a long device name
    may take before it wraps. */
 .approval-details {
@@ -346,8 +346,8 @@
     padding: var(--space-10) 0 var(--space-8);
   }
 
-  /* The split screen collapses to one column on phone: the identifier form
-     leads, and the QR panel follows only when the person asks for it. */
+  /* The split screen collapses to one column on phone; the QR panel is not
+     rendered there, so only the sign-in form paints. */
   .auth-split {
     grid-template-columns: minmax(0, 1fr);
   }

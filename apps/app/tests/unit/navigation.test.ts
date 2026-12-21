@@ -16,7 +16,7 @@ describe("sign-in destinations", () => {
   test.each([
     "/",
     "/packing?entry=pack-1",
-    "/settings?section=security",
+    "/settings?section=account",
     "/login/scan/request-123#approve",
   ])("preserves an internal destination: %s", (input) => {
     expect(safeNextPath(input)).toBe(input);

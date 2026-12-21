@@ -289,10 +289,3 @@ export type ReceiveStockChoice = {
   remainingKg: number;
   cones: number;
 };
-
-export const operationPermissions = {
-  packing: "packing.manage",
-  challan: "challans.manage",
-  job_work_send: "job_work.manage",
-  job_work_receive: "job_work.manage",
-} as const;

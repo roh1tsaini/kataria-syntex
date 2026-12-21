@@ -1,17 +1,13 @@
 import { Hono } from "hono";
 import { and, eq, gt, isNotNull } from "drizzle-orm";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
-import { operationPermissions } from "@kataria-syntex/shared/packing-challan-core";
+import { object, string } from "zod";
 import {
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
 } from "@kataria-syntex/shared/recycle-bin";
 import { orders } from "../db/schema";
 import { requireAuth } from "../auth/session";
-import {
-  businessTransaction,
-  requireWorkPermission,
-} from "../auth/permissions";
+import { businessTransaction } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { toIso } from "../lib/datetime";
@@ -25,13 +21,10 @@ import { ColorRecipeError, restoreColorRecipe } from "../modules/color-recipes";
 import type { AuthEnv } from "./auth-shared";
 
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const companyQuerySchema = object({ company: string().trim().min(1).max(36) });
 
 export const recycleBinRoute = new Hono<AuthEnv>();
 recycleBinRoute.use("*", requireAuth);
-recycleBinRoute.use(
-  "*",
-  requireWorkPermission("history.restore", { readOnly: true }),
-);
 recycleBinRoute.onError((error, c) => {
   if (error instanceof HistoryError)
     return c.json({ error: error.code }, error.status);
@@ -72,75 +65,72 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
   ) {
     return apiError(c, "not_found", 404);
   }
-  const permission =
-    entity === "order"
-      ? "orders.manage"
-      : entity === "color_recipe"
-        ? "masters.manage"
-        : operationPermissions[entity];
-  if (!canWork(c.get("profile"), permission))
-    return apiError(c, "forbidden", 403);
   const db = getDb(c.env);
   if (entity === "color_recipe") {
     await restoreColorRecipe(db, c.get("auth"), id);
     return c.json({ status: "restored" });
   }
+  const company = companyQuerySchema.safeParse(c.req.query());
+  if (!company.success) return apiError(c, "invalid_request", 400);
   if (
     entity === "packing" ||
     entity === "challan" ||
     entity === "job_work_send" ||
     entity === "job_work_receive"
   ) {
-    await changeOperationDeletion(db, c.get("auth"), entity, id, null);
+    await changeOperationDeletion(
+      db,
+      c.get("auth"),
+      entity,
+      id,
+      null,
+      company.data.company,
+    );
     return c.json({ status: "restored" });
   }
-  await businessTransaction(
-    db,
-    c.get("auth"),
-    ["orders.manage", "history.restore"],
-    async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(orders)
-        .where(
-          and(
-            eq(orders.id, id),
-            isNotNull(orders.deletedAt),
-            gt(orders.deletedAt, historyCutoff()),
-          ),
-        )
-        .limit(1)
-        .for("update");
-      if (
-        !row?.deletedAt ||
-        new Date(row.deletedAt).getTime() + RETENTION_MS <= Date.now()
+  await businessTransaction(db, c.get("auth"), async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.id, id),
+          eq(orders.companyId, company.data.company),
+          isNotNull(orders.deletedAt),
+          gt(orders.deletedAt, historyCutoff()),
+        ),
       )
-        throw new HistoryError("not_found", 404);
-      const now = toIso(new Date());
-      const restoredRow = {
-        ...row,
+      .limit(1)
+      .for("update");
+    if (
+      !row?.deletedAt ||
+      new Date(row.deletedAt).getTime() + RETENTION_MS <= Date.now()
+    )
+      throw new HistoryError("not_found", 404);
+    const now = toIso(new Date());
+    const restoredRow = {
+      ...row,
+      deletedAt: null,
+      updatedAt: now,
+      revision: row.revision + 1,
+    };
+    await tx
+      .update(orders)
+      .set({
         deletedAt: null,
         updatedAt: now,
-        revision: row.revision + 1,
-      };
-      await tx
-        .update(orders)
-        .set({
-          deletedAt: null,
-          updatedAt: now,
-          revision: restoredRow.revision,
-        })
-        .where(eq(orders.id, id));
-      const [restoredOrder] = await hydrateOrders(tx, [restoredRow]);
-      await appendVersion(tx, {
-        entity: "order",
-        recordId: id,
-        kind: "restore",
-        before: null,
-        data: restoredOrder,
-        userId: c.get("auth").userId,
-      });
-    },
-  );
+        revision: restoredRow.revision,
+      })
+      .where(eq(orders.id, id));
+    const [restoredOrder] = await hydrateOrders(tx, [restoredRow]);
+    await appendVersion(tx, {
+      entity: "order",
+      recordId: id,
+      kind: "restore",
+      before: null,
+      data: restoredOrder,
+      userId: c.get("auth").userId,
+    });
+  });
   return c.json({ status: "restored" });
 });

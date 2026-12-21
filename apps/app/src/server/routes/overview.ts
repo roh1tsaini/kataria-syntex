@@ -28,14 +28,5 @@ overviewRoute.get("/", async (c) => {
   if (cursor === null || (cursor && cursor.lane !== query.data.lane)) {
     return apiError(c, "invalid_request", 400);
   }
-  return c.json(
-    await readOverview(
-      getDb(c.env),
-      c.get("auth"),
-      query.data,
-      scope,
-      cursor,
-      c.get("profile"),
-    ),
-  );
+  return c.json(await readOverview(getDb(c.env), query.data, scope, cursor));
 });

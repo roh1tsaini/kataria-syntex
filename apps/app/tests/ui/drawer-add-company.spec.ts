@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures/app";
  * actions leave the drawer behind. Add company closes the drawer and opens
  * the Company details form in the main screen, and picking a company closes
  * the drawer over the switched register. The Add company flow starts on
- * /masters on purpose: the shell closes the drawer on a pathname change
+ * /masters deliberately: the shell closes the drawer on a pathname change
  * only, and Add company from /masters keeps the pathname, so the drawer has
  * to close on its own.
  */

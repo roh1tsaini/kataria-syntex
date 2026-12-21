@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
+import { getColumns } from "drizzle-orm";
 import {
   challanSaveSchema,
   packingRecordSchema,
@@ -23,6 +24,7 @@ import {
 } from "../modules/operation-records";
 import { lockedPackingBoxes } from "../modules/operation-stock";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
+import { operationRecords } from "./schema";
 
 type Row = Record<string, string | number | null>;
 type Step = {
@@ -235,6 +237,13 @@ const opRef = {
 };
 
 describe("TiDB operation register transactions", () => {
+  test("operation_records requires a company_id", () => {
+    const companyId = Object.values(getColumns(operationRecords)).find(
+      (column) => column.name === "company_id",
+    );
+    expect(companyId?.notNull).toBe(true);
+  });
+
   test("the first annual preview skips issued numbers even if the challan was deleted", async () => {
     const issued = {
       id: "deleted-1",
@@ -371,7 +380,8 @@ describe("TiDB operation register transactions", () => {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
       },
       {
-        query: /^select `box_no` from `packing_box_links`.*for update$/,
+        query:
+          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
       },
       { query: /^insert into `operation_sequences`/ },
       {
@@ -423,7 +433,8 @@ describe("TiDB operation register transactions", () => {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
       },
       {
-        query: /^select `box_no` from `packing_box_links`.*for update$/,
+        query:
+          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
         rows: [{ box_no: "BOX-7" }, { box_no: "BOX-3" }, { box_no: "ABC-9" }],
       },
       { query: /^insert into `operation_sequences`/ },
@@ -482,7 +493,8 @@ describe("TiDB operation register transactions", () => {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
       },
       {
-        query: /^select `box_no` from `packing_box_links`.*for update$/,
+        query:
+          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
       },
       { query: /^insert into `operation_sequences`/ },
       {
@@ -528,7 +540,8 @@ describe("TiDB operation register transactions", () => {
         query: /^select `next_number` from `operation_sequences`.*for update$/,
       },
       {
-        query: /^select `box_no` from `packing_box_links`.*for update$/,
+        query:
+          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
       },
       { query: /^insert into `operation_sequences`/ },
       {

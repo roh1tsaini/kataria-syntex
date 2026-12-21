@@ -80,9 +80,7 @@ test("code sign-in preserves a rejected code without creating another request", 
     return route.fulfill({ status: 401, json: { error: "invalid_code" } });
   });
   await page.goto("/auth");
-  await page
-    .getByLabel("Username, email or phone", { exact: true })
-    .fill("operator");
+  await page.getByLabel("Email or phone", { exact: true }).fill("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   // The challenge answer and the code step stay neutral: no ticket, no
   // delivery channel, no authenticator named anywhere on the screen.
@@ -114,12 +112,9 @@ test("the one sign-in screen offers no public signup or owner setup flow", async
   await guest(page);
   await page.goto("/auth");
   await expect(
-    page.getByLabel("Username, email or phone", { exact: true }),
+    page.getByLabel("Email or phone", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: /^(Owner|Staff)$/ }),
-  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /create account|owner sign in/i }),
   ).toHaveCount(0);

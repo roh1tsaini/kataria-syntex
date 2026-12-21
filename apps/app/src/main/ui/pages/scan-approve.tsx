@@ -3,7 +3,11 @@ import { useParams, Navigate, Link } from "react-router-dom";
 import { CircleCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
+import {
+  devicePlatformLabel,
+  type QrLoginInfo,
+} from "@kataria-syntex/shared/devices";
 import { BrandLockup } from "@/ui/components/brand";
 import { BackButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
@@ -30,11 +34,9 @@ import "@/ui/styles/signed-out.css";
 
 /**
  * Approve page opened by scanning the login QR from any camera device.
- * Requires a session on THIS device; grants the waiting device either the
- * named account or your own. Approval needs the last 4 characters of the
- * code shown on the waiting device, so a forwarded link cannot approve.
- * Any signed-in user can approve their own sign-in; the owner can also
- * approve a staff member's named request (the server enforces this).
+ * Requires a session on THIS device; signs the waiting device in as the
+ * signed-in account. Approval needs the last 4 characters of the code shown
+ * on the waiting device, so a forwarded link cannot approve.
  */
 export function ScanApprovePage() {
   const { id = "" } = useParams();
@@ -109,12 +111,15 @@ export function ScanApprovePage() {
     info && (info.status === "expired" || info.status === "not_found");
   const alreadyApproved = info?.status === "approved";
 
-  // Who the waiting device signs in as: the signed-in user for their own
-  // request, or the named staff member for an owner-approved staff request.
-  const signsInAs =
-    info?.purpose === "staff"
-      ? (info.requestedName ?? info.targetName)
-      : user?.name;
+  const deviceName = info
+    ? [
+        info.deviceLabel || "Unknown device",
+        info.platform ? devicePlatformLabel(info.platform) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  const accountName = info?.accountName ?? user?.name ?? "your account";
 
   return (
     <main className="approval-page">
@@ -187,19 +192,18 @@ export function ScanApprovePage() {
                     {/* Name the requesting device, not just the account. A prompt
                       that only reads "log in as <you>" looks identical whether
                       the QR came from your own second device or from a
-                      stranger's link. The label is the requester's own claim,
-                      taken off an unauthenticated header, so the row says
-                      "Claims to be". "Signs in as" is server-derived; the typed
-                      suffix beneath the block is the proof that this person can
-                      see the waiting device's screen. */}
+                      stranger's link. The device label is the requester's own
+                      claim, taken off an unauthenticated header; "Signs in as"
+                      is server-derived, and the typed suffix beneath the block
+                      proves this person can see the waiting device's screen. */}
                     <dl aria-busy={info === null} className="approval-details">
                       <div className="flex items-baseline justify-between gap-3">
-                        <dt className="text-muted-foreground">Claims to be</dt>
+                        <dt className="text-muted-foreground">Device</dt>
                         <dd className="font-medium text-foreground">
                           {info === null ? (
                             <Skeleton className="h-3 w-28 max-w-full" />
                           ) : (
-                            info.deviceLabel || "unknown device"
+                            deviceName
                           )}
                         </dd>
                       </div>
@@ -209,7 +213,19 @@ export function ScanApprovePage() {
                           {info === null ? (
                             <Skeleton className="h-3 w-20 max-w-full" />
                           ) : (
-                            signsInAs
+                            accountName
+                          )}
+                        </dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <dt className="text-muted-foreground">Expires</dt>
+                        <dd className="font-medium text-foreground">
+                          {info === null ? (
+                            <Skeleton className="h-3 w-24 max-w-full" />
+                          ) : info.expiresAt ? (
+                            fmtDateTime(info.expiresAt)
+                          ) : (
+                            "Unknown"
                           )}
                         </dd>
                       </div>

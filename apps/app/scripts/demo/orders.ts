@@ -172,6 +172,13 @@ export function demoOrdersApi(data: Data, registers: Operations) {
   }
   const find = (id: string) =>
     orders.find((r) => r.order.id === id && !r.deletedAt);
+  const companyQuery = (c: {
+    req: { query: (key: string) => string | undefined };
+  }) => z.string().trim().min(1).max(36).safeParse(c.req.query("company"));
+  const findInCompany = (id: string, company: string) =>
+    orders.find(
+      (r) => r.order.id === id && r.order.companyId === company && !r.deletedAt,
+    );
 
   /**
    * One index per company resolves an order from a record's own link, its
@@ -588,7 +595,9 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     });
   });
   app.get("/:id/history", (c) => {
-    const row = find(c.req.param("id"));
+    const company = companyQuery(c);
+    if (!company.success) return c.json({ error: "invalid_request" }, 400);
+    const row = findInCompany(c.req.param("id"), company.data);
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json({
       versions: row.versions,
@@ -652,7 +661,9 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     return c.json(result, 201);
   });
   app.put("/:id", async (c) => {
-    const row = find(c.req.param("id"));
+    const company = companyQuery(c);
+    if (!company.success) return c.json({ error: "invalid_request" }, 400);
+    const row = findInCompany(c.req.param("id"), company.data);
     if (!row) return c.json({ error: "not_found" }, 404);
     const parsed = orderUpdateInputSchema.safeParse(await c.req.json());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
@@ -674,7 +685,9 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     return c.json(envelope(row.order));
   });
   app.post("/:id/status", async (c) => {
-    const row = find(c.req.param("id"));
+    const company = companyQuery(c);
+    if (!company.success) return c.json({ error: "invalid_request" }, 400);
+    const row = findInCompany(c.req.param("id"), company.data);
     if (!row) return c.json({ error: "not_found" }, 404);
     const parsed = orderStatusActionSchema.safeParse(await c.req.json());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
@@ -739,7 +752,9 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     return c.json(envelope(row.order));
   });
   app.delete("/:id", async (c) => {
-    const row = find(c.req.param("id"));
+    const company = companyQuery(c);
+    if (!company.success) return c.json({ error: "invalid_request" }, 400);
+    const row = findInCompany(c.req.param("id"), company.data);
     if (!row) return c.json({ error: "not_found" }, 404);
     const queryRevision = c.req.query("revision");
     const body =
@@ -764,7 +779,9 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     return c.body(null, 204);
   });
   app.post("/:id/versions/:version/restore", (c) => {
-    const row = find(c.req.param("id"));
+    const company = companyQuery(c);
+    if (!company.success) return c.json({ error: "invalid_request" }, 400);
+    const row = findInCompany(c.req.param("id"), company.data);
     const old = row?.versions.find(
       (v) => String(v.version) === c.req.param("version"),
     );
@@ -778,10 +795,12 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     version(row, "restore", before);
     return c.json(envelope(row.order));
   });
-  function recycleItems(): RecycleItem[] {
+  function recycleItems(company?: string): RecycleItem[] {
     const cutoff = Date.now() - 30 * day;
     return orders.flatMap(({ order, deletedAt }) =>
-      deletedAt && Date.parse(deletedAt) > cutoff
+      deletedAt &&
+      Date.parse(deletedAt) > cutoff &&
+      (company === undefined || order.companyId === company)
         ? [
             {
               entity: "order" as const,
@@ -798,11 +817,14 @@ export function demoOrdersApi(data: Data, registers: Operations) {
         : [],
     );
   }
-  function restore(id: string): boolean {
+  function restore(id: string, company?: string): boolean {
     const cutoff = Date.now() - 30 * day;
     const row = orders.find(
       (r) =>
-        r.order.id === id && r.deletedAt && Date.parse(r.deletedAt) > cutoff,
+        r.order.id === id &&
+        r.deletedAt &&
+        Date.parse(r.deletedAt) > cutoff &&
+        (company === undefined || r.order.companyId === company),
     );
     if (!row) return false;
     const before = snapshot(row.order);

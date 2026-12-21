@@ -4,7 +4,6 @@ import {
   Contrast,
   Ellipsis,
   Info,
-  KeyRound,
   MonitorSmartphone,
   Plus,
   RefreshCw,
@@ -12,16 +11,12 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   SunMoon,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
-import {
-  canWork,
-  type WorkPermission,
-} from "@kataria-syntex/shared/work-role-core";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useMasters } from "@/store/masters";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -84,7 +79,7 @@ const SETTINGS_SECTION_IDS = [
   "updates",
   "permissions",
   "devices",
-  "security",
+  "account",
 ] as const;
 
 type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
@@ -142,16 +137,6 @@ function StaticPageHeader({
 }
 
 /**
- * The signed-in user's permission for a route's primary action, so each route
- * skeleton draws the action count the loaded page will. While auth is still
- * resolving the optimistic answer matches the usual owner boot.
- */
-function useActionAllowed(permission: WorkPermission): boolean {
-  const user = useAuth((state) => state.user);
-  return user ? canWork(user, permission) : true;
-}
-
-/**
  * The Settings sections' copy, mirroring the loaded page's SECTION_META
  * (which stays in the settings chunk; the boot frame only needs the labels
  * and icons).
@@ -184,9 +169,9 @@ const SETTINGS_SECTION_META: Record<
     label: "Connected devices",
     icon: MonitorSmartphone,
   },
-  security: {
-    label: "Security",
-    icon: KeyRound,
+  account: {
+    label: "Account",
+    icon: UserRound,
   },
 };
 
@@ -196,9 +181,9 @@ const SETTINGS_CATEGORIES: {
   label: string;
   sections: SettingsSectionId[];
 }[] = [
+  { label: "Account", sections: ["account", "devices"] },
   { label: "General", sections: ["appearance", "contrast"] },
   { label: "App & Device", sections: ["controls", "updates", "permissions"] },
-  { label: "Access & Safety", sections: ["devices", "security"] },
 ];
 
 /** Masters' per-list search copy, mirroring the loaded page's own map. */
@@ -212,40 +197,11 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
 
 type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
-/**
- * Home's overview access for the signed-in user's work role: which board
- * columns the loaded screen draws. While auth is still resolving the full set
- * stays optimistic, matching the usual owner boot.
- */
-function useOverviewAccess() {
-  const user = useAuth((state) => state.user);
-  if (!user) {
-    return {
-      ordersAllowed: true,
-      jobWorkAllowed: true,
-      packingAllowed: true,
-      challansAllowed: true,
-    };
-  }
-  return {
-    ordersAllowed:
-      canWork(user, "orders.view") || canWork(user, "orders.manage"),
-    jobWorkAllowed:
-      canWork(user, "job_work.manage") || canWork(user, "stock.view"),
-    packingAllowed:
-      canWork(user, "stock.view") || canWork(user, "packing.manage"),
-    challansAllowed:
-      canWork(user, "stock.view") || canWork(user, "challans.manage"),
-  };
-}
-
 function HomeSkeleton() {
   const phone = useFormFactor();
   const { view: savedView } = useRegisterView("board");
   // Phone has no List/Board switch: it loads the section chip row over the list.
   const view = phone ? "list" : savedView;
-  const access = useOverviewAccess();
-  const boardColumns = Object.values(access).filter(Boolean).length;
   const companyId = useMasters((state) => state.activeCompanyId);
   const companies = useMasters((state) => state.companies);
   const companyName = companies.find(
@@ -254,52 +210,34 @@ function HomeSkeleton() {
   return (
     <PageLayout width="wide" role="status" aria-label="Loading overview…">
       <StaticPageHeader title="Home" />
-      {boardColumns > 0 && (
-        <MetricStrip
-          className="register-summary home-summary"
-          label="Company process summary"
-          caption={companyName ?? COMPANY_DETAILS.name}
-          reserveNotes
-          metrics={[
-            ...(access.ordersAllowed
-              ? [
-                  {
-                    label: "Active orders",
-                    singular: "Active order",
-                    value: undefined,
-                  },
-                ]
-              : []),
-            ...(access.jobWorkAllowed
-              ? [
-                  {
-                    label: "With job workers",
-                    singular: "Job work send",
-                    value: undefined,
-                  },
-                ]
-              : []),
-            ...(access.packingAllowed
-              ? [
-                  {
-                    label: "Available packed stock",
-                    singular: "Available packed box",
-                    value: undefined,
-                  },
-                ]
-              : []),
-            ...(access.challansAllowed
-              ? [
-                  {
-                    label: "Challans",
-                    singular: "Challan",
-                    value: undefined,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
+      <MetricStrip
+        className="register-summary home-summary"
+        label="Company process summary"
+        caption={companyName ?? COMPANY_DETAILS.name}
+        reserveNotes
+        metrics={[
+          {
+            label: "Active orders",
+            singular: "Active order",
+            value: undefined,
+          },
+          {
+            label: "With job workers",
+            singular: "Job work send",
+            value: undefined,
+          },
+          {
+            label: "Available packed stock",
+            singular: "Available packed box",
+            value: undefined,
+          },
+          {
+            label: "Challans",
+            singular: "Challan",
+            value: undefined,
+          },
+        ]}
+      />
       <section
         className="register-section process-overview"
         data-view={view}
@@ -313,11 +251,10 @@ function HomeSkeleton() {
             <h2>Needs action</h2>
             <CountPillSkeleton />
           </div>
-          {/* A work role that reads none of the four sources gets no search
-           * on the loaded screen; here the controls are the real thing,
-           * disabled while the records resolve. Phone draws no toolbar: its
-           * section chips replace the switch. */}
-          {boardColumns > 0 && !phone && (
+          {/* The controls are the real thing, disabled while the records
+           * resolve. Phone draws no toolbar: its section chips replace the
+           * switch. */}
+          {!phone && (
             <div className="register-toolbar process-toolbar">
               <InputGroup className="register-search" role="search">
                 <InputGroupAddon align="inline-start">
@@ -367,23 +304,15 @@ function HomeSkeleton() {
             </div>
           )}
         </div>
-        {boardColumns > 0 && phone && (
+        {phone && (
           <div className="contents" inert>
             <RegisterSectionChips
               label="Overview sections"
               sections={[
-                ...(access.ordersAllowed
-                  ? [{ id: "orders", label: "Active orders" }]
-                  : []),
-                ...(access.jobWorkAllowed
-                  ? [{ id: "job_work", label: "With job workers" }]
-                  : []),
-                ...(access.packingAllowed
-                  ? [{ id: "packing", label: "Available packed stock" }]
-                  : []),
-                ...(access.challansAllowed
-                  ? [{ id: "challans", label: "Challans" }]
-                  : []),
+                { id: "orders", label: "Active orders" },
+                { id: "job_work", label: "With job workers" },
+                { id: "packing", label: "Available packed stock" },
+                { id: "challans", label: "Challans" },
               ]}
               value={REGISTER_ALL_SECTION}
               onChange={() => {}}
@@ -394,7 +323,7 @@ function HomeSkeleton() {
           <RegisterRowsSkeleton
             kind="overview"
             view={view}
-            boardColumns={boardColumns}
+            boardColumns={4}
             label="Loading process records…"
           />
         </RegisterCard>
@@ -405,9 +334,9 @@ function HomeSkeleton() {
 
 /**
  * One Settings section's list while its pane loads, mirroring the loaded
- * pane's own placeholder: Security, Permissions and Devices still load a
- * chunk with two-line rows, while the panes that paint at once keep the
- * modest list that holds the page's height.
+ * pane's own placeholder: Permissions and Devices still load a chunk with
+ * two-line rows, while the panes that paint at once keep the modest list that
+ * holds the page's height.
  */
 function SettingsSectionRowsSkeleton({
   section,
@@ -416,8 +345,8 @@ function SettingsSectionRowsSkeleton({
 }) {
   return (
     <div aria-hidden>
-      {section === "security" ? (
-        <SettingsRowsSkeleton rows={5} twoLine label="Loading security…" />
+      {section === "account" ? (
+        <SettingsRowsSkeleton rows={2} twoLine label="Loading account…" />
       ) : section === "permissions" ? (
         <SettingsRowsSkeleton rows={4} twoLine label="Loading permissions…" />
       ) : section === "devices" ? (
@@ -488,16 +417,27 @@ function SettingsWindowSkeleton({
             aria-label="Settings sections"
           >
             <div className="settings-nav-list">
-              {sections.map((id) => {
-                const { icon: Icon, label } = SETTINGS_SECTION_META[id];
+              {SETTINGS_CATEGORIES.map((category) => {
+                const ids = category.sections.filter((id) =>
+                  sections.includes(id),
+                );
+                if (ids.length === 0) return null;
                 return (
-                  <div
-                    key={id}
-                    className="settings-nav-item"
-                    aria-current={id === selected ? "page" : undefined}
-                  >
-                    <Icon aria-hidden />
-                    <span>{label}</span>
+                  <div key={category.label} className="settings-nav-group">
+                    <p className="settings-nav-category">{category.label}</p>
+                    {ids.map((id) => {
+                      const { icon: Icon, label } = SETTINGS_SECTION_META[id];
+                      return (
+                        <div
+                          key={id}
+                          className="settings-nav-item"
+                          aria-current={id === selected ? "page" : undefined}
+                        >
+                          <Icon aria-hidden />
+                          <span>{label}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}
@@ -704,12 +644,11 @@ function OrdersSkeleton() {
   const { view: savedView } = useRegisterView("list");
   // Phone has no List/Board switch: it loads the section chip row over the list.
   const view = phone ? "list" : savedView;
-  const canManage = useActionAllowed("orders.manage");
   return (
     <PageLayout role="status" aria-label="Loading orders…">
       <StaticPageHeader
         title="Orders"
-        action={canManage ? { icon: Plus, label: "New order" } : undefined}
+        action={{ icon: Plus, label: "New order" }}
       />
       <MetricStrip
         className="register-summary"
@@ -758,12 +697,11 @@ function OrdersSkeleton() {
 }
 
 function PackingSkeleton() {
-  const canSave = useActionAllowed("packing.manage");
   return (
     <PageLayout role="status" aria-label="Loading packing…">
       <StaticPageHeader
         title="Packing"
-        action={canSave ? { icon: Plus, label: "New packing" } : undefined}
+        action={{ icon: Plus, label: "New packing" }}
       />
       <MetricStrip
         className="register-summary"
@@ -795,14 +733,11 @@ function PackingSkeleton() {
 }
 
 function JobWorkSkeleton() {
-  const canSave = useActionAllowed("job_work.manage");
   return (
     <PageLayout role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
-        action={
-          canSave ? { icon: Plus, label: "Send to job worker" } : undefined
-        }
+        action={{ icon: Plus, label: "Send to job worker" }}
       />
       {/* The two section chips are the loaded page's own tabs, disabled: the
        * register below is the sent one, the tab the route opens on. */}
@@ -840,15 +775,12 @@ function JobWorkSkeleton() {
 }
 
 function ChallansSkeleton() {
-  const canSave = useActionAllowed("challans.manage");
   return (
     <PageLayout role="status" aria-label="Loading challans…">
-      {/* The More menu stays for every role; the New challan capsule is the
-       * saver's alone. */}
       <StaticPageHeader
         title="Challans"
         more="More challan actions"
-        action={canSave ? { icon: Plus, label: "New challan" } : undefined}
+        action={{ icon: Plus, label: "New challan" }}
       />
       <MetricStrip
         className="register-summary"
@@ -961,12 +893,11 @@ function AnalysisSkeleton() {
 }
 
 function ColorRecipesSkeleton() {
-  const canSave = useActionAllowed("masters.manage");
   return (
     <PageLayout role="status" aria-label="Loading color recipes…">
       <StaticPageHeader
         title="Color recipes"
-        action={canSave ? { icon: Plus, label: "Add recipe" } : undefined}
+        action={{ icon: Plus, label: "Add recipe" }}
       />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
@@ -991,7 +922,6 @@ function ColorRecipesSkeleton() {
 }
 
 function MastersSkeleton() {
-  const canManage = useActionAllowed("masters.manage");
   const [params] = useSearchParams();
   // An absent or unknown list opens Companies, exactly as the loaded page
   // resolves it.
@@ -1005,9 +935,7 @@ function MastersSkeleton() {
     <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader
         title="Masters"
-        action={
-          canManage ? { icon: Plus, label: `Add ${list.singular}` } : undefined
-        }
+        action={{ icon: Plus, label: `Add ${list.singular}` }}
       />
       <nav aria-hidden aria-label="Master lists">
         <div className="section-chips master-list-nav">

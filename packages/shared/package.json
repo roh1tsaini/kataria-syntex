@@ -38,16 +38,11 @@
     "./releases": "./src/releases.ts",
     "./search": "./src/search.ts",
     "./search-core": "./src/search-core.ts",
-    "./security-admin": "./src/security-admin.ts",
-    "./security-admin-core": "./src/security-admin-core.ts",
     "./semver": "./src/semver.ts",
     "./shades": "./src/shades.ts",
-    "./staff-login": "./src/staff-login.ts",
     "./stock-operation": "./src/stock-operation.ts",
     "./stock-operation-core": "./src/stock-operation-core.ts",
-    "./validation": "./src/validation.ts",
-    "./work-role": "./src/work-role.ts",
-    "./work-role-core": "./src/work-role-core.ts"
+    "./validation": "./src/validation.ts"
   },
   "scripts": {
     "typecheck": "bunx tsc --noEmit",

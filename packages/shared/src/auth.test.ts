@@ -1,68 +1,85 @@
 import { describe, expect, test } from "bun:test";
-import { parseAuthUser, parseUserRole, type AuthUser } from "./auth";
-import type { WorkRoleAccess } from "./work-role";
+import {
+  parseAuthUser,
+  parseUserStatus,
+  type AuthUser,
+  type UserStatus,
+} from "./auth";
 
-const ownerId = "00000000-0000-4000-8000-000000000001";
-const workRoleId = "00000000-0000-4000-8000-000000000010";
-
-const workRole: WorkRoleAccess = {
-  id: workRoleId,
-  name: "Operator",
-  permissions: ["stock.view"],
-  allWorkPermissions: false,
-  version: 1,
-};
-
-const owner: AuthUser = {
-  id: ownerId,
-  phone: null,
-  email: null,
-  username: null,
+const user: AuthUser = {
+  id: "00000000-0000-4000-8000-000000000001",
   name: "Owner",
-  role: "super_admin",
-  workRole: null,
-  permissionVersion: 1,
+  phone: "+919876543210",
+  email: null,
+  status: "active",
+  authVersion: 1,
+  createdAt: "2026-11-05T12:00:00.000Z",
 };
 
 describe("auth profile contract", () => {
-  test("accepts the owner with an explicit null work role", () => {
-    expect(parseAuthUser(owner)).toEqual(owner);
+  test("accepts a profile with the exact user fields", () => {
+    expect(parseAuthUser(user)).toEqual(user);
   });
 
-  test("accepts staff with a validated work role", () => {
-    const staff: AuthUser = {
-      ...owner,
-      id: "00000000-0000-4000-8000-000000000002",
-      phone: "+919876543210",
-      username: "staff.name",
-      name: "Staff",
-      role: "staff",
-      workRole,
-    };
-    expect(parseAuthUser(staff)).toEqual(staff);
+  test("accepts optional email and each user status", () => {
+    for (const status of ["pending", "active", "disabled"] as const) {
+      const profile: AuthUser = {
+        ...user,
+        email: "owner@example.com",
+        status,
+      };
+      expect(parseAuthUser(profile)).toEqual(profile);
+    }
   });
 
-  test("rejects a profile that omits the work-role field", () => {
-    const stale: Record<string, unknown> = { ...owner };
-    delete stale.workRole;
-    expect(parseAuthUser(stale)).toBeNull();
+  test("rejects profiles missing a required field", () => {
+    for (const key of [
+      "id",
+      "name",
+      "phone",
+      "email",
+      "status",
+      "authVersion",
+      "createdAt",
+    ] as const) {
+      const stale: Record<string, unknown> = { ...user };
+      delete stale[key];
+      expect(parseAuthUser(stale)).toBeNull();
+    }
   });
 
-  test("rejects a profile with an invalid work role", () => {
-    expect(
-      parseAuthUser({
-        ...owner,
-        role: "staff",
-        workRole: { ...workRole, permissions: ["accounts.manage"] },
-      }),
-    ).toBeNull();
+  test("rejects stale role, username, work-role or permission fields", () => {
+    expect(parseAuthUser({ ...user, role: "super_admin" })).toBeNull();
+    expect(parseAuthUser({ ...user, username: "owner" })).toBeNull();
+    expect(parseAuthUser({ ...user, workRole: null })).toBeNull();
+    expect(parseAuthUser({ ...user, permissionVersion: 1 })).toBeNull();
   });
 
-  test("only recognizes the owner and staff roles", () => {
-    expect(parseUserRole("super_admin")).toBe("super_admin");
-    expect(parseUserRole("staff")).toBe("staff");
-    expect(parseUserRole("admin")).toBeNull();
-    expect(parseUserRole("packer")).toBeNull();
-    expect(parseUserRole("owner")).toBeNull();
+  test("rejects invalid field values", () => {
+    const invalid: Record<string, unknown>[] = [
+      { ...user, id: "" },
+      { ...user, id: "x".repeat(37) },
+      { ...user, name: "" },
+      { ...user, name: "x".repeat(101) },
+      { ...user, phone: null },
+      { ...user, phone: "" },
+      { ...user, phone: "x".repeat(21) },
+      { ...user, email: 7 },
+      { ...user, email: "x".repeat(201) },
+      { ...user, status: "owner" },
+      { ...user, authVersion: 0 },
+      { ...user, authVersion: 1.5 },
+      { ...user, authVersion: 2_147_483_648 },
+      { ...user, createdAt: "" },
+      { ...user, createdAt: "x".repeat(25) },
+    ];
+    for (const profile of invalid) expect(parseAuthUser(profile)).toBeNull();
+  });
+
+  test("only recognizes pending, active and disabled statuses", () => {
+    const valid: UserStatus[] = ["pending", "active", "disabled"];
+    for (const status of valid) expect(parseUserStatus(status)).toBe(status);
+    for (const status of ["super_admin", "staff", "owner", "", null, 1])
+      expect(parseUserStatus(status)).toBeNull();
   });
 });

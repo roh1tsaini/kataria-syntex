@@ -9,7 +9,6 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
-import { workRoles } from "./work-roles";
 export {
   operationBatchAllocations,
   operationRecords,
@@ -20,9 +19,8 @@ export {
 export { colorRecipes } from "./color-recipes";
 export { orderSequences, orders, orderLines } from "./orders";
 export { stockOperations } from "./stock-operations";
-export { staffLogins } from "./staff-logins";
-export { workRoles } from "./work-roles";
-export { telegramAdmins, telegramPendingActions } from "./telegram-admin";
+export { loginCodes } from "./login-codes";
+export { telegramPendingActions } from "./telegram-admin";
 export { managementEvents } from "./management-events";
 
 // ── Users ──────────────────────────────────────────────────────────────────
@@ -31,26 +29,17 @@ export const users = mysqlTable(
   "users",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    // Owner-created staff use all three unique identifiers; the owner may omit username.
-    phone: varchar("phone", { length: 20 }),
+    phone: varchar("phone", { length: 20 }).notNull(),
     email: varchar("email", { length: 200 }),
-    username: varchar("username", { length: 32 }),
     name: varchar("name", { length: 100 }).notNull(),
-    role: varchar("role", { length: 20 }).notNull().default("staff"),
-    workRoleId: varchar("work_role_id", { length: 36 }).references(
-      () => workRoles.id,
-    ),
     status: varchar("status", { length: 20 }).notNull().default("pending"),
-    permissionVersion: int("permission_version").notNull().default(1),
-    approvedBy: varchar("approved_by", { length: 36 }),
-    approvedAt: varchar("approved_at", { length: 24 }),
+    authVersion: int("auth_version").notNull().default(1),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },
   (t) => [
     uniqueIndex("idx_users_phone").on(t.phone),
     uniqueIndex("idx_users_email").on(t.email),
-    uniqueIndex("idx_users_username").on(t.username),
   ],
 );
 
@@ -88,10 +77,6 @@ export const sessions = mysqlTable(
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     expiresAt: varchar("expires_at", { length: 24 }),
     revokedAt: varchar("revoked_at", { length: 24 }),
-    // Legacy column name, kept for zero-migration rollout: since the unified
-    // auth redesign this stamps when the owner last completed a proof code
-    // step-up (POST /api/auth/owner/proof/verify), not an authenticator check.
-    totpVerifiedAt: varchar("totp_verified_at", { length: 24 }),
   },
   (t) => [
     uniqueIndex("idx_sessions_token_hash").on(t.tokenHash),
@@ -107,50 +92,26 @@ export const qrLogins = mysqlTable(
     id: varchar("id", { length: 36 }).primaryKey(),
     code: varchar("code", { length: 64 }).notNull().unique(),
     // SHA-256 of the secret the waiting device keeps to itself. The QR carries
-    // the request id only, so a screenshot or a forwarded link cannot be claimed
-    // That is the same reason WhatsApp's QR is a key exchange, not a session ticket.
+    // the request id only, so a screenshot or a forwarded link cannot be claimed.
     claimSecretHash: varchar("claim_secret_hash", { length: 64 })
       .notNull()
       .default(""),
     // Shown on the approve screen so the person approving reads which device is
     // asking, not just whose account it would open.
     deviceLabel: varchar("device_label", { length: 100 }).notNull().default(""),
-    requestedName: varchar("requested_name", { length: 60 }),
     devicePlatform: varchar("device_platform", { length: 10 })
       .notNull()
       .default("web"),
     installationId: varchar("installation_id", { length: 64 }),
     deviceUserAgent: varchar("device_user_agent", { length: 500 }),
-    // Server-assigned request kind, never client-supplied: "owner" (owner
-    // sign-in), "self" (a signed-in user approving their own new device),
-    // "staff" (a staff member's named request the owner approves) and
-    // "owner_proof" (an owner step-up proof code request).
-    purpose: varchar("purpose", { length: 20 }).notNull().default("staff"),
-    // "qr" claims straight after approval; "otp" additionally requires the
-    // delivered code (owner proof requests and legacy owner rows).
-    claimMethod: varchar("claim_method", { length: 10 })
-      .notNull()
-      .default("qr"),
-    targetUserId: varchar("target_user_id", { length: 36 }),
-    targetPermissionVersion: int("target_permission_version"),
     status: varchar("status", { length: 10 }).notNull().default("pending"),
-    identifier: varchar("identifier", { length: 200 }),
-    grantedTo: varchar("granted_to", { length: 36 }).references(() => users.id),
     approvedBy: varchar("approved_by", { length: 36 }).references(
       () => users.id,
     ),
     approvedAt: varchar("approved_at", { length: 24 }),
     approvedDeviceId: varchar("approved_device_id", { length: 36 }),
     approvedSessionId: varchar("approved_session_id", { length: 36 }),
-    approverPermissionVersion: int("approver_permission_version"),
-    approvalMethod: varchar("approval_method", { length: 24 }),
-    // Legacy column name, kept for zero-migration rollout: now stamps the
-    // owner's most recent proof code verification on this request.
-    totpVerifiedAt: varchar("totp_verified_at", { length: 24 }),
-    otpHash: varchar("otp_hash", { length: 64 }),
-    otpAttempts: int("otp_attempts").notNull().default(0),
-    otpExpiresAt: varchar("otp_expires_at", { length: 24 }),
-    otpSentAt: varchar("otp_sent_at", { length: 24 }),
+    approverAuthVersion: int("approver_auth_version"),
     claimedAt: varchar("claimed_at", { length: 24 }),
     expiresAt: varchar("expires_at", { length: 24 }).notNull(),
     createdAt: varchar("created_at", { length: 24 }).notNull(),

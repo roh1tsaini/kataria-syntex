@@ -1387,10 +1387,7 @@ test("the sign-in boot asks about overlays without importing the work-tab strip"
 
   // A page that only needs the dialog registry reads it directly, so opening
   // it never downloads the tab strip and its Base UI menu.
-  for (const file of [
-    "src/main/ui/lib/work-layers.ts",
-    "src/main/ui/components/security-panel.tsx",
-  ]) {
+  for (const file of ["src/main/ui/lib/work-layers.ts"]) {
     const source = stripJsComments(readApp(file));
     expect(source).toContain('from "@/ui/lib/overlay-registry"');
     expect(source, `${file} imports the work-tab strip`).not.toContain(

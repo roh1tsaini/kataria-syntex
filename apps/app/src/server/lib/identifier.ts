@@ -1,11 +1,10 @@
 import { normalizePhone } from "./phone";
 
 /**
- * Staff identifiers have disjoint formats so a submitted value resolves to
- * at most one identifier type. Phones normalize to E.164; text identifiers
- * are trimmed and lowercased before lookup.
+ * A user signs in with a mobile number or an email address. The two formats
+ * are disjoint, so one lookup column is enough; anything else is rejected.
  */
-type IdentifierType = "username" | "phone" | "email";
+type IdentifierType = "phone" | "email";
 
 export type Identifier = {
   type: IdentifierType;
@@ -14,12 +13,6 @@ export type Identifier = {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_INPUT_RE = /^[+()\d\s.-]+$/;
-const USERNAME_RE = /^[a-z][a-z0-9._-]{2,31}$/;
-
-export function normalizeUsername(input: string): string | null {
-  const username = input.trim().toLowerCase();
-  return USERNAME_RE.test(username) ? username : null;
-}
 
 export function normalizeEmail(input: string): string | null {
   const email = input.trim().toLowerCase();
@@ -37,6 +30,5 @@ export function detectIdentifier(input: string): Identifier | null {
     const phone = normalizePhone(trimmed);
     return phone ? { type: "phone", value: phone } : null;
   }
-  const username = normalizeUsername(trimmed);
-  return username ? { type: "username", value: username } : null;
+  return null;
 }

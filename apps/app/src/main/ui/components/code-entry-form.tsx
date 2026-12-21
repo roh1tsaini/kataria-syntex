@@ -12,7 +12,11 @@ import {
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { QrApproveOutcome } from "@kataria-syntex/shared/auth";
-import type { QrLoginInfo } from "@kataria-syntex/shared/devices";
+import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
+import {
+  devicePlatformLabel,
+  type QrLoginInfo,
+} from "@kataria-syntex/shared/devices";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { lazyRoute } from "@/lib/lazy-route";
 const loadQrScannerDialog = () =>
@@ -188,12 +192,15 @@ export function CodeEntryForm({
     onCanSubmitChange?.(canSubmit);
   }, [canSubmit, onCanSubmitChange]);
 
-  // Who the waiting device signs in as: the signed-in user for their own
-  // request, or the named staff member for an owner-approved staff request.
-  const signsInAs =
-    info?.purpose === "staff"
-      ? (info.requestedName ?? info.targetName)
-      : user?.name;
+  const deviceName = info
+    ? [
+        info.deviceLabel || "Unknown device",
+        info.platform ? devicePlatformLabel(info.platform) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  const accountName = info?.accountName ?? user?.name ?? "your account";
 
   if (approved) {
     return (
@@ -317,14 +324,20 @@ export function CodeEntryForm({
                     <div>
                       <dt>
                         <MonitorSmartphone aria-hidden />
-                        Claims to be
+                        Device
                       </dt>
-                      <dd>{info.deviceLabel || "Unknown device"}</dd>
+                      <dd>{deviceName}</dd>
                     </div>
                     <div>
                       <dt>Signs in as</dt>
-                      <dd>{signsInAs}</dd>
+                      <dd>{accountName}</dd>
                     </div>
+                    {info.expiresAt && (
+                      <div>
+                        <dt>Expires</dt>
+                        <dd>{fmtDateTime(info.expiresAt)}</dd>
+                      </div>
+                    )}
                   </dl>
 
                   <Field>
@@ -420,13 +433,19 @@ export function CodeEntryForm({
             ) : (
               <dl className="device-approval-request">
                 <div>
-                  <dt>Claims to be</dt>
-                  <dd>{info.deviceLabel || "Unknown device"}</dd>
+                  <dt>Device</dt>
+                  <dd>{deviceName}</dd>
                 </div>
                 <div>
                   <dt>Signs in as</dt>
-                  <dd>{signsInAs}</dd>
+                  <dd>{accountName}</dd>
                 </div>
+                {info.expiresAt && (
+                  <div>
+                    <dt>Expires</dt>
+                    <dd>{fmtDateTime(info.expiresAt)}</dd>
+                  </div>
+                )}
               </dl>
             ))}
           {error && <FieldError id={`${id}-error`}>{error}</FieldError>}

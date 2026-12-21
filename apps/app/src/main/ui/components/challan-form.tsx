@@ -9,7 +9,6 @@ import {
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   CHALLAN_SERIES,
   JOB_WORK_SERIES,
@@ -1135,8 +1134,6 @@ export function ChallanForm({
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
   const qualities = useMasters((state) => state.qualities);
-  const canSave = canWork(user, "challans.manage");
-  const canCreateParty = canWork(user, "masters.manage");
   const operationSave = useOperationSave("challan");
   const { save, locked, recovery } = operationSave;
   const [reason, setReason] = useState("");
@@ -1229,7 +1226,7 @@ export function ChallanForm({
   const stockQuery = useOperationStock(
     "challan",
     companyId,
-    canSave,
+    true,
     initialDraft?.id,
   );
   const stock = stockQuery.data?.stock;
@@ -1543,10 +1540,8 @@ export function ChallanForm({
       !linkedReceiveId ||
       receivePrefillQuery.isSuccess ||
       receivePrefillQuery.isError;
-    // Without a saving role no stock request runs, and no boxes can be added.
     const stockSettled =
       (!linkedPackingId && !linkedReceiveId) ||
-      !canSave ||
       stockQuery.isSuccess ||
       stockQuery.isError;
     if (!orderSettled || !packingSettled || !receiveSettled || !stockSettled)
@@ -1622,7 +1617,6 @@ export function ChallanForm({
   }, [
     prefillDone,
     prefill,
-    canSave,
     orderDetail.isSuccess,
     orderDetail.isError,
     packingPrefillQuery.isSuccess,
@@ -1874,7 +1868,7 @@ export function ChallanForm({
     // plain Save.
     const print = printAfterSave.current;
     printAfterSave.current = false;
-    if (!canSave || locked) return;
+    if (locked) return;
     const nextHeader: {
       date?: string;
       partyId?: string;
@@ -2012,49 +2006,47 @@ export function ChallanForm({
       backDisabled={locked}
       actionsClassName="form-page-actions"
       actions={
-        canSave ? (
-          <>
-            <OperationSaveRecovery {...operationSave} />
-            {!recovery && (
-              <>
-                {/* Wide leads with the packed-box launcher; phones keep it
+        <>
+          <OperationSaveRecovery {...operationSave} />
+          {!recovery && (
+            <>
+              {/* Wide leads with the packed-box launcher; phones keep it
                     beside Add item and the pinned bar holds saves only. */}
-                {wide && unusedPackedBoxes.length > 0 && (
-                  <PackedBoxPicker
-                    boxes={unusedPackedBoxes}
-                    colorNameById={colorNameById}
-                    onPick={addPackedBoxRows}
-                    disabled={locked}
-                    wide
-                  />
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
+              {wide && unusedPackedBoxes.length > 0 && (
+                <PackedBoxPicker
+                  boxes={unusedPackedBoxes}
+                  colorNameById={colorNameById}
+                  onPick={addPackedBoxRows}
                   disabled={locked}
-                  onClick={() => {
-                    printAfterSave.current = true;
-                    formRef.current?.requestSubmit();
-                  }}
-                >
-                  <Printer aria-hidden />
-                  Save &amp; print
-                </Button>
-                <LoadingButton
-                  type="submit"
-                  form="challan-form-fields"
-                  loading={operationSave.busy === "write"}
-                  disabled={locked}
-                  onClick={() => {
-                    printAfterSave.current = false;
-                  }}
-                >
-                  {initialDraft ? "Save changes" : "Save challan"}
-                </LoadingButton>
-              </>
-            )}
-          </>
-        ) : undefined
+                  wide
+                />
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() => {
+                  printAfterSave.current = true;
+                  formRef.current?.requestSubmit();
+                }}
+              >
+                <Printer aria-hidden />
+                Save &amp; print
+              </Button>
+              <LoadingButton
+                type="submit"
+                form="challan-form-fields"
+                loading={operationSave.busy === "write"}
+                disabled={locked}
+                onClick={() => {
+                  printAfterSave.current = false;
+                }}
+              >
+                {initialDraft ? "Save changes" : "Save challan"}
+              </LoadingButton>
+            </>
+          )}
+        </>
       }
     >
       {dialog}
@@ -2063,7 +2055,7 @@ export function ChallanForm({
         id="challan-form-fields"
         className="work-page-form"
         noValidate
-        inert={!canSave || locked}
+        inert={locked}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -2148,12 +2140,8 @@ export function ChallanForm({
             placeholder="Choose party"
             error={headerErrors.partyId}
             required
-            addLabel={canCreateParty ? "Add party" : undefined}
-            onAdd={
-              canCreateParty
-                ? (name) => addParty(name).then((party) => party.id)
-                : undefined
-            }
+            addLabel="Add party"
+            onAdd={(name) => addParty(name).then((party) => party.id)}
             onChange={(id) => {
               setPartyId(id);
               setHeaderErrors((current) => ({

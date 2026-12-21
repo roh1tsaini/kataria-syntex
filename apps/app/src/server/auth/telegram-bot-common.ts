@@ -1,20 +1,16 @@
-import { and, eq } from "drizzle-orm";
-import { string } from "zod";
-import type { StaffAccount } from "@kataria-syntex/shared/auth";
-import { users, workRoles } from "../db/schema";
+import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import {
   createTelegramPendingAction,
   type TelegramActionInput,
 } from "../db/telegram-admin";
 import type { Env } from "../env";
 import type { Database } from "../lib/db";
-import { detectIdentifier } from "../lib/identifier";
 import {
   sendTelegramMessage,
   type TelegramInlineButton,
 } from "../lib/telegram";
-import { AuthFlowError } from "./errors";
-import { managementRead, type TelegramManagementActor } from "./management";
+import type { TelegramManagementActor } from "./management";
+import { getUser } from "./staff";
 import type { TelegramActor } from "./telegram-authority";
 import { telegramCompactId } from "./telegram-input";
 
@@ -61,57 +57,11 @@ export async function botReply(
   }
 }
 
-export async function botStaff(
+export async function botUser(
   context: BotContext,
   reference: string,
-): Promise<StaffAccount> {
-  const id = string().uuid().safeParse(reference);
-  const identifier = id.success ? null : detectIdentifier(reference);
-  if (!id.success && !identifier) throw new AuthFlowError("invalid_identifier");
-  return managementRead(context.db, botManagementActor(context), async (tx) => {
-    const column = id.success
-      ? users.id
-      : identifier?.type === "phone"
-        ? users.phone
-        : identifier?.type === "email"
-          ? users.email
-          : users.username;
-    const target = id.success
-      ? id.data.toLowerCase()
-      : (identifier?.value ?? "");
-    const row = (
-      await tx
-        .select({
-          id: users.id,
-          name: users.name,
-          username: users.username,
-          phone: users.phone,
-          email: users.email,
-          workRoleId: users.workRoleId,
-          workRoleName: workRoles.name,
-          status: users.status,
-          permissionVersion: users.permissionVersion,
-        })
-        .from(users)
-        .leftJoin(workRoles, eq(users.workRoleId, workRoles.id))
-        .where(and(eq(users.role, "staff"), eq(column, target)))
-        .limit(1)
-    )[0];
-    if (
-      !row ||
-      !row.phone ||
-      !row.username ||
-      (row.status !== "active" && row.status !== "disabled")
-    )
-      throw new AuthFlowError("not_found", 404);
-    return {
-      ...row,
-      username: row.username,
-      phone: row.phone,
-      role: "staff",
-      status: row.status,
-    };
-  });
+): Promise<AuthUser> {
+  return getUser(context.db, reference);
 }
 
 export async function botPropose(
@@ -143,38 +93,29 @@ export async function botPropose(
 
 export const BOT_MAIN_KEYBOARD: TelegramInlineButton[][] = [
   [
-    { text: "Staff", callback_data: "menu:staff" },
-    { text: "Work roles", callback_data: "menu:roles" },
-  ],
-  [
+    { text: "Users", callback_data: "menu:users" },
     { text: "Sign-in codes", callback_data: "menu:codes" },
-    { text: "Logs", callback_data: "menu:logs" },
   ],
   [
+    { text: "Logs", callback_data: "menu:logs" },
     { text: "Management history", callback_data: "menu:events" },
-    { text: "Status", callback_data: "menu:status" },
   ],
+  [{ text: "Status", callback_data: "menu:status" }],
 ];
 
-export function botHelpText(primaryOwner: boolean): string {
+export function botHelpText(): string {
   return [
     "Threads management",
     "",
-    "Staff: /staff, /add_staff, /edit_staff, /assign_role",
-    "Access: /disable_staff, /enable_staff, /reset_staff, /devices, /revoke_device",
-    "Roles: /roles, /add_role, /edit_role",
+    "Users: /users, /add_user, /edit_user",
+    "Access: /disable_user, /enable_user, /reset_user, /devices, /revoke_device",
     "Sign-in codes: /codes or /code USER",
     "Logs: /logs and /events",
     "Your Telegram ID: /whoami",
-    ...(primaryOwner
-      ? [
-          "Bot administrators: /admins, /allow, /remove_admin",
-          "Owner setup: /setup MOBILE in this private chat (empty database only).",
-        ]
-      : []),
+    "Owner setup: /setup MOBILE in this private chat (empty database only).",
     "",
     "Use buttons for common actions. Send a command without details for its input format. Separate fields with |; use \\| for a literal pipe.",
-    "Commands run only in your private chat with this bot; the group chat delivers staff codes and alerts and grants no command authority.",
+    "Commands run only in your private chat with this bot; the group chat receives sign-in codes and alerts and grants no command authority.",
     "Stock changes stay in the app.",
   ].join("\n");
 }

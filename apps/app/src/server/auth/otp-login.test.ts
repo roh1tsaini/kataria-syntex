@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { claimLogin, listLoginCodes, startLogin } from "./otp-login";
-import { sealLoginCode } from "./otp-crypto";
-import { loginOtpHash } from "./qr-login";
-import type { AuthContext } from "./session";
-import { AuthorizationError } from "./errors";
+import { ownerSetupBudgetKey, ownerSetupCodeHash } from "./owner-setup";
+import type { TelegramManagementActor } from "./management";
+import {
+  createTelegramActor,
+  type TelegramAuthorityEnvironment,
+} from "./telegram-authority";
 import { sha256Hex } from "../lib/token";
 
 type Row = Record<string, string | number | null>;
@@ -14,7 +16,6 @@ type Step = {
   row?: Row;
   rows?: Row[];
   changed?: number;
-  error?: { code: string; message: string };
   inspect?: (query: string) => void;
 };
 function database(steps: Step[]) {
@@ -44,23 +45,21 @@ function database(steps: Step[]) {
           .map(
             (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
           ) ?? [];
+      const rows = step.rows ?? (step.row ? [step.row] : []);
       return Response.json(
-        step.error ?? {
-          rows: (step.rows ?? (step.row ? [step.row] : [])).map((row) =>
+        {
+          rows: rows.map((row) =>
             fields.map((name) =>
               row[name] == null ? null : String(row[name]),
             ),
           ),
           types: fields.map((name) => ({
             name,
-            type: typeof step.row?.[name] === "number" ? "INT" : "VARCHAR",
+            type: typeof rows[0]?.[name] === "number" ? "INT" : "VARCHAR",
           })),
           rowsAffected: step.changed ?? 0,
         },
-        {
-          status: step.error ? 400 : 200,
-          headers: { "TiDB-Session": "otp-login-test" },
-        },
+        { headers: { "TiDB-Session": "otp-login-test" } },
       );
     },
   });
@@ -73,181 +72,116 @@ function database(steps: Step[]) {
 const now = Date.now();
 const iso = (delta = 0) => new Date(now + delta).toISOString();
 const ownerId = "00000000-0000-4000-8000-000000000001";
-const staffId = "00000000-0000-4000-8000-000000000002";
+const userId = "00000000-0000-4000-8000-000000000002";
 const requestId = "10000000-0000-4000-8000-000000000001";
 const claimSecret = "A".repeat(43);
-const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const meta = {
   installationId: "installation-12345678",
   platform: "web",
   label: "Office browser",
 };
-const proof = { requestId, claimSecret };
 const claimProof = { requestId, claimSecret, ticket: "test-ticket" };
-const begin = { query: /^BEGIN$/i };
-const commit = { query: /^COMMIT$/i };
-const rollback = { query: /^ROLLBACK$/i };
+const begin: Step = { query: /^BEGIN$/i };
+const commit: Step = { query: /^COMMIT$/i };
+const ownerSetting: Step = {
+  query: /from `app_settings`/,
+  row: { value: ownerId },
+};
 
 const ownerUser: Row = {
   id: ownerId,
   name: "Owner",
   phone: "+919987654321",
   email: null,
-  role: "super_admin",
   status: "active",
-  permission_version: 1,
-  approved_by: ownerId,
-  approved_at: iso(-10000),
+  auth_version: 1,
+  created_at: iso(-10000),
 };
-const staffUser: Row = {
-  id: staffId,
-  name: "Operator",
+const user: Row = {
+  id: userId,
+  name: "Ravi",
   phone: "+919876543210",
   email: null,
-  role: "staff",
   status: "active",
-  permission_version: 1,
-  approved_by: ownerId,
-  approved_at: iso(-10000),
-};
-const pendingOwnerUser: Row = {
-  id: ownerId,
-  name: "Super Admin",
-  phone: "+919987654321",
-  email: null,
-  role: "staff",
-  status: "pending",
-  permission_version: 1,
-  approved_by: null,
-  approved_at: null,
-};
-const ownerSetting: Step = {
-  query: /from `app_settings`/,
-  row: { value: ownerId },
+  auth_version: 2,
+  created_at: iso(-10000),
 };
 
-/** Hash a staff code the same way otp-login.ts does. */
-async function staffCodeHash(otp: string): Promise<string> {
-  return sha256Hex(
-    JSON.stringify(["staff-login", requestId, claimSecret, otp]),
-  );
+function loginCodeHash(otp: string): Promise<string> {
+  return sha256Hex(JSON.stringify(["login-code", requestId, claimSecret, otp]));
 }
 
-/** Hash an owner code the same way otp-login.ts does. */
-async function ownerCodeHash(otp: string): Promise<string> {
-  return sha256Hex(
-    JSON.stringify(["owner-login", requestId, claimSecret, otp]),
-  );
-}
-
-async function staffLoginRow(overrides: Row = {}): Promise<Row> {
+async function loginCodeRow(
+  overrides: Row = {},
+  otp = "12345678",
+): Promise<Row> {
   return {
     id: requestId,
-    user_id: staffId,
-    permission_version: 1,
-    identifier_hash: await sha256Hex("phone:+919876543210"),
-    budget_key: "budget-key",
+    user_id: userId,
+    auth_version: 2,
+    identifier_hash: "a".repeat(64),
+    budget_key: "b".repeat(64),
     claim_secret_hash: await sha256Hex(claimSecret),
     installation_id: meta.installationId,
     device_label: meta.label,
-    otp_hash: await staffCodeHash("12345678"),
-    encrypted_otp: "sealed",
+    otp_hash: await loginCodeHash(otp),
     attempts: 0,
+    created_at: iso(-1000),
+    expires_at: iso(240_000),
     consumed_at: null,
-    created_at: iso(-1000),
-    expires_at: iso(240_000),
-    ...overrides,
-  };
-}
-
-async function ownerLoginRow(overrides: Row = {}): Promise<Row> {
-  return {
-    id: requestId,
-    code: "ABCD-EFGH-JKMN-PQRS",
-    claim_secret_hash: await sha256Hex(claimSecret),
-    device_label: meta.label,
-    requested_name: null,
-    device_platform: meta.platform,
-    installation_id: meta.installationId,
-    device_user_agent: null,
-    purpose: "owner",
-    claim_method: "otp",
-    target_user_id: ownerId,
-    target_permission_version: 1,
-    status: "approved",
-    identifier: "+919987654321",
-    granted_to: ownerId,
-    approved_by: ownerId,
-    approved_at: iso(-1000),
-    approved_device_id: null,
-    approved_session_id: null,
-    approver_permission_version: 1,
-    approval_method: "owner_otp",
-    otp_hash: await ownerCodeHash("12345678"),
-    otp_attempts: 0,
-    otp_expires_at: iso(240_000),
-    otp_sent_at: iso(-1000),
-    totp_verified_at: null,
-    claimed_at: null,
-    expires_at: iso(240_000),
-    created_at: iso(-1000),
     ...overrides,
   };
 }
 
 describe("unified OTP start", () => {
-  test("active staff gets an 8-digit code with a staff delivery notification", async () => {
+  test("active user gets an 8-digit code with a user delivery notification", async () => {
     const fixture = database([
-      { query: /from `users`/, row: { id: staffId } },
+      { query: /from `users`.*limit 1$/, row: { id: userId } },
       ownerSetting,
       begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/ },
-      { query: /from `qr_logins`.*for update/ },
-      { query: /from `staff_logins`.*budget_key.*limit.*for update/ },
+      { query: /from `users`.*for update$/, row: user },
+      { query: /from `login_codes`.*for update$/ },
+      { query: /from `login_codes`.*budget_key.*for update$/ },
       {
-        query: /^insert into `staff_logins`/,
+        query: /^insert into `login_codes`/,
         changed: 1,
         inspect: (sql) => {
-          expect(sql).toContain(`'${staffId}'`);
-          expect(sql).not.toContain("'sealed'");
+          expect(sql).toContain(userId);
+          expect(sql).toContain("`otp_hash`");
         },
       },
       commit,
     ]);
     const result = await startLogin(
       fixture.db,
-      { ...proof, identifier: "9876543210" },
+      { requestId, claimSecret, identifier: "9876543210" },
       meta,
-      key,
     );
     expect(result.requestId).toBe(requestId);
-    expect(result.notification?.kind).toBe("staff");
-    if (result.notification?.kind === "staff") {
+    expect(result.notification?.kind).toBe("user");
+    if (result.notification?.kind === "user") {
       expect(result.notification.otp).toMatch(/^\d{8}$/);
-      expect(result.notification.name).toBe("Operator");
+      expect(result.notification.name).toBe("Ravi");
+      expect(result.notification.deviceLabel).toBe("Office browser");
     }
     expect(Date.parse(result.expiresAt) - Date.now()).toBeGreaterThan(295_000);
     fixture.done();
   });
 
-  test("active configured owner gets an owner delivery via qr_logins purpose=owner", async () => {
+  test("configured owner gets an owner delivery and an audit event", async () => {
     const fixture = database([
-      { query: /from `users`/, row: { id: ownerId } },
+      { query: /from `users`.*limit 1$/, row: { id: ownerId } },
       ownerSetting,
       begin,
-      { query: /from `users`.*for update/, row: ownerUser },
-      { query: /from `staff_logins`.*for update/ },
-      { query: /from `qr_logins`.*for update/ },
-      { query: /from `qr_logins`.*purpose.*limit.*for update/ },
+      { query: /from `users`.*for update$/, row: ownerUser },
+      { query: /from `login_codes`.*for update$/ },
+      { query: /from `login_codes`.*budget_key.*for update$/ },
       {
-        query: /^insert into `qr_logins`/,
+        query: /^insert into `login_codes`/,
         changed: 1,
         inspect: (sql) => {
-          expect(sql).toContain("'owner'");
-          expect(sql).toContain("'otp'");
-          expect(sql).toContain("'owner_otp'");
-          expect(sql).toContain(`'${ownerId}'`);
+          expect(sql).toContain(ownerId);
+          expect(sql).toContain("`otp_hash`");
         },
       },
       {
@@ -262,9 +196,8 @@ describe("unified OTP start", () => {
     ]);
     const result = await startLogin(
       fixture.db,
-      { ...proof, identifier: "+919987654321" },
+      { requestId, claimSecret, identifier: "+919987654321" },
       meta,
-      key,
     );
     expect(result.notification?.kind).toBe("owner");
     if (result.notification?.kind === "owner") {
@@ -275,471 +208,17 @@ describe("unified OTP start", () => {
 
   test("unknown identifier gets the identical generic shape with notification null", async () => {
     const fixture = database([
-      { query: /from `users`/ },
+      { query: /from `users`.*limit 1$/ },
       ownerSetting,
       begin,
-      { query: /from `users`.*for update/ },
-      { query: /from `staff_logins`.*for update/ },
-      { query: /from `qr_logins`.*for update/ },
-      { query: /from `staff_logins`.*limit.*for update/ },
-      { query: /^insert into `staff_logins`/, changed: 1 },
-      commit,
-    ]);
-    const result = await startLogin(
-      fixture.db,
-      { ...proof, identifier: "9999999999" },
-      meta,
-      key,
-    );
-    expect(result.requestId).toBe(requestId);
-    expect(result.notification).toBeNull();
-    expect(typeof result.expiresAt).toBe("string");
-    fixture.done();
-  });
-
-  test("disabled staff gets the identical generic shape with notification null", async () => {
-    const fixture = database([
-      { query: /from `users`/, row: { id: staffId } },
-      ownerSetting,
-      begin,
+      { query: /from `users`.*for update$/ },
+      { query: /from `login_codes`.*for update$/ },
+      { query: /from `login_codes`.*budget_key.*for update$/ },
       {
-        query: /from `users`.*for update/,
-        row: { ...staffUser, status: "disabled" },
-      },
-      { query: /from `staff_logins`.*for update/ },
-      { query: /from `qr_logins`.*for update/ },
-      { query: /from `staff_logins`.*limit.*for update/ },
-      { query: /^insert into `staff_logins`/, changed: 1 },
-      commit,
-    ]);
-    const result = await startLogin(
-      fixture.db,
-      { ...proof, identifier: "9876543210" },
-      meta,
-      key,
-    );
-    expect(result.notification).toBeNull();
-    fixture.done();
-  });
-
-  test("a non-configured super admin gets the generic unknown path, never the owner path", async () => {
-    const fixture = database([
-      { query: /from `users`/, row: { id: "other-admin" } },
-      ownerSetting,
-      begin,
-      {
-        query: /from `users`.*for update/,
-        row: { ...ownerUser, id: "other-admin" },
-      },
-      { query: /from `staff_logins`.*for update/ },
-      { query: /from `qr_logins`.*for update/ },
-      { query: /from `staff_logins`.*limit.*for update/ },
-      { query: /^insert into `staff_logins`/, changed: 1 },
-      commit,
-    ]);
-    const result = await startLogin(
-      fixture.db,
-      { ...proof, identifier: "+919987654321" },
-      meta,
-      key,
-    );
-    expect(result.notification).toBeNull();
-    fixture.done();
-  });
-
-  test("same request reuses expiry without new insert or notification", async () => {
-    const row = await staffLoginRow();
-    const fixture = database([
-      { query: /from `users`/, row: { id: staffId } },
-      ownerSetting,
-      begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/, row },
-      { query: /from `qr_logins`.*for update/ },
-      commit,
-    ]);
-    const result = await startLogin(
-      fixture.db,
-      { ...proof, identifier: "9876543210" },
-      meta,
-      key,
-    );
-    expect(result.expiresAt).toBe(String(row.expires_at));
-    expect(result.notification).toBeNull();
-    fixture.done();
-  });
-
-  test.each([
-    ["consumed", { consumed_at: iso() }],
-    ["expired", { expires_at: "2000-01-01T00:00:00.000Z" }],
-    ["guess-exhausted", { attempts: 5 }],
-  ] as const)(
-    "repeating the start of a %s staff request is rejected",
-    async (_name, changes) => {
-      const row = await staffLoginRow(changes);
-      const fixture = database([
-        { query: /from `users`/, row: { id: staffId } },
-        ownerSetting,
-        begin,
-        { query: /from `users`.*for update/, row: staffUser },
-        { query: /from `staff_logins`.*for update/, row },
-        { query: /from `qr_logins`.*for update/ },
-        rollback,
-      ]);
-      await expect(
-        startLogin(
-          fixture.db,
-          { ...proof, identifier: "9876543210" },
-          meta,
-          key,
-        ),
-      ).rejects.toMatchObject({ code: "invalid_code", status: 400 });
-      fixture.done();
-    },
-  );
-
-  test("the per-account budget blocks a sixth request", async () => {
-    const fixture = database([
-      { query: /from `users`/, row: { id: staffId } },
-      ownerSetting,
-      begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/ },
-      { query: /from `qr_logins`.*for update/ },
-      {
-        query: /from `staff_logins`.*budget_key.*limit.*for update/,
-        rows: Array.from({ length: 5 }, (_, index) => ({
-          id: `prior-${index}`,
-        })),
-      },
-      rollback,
-    ]);
-    await expect(
-      startLogin(fixture.db, { ...proof, identifier: "9876543210" }, meta, key),
-    ).rejects.toMatchObject({ code: "rate_limited", status: 429 });
-    fixture.done();
-  });
-
-  test("a request id present in both tables is refused as protocol confusion", async () => {
-    const staffRow = await staffLoginRow();
-    const ownerRow = await ownerLoginRow();
-    const fixture = database([
-      { query: /from `users`/, row: { id: staffId } },
-      ownerSetting,
-      begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/, row: staffRow },
-      { query: /from `qr_logins`.*for update/, row: ownerRow },
-      rollback,
-    ]);
-    await expect(
-      startLogin(fixture.db, { ...proof, identifier: "9876543210" }, meta, key),
-    ).rejects.toMatchObject({ code: "invalid_code", status: 400 });
-    fixture.done();
-  });
-});
-
-describe("unified OTP claim: staff path", () => {
-  test.each([
-    ["expired", { expires_at: "2000-01-01T00:00:00.000Z" }],
-    ["consumed", { consumed_at: iso() }],
-    ["guess budget exhausted", { attempts: 5 }],
-    ["permissions changed", { permission_version: 2 }],
-  ] as const)("%s challenge cannot mint a session", async (_name, changes) => {
-    const row = await staffLoginRow(changes);
-    const fixture = database([
-      { query: /from `staff_logins`/, row },
-      { query: /from `qr_logins`/ },
-      begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/, row },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("wrong code spends one attempt under compare-and-set without a session", async () => {
-    const row = await staffLoginRow();
-    const fixture = database([
-      { query: /from `staff_logins`/, row },
-      { query: /from `qr_logins`/ },
-      begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/, row },
-      {
-        query: /^update `staff_logins`/,
+        query: /^insert into `login_codes`/,
         changed: 1,
         inspect: (sql) => {
-          expect(sql).toContain("`attempts` = 0");
-          expect(sql).toContain("`consumed_at` is null");
-        },
-      },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "87654321" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("one successful claim consumes the code and issues a session", async () => {
-    const row = await staffLoginRow();
-    const fixture = database([
-      { query: /from `staff_logins`/, row },
-      { query: /from `qr_logins`/ },
-      begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/, row },
-      {
-        query: /^update `staff_logins`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("`consumed_at`");
-          expect(sql).toContain("`encrypted_otp` = null");
-        },
-      },
-      { query: /from `devices`.*for update/ },
-      { query: /from `users`/, row: { role: "staff", status: "active" } },
-      { query: /^insert into `devices`/, changed: 1 },
-      { query: /^insert into `sessions`/, changed: 1 },
-      commit,
-    ]);
-    const result = await claimLogin(
-      fixture.db,
-      { ...claimProof, code: "12345678" },
-      meta,
-    );
-    expect(result?.kind).toBe("staff");
-    expect(result?.userId).toBe(staffId);
-    expect(result?.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(result?.newDevice).toBe(true);
-    fixture.done();
-  });
-
-  test("a lost conditional claim cannot issue a second session", async () => {
-    const row = await staffLoginRow();
-    const fixture = database([
-      { query: /from `staff_logins`/, row },
-      { query: /from `qr_logins`/ },
-      begin,
-      { query: /from `users`.*for update/, row: staffUser },
-      { query: /from `staff_logins`.*for update/, row },
-      { query: /^update `staff_logins`/, changed: 0 },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-});
-
-describe("unified OTP claim: owner path", () => {
-  test("owner OTP claim stamps ownerProofVerifiedAt and returns kind owner", async () => {
-    const row = await ownerLoginRow();
-    const fixture = database([
-      { query: /from `staff_logins`/ },
-      { query: /from `qr_logins`/, row },
-      begin,
-      { query: /from `users`.*for update/, row: ownerUser },
-      { query: /from `qr_logins`.*for update/, row },
-      ownerSetting,
-      {
-        query: /^update `qr_logins`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("`claimed_at`");
-          expect(sql).toContain("`status` = 'claimed'");
-        },
-      },
-      { query: /from `devices`.*for update/ },
-      {
-        query: /from `users`/,
-        row: { role: "super_admin", status: "active" },
-      },
-      { query: /^insert into `devices`/, changed: 1 },
-      {
-        query: /^insert into `sessions`/,
-        changed: 1,
-        inspect: (sql) => {
-          // The owner proof stamp rides the legacy totp_verified_at column.
-          expect(sql).toContain("`totp_verified_at`");
-        },
-      },
-      commit,
-    ]);
-    const result = await claimLogin(
-      fixture.db,
-      { ...claimProof, code: "12345678" },
-      meta,
-    );
-    expect(result?.kind).toBe("owner");
-    expect(result?.userId).toBe(ownerId);
-    expect(result?.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    fixture.done();
-  });
-
-  test("wrong owner code increments otp_attempts without a session", async () => {
-    const row = await ownerLoginRow();
-    const fixture = database([
-      { query: /from `staff_logins`/ },
-      { query: /from `qr_logins`/, row },
-      begin,
-      { query: /from `users`.*for update/, row: ownerUser },
-      { query: /from `qr_logins`.*for update/, row },
-      ownerSetting,
-      {
-        query: /^update `qr_logins` set `otp_attempts`/,
-        changed: 1,
-        inspect: (sql) => expect(sql).toContain("`otp_attempts` = 0"),
-      },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "87654321" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  // For guard-clause rejections the big if condition short-circuits before
-  // configuredOwnerId, so no app_settings query is issued; the early null
-  // return still commits the transaction.
-  test.each([
-    ["expired", { expires_at: "2000-01-01T00:00:00.000Z" }],
-    ["otp expired", { otp_expires_at: "2000-01-01T00:00:00.000Z" }],
-    ["guess exhausted", { otp_attempts: 5 }],
-    ["already claimed", { claimed_at: iso() }],
-  ] as const)("%s owner row cannot mint a session", async (_name, changes) => {
-    const row = await ownerLoginRow(changes);
-    const fixture = database([
-      { query: /from `staff_logins`/ },
-      { query: /from `qr_logins`/, row },
-      begin,
-      { query: /from `users`.*for update/, row: ownerUser },
-      { query: /from `qr_logins`.*for update/, row },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("permission-changed owner row is rejected before the owner setting read", async () => {
-    const row = await ownerLoginRow({ target_permission_version: 2 });
-    // target.permissionVersion !== row.targetPermissionVersion short-circuits
-    // the guard before configuredOwnerId is evaluated.
-    const fixture = database([
-      { query: /from `staff_logins`/ },
-      { query: /from `qr_logins`/, row },
-      begin,
-      { query: /from `users`.*for update/, row: ownerUser },
-      { query: /from `qr_logins`.*for update/, row },
-      commit,
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-});
-
-describe("protocol confusion guards", () => {
-  test.each(["self", "staff"] as const)(
-    "claimLogin rejects a QR-protocol row with purpose %s",
-    async (purpose) => {
-      const row = await ownerLoginRow({
-        purpose,
-        claim_method: "qr",
-        approval_method: "session",
-      });
-      const fixture = database([
-        { query: /from `staff_logins`/ },
-        { query: /from `qr_logins`/, row },
-      ]);
-      expect(
-        await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-      ).toBeNull();
-      fixture.done();
-    },
-  );
-
-  test("claimLogin rejects an owner_proof row", async () => {
-    const row = await ownerLoginRow({
-      purpose: "owner_proof",
-      approval_method: null,
-      status: "pending",
-    });
-    const fixture = database([
-      { query: /from `staff_logins`/ },
-      { query: /from `qr_logins`/, row },
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("claimLogin rejects an owner_setup row for an active user", async () => {
-    const row = await ownerLoginRow({
-      purpose: "owner_setup",
-      approval_method: null,
-      status: "pending",
-    });
-    const fixture = database([
-      { query: /from `staff_logins`/ },
-      { query: /from `qr_logins`/, row },
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("claimLogin rejects an id present in both tables", async () => {
-    const staffRow = await staffLoginRow();
-    const ownerRow = await ownerLoginRow();
-    const fixture = database([
-      { query: /from `staff_logins`/, row: staffRow },
-      { query: /from `qr_logins`/, row: ownerRow },
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-
-  test("claimLogin returns null for an unknown request id", async () => {
-    const fixture = database([
-      { query: /from `staff_logins`/ },
-      { query: /from `qr_logins`/ },
-    ]);
-    expect(
-      await claimLogin(fixture.db, { ...claimProof, code: "12345678" }, meta),
-    ).toBeNull();
-    fixture.done();
-  });
-});
-
-describe("blank-DB /setup activation end-to-end", () => {
-  test("startLogin binds the pending owner challenge without minting a delivery code", async () => {
-    const fixture = database([
-      { query: /from `users`/, row: { id: ownerId } },
-      ownerSetting,
-      begin,
-      { query: /from `users`.*for update/, row: pendingOwnerUser },
-      { query: /from `staff_logins`.*for update/ },
-      { query: /from `qr_logins`.*for update/ },
-      { query: /from `staff_logins`.*limit.*for update/ },
-      {
-        query: /^insert into `staff_logins`/,
-        changed: 1,
-        inspect: (sql) => {
-          // Bound to the pending owner, but no encrypted code for delivery.
-          expect(sql).toContain(`'${ownerId}'`);
+          expect(sql).toContain("insert into `login_codes`");
           expect(sql).toContain("null");
         },
       },
@@ -747,157 +226,30 @@ describe("blank-DB /setup activation end-to-end", () => {
     ]);
     const result = await startLogin(
       fixture.db,
-      { ...proof, identifier: "+919987654321" },
-      meta,
-      key,
-    );
-    // Identical to an unknown identifier: no notification, no code revealed.
-    expect(result.notification).toBeNull();
-    expect(result.requestId).toBe(requestId);
-    fixture.done();
-  });
-
-  test("claimLogin verifies the setup row hash, activates the owner, and stamps the proof", async () => {
-    const setupRowId = "20000000-0000-4000-8000-000000000001";
-    const setupCode = "87654321";
-    const challengeRow = await staffLoginRow({
-      user_id: ownerId,
-      encrypted_otp: null,
-    });
-    const setupRow: Row = {
-      id: setupRowId,
-      code: "ABCD-EFGH-JKMN-PQRS",
-      claim_secret_hash: "",
-      device_label: "",
-      requested_name: null,
-      device_platform: "",
-      installation_id: null,
-      device_user_agent: null,
-      purpose: "owner_setup",
-      claim_method: "otp",
-      target_user_id: ownerId,
-      target_permission_version: null,
-      status: "pending",
-      identifier: "+919987654321",
-      granted_to: null,
-      approved_by: null,
-      approved_at: null,
-      approved_device_id: null,
-      approved_session_id: null,
-      approver_permission_version: null,
-      approval_method: null,
-      otp_hash: await loginOtpHash(setupRowId, ownerId, setupCode),
-      otp_attempts: 0,
-      otp_expires_at: iso(240_000),
-      otp_sent_at: iso(-1000),
-      totp_verified_at: null,
-      claimed_at: null,
-      expires_at: iso(240_000),
-      created_at: iso(-1000),
-    };
-    const fixture = database([
-      { query: /from `staff_logins`/, row: challengeRow },
-      { query: /from `qr_logins`/ },
-      begin,
-      { query: /from `users`.*for update/, row: pendingOwnerUser },
-      { query: /from `staff_logins`.*for update/, row: challengeRow },
-      ownerSetting,
-      { query: /from `qr_logins`.*owner_setup.*for update/, row: setupRow },
-      {
-        query: /^update `qr_logins`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("`claimed_at`");
-          expect(sql).toContain("`status` = 'claimed'");
-        },
-      },
-      {
-        query: /^update `staff_logins`/,
-        changed: 1,
-        inspect: (sql) => expect(sql).toContain("`consumed_at`"),
-      },
-      {
-        query: /^update `users`/,
-        changed: 1,
-        inspect: (sql) => {
-          expect(sql).toContain("`role` = 'super_admin'");
-          expect(sql).toContain("`status` = 'active'");
-          expect(sql).toContain("`permission_version` = 2");
-        },
-      },
-      { query: /from `devices`.*for update/ },
-      {
-        query: /from `users`/,
-        row: { role: "super_admin", status: "active" },
-      },
-      { query: /^insert into `devices`/, changed: 1 },
-      {
-        query: /^insert into `sessions`/,
-        changed: 1,
-        inspect: (sql) => expect(sql).toContain("`totp_verified_at`"),
-      },
-      commit,
-    ]);
-    const result = await claimLogin(
-      fixture.db,
-      { ...claimProof, code: setupCode },
+      { requestId, claimSecret, identifier: "unknown@example.com" },
       meta,
     );
-    expect(result?.kind).toBe("owner");
-    expect(result?.userId).toBe(ownerId);
-    expect(result?.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(result).toEqual({
+      requestId,
+      expiresAt: expect.any(String),
+      notification: null,
+    });
     fixture.done();
   });
+});
 
-  test("claimLogin rejects a wrong setup code and increments the setup row guesses", async () => {
-    const setupRowId = "20000000-0000-4000-8000-000000000001";
-    const challengeRow = await staffLoginRow({
-      user_id: ownerId,
-      encrypted_otp: null,
-    });
-    const setupRow: Row = {
-      id: setupRowId,
-      code: "ABCD-EFGH-JKMN-PQRS",
-      claim_secret_hash: "",
-      device_label: "",
-      requested_name: null,
-      device_platform: "",
-      installation_id: null,
-      device_user_agent: null,
-      purpose: "owner_setup",
-      claim_method: "otp",
-      target_user_id: ownerId,
-      target_permission_version: null,
-      status: "pending",
-      identifier: "+919987654321",
-      granted_to: null,
-      approved_by: null,
-      approved_at: null,
-      approved_device_id: null,
-      approved_session_id: null,
-      approver_permission_version: null,
-      approval_method: null,
-      otp_hash: await loginOtpHash(setupRowId, ownerId, "87654321"),
-      otp_attempts: 0,
-      otp_expires_at: iso(240_000),
-      otp_sent_at: iso(-1000),
-      totp_verified_at: null,
-      claimed_at: null,
-      expires_at: iso(240_000),
-      created_at: iso(-1000),
-    };
+describe("OTP claim", () => {
+  test("a wrong code increments attempts and returns null", async () => {
+    const row = await loginCodeRow();
     const fixture = database([
-      { query: /from `staff_logins`/, row: challengeRow },
-      { query: /from `qr_logins`/ },
+      { query: /from `login_codes`.*limit 1$/, row },
       begin,
-      { query: /from `users`.*for update/, row: pendingOwnerUser },
-      { query: /from `staff_logins`.*for update/, row: challengeRow },
-      ownerSetting,
-      { query: /from `qr_logins`.*owner_setup.*for update/, row: setupRow },
+      { query: /from `users`.*for update$/, row: user },
+      { query: /from `login_codes`.*for update$/, row },
       {
-        query: /^update `qr_logins` set `otp_attempts`/,
+        query: /^update `login_codes` set `attempts`/,
         changed: 1,
-        inspect: (sql) => expect(sql).toContain("`otp_attempts` = 0"),
+        inspect: (sql) => expect(sql).toContain("`attempts` = 0"),
       },
       commit,
     ]);
@@ -907,22 +259,51 @@ describe("blank-DB /setup activation end-to-end", () => {
     fixture.done();
   });
 
-  test("claimLogin rejects the setup path for a pending non-owner account", async () => {
-    const challengeRow = await staffLoginRow({
-      user_id: staffId,
-      encrypted_otp: null,
-    });
-    const pendingStaff: Row = {
-      ...staffUser,
-      status: "pending",
-    };
+  test("the right code consumes the challenge and creates a persistent session", async () => {
+    const row = await loginCodeRow();
     const fixture = database([
-      { query: /from `staff_logins`/, row: challengeRow },
-      { query: /from `qr_logins`/ },
+      { query: /from `login_codes`.*limit 1$/, row },
       begin,
-      { query: /from `users`.*for update/, row: pendingStaff },
-      { query: /from `staff_logins`.*for update/, row: challengeRow },
-      ownerSetting,
+      { query: /from `users`.*for update$/, row: user },
+      { query: /from `login_codes`.*for update$/, row },
+      {
+        query: /^update `login_codes` set/,
+        changed: 1,
+      },
+      { query: /from `devices`.*for update$/ },
+      {
+        query: /^select `status` from `users`.*limit 1$/,
+        row: { status: "active" },
+      },
+      { query: /^insert into `devices`/, changed: 1 },
+      {
+        query: /^insert into `sessions`/,
+        changed: 1,
+        inspect: (sql) => {
+          expect(sql).toContain("insert into `sessions`");
+          expect(sql).not.toContain("totp_verified_at");
+        },
+      },
+      commit,
+    ]);
+    const result = await claimLogin(
+      fixture.db,
+      { ...claimProof, code: "12345678" },
+      meta,
+    );
+    expect(result?.userId).toBe(userId);
+    expect(result?.name).toBe("Ravi");
+    expect(result?.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    fixture.done();
+  });
+
+  test("refuses a pending code after the account authVersion advances", async () => {
+    const stale = await loginCodeRow({ auth_version: 1 });
+    const fixture = database([
+      { query: /from `login_codes`.*limit 1$/, row: stale },
+      begin,
+      { query: /from `users`.*for update$/, row: user },
+      { query: /from `login_codes`.*for update$/, row: stale },
       commit,
     ]);
     expect(
@@ -932,109 +313,169 @@ describe("blank-DB /setup activation end-to-end", () => {
   });
 });
 
-describe("owner-only code list", () => {
-  const auth: AuthContext = {
-    userId: ownerId,
-    deviceId: "owner-device",
-    sessionId: "owner-session",
-    role: "super_admin",
-    permissionVersion: 1,
+describe("first-owner setup claim", () => {
+  const setupId = "20000000-0000-4000-8000-000000000001";
+  const pendingOwner: Row = {
+    id: ownerId,
+    name: "Owner",
+    phone: "+919987654321",
+    email: null,
+    status: "pending",
+    auth_version: 1,
+    created_at: iso(-10000),
   };
-  function authority(): Step[] {
-    return [
-      begin,
-      { query: /from `users`.*for update/, row: ownerUser },
-      {
-        query: /from `devices`.*for update/,
-        row: {
-          id: "owner-device",
-          revoked_at: null,
-          last_seen_at: iso(),
-        },
-      },
-      {
-        query: /from `sessions`.*for update/,
-        row: {
-          id: "owner-session",
-          revoked_at: null,
-          expires_at: iso(86_400_000),
-          totp_verified_at: null,
-        },
-      },
-      ownerSetting,
-    ];
+  async function setupRow(otp = "87654321"): Promise<Row> {
+    return {
+      id: setupId,
+      user_id: ownerId,
+      auth_version: 1,
+      identifier_hash: "d".repeat(64),
+      budget_key: ownerSetupBudgetKey(ownerId),
+      claim_secret_hash: "",
+      installation_id: "",
+      device_label: "",
+      otp_hash: await ownerSetupCodeHash(setupId, ownerId, otp),
+      attempts: 0,
+      created_at: iso(-1000),
+      expires_at: iso(240_000),
+      consumed_at: null,
+    };
   }
 
-  test("lists only staff codes; owner OTP rows never appear", async () => {
-    const row = await staffLoginRow({
-      name: "Operator",
-      username: "operator",
-      encrypted_otp: await sealLoginCode("12345678", requestId, key),
+  test("a wrong setup code counts against the setup row", async () => {
+    const challenge = await loginCodeRow({
+      user_id: ownerId,
+      auth_version: 1,
     });
     const fixture = database([
-      ...authority(),
+      { query: /from `login_codes`.*limit 1$/, row: challenge },
+      begin,
+      { query: /from `users`.*for update$/, row: pendingOwner },
+      { query: /from `login_codes`.*for update$/, row: challenge },
+      ownerSetting,
       {
-        query: /from `staff_logins`/,
-        row,
-        inspect: (sql) => {
-          // The query itself excludes super admins and null encrypted copies.
-          expect(sql).toContain("inner join `users`");
-          expect(sql).toContain("`staff_logins`.`encrypted_otp` is not null");
-        },
+        query: /from `login_codes`.*budget_key.*for update$/,
+        row: await setupRow(),
       },
       {
-        query: /^insert into `management_events`/,
+        query: /^update `login_codes` set `attempts`/,
+        changed: 1,
+        inspect: (sql) => expect(sql).toContain("`attempts` = 0"),
+      },
+      commit,
+    ]);
+    expect(
+      await claimLogin(fixture.db, { ...claimProof, code: "11111111" }, meta),
+    ).toBeNull();
+    fixture.done();
+  });
+
+  test("the setup code activates the owner and creates a persistent session", async () => {
+    const challenge = await loginCodeRow({
+      user_id: ownerId,
+      auth_version: 1,
+    });
+    const fixture = database([
+      { query: /from `login_codes`.*limit 1$/, row: challenge },
+      begin,
+      { query: /from `users`.*for update$/, row: pendingOwner },
+      { query: /from `login_codes`.*for update$/, row: challenge },
+      ownerSetting,
+      {
+        query: /from `login_codes`.*budget_key.*for update$/,
+        row: await setupRow(),
+      },
+      { query: /^update `login_codes` set/, changed: 1 },
+      { query: /^update `login_codes` set/, changed: 1 },
+      {
+        query: /^update `users` set/,
         changed: 1,
         inspect: (sql) => {
-          expect(sql).toContain("'staff.codes.reveal'");
-          expect(sql).not.toContain("12345678");
+          expect(sql).toContain("`status` = 'active'");
+        },
+      },
+      { query: /from `devices`.*for update$/ },
+      {
+        query: /^select `status` from `users`.*limit 1$/,
+        row: { status: "active" },
+      },
+      { query: /^insert into `devices`/, changed: 1 },
+      { query: /^insert into `sessions`/, changed: 1 },
+      commit,
+    ]);
+    const result = await claimLogin(
+      fixture.db,
+      { ...claimProof, code: "87654321" },
+      meta,
+    );
+    expect(result?.userId).toBe(ownerId);
+    expect(result?.name).toBe("Owner");
+    expect(result?.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    fixture.done();
+  });
+});
+
+describe("owner-only code list", () => {
+  const env: TelegramAuthorityEnvironment = {
+    TELEGRAM_ADMIN_ID: "12345",
+    TELEGRAM_WEBHOOK_SECRET: "code-list-test-secret".padEnd(32, "x"),
+  };
+  const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
+    updateId: 70,
+    actorId: 12345,
+    chatId: 12345,
+    chatType: "private",
+    messageTimestamp: Math.floor(Date.now() / 1000),
+  });
+  if (!actor) throw new Error("actor_factory_failed");
+  const managementActor: TelegramManagementActor = {
+    source: "telegram",
+    env,
+    telegram: actor,
+  };
+
+  test("lists live request metadata without revealing codes and writes no audit events", async () => {
+    const row = await loginCodeRow();
+    row.name = "Ravi";
+    row.phone = "+919876543210";
+    const fixture = database([
+      begin,
+      {
+        query: /from `login_codes` inner join `users`/,
+        row,
+        inspect: (sql) => {
+          expect(sql).toContain("`users`.`auth_version`");
         },
       },
       commit,
     ]);
-    const page = await listLoginCodes(fixture.db, auth, key);
-    expect(page.codes).toHaveLength(1);
-    expect(page.codes[0]?.code).toBe("12345678");
-    expect(page.codes[0]?.userId).toBe(staffId);
+    const page = await listLoginCodes(fixture.db, managementActor);
+    expect(page.codes).toEqual([
+      {
+        requestId,
+        userId,
+        name: "Ravi",
+        phone: "+919876543210",
+        deviceLabel: meta.label,
+        createdAt: iso(-1000),
+        expiresAt: iso(240_000),
+      },
+    ]);
+    expect(page.codes[0]).not.toHaveProperty("code");
+    expect(JSON.stringify(page)).not.toContain("12345678");
     fixture.done();
   });
 
   test("empty code list returns no codes and writes no audit events", async () => {
     const fixture = database([
-      ...authority(),
-      { query: /from `staff_logins`/ },
+      begin,
+      { query: /from `login_codes` inner join `users`/ },
       commit,
     ]);
-    const page = await listLoginCodes(fixture.db, auth, key);
-    expect(page).toEqual({ codes: [], nextCursor: null });
-    fixture.done();
-  });
-
-  test("staff cannot read codes even with a forged owner context", async () => {
-    const fixture = database([
-      begin,
-      {
-        query: /from `users`.*for update/,
-        row: { ...staffUser, id: ownerId },
-      },
-      {
-        query: /from `devices`.*for update/,
-        row: { id: "owner-device", revoked_at: null, last_seen_at: iso() },
-      },
-      {
-        query: /from `sessions`.*for update/,
-        row: {
-          id: "owner-session",
-          revoked_at: null,
-          expires_at: iso(86_400_000),
-          totp_verified_at: null,
-        },
-      },
-      rollback,
-    ]);
-    await expect(
-      listLoginCodes(fixture.db, { ...auth, role: "staff" }, key),
-    ).rejects.toBeInstanceOf(AuthorizationError);
+    expect(await listLoginCodes(fixture.db, managementActor)).toEqual({
+      codes: [],
+      nextCursor: null,
+    });
     fixture.done();
   });
 });

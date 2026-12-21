@@ -6,9 +6,9 @@
 - Hosting policy and free budget: [AGENTS.md](AGENTS.md) Section 4.2.
 - Version bump rules: [AGENTS.md](AGENTS.md) Section 4.0.1.
 - Approval and secret-file rules: [AGENTS.md](AGENTS.md) Sections 4.1 and 5.
-- App bindings and provider allowances: [spec.md](apps/app/spec.md) Section 11.
+- App bindings and provider allowances: [old-spec.md](apps/app/old-spec.md#11-infra-facts).
 - Website bindings: [APP.md](apps/web/APP.md) Section 8.
-- Rebuild gate: confirmed rules in [spec.md](apps/app/spec.md#confirmed-rebuild-requirements) are the contract. Deployment, provisioning and live migration stay paused until authorized and unfinished owner login and Telegram admin items are reviewed.
+- Rebuild gate: confirmed rules in [spec.md](apps/app/spec.md) are the contract. Deployment, provisioning and live migration stay paused until authorized and the open auth and Telegram control launch checks are reviewed.
 
 ## 1. Cloudflare access
 
@@ -35,7 +35,7 @@
 
 ### App sign-in Turnstile
 
-Browser sign-in on the app origin uses its own Turnstile widget, separate from the website widget above; website keys do not work for the app host. Bindings and sign-in behavior: [spec.md](apps/app/spec.md) Sections 8 and 11.
+Browser login and wide QR start on the app origin use their own Turnstile widget, separate from the website widget above; website keys do not work for the app host. Sign-in behavior: [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security); bindings: [old-spec.md](apps/app/old-spec.md#bindings--vars).
 
 - GitHub Actions variable `APP_TURNSTILE_SITE_KEY` reaches the app Worker as the `TURNSTILE_SITE_KEY` var, and GitHub Actions secret `APP_TURNSTILE_SECRET_KEY` reaches it as the `TURNSTILE_SECRET_KEY` secret.
 - Deploy injects both bindings only when both values are non-empty, and the deploy run warns while either is unset.
@@ -61,23 +61,23 @@ Quick setup:
 1. Create the Telegram bot with BotFather.
 2. Add these GitHub settings privately under **Settings > Secrets and variables > Actions**:
 
-| GitHub setting            | Kind     | Value                                                                                                                          |
-| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                                                                                                |
-| `TELEGRAM_WEBHOOK_SECRET` | Secret   | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash                                            |
-| `TELEGRAM_ADMIN_ID`       | Variable | Primary owner's permanent numeric Telegram user ID; owner codes, step-up proofs and setup go only to this private chat         |
-| `TELEGRAM_GROUP_ID`       | Variable | Optional. Private group's negative numeric chat ID; group commands and staff code delivery to the group are skipped without it |
-| `TOTP_ENCRYPTION_KEY`     | Secret   | Canonical base64url encoding of 32 random private bytes                                                                        |
+| GitHub setting            | Kind     | Value                                                                                                                                                                                                                            |
+| ------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                                                                                                                                                                                                  |
+| `TELEGRAM_WEBHOOK_SECRET` | Secret   | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash                                                                                                                                              |
+| `TELEGRAM_ADMIN_ID`       | Variable | Single Telegram bot admin and configured owner's permanent numeric Telegram user ID; setup, user management and owner OTPs go only to this private chat; other users' OTPs fall back here only when `TELEGRAM_GROUP_ID` is unset |
+| `TELEGRAM_GROUP_ID`       | Variable | Optional. Private group's negative numeric chat ID; receives OTPs for all other users. Group chat grants no command authority                                                                                                    |
+| `TOTP_ENCRYPTION_KEY`     | Secret   | Canonical base64url encoding of 32 random private bytes; signs login admission tickets                                                                                                                                           |
 
-3. Send `/start` privately to the bot so it can reply to the owner.
+3. Send `/start` privately to the bot from the configured admin chat.
 
 - CI validates `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID` when set, `TELEGRAM_WEBHOOK_SECRET` (length and character rules, no whitespace) and `TOTP_ENCRYPTION_KEY` before migration or deployment.
 - Deploy writes the secrets to the Worker and registers `<APP_URL>/api/telegram/webhook`. Any setup or registration error fails the deploy.
-- Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it without a rotation procedure makes existing encrypted sign-in codes unreadable.
+- Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it invalidates active sign-in and QR admission tickets; users request a fresh code.
 - Store local Worker credentials in `apps/app/.dev.vars`, outside version control.
-- Staff OTP behavior and Telegram authority: [staff sign-in](apps/app/spec.md#authentication---staff-otps) and [Telegram](apps/app/spec.md#telegram). Staff codes go to the configured private group (with the owner's protected code view as fallback); owner codes and owner step-up proofs go only to the primary owner's private chat. Email/SMS integrations are deferred and no Pingram sender is wired.
+- OTP behavior and Telegram control: [sign-in, OTP and anti-abuse security](apps/app/spec.md#sign-in-otp-and-anti-abuse-security), [QR code sign-in](apps/app/spec.md#qr-code-sign-in) and [People, access and Telegram control](apps/app/spec.md#people-access-and-telegram-control). The configured owner's OTPs go only to the private chat (`TELEGRAM_ADMIN_ID`); every other user's OTPs go to the configured group (`TELEGRAM_GROUP_ID`), falling back to `TELEGRAM_ADMIN_ID` only when no group is set. OTPs never go anywhere else. Only the configured admin chat runs setup and user commands, with a single-use 5-minute confirmation step on writes.
 - Never copy OTP codes into deployment or diagnostic logs.
-- Pre-rollout checks: verify group delivery for staff codes, private-chat delivery for owner codes and step-up proofs, command allowlist, automatic request/claim, independent device-request codes, identical central/group staff codes, original expiry after delivery failure, atomic claims, revoked/disabled-account rejection, persistent staff sessions and sliding owner sessions.
+- Pre-rollout checks: verify private-chat delivery for owner OTPs, group delivery for other users' OTPs and owner private-chat fallback when no group is set, Turnstile on plain-browser login and wide QR start, automatic request/claim, 8-digit single-use OTP with hashed storage and attempt limit 5, 16-character QR code with 10-minute expiry, signed ticket and last-4-character confirmation, atomic claims, revoked/disabled-account rejection, persistent sign-in until sign-out, device revoke or disable/reset, and Telegram setup and user commands with single-use 5-minute confirmations.
 
 ## 4. Pipeline
 
@@ -113,7 +113,7 @@ Quick setup:
 - `web-ci` and `app-build` build once and upload `ks-web-out`, `ks-app-renderer` and `ks-app-electron`; the deploy jobs download those artifacts and never rebuild.
 - `ks-app-renderer` is built once with the normalized API origin and reused by the desktop matrix, the Android APK and the deployed app Worker. `ks-app-electron` is compiled once and reused across the desktop matrix.
 - `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations and deploys the Worker with `bunx wrangler deploy` from the downloaded export.
-- Each browser shard uses two workers and the built demo bundle that `apps/app/scripts/demo/serve-ui-test.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and commands: [spec.md](apps/app/spec.md#14-dev--test).
+- Each browser shard uses two workers and the built demo bundle that `apps/app/scripts/demo/serve-ui-test.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and commands: [old-spec.md](apps/app/old-spec.md#14-dev--test).
 - Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup, and tolerates artifacts or runs a concurrent job already deleted.
 - Native packaging runs on a planned native release and matching manual dispatch targets, not routine pushes or PRs. Publication downloads only `ks-biz-app-*` installer artifacts.
 - A planned native release deploys the app Worker only after successful `publish-releases`. A routine push deploys it with publication skipped. A failed native release never deploys a newer app Worker.
@@ -122,8 +122,8 @@ Quick setup:
 - Only `publish-releases` writes R2 release state. Order: upload artifacts, run artifact smoke checks (stored sizes and APK SHA-256), upload Electron feeds, run feed smoke checks, write `latest.json` (activates release), prune old objects (best effort). Failed checks leave the active manifest unchanged; feed-check failure restores active feeds.
 - Jobs have explicit timeouts. Temporary handoff artifacts retain for 1 day as a cleanup fallback; R2 remains release distribution.
 - Planned release safeguards:
-  - R2 budget: verify account-wide free allowance headroom, bound publication storage/operations (including release overlap and failed-upload cleanup) and refuse over-budget publication while preserving the last working release. Evidence and allowances: [S16](SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance) and [spec.md](apps/app/spec.md) Section 11.
-  - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Requirements and rollout plan: [spec.md](apps/app/spec.md) Section 12 and [backlog.md](apps/app/backlog.md).
+  - R2 budget: verify account-wide free allowance headroom, bound publication storage/operations (including release overlap and failed-upload cleanup) and refuse over-budget publication while preserving the last working release. Evidence and allowances: [S16](SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance) and [old-spec.md](apps/app/old-spec.md#11-infra-facts).
+  - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Requirements and rollout plan: [old-spec.md](apps/app/old-spec.md#12-updates--versioning) and [backlog.md](apps/app/backlog.md).
 
 ## 5. Android signing
 
@@ -142,26 +142,26 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 | `ANDROID_KEY_PASSWORD` | Keystore/key password |
 
 - CI decodes the key into `apps/android/android/keystore.properties` on the runner, builds the release APK with Gradle and verifies its signature with `apksigner`. Missing signing secrets fail the job.
-- Native targets, application ID, permissions and version code: [spec.md](apps/app/spec.md) Section 5.2.
+- Native targets, application ID, permissions and version code: [old-spec.md](apps/app/old-spec.md#52-android-native-project).
 
 ## Database setup
 
-1. Provision a **TiDB Cloud Starter Free** MySQL-compatible instance with zero spending and no payment method (allowances: [spec.md](apps/app/spec.md) Section 11).
+1. Provision a **TiDB Cloud Starter Free** MySQL-compatible instance with zero spending and no payment method (allowances: [old-spec.md](apps/app/old-spec.md#provider-allowances)).
 2. In the TiDB console, create an empty `kataria_syntex` database with character set `utf8mb4` and collation `utf8mb4_bin`. Create a separate `kataria_syntex_dev` database for local API development. Each is one complete business database, never a shard.
 3. Copy the instance's MySQL connection URL, select the database, keep its explicit port (usually `4000`) and percent-encode special characters in the username or password. Keep the URL private.
 4. Add the deployment URL as GitHub Actions secret `TIDB_DATABASE_URL`. CI uses it for migrations and writes it to Worker secret `DATABASE_URL`.
 5. For local API work, set `DATABASE_URL` in `apps/app/.dev.vars`. For local migration commands, set the development URL privately in your shell's `DATABASE_URL` environment variable (`migrate-db.ts` does not read `.dev.vars`).
 
 - Connection transport: the Worker uses TiDB's HTTPS SQL gateway; `migrate-db.ts` uses MySQL over TLS with certificate verification. Ensure the owner's machine and CI runner have network access to the instance.
-- Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial owner setup runs through the primary owner's private Telegram `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#owner-access-and-recovery)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
+- Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial setup runs through the configured Telegram admin's private `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#people-access-and-telegram-control)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
 - Local migration files are prepared but unapplied. The rebuild's auth/profile and Electron IPC changes require an appropriate `minAppVersion` floor at an authorized release ([AGENTS.md](AGENTS.md) Section 4.0.1).
 - History maintenance: the app Worker runs a five-minute cron (`*/5 * * * *`) with `HISTORY_PURGE_ENABLED=false` by default in `apps/app/wrangler.jsonc`. Complete migration snapshot validation and the checkpointed backfill before enabling `HISTORY_PURGE_ENABLED` during an authorized rollout; app requests never run physical purge.
-- Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0003_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then ([spec.md](apps/app/spec.md#part-2---tech)).
+- Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0003_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then ([old-spec.md](apps/app/old-spec.md#part-2---tech)).
 - Pre-production live verification (after authorized setup):
   - TiDB HTTP interactive transactions are marked experimental; local contract tests do not prove live database correctness.
-  - Verify owner setup through the private Telegram chat, staff roles and permissions ([spec.md](apps/app/spec.md#staff-accounts-and-work-permissions)), automatic code request/claim and concurrent single-use claims, reset/revocation, strict budgets, stock transactions and history rollback.
-  - Verify bounded history expiry cleanup, read/restore cutoff, durable version numbering/save deduplication, retained evidence and scoped cursor lists across all shells ([spec.md](apps/app/spec.md) Part 1 and Sections 7/13).
-  - Verify diagnostics Super Admin-only access, redaction, expiry, row/byte/write caps, inquiry headroom and failure isolation (stock saves must succeed and never replay if D1 or Telegram fails).
+  - Verify owner setup through the private Telegram chat, user management commands and confirmations, OTP delivery routing, QR self-sign-in, automatic code request/claim and concurrent single-use claims, reset/revocation, strict budgets, stock transactions and history rollback ([spec.md](apps/app/spec.md#people-access-and-telegram-control), [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security), [spec.md](apps/app/spec.md#qr-code-sign-in)).
+  - Verify bounded history expiry cleanup, read/restore cutoff, durable version numbering/save deduplication, retained evidence and scoped cursor lists across all shells ([old-spec.md](apps/app/old-spec.md#7-api), [old-spec.md](apps/app/old-spec.md#13-caching)).
+  - Verify diagnostics Telegram admin-only access, redaction, expiry, row/byte/write caps, inquiry headroom and failure isolation (stock saves must succeed and never replay if D1 or Telegram fails).
 
 ## Database changes
 
@@ -173,7 +173,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 - MySQL DDL commits statement by statement. After a failed migration, inspect and repair the partial schema before retrying; the script never resets or drops the database.
 - App deployments apply TiDB migrations before publishing the Worker.
 - Website deployments apply D1 migrations before deploying the Worker so `wrangler.jsonc` carries the real DB ID.
-- The linear migration history in `apps/app/drizzle/` carries the schema cleanup: applying it drops the `owner_authenticators` table, drops the legacy `parties` columns `booking_station`, `godown_address` and `distance_km`, drops `companies.terms`, and replaces the `color_recipes` schema with its denier, color and note fields. Take and verify a backup before running any migration against a live database.
+- The linear migration history in `apps/app/drizzle/` carries the schema cleanup: applying it drops the `owner_authenticators` table, drops the legacy `parties` columns `booking_station`, `godown_address` and `distance_km`, drops `companies.terms`, replaces the `color_recipes` schema with its denier, color and note fields, and runs `20261221203156_cleanup_auth_management`. That migration creates `login_codes`, adds `users.auth_version`, `qr_logins.approver_auth_version` and `telegram_pending_actions.chat_id`, makes `operation_records.company_id` and `users.phone` required, removes the retired staff-login, work-role, Telegram admin allowlist and owner-proof tables and columns, and drops legacy QR and user columns. Take and verify a backup before running any migration against a live database.
 
 ## Backups
 
@@ -192,7 +192,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 - A version below the live release fails the plan as a downgrade.
 - Manual dispatch `targets`: `auto` applies the same path routing as a push, `web` and `app` build and deploy that target, `desktop` and `android` package that platform only, `native` releases both native legs, publishes them and deploys the app, `all` runs every lane with full checks and deploys every target, and `validate` runs every validation lane without deploying. `web`, `app`, `native` and `all` must run from `main`.
 - Manual `targets: desktop` or `targets: android` builds that target only without publishing a combined release; cleanup removes the temporary artifacts at run end.
-- Installer names, manifest fields, feeds and version floor: [spec.md](apps/app/spec.md) Section 12.
+- Installer names, manifest fields, feeds and version floor: [old-spec.md](apps/app/old-spec.md#12-updates--versioning).
 - Windows and Linux packaged installs require `resources/app-update.yml` and a baked feed URL; missing feed config reports `update_feed_missing`.
 
 ## Monitoring and upgrades

@@ -8,75 +8,11 @@ import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
 
-import {
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../../src/server/db/auth-fixture";
+import { databaseEnv, headers, sessionReply } from "./session-fixture";
 
 afterEach(() => mock.restore());
-function session(
-  role = "staff",
-  assigned = false,
-  permissions = fixtureWorkRoleRow.permissions,
-) {
-  const now = new Date();
-  return Response.json(
-    {
-      rows: [
-        [
-          "staff",
-          "Staff member",
-          "staff.member",
-          "+919987654321",
-          null,
-          "session",
-          "device",
-          "Browser",
-          "web",
-          role,
-          "active",
-          "1",
-          assigned ? fixtureWorkRoleId : null,
-          null,
-          null,
-          new Date(now.getTime() + 30 * 86_400_000).toISOString(),
-          now.toISOString(),
-          ...Object.values(
-            assigned
-              ? { ...fixtureWorkRoleRow, permissions, all_work_permissions: 0 }
-              : Object.fromEntries(
-                  Object.keys(fixtureWorkRoleRow).map((key) => [key, null]),
-                ),
-          ).map((value) => (value === null ? null : String(value))),
-        ],
-      ],
-      types: [
-        { name: "user_id", type: "VARCHAR" },
-        { name: "name", type: "VARCHAR" },
-        { name: "username", type: "VARCHAR" },
-        { name: "phone", type: "VARCHAR" },
-        { name: "email", type: "VARCHAR" },
-        { name: "session_id", type: "VARCHAR" },
-        { name: "device_id", type: "VARCHAR" },
-        { name: "device_label", type: "VARCHAR" },
-        { name: "device_platform", type: "VARCHAR" },
-        { name: "role", type: "VARCHAR" },
-        { name: "status", type: "VARCHAR" },
-        { name: "permission_version", type: "INT" },
-        { name: "work_role_id", type: "VARCHAR" },
-        { name: "session_revoked_at", type: "VARCHAR" },
-        { name: "device_revoked_at", type: "VARCHAR" },
-        { name: "expires_at", type: "VARCHAR" },
-        { name: "last_seen_at", type: "VARCHAR" },
-        ...Object.entries(fixtureWorkRoleRow).map(([name, value]) => ({
-          name,
-          type: typeof value === "number" ? "INT" : "VARCHAR",
-        })),
-      ],
-      rowsAffected: 0,
-    },
-    { headers: { "TiDB-Session": "test-session" } },
-  );
+function session() {
+  return sessionReply();
 }
 
 function databaseReply() {
@@ -128,7 +64,7 @@ function rowReply(query: string, values: RegisterValues) {
 }
 
 /** Serves one packing, challan and job work row to the search queries. */
-function mockRegisterRows(permissions: string[] = ["stock.view"]) {
+function mockRegisterRows() {
   const timestamp = "2026-11-26T00:00:00.000Z";
   const send = jobWorkSendRecordSchema.parse({
     companyId: "company",
@@ -204,7 +140,7 @@ function mockRegisterRows(permissions: string[] = ["stock.view"]) {
     totalNetKg: 10,
   });
   spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(session("staff", true, JSON.stringify(permissions)))
+    .mockResolvedValueOnce(session())
     .mockImplementation((async (
       _url: string | URL | Request,
       init?: RequestInit,
@@ -261,14 +197,6 @@ function mockRegisterRows(permissions: string[] = ["stock.view"]) {
     }) as unknown as typeof fetch);
 }
 
-const headers = {
-  Authorization: `Bearer ${"A".repeat(43)}`,
-  "X-App-Version": APP_VERSION,
-};
-const databaseEnv = {
-  DATABASE_URL: "mysql://test:test@database.example.invalid/test",
-} as Env;
-
 describe("workspace search", () => {
   test.each(["", "?q=", `?q=${"x".repeat(101)}`, "?q=test&category=invalid"])(
     "rejects invalid query %s",
@@ -283,15 +211,17 @@ describe("workspace search", () => {
       expect(await response.json()).toEqual({ error: "invalid_request" });
     },
   );
-  test("staff without a work role cannot search any category", async () => {
-    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      session(),
-    );
+  test("reads every search category for any signed-in user", async () => {
+    const transport = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(session())
+      .mockImplementation((async () =>
+        databaseReply()) as unknown as typeof fetch);
     const response = await app.request(
       "/api/search?q=test&company=company",
       { headers },
       databaseEnv,
     );
+    expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       orders: [],
       packing: [],
@@ -299,49 +229,21 @@ describe("workspace search", () => {
       challans: [],
       masters: [],
     });
-    expect(transport).toHaveBeenCalledTimes(1);
+    const sql = transport.mock.calls
+      .slice(1)
+      .map((call) => call[1]?.body?.toString() ?? "");
+    expect(sql.filter((query) => query.includes("from `orders`"))).toHaveLength(
+      1,
+    );
+    expect(
+      sql.filter((query) => query.includes("from `operation_records`")),
+    ).toHaveLength(3);
+    expect(
+      sql.filter((query) =>
+        /from `(companies|parties|colors|qualities|tare_items)`/.test(query),
+      ),
+    ).toHaveLength(5);
   });
-  test.each([
-    { permissions: ["orders.view"], orders: 1, operations: 0, masters: 0 },
-    { permissions: ["challans.manage"], orders: 0, operations: 1, masters: 0 },
-    { permissions: ["packing.manage"], orders: 0, operations: 1, masters: 0 },
-    { permissions: ["masters.manage"], orders: 0, operations: 0, masters: 5 },
-    { permissions: ["stock.view"], orders: 0, operations: 3, masters: 5 },
-  ])(
-    "reads only the records $permissions may open",
-    async ({ permissions, orders, operations, masters }) => {
-      const transport = spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(
-          session("staff", true, JSON.stringify(permissions)),
-        )
-        .mockImplementation((async () =>
-          databaseReply()) as unknown as typeof fetch);
-      const response = await app.request(
-        "/api/search?q=test&company=company",
-        { headers },
-        databaseEnv,
-      );
-      expect(response.status).toBe(200);
-      const body = (await response.json()) as Record<string, unknown>;
-      expect(body.packing).toEqual([]);
-      expect(body.challans).toEqual([]);
-      expect(body.masters).toEqual([]);
-      const sql = transport.mock.calls
-        .slice(1)
-        .map((call) => call[1]?.body?.toString() ?? "");
-      expect(
-        sql.filter((query) => query.includes("from `orders`")),
-      ).toHaveLength(orders);
-      expect(
-        sql.filter((query) => query.includes("from `operation_records`")),
-      ).toHaveLength(operations);
-      expect(
-        sql.filter((query) =>
-          /from `(companies|parties|colors|qualities|tare_items)`/.test(query),
-        ),
-      ).toHaveLength(masters);
-    },
-  );
   test("maps packing, challan and job work hits to their detail links", async () => {
     mockRegisterRows();
     const response = await app.request(
@@ -382,8 +284,8 @@ describe("workspace search", () => {
     ]);
     expect(body.challans[0]?.subtitle).toContain("Yellow Traders");
   });
-  test("keeps register hits behind their own work permissions", async () => {
-    mockRegisterRows(["packing.manage"]);
+  test("returns every register hit for any signed-in user", async () => {
+    mockRegisterRows();
     const body = (await (
       await app.request(
         "/api/search?q=yellow&company=company",
@@ -392,8 +294,8 @@ describe("workspace search", () => {
       )
     ).json()) as SearchResponse;
     expect(body.packing).toHaveLength(1);
-    expect(body.job_work).toEqual([]);
-    expect(body.challans).toEqual([]);
+    expect(body.job_work).toHaveLength(1);
+    expect(body.challans).toHaveLength(1);
     expect(body.masters).toEqual([]);
   });
   test("requires authentication", async () => {

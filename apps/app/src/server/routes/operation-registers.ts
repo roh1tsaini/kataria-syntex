@@ -12,16 +12,12 @@ import {
   packingRegisterCriteriaSchema,
   packingSaveSchema,
 } from "@kataria-syntex/shared/packing-challan";
-import { operationPermissions } from "@kataria-syntex/shared/packing-challan-core";
 import { stockOperationReferenceSchema } from "@kataria-syntex/shared/stock-operation";
 import type {
   ChallanRegisterCriteria,
   PackingRegisterCriteria,
 } from "@kataria-syntex/shared/packing-challan-core";
-import {
-  businessTransaction,
-  requireWorkPermission,
-} from "../auth/permissions";
+import { businessTransaction } from "../auth/permissions";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
@@ -60,12 +56,9 @@ const stockQuery = companyQuery.extend({
   q: string().trim().max(200).optional(),
 });
 
-export function registerRoute(
-  permission: (typeof operationPermissions)[keyof typeof operationPermissions],
-) {
+export function registerRoute() {
   const route = new Hono<AuthEnv>();
   route.use("*", requireAuth);
-  route.use("*", requireWorkPermission(permission));
   route.onError((error, c) => {
     if (error instanceof RegisterError) {
       return apiError(c, error.code, error.status);
@@ -87,45 +80,37 @@ export function registerRoute(
   return route;
 }
 
-export function registerSaveLookup(
-  route: Hono<AuthEnv>,
-  permission: (typeof operationPermissions)[keyof typeof operationPermissions],
-  scope: string,
-) {
-  route.get(
-    "/operations/:id",
-    requireWorkPermission(permission, { readOnly: true }),
-    async (c) => {
-      const parsed = stockOperationReferenceSchema.safeParse({
-        id: c.req.param("id"),
-        createdAt: c.req.query("createdAt"),
-      });
-      if (!parsed.success) return apiError(c, "invalid_request", 400);
-      const { id, createdAt } = parsed.data;
-      const db = getDb(c.env);
-      const auth = c.get("auth");
-      const found = isExpiredIntentResolutionWindow(createdAt)
-        ? await businessTransaction(db, auth, permission, (tx) =>
-            resolveStockOperationLookup(tx, auth.userId, id, createdAt),
-          )
-        : await getStockOperation(db, auth.userId, id);
-      if (found.status === "not_saved") return c.json({ status: "not_saved" });
-      if (
-        found.status !== "committed" ||
-        found.scope !== scope ||
-        found.createdAt !== createdAt
-      )
-        return c.json({ status: "unknown" });
-      const result = operationRequestResultSchema.safeParse(found.result);
-      if (!result.success) throw new OperationError("operation_corrupt", 500);
-      return c.json({ status: "committed", result: result.data });
-    },
-  );
+export function registerSaveLookup(route: Hono<AuthEnv>, scope: string) {
+  route.get("/operations/:id", async (c) => {
+    const parsed = stockOperationReferenceSchema.safeParse({
+      id: c.req.param("id"),
+      createdAt: c.req.query("createdAt"),
+    });
+    if (!parsed.success) return apiError(c, "invalid_request", 400);
+    const { id, createdAt } = parsed.data;
+    const db = getDb(c.env);
+    const auth = c.get("auth");
+    const found = isExpiredIntentResolutionWindow(createdAt)
+      ? await businessTransaction(db, auth, (tx) =>
+          resolveStockOperationLookup(tx, auth.userId, id, createdAt),
+        )
+      : await getStockOperation(db, auth.userId, id);
+    if (found.status === "not_saved") return c.json({ status: "not_saved" });
+    if (
+      found.status !== "committed" ||
+      found.scope !== scope ||
+      found.createdAt !== createdAt
+    )
+      return c.json({ status: "unknown" });
+    const result = operationRequestResultSchema.safeParse(found.result);
+    if (!result.success) throw new OperationError("operation_corrupt", 500);
+    return c.json({ status: "committed", result: result.data });
+  });
 }
 
 export function operationRegisterRoute(kind: "packing" | "challan") {
-  const route = registerRoute(operationPermissions[kind]);
-  registerSaveLookup(route, operationPermissions[kind], `${kind}.save`);
+  const route = registerRoute();
+  registerSaveLookup(route, `${kind}.save`);
   route.get("/", async (c) => {
     const criteriaSchema =
       kind === "packing"

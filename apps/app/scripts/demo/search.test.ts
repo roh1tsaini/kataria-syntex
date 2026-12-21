@@ -400,7 +400,9 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
     false,
   );
 
-  const bin = (await (await api.request("/api/recycle-bin")).json()) as {
+  const bin = (await (
+    await api.request("/api/recycle-bin?company=demo-company")
+  ).json()) as {
     items: {
       entity: string;
       id: string;
@@ -470,6 +472,225 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
   );
   expect(missing.status).toBe(404);
   expect(await missing.json()).toEqual({ error: "not_found" });
+});
+
+test("BOX numbers use a separate counter for each firm", async () => {
+  const api = createDemoApi();
+  const json = { "Content-Type": "application/json" };
+  const operationHeaders = () => ({
+    ...json,
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  });
+  const packingBody = (companyId: string) => ({
+    revision: null,
+    reason: "",
+    fields: {
+      companyId,
+      date: "2026-11-26",
+      lotNo: "BOX-FIRM-LOT",
+      colorId: null,
+      colorLabel: "",
+      denier: "150D/48",
+      tubeTareId: null,
+      tubeTareLabel: "",
+      tubeGrams: 0,
+      boxTareId: null,
+      boxTareLabel: "",
+      boxGrams: 0,
+      remarks: "",
+      boxes: [
+        {
+          key: crypto.randomUUID(),
+          boxNo: "",
+          unit: "kg",
+          gross: "10",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+        },
+      ],
+    },
+  });
+  for (const name of ["Firm A", "Firm B"]) {
+    const companyResponse = await api.request("/api/masters/company", {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ kind: "company", name }),
+    });
+    expect(companyResponse.status).toBe(201);
+    const { record } = (await companyResponse.json()) as {
+      record: { id: string };
+    };
+    const created = await api.request("/api/packing", {
+      method: "POST",
+      headers: operationHeaders(),
+      body: JSON.stringify(packingBody(record.id)),
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const detail = (await (
+      await api.request(`/api/packing/${id}?company=${record.id}`)
+    ).json()) as { record: { boxes: Array<{ boxNo: string }> } };
+    expect(detail.record.boxes[0]?.boxNo).toBe("BOX-1");
+  }
+});
+
+test("recycle bin scopes deleted orders and operations by firm while sharing color recipes", async () => {
+  const api = createDemoApi();
+  const json = { "Content-Type": "application/json" };
+  const operationHeaders = () => ({
+    ...json,
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  });
+  const createOrder = async (companyId: string) => {
+    const response = await api.request("/api/orders", {
+      method: "POST",
+      headers: operationHeaders(),
+      body: JSON.stringify({
+        companyId,
+        partyId: "demo-owner",
+        date: "2026-11-26",
+        dueDate: null,
+        deliveryLocationId: null,
+        notes: `BIN-${companyId}`,
+        lines: [
+          {
+            denier: "150/48",
+            colorId: null,
+            targetKg: 10,
+            targetCones: null,
+            notes: null,
+          },
+        ],
+      }),
+    });
+    expect(response.status).toBe(201);
+    const { order } = (await response.json()) as {
+      order: { id: string; revision: number };
+    };
+    const deleted = await api.request(
+      `/api/orders/${order.id}?company=${companyId}`,
+      {
+        method: "DELETE",
+        headers: json,
+        body: JSON.stringify({ revision: order.revision }),
+      },
+    );
+    expect(deleted.status).toBe(204);
+    return order.id;
+  };
+  const orderA = await createOrder("demo-company");
+  const orderB = await createOrder("demo-company-2");
+
+  const packingResponse = await api.request("/api/packing", {
+    method: "POST",
+    headers: operationHeaders(),
+    body: JSON.stringify({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: "demo-company-2",
+        date: "2026-11-26",
+        lotNo: "BIN-PACK-LOT",
+        colorId: null,
+        colorLabel: "",
+        denier: "150D/48",
+        tubeTareId: null,
+        tubeTareLabel: "",
+        tubeGrams: 0,
+        boxTareId: null,
+        boxTareLabel: "",
+        boxGrams: 0,
+        remarks: "",
+        boxes: [
+          {
+            key: crypto.randomUUID(),
+            boxNo: "BIN-BOX-1",
+            unit: "kg",
+            gross: "10",
+            cones: "10",
+            manualLess: false,
+            less: "",
+            isReject: false,
+            rejectNote: "",
+          },
+        ],
+      },
+    }),
+  });
+  expect(packingResponse.status).toBe(201);
+  const packingId = ((await packingResponse.json()) as { id: string }).id;
+  const deletedPacking = await api.request(
+    `/api/packing/${packingId}?company=demo-company-2`,
+    {
+      method: "DELETE",
+      headers: json,
+      body: JSON.stringify({ revision: 1 }),
+    },
+  );
+  expect(deletedPacking.status).toBe(204);
+
+  const deletedRecipe = await api.request("/api/color-recipes/demo-recipe-1", {
+    method: "DELETE",
+  });
+  expect(deletedRecipe.status).toBe(204);
+
+  const bin = async (company: string) =>
+    (await (
+      await api.request(`/api/recycle-bin?company=${company}`)
+    ).json()) as {
+      items: Array<{ entity: string; id: string }>;
+    };
+  const firmA = await bin("demo-company");
+  expect(firmA.items).toContainEqual(
+    expect.objectContaining({ entity: "order", id: orderA }),
+  );
+  expect(firmA.items).toContainEqual(
+    expect.objectContaining({ entity: "color_recipe", id: "demo-recipe-1" }),
+  );
+  expect(firmA.items.some((item) => item.id === orderB)).toBe(false);
+  expect(firmA.items.some((item) => item.id === packingId)).toBe(false);
+
+  const firmB = await bin("demo-company-2");
+  expect(firmB.items).toContainEqual(
+    expect.objectContaining({ entity: "order", id: orderB }),
+  );
+  expect(firmB.items).toContainEqual(
+    expect.objectContaining({ entity: "packing", id: packingId }),
+  );
+  expect(firmB.items).toContainEqual(
+    expect.objectContaining({ entity: "color_recipe", id: "demo-recipe-1" }),
+  );
+  expect(firmB.items.some((item) => item.id === orderA)).toBe(false);
+
+  expect(
+    (
+      await api.request(
+        `/api/recycle-bin/order/${orderA}/restore?company=demo-company-2`,
+        { method: "POST" },
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await api.request(
+        `/api/recycle-bin/packing/${packingId}/restore?company=demo-company`,
+        { method: "POST" },
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await api.request(
+        `/api/recycle-bin/order/${orderA}/restore?company=demo-company`,
+        { method: "POST" },
+      )
+    ).status,
+  ).toBe(200);
 });
 
 test("packing has no stock endpoint in the demo API", async () => {

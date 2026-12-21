@@ -20,7 +20,6 @@ type ChallanDetailsPageProps = {
   record: ChallanRecord;
   /** The masthead the printed document and the register row use. */
   typeTitle: string;
-  canManage: boolean;
   onBack: () => void;
   onEdit: () => void;
   onPrint: () => void;
@@ -37,7 +36,6 @@ type ChallanDetailsPageProps = {
 export function ChallanDetailsPage({
   record,
   typeTitle,
-  canManage,
   onBack,
   onEdit,
   onPrint,
@@ -81,12 +79,12 @@ export function ChallanDetailsPage({
       onSelect: onHistory,
     },
   ];
-  const primary = canManage ? (
+  const primary = (
     <Button onClick={onEdit}>
       <PencilLine aria-hidden="true" />
       Edit challan
     </Button>
-  ) : null;
+  );
   const actions = (
     <>
       <MoreMenu items={moreItems} label="More challan actions" />
@@ -228,17 +226,12 @@ export function ChallanDetailsPage({
           );
         })}
       </section>
-      {canManage && (
-        <div className="job-detail-danger">
-          <Button
-            variant="destructive-outline"
-            onClick={() => onDelete(record)}
-          >
-            <Trash aria-hidden="true" />
-            Delete challan
-          </Button>
-        </div>
-      )}
+      <div className="job-detail-danger">
+        <Button variant="destructive-outline" onClick={() => onDelete(record)}>
+          <Trash aria-hidden="true" />
+          Delete challan
+        </Button>
+      </div>
     </WorkPage>
   );
 }

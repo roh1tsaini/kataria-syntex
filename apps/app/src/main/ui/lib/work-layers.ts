@@ -132,16 +132,16 @@ export function workLayerScrollOffset(key: string): number | null {
 
 /**
  * Forgets every stored offset. An offset belongs to the session that scrolled
- * it, so a sign-out, a fresh sign-in and an account or permission change wipe
- * it with the page caches, and the shell calls it again for a company switch.
+ * it, so a sign-out, a fresh sign-in and an account change wipe it with the
+ * page caches, and the shell calls it again for a company switch.
  */
 export function clearWorkLayerScrollOffsets() {
   layerScrollOffsets.clear();
 }
 
 // The map is one of the page caches: `invalidateDataCaches()` runs on logout,
-// on a 401 and on any account or permission change, so no offset can outlive
-// the account that scrolled it.
+// on a 401 and on any account change, so no offset can outlive the account
+// that scrolled it.
 registerDataCache(clearWorkLayerScrollOffsets);
 
 /**

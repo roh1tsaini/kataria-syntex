@@ -100,7 +100,7 @@ describe("demo orders", () => {
     let order = page.orders[0];
     if (!order) throw new Error("Missing sample order");
     const change = (body: object) =>
-      api.request(`/api/orders/${order.id}/status`, {
+      api.request(`/api/orders/${order.id}/status?company=demo-company`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -191,71 +191,89 @@ describe("demo orders", () => {
     });
     const line = order.lines[0];
     if (!line) throw new Error("Missing line");
-    const status = await api.request(`/api/orders/${order.id}/status`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        target: "line",
-        lineId: line.id,
-        status: "completed",
-        reason: "Delivered 97 kg, party closed",
-        revision: order.revision,
-      }),
-    });
+    const status = await api.request(
+      `/api/orders/${order.id}/status?company=demo-company`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: "line",
+          lineId: line.id,
+          status: "completed",
+          reason: "Delivered 97 kg, party closed",
+          revision: order.revision,
+        }),
+      },
+    );
     order = orderEnvelopeSchema.parse(await status.json()).order;
     expect(order.status).toBe("in_progress");
-    const update = await api.request(`/api/orders/${order.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...input,
-        companyId: undefined,
-        revision: order.revision,
-        notes: "Updated",
-        lines: order.lines.map((l) => ({
-          id: l.id,
-          denier: l.denier,
-          colorId: l.colorId,
-          targetKg: l.targetKg,
-          targetCones: l.targetCones,
-          notes: l.notes,
-        })),
-      }),
-    });
+    const update = await api.request(
+      `/api/orders/${order.id}?company=demo-company`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...input,
+          companyId: undefined,
+          revision: order.revision,
+          notes: "Updated",
+          lines: order.lines.map((l) => ({
+            id: l.id,
+            denier: l.denier,
+            colorId: l.colorId,
+            targetKg: l.targetKg,
+            targetCones: l.targetCones,
+            notes: l.notes,
+          })),
+        }),
+      },
+    );
     order = orderEnvelopeSchema.parse(await update.json()).order;
     expect(order.lines[0]?.status).toBe("completed");
     const history = orderHistoryPayloadSchema.parse(
-      await (await api.request(`/api/orders/${order.id}/history`)).json(),
+      await (
+        await api.request(
+          `/api/orders/${order.id}/history?company=demo-company`,
+        )
+      ).json(),
     );
     expect(history.versions).toHaveLength(3);
     const restored = await api.request(
-      `/api/orders/${order.id}/versions/1/restore`,
+      `/api/orders/${order.id}/versions/1/restore?company=demo-company`,
       { method: "POST" },
     );
     order = orderEnvelopeSchema.parse(await restored.json()).order;
     expect(order.notes).toBeNull();
-    const stale = await api.request(`/api/orders/${order.id}?revision=1`, {
-      method: "DELETE",
-    });
+    const stale = await api.request(
+      `/api/orders/${order.id}?company=demo-company&revision=1`,
+      {
+        method: "DELETE",
+      },
+    );
     expect(stale.status).toBe(409);
     expect(
       (
         await api.request(
-          `/api/orders/${order.id}?revision=${order.revision}`,
+          `/api/orders/${order.id}?company=demo-company&revision=${order.revision}`,
           { method: "DELETE" },
         )
       ).status,
     ).toBe(204);
-    expect(await (await api.request("/api/recycle-bin")).json()).toMatchObject({
+    expect(
+      await (await api.request("/api/recycle-bin?company=demo-company")).json(),
+    ).toMatchObject({
       items: expect.arrayContaining([
         expect.objectContaining({ entity: "order", id: order.id }),
       ]),
     });
     expect(
       (
-        await api.request(`/api/recycle-bin/order/${order.id}/restore`, {
-          method: "POST",
-        })
+        await api.request(
+          `/api/recycle-bin/order/${order.id}/restore?company=demo-company`,
+          {
+            method: "POST",
+          },
+        )
       ).status,
     ).toBe(200);
     expect(
@@ -343,7 +361,7 @@ describe("demo orders", () => {
       ).json(),
     ).order;
     const change = (body: object) =>
-      api.request(`/api/orders/${order.id}/status`, {
+      api.request(`/api/orders/${order.id}/status?company=demo-company`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -439,6 +457,61 @@ describe("demo orders", () => {
       (await change({ target: "order", status: "cancelled" })).status,
     ).toBe(409);
   });
+  test("order actions reject another company or a missing company", async () => {
+    const api = createDemoApi();
+    const page = orderPageSchema.parse(
+      await (await api.request("/api/orders?company=demo-company")).json(),
+    );
+    const order = page.orders[0];
+    if (!order) throw new Error("Missing sample order");
+    const json = { "Content-Type": "application/json" };
+    const statusBody = JSON.stringify({
+      target: "order",
+      status: "in_progress",
+      reason: null,
+      revision: order.revision,
+    });
+    const updateBody = JSON.stringify({
+      date: order.date,
+      dueDate: order.dueDate,
+      partyId: order.partyId,
+      deliveryLocationId: order.deliveryLocationId,
+      notes: order.notes,
+      revision: order.revision,
+      lines: order.lines.map((line) => ({
+        id: line.id,
+        denier: line.denier,
+        colorId: line.colorId,
+        targetKg: line.targetKg,
+        targetCones: line.targetCones,
+        notes: line.notes,
+      })),
+    });
+    for (const [method, path, body] of [
+      ["PUT", `/api/orders/${order.id}`, updateBody],
+      ["POST", `/api/orders/${order.id}/status`, statusBody],
+      ["GET", `/api/orders/${order.id}/history`, undefined],
+      ["POST", `/api/orders/${order.id}/versions/1/restore`, undefined],
+      [
+        "DELETE",
+        `/api/orders/${order.id}?revision=${order.revision}`,
+        undefined,
+      ],
+    ] as const) {
+      const missing = await api.request(path, {
+        method,
+        headers: body ? json : undefined,
+        body,
+      });
+      expect(missing.status).toBe(400);
+      const wrong = await api.request(
+        `${path}${path.includes("?") ? "&" : "?"}company=demo-company-2`,
+        { method, headers: body ? json : undefined, body },
+      );
+      expect(wrong.status).toBe(404);
+    }
+  });
+
   test("requires operation headers, allows optional company and accepts delete body", async () => {
     const api = createDemoApi();
     expect(
@@ -464,12 +537,15 @@ describe("demo orders", () => {
       (await api.request(`/api/orders/${order.id}?company=other`)).status,
     ).toBe(404);
     expect(
-      (await api.request(`/api/orders/${order.id}`, { method: "DELETE" }))
-        .status,
+      (
+        await api.request(`/api/orders/${order.id}?company=demo-company`, {
+          method: "DELETE",
+        })
+      ).status,
     ).toBe(400);
     expect(
       (
-        await api.request(`/api/orders/${order.id}`, {
+        await api.request(`/api/orders/${order.id}?company=demo-company`, {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ revision: order.revision }),

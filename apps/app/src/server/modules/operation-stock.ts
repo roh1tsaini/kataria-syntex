@@ -744,11 +744,11 @@ export async function applyOperationStock(
     lessKg: box.lessKg,
     cones: box.cones,
   }));
-  // A box number names one physical carton across the whole pool, for Packing
-  // cartons and hand-typed already-packed receive cartons alike, so check it
-  // globally against every live record. Links whose owning record is binned
-  // stay out of the check, and the record's own links are excluded because
-  // they are replaced here.
+  // A box number names one physical carton within the firm's pool, for
+  // Packing cartons and hand-typed already-packed receive cartons alike, so
+  // check it against every live record of the same firm. Links whose owning
+  // record is binned stay out of the check, and the record's own links are
+  // excluded because they are replaced here.
   const boxNos = [...new Set(links.map((link) => link.boxNo).filter(Boolean))];
   if (boxNos.length) {
     const [taken] = await tx
@@ -762,6 +762,7 @@ export async function applyOperationStock(
         and(
           inArray(packingBoxLinks.boxNo, boxNos),
           ne(packingBoxLinks.packingId, recordId ?? ""),
+          eq(operationRecords.companyId, company),
           isNull(operationRecords.deletedAt),
         ),
       )

@@ -373,6 +373,10 @@ test("search filters settings and opens the first typed result with Enter", asyn
   }
   await expect(page.getByRole("option", { name: /Text size/ })).toBeVisible();
   const input = page.getByRole("combobox", { name: "Search" });
+  await input.fill("Account");
+  await expect(
+    page.getByRole("option", { name: /Account/ }).first(),
+  ).toBeVisible();
   await input.fill("Text size");
   await expect(page.getByRole("option").first()).toContainText("Text size");
   await input.press("Enter");

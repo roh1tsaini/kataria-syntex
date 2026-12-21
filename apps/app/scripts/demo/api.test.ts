@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  managementEventsPageSchema,
-  masterInputSchema,
-  telegramAdminsPageSchema,
-  type LoginCodesPage,
-} from "@kataria-syntex/shared";
+import { masterInputSchema } from "@kataria-syntex/shared";
 import viteConfig from "../../vite.config.ts";
 import { createDemoApi } from "./api.ts";
 import { DEMO_CODE, DEMO_LOGIN } from "./content/records.ts";
@@ -102,24 +97,6 @@ describe("local UI demo", () => {
     ).toBe(401);
   });
 
-  test("the owner code view lists live staff codes only", async () => {
-    const api = createDemoApi();
-    const res = await api.request("/api/auth/login/codes");
-    expect(res.status).toBe(200);
-    const page = (await res.json()) as LoginCodesPage;
-    expect(page.nextCursor).toBeNull();
-    expect(page.codes.map((row) => row.userId).sort()).toEqual([
-      "11111111-1111-4111-8111-111111111111",
-      "22222222-2222-4222-8222-222222222222",
-    ]);
-    for (const code of page.codes) {
-      expect(code.code).toMatch(/^\d{8}$/);
-      expect(Date.parse(code.expiresAt)).toBeGreaterThan(Date.now());
-    }
-    // The retired staff-login path is gone.
-    expect((await api.request("/api/auth/staff-login/codes")).status).toBe(403);
-  });
-
   test("qr sign-in starts, approves and claims the standing sample request", async () => {
     const api = createDemoApi();
     const started = await postJson(api, "/api/auth/qr/start", {});
@@ -145,12 +122,14 @@ describe("local UI demo", () => {
     // Info lookup by id and by code, dashed or plain, carries no proof state.
     const info = await api.request(`/api/auth/qr/info?id=${DEMO_LOGIN.id}`);
     const infoBody = (await info.json()) as Record<string, unknown>;
-    expect(infoBody).toMatchObject({
+    expect(infoBody).toEqual({
+      id: DEMO_LOGIN.id,
       status: "pending",
       deviceLabel: DEMO_LOGIN.deviceLabel,
-      purpose: "owner",
+      platform: "desktop",
+      expiresAt: expect.any(String),
+      accountName: "Demo user",
     });
-    expect(infoBody.ownerProofReady).toBeUndefined();
     for (const code of [DEMO_LOGIN.code, DEMO_LOGIN.code.replace(/-/g, "")]) {
       const lookup = await api.request(
         `/api/auth/qr/info?code=${encodeURIComponent(code)}`,
@@ -162,9 +141,14 @@ describe("local UI demo", () => {
     const missing = await api.request(
       "/api/auth/qr/info?code=OTHER-ACCOUNT-CODE",
     );
-    expect(((await missing.json()) as { status: string }).status).toBe(
-      "not_found",
-    );
+    expect(await missing.json()).toEqual({
+      id: null,
+      status: "not_found",
+      deviceLabel: null,
+      platform: null,
+      expiresAt: null,
+      accountName: null,
+    });
 
     // The waiting side polls before and after the decision.
     const pollBody = {
@@ -273,8 +257,15 @@ describe("local UI demo", () => {
       "owner/enrollment/start",
       "owner/enrollment/confirm",
       "owner/prove",
+      "owner/proof/start",
+      "owner/proof/verify",
       "staff-login/start",
       "staff-login/claim",
+      "staff-login/codes",
+      "login/codes",
+      "work-roles",
+      "management-events",
+      "telegram-admins",
     ]) {
       const result = await api.request(`/api/auth/${path}`, { method: "POST" });
       expect(result.status).toBe(403);
@@ -309,15 +300,14 @@ describe("local UI demo", () => {
     // Authenticated routes stay gated.
     expect(
       (
-        await api.request("/api/auth/login/codes", {
+        await api.request("/api/auth/devices", {
           headers: { Cookie: cookie },
         })
       ).status,
     ).toBe(401);
     expect(
       (
-        await api.request("/api/auth/owner/proof/start", {
-          method: "POST",
+        await api.request(`/api/auth/qr/info?id=${DEMO_LOGIN.id}`, {
           headers: { Cookie: cookie },
         })
       ).status,
@@ -343,233 +333,6 @@ describe("local UI demo", () => {
       (await api.request("/api/auth/me", { headers: { Cookie: reopened } }))
         .status,
     ).toBe(200);
-  });
-
-  test("demo Telegram administrators require owner proof and record valid audit events", async () => {
-    const api = createDemoApi();
-    const list = async () =>
-      telegramAdminsPageSchema.parse(
-        await (await api.request("/api/auth/telegram-admins")).json(),
-      );
-    const events = async () =>
-      managementEventsPageSchema.parse(
-        await (await api.request("/api/auth/management-events")).json(),
-      );
-    const telegramId = "745671239";
-
-    const initialAdmins = await list();
-    expect(initialAdmins.primaryOwnerId).toBe("900000001");
-    expect(
-      initialAdmins.admins.some((row) => row.telegramId === "900000001"),
-    ).toBe(false);
-    expect((await events()).items).toHaveLength(3);
-    const deniedAdd = await postJson(api, "/api/auth/telegram-admins", {
-      telegramId,
-    });
-    expect(deniedAdd.status).toBe(403);
-    expect(await deniedAdd.json()).toEqual({ error: "owner_proof_required" });
-    const deniedDelete = await api.request(
-      `/api/auth/telegram-admins/${telegramId}`,
-      { method: "DELETE" },
-    );
-    expect(deniedDelete.status).toBe(403);
-    expect(await deniedDelete.json()).toEqual({
-      error: "owner_proof_required",
-    });
-
-    // The step-up proof: start sends a fresh code, verify checks it.
-    const proofStart = await api.request("/api/auth/owner/proof/start", {
-      method: "POST",
-    });
-    expect(proofStart.status).toBe(200);
-    expect(await proofStart.json()).toMatchObject({ delivery: "delivered" });
-    const wrongCode = await postJson(api, "/api/auth/owner/proof/verify", {
-      code: "00000000",
-    });
-    expect(wrongCode.status).toBe(400);
-    expect(await wrongCode.json()).toEqual({ error: "invalid_code" });
-    // The retired totp route is gone.
-    expect(
-      (await postJson(api, "/api/auth/owner/totp/verify", { code: "123456" }))
-        .status,
-    ).toBe(403);
-    const proof = await postJson(api, "/api/auth/owner/proof/verify", {
-      code: DEMO_CODE,
-    });
-    expect(proof.status).toBe(200);
-    expect(await proof.json()).toEqual({ ok: true, validForSeconds: 300 });
-
-    const added = await api.request("/api/auth/telegram-admins", {
-      method: "POST",
-      body: JSON.stringify({ telegramId }),
-      headers: { "Content-Type": "application/json" },
-    });
-    expect(added.status).toBe(200);
-    expect((await list()).admins).toContainEqual(
-      expect.objectContaining({ telegramId, enabled: true }),
-    );
-
-    const removed = await api.request(
-      `/api/auth/telegram-admins/${telegramId}`,
-      { method: "DELETE" },
-    );
-    expect(removed.status).toBe(200);
-    expect((await list()).admins).toContainEqual(
-      expect.objectContaining({ telegramId, enabled: false }),
-    );
-    expect((await events()).items).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          actorSource: "session",
-          actorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          action: "admin.add",
-          subjectId: telegramId,
-        }),
-        expect.objectContaining({
-          actorSource: "session",
-          actorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          action: "admin.remove",
-          subjectId: telegramId,
-        }),
-      ]),
-    );
-  });
-
-  test("staff reset-access and device revoke require owner proof and record audit events", async () => {
-    const api = createDemoApi();
-    const events = async () =>
-      managementEventsPageSchema.parse(
-        await (await api.request("/api/auth/management-events")).json(),
-      );
-    // The stock manager carries the seeded device; the packing operator starts
-    // with none, which is the empty state the UI specs exercise.
-    const staffId = "22222222-2222-4222-8222-222222222222";
-    const deviceId = "d2222222-2222-4222-8222-222222222222";
-    const staffList = async () =>
-      (await (await api.request("/api/auth/staff")).json()) as {
-        staff: Array<{ id: string; permissionVersion: number }>;
-      };
-
-    // Both routes demand a fresh owner proof first.
-    const deniedReset = await api.request(
-      `/api/auth/staff/${staffId}/reset-access`,
-      { method: "POST" },
-    );
-    expect(deniedReset.status).toBe(403);
-    expect(await deniedReset.json()).toEqual({
-      error: "owner_proof_required",
-    });
-    const deniedRevoke = await api.request(
-      `/api/auth/staff/${staffId}/devices/${deviceId}`,
-      { method: "DELETE" },
-    );
-    expect(deniedRevoke.status).toBe(403);
-    expect(await deniedRevoke.json()).toEqual({
-      error: "owner_proof_required",
-    });
-
-    // Step up with the demo code.
-    await api.request("/api/auth/owner/proof/start", { method: "POST" });
-    const proof = await postJson(api, "/api/auth/owner/proof/verify", {
-      code: DEMO_CODE,
-    });
-    expect(proof.status).toBe(200);
-
-    // Unknown staff, malformed staff ids, malformed device ids and unknown
-    // devices are rejected.
-    expect(
-      (
-        await api.request("/api/auth/staff/not-a-uuid/reset-access", {
-          method: "POST",
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await api.request(
-          "/api/auth/staff/99999999-9999-4999-8999-999999999999/reset-access",
-          { method: "POST" },
-        )
-      ).status,
-    ).toBe(404);
-    expect(
-      (
-        await api.request("/api/auth/staff/not-a-uuid/devices/demo-phone", {
-          method: "DELETE",
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await api.request(`/api/auth/staff/${staffId}/devices/not-a-uuid`, {
-          method: "DELETE",
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await api.request(
-          "/api/auth/staff/99999999-9999-4999-8999-999999999999/devices/d9999999-9999-4999-8999-999999999999",
-          { method: "DELETE" },
-        )
-      ).status,
-    ).toBe(404);
-    expect(
-      (
-        await api.request(
-          `/api/auth/staff/${staffId}/devices/d9999999-9999-4999-8999-999999999999`,
-          { method: "DELETE" },
-        )
-      ).status,
-    ).toBe(404);
-
-    // A valid reset bumps the permission version and records the event.
-    const before = await staffList();
-    const beforeVersion =
-      before.staff.find((row) => row.id === staffId)?.permissionVersion ?? 0;
-    const reset = await api.request(`/api/auth/staff/${staffId}/reset-access`, {
-      method: "POST",
-    });
-    expect(reset.status).toBe(200);
-    expect(await reset.json()).toEqual({ ok: true });
-    const after = await staffList();
-    expect(
-      after.staff.find((row) => row.id === staffId)?.permissionVersion,
-    ).toBe(beforeVersion + 1);
-
-    // The staff devices list shows the seeded device before revocation.
-    const devicesBefore = (await (
-      await api.request(`/api/auth/staff/${staffId}/devices`)
-    ).json()) as { devices: Array<{ id: string; revokedAt: string | null }> };
-    expect(devicesBefore.devices).toHaveLength(1);
-    expect(devicesBefore.devices[0]?.id).toBe(deviceId);
-    expect(devicesBefore.devices[0]?.revokedAt).toBeNull();
-
-    // A valid device revoke answers the production shape and marks the device.
-    const revoke = await api.request(
-      `/api/auth/staff/${staffId}/devices/${deviceId}`,
-      { method: "DELETE" },
-    );
-    expect(revoke.status).toBe(200);
-    expect(await revoke.json()).toEqual({ ok: true, revokedCurrent: false });
-
-    const devicesAfter = (await (
-      await api.request(`/api/auth/staff/${staffId}/devices`)
-    ).json()) as { devices: Array<{ id: string; revokedAt: string | null }> };
-    expect(devicesAfter.devices[0]?.revokedAt).not.toBeNull();
-
-    expect((await events()).items).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          action: "staff.reset",
-          subjectId: staffId,
-        }),
-        expect.objectContaining({
-          action: "device.revoke",
-          subjectId: deviceId,
-        }),
-      ]),
-    );
   });
 
   test("does not load environment files, proxy live APIs or enter production builds", async () => {
@@ -699,16 +462,21 @@ describe("local UI demo", () => {
         order: { id: string; number: number; revision: number };
       };
       lastNumber = order.number;
-      const deleted = await api.request(`/api/orders/${order.id}`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: order.revision }),
-      });
+      const deleted = await api.request(
+        `/api/orders/${order.id}?company=demo-company`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ revision: order.revision }),
+        },
+      );
       expect(deleted.status).toBe(204);
     }
 
     const binPage1 = (await (
-      await api.request("/api/recycle-bin?sort=title&direction=asc")
+      await api.request(
+        "/api/recycle-bin?company=demo-company&sort=title&direction=asc",
+      )
     ).json()) as {
       items: Array<{
         id: string;
@@ -727,7 +495,7 @@ describe("local UI demo", () => {
 
     const binPage2 = (await (
       await api.request(
-        `/api/recycle-bin?sort=title&direction=asc&cursor=${encodeURIComponent(JSON.stringify(binPage1.nextCursor))}`,
+        `/api/recycle-bin?company=demo-company&sort=title&direction=asc&cursor=${encodeURIComponent(JSON.stringify(binPage1.nextCursor))}`,
       )
     ).json()) as typeof binPage1;
     expect(binPage2.items.length).toBeGreaterThan(0);
@@ -735,7 +503,7 @@ describe("local UI demo", () => {
 
     const binBack = (await (
       await api.request(
-        `/api/recycle-bin?sort=title&direction=asc&cursor=${encodeURIComponent(JSON.stringify(binPage2.prevCursor))}`,
+        `/api/recycle-bin?company=demo-company&sort=title&direction=asc&cursor=${encodeURIComponent(JSON.stringify(binPage2.prevCursor))}`,
       )
     ).json()) as typeof binPage1;
     expect(binBack.items.map((item) => item.id)).toEqual(
@@ -745,7 +513,7 @@ describe("local UI demo", () => {
 
     const filteredBin = (await (
       await api.request(
-        `/api/recycle-bin?q=${encodeURIComponent(`ORD-${lastNumber}`)}`,
+        `/api/recycle-bin?company=demo-company&q=${encodeURIComponent(`ORD-${lastNumber}`)}`,
       )
     ).json()) as typeof binPage1;
     expect(filteredBin.summary.count).toBe(1);
@@ -769,8 +537,11 @@ describe("local UI demo", () => {
         .status,
     ).toBe(401);
     expect(
-      (await api.request("/api/recycle-bin", { headers: { Cookie: cookie } }))
-        .status,
+      (
+        await api.request("/api/recycle-bin?company=demo-company", {
+          headers: { Cookie: cookie },
+        })
+      ).status,
     ).toBe(401);
   });
 });
@@ -849,7 +620,15 @@ describe("demo job work and linked operations", () => {
   test("job work sends carry sample pending work, number, close, history and recycle bin", async () => {
     const api = createDemoApi();
     const me = await (await api.request("/api/auth/me")).json();
-    expect(me.user.workRole.permissions).toContain("job_work.manage");
+    expect(me.user).toEqual({
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      name: "Demo user",
+      phone: "+919987654321",
+      email: "demo@example.test",
+      status: "active",
+      authVersion: 1,
+      createdAt: expect.any(String),
+    });
 
     const page = (await (
       await api.request(
@@ -942,7 +721,9 @@ describe("demo job work and linked operations", () => {
       },
     );
     expect(deleted.status).toBe(204);
-    const bin = (await (await api.request("/api/recycle-bin")).json()) as {
+    const bin = (await (
+      await api.request("/api/recycle-bin?company=demo-company")
+    ).json()) as {
       items: Array<{ entity: string; id: string }>;
     };
     expect(bin.items).toContainEqual(
@@ -950,9 +731,10 @@ describe("demo job work and linked operations", () => {
     );
     expect(
       (
-        await api.request(`/api/recycle-bin/job_work_send/${id}/restore`, {
-          method: "POST",
-        })
+        await api.request(
+          `/api/recycle-bin/job_work_send/${id}/restore?company=demo-company`,
+          { method: "POST" },
+        )
       ).status,
     ).toBe(200);
   });

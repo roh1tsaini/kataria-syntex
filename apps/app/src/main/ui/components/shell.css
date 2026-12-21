@@ -1277,22 +1277,6 @@
 .settings-retained-workspace {
   height: 100%;
 }
-/* The scroll box stays unpadded so the sticky heading reaches its top edge;
-   the page carries the horizontal gutter and safe-area inset, like `.shell-tab-page`. */
-.settings-task-page {
-  padding: var(--gutter) var(--gutter)
-    max(var(--space-8), var(--safe-area-inset-bottom));
-}
-.settings-retained-workspace[hidden],
-.settings-task-workspace[hidden],
-.settings-dialog[data-task-open],
-.settings-dialog-suspended {
-  display: none;
-}
-.settings-dialog[data-task-open],
-.settings-dialog-suspended {
-  transition: none;
-}
 .settings-dialog {
   /* Clears macOS traffic lights and the Windows caption buttons. */
   inset: calc(
@@ -1694,8 +1678,7 @@
   flex-direction: column;
   gap: var(--space-grid);
 }
-.settings-page-heading[hidden],
-.security-index[hidden] {
+.settings-page-heading[hidden] {
   display: none;
 }
 .settings-page .page-title {
@@ -2308,49 +2291,6 @@
 .settings-sign-out {
   padding-top: var(--space-grid);
   border-top: var(--border-w) solid var(--border);
-}
-.work-role-permission {
-  display: flex;
-  min-height: var(--touch-min);
-  align-items: flex-start;
-  gap: var(--surface-padding);
-  padding: var(--space-inline);
-  border-radius: var(--radius-inner);
-  overflow-wrap: anywhere;
-}
-/* A wrapped permission keeps its checkbox on the first text line. */
-.work-role-permission > [data-slot="checkbox"] {
-  margin-top: max(0px, calc((1lh - var(--check-size)) / 2));
-}
-.work-role-permission:has(input:enabled) {
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .work-role-permission:has(input:enabled):hover {
-    background: var(--surface-hover);
-  }
-}
-/* Permission groups divide the list without adding another card. */
-.work-role-group {
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-inline) 0 0;
-  border: 0;
-  border-top: var(--border-w) solid var(--border);
-}
-/* A floated legend still names its group but stays off the divider above,
-   like `.contrast-group-title`. */
-.work-role-group-title {
-  float: left;
-  width: 100%;
-  margin-bottom: var(--space-unit);
-  padding-inline: var(--space-inline);
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  font-weight: 500;
-}
-.work-role-group-title + * {
-  clear: both;
 }
 /* Wide desktop shell frame and collapsible icon rail. The sidebar tone fills
    the outer shell frame, the work area column sits inside it as a rounded

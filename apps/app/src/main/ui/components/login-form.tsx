@@ -36,11 +36,11 @@ function newProof() {
 }
 
 /**
- * The one sign-in form for every role: a single identifier box (username,
- * email or phone), then an 8-digit code entry. The start response is identical
- * for known and unknown identifiers, so the form never reveals which account
- * exists or what role it holds. Copy stays neutral: the delivery channel is a
- * server-side detail the signed-out screen never names.
+ * The one sign-in form for everyone: a single Email or phone box, then an
+ * 8-digit code entry. The start response is identical for known and unknown
+ * identifiers, so the form never reveals whether an account exists. Copy stays
+ * neutral: the delivery channel is a server-side detail the signed-out screen
+ * never names.
  */
 export function LoginForm({ siteKey }: { siteKey: string | null }) {
   const startLogin = useAuth((s) => s.startLogin);
@@ -56,6 +56,10 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const proof = useRef<ReturnType<typeof newProof> | null>(null);
   const inFlight = useRef(false);
+  // The sample-data demo has no Turnstile site key and accepts sign-in starts
+  // without a browser challenge, exactly like its QR panel.
+  const demo = import.meta.env.MODE === "demo";
+  const needsChallenge = isPlainBrowser() && !demo;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -168,9 +172,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
       onSubmit={(event) => void submit(event)}
     >
       <Field data-invalid={Boolean(error)} data-disabled={busy}>
-        <FieldLabel htmlFor="login-identifier">
-          Username, email or phone
-        </FieldLabel>
+        <FieldLabel htmlFor="login-identifier">Email or phone</FieldLabel>
         <Input
           id="login-identifier"
           value={identifier}
@@ -179,7 +181,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
             proof.current = null;
             if (error) setError(null);
           }}
-          autoComplete="username"
+          autoComplete="email"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -189,16 +191,18 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "login-error" : undefined}
           required
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- Restore focus to the identifier on the sign-in form.
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- Restore focus to the sign-in field on the form.
           autoFocus
         />
       </Field>
-      <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
+      {needsChallenge && (
+        <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
+      )}
       <LoadingButton
         type="submit"
         size="lg"
         loading={busy}
-        disabled={busy || !identifier.trim() || (isPlainBrowser() && !token)}
+        disabled={busy || !identifier.trim() || (needsChallenge && !token)}
       >
         Continue
       </LoadingButton>

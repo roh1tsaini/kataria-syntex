@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { telegramAdmins } from "../db/telegram-admin";
 import type { Db } from "../lib/db";
 import { AuthorizationError } from "./errors";
 import {
   authorizeTelegramAdmin,
   createTelegramActor,
   isTelegramPrimaryOwner,
-  telegramAdminTargetId,
   validTelegramWebhookSecret,
   type TelegramActorMetadata,
   type TelegramAuthorityEnvironment,
@@ -40,28 +38,7 @@ function makeActor(actorId: number, now = Date.now()) {
   );
 }
 
-function aclDb(enabled: number, forUpdate: () => void = () => undefined): Db {
-  return {
-    select: () => ({
-      from: (table: unknown) => ({
-        where: () => ({
-          limit: () => {
-            const rows =
-              table === telegramAdmins
-                ? [{ telegramId: "67890", enabled }]
-                : [];
-            return Object.assign(Promise.resolve(rows), {
-              for: async () => {
-                forUpdate();
-                return rows;
-              },
-            });
-          },
-        }),
-      }),
-    }),
-  } as unknown as Db;
-}
+const emptyDb = {} as Db;
 
 describe("Telegram actors", () => {
   test("rejects short or invalid configured webhook secrets even when the header matches", () => {
@@ -159,45 +136,33 @@ describe("Telegram actors", () => {
 });
 
 describe("Telegram admin authority", () => {
-  test("primary owner is implicit and independent of allowlist rows", async () => {
+  test("only TELEGRAM_ADMIN_ID is authorized, without any database lookup", async () => {
     const owner = makeActor(12345);
-    expect(owner).not.toBeNull();
     if (!owner) throw new Error("actor_factory_failed");
     await expect(
-      authorizeTelegramAdmin(aclDb(0), env, owner),
+      authorizeTelegramAdmin(emptyDb, env, owner),
     ).resolves.toMatchObject({ actorId: "12345", primaryOwner: true });
     expect(isTelegramPrimaryOwner(env, owner)).toBe(true);
+    const other = makeActor(67890);
+    if (!other) throw new Error("actor_factory_failed");
+    await expect(
+      authorizeTelegramAdmin(emptyDb, env, other),
+    ).rejects.toBeInstanceOf(AuthorizationError);
+    expect(isTelegramPrimaryOwner(env, other)).toBe(false);
   });
 
-  test("only enabled numeric-ID admins are authorized, with optional row locking", async () => {
-    const actor = makeActor(67890);
-    expect(actor).not.toBeNull();
+  test("rejects forged actors and missing configured admin ids", async () => {
+    const actor = makeActor(12345);
     if (!actor) throw new Error("actor_factory_failed");
-    let locked = false;
+    await expect(
+      authorizeTelegramAdmin(emptyDb, env, { ...actor }),
+    ).rejects.toBeInstanceOf(AuthorizationError);
     await expect(
       authorizeTelegramAdmin(
-        aclDb(1, () => (locked = true)),
-        env,
+        emptyDb,
+        { ...env, TELEGRAM_ADMIN_ID: undefined },
         actor,
-        {
-          lock: true,
-        },
       ),
-    ).resolves.toMatchObject({ actorId: "67890", primaryOwner: false });
-    expect(locked).toBe(true);
-    await expect(
-      authorizeTelegramAdmin(aclDb(0), env, actor),
     ).rejects.toBeInstanceOf(AuthorizationError);
-  });
-
-  test("rejects forged actors and prevents owner ACL add/remove targets", async () => {
-    const actor = makeActor(12345);
-    expect(actor).not.toBeNull();
-    if (!actor) throw new Error("actor_factory_failed");
-    await expect(
-      authorizeTelegramAdmin(aclDb(1), env, { ...actor }),
-    ).rejects.toBeInstanceOf(AuthorizationError);
-    expect(telegramAdminTargetId(env, "67890")).toBe("67890");
-    expect(() => telegramAdminTargetId(env, 12345)).toThrow(AuthorizationError);
   });
 });

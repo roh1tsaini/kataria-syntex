@@ -2,10 +2,6 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
-import {
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../../src/server/db/auth-fixture";
 import { registerScope } from "../../src/server/lib/register-read";
 
 type Row = Record<string, string | number | null>;
@@ -131,43 +127,21 @@ const sampleChallanRecord = {
 
 function mockSql(
   options: {
-    permissions?: string[] | null;
-    allPermissions?: boolean;
     operationKind?: "packing" | "challan";
     lockedAlloc?: boolean;
     operationScope?: string;
   } = {},
 ) {
-  const workRole =
-    options.permissions === null
-      ? null
-      : {
-          ...fixtureWorkRoleRow,
-          all_work_permissions: options.allPermissions ? 1 : 0,
-          permissions: JSON.stringify(
-            options.permissions ?? [
-              "stock.view",
-              "masters.manage",
-              "packing.manage",
-              "challans.manage",
-              "history.restore",
-            ],
-          ),
-        };
-
   const tables: Record<string, Row> = {
     users: {
       id: "staff-1",
       name: "Staff",
-      username: "staff.member",
       phone: "+919987654321",
       email: null,
-      role: "staff",
       status: "active",
-      permission_version: 1,
-      work_role_id: workRole ? fixtureWorkRoleId : null,
+      auth_version: 1,
+      created_at: nowIso,
     },
-    ...(workRole ? { work_roles: workRole } : {}),
     devices: {
       id: "device",
       label: "Browser",
@@ -332,16 +306,6 @@ function mockSql(
           { headers: { "TiDB-Session": "api-test-session" } },
         );
       }
-      if (fromTable === "work_roles" && !workRole) {
-        return Response.json(
-          {
-            rows: [],
-            types: fields.map((f) => ({ name: f.name, type: "VARCHAR" })),
-            rowsAffected: 0,
-          },
-          { headers: { "TiDB-Session": "api-test-session" } },
-        );
-      }
       if (fromTable === "history_version_counters") {
         const keys = [...query.matchAll(/'([a-z0-9_]+:[^']+)'/gi)].map(
           (m) => m[1]!,
@@ -378,7 +342,7 @@ function mockSql(
               typeof ((f.table && tables[f.table]) || sourceTable)?.[
                 f.column
               ] === "number"
-                ? "DOUBLE"
+                ? "INT"
                 : "VARCHAR",
           })),
           rowsAffected: 1,
@@ -465,7 +429,7 @@ const validChallanBody = {
   },
 };
 
-describe("operation register HTTP routes and permission matrix", () => {
+describe("operation register HTTP routes", () => {
   test("a matching save operation confirms the write only for its workflow and timestamp", async () => {
     mockSql({ operationScope: "packing.save" });
     for (const [path, createdAt, expected] of [
@@ -484,8 +448,8 @@ describe("operation register HTTP routes and permission matrix", () => {
     }
   });
 
-  test("stock.view grants GET reads for packing and challans while writes require specific permissions", async () => {
-    mockSql({ permissions: ["stock.view"], allPermissions: false });
+  test("any signed-in user can read and write every operation register", async () => {
+    mockSql();
 
     const readPackList = await app.request(
       `/api/packing?company=${companyId}`,
@@ -509,33 +473,6 @@ describe("operation register HTTP routes and permission matrix", () => {
     expect(readNextNumber.status).toBe(200);
     expect(await readNextNumber.json()).toEqual({ number: "DC1-1" });
 
-    for (const [path, payload] of [
-      ["/api/packing", validPackingBody],
-      ["/api/challans", validChallanBody],
-      ["/api/color-recipes", { colorName: "Blue" }],
-    ] as const) {
-      const write = await app.request(
-        path,
-        { method: "POST", headers: opHeaders, body: JSON.stringify(payload) },
-        databaseEnv,
-      );
-      expect(write.status).toBe(403);
-    }
-
-    const restoreDenied = await app.request(
-      `/api/packing/pack-1/versions/1/restore?company=${companyId}`,
-      { method: "POST", headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(restoreDenied.status).toBe(403);
-  });
-
-  test("packing.manage cannot write challans or restore history versions without explicit permissions", async () => {
-    mockSql({
-      permissions: ["stock.view", "packing.manage"],
-      allPermissions: false,
-    });
-
     const createPack = await app.request(
       "/api/packing",
       {
@@ -556,25 +493,14 @@ describe("operation register HTTP routes and permission matrix", () => {
       },
       databaseEnv,
     );
-    expect(createChallan.status).toBe(403);
+    expect(createChallan.status).toBe(201);
 
     const restorePackVersion = await app.request(
       `/api/packing/pack-1/versions/1/restore?company=${companyId}`,
       { method: "POST", headers: baseHeaders },
       databaseEnv,
     );
-    expect(restorePackVersion.status).toBe(403);
-  });
-
-  test("role without work permissions receives 403 on all operation reads and writes", async () => {
-    mockSql({ permissions: [], allPermissions: false });
-
-    const res = await app.request(
-      `/api/packing?company=${companyId}`,
-      { headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(res.status).toBe(403);
+    expect(restorePackVersion.status).toBe(200);
   });
 
   test("GET /:id returns lockedBoxIds and routes validate request headers, cursor scope, and edit reasons", async () => {
@@ -605,7 +531,7 @@ describe("operation register HTTP routes and permission matrix", () => {
     expect(missingOp.status).toBe(400);
 
     const wrongScope = await registerScope(
-      { userId: "staff-1", workPermissions: ["stock.view"] } as never,
+      { userId: "staff-1", authVersion: 1 } as never,
       "operation:challan",
       { company: companyId, sort: "date", direction: "desc" },
     );
@@ -626,6 +552,48 @@ describe("operation register HTTP routes and permission matrix", () => {
     );
     expect(restoreOk.status).toBe(200);
     expect(await restoreOk.json()).toEqual({ id: "pack-1" });
+  });
+
+  test("BOX numbers use a per-firm sequence scope", async () => {
+    const queries = mockSql();
+    for (const firm of [companyId, "firm-b"]) {
+      const response = await app.request(
+        "/api/packing",
+        {
+          method: "POST",
+          headers: opHeaders,
+          body: JSON.stringify({
+            ...validPackingBody,
+            fields: { ...validPackingBody.fields, companyId: firm },
+          }),
+        },
+        databaseEnv,
+      );
+      expect(response.status).toBe(201);
+    }
+    const boxQueries = queries.filter(
+      (query) =>
+        query.includes("operation_sequences") && query.includes("'BOX'"),
+    );
+    expect(
+      boxQueries.some(
+        (query) =>
+          query.includes("`operation_sequences`.`scope` = 'company-id'") &&
+          query.includes("`operation_sequences`.`series` = 'BOX'"),
+      ),
+    ).toBe(true);
+    expect(
+      boxQueries.some(
+        (query) =>
+          query.includes("`operation_sequences`.`scope` = 'firm-b'") &&
+          query.includes("`operation_sequences`.`series` = 'BOX'"),
+      ),
+    ).toBe(true);
+    expect(
+      boxQueries.some((query) =>
+        query.includes("`operation_sequences`.`scope` = 'packing'"),
+      ),
+    ).toBe(false);
   });
 
   test("challan update rejects blank edit reason with 400", async () => {
@@ -650,12 +618,8 @@ describe("operation register HTTP routes and permission matrix", () => {
     });
   });
 
-  test("series settings and view permissions enforce challans.manage", async () => {
-    const queries = mockSql({
-      operationKind: "challan",
-      permissions: ["stock.view", "challans.manage"],
-      allPermissions: false,
-    });
+  test("series settings are available to any signed-in user", async () => {
+    const queries = mockSql({ operationKind: "challan" });
 
     const getSettings = await app.request(
       `/api/challans/series-settings?company=${companyId}&date=2026-11-26`,
@@ -690,30 +654,5 @@ describe("operation register HTTP routes and permission matrix", () => {
     expect(
       queries.some((q) => /insert into `operation_series_settings`/.test(q)),
     ).toBe(true);
-
-    mockSql({
-      operationKind: "challan",
-      permissions: ["stock.view"],
-      allPermissions: false,
-    });
-    const viewerRead = await app.request(
-      `/api/challans/series-settings?company=${companyId}`,
-      { headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(viewerRead.status).toBe(200);
-    const viewerPut = await app.request(
-      "/api/challans/series-settings",
-      {
-        method: "PUT",
-        headers: baseHeaders,
-        body: JSON.stringify({
-          companyId,
-          settings: [{ series: "DC1", resetOnFinancialYear: false }],
-        }),
-      },
-      databaseEnv,
-    );
-    expect(viewerPut.status).toBe(403);
   });
 });

@@ -18,7 +18,6 @@ import {
   verifyLoginTicket,
 } from "../auth/admission";
 import { requireAuth } from "../auth/session";
-import { detectIdentifier } from "../lib/identifier";
 import {
   badRequest,
   buildDeviceMeta,
@@ -32,7 +31,6 @@ import { apiError } from "../lib/api-error";
 export const authQrRoute = new Hono<AuthEnv>();
 const id = uuid().toLowerCase();
 const startBody = object({
-  identifier: string().trim().min(1).max(200).optional(),
   turnstileToken: string().max(2048).optional(),
 }).strict();
 const approveBody = union([
@@ -64,18 +62,22 @@ authQrRoute.post("/qr/start", async (c) => {
   if (!parsed.success) return badRequest(c, "invalid_request");
   const meta = buildDeviceMeta(c);
   if (!meta.installationId) return badRequest(c, "invalid_request");
-  const ident = parsed.data.identifier
-    ? detectIdentifier(parsed.data.identifier)
-    : null;
-  if (parsed.data.identifier && !ident)
-    return badRequest(c, "invalid_identifier");
   await assertLoginConfiguration(c.env.TOTP_ENCRYPTION_KEY);
   await verifyBrowserChallenge(c, parsed.data.turnstileToken);
   const db = getDb(c.env);
+  const [ipHash, deviceHash] = await Promise.all([
+    sha256Hex(clientIp(c)),
+    sha256Hex(meta.installationId),
+  ]);
   if (
     !(await consumeBudgetsStrict(db, [
       {
-        key: `qr:start:${await sha256Hex(clientIp(c))}`,
+        key: `qr:start:ip:${ipHash}`,
+        max: 30,
+        windowMs: 15 * 60_000,
+      },
+      {
+        key: `qr:start:dev:${deviceHash}`,
         max: 30,
         windowMs: 15 * 60_000,
       },
@@ -83,12 +85,7 @@ authQrRoute.post("/qr/start", async (c) => {
   )
     return apiError(c, "qr_rate_limited", 429);
   const claimSecret = generateQrClaimSecret();
-  const result = await createQrLogin(
-    db,
-    ident,
-    await sha256Hex(claimSecret),
-    meta,
-  );
+  const result = await createQrLogin(db, await sha256Hex(claimSecret), meta);
   const ticket = await issueLoginTicket(
     result.code,
     claimSecret,
@@ -107,7 +104,13 @@ authQrRoute.post("/qr/start", async (c) => {
 authQrRoute.get("/qr/info", requireAuth, async (c) => {
   const request = infoQuery.safeParse(c.req.query());
   if (!request.success) return badRequest(c, "invalid_request");
-  return c.json(await qrLoginInfo(getDb(c.env), request.data));
+  return c.json(
+    await qrLoginInfo(
+      getDb(c.env),
+      request.data,
+      c.get("profile")?.name ?? null,
+    ),
+  );
 });
 
 authQrRoute.post("/qr/approve", requireAuth, async (c) => {
@@ -141,22 +144,49 @@ authQrRoute.post("/qr/status", async (c) => {
   const { claimSecret, ticket } = parsed.data;
   const code = normalizeQrCode(parsed.data.code);
   const meta = buildDeviceMeta(c);
+  const installationId = meta.installationId;
   if (
     !code ||
+    !installationId ||
     !(await verifyLoginTicket(
       ticket,
       code,
       claimSecret,
-      meta.installationId,
+      installationId,
       c.env.TOTP_ENCRYPTION_KEY,
     ))
   )
     return badRequest(c, "invalid_code");
-  if (!consumeFastBudget(`qr:poll:${code}:${clientIp(c)}`, 90, 60_000)) {
+  if (
+    !consumeFastBudget(`qr:status:ip:${clientIp(c)}`, 240, 60_000) ||
+    !consumeFastBudget(`qr:poll:${code}:${clientIp(c)}`, 90, 60_000) ||
+    !consumeFastBudget(`qr:status:dev:${installationId}`, 90, 60_000)
+  ) {
     c.header("Retry-After", "10");
     return apiError(c, "qr_rate_limited", 429);
   }
   const db = getDb(c.env);
+  const [ipHash, codeHash] = await Promise.all([
+    sha256Hex(clientIp(c)),
+    sha256Hex(code),
+  ]);
+  if (
+    !(await consumeBudgetsStrict(db, [
+      {
+        key: `qr:status:ip:${ipHash}`,
+        max: 180,
+        windowMs: 60_000,
+      },
+      {
+        key: `qr:status:code:${codeHash}`,
+        max: 60,
+        windowMs: 60_000,
+      },
+    ]))
+  ) {
+    c.header("Retry-After", "10");
+    return apiError(c, "qr_rate_limited", 429);
+  }
   const result = await claimQrLogin(
     db,
     code,
@@ -166,6 +196,6 @@ authQrRoute.post("/qr/status", async (c) => {
   if (result.status !== "ok") return c.json(result);
   const payload = await authPayload(db, result.userId);
   if (!payload) return apiError(c, "unauthorized", 401);
-  setSessionCookie(c, result.session.token, payload.user.role);
+  setSessionCookie(c, result.session.token);
   return c.json({ status: "ok", token: result.session.token, ...payload });
 });

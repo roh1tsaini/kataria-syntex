@@ -267,10 +267,9 @@ export async function answerTelegramCallback(
 }
 
 /**
- * Owner sign-in codes and owner step-up proof codes go ONLY to the owner's
- * personal chat: TELEGRAM_ADMIN_ID must be a private user id (positive
- * digits), so this function can never target a group. There is no group
- * fallback and no other recipient, including allowlisted admins. Returns a
+ * Owner sign-in codes and owner setup codes go ONLY to the owner's personal
+ * chat: TELEGRAM_ADMIN_ID must be a private user id (positive digits), so this
+ * function can never target a group. There is no other recipient. Returns a
  * real delivery result; never logs the bot URL, message text, codes or
  * credentials.
  */
@@ -303,12 +302,11 @@ export async function sendOwnerPrivateMessage(
 }
 
 /**
- * Staff sign-in codes and staff notices go only to the explicitly configured
- * private group (TELEGRAM_GROUP_ID must be a negative group id), never to an
- * inferred recipient. Owner sign-in codes and owner step-up proof codes must
- * never be delivered here; they go only through sendOwnerPrivateMessage.
- * A delivery failure must neither expose the code nor invalidate the
- * central copy.
+ * Non-owner sign-in codes and operational notices go only to the explicitly
+ * configured private group (TELEGRAM_GROUP_ID must be a negative group id),
+ * never to an inferred recipient. Owner sign-in codes must never be delivered
+ * here; they go only through sendOwnerPrivateMessage. A delivery failure must
+ * neither expose the code nor invalidate the central copy.
  */
 export async function sendPrivateGroupMessage(
   env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,
@@ -330,4 +328,30 @@ export async function sendPrivateGroupMessage(
     console.error("telegram_staff_delivery_failed");
     return false;
   }
+}
+
+export type LoginCodeAudience = "owner" | "user";
+
+/**
+ * The one delivery router for sign-in codes. The configured owner's code goes
+ * only to TELEGRAM_ADMIN_ID's private chat. Every other user's code goes to
+ * the configured private group when one is set, and otherwise to
+ * TELEGRAM_ADMIN_ID's private chat. No other recipient is ever tried.
+ */
+export async function sendLoginCodeMessage(
+  env: Pick<
+    Env,
+    "TELEGRAM_ADMIN_ID" | "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN"
+  >,
+  audience: LoginCodeAudience,
+  text: string,
+): Promise<boolean> {
+  if (
+    audience === "user" &&
+    env.TELEGRAM_GROUP_ID &&
+    /^-\d{1,16}$/.test(env.TELEGRAM_GROUP_ID)
+  ) {
+    return sendPrivateGroupMessage(env, text);
+  }
+  return sendOwnerPrivateMessage(env, text);
 }

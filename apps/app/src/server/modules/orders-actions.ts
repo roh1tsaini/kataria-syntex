@@ -101,11 +101,22 @@ async function validateInput(tx: Transaction, input: Input) {
     notes: input.notes,
   };
 }
-async function lockedOrder(tx: Transaction, id: string, revision?: number) {
+async function lockedOrder(
+  tx: Transaction,
+  company: string,
+  id: string,
+  revision?: number,
+) {
   const [row] = await tx
     .select()
     .from(orders)
-    .where(and(eq(orders.id, id), isNull(orders.deletedAt)))
+    .where(
+      and(
+        eq(orders.id, id),
+        eq(orders.companyId, company),
+        isNull(orders.deletedAt),
+      ),
+    )
     .for("update");
   if (!row) throw new OrderError("not_found", 404);
   if (revision !== undefined && row.revision !== revision)
@@ -120,8 +131,15 @@ async function hydrated(
   if (!record) throw new Error("Failed to hydrate order");
   return record;
 }
-async function current(tx: Transaction, id: string): Promise<OrderRecord> {
-  const [row] = await tx.select().from(orders).where(eq(orders.id, id));
+async function current(
+  tx: Transaction,
+  company: string,
+  id: string,
+): Promise<OrderRecord> {
+  const [row] = await tx
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, id), eq(orders.companyId, company)));
   if (!row) throw new Error("Failed to load order");
   return hydrated(tx, row);
 }
@@ -131,7 +149,7 @@ export async function createOrder(
   input: OrderCreateInput,
   operation: StockOperationReference,
 ): Promise<OrderSaveResult> {
-  return businessTransaction(db, auth, "orders.manage", async (tx) => {
+  return businessTransaction(db, auth, async (tx) => {
     const writeOrder = async () => {
       const [company] = await tx
         .select()
@@ -215,11 +233,12 @@ export async function createOrder(
 export async function updateOrder(
   db: Database,
   auth: AuthContext,
+  company: string,
   id: string,
   input: OrderUpdateInput,
 ): Promise<{ order: OrderRecord }> {
-  return businessTransaction(db, auth, "orders.manage", async (tx) => {
-    const row = await lockedOrder(tx, id, input.revision);
+  return businessTransaction(db, auth, async (tx) => {
+    const row = await lockedOrder(tx, company, id, input.revision);
     const before = await hydrated(tx, row);
     const existing = await tx
       .select()
@@ -276,7 +295,7 @@ export async function updateOrder(
       .where(eq(orders.id, id));
     await tx.delete(orderLines).where(eq(orderLines.orderId, id));
     await tx.insert(orderLines).values(nextLines);
-    const after = await current(tx, id);
+    const after = await current(tx, company, id);
     await appendVersion(tx, {
       entity: "order",
       recordId: id,
@@ -291,11 +310,12 @@ export async function updateOrder(
 export async function changeOrderStatus(
   db: Database,
   auth: AuthContext,
+  company: string,
   id: string,
   action: OrderStatusAction,
 ): Promise<{ order: OrderRecord }> {
-  return businessTransaction(db, auth, "orders.manage", async (tx) => {
-    const row = await lockedOrder(tx, id, action.revision);
+  return businessTransaction(db, auth, async (tx) => {
+    const row = await lockedOrder(tx, company, id, action.revision);
     const before = await hydrated(tx, row);
     const existing = await tx
       .select()
@@ -395,7 +415,7 @@ export async function changeOrderStatus(
       .where(
         and(eq(orderLines.orderId, id), inArray(orderLines.id, [...changed])),
       );
-    const after = await current(tx, id);
+    const after = await current(tx, company, id);
     await appendVersion(tx, {
       entity: "order",
       recordId: id,
@@ -410,11 +430,12 @@ export async function changeOrderStatus(
 export async function deleteOrder(
   db: Database,
   auth: AuthContext,
+  company: string,
   id: string,
   revision: number,
 ): Promise<void> {
-  await businessTransaction(db, auth, "orders.manage", async (tx) => {
-    const row = await lockedOrder(tx, id, revision);
+  await businessTransaction(db, auth, async (tx) => {
+    const row = await lockedOrder(tx, company, id, revision);
     const before = await hydrated(tx, row);
     const now = new Date().toISOString();
     await tx
@@ -433,9 +454,10 @@ export async function deleteOrder(
 }
 export async function getOrderHistory(
   db: Database,
+  company: string,
   id: string,
 ): Promise<OrderHistoryPayload> {
-  await getOrder(db, id);
+  await getOrder(db, id, company);
   const rows = await listVersions(db, "order", id);
   const versions = rows.map((row) => ({
     version: row.version,
@@ -504,88 +526,82 @@ export async function getOrderHistory(
 export async function restoreOrderVersion(
   db: Database,
   auth: AuthContext,
+  company: string,
   id: string,
   version: number,
 ): Promise<{ order: OrderRecord }> {
-  return businessTransaction(
-    db,
-    auth,
-    ["orders.manage", "history.restore"],
-    async (tx) => {
-      const row = await lockedOrder(tx, id);
-      const stored = await retainedVersion(tx, "order", id, version);
-      if (!stored) throw new OrderError("not_found", 404);
-      const snapshot = orderSnapshotSchema.parse(JSON.parse(stored.data));
-      const [party] = await tx
-        .select()
-        .from(parties)
-        .where(
-          and(eq(parties.id, snapshot.partyId), isNull(parties.deletedAt)),
-        );
-      if (!party) throw new OrderError("invalid_request", 400, "partyId");
-      await validateColors(tx, snapshot.lines);
-      const before = await hydrated(tx, row);
-      await validateDeniers(tx, snapshot.lines, before.lines);
-      const [location] =
-        snapshot.deliveryLocationId === null
-          ? []
-          : await tx
-              .select({ id: locations.id, address: locations.address })
-              .from(locations)
-              .where(
-                and(
-                  eq(locations.id, snapshot.deliveryLocationId),
-                  eq(locations.partyId, snapshot.partyId),
-                ),
-              );
-      const now = new Date().toISOString();
-      await tx
-        .update(orders)
-        .set({
-          date: snapshot.date,
-          dueDate: snapshot.dueDate,
-          partyId: snapshot.partyId,
-          deliveryLocationId: location?.id ?? null,
-          deliveryLocationName: null,
-          deliveryLocationAddress:
-            location?.address ?? snapshot.deliveryLocationAddress,
-          notes: snapshot.notes,
-          status: deriveOrderStatus(snapshot.lines),
-          statusReason: snapshot.statusReason,
-          statusChangedAt: snapshot.statusChangedAt,
-          revision: row.revision + 1,
+  return businessTransaction(db, auth, async (tx) => {
+    const row = await lockedOrder(tx, company, id);
+    const stored = await retainedVersion(tx, "order", id, version);
+    if (!stored) throw new OrderError("not_found", 404);
+    const snapshot = orderSnapshotSchema.parse(JSON.parse(stored.data));
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(and(eq(parties.id, snapshot.partyId), isNull(parties.deletedAt)));
+    if (!party) throw new OrderError("invalid_request", 400, "partyId");
+    await validateColors(tx, snapshot.lines);
+    const before = await hydrated(tx, row);
+    await validateDeniers(tx, snapshot.lines, before.lines);
+    const [location] =
+      snapshot.deliveryLocationId === null
+        ? []
+        : await tx
+            .select({ id: locations.id, address: locations.address })
+            .from(locations)
+            .where(
+              and(
+                eq(locations.id, snapshot.deliveryLocationId),
+                eq(locations.partyId, snapshot.partyId),
+              ),
+            );
+    const now = new Date().toISOString();
+    await tx
+      .update(orders)
+      .set({
+        date: snapshot.date,
+        dueDate: snapshot.dueDate,
+        partyId: snapshot.partyId,
+        deliveryLocationId: location?.id ?? null,
+        deliveryLocationName: null,
+        deliveryLocationAddress:
+          location?.address ?? snapshot.deliveryLocationAddress,
+        notes: snapshot.notes,
+        status: deriveOrderStatus(snapshot.lines),
+        statusReason: snapshot.statusReason,
+        statusChangedAt: snapshot.statusChangedAt,
+        revision: row.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(orders.id, id));
+    await tx.delete(orderLines).where(eq(orderLines.orderId, id));
+    if (snapshot.lines.length)
+      await tx.insert(orderLines).values(
+        snapshot.lines.map((line) => ({
+          id: line.id,
+          orderId: id,
+          position: line.position,
+          denier: line.denier,
+          colorId: line.colorId,
+          targetKg: line.targetKg,
+          targetCones: line.targetCones,
+          notes: line.notes,
+          status: line.status,
+          statusReason: line.statusReason,
+          statusChangedAt: line.statusChangedAt,
+          createdAt: now,
           updatedAt: now,
-        })
-        .where(eq(orders.id, id));
-      await tx.delete(orderLines).where(eq(orderLines.orderId, id));
-      if (snapshot.lines.length)
-        await tx.insert(orderLines).values(
-          snapshot.lines.map((line) => ({
-            id: line.id,
-            orderId: id,
-            position: line.position,
-            denier: line.denier,
-            colorId: line.colorId,
-            targetKg: line.targetKg,
-            targetCones: line.targetCones,
-            notes: line.notes,
-            status: line.status,
-            statusReason: line.statusReason,
-            statusChangedAt: line.statusChangedAt,
-            createdAt: now,
-            updatedAt: now,
-          })),
-        );
-      const after = await current(tx, id);
-      await appendVersion(tx, {
-        entity: "order",
-        recordId: id,
-        kind: "restore",
-        before,
-        data: after,
-        userId: auth.userId,
-      });
-      return { order: after };
-    },
-  );
+        })),
+      );
+    const after = await current(tx, company, id);
+    await appendVersion(tx, {
+      entity: "order",
+      recordId: id,
+      kind: "restore",
+      before,
+      data: after,
+      userId: auth.userId,
+    });
+    return { order: after };
+  });
 }

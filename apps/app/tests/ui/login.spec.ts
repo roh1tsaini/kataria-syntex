@@ -7,27 +7,34 @@ import { DEMO_CODE, DEMO_LOGIN } from "../../scripts/demo/content/records";
  * with a test key, and a stub Turnstile widget hands back a token, so the one
  * identifier form can be driven exactly like a plain browser drives it.
  */
-async function guest(page: Page) {
+async function guest(page: Page, autoToken = true) {
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({ status: 401, json: { error: "unauthorized" } }),
   );
   await page.route("**/api/auth/config", (route) =>
     route.fulfill({ json: { turnstileSiteKey: "test-key" } }),
   );
-  await page.addInitScript(() => {
+  await page.addInitScript((immediate) => {
     Object.assign(window, {
       turnstile: {
         render: (
           _element: HTMLElement,
           options: { callback: (token: string) => void },
         ) => {
-          options.callback("test-token");
+          if (immediate) options.callback("test-token");
+          else {
+            const target = window as unknown as {
+              __turnstileCallbacks?: ((token: string) => void)[];
+            };
+            target.__turnstileCallbacks ??= [];
+            target.__turnstileCallbacks.push(options.callback);
+          }
           return "widget";
         },
         remove: () => {},
       },
     });
-  });
+  }, autoToken);
 }
 
 function wide(page: Page) {
@@ -36,9 +43,7 @@ function wide(page: Page) {
 
 /** Fills the one identifier box and continues to the code step. */
 async function startCodeStep(page: Page, identifier = "operator") {
-  await page
-    .getByLabel("Username, email or phone", { exact: true })
-    .fill(identifier);
+  await page.getByLabel("Email or phone", { exact: true }).fill(identifier);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
 }
@@ -52,7 +57,7 @@ async function expectNeutralCopy(page: Page) {
 }
 
 for (const mode of ["light", "dark"] as const) {
-  test(`one sign-in screen signs any role in with the 8-digit code in ${mode} mode`, async ({
+  test(`one sign-in screen signs in with the 8-digit code in ${mode} mode`, async ({
     page,
   }) => {
     await guest(page);
@@ -75,15 +80,12 @@ for (const mode of ["light", "dark"] as const) {
       await route.fallback();
     });
     await page.goto("/auth");
-    // One screen for every role: no Owner or Staff tabs, no owner setup link
-    // and no public signup flow anywhere on it.
+    // One screen for everyone: no tabs, no owner setup link and no public
+    // signup flow anywhere on it.
     await expect(
       page.getByRole("heading", { name: "Sign in", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: /^(Owner|Staff)$/ }),
-    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: /create account|owner sign in/i }),
     ).toHaveCount(0);
@@ -91,7 +93,7 @@ for (const mode of ["light", "dark"] as const) {
       page.getByRole("link", { name: /owner setup|enroll|create account/i }),
     ).toHaveCount(0);
     // The single identifier box is the primary action and takes focus first.
-    const identifier = page.getByLabel("Username, email or phone", {
+    const identifier = page.getByLabel("Email or phone", {
       exact: true,
     });
     await expect(identifier).toBeVisible();
@@ -124,45 +126,33 @@ for (const mode of ["light", "dark"] as const) {
   });
 }
 
-test("phone keeps the identifier box primary and reveals the QR only on request", async ({
+test("phone keeps the identifier box primary with no QR sign-in requester", async ({
   page,
 }) => {
   test.skip(wide(page), "Phone layout only");
   await guest(page);
+  let qrStarts = 0;
+  await page.route("**/api/auth/qr/start", async (route) => {
+    qrStarts += 1;
+    await route.fallback();
+  });
   await page.goto("/auth");
-  const identifier = page.getByLabel("Username, email or phone", {
+  const identifier = page.getByLabel("Email or phone", {
     exact: true,
   });
   await expect(identifier).toBeVisible();
-  // No QR before the tap: no code frame, no login code text.
+  await expect(identifier).toBeFocused();
+  // Phone shows only the form: no QR heading, button, code frame or request.
+  await expect(
+    page.getByRole("heading", { name: "Log in via QR", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Log in via QR", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator(".auth-split")).toHaveCount(0);
   await expect(page.locator(".qr-code-frame")).toHaveCount(0);
   await expect(page.getByText("Login code", { exact: true })).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Log in via QR", exact: true })
-    .click();
-  // The panel replaces the form and waits for a second tap to start.
-  await expect(identifier).toHaveCount(0);
-  await expect(
-    page.getByText("Scan a QR code with a device that is already signed in.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(page.locator(".qr-code-frame")).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Log in via QR", exact: true })
-    .click();
-  await expect(page.locator(".qr-code-frame")).toBeVisible();
-  await expect(page.getByText("Login code", { exact: true })).toBeVisible();
-  await expect(page.getByText(DEMO_LOGIN.code, { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("Waiting for approval. Keep this page open.", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  // Back returns to the identifier box and drops the QR again.
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(identifier).toBeVisible();
-  await expect(page.locator(".qr-code-frame")).toHaveCount(0);
+  expect(qrStarts).toBe(0);
 });
 
 test("wide paints the split screen with the QR already running beside the form", async ({
@@ -170,6 +160,11 @@ test("wide paints the split screen with the QR already running beside the form",
 }) => {
   test.skip(!wide(page), "Wide layout only");
   await guest(page);
+  const startBodies: unknown[] = [];
+  await page.route("**/api/auth/qr/start", async (route) => {
+    startBodies.push(route.request().postDataJSON());
+    await route.fallback();
+  });
   await page.goto("/auth");
   await expect(
     page.locator('main.auth-page[data-layout="split"]'),
@@ -183,15 +178,57 @@ test("wide paints the split screen with the QR already running beside the form",
   ).toBeVisible();
   await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
   await expect(page.getByText(DEMO_LOGIN.code, { exact: true })).toBeVisible();
+  if ((await page.locator(".auth-split-qr .auth-challenge").count()) > 0)
+    expect(startBodies).toEqual([{ turnstileToken: "test-token" }]);
+  else expect(startBodies).toEqual([{}]);
   // The single-box login runs side by side with it.
   await expect(page.locator(".auth-split-form")).toBeVisible();
   await expect(
     page
       .locator(".auth-split-form")
-      .getByLabel("Username, email or phone", { exact: true }),
+      .getByLabel("Email or phone", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expectNeutralCopy(page);
+});
+
+test("wide QR waits for the Turnstile token before it starts a sign-in", async ({
+  page,
+}) => {
+  test.skip(!wide(page), "Wide layout only");
+  await guest(page, false);
+  const startBodies: unknown[] = [];
+  await page.route("**/api/auth/qr/start", async (route) => {
+    startBodies.push(route.request().postDataJSON());
+    await route.fallback();
+  });
+  await page.goto("/auth");
+  await expect(
+    page.getByRole("heading", { name: "Log in via QR", exact: true }),
+  ).toBeVisible();
+  // The sample-data demo build skips the browser challenge and starts at once.
+  if ((await page.locator(".auth-split-qr .auth-challenge").count()) === 0) {
+    await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
+    expect(startBodies).toEqual([{}]);
+    return;
+  }
+  // No token yet: the panel stays idle with no request and no QR frame.
+  await expect(page.locator(".auth-split-qr .qr-code-frame")).toHaveCount(0);
+  await expect(
+    page.locator(".auth-split-qr").getByText("Starting…", { exact: true }),
+  ).toHaveCount(0);
+  expect(startBodies).toHaveLength(0);
+  await page.evaluate(() => {
+    const callbacks = (
+      window as unknown as {
+        __turnstileCallbacks?: ((token: string) => void)[];
+      }
+    ).__turnstileCallbacks;
+    if (!callbacks?.length) throw new Error("Missing Turnstile callback");
+    for (const callback of callbacks) callback("qr-token");
+  });
+  await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
+  expect(startBodies).toEqual([{ turnstileToken: "qr-token" }]);
 });
 
 test("a rejected code keeps the entry and starts no new request", async ({
@@ -228,7 +265,7 @@ test("start over returns to the identifier box with the entry kept", async ({
   await page.goto("/auth");
   await startCodeStep(page, "operator");
   await page.getByRole("button", { name: "Start over", exact: true }).click();
-  const identifier = page.getByLabel("Username, email or phone", {
+  const identifier = page.getByLabel("Email or phone", {
     exact: true,
   });
   await expect(identifier).toBeVisible();
@@ -249,7 +286,7 @@ test("an uncertain start retries the same request identity", async ({
     return route.fallback();
   });
   await page.goto("/auth");
-  const identifier = page.getByLabel("Username, email or phone", {
+  const identifier = page.getByLabel("Email or phone", {
     exact: true,
   });
   await identifier.fill("operator");

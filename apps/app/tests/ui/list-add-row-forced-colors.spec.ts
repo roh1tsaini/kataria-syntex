@@ -8,16 +8,18 @@ import { rowColors, rowStyle } from "./fixtures/row-colors";
  * themselves the same way, and an add row at rest paints no fill of its own.
  */
 
-/** The staff edit form's work role list, as a wide popup or a phone sheet. */
-async function openRoleList(page: Page) {
-  await page.goto("/settings?section=security");
-  await page.getByRole("button", { name: /Packing operator/ }).click();
-  const detail = page.locator('[data-work-page="staff-detail"]');
-  await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "Edit staff", exact: true }).click();
-  await expect(page.locator('[data-work-page="staff-form"]')).toBeVisible();
-  await page.getByRole("combobox", { name: "Work role", exact: true }).click();
-  const list = page.locator('[data-slot="select-content"]');
+/** The packing form's customer picker, as a wide popup or a phone sheet. */
+async function openCustomerPicker(page: Page) {
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const form = page.locator('[data-work-page="packing-form"]');
+  await expect(form).toBeVisible();
+  const customer = form.getByRole("combobox", {
+    name: "Customer",
+    exact: true,
+  });
+  await customer.fill("Sh");
+  const list = page.locator('[data-slot="combobox-content"]');
   await expect(list).toBeVisible();
   return list;
 }
@@ -57,29 +59,26 @@ test.describe("forced colors", () => {
   test("a highlighted add row and a highlighted option row mark themselves alike", async ({
     page,
   }) => {
-    const list = await openRoleList(page);
-    const add = list.getByRole("option", { name: /Add work role/ });
-    // The wide popup opens with no highlighted option, because it hangs from
-    // the trigger's own box instead of laying a row over it. One ArrowDown
-    // reaches a role row on either form factor, and that row is the mark an
-    // add row has to match.
-    await page.keyboard.press("ArrowDown");
+    const list = await openCustomerPicker(page);
+    const add = list.getByRole("option", { name: /^Add “Sh”/ });
+    // The first matching option is highlighted on either form factor, and
+    // that row is the mark an add row has to match.
     const highlighted = list.locator('[role="option"][data-highlighted]');
     await expect(highlighted).toHaveCount(1);
     const highlight = await rowColors(highlighted.first());
 
-    // At rest the add row paints no fill of its own, exactly as a role row
+    // At rest the add row paints no fill of its own, exactly as an option row
     // beside it that nothing has reached.
     const plain = list
       .locator('[role="option"]:not([data-highlighted])')
-      .filter({ hasNotText: /Add work role/ })
+      .filter({ hasNotText: /^Add “Sh”/ })
       .first();
     const rest = await rowColors(add);
     expect(rest).toEqual(await rowColors(plain));
     expect(rest.background).not.toBe(highlight.background);
 
-    // Arrow keys walk on from that role to the add row.
-    for (let step = 0; step < 3; step += 1) {
+    // Arrow keys walk on from that option to the add row.
+    for (let step = 0; step < 4; step += 1) {
       if (await add.evaluate((row) => row.hasAttribute("data-highlighted")))
         break;
       await page.keyboard.press("ArrowDown");
@@ -176,10 +175,10 @@ test.describe("forced colors", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
 
-    // An option list: the work role select in the staff form. The arrow key
+    // An option list: the customer picker in the packing form. The arrow key
     // moves the highlight, so the row read here is whichever row the list
     // actually reached rather than a fixed position.
-    const list = await openRoleList(page);
+    const list = await openCustomerPicker(page);
     await page.keyboard.press("ArrowDown");
     const option = list.locator(".ui-menu-item[data-highlighted]").first();
     await expect(option).toBeVisible();

@@ -19,7 +19,6 @@ import {
   Settings,
   Trash,
 } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   financialYearDisplay,
   financialYearLabel,
@@ -27,7 +26,6 @@ import {
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
   CHALLAN_SERIES,
-  operationPermissions,
   type ChallanSortKey,
   type ChallanType,
 } from "@kataria-syntex/shared/packing-challan-core";
@@ -41,7 +39,6 @@ import {
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 import { lazyRoute } from "@/lib/lazy-route";
 
@@ -445,12 +442,6 @@ export function ChallansPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const noCompany = companiesLoaded && !companyId;
-  const canAddCompany = useAuth((state) =>
-    canWork(state.user, "masters.manage"),
-  );
-  const canSave = useAuth((state) =>
-    canWork(state.user, operationPermissions.challan),
-  );
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<ChallanFilters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<RegisterSort<ChallanSortKey>>(DEFAULT_SORT);
@@ -712,7 +703,7 @@ export function ChallansPage() {
       icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
-    ...(companyId && canSave
+    ...(companyId
       ? [
           {
             label: "Delete",
@@ -751,17 +742,13 @@ export function ChallansPage() {
                   <MoreMenu
                     label="More challan actions"
                     items={[
-                      ...(canSave
-                        ? [
-                            {
-                              id: "series-settings",
-                              label: "Series settings",
-                              icon: Settings,
-                              disabled: !companyId,
-                              onSelect: () => setSeriesDialogOpen(true),
-                            },
-                          ]
-                        : []),
+                      {
+                        id: "series-settings",
+                        label: "Series settings",
+                        icon: Settings,
+                        disabled: !companyId,
+                        onSelect: () => setSeriesDialogOpen(true),
+                      },
                       {
                         id: "sales-report",
                         label: "Sales report",
@@ -773,14 +760,12 @@ export function ChallansPage() {
                     ]}
                   />
                 </span>
-                {canSave && (
-                  <PagePrimaryAction
-                    disabled={!companyId}
-                    onClick={() => appendLayer({ kind: "new" })}
-                    icon={<Plus aria-hidden />}
-                    label="New challan"
-                  />
-                )}
+                <PagePrimaryAction
+                  disabled={!companyId}
+                  onClick={() => appendLayer({ kind: "new" })}
+                  icon={<Plus aria-hidden />}
+                  label="New challan"
+                />
               </>
             }
           />
@@ -919,7 +904,7 @@ export function ChallansPage() {
                       </EmptyDescription>
                     )}
                   </EmptyHeader>
-                  {noCompany && canAddCompany && (
+                  {noCompany && (
                     <EmptyContent>
                       <Button
                         nativeButton={false}
@@ -1011,7 +996,6 @@ export function ChallansPage() {
                   <ChallanDetailsPage
                     record={record}
                     typeTitle={challanTypeTitle(record)}
-                    canManage={canSave}
                     onBack={back}
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
                     onPrint={() => printChallan(record, false)}

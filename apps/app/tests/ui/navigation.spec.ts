@@ -1766,9 +1766,9 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await settingsLink.click();
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(settings).toBeVisible();
-  await settings.getByRole("link", { name: "Security", exact: true }).click();
+  await settings.getByRole("link", { name: "Account", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Security", exact: true }),
+    page.getByRole("heading", { name: "Account", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { managementMutation } from "./management";
+import { managementMutation, managementRead } from "./management";
 import {
   createTelegramActor,
   type TelegramAuthorityEnvironment,
@@ -12,7 +12,6 @@ type Row = Record<string, string | number | null>;
 type Step = {
   query: RegExp;
   row?: Row;
-  /** A statement that locks several rows at once, such as the user lock. */
   rows?: Row[];
   changed?: number;
   inspect?: (sql: string) => void;
@@ -76,18 +75,18 @@ function database(steps: Step[]) {
   };
 }
 
-const ownerId = "00000000-0000-4000-8000-000000000001";
-const staffId = "00000000-0000-4000-8000-000000000002";
+const ownerTelegramId = 12345;
+const userId = "00000000-0000-4000-8000-000000000002";
 const nonce = "00000000-0000-4000-8000-000000000003";
 const env: TelegramAuthorityEnvironment = {
-  TELEGRAM_ADMIN_ID: "12345",
+  TELEGRAM_ADMIN_ID: String(ownerTelegramId),
   TELEGRAM_WEBHOOK_SECRET: "fixture-secret".padEnd(32, "x"),
 };
 function telegramActor() {
   const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
     updateId: 23,
-    actorId: 67890,
-    chatId: 67890,
+    actorId: ownerTelegramId,
+    chatId: ownerTelegramId,
     chatType: "private",
     messageTimestamp: Math.floor(Date.now() / 1000),
   });
@@ -97,46 +96,30 @@ function telegramActor() {
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };
 const rollback: Step = { query: /^ROLLBACK$/ };
-const acl: Step = {
-  query: /from `telegram_admins`.*for update$/,
-  row: { telegram_id: "67890", enabled: 1 },
-};
-function authority(): Step[] {
-  return [
-    begin,
-    { query: /from `app_settings`/, row: { value: ownerId } },
-    // One statement locks the owner and the target together, in id order.
+const userLock: Step = {
+  query: /from `users`.*for update$/,
+  rows: [
     {
-      query: /from `users`.*for update$/,
-      rows: [
-        {
-          id: ownerId,
-          role: "super_admin",
-          status: "active",
-          permission_version: 1,
-        },
-        {
-          id: staffId,
-          role: "staff",
-          status: "active",
-          permission_version: 1,
-        },
-      ],
+      id: userId,
+      name: "Ravi",
+      phone: "+919876543210",
+      email: null,
+      status: "active",
+      auth_version: 1,
+      created_at: new Date().toISOString(),
     },
-    acl,
-  ];
-}
-const action = { kind: "staff.reset" as const, payload: { staffId } };
+  ],
+};
+const action = { kind: "user.reset" as const, payload: { userId } };
 function consume(): Step[] {
   return [
-    acl,
     {
       query: /from `telegram_pending_actions`/,
       row: {
         nonce,
         source_update_id: "22",
-        actor_id: "67890",
-        group_id: "67890",
+        actor_id: String(ownerTelegramId),
+        chat_id: String(ownerTelegramId),
         action_kind: action.kind,
         payload_json: JSON.stringify(action.payload),
         status: "pending",
@@ -153,14 +136,15 @@ function consume(): Step[] {
 describe("shared management authority", () => {
   test("confirmed bot action and actual-actor audit commit together without app sessions or TOTP", async () => {
     const fixture = database([
-      ...authority(),
+      begin,
+      userLock,
       ...consume(),
       {
         query: /^insert into `management_events`/,
         inspect: (sql) => {
-          expect(sql).toContain("'telegram'");
-          expect(sql).toContain("'67890'");
-          expect(sql).toContain(`'${staffId}'`);
+          expect(sql).toContain("'user.reset'");
+          expect(sql).toContain(`'${ownerTelegramId}'`);
+          expect(sql).toContain(`'${userId}'`);
           expect(sql).not.toContain("fixture-secret");
         },
       },
@@ -177,20 +161,20 @@ describe("shared management authority", () => {
       action,
       async (_tx, current) => {
         expect(current).toMatchObject({
-          actorId: "67890",
-          actorReference: "telegram:67890",
-          primaryOwner: false,
-          ownerUserId: ownerId,
+          actorId: String(ownerTelegramId),
+          actorReference: `telegram:${ownerTelegramId}`,
+          primaryOwner: true,
         });
-        return { result: { ok: true }, subjectId: staffId };
+        expect(current.users.get(userId)?.name).toBe("Ravi");
+        return { result: { ok: true }, subjectId: userId };
       },
-      staffId,
+      userId,
     );
     expect(result).toEqual({ ok: true });
     fixture.done();
   });
   test("missing confirmation cannot run a management write", async () => {
-    const fixture = database([...authority(), rollback]);
+    const fixture = database([begin, userLock, rollback]);
     let writes = 0;
     await expect(
       managementMutation(
@@ -199,36 +183,38 @@ describe("shared management authority", () => {
         action,
         async () => {
           writes++;
-          return { result: true, subjectId: staffId };
+          return { result: true, subjectId: userId };
         },
-        staffId,
+        userId,
       ),
     ).rejects.toBeInstanceOf(AuthorizationError);
     expect(writes).toBe(0);
     fixture.done();
   });
-  test("another Telegram administrator cannot change the bot allowlist", async () => {
-    const fixture = database([...authority(), rollback]);
+  test("non-owner Telegram users are rejected before any transaction work", async () => {
+    const fixture = database([begin, rollback]);
     await expect(
-      managementMutation(
+      managementRead(
         fixture.db,
         {
           source: "telegram",
           env,
-          telegram: telegramActor(),
-          confirmationNonce: nonce,
+          telegram:
+            createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
+              updateId: 24,
+              actorId: 67890,
+              chatId: 67890,
+              chatType: "private",
+              messageTimestamp: Math.floor(Date.now() / 1000),
+            }) ?? telegramActor(),
         },
-        { kind: "admin.add", payload: { telegramId: "12345678" } },
-        async () => {
-          throw new Error("unauthorized_callback_ran");
-        },
-        staffId,
+        async () => undefined,
       ),
     ).rejects.toBeInstanceOf(AuthorizationError);
     fixture.done();
   });
   test("domain failure rolls back confirmation consumption and writes no success audit", async () => {
-    const fixture = database([...authority(), ...consume(), rollback]);
+    const fixture = database([begin, userLock, ...consume(), rollback]);
     await expect(
       managementMutation(
         fixture.db,
@@ -242,7 +228,7 @@ describe("shared management authority", () => {
         async () => {
           throw new Error("domain_rejected");
         },
-        staffId,
+        userId,
       ),
     ).rejects.toThrow("domain_rejected");
     fixture.done();

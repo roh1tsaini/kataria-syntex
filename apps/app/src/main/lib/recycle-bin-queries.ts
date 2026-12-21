@@ -8,7 +8,7 @@ import { listRecycleBin } from "@/lib/business-api";
 export const recycleBinKeys = {
   all: ["recycle-bin"] as const,
   page: (account: string | null, criteria: RecycleBinCriteria) =>
-    ["recycle-bin", account, "page", criteria] as const,
+    ["recycle-bin", account, criteria.company, "page", criteria] as const,
 };
 
 export function recycleBinPageQuery(

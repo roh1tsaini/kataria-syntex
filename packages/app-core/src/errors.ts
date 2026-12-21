@@ -49,16 +49,15 @@ const SERVER_MESSAGES = {
   color_recipe_taken:
     "A recipe already uses this denier and color. Open it or choose another color.",
   invalid_request: "Check the form fields and try again.",
-  invalid_identifier: "Enter a valid username, mobile number or email address.",
+  invalid_identifier: "Enter a valid mobile number or email address.",
   not_found:
     "This record could not be found. Refresh the list; it may have been deleted.",
-  forbidden: "You don't have permission to do this. Ask the owner for access.",
+  forbidden: "You can't do this action.",
   unauthorized: "Your session expired. Sign in again.",
   // auth / otp
   invalid_code: "That code was not accepted. Check it and try again.",
   rate_limited: "Too many attempts. Wait a moment and try again.",
-  auth_not_ready: "Sign-in is not ready. Ask the owner to set it up.",
-  owner_proof_required: "Enter the code to continue.",
+  auth_not_ready: "Sign-in is not ready. Try again shortly.",
   turnstile_required: "Complete the browser security check.",
   turnstile_failed: "The browser security check expired. Try again.",
   // qr login

@@ -16,8 +16,6 @@ import type {
   SearchHit,
   ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
-import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
 import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/packing-challan";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
@@ -45,7 +43,6 @@ const orderStatusLabel = (status: string): string =>
 
 const likePattern = (q: string) =>
   `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
-type Person = { role: string; workRole: WorkRoleAccess | null };
 type Query = { company?: string; q: string; category?: ServerSearchCategory };
 
 /** Box numbers extracted as a JSON array text, read back as plain strings. */
@@ -70,11 +67,7 @@ const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   custom: "Custom",
 };
 
-export async function searchWorkspaceData(
-  db: Database,
-  user: Person | undefined,
-  query: Query,
-) {
+export async function searchWorkspaceData(db: Database, query: Query) {
   const pattern = likePattern(query.q);
   const like = (column: SQLWrapper) =>
     sql`LOWER(${column}) LIKE ${pattern} ESCAPE '\\\\'`;
@@ -83,7 +76,6 @@ export async function searchWorkspaceData(
   const queryWords = query.q.trim().split(/\s+/).filter(Boolean);
   const allowed = (category: ServerSearchCategory) =>
     !query.category || query.category === category;
-  const stock = canWork(user, "stock.view");
   const orderNumber = query.q.match(/^(?:ord[\s-]*)?(\d+)$/i)?.[1];
   const compact = query.q.replace(/[\s-]/g, "");
   const sendNumber = sql`CONCAT('ORD-', ${orders.number})`;
@@ -104,9 +96,7 @@ export async function searchWorkspaceData(
   const rowColors = jsonList("$.rows[*].colorLabel");
   const [orderHits, packingHits, jobWorkHits, challanHits, masterHits] =
     await Promise.all([
-      allowed("orders") &&
-      query.company &&
-      (canWork(user, "orders.view") || canWork(user, "orders.manage"))
+      allowed("orders") && query.company
         ? (async (): Promise<SearchHit[]> => {
             const rows = await db
               .select({
@@ -172,9 +162,7 @@ export async function searchWorkspaceData(
             }));
           })()
         : [],
-      allowed("packing") &&
-      query.company &&
-      (stock || canWork(user, "packing.manage"))
+      allowed("packing") && query.company
         ? (async (): Promise<SearchHit[]> => {
             const rows = await db
               .select({
@@ -250,9 +238,7 @@ export async function searchWorkspaceData(
             });
           })()
         : [],
-      allowed("job_work") &&
-      query.company &&
-      (stock || canWork(user, "job_work.manage"))
+      allowed("job_work") && query.company
         ? (async (): Promise<SearchHit[]> => {
             const rows = await db
               .select({
@@ -349,9 +335,7 @@ export async function searchWorkspaceData(
             });
           })()
         : [],
-      allowed("challans") &&
-      query.company &&
-      (stock || canWork(user, "challans.manage"))
+      allowed("challans") && query.company
         ? (async (): Promise<SearchHit[]> => {
             const rows = await db
               .select({
@@ -419,7 +403,7 @@ export async function searchWorkspaceData(
             });
           })()
         : [],
-      allowed("masters") && (stock || canWork(user, "masters.manage"))
+      allowed("masters")
         ? (async (): Promise<SearchHit[]> => {
             const wordLike = (column: SQLWrapper, word: string) =>
               sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;

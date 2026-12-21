@@ -674,7 +674,7 @@ export async function closeJobWorkSend(
   id: string,
   input: { revision: number; closed: boolean },
 ): Promise<{ id: string }> {
-  return businessTransaction(db, auth, "job_work.manage", async (tx) => {
+  return businessTransaction(db, auth, async (tx) => {
     const company = companyId;
     await lockCompany(tx, company);
     const [row] = await tx

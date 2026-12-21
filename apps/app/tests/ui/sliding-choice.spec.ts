@@ -92,11 +92,11 @@ test("settings index links keep keyboard access at every width", async ({
     await expect(appearance).toHaveCSS("background-color", selectedFill);
   }
 
-  const security = index.getByRole("link", { name: /^Security/ });
-  await security.click();
-  await expect(page).toHaveURL(/section=security/);
+  const account = index.getByRole("link", { name: /^Account/ });
+  await account.click();
+  await expect(page).toHaveURL(/section=account/);
   await expect(
-    page.getByRole("heading", { name: "Security", exact: true }),
+    page.getByRole("heading", { name: "Account", exact: true }),
   ).toBeVisible();
 
   await page.goBack();

@@ -35,6 +35,8 @@ export const recycleBinSortSchema = zEnum(["deletedAt", "title", "purgeAt"]);
 export const recycleBinDeadlineSchema = zEnum(["all", "week"]);
 
 export const recycleBinCriteriaSchema = object({
+  /** Active firm id; scopes deleted orders and operation records. Color recipes stay shared. */
+  company: string().trim().min(1).max(36),
   q: string().trim().max(1000).optional(),
   deletedAfter: iso.datetime().optional(),
   deletedBefore: iso.datetime().optional(),

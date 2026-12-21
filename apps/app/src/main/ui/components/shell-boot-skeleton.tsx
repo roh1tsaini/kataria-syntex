@@ -9,10 +9,9 @@ import {
   X,
 } from "lucide-react";
 
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { ThreadsWordmark } from "@/ui/components/brand";
-import { SECTIONS, canOpenNavItem } from "@/ui/components/nav-config";
+import { SECTIONS } from "@/ui/components/nav-config";
 import { workTabPath } from "@/lib/work-route";
 import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
@@ -72,29 +71,18 @@ export function ShellBootSkeleton() {
   const phone = useFormFactor();
   const sidebarOpen = useSidebarOpen();
   const { pathname } = useLocation();
-  const user = useAuth((state) => state.user);
-  // The sidebar renders the real navigation rows the role can open, with
-  // Settings stripped exactly as the shell's navigation strips it. While
-  // auth is still resolving the optimistic owner view holds, so the boot
-  // frame matches the usual owner boot.
-  const navSections = NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items.filter((item) =>
-      user ? canOpenNavItem(user, item) : true,
-    ),
-  }));
+  // The sidebar renders the real navigation rows, with Settings stripped
+  // exactly as the shell's navigation strips it.
+  const navSections = NAV_SECTIONS;
   // Mirrors the shell's own top bar: Settings' wide overlay is tabbed, and
-  // every other tabbed route needs one the role can open, so restricted
-  // roles never boot under a phantom tab strip. The resolving boot stays
-  // optimistic, like the owner.
+  // every other tabbed route boots with the strip.
   const tabRoute = TAB_ROUTE_ITEMS.find(
     (item) => item.to === workTabPath(pathname) && item.to !== "/settings",
   );
   const tabbed =
     !phone &&
     supportsWorkTabs() &&
-    (pathname === "/settings" ||
-      Boolean(tabRoute && (user ? canOpenNavItem(user, tabRoute) : true)));
+    (pathname === "/settings" || Boolean(tabRoute));
   // The wide top bar appears exactly when the shell renders one: work-tab
   // layouts or the desktop window's drag strip. Wide Android keeps its sidebar
   // and has no work tabs, so its column starts at the page surface like the

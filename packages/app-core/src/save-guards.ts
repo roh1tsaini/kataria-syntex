@@ -1,5 +1,3 @@
-import { parseUserRole, type UserRole } from "@kataria-syntex/shared/auth-core";
-
 /**
  * Package-internal guards shared by the save controllers.
  *
@@ -12,11 +10,8 @@ import { parseUserRole, type UserRole } from "@kataria-syntex/shared/auth-core";
 export type SaveContextFields = {
   userId: string;
   companyId: string;
-  /** Bumped by the API whenever a user's permissions change. */
-  permissionVersion: number;
-  role: UserRole;
-  /** Bumped by the API whenever a work-role grant changes. */
-  workRoleVersion: number;
+  /** Bumped by the API whenever a user's access must be revalidated. */
+  authVersion: number;
 };
 
 /** A required text field: present, within its limit, and not only spaces. */
@@ -38,24 +33,17 @@ export function normalizeSaveContext(
   value: SaveContextFields | null,
 ): SaveContextFields | null {
   if (!value || typeof value !== "object") return null;
-  const role = parseUserRole(value.role);
   if (
-    !role ||
-    !Number.isSafeInteger(value.workRoleVersion) ||
-    value.workRoleVersion < 0 ||
-    (role === "staff" && value.workRoleVersion < 1) ||
     !hasText(value.userId, 64) ||
     !hasText(value.companyId, 64) ||
-    !Number.isSafeInteger(value.permissionVersion) ||
-    value.permissionVersion < 1 ||
-    value.permissionVersion > 2_147_483_647
+    !Number.isSafeInteger(value.authVersion) ||
+    value.authVersion < 1 ||
+    value.authVersion > 2_147_483_647
   )
     return null;
   return {
     userId: value.userId,
     companyId: value.companyId,
-    permissionVersion: value.permissionVersion,
-    role,
-    workRoleVersion: value.workRoleVersion,
+    authVersion: value.authVersion,
   };
 }

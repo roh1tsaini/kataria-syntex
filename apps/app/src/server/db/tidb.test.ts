@@ -6,7 +6,7 @@ import { claimQrLogin } from "../auth/qr-login";
 import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { appendVersion } from "../lib/history";
 import { type Database } from "../lib/db";
-import { companies, qrLogins } from "./schema";
+import { companies, operationRecords, qrLogins } from "./schema";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { saveMaster } from "../modules/masters";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
@@ -102,6 +102,13 @@ describe("TiDB master writes", () => {
     expect(
       Object.values(getColumns(companies)).map((column) => column.name),
     ).not.toContain("terms");
+  });
+
+  test("operation_records requires a company_id", () => {
+    const companyId = Object.values(getColumns(operationRecords)).find(
+      (column) => column.name === "company_id",
+    );
+    expect(companyId?.notNull).toBe(true);
   });
 
   test("a company and its full detail snapshot commit together", async () => {
@@ -208,9 +215,16 @@ describe("TiDB auth and transaction contracts", () => {
       code: "ABCD-EFGH-JKMN-PQRS",
       claim_secret_hash: "proof-hash",
       device_label: "Test",
-      purpose: "self",
-      claim_method: "qr",
+      device_platform: "web",
+      installation_id: null,
+      device_user_agent: null,
       status: "approved",
+      approved_by: null,
+      approved_at: null,
+      approved_device_id: null,
+      approved_session_id: null,
+      approver_auth_version: null,
+      claimed_at: null,
       expires_at: future,
       created_at: future,
     };

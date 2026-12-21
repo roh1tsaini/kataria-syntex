@@ -1,13 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import {
   MASTER_LISTS,
   type MasterKind,
 } from "@kataria-syntex/shared/master-kinds";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   masterInputSchema,
   newMaster,
@@ -61,8 +59,6 @@ export function MasterFormPage({
   onBack: () => void;
   onSaved: (record: MasterRecord) => void;
 }) {
-  const user = useAuth((state) => state.user);
-  const canManage = canWork(user, "masters.manage");
   const [draft, setDraft] = useState(
     () => editing ?? { ...newMaster(kind), name: "" },
   );
@@ -74,8 +70,7 @@ export function MasterFormPage({
   usePendingSaveGuard(saving);
   const [baseline] = useState(draft);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
-    canManage &&
-      isSnapshotDirty(comparableMaster(baseline), comparableMaster(draft)),
+    isSnapshotDirty(comparableMaster(baseline), comparableMaster(draft)),
     onBack,
   );
   // The Back action leaves only when no save is in flight.
@@ -88,11 +83,10 @@ export function MasterFormPage({
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
-  const title = `${canManage ? (editing ? "Edit" : "Add") : "View"} ${label}`;
+  const title = `${editing ? "Edit" : "Add"} ${label}`;
 
   async function submit() {
-    if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
-      return;
+    if (pending.current) return;
     const parsed = masterInputSchema.safeParse(draft);
     if (!parsed.success) {
       const issues = Object.fromEntries(
@@ -170,10 +164,7 @@ export function MasterFormPage({
               void submit();
             }}
           >
-            <fieldset
-              disabled={saving || !canManage}
-              className="work-page-form"
-            >
+            <fieldset disabled={saving} className="work-page-form">
               {error && (
                 <div ref={noticeRef}>
                   <ScreenNotice tone="error">{error}</ScreenNotice>
@@ -192,20 +183,18 @@ export function MasterFormPage({
           <DialogClose
             render={
               <Button variant="outline" disabled={saving}>
-                {canManage ? "Cancel" : "Close"}
+                Cancel
               </Button>
             }
           />
-          {canManage && (
-            <LoadingButton
-              type="submit"
-              form={formId}
-              loading={saving}
-              disabled={saving}
-            >
-              {editing ? "Save changes" : `Add ${label}`}
-            </LoadingButton>
-          )}
+          <LoadingButton
+            type="submit"
+            form={formId}
+            loading={saving}
+            disabled={saving}
+          >
+            {editing ? "Save changes" : `Add ${label}`}
+          </LoadingButton>
         </div>
       </DialogContent>
     </Dialog>

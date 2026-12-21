@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastUpdate } from "@kataria-syntex/app-core/toast";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import type {
   MasterRecord,
   MasterVersion,
@@ -34,9 +32,6 @@ export function MasterHistoryPage({
   onBack: () => void;
   onRestored: (record: MasterRecord) => void;
 }) {
-  const user = useAuth((state) => state.user);
-  const canRestore =
-    canWork(user, "masters.manage") && canWork(user, "history.restore");
   const [versions, setVersions] = useState<MasterVersion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -69,7 +64,7 @@ export function MasterHistoryPage({
 
   const restore = useCallback(
     async (version: number) => {
-      if (!canRestore || pending.current) return;
+      if (pending.current) return;
       pending.current = true;
       const approved = await confirm({
         title: `Restore version ${version}?`,
@@ -103,7 +98,7 @@ export function MasterHistoryPage({
         setRestoringVersion(null);
       }
     },
-    [canRestore, confirm, record, onRestored],
+    [confirm, record, onRestored],
   );
 
   // Extract each version's diff fields once per loaded history,
@@ -206,7 +201,7 @@ export function MasterHistoryPage({
                     isCurrent={card.isCurrent}
                     before={card.before}
                     after={card.after}
-                    canRestore={canRestore}
+                    canRestore
                     restoring={restoringVersion === card.version}
                     mutationPending={saving}
                     onRestore={restore}

@@ -35,12 +35,6 @@ function database(steps: Step[]) {
       }
       const step = steps[position++];
       if (!step) throw new Error(`Unexpected query: ${body.query}`);
-      if (body.query === "ROLLBACK" && !step.query.test(body.query)) {
-        return Response.json(
-          { rows: [], types: [], rowsAffected: 0 },
-          { headers: { "TiDB-Session": "management-events-test" } },
-        );
-      }
       expect(body.query).toMatch(step.query);
       step.inspect?.(body.query, body);
       const fields =
@@ -76,15 +70,14 @@ function database(steps: Step[]) {
   };
 }
 
-const ownerId = "00000000-0000-4000-8000-000000000001";
 const env: TelegramAuthorityEnvironment = {
   TELEGRAM_ADMIN_ID: "12345",
   TELEGRAM_WEBHOOK_SECRET: "management-events-test-secret".padEnd(32, "x"),
 };
 const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
   updateId: 55,
-  actorId: 67890,
-  chatId: 67890,
+  actorId: 12345,
+  chatId: 12345,
   chatType: "private",
   messageTimestamp: Math.floor(Date.now() / 1000),
 });
@@ -93,43 +86,15 @@ const managementActor = { source: "telegram" as const, env, telegram: actor };
 
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };
-const ownerSetting: Step = {
-  query: /^select .* from `app_settings`.*limit 1$/,
-  row: { value: ownerId },
-};
-const ownerUser: Step = {
-  query: /^select .* from `users`.*for update$/,
-  row: {
-    id: ownerId,
-    name: "Owner",
-    phone: "+919876543210",
-    email: null,
-    role: "super_admin",
-    status: "active",
-    permission_version: 1,
-    approved_by: ownerId,
-    approved_at: new Date().toISOString(),
-  },
-};
-const allowedBotAdmin: Step = {
-  query: /^select .* from `telegram_admins`.*for update$/,
-  row: { telegram_id: "67890", enabled: 1 },
-};
 
-function eventRow(id: string, at: string): Row {
+function eventRow(id: string, at: string, action = "user.update"): Row {
   return {
     id,
-    actor_source: "telegram",
-    actor_id: "67890",
-    owner_user_id: ownerId,
-    action: "staff.update",
+    actor_id: "12345",
+    action,
     subject_id: "00000000-0000-4000-8000-000000000002",
     at,
   };
-}
-
-function readAuthority(): Step[] {
-  return [begin, ownerSetting, ownerUser, allowedBotAdmin];
 }
 
 describe("management event reads", () => {
@@ -137,13 +102,13 @@ describe("management event reads", () => {
     const at = "2026-10-20T10:00:00.000Z";
     const olderAt = "2026-10-20T09:59:59.000Z";
     const fixture = database([
-      ...readAuthority(),
+      begin,
       {
         query:
           /^select .* from `management_events`.*order by .*desc.*limit 3$/i,
         rows: [
           eventRow("00000000-0000-4000-8000-000000000003", at),
-          eventRow("00000000-0000-4000-8000-000000000002", at),
+          eventRow("00000000-0000-4000-8000-000000000002", at, "staff.update"),
           eventRow("00000000-0000-4000-8000-000000000001", olderAt),
         ],
         inspect: (query) => {
@@ -166,13 +131,12 @@ describe("management event reads", () => {
     ]);
     expect(firstPage.items[0]).toEqual({
       id: "00000000-0000-4000-8000-000000000003",
-      actorSource: "telegram",
-      actorId: "67890",
-      ownerUserId: ownerId,
-      action: "staff.update",
+      actorId: "12345",
+      action: "user.update",
       subjectId: "00000000-0000-4000-8000-000000000002",
       at,
     });
+    expect(firstPage.items[1]?.action).toBe("user.update");
     expect(firstPage.nextCursor).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(
       new TextEncoder().encode(`events:${firstPage.nextCursor}`).byteLength,
@@ -180,7 +144,7 @@ describe("management event reads", () => {
     fixture.done();
 
     const nextFixture = database([
-      ...readAuthority(),
+      begin,
       {
         query:
           /^select .* from `management_events`.*where .*order by .*desc.*limit 3$/i,

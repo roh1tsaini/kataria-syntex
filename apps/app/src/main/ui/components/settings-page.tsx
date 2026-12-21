@@ -11,7 +11,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   Link,
   useLocation,
@@ -22,13 +21,14 @@ import {
   Check,
   ChevronRight,
   Contrast,
-  KeyRound,
+  LogOut,
   MonitorSmartphone,
   RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   SunMoon,
+  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -39,8 +39,9 @@ import {
   useDevicePermissions,
   useDevicePermissionsSupported,
 } from "@/lib/device-permissions";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
+import { toastError } from "@kataria-syntex/app-core/toast";
 import {
   UPDATE_ACTION_COPY,
   UPDATE_FAILURE_COPY,
@@ -95,11 +96,6 @@ const prefetchPermissionPromptSheet = () => {
   void PermissionPromptSheet.preload().catch(() => {});
 };
 
-const SecurityPanel = lazyRoute(() =>
-  import("@/ui/components/security-panel").then((m) => ({
-    default: m.SecurityPanel,
-  })),
-);
 const DevicesPanel = lazyRoute(() =>
   import("@/ui/components/devices-panel").then((m) => ({
     default: m.DevicesPanel,
@@ -118,7 +114,7 @@ type SectionId =
   | "updates"
   | "permissions"
   | "devices"
-  | "security";
+  | "account";
 
 const SECTION_ORDER: SectionId[] = [
   "appearance",
@@ -126,7 +122,7 @@ const SECTION_ORDER: SectionId[] = [
   "controls",
   "updates",
   "devices",
-  "security",
+  "account",
 ];
 const ANDROID_SECTION_ORDER: SectionId[] = [
   "appearance",
@@ -135,7 +131,7 @@ const ANDROID_SECTION_ORDER: SectionId[] = [
   "updates",
   "permissions",
   "devices",
-  "security",
+  "account",
 ];
 
 /** Permissions exists only where the shell reports Android permissions. */
@@ -172,9 +168,9 @@ const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
     label: "Connected devices",
     icon: MonitorSmartphone,
   },
-  security: {
-    label: "Security",
-    icon: KeyRound,
+  account: {
+    label: "Account",
+    icon: UserRound,
   },
 };
 
@@ -584,21 +580,47 @@ function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
   );
 }
 
-function SecurityPane({
-  renderIndex,
-}: {
-  renderIndex?: (index: ReactNode) => ReactNode;
-}) {
+function AccountPane() {
+  const user = useAuth((state) => state.user);
+  const logout = useAuth((state) => state.logout);
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+  if (!user) return null;
+  const contact = [user.phone, user.email].filter(Boolean).join(" · ");
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logout();
+      navigate("/auth", { replace: true });
+    } catch (err) {
+      toastError("Could not sign out", friendlyError(err));
+    } finally {
+      setSigningOut(false);
+    }
+  }
   return (
-    <Suspense
-      fallback={
-        <DelayedSkeleton>
-          <SettingsRowsSkeleton rows={5} twoLine label="Loading security…" />
-        </DelayedSkeleton>
-      }
-    >
-      <SecurityPanel renderIndex={renderIndex} />
-    </Suspense>
+    <div className="flex flex-col gap-(--space-section)">
+      <div className="settings-list">
+        <div id="setting-account" className="settings-list-row">
+          <div className="settings-list-main">
+            <p className="settings-list-title">{user.name}</p>
+            {contact && <p className="settings-list-meta">{contact}</p>}
+          </div>
+        </div>
+      </div>
+      <div id="setting-sign-out" className="settings-sign-out">
+        <LoadingButton
+          variant="outline"
+          loading={signingOut}
+          disabled={signingOut}
+          onClick={() => void signOut()}
+        >
+          <LogOut aria-hidden />
+          Sign out
+        </LoadingButton>
+      </div>
+    </div>
   );
 }
 
@@ -659,8 +681,8 @@ function PaneBody({ id }: { id: SectionId }) {
           <PermissionsPane />
         </Suspense>
       );
-    case "security":
-      return <SecurityPane />;
+    case "account":
+      return <AccountPane />;
     case "devices":
       return <DevicesPane />;
   }
@@ -679,8 +701,6 @@ type SettingEntry = {
   section: SectionId;
   /** Extra words a search still matches. */
   keywords?: string;
-  /** Owner-only parts never appear for staff. */
-  ownerOnly?: boolean;
 };
 
 const SETTING_CATALOG: SettingEntry[] = [
@@ -753,57 +773,23 @@ const SETTING_CATALOG: SettingEntry[] = [
   },
   {
     id: "setting-account",
-    title: "Account",
-    section: "security",
-    keywords: "access role",
+    title: "Name and contact",
+    section: "account",
+    keywords: "account profile name phone email",
   },
   {
     id: "setting-sign-out",
     title: "Sign out",
-    section: "security",
+    section: "account",
     keywords: "log out session",
-  },
-  {
-    id: "setting-staff-codes",
-    title: "Staff sign-in codes",
-    section: "security",
-    ownerOnly: true,
-  },
-  {
-    id: "setting-staff",
-    title: "Staff",
-    section: "security",
-    ownerOnly: true,
-    keywords: "accounts people",
-  },
-  {
-    id: "setting-work-roles",
-    title: "Work roles",
-    section: "security",
-    ownerOnly: true,
-    keywords: "permissions",
-  },
-  {
-    id: "setting-telegram",
-    title: "Telegram administrators",
-    section: "security",
-    ownerOnly: true,
-    keywords: "bot admins",
-  },
-  {
-    id: "setting-management-history",
-    title: "Management history",
-    section: "security",
-    ownerOnly: true,
-    keywords: "logs events audit",
   },
 ];
 
 /** The quiet category headings the rail groups its section links under. */
 const SECTION_CATEGORIES: { label: string; sections: SectionId[] }[] = [
+  { label: "Account", sections: ["account", "devices"] },
   { label: "General", sections: ["appearance", "contrast"] },
   { label: "App & Device", sections: ["controls", "updates", "permissions"] },
-  { label: "Access & Safety", sections: ["devices", "security"] },
 ];
 
 /** True when a key press is meant as text, so a "/" shortcut must not steal it. */
@@ -831,18 +817,12 @@ function SettingsWindow() {
   const location = useLocation();
   const navigate = useNavigate();
   const returnTo = useContext(SettingsReturnContext);
-  const isOwner = useAuth((state) => state.user?.role === "super_admin");
   const sections = useSectionOrder();
   const selected =
     sections.find((id) => id === params.get("section")) ?? "appearance";
-  const childTaskOpen =
-    selected === "security" &&
-    isOwner &&
-    parseSecurityTasks(params.get(TASK_PARAM)).length > 0;
   const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
   const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
-  const [securityHost, setSecurityHost] = useState<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -852,25 +832,18 @@ function SettingsWindow() {
       ? document.activeElement
       : null,
   );
-  const renderSecurityIndex = useCallback(
-    (index: ReactNode) =>
-      securityHost ? createPortal(index, securityHost) : null,
-    [securityHost],
-  );
-
-  // The search index only ever lists parts that exist for this signer and
-  // this device: no Permissions off Android, no owner parts for staff.
+  // The search index only lists parts that exist on this device: no
+  // Permissions off Android.
   const hits = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return [];
     return SETTING_CATALOG.filter((entry) => {
       if (!sections.includes(entry.section)) return false;
-      if (entry.ownerOnly && !isOwner) return false;
       const haystack =
         `${entry.title} ${entry.keywords ?? ""} ${SECTION_META[entry.section].label}`.toLowerCase();
       return haystack.includes(needle);
     });
-  }, [query, sections, isOwner]);
+  }, [query, sections]);
 
   useEffect(() => {
     paneRef.current?.scrollTo({ top: 0, behavior: "instant" });
@@ -885,7 +858,7 @@ function SettingsWindow() {
 
   // A search hit scrolls its part into view once the section pane has
   // rendered it, then flashes the anchor so the eye finds it. Lazy panes
-  // (Permissions, Security) render their anchors a moment later, so the
+  // (Permissions, Devices) render their anchors a moment later, so the
   // lookup retries briefly instead of giving up on the first frame.
   useEffect(() => {
     if (!pendingAnchor) return;
@@ -960,7 +933,6 @@ function SettingsWindow() {
   };
 
   function restoreFocus() {
-    if (childTaskOpen) return false;
     const opener = openerRef.current;
     if (opener?.isConnected && opener.getClientRects().length > 0)
       return opener;
@@ -976,10 +948,9 @@ function SettingsWindow() {
   return (
     <>
       <Dialog
-        open={!closing && !childTaskOpen}
-        modal={!childTaskOpen}
+        open={!closing}
         onOpenChange={(next) => {
-          if (!next && !childTaskOpen && !hasPendingSave()) setClosing(true);
+          if (!next && !hasPendingSave()) setClosing(true);
         }}
         onOpenChangeComplete={(next) => {
           if (!next && closing) navigate(returnTo, { replace: true });
@@ -988,12 +959,8 @@ function SettingsWindow() {
         <DialogContent
           keepMounted
           data-settings-dialog
-          data-task-open={childTaskOpen || undefined}
           showCloseButton={false}
           className="settings-dialog"
-          overlayClassName={
-            childTaskOpen ? "settings-dialog-suspended" : undefined
-          }
           style={noDragStyle}
           initialFocus={titleRef}
           finalFocus={restoreFocus}
@@ -1152,34 +1119,22 @@ function SettingsWindow() {
                 className="settings-dialog-pane"
                 aria-labelledby="settings-section-title"
               >
-                {selected === "security" ? (
-                  <div ref={setSecurityHost} />
-                ) : (
-                  <PaneBody key={selected} id={selected} />
-                )}
+                <PaneBody key={selected} id={selected} />
               </section>
             </div>
           </div>
         </DialogContent>
       </Dialog>
-      {selected === "security" && (
-        <SecurityPane renderIndex={renderSecurityIndex} />
-      )}
     </>
   );
 }
 
 function SettingsPage() {
   const [params] = useSearchParams();
-  const isOwner = useAuth((state) => state.user?.role === "super_admin");
   const location = useLocation();
   const navigate = useNavigate();
   const sections = useSectionOrder();
   const active = sections.find((id) => id === params.get("section")) ?? null;
-  const childTaskOpen =
-    active === "security" &&
-    isOwner &&
-    parseSecurityTasks(params.get(TASK_PARAM)).length > 0;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const previousSection = useRef<SectionId | null>(null);
@@ -1193,9 +1148,7 @@ function SettingsPage() {
     if (fromIndex) navigate(-1);
     else navigate("/settings", { replace: true });
   }, [fromIndex, navigate]);
-  useShellBackAction(
-    active && !childTaskOpen ? { onBack, label: "Back to Settings" } : null,
-  );
+  useShellBackAction(active ? { onBack, label: "Back to Settings" } : null);
 
   useEffect(() => {
     nearestScrollContainer(pageRef.current)?.scrollTo({
@@ -1234,11 +1187,7 @@ function SettingsPage() {
       className="settings-page"
       data-settings-page
     >
-      <div
-        className="settings-page-heading"
-        hidden={childTaskOpen}
-        inert={childTaskOpen}
-      >
+      <div className="settings-page-heading">
         {active && (
           <nav
             className="work-page-topline settings-back-wide"

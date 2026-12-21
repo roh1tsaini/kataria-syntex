@@ -25,11 +25,10 @@ const user = {
   id: "account-a",
   name: "Test user",
   email: "user@example.invalid",
-  phone: null,
-  username: null,
-  workRole: null,
-  role: "staff" as const,
-  permissionVersion: 1,
+  phone: "+919876543210",
+  status: "active" as const,
+  authVersion: 1,
+  createdAt: "2026-10-28T12:00:00.000Z",
 };
 const device = {
   id: "device-a",
@@ -60,7 +59,7 @@ afterEach(() => {
 });
 
 describe("account isolation", () => {
-  test("legacy cached profiles without a role cannot sign in offline", () => {
+  test("legacy cached profiles without an auth version cannot sign in offline", () => {
     const { adapter } = testAdapter();
     adapter.storage.set(
       "offline.session.v1",
@@ -132,27 +131,21 @@ describe("account isolation", () => {
     await refresh;
     expect(useAuth.getState().devices).toEqual([]);
   });
-  test("device results survive their own permission-version update", async () => {
+  test("device results survive their own auth-version update", async () => {
     useAuth.setState({ status: "authed", user });
     const fetch = spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
         Response.json(
           { devices: [device] },
-          {
-            headers: {
-              "X-User-Role": "staff",
-              "X-Permission-Version": "2",
-              "X-Work-Role-Version": "0",
-            },
-          },
+          { headers: { "X-Auth-Version": "2" } },
         ),
       )
       .mockResolvedValueOnce(
-        Response.json({ user: { ...user, permissionVersion: 2 } }),
+        Response.json({ user: { ...user, authVersion: 2 } }),
       );
     await useAuth.getState().refreshDevices();
     expect(useAuth.getState()).toMatchObject({
-      user: { role: "staff", permissionVersion: 2 },
+      user: { id: "account-a", authVersion: 2 },
       devices: [device],
     });
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -162,46 +155,27 @@ describe("account isolation", () => {
     useAuth.setState({ status: "authed", user });
     spyOn(globalThis, "fetch")
       .mockReturnValueOnce(pending.promise)
-      .mockResolvedValue(
-        Response.json({ user: { ...user, permissionVersion: 2 } }),
-      );
+      .mockResolvedValue(Response.json({ user: { ...user, authVersion: 2 } }));
     const refresh = useAuth.getState().refreshDevices();
     await useAuth.getState().bootstrap();
     pending.resolve(Response.json({ devices: [device] }));
     await refresh;
     expect(useAuth.getState().devices).toEqual([device]);
   });
-  test("a reusable-role edit refreshes work access without ending the staff session", async () => {
-    const role = {
-      id: "33333333-3333-4333-8333-333333333333",
-      name: "Stock viewer",
-      permissions: ["stock.view" as const],
-      allWorkPermissions: false,
-      version: 1,
-    };
-    const current = { ...user, workRole: role };
-    const updated = {
-      ...current,
-      workRole: { ...role, permissions: [], version: 2 },
-    };
-    useAuth.setState({ status: "authed", user: current });
+  test("an auth-version bump refreshes the profile without ending the session", async () => {
+    const updated = { ...user, authVersion: 2 };
+    useAuth.setState({ status: "authed", user });
     const fetcher = spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
         Response.json(
           { devices: [device] },
-          {
-            headers: {
-              "X-User-Role": "staff",
-              "X-Permission-Version": "1",
-              "X-Work-Role-Version": "2",
-            },
-          },
+          { headers: { "X-Auth-Version": "2" } },
         ),
       )
       .mockResolvedValueOnce(Response.json({ user: updated }));
     const refreshed = new Promise<void>((resolve) => {
       const unsubscribe = useAuth.subscribe((state) => {
-        if (state.user?.workRole?.version === 2) {
+        if (state.user?.authVersion === 2) {
           unsubscribe();
           resolve();
         }
@@ -247,36 +221,15 @@ describe("account isolation", () => {
       await signingOut;
     }
   });
-  test("Electron carries changed work-role authority through the IPC response", async () => {
-    const role = {
-      id: "33333333-3333-4333-8333-333333333333",
-      name: "Stock viewer",
-      permissions: ["stock.view" as const],
-      allWorkPermissions: false,
-      version: 1,
-    };
-    const updated = {
-      ...user,
-      workRole: {
-        ...role,
-        name: "Orders",
-        permissions: ["orders.manage" as const],
-        version: 2,
-      },
-    };
+  test("Electron carries a changed auth version through the IPC response", async () => {
+    const updated = { ...user, authVersion: 2 };
     const paths: string[] = [];
     testAdapter({
       host: "electron",
       transport: async (path) => {
         paths.push(path);
         const headers: Record<string, string> =
-          path === "/auth/me"
-            ? {}
-            : {
-                "X-User-Role": "staff",
-                "X-Permission-Version": "1",
-                "X-Work-Role-Version": "2",
-              };
+          path === "/auth/me" ? {} : { "X-Auth-Version": "2" };
         return {
           status: 200,
           body: path === "/auth/me" ? { user: updated } : { devices: [device] },
@@ -284,10 +237,10 @@ describe("account isolation", () => {
         };
       },
     });
-    useAuth.setState({ status: "authed", user: { ...user, workRole: role } });
+    useAuth.setState({ status: "authed", user });
     const refreshed = new Promise<void>((resolve) => {
       const unsubscribe = useAuth.subscribe((state) => {
-        if (state.user?.workRole?.version === 2) {
+        if (state.user?.authVersion === 2) {
           unsubscribe();
           resolve();
         }
@@ -331,7 +284,7 @@ describe("account isolation", () => {
     expect(readSession()).toEqual({ user: next });
     expect(clearCache).toHaveBeenCalledTimes(1);
   });
-  test("the auth client exposes no public staff signup action", () => {
+  test("the auth client exposes no public signup action", () => {
     expect(Object.hasOwn(useAuth.getState(), "signup")).toBe(false);
   });
   test("cached identity survives a network failure for display", async () => {
@@ -497,7 +450,7 @@ describe("session lifecycle", () => {
     expect(useAuth.getState()).toMatchObject({ status: "guest", user: null });
     expect(readSession()).toBeNull();
   });
-  test.each(["/auth/devices", "/auth/work-roles"])(
+  test.each(["/auth/devices"])(
     "a 401 from the session-scoped %s ends the session",
     async (path) => {
       testAdapter();
@@ -711,9 +664,6 @@ describe("unified sign-in API", () => {
     for (const method of [
       "startLogin",
       "claimLogin",
-      "listLoginCodes",
-      "startOwnerProof",
-      "verifyOwnerProof",
       "startQrLogin",
       "getQrLoginInfo",
       "approveQrLogin",
@@ -729,6 +679,9 @@ describe("unified sign-in API", () => {
       "proveOwnerLogin",
       "approveQrLoginByCode",
       "approveQrLoginBySuffix",
+      "listLoginCodes",
+      "startOwnerProof",
+      "verifyOwnerProof",
     ]) {
       expect(Object.hasOwn(state, retired), `${retired} is retired`).toBe(
         false,
@@ -796,62 +749,19 @@ describe("unified sign-in API", () => {
     expect(readSession()).toEqual({ user });
   });
 
-  test("listLoginCodes reads the owner's code list with an optional cursor", async () => {
-    const handler = () =>
-      Promise.resolve(Response.json({ codes: [], nextCursor: null }));
-    const fetcher = spyOn(globalThis, "fetch").mockImplementation(
-      handler as unknown as typeof fetch,
-    );
-    await useAuth.getState().listLoginCodes();
-    await useAuth.getState().listLoginCodes("cursor-1");
-    const paths = fetcher.mock.calls.map(
-      (call) =>
-        new URL(String(call[0])).pathname + new URL(String(call[0])).search,
-    );
-    expect(paths).toEqual([
-      "/api/auth/login/codes",
-      "/api/auth/login/codes?cursor=cursor-1",
-    ]);
-  });
-
-  test("owner proof start and verify hit the proof routes with neutral payloads", async () => {
-    const fetcher = spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        Response.json({
-          expiresAt: "2026-11-05T12:10:00.000Z",
-          delivery: "delivered",
-        }),
-      )
-      .mockResolvedValueOnce(Response.json({ ok: true, validForSeconds: 600 }));
-    const started = await useAuth.getState().startOwnerProof();
-    expect(started).toEqual({
-      expiresAt: "2026-11-05T12:10:00.000Z",
-      delivery: "delivered",
-    });
-    const verified = await useAuth.getState().verifyOwnerProof("12345678");
-    expect(verified).toEqual({ ok: true, validForSeconds: 600 });
-    const [startUrl, startInit] = fetcher.mock.calls[0] ?? [];
-    expect(new URL(String(startUrl)).pathname).toBe(
-      "/api/auth/owner/proof/start",
-    );
-    expect(startInit?.method).toBe("POST");
-    const [verifyUrl, verifyInit] = fetcher.mock.calls[1] ?? [];
-    expect(new URL(String(verifyUrl)).pathname).toBe(
-      "/api/auth/owner/proof/verify",
-    );
-    expect(verifyInit?.method).toBe("POST");
-    expect(JSON.parse(String(verifyInit?.body))).toEqual({ code: "12345678" });
-  });
-
   test("the QR flow starts, reads info, approves and polls one generalized request", async () => {
+    const info = {
+      id: "req-1",
+      status: "pending",
+      deviceLabel: "Test device",
+      platform: "web",
+      expiresAt: "2026-11-05T12:10:00.000Z",
+      accountName: "Test user",
+    };
     const fetcher = spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json(pairing))
-      .mockResolvedValueOnce(
-        Response.json({ id: "req-1", name: "Test user", role: "staff" }),
-      )
-      .mockResolvedValueOnce(
-        Response.json({ id: "req-1", name: "Test user", role: "staff" }),
-      )
+      .mockResolvedValueOnce(Response.json(info))
+      .mockResolvedValueOnce(Response.json(info))
       .mockResolvedValueOnce(
         Response.json({
           grantedTo: "account-a",
@@ -862,13 +772,13 @@ describe("unified sign-in API", () => {
       .mockResolvedValueOnce(Response.json({ status: "pending" }));
 
     const started = await useAuth.getState().startQrLogin({
-      identifier: "owner@example.invalid",
+      turnstileToken: "test-token",
     });
     expect(started).toEqual(pairing);
     const [startUrl, startInit] = fetcher.mock.calls[0] ?? [];
     expect(new URL(String(startUrl)).pathname).toBe("/api/auth/qr/start");
     expect(JSON.parse(String(startInit?.body))).toEqual({
-      identifier: "owner@example.invalid",
+      turnstileToken: "test-token",
     });
 
     await useAuth.getState().getQrLoginInfo({ id: "req-1" });

@@ -525,6 +525,14 @@ test("company switching clears criteria and restores the default order", async (
 test("recycle bin combines date filters and retains a working restore action", async ({
   page,
 }) => {
+  let restoreUrl = "";
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().includes("/api/recycle-bin/order/")
+    )
+      restoreUrl = request.url();
+  });
   const ordersResponse = await demoApi.request(
     "http://localhost/api/orders?company=demo-company",
   );
@@ -588,6 +596,7 @@ test("recycle bin combines date filters and retains a working restore action", a
   await expect(
     page.getByText("Nothing in the bin", { exact: true }),
   ).toBeVisible();
+  expect(new URL(restoreUrl).searchParams.get("company")).toBe("demo-company");
 });
 
 test("registers and filter panels fit all skins, modes and enlarged text", async ({
@@ -595,6 +604,9 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
 }) => {
   await page.goto("/orders");
   await expect(visibleRows(page)).toHaveCount(4);
+  // The skeleton holds four placeholder rows too; wait for the loaded
+  // register so the toolbar and filter controls are the real ones.
+  await expect(filterTrigger(page)).toBeEnabled();
   for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
     for (const dark of [false, true]) {
       await page.evaluate(
@@ -611,6 +623,12 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   if (initialViewport && initialViewport.width >= 768) {
     for (const width of [768, 820, 1024]) {
       await page.setViewportSize({ ...initialViewport, width });
+      // The wide sidebar defaults open from 1024px and closed below it; wait
+      // for the shell to commit that layout before measuring the toolbar.
+      await expect(page.locator(".app-shell-root")).toHaveAttribute(
+        "data-sidebar",
+        width >= 1024 ? "open" : "closed",
+      );
       const toolbar = page.locator(".register-toolbar");
       const centers = await toolbar
         .locator(
@@ -664,6 +682,7 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
 
   await page.route("**/api/recycle-bin?*", async (route) => {
     const url = new URL(route.request().url());
+    expect(url.searchParams.get("company")).toBe("demo-company");
     const cursorRaw = url.searchParams.get("cursor");
     const cursor = cursorRaw
       ? (JSON.parse(cursorRaw) as { id: string; edge?: "prev" })
@@ -710,26 +729,6 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
                 edge: "prev",
               }
             : null,
-      },
-    });
-  });
-
-  await page.route("**/api/recycle-bin", async (route) => {
-    if (route.request().url().includes("?")) return route.continue();
-    const items = allItems.slice(0, 50);
-    const last = items.at(-1)!;
-    const scope = "s".repeat(43);
-    await route.fulfill({
-      json: {
-        items,
-        summary: { count: allItems.length, total: allItems.length },
-        nextCursor: {
-          scope,
-          entity: last.entity,
-          id: last.id,
-          deletedAt: last.deletedAt,
-        },
-        prevCursor: null,
       },
     });
   });

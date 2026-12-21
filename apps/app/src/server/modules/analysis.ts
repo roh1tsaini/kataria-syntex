@@ -28,7 +28,6 @@ import type {
   PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import { analysisResponseSchema } from "@kataria-syntex/shared/analysis";
-import { hasAnalysisAccess } from "@kataria-syntex/shared/analysis-core";
 import type {
   AnalysisAlertRow,
   AnalysisCriteria,
@@ -40,9 +39,6 @@ import type {
 } from "@kataria-syntex/shared/analysis-core";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 
-import { canWork } from "@kataria-syntex/shared/work-role-core";
-import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
-import { AuthorizationError } from "../auth/permissions";
 import {
   batches,
   colors,
@@ -62,8 +58,6 @@ const OPERATION_KINDS = [
   "job_work_send",
   "job_work_receive",
 ] as const;
-
-type Person = { role: string; workRole: WorkRoleAccess | null } | null;
 
 type Decoded = {
   packing: PackingRecord[];
@@ -619,17 +613,11 @@ function totals(decoded: Decoded) {
   };
 }
 
-export function canReadAnalysis(user: Person): boolean {
-  return hasAnalysisAccess((permission) => canWork(user, permission));
-}
-
 export async function readAnalysis(
   db: Database,
-  user: Person,
   companyId: string,
   criteria: AnalysisFilter,
 ): Promise<AnalysisResponse> {
-  if (!canReadAnalysis(user)) throw new AuthorizationError();
   const tab: AnalysisTab = criteria.tab ?? "job_worker";
 
   const rows = await db

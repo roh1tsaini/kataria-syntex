@@ -79,7 +79,6 @@ function database(steps: Step[]) {
   };
 }
 
-const owner = { role: "super_admin", workRole: null };
 const timestamp = "2026-12-01T00:00:00.000Z";
 
 /** Company-day date `days` before today, so age assertions never flake. */
@@ -277,7 +276,7 @@ describe("readAnalysis", () => {
         rows: [{ party_id: "worker-1", alert_days: 5 }],
       },
     ]);
-    const result = await readAnalysis(fixture.db, owner, "company", {
+    const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
     });
     expect(result.jobWorkerRows).toEqual([
@@ -408,7 +407,7 @@ describe("readAnalysis", () => {
         },
         { query: /^select .* from `job_workers`/, rows: [] },
       ]);
-      const result = await readAnalysis(fixture.db, owner, "company", {
+      const result = await readAnalysis(fixture.db, "company", {
         tab: "job_worker",
       });
       expect(result.jobWorkerRows[0]?.pendingKg).toBe(pendingKg);
@@ -506,7 +505,7 @@ describe("readAnalysis", () => {
       },
       { query: /^select .* from `job_workers`/, rows: [] },
     ]);
-    const result = await readAnalysis(fixture.db, owner, "company", {
+    const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
     });
     const balanceAlerts = result.alerts.filter(
@@ -569,7 +568,7 @@ describe("readAnalysis", () => {
       },
       { query: /^select .* from `job_workers`/, rows: [] },
     ]);
-    const result = await readAnalysis(fixture.db, owner, "company", {
+    const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
     });
     const kinds = result.alerts.map((alert) => alert.kind);
@@ -634,7 +633,7 @@ describe("readAnalysis", () => {
         ],
       },
     ]);
-    const result = await readAnalysis(fixture.db, owner, "company", {
+    const result = await readAnalysis(fixture.db, "company", {
       tab: "packing_godown",
     });
     expect(result.packingRows).toEqual([
@@ -655,28 +654,6 @@ describe("readAnalysis", () => {
     expect(result.alerts.map((alert) => alert.kind)).toContain(
       "unmatched_packing",
     );
-    fixture.done();
-  });
-
-  test("refuses a person with no business work permission", async () => {
-    const fixture = database([]);
-    await expect(
-      readAnalysis(
-        fixture.db,
-        {
-          role: "staff",
-          workRole: {
-            id: "role-1",
-            name: "None",
-            permissions: [],
-            allWorkPermissions: false,
-            version: 1,
-          },
-        },
-        "company",
-        { tab: "job_worker" },
-      ),
-    ).rejects.toThrow();
     fixture.done();
   });
 });

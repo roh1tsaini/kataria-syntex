@@ -289,160 +289,148 @@ export async function saveMaster(
   const userId = auth.userId;
   const recordId = id ?? generateId();
   const table = tableFor(input.kind);
-  return businessTransaction(
-    db,
-    auth,
-    restoreVersion === undefined
-      ? "masters.manage"
-      : ["masters.manage", "history.restore"],
-    async (tx) => {
-      // Serialize detail writes before reading the old state or changing children.
-      if (id) {
-        const locked = await tx
-          .select({ id: table.id })
-          .from(table)
-          .where(and(eq(table.id, id), isNull(table.deletedAt)))
-          .for("update");
-        if (!locked[0]) throw new MasterError("not_found");
-      }
-      const current = id
-        ? (await listMasters(tx, input.kind, id))[0]
-        : undefined;
-      if (restoreVersion !== undefined) {
-        const version = await retainedVersion(
-          tx,
-          input.kind,
-          recordId,
-          restoreVersion,
-        );
-        if (!version) throw new MasterError("not_found");
-        input = historyMasterInput(input.kind, version.data);
-      } else {
-        input = normalizedMasterInput(input);
-        if (current && masterInputsEqual(input, current)) {
-          return current;
-        }
-      }
-      const now = toIso(new Date());
-      // Held before the duplicate-name scan and the write, so a concurrent save
-      // of the same spelling waits here instead of inserting a second row.
-      if (input.kind === "quality") await lockQualitySave(tx, now);
-      await checkMasterLinks(tx, input, recordId);
-      if (
-        input.kind === "party" &&
-        recordId === IN_HOUSE_PARTY_ID &&
-        (input.name !== IN_HOUSE_PARTY_NAME || !input.jobWorker)
-      )
-        throw new MasterError("invalid_request");
-      const common = { name: input.name, updatedAt: now };
-      switch (input.kind) {
-        case "company": {
-          const values = {
-            name: input.name,
-            address: input.address,
-            gstin: input.gstin,
-            pan: input.pan,
-            mobile: input.mobile,
-            phones: JSON.stringify(input.phones),
-            email: input.email,
-            website: input.website,
-          };
-          if (id)
-            await tx
-              .update(companies)
-              .set({ ...values, updatedAt: now })
-              .where(eq(companies.id, recordId));
-          else
-            await tx.insert(companies).values({
-              ...values,
-              id: recordId,
-              createdAt: now,
-              updatedAt: now,
-            });
-          break;
-        }
-        case "party": {
-          const values = {
-            ...common,
-            address: input.address,
-            gstin: input.gstin,
-            mobile: input.mobile,
-            city: input.city,
-            state: input.state,
-          };
-          if (id)
-            await tx
-              .update(parties)
-              .set(values)
-              .where(eq(parties.id, recordId));
-          else
-            await tx
-              .insert(parties)
-              .values({ ...values, id: recordId, createdAt: now });
-          await tx.delete(locations).where(eq(locations.partyId, recordId));
-          const locationRows = input.locations.map((location) => ({
-            id: location.id,
-            address: location.address,
-            partyId: recordId,
-          }));
-          if (locationRows.length)
-            await tx.insert(locations).values(locationRows);
-          await tx.delete(jobWorkers).where(eq(jobWorkers.partyId, recordId));
-          if (input.jobWorker)
-            await tx
-              .insert(jobWorkers)
-              .values({ ...input.jobWorker, partyId: recordId });
-          break;
-        }
-        case "quality": {
-          const values = { ...common };
-          if (id)
-            await tx
-              .update(qualities)
-              .set(values)
-              .where(eq(qualities.id, recordId));
-          else
-            await tx
-              .insert(qualities)
-              .values({ ...values, id: recordId, createdAt: now });
-          break;
-        }
-        case "color": {
-          const values = { ...common };
-          if (id)
-            await tx.update(colors).set(values).where(eq(colors.id, recordId));
-          else
-            await tx
-              .insert(colors)
-              .values({ ...values, id: recordId, createdAt: now });
-          break;
-        }
-        case "tare_item": {
-          const values = {
-            ...common,
-            grams: input.grams,
-          };
-          if (id)
-            await tx
-              .update(tareItems)
-              .set(values)
-              .where(eq(tareItems.id, recordId));
-          else
-            await tx
-              .insert(tareItems)
-              .values({ ...values, id: recordId, createdAt: now });
-          break;
-        }
-      }
-      await appendVersion(tx, {
-        entity: input.kind,
+  return businessTransaction(db, auth, async (tx) => {
+    // Serialize detail writes before reading the old state or changing children.
+    if (id) {
+      const locked = await tx
+        .select({ id: table.id })
+        .from(table)
+        .where(and(eq(table.id, id), isNull(table.deletedAt)))
+        .for("update");
+      if (!locked[0]) throw new MasterError("not_found");
+    }
+    const current = id ? (await listMasters(tx, input.kind, id))[0] : undefined;
+    if (restoreVersion !== undefined) {
+      const version = await retainedVersion(
+        tx,
+        input.kind,
         recordId,
-        kind: restoreVersion !== undefined ? "restore" : id ? "edit" : "create",
-        data: input,
-        before: current ? masterInputSchema.parse(current) : null,
-        userId,
-      });
-      return { ...input, id: recordId };
-    },
-  );
+        restoreVersion,
+      );
+      if (!version) throw new MasterError("not_found");
+      input = historyMasterInput(input.kind, version.data);
+    } else {
+      input = normalizedMasterInput(input);
+      if (current && masterInputsEqual(input, current)) {
+        return current;
+      }
+    }
+    const now = toIso(new Date());
+    // Held before the duplicate-name scan and the write, so a concurrent save
+    // of the same spelling waits here instead of inserting a second row.
+    if (input.kind === "quality") await lockQualitySave(tx, now);
+    await checkMasterLinks(tx, input, recordId);
+    if (
+      input.kind === "party" &&
+      recordId === IN_HOUSE_PARTY_ID &&
+      (input.name !== IN_HOUSE_PARTY_NAME || !input.jobWorker)
+    )
+      throw new MasterError("invalid_request");
+    const common = { name: input.name, updatedAt: now };
+    switch (input.kind) {
+      case "company": {
+        const values = {
+          name: input.name,
+          address: input.address,
+          gstin: input.gstin,
+          pan: input.pan,
+          mobile: input.mobile,
+          phones: JSON.stringify(input.phones),
+          email: input.email,
+          website: input.website,
+        };
+        if (id)
+          await tx
+            .update(companies)
+            .set({ ...values, updatedAt: now })
+            .where(eq(companies.id, recordId));
+        else
+          await tx.insert(companies).values({
+            ...values,
+            id: recordId,
+            createdAt: now,
+            updatedAt: now,
+          });
+        break;
+      }
+      case "party": {
+        const values = {
+          ...common,
+          address: input.address,
+          gstin: input.gstin,
+          mobile: input.mobile,
+          city: input.city,
+          state: input.state,
+        };
+        if (id)
+          await tx.update(parties).set(values).where(eq(parties.id, recordId));
+        else
+          await tx
+            .insert(parties)
+            .values({ ...values, id: recordId, createdAt: now });
+        await tx.delete(locations).where(eq(locations.partyId, recordId));
+        const locationRows = input.locations.map((location) => ({
+          id: location.id,
+          address: location.address,
+          partyId: recordId,
+        }));
+        if (locationRows.length)
+          await tx.insert(locations).values(locationRows);
+        await tx.delete(jobWorkers).where(eq(jobWorkers.partyId, recordId));
+        if (input.jobWorker)
+          await tx
+            .insert(jobWorkers)
+            .values({ ...input.jobWorker, partyId: recordId });
+        break;
+      }
+      case "quality": {
+        const values = { ...common };
+        if (id)
+          await tx
+            .update(qualities)
+            .set(values)
+            .where(eq(qualities.id, recordId));
+        else
+          await tx
+            .insert(qualities)
+            .values({ ...values, id: recordId, createdAt: now });
+        break;
+      }
+      case "color": {
+        const values = { ...common };
+        if (id)
+          await tx.update(colors).set(values).where(eq(colors.id, recordId));
+        else
+          await tx
+            .insert(colors)
+            .values({ ...values, id: recordId, createdAt: now });
+        break;
+      }
+      case "tare_item": {
+        const values = {
+          ...common,
+          grams: input.grams,
+        };
+        if (id)
+          await tx
+            .update(tareItems)
+            .set(values)
+            .where(eq(tareItems.id, recordId));
+        else
+          await tx
+            .insert(tareItems)
+            .values({ ...values, id: recordId, createdAt: now });
+        break;
+      }
+    }
+    await appendVersion(tx, {
+      entity: input.kind,
+      recordId,
+      kind: restoreVersion !== undefined ? "restore" : id ? "edit" : "create",
+      data: input,
+      before: current ? masterInputSchema.parse(current) : null,
+      userId,
+    });
+    return { ...input, id: recordId };
+  });
 }

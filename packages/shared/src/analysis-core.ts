@@ -4,26 +4,6 @@
  * row lists empty.
  */
 
-import {
-  WORK_ROLE_PERMISSION_CATALOG,
-  type WorkPermission,
-} from "./work-role-core";
-
-/**
- * Any business work permission opens Match & Analysis, matching the sidebar,
- * workspace search and the server route. One list keeps all three in step.
- */
-export const ANALYSIS_ALLOWED_PERMISSIONS = WORK_ROLE_PERMISSION_CATALOG;
-
-/** Whether a person who answers `canWorkFn` for a permission may read it. */
-export function hasAnalysisAccess(
-  canWorkFn: (permission: WorkPermission) => boolean,
-): boolean {
-  return ANALYSIS_ALLOWED_PERMISSIONS.some((permission) =>
-    canWorkFn(permission),
-  );
-}
-
 export const ANALYSIS_TABS = [
   "job_worker",
   "order_flow",

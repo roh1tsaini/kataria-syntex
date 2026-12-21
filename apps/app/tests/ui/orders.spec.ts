@@ -3,7 +3,6 @@ import type { Locator, Page } from "@playwright/test";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
-import { signInAsStaff } from "./fixtures/staff-route";
 
 function orderActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.
@@ -319,77 +318,6 @@ test("partially completed order retains both cancellation choices", async ({
   await expect(detail.locator(".job-batch").nth(1)).toContainText("Cancelled");
 });
 
-test("order viewers can inspect details and history without mutation controls", async ({
-  page,
-  demoApi,
-}) => {
-  const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
-    user: Record<string, unknown>;
-  };
-  await page.route("**/api/auth/me", (route) =>
-    route.fulfill({
-      json: {
-        user: {
-          ...user,
-          role: "staff",
-          workRole: {
-            id: "11111111-1111-4111-8111-111111111111",
-            name: "Orders viewer",
-            permissions: ["orders.view"],
-            allWorkPermissions: false,
-            version: 1,
-          },
-        },
-      },
-    }),
-  );
-  await page.goto("/orders");
-  await expect(page.getByRole("button", { name: "New order" })).toHaveCount(0);
-  await page
-    .getByRole("button", { name: /^Details for ORD-1/ })
-    .first()
-    .click();
-  const detail = page.locator('[data-work-page="order-details"]');
-  await expect(detail).toBeVisible();
-  const progress = detail.getByRole("region", { name: "Order progress" });
-  await expect(progress).toBeVisible();
-  await expect(progress.locator("dt")).toHaveText([
-    "Ordered",
-    "Sent",
-    "Received",
-    "Packed",
-    "Dispatched",
-  ]);
-  // The ordered target leads, and a stage that moved counts kg and cones.
-  await expect(progress.locator("dd").first()).toContainText("kg");
-  await expect(progress.locator("dd").nth(1)).toContainText("cones");
-  const linked = detail.getByRole("region", { name: "Linked movements" });
-  await expect(linked).toBeVisible();
-  for (const kind of [
-    "Packing",
-    "Job work sent",
-    "Job work received",
-    "Challan",
-  ]) {
-    await expect(
-      linked.getByRole("link", { name: new RegExp(`^Open ${kind} `) }).first(),
-    ).toBeVisible();
-  }
-  for (const name of [
-    "Edit order",
-    "Delete order",
-    "Complete order",
-    "Cancel order",
-    "Mark in progress",
-  ]) {
-    await expect(detail.getByRole("button", { name, exact: true })).toHaveCount(
-      0,
-    );
-  }
-  await openOrderAction(page, detail, "Change history");
-  await expect(page.locator('[data-work-page="order-history"]')).toBeVisible();
-});
-
 test("Home leads with orders and opens order details", async ({
   page,
   demoApi,
@@ -586,37 +514,6 @@ test("uncertain order save resolves without another post", async ({
   expect(checks).toBe(2);
 });
 
-test("stock-only staff cannot access orders", async ({
-  page,
-  demoApi,
-  isMobile,
-}) => {
-  const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
-    user: Record<string, unknown>;
-  };
-  await signInAsStaff(page, user, {
-    id: "11111111-1111-4111-8111-111111111111",
-    name: "Stock viewer",
-    permissions: ["stock.view"],
-  });
-  await page.goto("/");
-  if (isMobile)
-    await page
-      .getByRole("button", { name: "Open navigation", exact: true })
-      .click();
-  await expect(
-    page.getByRole("link", { name: "Orders", exact: true }),
-  ).toHaveCount(0);
-  await page.goto("/orders");
-  await expect(page).not.toHaveURL(/\/orders/);
-  await expect(
-    page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: /^Details for ORD-/ }),
-  ).toHaveCount(0);
-});
-
 test("edit conflict reloads, then history restores and recycle bin restores the order", async ({
   page,
   demoApi,
@@ -632,16 +529,21 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await openOrderAction(page, detail, "Edit order");
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
+  let conflictSent = false;
   await page.route(
-    `**/api/orders/${order.id}`,
+    (url) => url.pathname === `/api/orders/${order.id}`,
     async (route) => {
-      if (route.request().method() !== "PUT") return route.fallback();
+      if (route.request().method() !== "PUT" || conflictSent)
+        return route.fallback();
+      conflictSent = true;
+      expect(new URL(route.request().url()).searchParams.get("company")).toBe(
+        "demo-company",
+      );
       await route.fulfill({
         status: 409,
         json: { error: "order_revision_conflict" },
       });
     },
-    { times: 1 },
   );
   await form.getByRole("button", { name: "Save changes" }).click();
   await form.getByRole("button", { name: "Reload order" }).click();
@@ -1089,8 +991,8 @@ test("party delivery addresses pick by address text and color choices sort by na
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
   // The Delivery address picker lists every address by its text; nothing
-  // auto-defaults, so the field starts on its "None" placeholder and staff
-  // pick one.
+  // auto-defaults, so the field starts on its "None" placeholder and someone
+  // picks one.
   const deliveryAddress = form.getByRole("combobox", {
     name: "Delivery address",
   });
@@ -1403,7 +1305,7 @@ test("orders support direct completion with Undo and Add reason, while cancel co
   await page.getByRole("button", { name: "Back", exact: true }).click();
 
   // On a 320px phone the stacked notifications cover the card, so clear them
-  // the way staff would before working the row again.
+  // the way someone would before working the row again.
   const dismiss = page.getByRole("button", { name: "Dismiss notification" });
   while ((await dismiss.count()) > 0) await dismiss.first().click();
 

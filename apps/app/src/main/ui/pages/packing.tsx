@@ -18,16 +18,14 @@ import {
   RotateCcwClock,
   Trash,
 } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   financialYearDisplay,
   financialYearLabel,
 } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import {
-  operationPermissions,
-  type BoxAllocationStatus,
-  type PackingSortKey,
+import type {
+  BoxAllocationStatus,
+  PackingSortKey,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
@@ -39,7 +37,6 @@ import {
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 import { lazyRoute } from "@/lib/lazy-route";
 
@@ -467,18 +464,6 @@ export function PackingPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const noCompany = companiesLoaded && !companyId;
-  const canAddCompany = useAuth((state) =>
-    canWork(state.user, "masters.manage"),
-  );
-  const canSave = useAuth((state) =>
-    canWork(state.user, operationPermissions.packing),
-  );
-  const canSendToJobWork = useAuth((state) =>
-    canWork(state.user, "job_work.manage"),
-  );
-  const canMakeChallan = useAuth((state) =>
-    canWork(state.user, operationPermissions.challan),
-  );
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<PackingFilters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<RegisterSort<PackingSortKey>>(DEFAULT_SORT);
@@ -730,7 +715,7 @@ export function PackingPage() {
       icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
-    ...(companyId && canSave
+    ...(companyId
       ? [
           {
             label: "Delete",
@@ -792,14 +777,12 @@ export function PackingPage() {
           <PageHeader
             title="Packing"
             action={
-              canSave && (
-                <PagePrimaryAction
-                  disabled={!companyId}
-                  onClick={() => appendLayer({ kind: "new" })}
-                  icon={<Plus aria-hidden />}
-                  label="New packing"
-                />
-              )
+              <PagePrimaryAction
+                disabled={!companyId}
+                onClick={() => appendLayer({ kind: "new" })}
+                icon={<Plus aria-hidden />}
+                label="New packing"
+              />
             }
           />
 
@@ -939,7 +922,7 @@ export function PackingPage() {
                       </EmptyDescription>
                     )}
                   </EmptyHeader>
-                  {noCompany && canAddCompany && (
+                  {noCompany && (
                     <EmptyContent>
                       <Button
                         nativeButton={false}
@@ -1032,9 +1015,6 @@ export function PackingPage() {
                     record={record}
                     lockedBoxIds={lockedBoxIds}
                     boxStatusesByBatchId={boxStatusesFor(record)}
-                    canManage={canSave}
-                    canSendToJobWork={canSendToJobWork}
-                    canMakeChallan={canMakeChallan}
                     onBack={back}
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
                     onStickers={() => setStickerRecord(record)}

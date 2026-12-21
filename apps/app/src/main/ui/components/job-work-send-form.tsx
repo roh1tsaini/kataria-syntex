@@ -9,7 +9,6 @@ import {
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   JOB_WORK_SERIES,
   packingBoxWeights,
@@ -1063,13 +1062,11 @@ export function JobWorkSendForm({
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const canSave = canWork(user, "job_work.manage");
   const operationSave = useOperationSave("job_work_send");
   const { save, locked, recovery } = operationSave;
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
   const qualities = useMasters((state) => state.qualities);
-  const canCreateParty = canWork(user, "masters.manage");
 
   const colorsQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -1081,7 +1078,7 @@ export function JobWorkSendForm({
   const stockQuery = useOperationStock(
     "job_work_send",
     companyId,
-    canSave,
+    true,
     initialDraft?.id,
   );
   const stock = useMemo(
@@ -1417,7 +1414,7 @@ export function JobWorkSendForm({
   const handleSubmit = () => {
     const print = printAfterSave.current;
     printAfterSave.current = false;
-    if (!canSave || locked) return;
+    if (locked) return;
     const nextHeader: {
       date?: string;
       dueDate?: string;
@@ -1534,49 +1531,47 @@ export function JobWorkSendForm({
       backDisabled={locked}
       actionsClassName="form-page-actions"
       actions={
-        canSave ? (
-          <>
-            <OperationSaveRecovery {...operationSave} />
-            {!recovery && (
-              <>
-                {/* Wide leads with the packed-box launcher; phones keep it
+        <>
+          <OperationSaveRecovery {...operationSave} />
+          {!recovery && (
+            <>
+              {/* Wide leads with the packed-box launcher; phones keep it
                     beside Add loose row and the pinned bar holds saves only. */}
-                {wide && pickableStock.length > 0 && (
-                  <PackedBoxPicker
-                    boxes={pickableStock}
-                    colorNameById={colorNameById}
-                    onPick={addPackedBoxRows}
-                    disabled={locked}
-                    wide
-                  />
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
+              {wide && pickableStock.length > 0 && (
+                <PackedBoxPicker
+                  boxes={pickableStock}
+                  colorNameById={colorNameById}
+                  onPick={addPackedBoxRows}
                   disabled={locked}
-                  onClick={() => {
-                    printAfterSave.current = true;
-                    formRef.current?.requestSubmit();
-                  }}
-                >
-                  <Printer aria-hidden />
-                  Save &amp; print slip
-                </Button>
-                <LoadingButton
-                  type="submit"
-                  form="job-work-send-fields"
-                  loading={operationSave.busy === "write"}
-                  disabled={locked}
-                  onClick={() => {
-                    printAfterSave.current = false;
-                  }}
-                >
-                  {initialDraft ? "Save changes" : "Save send"}
-                </LoadingButton>
-              </>
-            )}
-          </>
-        ) : undefined
+                  wide
+                />
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() => {
+                  printAfterSave.current = true;
+                  formRef.current?.requestSubmit();
+                }}
+              >
+                <Printer aria-hidden />
+                Save &amp; print slip
+              </Button>
+              <LoadingButton
+                type="submit"
+                form="job-work-send-fields"
+                loading={operationSave.busy === "write"}
+                disabled={locked}
+                onClick={() => {
+                  printAfterSave.current = false;
+                }}
+              >
+                {initialDraft ? "Save changes" : "Save send"}
+              </LoadingButton>
+            </>
+          )}
+        </>
       }
     >
       {dialog}
@@ -1585,7 +1580,7 @@ export function JobWorkSendForm({
         id="job-work-send-fields"
         className="work-page-form"
         noValidate
-        inert={!canSave || locked}
+        inert={locked}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -1632,12 +1627,8 @@ export function JobWorkSendForm({
             placeholder="Choose job worker"
             error={headerErrors.jobWorkerId}
             required
-            addLabel={canCreateParty ? "Add job worker" : undefined}
-            onAdd={
-              canCreateParty
-                ? (name) => addParty(name).then((party) => party.id)
-                : undefined
-            }
+            addLabel="Add job worker"
+            onAdd={(name) => addParty(name).then((party) => party.id)}
             onChange={(id) => {
               setJobWorkerId(id);
               setHeaderErrors((current) => ({

@@ -1,31 +1,10 @@
 import { devicePermissions } from "@/lib/platform";
-import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import type { SearchHit } from "@kataria-syntex/shared/search-core";
-import {
-  canWork,
-  WORK_ROLE_PERMISSION_CATALOG,
-  type WorkPermission,
-} from "@kataria-syntex/shared/work-role-core";
-
-/** One permission, or the permissions any one of which opens the entry. */
-type CatalogPermission = WorkPermission | readonly WorkPermission[];
 
 type CatalogEntry = SearchHit & {
   keywords: string;
-  permission?: CatalogPermission;
-  owner?: boolean;
   company?: boolean;
 };
-
-function canUse(
-  user: AuthUser | null,
-  permission: CatalogPermission | undefined,
-): boolean {
-  if (permission === undefined) return true;
-  return typeof permission === "string"
-    ? canWork(user, permission)
-    : permission.some((item) => canWork(user, item));
-}
 
 const entries: CatalogEntry[] = [
   {
@@ -92,11 +71,11 @@ const entries: CatalogEntry[] = [
     keywords: "app updates update version",
   },
   {
-    id: "security",
+    id: "account",
     category: "settings",
-    title: "Security",
-    href: "/settings?section=security",
-    keywords: "account security password",
+    title: "Account",
+    href: "/settings?section=account",
+    keywords: "account profile name phone email sign out",
   },
   {
     id: "devices",
@@ -111,29 +90,13 @@ const entries: CatalogEntry[] = [
     title: "Recycle bin",
     href: "/recycle-bin",
     keywords: "deleted restore trash",
-    permission: "history.restore",
   },
-  ...[
-    ["codes", "Staff sign-in codes", "otp code sign in"],
-    ["staff", "Staff", "staff accounts users"],
-    ["roles", "Work roles", "roles permissions"],
-    ["telegram", "Telegram administrators", "telegram admin"],
-    ["history", "Management history", "audit history"],
-  ].map(([id, title, keywords]) => ({
-    id,
-    category: "settings" as const,
-    title,
-    keywords,
-    href: "/settings?section=security",
-    owner: true,
-  })),
   {
     id: "new-order",
     category: "actions",
     title: "New order",
     href: "/orders?task=new",
     keywords: "create order",
-    permission: "orders.manage",
     company: true,
   },
   {
@@ -142,7 +105,6 @@ const entries: CatalogEntry[] = [
     title: "New packing",
     href: "/packing?task=new",
     keywords: "packing carton box tare weight",
-    permission: "packing.manage",
     company: true,
   },
   {
@@ -151,7 +113,6 @@ const entries: CatalogEntry[] = [
     title: "New job work send",
     href: "/job-work?tab=sent&task=new",
     keywords: "send outward job worker slip",
-    permission: "job_work.manage",
     company: true,
   },
   {
@@ -160,7 +121,6 @@ const entries: CatalogEntry[] = [
     title: "Receive from job worker",
     href: "/job-work?tab=received&task=new",
     keywords: "receive inward return job worker",
-    permission: "job_work.manage",
     company: true,
   },
   {
@@ -169,7 +129,6 @@ const entries: CatalogEntry[] = [
     title: "New challan",
     href: "/challans?task=new",
     keywords: "challan delivery return custom dispatch",
-    permission: "challans.manage",
     company: true,
   },
   {
@@ -178,20 +137,6 @@ const entries: CatalogEntry[] = [
     title: "Open Match & Analysis",
     href: "/analysis",
     keywords: "analysis match balance order flow packing godown",
-    permission: WORK_ROLE_PERMISSION_CATALOG,
-  },
-];
-
-/** Daily entry work comes first and administration last, so an owner who
-    opens search without typing still lands on the work of the day. */
-const adminActions: CatalogEntry[] = [
-  {
-    id: "new-role",
-    category: "actions",
-    title: "Add work role",
-    href: "/settings?section=security&task=role-new",
-    keywords: "role permissions",
-    owner: true,
   },
 ];
 
@@ -212,11 +157,6 @@ const indexedEntries: IndexedEntry[] = entries.map((entry) => ({
   haystack: catalogHaystack(entry),
 }));
 
-const indexedAdminActions: IndexedEntry[] = adminActions.map((entry) => ({
-  ...entry,
-  haystack: `${entry.title} ${entry.keywords}`.toLowerCase(),
-}));
-
 // Only shells that report Android permissions have this Settings section.
 const permissionEntries: CatalogEntry[] = [
   {
@@ -232,15 +172,13 @@ const indexedPermissionEntries: IndexedEntry[] = permissionEntries.map(
   (entry) => ({ ...entry, haystack: catalogHaystack(entry) }),
 );
 
-/** Page entries keep the work of the day first, so their permissions are the
-    only part resolved per call. */
+/** Page entries keep the work of the day first. */
 type PageTemplate = {
   id: string;
   title: string;
   href: string;
   keywords: string;
   haystack: string;
-  permission?: (user: AuthUser | null) => WorkPermission;
 };
 
 const pageEntries: Omit<PageTemplate, "haystack">[] = [
@@ -255,48 +193,36 @@ const pageEntries: Omit<PageTemplate, "haystack">[] = [
     title: "Open Orders",
     href: "/orders",
     keywords: "orders",
-    permission: (user) =>
-      canWork(user, "orders.view") ? "orders.view" : "orders.manage",
   },
   {
     id: "open-packing",
     title: "Open Packing",
     href: "/packing",
     keywords: "packing cartons boxes",
-    permission: (user) =>
-      canWork(user, "stock.view") ? "stock.view" : "packing.manage",
   },
   {
     id: "open-job-work",
     title: "Open Job work",
     href: "/job-work",
     keywords: "job work sends receives",
-    permission: (user) =>
-      canWork(user, "stock.view") ? "stock.view" : "job_work.manage",
   },
   {
     id: "open-challans",
     title: "Open Challans",
     href: "/challans",
     keywords: "challans delivery return custom",
-    permission: (user) =>
-      canWork(user, "stock.view") ? "stock.view" : "challans.manage",
   },
   {
     id: "open-color-recipes",
     title: "Open Color recipes",
     href: "/color-recipes",
     keywords: "color names saved colors",
-    permission: (user) =>
-      canWork(user, "stock.view") ? "stock.view" : "masters.manage",
   },
   {
     id: "open-masters",
     title: "Open Masters",
     href: "/masters",
     keywords: "masters",
-    permission: (user) =>
-      canWork(user, "stock.view") ? "stock.view" : "masters.manage",
   },
 ];
 
@@ -307,53 +233,14 @@ const pageTemplates: PageTemplate[] = pageEntries.map((entry) => ({
   haystack: catalogHaystack(entry),
 }));
 
-function resolvePages(user: AuthUser | null): IndexedEntry[] {
-  return pageTemplates.map((page) => {
-    const permission = page.permission?.(user);
-    return {
-      id: page.id,
-      category: "actions",
-      title: page.title,
-      href: page.href,
-      keywords: page.keywords,
-      ...(permission === undefined ? {} : { permission }),
-      haystack: page.haystack,
-    };
-  });
-}
-
-/**
- * The page rows resolved for one account, kept between keystrokes: typing
- * rebuilt the same fifteen permission-tagged rows on every character. Only
- * what `resolvePages` reads is in the key, and a permission or work-role change
- * moves it, so a stale entry can never outlive the access it was resolved for.
- * The map is small and bounded; an account switch is a new key.
- */
-const PAGES_CACHE_LIMIT = 8;
-const pagesCache = new Map<string, IndexedEntry[]>();
-
-function pagesCacheKey(user: AuthUser | null): string {
-  return [
-    user?.id ?? "",
-    user?.permissionVersion ?? 0,
-    user?.role ?? "",
-    user?.workRole?.id ?? "",
-    user?.workRole?.version ?? 0,
-  ].join("|");
-}
-
-function resolvedPages(user: AuthUser | null): IndexedEntry[] {
-  const key = pagesCacheKey(user);
-  const cached = pagesCache.get(key);
-  if (cached) return cached;
-  const pages = resolvePages(user);
-  if (pagesCache.size >= PAGES_CACHE_LIMIT) {
-    const oldest = pagesCache.keys().next().value;
-    if (oldest !== undefined) pagesCache.delete(oldest);
-  }
-  pagesCache.set(key, pages);
-  return pages;
-}
+const indexedPageEntries: IndexedEntry[] = pageTemplates.map((page) => ({
+  id: page.id,
+  category: "actions",
+  title: page.title,
+  href: page.href,
+  keywords: page.keywords,
+  haystack: page.haystack,
+}));
 
 /**
  * Whether this shell reports Android permissions, which decides whether the
@@ -403,7 +290,6 @@ function wordMatchScore(haystack: string, word: string): number {
 }
 
 export function workspaceSearchCatalog(
-  user: AuthUser | null,
   companyId: string | null | undefined,
   query = "",
 ): SearchHit[] {
@@ -413,15 +299,12 @@ export function workspaceSearchCatalog(
   const matched = [
     ...indexedEntries,
     ...(hasDevicePermissions() ? indexedPermissionEntries : []),
-    ...indexedAdminActions,
     // An empty query lists the work of the day, which is exactly the entries
     // that need no page rows.
-    ...(needle ? resolvedPages(user) : []),
+    ...(needle ? indexedPageEntries : []),
   ].filter(
     (entry) =>
-      (!entry.owner || user?.role === "super_admin") &&
       (!entry.company || Boolean(companyId)) &&
-      canUse(user, entry.permission) &&
       words.every((word) => wordMatchScore(entry.haystack, word) > 0),
   );
   // An empty query keeps the catalog order exactly as the filters list it.

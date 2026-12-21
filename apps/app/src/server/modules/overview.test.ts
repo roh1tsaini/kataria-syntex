@@ -6,8 +6,6 @@ import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
-import { AuthorizationError } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
 import { readOverview } from "./overview";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -234,24 +232,11 @@ function jobWorkLaneHandler(
 }
 
 describe("readOverview", () => {
-  test("executes zero unauthorized SQL queries for staff limited to packing.manage", async () => {
+  test("reads every lane for any signed-in user", async () => {
     const scope = "s".repeat(43);
-    const auth: AuthContext = {
-      userId: "user-1",
-      sessionId: "sess-1",
-      deviceId: "dev-1",
-      role: "staff",
-      permissionVersion: 1,
-      workRoleId: "role-1",
-      workRoleVersion: 1,
-      workPermissions: ["packing.manage"],
-    };
     const { db, queries } = makeMockDb((query) => {
-      if (
-        query.includes("from `orders`") ||
-        query.includes("`operation_records`.`kind` = 'challan'")
-      )
-        throw new Error(`Unauthorized query executed: ${query}`);
+      if (query.includes("from `orders`")) return [];
+      if (query.includes("from `job_workers`")) return [];
       if (
         query.includes("from `operation_records`") &&
         query.includes("count(*)")
@@ -263,43 +248,33 @@ describe("readOverview", () => {
 
     const result = await readOverview(
       db,
-      auth,
       overviewCriteriaSchema.parse({ company: "c1", q: "surat" }),
       scope,
     );
     expect("allowed" in result && result.allowed).toEqual({
-      orders: false,
-      job_work: false,
+      orders: true,
+      job_work: true,
       packing: true,
-      challans: false,
+      challans: true,
     });
-    expect("orders" in result && result.orders).toBeNull();
-    expect("challans" in result && result.challans).toBeNull();
-    expect(queries.some((q) => q.includes("from `orders`"))).toBe(false);
+    expect("orders" in result && result.orders).not.toBeNull();
+    expect("challans" in result && result.challans).not.toBeNull();
+    expect(queries.some((q) => q.includes("from `orders`"))).toBe(true);
+    expect(
+      queries.some((q) => q.includes("`operation_records`.`kind` = 'challan'")),
+    ).toBe(true);
     expect(queries.some((q) => q.includes("limit 21"))).toBe(true);
 
-    await expect(
-      readOverview(
-        db,
-        auth,
-        overviewCriteriaSchema.parse({ company: "c1", lane: "orders" }),
-        scope,
-      ),
-    ).rejects.toThrow(AuthorizationError);
+    const lane = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "orders" }),
+      scope,
+    );
+    expect(lane).toMatchObject({ lane: "orders", count: 0 });
   });
 
   test("the job work lane counts only sends still pending after the exact receive split", async () => {
     const scope = "s".repeat(43);
-    const auth: AuthContext = {
-      userId: "user-1",
-      sessionId: "sess-1",
-      deviceId: "dev-1",
-      role: "staff",
-      permissionVersion: 1,
-      workRoleId: "role-1",
-      workRoleVersion: 1,
-      workPermissions: ["job_work.manage"],
-    };
     // Two sends share one receive of 20 kg. The split credits the first send
     // whole and leaves the second pending, so only one send counts.
     const sends = [
@@ -311,7 +286,6 @@ describe("readOverview", () => {
 
     const result = await readOverview(
       db,
-      auth,
       overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
       scope,
     );
@@ -334,16 +308,6 @@ describe("readOverview", () => {
 
   test("a receive shared by two sends is never credited whole to both", async () => {
     const scope = "s".repeat(43);
-    const auth: AuthContext = {
-      userId: "user-1",
-      sessionId: "sess-1",
-      deviceId: "dev-1",
-      role: "staff",
-      permissionVersion: 1,
-      workRoleId: "role-1",
-      workRoleVersion: 1,
-      workPermissions: ["job_work.manage"],
-    };
     // One receive of 20 kg links two sends of 20 kg each. The split gives the
     // first send 20 kg (completed) and the second 0 kg (still open).
     const sends = [
@@ -355,7 +319,6 @@ describe("readOverview", () => {
 
     const result = await readOverview(
       db,
-      auth,
       overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
       scope,
     );
@@ -371,16 +334,6 @@ describe("readOverview", () => {
 
   test("the home response fills the job work summary beside stock lanes", async () => {
     const scope = "s".repeat(43);
-    const auth: AuthContext = {
-      userId: "user-1",
-      sessionId: "sess-1",
-      deviceId: "dev-1",
-      role: "staff",
-      permissionVersion: 1,
-      workRoleId: "role-1",
-      workRoleVersion: 1,
-      workPermissions: ["job_work.manage", "stock.view"],
-    };
     const sends = [
       sendFixture("send-1", { date: "2026-12-01" }),
       sendFixture("send-2", { date: "2099-12-03" }),
@@ -389,6 +342,7 @@ describe("readOverview", () => {
     const receives = [receiveFixture("recv-1", ["send-1"])];
     const { db } = makeMockDb(
       jobWorkLaneHandler(sends, receives, (query) => {
+        if (query.includes("from `orders`")) return [];
         if (query.includes("count(*)")) {
           if (query.includes("inner join `packing_box_links`"))
             return [{ availableBoxes: 4, availableKg: 30.5 }];
@@ -409,19 +363,18 @@ describe("readOverview", () => {
 
     const result = await readOverview(
       db,
-      auth,
       overviewCriteriaSchema.parse({ company: "c1" }),
       scope,
     );
     expect(result).toMatchObject({
       allowed: {
-        orders: false,
+        orders: true,
         job_work: true,
         packing: true,
         challans: true,
       },
       summary: {
-        ordersCount: null,
+        ordersCount: 0,
         jobWorkCount: 1,
         jobWorkPendingKg: 20,
         jobWorkOverdueCount: 0,

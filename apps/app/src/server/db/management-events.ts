@@ -5,9 +5,7 @@ export const managementEvents = mysqlTable(
   "management_events",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    actorSource: varchar("actor_source", { length: 8 }).notNull(),
     actorId: varchar("actor_id", { length: 36 }).notNull(),
-    ownerUserId: varchar("owner_user_id", { length: 36 }).notNull(),
     action: varchar("action", { length: 32 }).notNull(),
     subjectId: varchar("subject_id", { length: 36 }).notNull(),
     at: varchar("at", { length: 24 }).notNull(),

@@ -324,8 +324,16 @@ export function demoOperationRegisters(
       terms: string;
     }
   >();
-  let boxSequence = 1;
+  const boxSequences = new Map<string, number>();
   let nextWrite = Promise.resolve();
+
+  function nextBoxSequence(company: string) {
+    return boxSequences.get(company) ?? 1;
+  }
+
+  function advanceBoxSequence(company: string, count: number) {
+    if (count > 0) boxSequences.set(company, nextBoxSequence(company) + count);
+  }
 
   const todayIso = () =>
     new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -739,6 +747,7 @@ export function demoOperationRegisters(
       ];
       if (boxNos.length) {
         for (const stock of packed.values()) {
+          if (stock.company !== company) continue;
           if (stock.sourceRecordId === after.id) continue;
           const boxNo = stock.box?.boxNo ?? "";
           if (boxNo && boxNos.includes(boxNo)) {
@@ -1236,8 +1245,8 @@ export function demoOperationRegisters(
   for (const seed of seeds) applyStock(null, seed.record);
   for (const row of packed.values()) {
     const number = Number(row.box?.boxNo.replace(/^BOX-/i, "") ?? 0);
-    if (Number.isSafeInteger(number) && number >= boxSequence)
-      boxSequence = number + 1;
+    if (Number.isSafeInteger(number) && number >= nextBoxSequence(row.company))
+      boxSequences.set(row.company, number + 1);
   }
 
   app.onError((error, c) => {
@@ -1784,10 +1793,7 @@ export function demoOperationRegisters(
       if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
       const criteria = parsed.data;
       const scope = await registerScope(
-        {
-          userId: data.user.id,
-          permissionVersion: data.user.permissionVersion,
-        },
+        { userId: data.user.id, authVersion: data.user.authVersion },
         `operation:${kind}`,
         criteria,
       );
@@ -2157,7 +2163,7 @@ export function demoOperationRegisters(
               now,
               (boxCount) => {
                 advanceBoxes = boxCount;
-                return Promise.resolve(boxSequence);
+                return Promise.resolve(nextBoxSequence(fields.companyId));
               },
             );
             if (fields.sourceReceiveId) {
@@ -2257,12 +2263,12 @@ export function demoOperationRegisters(
               previous?.receiveNo ?? `${JOB_WORK_SERIES.receive}-${sequence}`,
               (boxCount) => {
                 advanceBoxes = boxCount;
-                return boxSequence;
+                return nextBoxSequence(fields.companyId);
               },
             );
           }
           applyStock(old, record);
-          boxSequence += advanceBoxes;
+          advanceBoxSequence(record.companyId, advanceBoxes);
           if (nextSeries) {
             for (const key of nextSeries.keys) {
               numbers.set(
@@ -2334,12 +2340,20 @@ export function demoOperationRegisters(
     });
 
     app.post(`/recycle-bin/${kind}/:id/restore`, (c) => {
+      const company = z
+        .string()
+        .trim()
+        .min(1)
+        .max(36)
+        .safeParse(c.req.query("company"));
+      if (!company.success) return c.json({ error: "invalid_request" }, 400);
       const row = records.get(c.req.param("id") ?? "");
       if (
         !row ||
         row.kind !== kind ||
         !row.deletedAt ||
-        row.deletedAt <= historyCutoff()
+        row.deletedAt <= historyCutoff() ||
+        row.record.companyId !== company.data
       ) {
         return c.json({ error: "not_found" }, 404);
       }
@@ -2514,11 +2528,12 @@ export function demoOperationRegisters(
       Date.parse(at) + (Date.now() - Date.parse(historyCutoff())),
     ).toISOString();
 
-  function recycleItems(): RecycleItem[] {
+  function recycleItems(company?: string): RecycleItem[] {
     const items: RecycleItem[] = [];
     for (const row of records.values()) {
       if (!row.deletedAt || row.deletedAt <= historyCutoff()) continue;
       const record = row.record;
+      if (company !== undefined && record.companyId !== company) continue;
       items.push({
         entity: row.kind,
         id: record.id,

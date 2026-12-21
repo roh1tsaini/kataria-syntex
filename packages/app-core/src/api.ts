@@ -3,7 +3,6 @@
  * The adapter supplies request credentials and can override fetch.
  */
 
-import { parseUserRole, type UserRole } from "@kataria-syntex/shared/auth-core";
 import { hasUpdateFloor } from "@kataria-syntex/shared/semver";
 import {
   isStockOperationReference,
@@ -38,45 +37,33 @@ export class ApiError extends Error {
 }
 
 /**
- * Late-bound hook so a 426 update_required raises the blocking update dialog
- * without a circular import (the updates store wires it at boot).
+ * Late-bound hooks so session changes and 426 update_required can be handled
+ * without a circular import (the auth and updates stores wire them at boot).
  */
 let onUpdateRequired: ((minVersion: string) => void) | null = null;
-let onPermission:
-  | ((
-      role: UserRole,
-      version: number,
-      context: number,
-      workRoleVersion: number,
-    ) => void)
-  | null = null;
+let onAuthChanged: ((version: number, session: unknown) => void) | null = null;
 let onForbidden: (() => void) | null = null;
 let onUnauthorized: ((session: unknown) => void) | null = null;
-let permissionContext: () => number = () => 0;
+let authVersionContext: () => number | null = () => null;
 /**
- * Identity of the session a request is sent under. Permission reconciliation
- * uses `context`, because it must ignore an answer that a newer bootstrap or
- * permission bump supersedes; a dead session must not, so its answer carries
- * this separate value and only a real session change can invalidate it.
+ * Identity of the session a request is sent under. An auth-version change
+ * must ignore an answer that a newer sign-in or sign-out supersedes; a dead
+ * session must not, so its answer carries this value and only a real session
+ * change can invalidate it.
  */
 let sessionContext: (() => unknown) | null = null;
-export function setPermissionHandlers(
-  permission: (
-    role: UserRole,
-    version: number,
-    context: number,
-    workRoleVersion: number,
-  ) => void,
-  forbidden: () => void,
-  context: () => number,
-  unauthorized: (session: unknown) => void,
-  session?: () => unknown,
-): void {
-  onPermission = permission;
-  onForbidden = forbidden;
-  permissionContext = context;
-  onUnauthorized = unauthorized;
-  sessionContext = session ?? null;
+export function setAuthHandlers(handlers: {
+  authChanged: (version: number, session: unknown) => void;
+  forbidden: () => void;
+  authVersion: () => number | null;
+  unauthorized: (session: unknown) => void;
+  session?: () => unknown;
+}): void {
+  onAuthChanged = handlers.authChanged;
+  onForbidden = handlers.forbidden;
+  authVersionContext = handlers.authVersion;
+  onUnauthorized = handlers.unauthorized;
+  sessionContext = handlers.session ?? null;
 }
 
 /**
@@ -85,10 +72,10 @@ export function setPermissionHandlers(
  * session this device already holds, so they must never end it. These are the
  * pre-authentication endpoints only: `/auth/login/start`, `/auth/login/claim`,
  * `/auth/qr/start` and `/auth/qr/status` are reached before a session exists.
- * Authenticated routes such as `/auth/login/codes`, `/auth/qr/info`,
- * `/auth/qr/approve` and `/auth/owner/proof/*` are deliberately absent: a 401
- * there means the session itself is dead. `/auth/me` and `/auth/logout` are
- * the other two exceptions: the auth store reconciles both itself.
+ * Authenticated routes such as `/auth/qr/info` and `/auth/qr/approve` are
+ * deliberately absent: a 401 there means the session itself is dead.
+ * `/auth/me` and `/auth/logout` are the other two exceptions: the auth store
+ * reconciles both itself.
  */
 const LOGIN_FLOW_PATHS = [
   "/auth/config",
@@ -113,21 +100,14 @@ export function setUpdateRequiredHandler(
   onUpdateRequired = fn;
 }
 
-function reconcileAuthority(headers: Headers, context: number) {
-  const role = parseUserRole(headers.get("X-User-Role"));
-  const rawVersion = headers.get("X-Permission-Version");
-  const rawWorkVersion = headers.get("X-Work-Role-Version");
-  if (rawVersion === null || rawWorkVersion === null) return;
-  const version = Number(rawVersion);
-  const workVersion = Number(rawWorkVersion);
-  if (
-    role &&
-    Number.isSafeInteger(version) &&
-    version >= 1 &&
-    Number.isSafeInteger(workVersion) &&
-    workVersion >= 0
-  )
-    onPermission?.(role, version, context, workVersion);
+function reconcileAuthVersion(headers: Headers, session: unknown): void {
+  const raw = headers.get("X-Auth-Version");
+  if (raw === null) return;
+  const version = Number(raw);
+  if (!Number.isSafeInteger(version) || version < 1) return;
+  const current = authVersionContext();
+  if (current === null || current === version) return;
+  onAuthChanged?.(version, session);
 }
 
 /** Extracts the force-update floor from a 426 body and raises the dialog.
@@ -253,9 +233,9 @@ export async function api<T>(
   } = options;
   const operationHeaderValues = stockOperationHeaders(method, operation);
   const a = core();
-  const context = permissionContext();
-  // Captured before the first await: a 401 answers the session this request
-  // was sent under, however many reconciles happen while it is in flight.
+  // Captured before the first await: a 401 or auth-version change answers the
+  // session this request was sent under, however many reconciles happen while
+  // it is in flight.
   const session = sessionContext?.();
   let headers: Record<string, string>;
   try {
@@ -292,13 +272,14 @@ export async function api<T>(
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       throw networkError();
     }
-    if (path !== "/auth/me")
-      reconcileAuthority(new Headers(res.headers), context);
-    if (res.status === 403 && path !== "/auth/me") onForbidden?.();
     // Before classify throws: a dead session must be dropped even when the
     // caller swallows the error.
     if (unauthorizedMeansSessionDeath(path, res.status))
       onUnauthorized?.(session);
+    else if (path !== "/auth/me") {
+      reconcileAuthVersion(new Headers(res.headers), session);
+      if (res.status === 403) onForbidden?.();
+    }
     return classify<T>(res.status, res.body);
   }
 
@@ -327,10 +308,12 @@ export async function api<T>(
     clearTimeout(timer);
   }
 
-  if (path !== "/auth/me") reconcileAuthority(res.headers, context);
-  if (res.status === 403 && path !== "/auth/me") onForbidden?.();
   if (unauthorizedMeansSessionDeath(path, res.status))
     onUnauthorized?.(session);
+  else if (path !== "/auth/me") {
+    reconcileAuthVersion(res.headers, session);
+    if (res.status === 403) onForbidden?.();
+  }
   if (res.status === 204) return undefined as T;
   let resBody: unknown;
   try {

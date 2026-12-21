@@ -27,9 +27,6 @@ type PackingDetailsPageProps = {
   lockedBoxIds: readonly string[];
   /** Live box statuses from the register row, keyed by batch id. */
   boxStatusesByBatchId?: ReadonlyMap<string, BoxAllocationStatus>;
-  canManage: boolean;
-  canSendToJobWork?: boolean;
-  canMakeChallan?: boolean;
   onBack: () => void;
   onEdit: () => void;
   onStickers: () => void;
@@ -81,9 +78,6 @@ export function PackingDetailsPage({
   record,
   lockedBoxIds,
   boxStatusesByBatchId,
-  canManage,
-  canSendToJobWork = false,
-  canMakeChallan = false,
   onBack,
   onEdit,
   onStickers,
@@ -139,47 +133,41 @@ export function PackingDetailsPage({
   // One filled primary per screen: Send to job worker when it can go,
   // otherwise Make challan, otherwise Edit packing. Every other action steps
   // back to the outline style beside the more menu.
-  const canSend = canSendToJobWork && availableBoxes > 0;
-  const canChallan = canMakeChallan && availableBoxes > 0;
-  const primary = canManage ? (
+  const primary = (
     <Button
-      variant={canSend || canChallan ? "outline" : "default"}
+      variant={availableBoxes > 0 ? "outline" : "default"}
       onClick={onEdit}
     >
       <PencilLine aria-hidden="true" />
       Edit packing
     </Button>
-  ) : null;
+  );
   const handoffs =
-    availableBoxes > 0 && (canSendToJobWork || canMakeChallan) ? (
+    availableBoxes > 0 ? (
       <>
-        {canSendToJobWork && (
-          <Button
-            nativeButton={false}
-            render={
-              <Link
-                to={`/job-work?tab=sent&task=new&packingId=${encodeURIComponent(record.id)}`}
-              />
-            }
-          >
-            <Send aria-hidden="true" />
-            Send to job worker
-          </Button>
-        )}
-        {canMakeChallan && (
-          <Button
-            variant={canSend ? "outline" : "default"}
-            nativeButton={false}
-            render={
-              <Link
-                to={`/challans?task=new&packingId=${encodeURIComponent(record.id)}`}
-              />
-            }
-          >
-            <FileText aria-hidden="true" />
-            Make challan
-          </Button>
-        )}
+        <Button
+          nativeButton={false}
+          render={
+            <Link
+              to={`/job-work?tab=sent&task=new&packingId=${encodeURIComponent(record.id)}`}
+            />
+          }
+        >
+          <Send aria-hidden="true" />
+          Send to job worker
+        </Button>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={
+            <Link
+              to={`/challans?task=new&packingId=${encodeURIComponent(record.id)}`}
+            />
+          }
+        >
+          <FileText aria-hidden="true" />
+          Make challan
+        </Button>
       </>
     ) : null;
   const actions = (
@@ -345,17 +333,12 @@ export function PackingDetailsPage({
           );
         })}
       </section>
-      {canManage && (
-        <div className="job-detail-danger">
-          <Button
-            variant="destructive-outline"
-            onClick={() => onDelete(record)}
-          >
-            <Trash aria-hidden="true" />
-            Delete packing
-          </Button>
-        </div>
-      )}
+      <div className="job-detail-danger">
+        <Button variant="destructive-outline" onClick={() => onDelete(record)}>
+          <Trash aria-hidden="true" />
+          Delete packing
+        </Button>
+      </div>
     </WorkPage>
   );
 }

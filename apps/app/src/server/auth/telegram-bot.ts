@@ -1,12 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { ZodError, json } from "zod";
-import { MANAGEMENT_ACTION_LABELS } from "@kataria-syntex/shared/security-admin-core";
-import { managementActionSchema } from "@kataria-syntex/shared/security-admin";
 import type { Env } from "../env";
 import { getDb, type Database } from "../lib/db";
 import {
   telegramPendingActions,
   cancelTelegramPendingAction,
+  isTelegramActionKind,
   readTelegramPendingAction,
   type TelegramActionInput,
 } from "../db/telegram-admin";
@@ -23,31 +22,26 @@ import { AuthFlowError, AuthorizationError } from "./errors";
 import {
   botManagementActor,
   botReply,
-  botStaff,
+  botUser,
   botHelpText,
   BOT_MAIN_KEYBOARD,
   type BotContext,
 } from "./telegram-bot-common";
 import {
-  botStaffList,
-  botStaffDetails,
-  botRoleList,
-  botRoleDetails,
+  botUserList,
+  botUserDetails,
   botCodeList,
   botDeviceList,
-  botAdminList,
   botEventList,
   botDiagnosticList,
+  TELEGRAM_ACTION_LABELS,
 } from "./telegram-bot-views";
 import {
   botPrepareCommand,
   botCommandGuide,
-  botStaffStatus,
-  botResetStaff,
+  botUserStatus,
+  botResetUser,
   botRevokeDevice,
-  botAssignRole,
-  botSetRolePermissions,
-  botChangeAdmin,
   botExecuteAction,
 } from "./telegram-bot-actions";
 import {
@@ -78,7 +72,7 @@ async function confirmAction(
         and(
           eq(telegramPendingActions.nonce, nonce),
           eq(telegramPendingActions.actorId, context.actor.actorId),
-          eq(telegramPendingActions.groupId, context.actor.chatId),
+          eq(telegramPendingActions.chatId, context.actor.chatId),
         ),
       )
       .limit(1)
@@ -88,7 +82,7 @@ async function confirmAction(
     await botReply(
       context,
       row.status === "consumed"
-        ? "This action was already completed. Use /staff, /roles or /events to check it."
+        ? "This action was already completed. Use /users, /codes or /events to check it."
         : "This action was cancelled.",
     );
     return;
@@ -102,8 +96,9 @@ async function confirmAction(
   }
   if (new TextEncoder().encode(row.payloadJson).byteLength > 8192)
     throw new AuthorizationError();
+  if (!isTelegramActionKind(row.actionKind)) throw new AuthorizationError();
   const action: TelegramActionInput = {
-    kind: managementActionSchema.parse(row.actionKind),
+    kind: row.actionKind,
     payload: json().parse(JSON.parse(row.payloadJson)),
   };
   const expected = { ...action, nonce };
@@ -120,7 +115,7 @@ async function confirmAction(
   else await botExecuteAction(context, nonce, action);
   const text = cancel
     ? "Cancelled. No management change was made."
-    : `${MANAGEMENT_ACTION_LABELS[action.kind]}.\nCompleted by Telegram user ${context.actor.actorId}.\nUse /staff, /roles or /events to view the result.`;
+    : `${TELEGRAM_ACTION_LABELS[action.kind]}.\nCompleted by Telegram user ${context.actor.actorId}.\nUse /users, /codes or /events to view the result.`;
   const edited = await editTelegramMessage(
     context.env,
     context.actor.chatId,
@@ -140,13 +135,13 @@ async function status(context: BotContext): Promise<void> {
     );
     await botReply(
       context,
-      "Bot reachable. Business database is responding. Staff and code management use the same database as the app.",
+      "Bot reachable. Business database is responding. User and code management use the same database as the app.",
       BOT_MAIN_KEYBOARD,
     );
   } catch {
     await botReply(
       context,
-      "Bot reachable. Business database access is unavailable. Staff changes and new sign-in codes need the database to respond.",
+      "Bot reachable. Business database access is unavailable. User changes and new sign-in codes need the database to respond.",
       BOT_MAIN_KEYBOARD,
     );
   }
@@ -159,13 +154,7 @@ async function command(
 ): Promise<void> {
   const primary = isTelegramPrimaryOwner(context.env, context.actor);
   if (name === "help" || name === "start") {
-    const keyboard = primary
-      ? [
-          ...BOT_MAIN_KEYBOARD,
-          [{ text: "Telegram administrators", callback_data: "menu:admins" }],
-        ]
-      : BOT_MAIN_KEYBOARD;
-    await botReply(context, botHelpText(primary), keyboard);
+    await botReply(context, botHelpText(), BOT_MAIN_KEYBOARD);
     return;
   }
   if (name === "status") {
@@ -175,17 +164,13 @@ async function command(
   if (name === "whoami") {
     await botReply(
       context,
-      `Your Telegram ID: ${context.actor.actorId}\n${primary ? "Primary owner" : "Allowed Telegram administrator"}\nPrivate chat with this bot. Commands run only here; the group chat grants no command authority.`,
+      `Your Telegram ID: ${context.actor.actorId}\n${primary ? "Primary owner" : "Not the primary owner"}\nPrivate chat with this bot. Commands run only here; the group chat receives sign-in codes and alerts and grants no command authority.`,
     );
     return;
   }
-  if (name === "staff") {
-    if (argument) await botStaffDetails(context, argument);
-    else await botStaffList(context);
-    return;
-  }
-  if (name === "roles") {
-    await botRoleList(context);
+  if (name === "users") {
+    if (argument) await botUserDetails(context, argument);
+    else await botUserList(context);
     return;
   }
   if (name === "codes") {
@@ -198,17 +183,13 @@ async function command(
       await botCodeList(
         context,
         undefined,
-        (await botStaff(context, argument)).id,
+        (await botUser(context, argument)).id,
       );
     return;
   }
   if (name === "devices") {
     if (!argument) await botReply(context, botCommandGuide(name));
-    else await botDeviceList(context, (await botStaff(context, argument)).id);
-    return;
-  }
-  if (name === "admins") {
-    await botAdminList(context);
+    else await botDeviceList(context, (await botUser(context, argument)).id);
     return;
   }
   if (name === "events") {
@@ -220,7 +201,7 @@ async function command(
     return;
   }
   if (!(await botPrepareCommand(context, name, argument)))
-    await botReply(context, botHelpText(primary), BOT_MAIN_KEYBOARD);
+    await botReply(context, botHelpText(), BOT_MAIN_KEYBOARD);
 }
 
 async function callback(
@@ -248,12 +229,12 @@ async function callback(
     if (parsed) await botReply(context, botCommandGuide(parsed.name));
     return;
   }
-  if (kind === "staff") {
-    await botStaffDetails(context, callbackId(first));
+  if (kind === "users") {
+    await botUserDetails(context, callbackId(first));
     return;
   }
-  if (kind === "staff-page") {
-    await botStaffList(context, callbackId(first));
+  if (kind === "users-page") {
+    await botUserList(context, callbackId(first));
     return;
   }
   if (kind === "code-page") {
@@ -273,7 +254,7 @@ async function callback(
     return;
   }
   if (kind === "disable" || kind === "enable") {
-    await botStaffStatus(
+    await botUserStatus(
       context,
       callbackId(first),
       kind === "enable" ? "active" : "disabled",
@@ -281,50 +262,18 @@ async function callback(
     return;
   }
   if (kind === "reset") {
-    await botResetStaff(context, callbackId(first));
+    await botResetUser(context, callbackId(first));
     return;
   }
   if (kind === "revoke") {
     await botRevokeDevice(context, callbackId(first), callbackId(second));
     return;
   }
-  if (kind === "roles-for") {
-    await botRoleList(context, Number(second ?? "0"), callbackId(first));
-    return;
-  }
-  if (kind === "role-page") {
-    await botRoleList(context, Number(first ?? "0"));
-    return;
-  }
-  if (kind === "role") {
-    await botRoleDetails(context, callbackId(first));
-    return;
-  }
-  if (kind === "a") {
-    await botAssignRole(context, callbackId(first), callbackId(second));
-    return;
-  }
-  if (kind === "edit-staff" || kind === "edit-role") {
+  if (kind === "edit-user") {
     await botReply(
       context,
-      `${botCommandGuide(kind === "edit-staff" ? "edit_staff" : "edit_role")}\n\nSelected record: ${callbackId(first)}`,
+      `${botCommandGuide("edit_user")}\n\nSelected user ID: ${callbackId(first)}`,
     );
-    return;
-  }
-  if (kind === "role-all" || kind === "role-none") {
-    await botSetRolePermissions(
-      context,
-      callbackId(first),
-      kind === "role-all",
-    );
-    return;
-  }
-  if (kind === "admin-page") {
-    await botAdminList(context, first);
-    return;
-  }
-  if (kind === "remove-admin") {
-    await botChangeAdmin(context, first ?? "", false);
     return;
   }
   if (kind === "events") {
@@ -343,9 +292,8 @@ async function callback(
 /**
  * Runs the shared bot commands and buttons for an already-verified private-chat
  * actor (the caller checked the webhook secret, sender==chat and freshness).
- * The primary owner and enabled allowlisted administrators are authorized
- * here; group chats never reach this handler because they grant no command
- * authority.
+ * Only the configured TELEGRAM_ADMIN_ID is authorized here; group chats never
+ * reach this handler because they grant no command authority.
  */
 export async function handleTelegramBotUpdate(
   env: Env,
@@ -372,8 +320,7 @@ export async function handleTelegramBotUpdate(
   let acknowledgement = Promise.resolve(false);
   let authorized = false;
   try {
-    if (!isTelegramPrimaryOwner(env, actor))
-      await authorizeTelegramAdmin(context.db, env, actor);
+    await authorizeTelegramAdmin(context.db, env, actor);
     authorized = true;
     if (!consumeFastBudget(`telegram:${actor.actorId}`, 60, 60_000)) {
       if (incoming)
@@ -398,7 +345,7 @@ export async function handleTelegramBotUpdate(
       if (authorized)
         await botReply(
           context,
-          `This action is not available for Telegram user ${actor.actorId}. Only the requesting person can confirm; only the primary owner can manage the bot allowlist and owner setup.`,
+          `This action is not available for Telegram user ${actor.actorId}. Only the requesting person can confirm; only the configured owner can manage users.`,
         );
       else if (incoming)
         await answerTelegramCallback(
@@ -413,8 +360,14 @@ export async function handleTelegramBotUpdate(
         error instanceof AuthFlowError && error.code === "operation_conflict"
           ? "The record changed. Reload its current details and prepare the action again."
           : error instanceof AuthFlowError && error.code === "not_found"
-            ? "That staff account, work role or device was not found. Check /staff or /roles."
-            : "Check the command fields and try again.";
+            ? "That user or device was not found. Check /users."
+            : error instanceof AuthFlowError &&
+                error.code === "invalid_identifier"
+              ? "Enter a valid mobile number or email address."
+              : error instanceof AuthFlowError &&
+                  error.code === "auth_not_ready"
+                ? "Run /setup MOBILE first. Add users only after owner setup."
+                : "Check the command fields and try again.";
       await botReply(
         context,
         `${explanation}${parsedCommand ? `\n\n${botCommandGuide(parsedCommand.name)}` : ""}`,
@@ -430,7 +383,7 @@ export async function handleTelegramBotUpdate(
     });
     await botReply(
       context,
-      "Could not confirm this request. Check the current staff, roles or management history before retrying a change. Use /status to check database access.",
+      "Could not confirm this request. Check the current users or management history before retrying a change. Use /status to check database access.",
     );
   } finally {
     await acknowledgement;

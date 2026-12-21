@@ -27,7 +27,6 @@ import {
 } from "@/ui/App";
 import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
 import "./work-tabs.css";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   WHATSAPP_TAB_PATH,
   isWhatsAppTab,
@@ -59,7 +58,7 @@ const WhatsAppToolbar = lazyRoute(() =>
 );
 import { blockTabNavigation } from "@/ui/lib/save-guard";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
-import { SECTIONS, canOpenNavItem, firstWorkPath } from "./nav-config";
+import { SECTIONS, firstWorkPath } from "./nav-config";
 import { routeSkeleton } from "./page-skeletons";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { dragStyle, noDragStyle } from "./title-bar";
@@ -115,8 +114,8 @@ function TabControl({
   );
 }
 
-/** The workspace ended: sign-out, or an account, firm, permission or
- *  form-factor change. Shares still being prepared for it are dropped, and
+/** The workspace ended: sign-out, or an account, firm or form-factor
+ *  change. Shares still being prepared for it are dropped, and
  *  Desktop discards its WhatsApp tab and waiting files, even before any
  *  WhatsApp tab was shown. */
 export function endWorkspace() {
@@ -163,18 +162,15 @@ function tabWorkBlocked() {
 export function useCurrentWorkTabs(enabled: boolean) {
   const location = useLocation();
   const navigate = useNavigate();
-  const user = useAuth((state) => state.user);
   const tabs = useWorkTabs((state) => state.tabs);
   const activeId = useWorkTabs((state) => state.activeId);
   const href = `${location.pathname}${location.search}${location.hash}`;
   const allowedPaths = useMemo(() => {
-    const paths = pages
-      .filter((item) => canOpenNavItem(user, item))
-      .map((item) => item.to);
+    const paths = pages.map((item) => item.to);
     // Web and Android never allow, keep or render a WhatsApp tab.
     if (supportsWhatsAppTab()) paths.push(WHATSAPP_TAB_PATH);
     return paths;
-  }, [user]);
+  }, []);
   const allowed = useMemo(() => new Set(allowedPaths), [allowedPaths]);
   const path = workTabPath(location.pathname);
   const permitted = enabled && allowed.has(path);
@@ -186,9 +182,9 @@ export function useCurrentWorkTabs(enabled: boolean) {
     ? activeId
     : (visibleTabs[0]?.id ?? null);
 
-  // A fresh shell (permission, role, company or form-factor change) starts
-  // an empty workspace before any tab sync runs. Leaving and re-entering the
-  // tabbed routes (like visiting Settings) keeps the retained tabs instead.
+  // A fresh shell (account, company or form-factor change) starts an empty
+  // workspace before any tab sync runs. Leaving and re-entering the tabbed
+  // routes (like visiting Settings) keeps the retained tabs instead.
   useLayoutEffect(() => {
     useWorkTabs.getState().reset();
   }, []);
@@ -196,10 +192,8 @@ export function useCurrentWorkTabs(enabled: boolean) {
     const state = useWorkTabs.getState();
     const shown = state.tabs.find((tab) => tab.id === state.activeId);
     const next = state.reconcile(allowedPaths);
-    // A permission change can drop the page the viewport is showing: move the
-    // address bar with the strip instead of highlighting the surviving tab
-    // over a page the shell no longer allows. Any other page, Settings for
-    // one, keeps its own URL and route protection owns it.
+    // A dropped tab moves the address bar with the strip instead of
+    // highlighting the surviving tab over a page the shell no longer shows.
     if (next && next !== href && shown?.href === href)
       navigate(next, { replace: true });
   }, [allowedPaths, href, navigate]);
@@ -216,13 +210,13 @@ export function useCurrentWorkTabs(enabled: boolean) {
       }
       // Its tab has closed: stay on the current tab's page instead.
       const active = state.tabs.find((tab) => tab.id === state.activeId);
-      navigate(active?.href ?? firstWorkPath(user), { replace: true });
+      navigate(active?.href ?? firstWorkPath(), { replace: true });
       return;
     }
     // Only a committed URL change replaces page content. Selecting or opening a
     // tab updates its identity first and must not sync the outgoing URL into it.
     useWorkTabs.getState().navigate({ path, href });
-  }, [href, location.pathname, navigate, path, permitted, user]);
+  }, [href, location.pathname, navigate, path, permitted]);
 
   return {
     tabs: visibleTabs,
@@ -255,7 +249,6 @@ export function WorkTabBar({
   const navigate = useNavigate();
   const location = useLocation();
   const currentHref = `${location.pathname}${location.search}${location.hash}`;
-  const user = useAuth((state) => state.user);
   const reducedMotion = useLiveReducedMotion();
   const stripRef = useRef<HTMLDivElement>(null);
   const dragLayout = useRef<TabDragLayout | null>(null);
@@ -729,7 +722,7 @@ export function WorkTabBar({
       return;
     }
     // The final tab closes into a fresh instance of the first permitted page.
-    const fallback = firstWorkPath(user);
+    const fallback = firstWorkPath();
     const page = pages.find((item) => item.to === fallback);
     if (page) useWorkTabs.getState().open({ path: page.to, href: page.to });
     if (fallback !== currentHref) navigate(fallback);
@@ -984,8 +977,7 @@ export function WorkTabBar({
             >
               {SECTIONS.map((section) => {
                 const items = section.items.filter(
-                  (item) =>
-                    item.to !== "/settings" && canOpenNavItem(user, item),
+                  (item) => item.to !== "/settings",
                 );
                 if (!items.length) return null;
                 return (
@@ -1053,10 +1045,10 @@ export function WorkTabPages({
       hostedWhatsApp.current = whatsAppId;
       return;
     }
-    // Closed, replaced by navigation, or removed by a permission change.
+    // Closed or replaced by navigation.
     if (whatsAppId === null) releaseWhatsApp(hostedWhatsApp);
   }, [whatsAppId]);
-  // Workspace reset: sign-out, account, firm, role or form-factor change.
+  // Workspace reset: sign-out, account, firm or form-factor change.
   useEffect(() => () => releaseWhatsApp(hostedWhatsApp), []);
   return (
     <div className="work-tab-pages">

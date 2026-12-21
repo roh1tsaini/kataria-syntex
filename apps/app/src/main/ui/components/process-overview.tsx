@@ -13,7 +13,6 @@ import {
   ArrowRightLeft,
   CircleCheck,
   FileText,
-  LockKeyhole,
   PackagePlus,
   Search,
   Send,
@@ -652,10 +651,6 @@ export function ProcessOverview({
   jobWork,
   packing,
   challans,
-  ordersAllowed,
-  jobWorkAllowed,
-  packingAllowed,
-  challansAllowed,
   ordersReady,
   jobWorkReady,
   packingReady,
@@ -664,7 +659,6 @@ export function ProcessOverview({
   jobWorkLoading = false,
   packingLoading = false,
   challansLoading = false,
-  canManageOrders,
   counts,
   totalCount,
   search,
@@ -683,10 +677,6 @@ export function ProcessOverview({
   jobWork: JobWorkSendRecord[];
   packing: PackingRecord[];
   challans: ChallanRecord[];
-  ordersAllowed: boolean;
-  jobWorkAllowed: boolean;
-  packingAllowed: boolean;
-  challansAllowed: boolean;
   ordersReady: boolean;
   jobWorkReady: boolean;
   packingReady: boolean;
@@ -695,7 +685,6 @@ export function ProcessOverview({
   jobWorkLoading?: boolean;
   packingLoading?: boolean;
   challansLoading?: boolean;
-  canManageOrders: boolean;
   counts?: Partial<Record<OverviewLane, number>>;
   totalCount?: number;
   search: string;
@@ -773,49 +762,27 @@ export function ProcessOverview({
     [section, filtered],
   );
 
-  // Draw every permitted column from the first frame while loading or ready,
-  // hiding a source whose load errored so it never displays a false zero.
+  // Draw every column from the first frame while loading or ready, hiding a
+  // source whose load errored so it never displays a false zero.
   const columns = useMemo<BoardColumnDef[]>(() => {
-    const reading: Record<
-      OverviewLane,
-      { allowed: boolean; ready: boolean; loading: boolean }
-    > = {
-      orders: {
-        allowed: ordersAllowed,
-        ready: ordersReady,
-        loading: ordersLoading,
-      },
-      job_work: {
-        allowed: jobWorkAllowed,
-        ready: jobWorkReady,
-        loading: jobWorkLoading,
-      },
-      packing: {
-        allowed: packingAllowed,
-        ready: packingReady,
-        loading: packingLoading,
-      },
-      challans: {
-        allowed: challansAllowed,
-        ready: challansReady,
-        loading: challansLoading,
-      },
-    };
+    const reading: Record<OverviewLane, { ready: boolean; loading: boolean }> =
+      {
+        orders: { ready: ordersReady, loading: ordersLoading },
+        job_work: { ready: jobWorkReady, loading: jobWorkLoading },
+        packing: { ready: packingReady, loading: packingLoading },
+        challans: { ready: challansReady, loading: challansLoading },
+      };
     return COLUMNS.filter(({ id }) => {
       const source = reading[id];
-      return source.allowed && (source.ready || source.loading);
+      return source.ready || source.loading;
     }).map((item) => ({ ...item, loading: reading[item.id].loading }));
   }, [
-    ordersAllowed,
     ordersReady,
     ordersLoading,
-    jobWorkAllowed,
     jobWorkReady,
     jobWorkLoading,
-    packingAllowed,
     packingReady,
     packingLoading,
-    challansAllowed,
     challansReady,
     challansLoading,
   ]);
@@ -827,8 +794,7 @@ export function ProcessOverview({
     },
     [factsFor],
   );
-  // The chip row offers exactly the sources this work role may read, with the
-  // same counts the board columns show.
+  // The chip row offers the same sources and counts the board columns show.
   const sections = useMemo(() => {
     const visible = new Set(columns.map((item) => item.id));
     return COLUMNS.filter((item) => visible.has(item.id)).map((item) => ({
@@ -870,16 +836,12 @@ export function ProcessOverview({
                 `/challans?task=new&orderId=${encodeURIComponent(row.order.id)}`,
               ),
           },
-          ...(canManageOrders
-            ? [
-                {
-                  label: "Change status",
-                  name: `Change status for ${name}`,
-                  icon: ArrowRightLeft,
-                  onSelect: () => onOrderStatus(row.order),
-                },
-              ]
-            : []),
+          {
+            label: "Change status",
+            name: `Change status for ${name}`,
+            icon: ArrowRightLeft,
+            onSelect: () => onOrderStatus(row.order),
+          },
         ];
       if (row.kind === "job_work")
         return [
@@ -916,7 +878,7 @@ export function ProcessOverview({
         ];
       return [];
     },
-    [recordName, canManageOrders, onOrderStatus, onOpenTask],
+    [recordName, onOrderStatus, onOpenTask],
   );
 
   const dragMoves = useCallback((_row: RecordRow): RegisterMove[] => [], []);
@@ -948,10 +910,6 @@ export function ProcessOverview({
     ordersReady || jobWorkReady || packingReady || challansReady || !loading;
   const emptyTotal =
     totalCount === undefined ? rows.length === 0 : totalCount === 0;
-  // A work role can cover none of the four sources, so Home says so once
-  // instead of showing an empty border with nothing to search or read.
-  const noneAllowed =
-    !ordersAllowed && !jobWorkAllowed && !packingAllowed && !challansAllowed;
   // A search that matches nothing replaces the board or list, so the person
   // never reads an empty column grid beside a second message saying so.
   const noMatches = searching && filtered.length === 0;
@@ -973,9 +931,7 @@ export function ProcessOverview({
           // the overview loads, so the heading never jumps when it resolves.
           loading={loading}
         />
-        {/* A role that reads none of the four sources gets no search box and
-         * no scope note, so Home never offers a control that cannot find anything. */}
-        {!noneAllowed && !phone && (
+        {!phone && (
           <div className="register-toolbar process-toolbar">
             <InputGroup className="register-search" role="search">
               <InputGroupAddon align="inline-start">
@@ -1010,7 +966,6 @@ export function ProcessOverview({
        * it, and only where the card would list records. */}
       {phone &&
         columns.length > 0 &&
-        !noneAllowed &&
         !noMatches &&
         !(emptyTotal && !searching && anyReady) && (
           <RegisterSectionChips
@@ -1021,22 +976,9 @@ export function ProcessOverview({
             allCount={totalCount}
           />
         )}
-      {(columns.length > 0 || noMatches || noneAllowed) && (
+      {(columns.length > 0 || noMatches) && (
         <RegisterCard>
-          {noneAllowed ? (
-            <Empty className="register-empty">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <LockKeyhole aria-hidden />
-                </EmptyMedia>
-                <EmptyTitle>Nothing to show with your access</EmptyTitle>
-                <EmptyDescription>
-                  Orders, job work, packing and challans are not part of your
-                  work role. Ask the owner for access.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : noMatches ? (
+          {noMatches ? (
             <RegisterNoMatches onClear={() => onSearch("")} />
           ) : (
             <RegisterViewPanel view={phone ? "list" : view}>

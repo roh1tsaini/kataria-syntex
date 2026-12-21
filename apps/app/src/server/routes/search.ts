@@ -11,7 +11,5 @@ searchRoute.use("*", requireAuth);
 searchRoute.get("/", async (c) => {
   const parsed = searchQuerySchema.safeParse(c.req.query());
   if (!parsed.success) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await searchWorkspaceData(getDb(c.env), c.get("profile"), parsed.data),
-  );
+  return c.json(await searchWorkspaceData(getDb(c.env), parsed.data));
 });

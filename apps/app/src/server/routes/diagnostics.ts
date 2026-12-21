@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { strictObject, string } from "zod";
 import { requireAuth } from "../auth/session";
-import { requireSuperAdmin } from "../auth/permissions";
 import {
   clientDiagnosticSchema,
   listDiagnostics,
@@ -42,7 +41,7 @@ diagnosticsRoute.post("/", async (c) => {
     return c.json({ error: "invalid_request" }, 400);
   }
 });
-diagnosticsRoute.get("/", requireSuperAdmin, async (c) => {
+diagnosticsRoute.get("/", async (c) => {
   const parsed = strictObject({
     cursor: string()
       .regex(/^[a-f0-9]{64}$/)

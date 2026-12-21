@@ -10,15 +10,7 @@ import {
 } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import {
-  WORK_ROLE_PERMISSION_CATALOG,
-  canWork,
-} from "@kataria-syntex/shared/work-role-core";
-import {
-  SECTIONS,
-  canOpenNavItem,
-  firstWorkPath,
-} from "@/ui/components/nav-config";
+import { SECTIONS, firstWorkPath } from "@/ui/components/nav-config";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
@@ -39,11 +31,6 @@ import { Toaster } from "@/ui/components/toast";
 const AppShell = lazyRoute(() =>
   import("@/ui/components/app-shell").then((m) => ({ default: m.AppShell })),
 );
-const AccountAccess = lazyRoute(() =>
-  import("@/ui/components/account-access").then((m) => ({
-    default: m.AccountAccess,
-  })),
-);
 const NotFoundPage = lazyRoute(() =>
   import("@/ui/pages/not-found").then((m) => ({ default: m.NotFoundPage })),
 );
@@ -59,14 +46,13 @@ const UpdateDialog = lazyRoute(() =>
 );
 import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   AuthSkeleton,
   DownloadSkeleton,
   ScanApproveSkeleton,
 } from "@/ui/components/public-skeletons";
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
-import { routeSkeleton, type ShellRoute } from "@/ui/components/page-skeletons";
+import { type ShellRoute } from "@/ui/components/page-skeletons";
 // Register styles stay eager: the boot frame's route skeletons wear them
 // before the shell chunk exists (see skeleton-styles.contract.test.ts).
 import "@/ui/styles/screens.css";
@@ -257,11 +243,13 @@ function seedRouteQuery(key: string, account: string) {
         .catch(() => {});
       return;
     case "/recycle-bin":
+      if (!company) return;
       void import("@/lib/recycle-bin-queries")
         .then(({ recycleBinPageQuery }) => {
-          if (!stillCurrent()) return;
+          if (!companyCurrent()) return;
           return appQueryClient.prefetchInfiniteQuery(
             recycleBinPageQuery(account, {
+              company,
               deadline: "all",
               sort: "deletedAt",
               direction: "desc",
@@ -356,9 +344,7 @@ export function prefetchRouteData(pathname: string): void {
   const account = registerAccountKey(user);
   if (!account) return;
   const key = routeKey(pathname);
-  // Every work register has one nav entry and one permission.
-  const item = NAV_ITEMS_BY_PATH.get(workTabPath(key));
-  if (!item || !canOpenNavItem(user, item)) return;
+  if (!NAV_ITEMS_BY_PATH.has(workTabPath(key))) return;
   seedRouteQuery(key, account);
 }
 
@@ -378,23 +364,14 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/masters": <MastersPage />,
 };
 
-function WorkScreen({ path, children }: { path: string; children: ReactNode }) {
-  const user = useAuth((state) => state.user);
-  const item = NAV_ITEMS_BY_PATH.get(workTabPath(path));
-  if (item && !canOpenNavItem(user, item))
-    return <Navigate to={firstWorkPath(user)} replace />;
-  return children;
-}
-
 /** Desktop: the work-tab pane hosts WhatsApp itself, so this route renders
  *  nothing while its tab is open. Without the tab (after a reload or a phone
  *  layout) it opens the first work page; other shells have no such page. */
 function WhatsAppRoute() {
-  const user = useAuth((state) => state.user);
   const open = useWorkTabs((state) => state.tabs.some(isWhatsAppTab));
   if (!supportsWhatsAppTab()) return <NotFoundPage />;
   if (open) return null;
-  return <Navigate to={firstWorkPath(user)} replace />;
+  return <Navigate to={firstWorkPath()} replace />;
 }
 
 const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
@@ -404,11 +381,7 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
         <Route
           key={path}
           path={path}
-          element={
-            <WorkScreen path={path}>
-              <ErrorBoundary key={path}>{element}</ErrorBoundary>
-            </WorkScreen>
-          }
+          element={<ErrorBoundary key={path}>{element}</ErrorBoundary>}
         />
       ))}
       {/* The Devices page moved into Settings; its old address forwards
@@ -453,9 +426,7 @@ function ShellAccess() {
   );
   const status = useAuth((s) => s.status);
   const endedReason = useAuth((s) => s.endedReason);
-  const user = useAuth((s) => s.user);
   const location = useLocation();
-  const phone = useFormFactor();
   const permissionsSetup = usePermissionsSetup(
     status === "authed",
     location.pathname,
@@ -478,40 +449,6 @@ function ShellAccess() {
     return (
       <Suspense fallback={<ShellBootSkeleton />}>
         <PermissionsSetupPage manual={permissionsSetup === "manual"} />
-      </Suspense>
-    );
-  }
-  if (
-    status === "authed" &&
-    !WORK_ROLE_PERMISSION_CATALOG.some((permission) =>
-      canWork(user, permission),
-    )
-  ) {
-    // The Devices page moved into Settings; its old address forwards there.
-    if (location.pathname.replace(/\/+$/, "") === "/devices") {
-      return <Navigate to="/settings?section=devices" replace />;
-    }
-    if (!phone) {
-      return (
-        <>
-          <Suspense fallback={<ShellBootSkeleton />}>
-            <AccountAccess />
-          </Suspense>
-          {location.pathname === "/settings" && (
-            <Suspense fallback={routeSkeleton("/settings")}>
-              <SettingsRoute />
-            </Suspense>
-          )}
-        </>
-      );
-    }
-    return location.pathname === "/settings" ? (
-      <Suspense fallback={routeSkeleton("/settings")}>
-        <SettingsRoute />
-      </Suspense>
-    ) : (
-      <Suspense fallback={<ShellBootSkeleton />}>
-        <AccountAccess />
       </Suspense>
     );
   }

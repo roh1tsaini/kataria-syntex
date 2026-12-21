@@ -8,6 +8,7 @@ import {
   jobWorkSendRecordSchema,
   jobWorkSendSaveSchema,
   packingRecordSchema,
+  packingSaveSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
   ChallanRecord,
@@ -42,11 +43,7 @@ import {
   previewNextJobWorkSendNumber,
   saveOperationRecord,
 } from "./operation-records";
-import {
-  fixtureAuth,
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../db/auth-fixture";
+import { fixtureAuth } from "../db/auth-fixture";
 
 type Row = Record<string, string | number | null>;
 
@@ -1182,10 +1179,8 @@ describe("job work saves", () => {
     users: [
       {
         id: "staff-1",
-        role: "staff",
         status: "active",
-        permission_version: 1,
-        work_role_id: fixtureWorkRoleId,
+        auth_version: 1,
       },
     ],
     devices: [
@@ -1202,7 +1197,6 @@ describe("job work saves", () => {
         expires_at: "2099-01-01T00:00:00.000Z",
       },
     ],
-    work_roles: [fixtureWorkRoleRow],
     companies: [{ id: company }],
     parties: [{ id: "worker-1", name: "Rainbow Dyeing" }],
     operation_sequences: [{ next_number: 1 }],
@@ -1341,6 +1335,82 @@ describe("job work saves", () => {
       query.startsWith("insert into `packing_box_links`"),
     );
     expect(linkInsert).toContain("BOX-1");
+  });
+
+  test("BOX numbers draw on a separate counter for each firm", async () => {
+    const data = database(authority);
+    const packingInput = (companyId: string) =>
+      packingSaveSchema.parse({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId,
+          date: "2026-11-26",
+          lotNo: "LOT-1",
+          colorId: null,
+          colorLabel: "",
+          denier: "150D/48",
+          tubeTareId: null,
+          tubeTareLabel: "None (0 g)",
+          tubeGrams: 0,
+          boxTareId: null,
+          boxTareLabel: "None (0 g)",
+          boxGrams: 0,
+          remarks: "",
+          boxes: [
+            {
+              key: "box-1",
+              boxNo: "",
+              unit: "kg",
+              gross: "10",
+              cones: "10",
+              manualLess: false,
+              less: "",
+              isReject: false,
+              rejectNote: "",
+            },
+          ],
+        },
+      });
+    for (const firm of ["firm-a", "firm-b"]) {
+      await expect(
+        saveOperationRecord(
+          data.db,
+          auth,
+          { kind: "packing", input: packingInput(firm) },
+          null,
+          opRef,
+        ),
+      ).resolves.toMatchObject({ id: expect.any(String) });
+    }
+    const boxCounterQueries = data.queries.filter(
+      (query) =>
+        query.includes("from `operation_sequences`") && query.includes("'BOX'"),
+    );
+    expect(
+      boxCounterQueries.some(
+        (query) =>
+          query.includes("`operation_sequences`.`scope` = 'firm-a'") &&
+          query.includes("`operation_sequences`.`series` = 'BOX'"),
+      ),
+    ).toBe(true);
+    expect(
+      boxCounterQueries.some(
+        (query) =>
+          query.includes("`operation_sequences`.`scope` = 'firm-b'") &&
+          query.includes("`operation_sequences`.`series` = 'BOX'"),
+      ),
+    ).toBe(true);
+    expect(
+      boxCounterQueries.some((query) =>
+        query.includes("`operation_sequences`.`scope` = 'packing'"),
+      ),
+    ).toBe(false);
+    const linkInserts = data.queries.filter((query) =>
+      query.startsWith("insert into `packing_box_links`"),
+    );
+    expect(linkInserts).toHaveLength(2);
+    for (const insert of linkInserts) expect(insert).toContain("BOX-1");
   });
 });
 

@@ -190,7 +190,11 @@ describe("listRecycleBinPage", () => {
 
     const page1 = await listRecycleBinPage(
       db,
-      recycleBinCriteriaSchema.parse({ sort: "purgeAt", direction: "asc" }),
+      recycleBinCriteriaSchema.parse({
+        company: "company-1",
+        sort: "purgeAt",
+        direction: "asc",
+      }),
       scope,
       undefined,
       now,
@@ -209,7 +213,11 @@ describe("listRecycleBinPage", () => {
 
     const back = await listRecycleBinPage(
       db,
-      recycleBinCriteriaSchema.parse({ sort: "purgeAt", direction: "asc" }),
+      recycleBinCriteriaSchema.parse({
+        company: "company-1",
+        sort: "purgeAt",
+        direction: "asc",
+      }),
       scope,
       { ...page1.nextCursor!, edge: "prev" },
       now,
@@ -281,7 +289,7 @@ describe("job work recycle items", () => {
     });
     const page = await listRecycleBinPage(
       db,
-      recycleBinCriteriaSchema.parse({}),
+      recycleBinCriteriaSchema.parse({ company: "company-1" }),
       scope,
       undefined,
       now,
@@ -335,6 +343,7 @@ describe("color recipe recycle items", () => {
     const page = await listRecycleBinPage(
       db,
       recycleBinCriteriaSchema.parse({
+        company: "company-1",
         q: "maroon",
         sort: "title",
         direction: "asc",
@@ -384,6 +393,7 @@ describe("color recipe recycle items", () => {
     await listRecycleBinPage(
       db,
       recycleBinCriteriaSchema.parse({
+        company: "company-1",
         q: "maroon",
         sort: "title",
         direction: "asc",
@@ -405,5 +415,125 @@ describe("color recipe recycle items", () => {
           query.includes("from `color_recipes`") && !query.includes("count(*)"),
       );
     expect(cursorRecipeQuery).toContain("150/48 · maroon");
+  });
+});
+
+describe("firm scoping in the recycle bin", () => {
+  test("filters orders and operation records by company while keeping color recipes shared", async () => {
+    const scope = "s".repeat(43);
+    const now = new Date("2026-11-26T12:00:00.000Z");
+    const packing = packingRecordSchema.parse({
+      companyId: "firm-a",
+      date: "2026-11-20",
+      lotNo: "FIRM-A-LOT",
+      colorId: null,
+      colorLabel: "",
+      denier: "150D/48",
+      tubeTareId: null,
+      tubeTareLabel: "None (0 g)",
+      tubeGrams: 0,
+      boxTareId: null,
+      boxTareLabel: "None (0 g)",
+      boxGrams: 0,
+      remarks: "",
+      boxes: [
+        {
+          key: "box-1",
+          boxNo: "BOX-1",
+          unit: "kg",
+          gross: "10",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "batch-1",
+        },
+      ],
+      id: "pack-a",
+      revision: 1,
+      updatedAt: "2026-11-20T10:00:00.000Z",
+      totalBoxes: 1,
+      rejectBoxes: 0,
+      totalCones: 10,
+      totalGrossKg: 10,
+      totalLessKg: 0,
+      totalNetKg: 10,
+    });
+    const orderRow: SqlRecord = {
+      id: "order-a",
+      number: 7,
+      partyName: "Firm A Party",
+      companyName: "Firm A",
+      date: "2026-11-21",
+      deletedAt: "2026-11-25T10:00:00.000Z",
+      lineCount: 1,
+    };
+    const operationRow: SqlRecord = {
+      id: "pack-a",
+      kind: "packing",
+      companyName: "Firm A",
+      data: JSON.stringify(packing),
+      deletedAt: "2026-11-25T09:00:00.000Z",
+    };
+    const recipeRow: SqlRecord = {
+      id: "rec-shared",
+      denier: "150/48",
+      name: "Maroon",
+      note: "Shared recipe",
+      deletedAt: "2026-11-25T08:00:00.000Z",
+    };
+    const { db, queries } = makeMockDb((query) => {
+      const firmA = query.includes("'firm-a'");
+      if (query.includes("from `orders`")) {
+        if (query.includes("limit 51")) return firmA ? [orderRow] : [];
+        return [firmA ? { total: 1, count: 1 } : { total: 0, count: 0 }];
+      }
+      if (query.includes("from `operation_records`")) {
+        if (query.includes("limit 51")) return firmA ? [operationRow] : [];
+        return [firmA ? { total: 1, count: 1 } : { total: 0, count: 0 }];
+      }
+      if (query.includes("from `color_recipes`")) {
+        if (query.includes("limit 51")) return [recipeRow];
+        return [{ total: 1, count: 1 }];
+      }
+      throw new Error(`Unexpected query: ${query}`);
+    });
+
+    const firmA = await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({ company: "firm-a" }),
+      scope,
+      undefined,
+      now,
+    );
+    expect(firmA.items.map((item) => item.id).sort()).toEqual([
+      "order-a",
+      "pack-a",
+      "rec-shared",
+    ]);
+    expect(firmA.summary).toEqual({ count: 3, total: 3 });
+    const orderQuery = queries.find(
+      (q) => q.includes("from `orders`") && q.includes("limit 51"),
+    );
+    expect(orderQuery).toContain("`orders`.`company_id` = 'firm-a'");
+    const opQuery = queries.find(
+      (q) => q.includes("from `operation_records`") && q.includes("limit 51"),
+    );
+    expect(opQuery).toContain("`operation_records`.`company_id` = 'firm-a'");
+    const recipeQuery = queries.find(
+      (q) => q.includes("from `color_recipes`") && q.includes("limit 51"),
+    );
+    expect(recipeQuery).not.toContain("company_id");
+
+    const firmB = await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({ company: "firm-b" }),
+      scope,
+      undefined,
+      now,
+    );
+    expect(firmB.items.map((item) => item.id)).toEqual(["rec-shared"]);
+    expect(firmB.summary).toEqual({ count: 1, total: 1 });
   });
 });

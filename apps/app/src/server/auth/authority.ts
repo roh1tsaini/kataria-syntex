@@ -1,26 +1,13 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { parseUserRole } from "@kataria-syntex/shared/auth-core";
 import { appSettings, devices, sessions, users } from "../db/schema";
 import type { Db, Transaction } from "../lib/db";
-import { AuthorizationError, RecentOwnerProofRequiredError } from "./errors";
+import { AuthorizationError } from "./errors";
 import { OWNER_SETTING_KEY } from "./owner-setting";
-import {
-  authenticatedIdentity,
-  recentOwnerProof,
-  type AuthContext,
-} from "./session";
+import { authenticatedIdentity, type AuthContext } from "./session";
 
 export type LockedUser = Pick<
   typeof users.$inferSelect,
-  | "id"
-  | "name"
-  | "phone"
-  | "email"
-  | "role"
-  | "status"
-  | "permissionVersion"
-  | "approvedBy"
-  | "approvedAt"
+  "id" | "name" | "phone" | "email" | "status" | "authVersion" | "createdAt"
 >;
 
 /** An owner setting is one user id, so a longer value is not an owner. */
@@ -40,12 +27,8 @@ export async function configuredOwnerId(db: Db): Promise<string | null> {
 }
 
 /**
- * All involved users precede devices/sessions. One ascending id order both
- * serializes cross-user approvals and keeps the lock order the same for every
- * caller, in a single round trip. Only user rows are locked: a joined
- * `FOR UPDATE` also locks every joined row, so joining the single owner setting
- * here would queue every write transaction behind it. A caller that needs the
- * configured owner reads it with `configuredOwnerId` in its own statement.
+ * All involved users precede devices/sessions. One ascending id order keeps
+ * the lock order the same for every caller, in a single round trip.
  */
 export async function lockUsers(
   tx: Transaction,
@@ -60,11 +43,9 @@ export async function lockUsers(
       name: users.name,
       phone: users.phone,
       email: users.email,
-      role: users.role,
       status: users.status,
-      permissionVersion: users.permissionVersion,
-      approvedBy: users.approvedBy,
-      approvedAt: users.approvedAt,
+      authVersion: users.authVersion,
+      createdAt: users.createdAt,
     })
     .from(users)
     .where(inArray(users.id, ids))
@@ -122,6 +103,7 @@ export async function lockSessionAuthority(
         await tx
           .select({
             id: devices.id,
+            userId: devices.userId,
             revokedAt: devices.revokedAt,
             lastSeenAt: devices.lastSeenAt,
           })
@@ -138,7 +120,6 @@ export async function lockSessionAuthority(
         id: sessions.id,
         expiresAt: sessions.expiresAt,
         revokedAt: sessions.revokedAt,
-        totpVerifiedAt: sessions.totpVerifiedAt,
       })
       .from(sessions)
       .where(
@@ -161,9 +142,8 @@ export async function lockSessionAuthority(
       userId: actor.id,
       deviceId: device.id,
       sessionId: session.id,
-      role: actor.role,
       status: actor.status,
-      permissionVersion: actor.permissionVersion,
+      authVersion: actor.authVersion,
       deviceRevokedAt: device.revokedAt,
       sessionRevokedAt: session.revokedAt,
       expiresAt: session.expiresAt,
@@ -171,96 +151,7 @@ export async function lockSessionAuthority(
     },
     new Date(),
   );
-  if (
-    !current ||
-    current.role !== auth.role ||
-    current.permissionVersion !== auth.permissionVersion
-  )
+  if (!current || current.authVersion !== auth.authVersion)
     throw new AuthorizationError();
   return { actor, device, session };
-}
-
-export async function lockSuperAdmin(
-  tx: Transaction,
-  auth: AuthContext,
-  targetUserId?: string,
-) {
-  const locked = await lockUsers(
-    tx,
-    targetUserId ? [auth.userId, targetUserId] : [auth.userId],
-  );
-  const authority = await lockSessionAuthority(tx, auth, locked);
-  if (
-    authority.actor.role !== "super_admin" ||
-    auth.role !== "super_admin" ||
-    (await configuredOwnerId(tx)) !== auth.userId
-  )
-    throw new AuthorizationError();
-  // The owner check above proves the configured owner is the caller.
-  return { ...authority, users: locked, ownerUserId: auth.userId };
-}
-
-/**
- * Throws when an owner step-up proof is not recent enough for a sensitive
- * owner action. Pass the session's proof timestamp (`sessions.totpVerifiedAt`,
- * read through lockSessionAuthority). The client then runs
- * POST /api/auth/owner/proof/start, then /verify, then retries the action.
- */
-export function requireRecentOwnerProof(
-  verifiedAt: string | null,
-  now = Date.now(),
-): void {
-  if (!recentOwnerProof(verifiedAt, now))
-    throw new RecentOwnerProofRequiredError();
-}
-
-/** A participant in a QR approval decision, read from a locked user row. */
-export type QrApprovalParty = Readonly<{
-  userId: string;
-  role: string;
-  status: string;
-}>;
-
-export type QrApprovalInput = Readonly<{
-  /** The signed-in user asking to approve. */
-  approver: QrApprovalParty;
-  /**
-   * The account the request would sign in, resolved server-side from the
-   * request's identifier, never from client-supplied ids. For an unbound
-   * (self) request this is the approver; for a named request it is the
-   * named user.
-   */
-  target: QrApprovalParty;
-  /** The configured owner's user id, or null when no owner is configured. */
-  configuredOwnerId: string | null;
-}>;
-
-/**
- * QR approval authorization matrix:
- * - Self (approver is the target): any active signed-in user approves their
- *   own new device. This covers unbound (self) requests and named requests
- *   for the approver's own account, including the configured owner
- *   approving self.
- * - Cross-account: only the configured owner, and only for a named staff
- *   target. A request naming the owner (or any super admin) is self-only.
- * - Anything else is rejected: staff never approve another account.
- *   owner_proof requests never reach this check; they verify a code instead.
- */
-export function canApproveQrLogin(input: QrApprovalInput): boolean {
-  const { approver, target, configuredOwnerId } = input;
-  const approverRole = parseUserRole(approver.role);
-  const targetRole = parseUserRole(target.role);
-  if (!approverRole || !targetRole) return false;
-  if (approver.status !== "active" || target.status !== "active") return false;
-  // Self-approval: grants only the approver's own account, whatever the role.
-  if (approver.userId === target.userId) return true;
-  // Cross-account: the configured owner only, and a staff target only.
-  if (!configuredOwnerId || approver.userId !== configuredOwnerId) return false;
-  if (target.userId === configuredOwnerId) return false;
-  return targetRole !== "super_admin";
-}
-
-/** Throws AuthorizationError unless canApproveQrLogin accepts the decision. */
-export function assertQrApprovalAllowed(input: QrApprovalInput): void {
-  if (!canApproveQrLogin(input)) throw new AuthorizationError();
 }

@@ -7,7 +7,6 @@ import { object, string } from "zod";
 
 import { qualities } from "../db/schema";
 import { requireAuth } from "../auth/session";
-import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { readJson } from "../lib/validate";
@@ -24,11 +23,6 @@ qualitiesRoute.onError((error, c) => {
     return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
   throw error;
 });
-qualitiesRoute.use(
-  "*",
-  requireWorkPermission("masters.manage", { referenceRead: true }),
-);
-
 /** The denier/quality list, alphabetical: every operation form's quality picker. */
 qualitiesRoute.get("/", async (c) => {
   const db = getDb(c.env);
@@ -41,7 +35,7 @@ qualitiesRoute.get("/", async (c) => {
 });
 
 /** Name-only creation from a shared entry picker. */
-qualitiesRoute.post("/", requireWorkPermission("masters.manage"), async (c) => {
+qualitiesRoute.post("/", async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
   const defaults = newMaster("quality");

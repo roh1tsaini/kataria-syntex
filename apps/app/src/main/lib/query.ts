@@ -9,18 +9,13 @@ const accountKeyCache = new WeakMap<AuthUser, string>();
  * The account scope every query key carries. Cached on the user object: the
  * auth store replaces that object when the profile changes and keeps the
  * same object otherwise, so a WeakMap hit can never describe a stale
- * permission version while selectors stop stringifying on every update.
+ * account version while selectors stop stringifying on every update.
  */
 export function registerAccountKey(user: AuthUser | null) {
   if (!user) return null;
   let key = accountKeyCache.get(user);
   if (key === undefined) {
-    key = JSON.stringify([
-      user.id,
-      user.permissionVersion,
-      user.workRole?.id,
-      user.workRole?.version,
-    ]);
+    key = JSON.stringify([user.id, user.authVersion]);
     accountKeyCache.set(user, key);
   }
   return key;

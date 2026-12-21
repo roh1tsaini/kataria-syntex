@@ -897,7 +897,7 @@ jobs:
           [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID variable is not set (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
           [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,15}$ ]] && [ "$TELEGRAM_ADMIN_ID" -le 9007199254740991 ] || { echo "::error::TELEGRAM_ADMIN_ID must be a safe positive numeric Telegram user ID"; exit 1; }
           if [ -z "${TELEGRAM_GROUP_ID:-}" ]; then
-            echo "::warning::TELEGRAM_GROUP_ID is not set, so Telegram group commands are ignored until it is added."
+            echo "::warning::TELEGRAM_GROUP_ID is not set; the group is outbound OTP delivery only, and other users' OTPs fall back to TELEGRAM_ADMIN_ID until it is added."
           else
             [[ "$TELEGRAM_GROUP_ID" =~ ^-[1-9][0-9]{0,15}$ ]] && [ "${TELEGRAM_GROUP_ID#-}" -le 9007199254740991 ] || { echo "::error::TELEGRAM_GROUP_ID must be a safe negative numeric group ID"; exit 1; }
           fi

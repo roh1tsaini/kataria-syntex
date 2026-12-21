@@ -221,8 +221,8 @@ test("loading sources stay on the shared skeleton contract", () => {
   expect(Number(cycle[1])).toBe(Number(duration[1]));
 
   // The Settings section skeleton mirrors the loaded panes' own
-  // placeholders: Security and Permissions both load a chunk with two-line
-  // rows, and their counts must not drift from the panes' fallbacks.
+  // placeholders: Account and Permissions load rows, and their counts must
+  // not drift from the panes' fallbacks.
   const skeletons = readSource("page-skeletons.tsx");
   const start = skeletons.indexOf("function SettingsSectionRowsSkeleton");
   expect(start).toBeGreaterThanOrEqual(0);
@@ -231,7 +231,7 @@ test("loading sources stay on the shared skeleton contract", () => {
     skeletons.indexOf("function SettingsWindowSkeleton", start),
   );
   expect(sectionRows).toContain(
-    '<SettingsRowsSkeleton rows={5} twoLine label="Loading security…" />',
+    '<SettingsRowsSkeleton rows={2} twoLine label="Loading account…" />',
   );
   expect(sectionRows).toContain(
     '<SettingsRowsSkeleton rows={4} twoLine label="Loading permissions…" />',
@@ -343,16 +343,16 @@ test("the boot shell paints its real chrome and never a skeleton bar", () => {
     expect(boot, `the boot shell renders ${chrome} for real`).toContain(chrome);
   }
 
-  // The nav rows are the role's real sections, filtered exactly as the shell's
-  // navigation filters them; a skeleton row could never decide that.
+  // The nav rows are the shell's real sections; every signed-in user sees
+  // every page, so no permission helper filters them.
   expect(skeletons, "the boot nav reads the shell's own sections").toContain(
     "const NAV_SECTIONS = SECTIONS.map(",
   );
-  expect(boot, "the boot nav keeps the role's permitted rows").toContain(
-    "NAV_SECTIONS.map",
+  expect(boot, "the boot nav paints the real section rows").toContain(
+    "NAV_SECTIONS",
   );
-  expect(boot, "the boot nav filters by the real permission helper").toContain(
-    "canOpenNavItem(user, item)",
+  expect(skeletons, "the boot nav carries no permission filter").not.toContain(
+    "canOpenNavItem",
   );
 });
 
@@ -575,7 +575,7 @@ test("phone registers carry no field of their own and keep the wide inline searc
     overview,
     "the overview board keeps its inline field on wide only",
   ).toMatch(
-    /\{![^}]*!phone && \([\s\S]{0,160}<InputGroup className="register-search"/,
+    /\{!phone && \([\s\S]{0,160}<InputGroup className="register-search"/,
   );
 
   const home = componentSource(
@@ -811,8 +811,12 @@ test("route headers and the settings chrome are real, never skeleton bars", () =
   );
   expect(
     countOf(wide, "settings-nav-list"),
-    "the wide frame keeps one flat list of section rows",
+    "the wide frame keeps one list of section rows",
   ).toBe(1);
+  expect(
+    wide,
+    "the wide frame groups rows under the loaded page's categories",
+  ).toContain("SETTINGS_CATEGORIES.map(");
   // Phone keeps its real heading and every section's real label, grouped
   // under the same category headings the loaded page renders, with no
   // description line and no right-side summary value on any row.
@@ -1266,13 +1270,13 @@ test("the work layer placeholder requires Back and paints no topline bar", () =>
     }
   };
   walk(join(here, ".."));
-  // Seven call sites remain after Masters and Color recipes moved to popup
-  // dialogs; the guard fails if a page drops the placeholder without the
-  // test noticing.
+  // Five call sites remain after Masters and Color recipes moved to popup
+  // dialogs and the removed staff pages left the shell; the guard fails if a
+  // page drops the placeholder without the test noticing.
   expect(
     callSites,
     "the renderer still mounts the placeholder",
-  ).toBeGreaterThanOrEqual(7);
+  ).toBeGreaterThanOrEqual(5);
   expect(
     missing.join(", "),
     "every WorkLayerSkeleton call site passes onBack=",

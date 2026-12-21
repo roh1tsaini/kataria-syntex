@@ -22,7 +22,6 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   ANALYSIS_TABS,
-  hasAnalysisAccess,
   type AnalysisAlertKind,
   type AnalysisTab,
   type JobWorkerBalanceRow,
@@ -35,7 +34,6 @@ import {
   ORDER_STATUSES,
   type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   registerPeriodActive,
@@ -686,8 +684,6 @@ export function AnalysisPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
-  const canRead = hasAnalysisAccess((permission) => canWork(user, permission));
-  const canAddCompany = canWork(user, "masters.manage");
   const account = registerAccountKey(user);
   const phone = useFormFactor();
   const navigate = useNavigate();
@@ -714,7 +710,7 @@ export function AnalysisPage() {
   );
   const analysis = useQuery({
     ...analysisQueryOptions(companyId, criteria),
-    enabled: Boolean(account && companyId && canRead),
+    enabled: Boolean(account && companyId),
   });
   const data = analysis.data;
   const activeMeta = TAB_META[tab];
@@ -1245,26 +1241,15 @@ export function AnalysisPage() {
               </EmptyMedia>
               <EmptyTitle>Add a company first</EmptyTitle>
             </EmptyHeader>
-            {canAddCompany && (
-              <EmptyContent>
-                <Button
-                  nativeButton={false}
-                  render={<Link to="/masters?list=company" />}
-                >
-                  Add company
-                </Button>
-              </EmptyContent>
-            )}
+            <EmptyContent>
+              <Button
+                nativeButton={false}
+                render={<Link to="/masters?list=company" />}
+              >
+                Add company
+              </Button>
+            </EmptyContent>
           </Empty>
-        </RegisterCard>
-      ) : !canRead ? (
-        <RegisterCard>
-          <div className="analysis-notice">
-            <ScreenNotice tone="error">
-              You don&apos;t have permission to view match and analysis. Ask the
-              owner for access.
-            </ScreenNotice>
-          </div>
         </RegisterCard>
       ) : (
         <>

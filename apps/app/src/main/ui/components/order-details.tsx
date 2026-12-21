@@ -19,7 +19,6 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   emptyOrderProgress,
   formatOrderNumber,
@@ -92,7 +91,7 @@ export async function undoOrderCompletion(
     (line) => line.status === "open" || line.status === "in_progress",
   );
   if (previousOrder.status === "open") {
-    return changeOrderStatus(completedOrder.id, {
+    return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
       target: "order",
       status: "open",
       revision: completedOrder.revision,
@@ -105,7 +104,7 @@ export async function undoOrderCompletion(
     changedLines.every((line) => line.status === "in_progress")
   ) {
     if (changedLines.length === 1 && firstChanged) {
-      return changeOrderStatus(completedOrder.id, {
+      return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
         target: "line",
         lineId: firstChanged.id,
         status: "in_progress",
@@ -113,14 +112,18 @@ export async function undoOrderCompletion(
         reason: null,
       });
     }
-    const reopened = await changeOrderStatus(completedOrder.id, {
-      target: "order",
-      status: "open",
-      revision: completedOrder.revision,
-      reason: null,
-    });
+    const reopened = await changeOrderStatus(
+      completedOrder.companyId,
+      completedOrder.id,
+      {
+        target: "order",
+        status: "open",
+        revision: completedOrder.revision,
+        reason: null,
+      },
+    );
     try {
-      return await changeOrderStatus(reopened.id, {
+      return await changeOrderStatus(reopened.companyId, reopened.id, {
         target: "order",
         status: "in_progress",
         revision: reopened.revision,
@@ -132,7 +135,7 @@ export async function undoOrderCompletion(
   }
   let current = completedOrder;
   for (const line of changedLines) {
-    current = await changeOrderStatus(current.id, {
+    current = await changeOrderStatus(current.companyId, current.id, {
       target: "line",
       lineId: line.id,
       status: line.status,
@@ -158,7 +161,7 @@ export async function saveOrderCompletionReason(
   if (changedLines.length === 0) return completedOrder;
   let current = completedOrder;
   if (changedLines.length === previousOrder.lines.length) {
-    current = await changeOrderStatus(current.id, {
+    current = await changeOrderStatus(current.companyId, current.id, {
       target: "order",
       status: "open",
       revision: current.revision,
@@ -166,7 +169,7 @@ export async function saveOrderCompletionReason(
     });
   } else {
     for (const line of changedLines) {
-      current = await changeOrderStatus(current.id, {
+      current = await changeOrderStatus(current.companyId, current.id, {
         target: "line",
         lineId: line.id,
         status: "open",
@@ -175,7 +178,7 @@ export async function saveOrderCompletionReason(
       });
     }
   }
-  return changeOrderStatus(current.id, {
+  return changeOrderStatus(current.companyId, current.id, {
     target: "order",
     status: "completed",
     revision: current.revision,
@@ -185,7 +188,6 @@ export async function saveOrderCompletionReason(
 
 type OrderDetailsPageProps = {
   order: OrderRecord;
-  canManage: boolean;
   onBack: () => void;
   onEdit: () => void;
   onHistory: () => void;
@@ -328,7 +330,6 @@ function Status({
 }
 export function OrderDetailsPage({
   order,
-  canManage,
   onBack,
   onEdit,
   onHistory,
@@ -411,12 +412,16 @@ export function OrderDetailsPage({
     } else setError(friendlyError(cause));
   };
   const change = async (action: OrderStatusAction) => {
-    if (!canManage || busyRef.current || conflict) return;
+    if (busyRef.current || conflict) return;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const updated = await changeOrderStatus(order.id, action);
+      const updated = await changeOrderStatus(
+        order.companyId,
+        order.id,
+        action,
+      );
       setPending(null);
       setReason("");
       onUpdated(updated);
@@ -435,7 +440,7 @@ export function OrderDetailsPage({
       await onUndoCompleted?.(previousOrder, completedOrder);
       return;
     }
-    if (!canManage || busyRef.current || conflict) return;
+    if (busyRef.current || conflict) return;
     busyRef.current = true;
     setBusy(true);
     setError(null);
@@ -461,13 +466,13 @@ export function OrderDetailsPage({
     }
   };
   const completeOrderNow = async () => {
-    if (!canManage || busyRef.current || conflict) return;
+    if (busyRef.current || conflict) return;
     const previousOrder = order;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const updated = await changeOrderStatus(order.id, {
+      const updated = await changeOrderStatus(order.companyId, order.id, {
         target: "order",
         status: "completed",
         reason: null,
@@ -519,7 +524,7 @@ export function OrderDetailsPage({
         setReason("");
         return;
       }
-      if (!canManage || busyRef.current || conflict) return;
+      if (busyRef.current || conflict) return;
       busyRef.current = true;
       setBusy(true);
       setError(null);
@@ -557,7 +562,7 @@ export function OrderDetailsPage({
     );
   };
   const remove = async () => {
-    if (!canManage || busyRef.current || conflict) return;
+    if (busyRef.current || conflict) return;
     const approved = await confirm({
       title: "Delete order?",
       description:
@@ -570,7 +575,7 @@ export function OrderDetailsPage({
     setBusy(true);
     setError(null);
     try {
-      await deleteOrder(order.id, order.revision);
+      await deleteOrder(order.companyId, order.id, order.revision);
       onDeleted();
     } catch (cause) {
       report(cause);
@@ -661,32 +666,31 @@ export function OrderDetailsPage({
       cones: progress.dispatchedCones,
     },
   ];
-  // 1-tap handoffs open the next document's own form, gated by the permission
-  // that form needs, so the order's primary action keeps its place alone.
+  // 1-tap handoffs open the next document's own form, so the order's primary
+  // action keeps its place alone.
   const handoffs: { label: string; to: string; icon: LucideIcon }[] = [];
   const orderParam = encodeURIComponent(order.id);
-  if (canWork(user, "packing.manage"))
-    handoffs.push({
+  handoffs.push(
+    {
       label: "Pack",
       to: `/packing?task=new&orderId=${orderParam}`,
       icon: PackageCheck,
-    });
-  if (canWork(user, "job_work.manage"))
-    handoffs.push({
+    },
+    {
       label: "Send to job worker",
       to: `/job-work?tab=sent&task=new&orderId=${orderParam}`,
       icon: Send,
-    });
-  if (canWork(user, "challans.manage"))
-    handoffs.push({
+    },
+    {
       label: "Make challan",
       to: `/challans?task=new&orderId=${orderParam}`,
       icon: FileSpreadsheet,
-    });
+    },
+  );
   const linkedRecords = linkedQuery.data?.linkedRecords ?? [];
   const multiLine = lines.length > 1;
   const hasCancellable = lines.some((line) => line.status !== "cancelled");
-  const primary = canManage ? (
+  const primary =
     primaryAction === "in_progress" ? (
       <Button
         disabled={disabled}
@@ -723,10 +727,9 @@ export function OrderDetailsPage({
       <Button disabled={disabled} onClick={onEdit}>
         Edit order
       </Button>
-    )
-  ) : null;
+    );
   const moreItems: MoreMenuItem[] = [
-    ...(canManage && active && primaryAction !== "completed"
+    ...(active && primaryAction !== "completed"
       ? [
           {
             id: "complete-order",
@@ -739,7 +742,7 @@ export function OrderDetailsPage({
           },
         ]
       : []),
-    ...(canManage && canReopen && primaryAction !== "reopen"
+    ...(canReopen && primaryAction !== "reopen"
       ? [
           {
             id: "reopen-order",
@@ -756,7 +759,7 @@ export function OrderDetailsPage({
           },
         ]
       : []),
-    ...(canManage && primaryAction !== null
+    ...(primaryAction !== null
       ? [
           {
             id: "edit-order",
@@ -774,7 +777,7 @@ export function OrderDetailsPage({
       disabled: busy,
       onSelect: onHistory,
     },
-    ...(canManage && hasCancellable
+    ...(hasCancellable
       ? completed && active
         ? [
             {
@@ -1042,7 +1045,7 @@ export function OrderDetailsPage({
           </ul>
         )}
       </section>
-      {pending && canManage && (
+      {pending && (
         <section
           className="ui-surface job-detail-section"
           aria-label={pending.label}
@@ -1139,7 +1142,7 @@ export function OrderDetailsPage({
                 </div>
               )}
             </dl>
-            {canManage && multiLine && (
+            {multiLine && (
               <div className="flex flex-wrap gap-2">
                 {line.status === "open" && (
                   <Button
@@ -1217,18 +1220,16 @@ export function OrderDetailsPage({
           </div>
         ))}
       </section>
-      {canManage && (
-        <div className="job-detail-danger">
-          <Button
-            variant="destructive-outline"
-            disabled={disabled}
-            onClick={() => void remove()}
-          >
-            <Trash aria-hidden="true" />
-            Delete order
-          </Button>
-        </div>
-      )}
+      <div className="job-detail-danger">
+        <Button
+          variant="destructive-outline"
+          disabled={disabled}
+          onClick={() => void remove()}
+        >
+          <Trash aria-hidden="true" />
+          Delete order
+        </Button>
+      </div>
       {dialog}
     </WorkPage>
   );

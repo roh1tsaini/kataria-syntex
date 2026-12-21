@@ -23,7 +23,6 @@ import {
   CHALLAN_SERIES,
   CHALLAN_SERIES_LABELS,
   JOB_WORK_SERIES,
-  operationPermissions,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
@@ -111,8 +110,6 @@ import {
   restoreOperationSnapshot,
 } from "./operation-register-rules";
 import type { OperationRecord } from "./operation-register-rules";
-
-const BOX_SEQUENCE_SCOPE = "packing";
 
 type Row = typeof operationRecords.$inferSelect;
 
@@ -846,18 +843,22 @@ async function nextSequenceForSeries(
 }
 
 /**
- * BOX numbers draw on one counter, but legacy cartons may exist without a
- * counter row. Like nextSequenceForSeries, a missing row seeds from the
- * highest BOX-<n> already linked instead of restarting at 1, so a live box
- * number is never reissued.
+ * BOX numbers draw on one counter per firm, but legacy cartons may exist
+ * without a counter row. Like nextSequenceForSeries, a missing row seeds from
+ * the highest BOX-<n> already linked in that firm instead of restarting at 1,
+ * so a live box number is never reissued.
  */
-async function nextBoxSequence(tx: Transaction, lock = false): Promise<number> {
+async function nextBoxSequence(
+  tx: Transaction,
+  company: string,
+  lock = false,
+): Promise<number> {
   const counter = tx
     .select({ next: operationSequences.nextNumber })
     .from(operationSequences)
     .where(
       and(
-        eq(operationSequences.scope, BOX_SEQUENCE_SCOPE),
+        eq(operationSequences.scope, company),
         eq(operationSequences.series, "BOX"),
         eq(operationSequences.financialYear, ""),
       ),
@@ -867,7 +868,12 @@ async function nextBoxSequence(tx: Transaction, lock = false): Promise<number> {
   if (row) return row.next;
   const issued = tx
     .select({ boxNo: packingBoxLinks.boxNo })
-    .from(packingBoxLinks);
+    .from(packingBoxLinks)
+    .innerJoin(
+      operationRecords,
+      eq(operationRecords.id, packingBoxLinks.packingId),
+    )
+    .where(eq(operationRecords.companyId, company));
   const existing = await (lock ? issued.for("update") : issued);
   let maxSeq = 0;
   for (const item of existing) {
@@ -1158,7 +1164,7 @@ export function saveChallanSeriesSettings(
   auth: AuthContext,
   input: ChallanSeriesSettingsSave,
 ): Promise<ChallanSeriesSetting[]> {
-  return businessTransaction(db, auth, "challans.manage", async (tx) => {
+  return businessTransaction(db, auth, async (tx) => {
     await lockOperationCompany(tx, input.companyId);
     const now = new Date().toISOString();
     if (input.settings.length) {
@@ -1377,7 +1383,7 @@ export function saveOperationRecord(
   operation: StockOperationReference,
 ) {
   const { kind, input } = save;
-  return businessTransaction(db, auth, operationPermissions[kind], (tx) =>
+  return businessTransaction(db, auth, (tx) =>
     executeStockOperation(
       tx,
       {
@@ -1462,11 +1468,11 @@ export function saveOperationRecord(
             async (boxCount) =>
               allocate(
                 tx,
-                BOX_SEQUENCE_SCOPE,
+                company,
                 "BOX",
                 boxCount,
                 "",
-                await nextBoxSequence(tx, true),
+                await nextBoxSequence(tx, company, true),
               ),
           );
           record = packed;
@@ -1658,11 +1664,11 @@ export function saveOperationRecord(
             async (boxCount) =>
               allocate(
                 tx,
-                BOX_SEQUENCE_SCOPE,
+                company,
                 "BOX",
                 boxCount,
                 "",
-                await nextBoxSequence(tx, true),
+                await nextBoxSequence(tx, company, true),
               ),
           );
           if (fields.closeLinkedSends) {
@@ -1727,131 +1733,114 @@ export function changeOperationDeletion(
   kind: OperationKind,
   id: string,
   edit: { revision: number; company: string } | null,
+  restoreCompany?: string,
 ) {
-  return businessTransaction(
-    db,
-    auth,
-    edit
-      ? operationPermissions[kind]
-      : [operationPermissions[kind], "history.restore"],
-    async (tx) => {
-      let company = edit?.company;
-      if (company === undefined) {
-        // The recycle-bin path only supplies the ID. Company is immutable.
-        const [entry] = await tx
-          .select({ company: operationRecords.companyId })
-          .from(operationRecords)
-          .where(
-            and(eq(operationRecords.id, id), eq(operationRecords.kind, kind)),
-          )
-          .limit(1);
-        if (!entry?.company) throw new RegisterError("not_found", 404);
-        company = entry.company;
-      }
-      await lockOperationCompany(tx, company);
-      const row = await lockRecord(tx, kind, id, company);
-      const previous = decode(kind, row);
-      if (
-        edit
-          ? Boolean(row.deletedAt)
-          : !row.deletedAt || row.deletedAt <= historyCutoff()
-      ) {
-        throw new RegisterError("not_found", 404);
-      }
-      if (edit && previous.revision !== edit.revision) {
-        throw new RegisterError("operation_revision_changed");
-      }
-      const now = new Date().toISOString();
-      if (edit && kind === "job_work_send") {
-        await assertSendLinksClear(tx, company, id);
-      }
-      let record: OperationRecord;
-      if (edit) {
-        record = {
-          ...previous,
-          revision: previous.revision + 1,
-          updatedAt: now,
-        };
-      } else if ("boxes" in previous) {
-        // Restoring from the bin revalidates masters exactly like a version
-        // restore: a customer binned meanwhile keeps the record binned.
-        const { customerName } = await validatePackingReferences(tx, previous);
-        record = {
-          ...previous,
-          customerName,
-          revision: previous.revision + 1,
-          updatedAt: now,
-        };
-      } else if ("challanNo" in previous) {
-        const resolved = await validateChallanReferences(tx, previous);
-        record = {
-          ...previous,
-          ...resolved,
-          revision: previous.revision + 1,
-          updatedAt: now,
-        };
-      } else if ("sendNo" in previous) {
-        const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId);
-        const orderNo = previous.orderId
-          ? await validateOrderReference(tx, company, previous.orderId)
-          : "";
-        record = {
-          ...previous,
-          jobWorkerName,
-          orderNo,
-          revision: previous.revision + 1,
-          updatedAt: now,
-        };
-      } else {
-        // Restoring keeps the links the binned receive already had.
-        const sends = await validateSendLinks(
-          tx,
-          company,
-          previous.jobWorkerId,
-          previous.sendLinks,
-          previous.sendLinks,
-        );
-        const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId);
-        const orderNo = previous.orderId
-          ? await validateOrderReference(tx, company, previous.orderId)
-          : "";
-        record = {
-          ...previous,
-          jobWorkerName,
-          orderNo,
-          sendLinks: sends.map((send) => ({
-            sendId: send.id,
-            sendNo: send.sendNo,
-          })),
-          revision: previous.revision + 1,
-          updatedAt: now,
-        };
-      }
-      await applyRestoredOperationStock(
+  return businessTransaction(db, auth, async (tx) => {
+    const company = edit?.company ?? restoreCompany;
+    if (!company) throw new RegisterError("not_found", 404);
+    await lockOperationCompany(tx, company);
+    const row = await lockRecord(tx, kind, id, company);
+    const previous = decode(kind, row);
+    if (
+      edit
+        ? Boolean(row.deletedAt)
+        : !row.deletedAt || row.deletedAt <= historyCutoff()
+    ) {
+      throw new RegisterError("not_found", 404);
+    }
+    if (edit && previous.revision !== edit.revision) {
+      throw new RegisterError("operation_revision_changed");
+    }
+    const now = new Date().toISOString();
+    if (edit && kind === "job_work_send") {
+      await assertSendLinksClear(tx, company, id);
+    }
+    let record: OperationRecord;
+    if (edit) {
+      record = {
+        ...previous,
+        revision: previous.revision + 1,
+        updatedAt: now,
+      };
+    } else if ("boxes" in previous) {
+      // Restoring from the bin revalidates masters exactly like a version
+      // restore: a customer binned meanwhile keeps the record binned.
+      const { customerName } = await validatePackingReferences(tx, previous);
+      record = {
+        ...previous,
+        customerName,
+        revision: previous.revision + 1,
+        updatedAt: now,
+      };
+    } else if ("challanNo" in previous) {
+      const resolved = await validateChallanReferences(tx, previous);
+      record = {
+        ...previous,
+        ...resolved,
+        revision: previous.revision + 1,
+        updatedAt: now,
+      };
+    } else if ("sendNo" in previous) {
+      const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId);
+      const orderNo = previous.orderId
+        ? await validateOrderReference(tx, company, previous.orderId)
+        : "";
+      record = {
+        ...previous,
+        jobWorkerName,
+        orderNo,
+        revision: previous.revision + 1,
+        updatedAt: now,
+      };
+    } else {
+      // Restoring keeps the links the binned receive already had.
+      const sends = await validateSendLinks(
         tx,
-        kind,
-        edit ? previous : null,
-        edit ? null : record,
-        now,
+        company,
+        previous.jobWorkerId,
+        previous.sendLinks,
+        previous.sendLinks,
       );
-      await tx
-        .update(operationRecords)
-        .set({
-          deletedAt: edit ? now : null,
-          updatedAt: now,
-          data: JSON.stringify(record),
-        })
-        .where(eq(operationRecords.id, id));
-      await appendVersion(tx, {
-        entity: kind,
-        recordId: id,
-        kind: edit ? "delete" : "restore",
-        before: edit ? previous : null,
-        data: record,
-        userId: auth.userId,
-      });
-    },
-  );
+      const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId);
+      const orderNo = previous.orderId
+        ? await validateOrderReference(tx, company, previous.orderId)
+        : "";
+      record = {
+        ...previous,
+        jobWorkerName,
+        orderNo,
+        sendLinks: sends.map((send) => ({
+          sendId: send.id,
+          sendNo: send.sendNo,
+        })),
+        revision: previous.revision + 1,
+        updatedAt: now,
+      };
+    }
+    await applyRestoredOperationStock(
+      tx,
+      kind,
+      edit ? previous : null,
+      edit ? null : record,
+      now,
+    );
+    await tx
+      .update(operationRecords)
+      .set({
+        deletedAt: edit ? now : null,
+        updatedAt: now,
+        data: JSON.stringify(record),
+      })
+      .where(eq(operationRecords.id, id));
+    await appendVersion(tx, {
+      entity: kind,
+      recordId: id,
+      kind: edit ? "delete" : "restore",
+      before: edit ? previous : null,
+      data: record,
+      userId: auth.userId,
+    });
+  });
 }
 
 export function restoreOperationVersion(
@@ -1862,91 +1851,86 @@ export function restoreOperationVersion(
   id: string,
   version: number,
 ) {
-  return businessTransaction(
-    db,
-    auth,
-    [operationPermissions[kind], "history.restore"],
-    async (tx) => {
-      await lockOperationCompany(tx, company);
-      const row = await lockRecord(tx, kind, id, company);
-      if (row.deletedAt) throw new RegisterError("not_found", 404);
-      const previous = decode(kind, row);
-      const savedVersion = await retainedVersion(tx, kind, id, version);
-      if (!savedVersion) throw new RegisterError("not_found", 404);
-      const now = new Date().toISOString();
-      let restored = restoreOperationSnapshot(
-        kind,
-        previous,
-        savedVersion.data,
-        version,
-        now,
+  return businessTransaction(db, auth, async (tx) => {
+    await lockOperationCompany(tx, company);
+    const row = await lockRecord(tx, kind, id, company);
+    if (row.deletedAt) throw new RegisterError("not_found", 404);
+    const previous = decode(kind, row);
+    const savedVersion = await retainedVersion(tx, kind, id, version);
+    if (!savedVersion) throw new RegisterError("not_found", 404);
+    const now = new Date().toISOString();
+    let restored = restoreOperationSnapshot(
+      kind,
+      previous,
+      savedVersion.data,
+      version,
+      now,
+    );
+    if ("boxes" in restored) {
+      const { customerName } = await validatePackingReferences(tx, restored);
+      restored = {
+        ...restored,
+        customerName,
+      };
+    } else if ("challanNo" in restored) {
+      const resolved = await validateChallanReferences(tx, restored);
+      restored = {
+        ...restored,
+        ...resolved,
+      };
+    } else if ("sendNo" in restored) {
+      const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId);
+      const orderNo = restored.orderId
+        ? await validateOrderReference(tx, company, restored.orderId)
+        : "";
+      restored = { ...restored, jobWorkerName, orderNo };
+      await assertSendEditSafe(
+        tx,
+        company,
+        previous as JobWorkSendRecord,
+        restored,
       );
-      if ("boxes" in restored) {
-        const { customerName } = await validatePackingReferences(tx, restored);
-        restored = {
-          ...restored,
-          customerName,
-        };
-      } else if ("challanNo" in restored) {
-        const resolved = await validateChallanReferences(tx, restored);
-        restored = {
-          ...restored,
-          ...resolved,
-        };
-      } else if ("sendNo" in restored) {
-        const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId);
-        const orderNo = restored.orderId
-          ? await validateOrderReference(tx, company, restored.orderId)
-          : "";
-        restored = { ...restored, jobWorkerName, orderNo };
-        await assertSendEditSafe(
-          tx,
-          company,
-          previous as JobWorkSendRecord,
-          restored,
-        );
-      } else {
-        const sends = await validateSendLinks(
-          tx,
-          company,
-          restored.jobWorkerId,
-          restored.sendLinks,
-          "receiveNo" in previous ? previous.sendLinks : [],
-        );
-        const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId);
-        const orderNo = restored.orderId
-          ? await validateOrderReference(tx, company, restored.orderId)
-          : "";
-        restored = {
-          ...restored,
-          jobWorkerName,
-          orderNo,
-          sendLinks: sends.map((send) => ({
-            sendId: send.id,
-            sendNo: send.sendNo,
-          })),
-        };
-      }
-      await applyRestoredOperationStock(tx, kind, previous, restored, now);
-      await tx
-        .update(operationRecords)
-        .set({
-          date: restored.date,
-          data: JSON.stringify(restored),
-          updatedAt: now,
-        })
-        .where(eq(operationRecords.id, id));
-      await appendVersion(tx, {
-        entity: kind,
-        recordId: id,
-        kind: "restore",
-        before: previous,
-        data: restored,
-        userId: auth.userId,
-      });
-      return { id };
-    },
-  );
+    } else {
+      const sends = await validateSendLinks(
+        tx,
+        company,
+        restored.jobWorkerId,
+        restored.sendLinks,
+        "receiveNo" in previous ? previous.sendLinks : [],
+      );
+      const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId);
+      const orderNo = restored.orderId
+        ? await validateOrderReference(tx, company, restored.orderId)
+        : "";
+      restored = {
+        ...restored,
+        jobWorkerName,
+        orderNo,
+        sendLinks: sends.map((send) => ({
+          sendId: send.id,
+          sendNo: send.sendNo,
+        })),
+      };
+    }
+    await applyRestoredOperationStock(tx, kind, previous, restored, now);
+    await tx
+      .update(operationRecords)
+      .set({
+        date: restored.date,
+        data: JSON.stringify(restored),
+        updatedAt: now,
+      })
+      .where(eq(operationRecords.id, id));
+    await appendVersion(tx, {
+      entity: kind,
+      recordId: id,
+      kind: "restore",
+      before: previous,
+      data: restored,
+      userId: auth.userId,
+    });
+    return { id };
+  });
 }
 
 export function operationBinItem(

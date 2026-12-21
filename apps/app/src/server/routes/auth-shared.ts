@@ -4,13 +4,10 @@ import { setCookie, deleteCookie } from "hono/cookie";
 import { eq } from "drizzle-orm";
 import { type Db } from "../lib/db";
 import type { Env } from "../env";
-import { users, workRoles } from "../db/schema";
-import { parseUserRole } from "@kataria-syntex/shared/auth-core";
-import type { UserRole } from "@kataria-syntex/shared/auth-core";
+import { users } from "../db/schema";
 import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { apiError } from "../lib/api-error";
-import { workRoleAccessFromRow } from "../auth/work-access";
 
 import {
   sessionCookieMaxAgeSeconds,
@@ -70,17 +67,13 @@ export function clientIp(c: AuthCtx): string {
   return c.req.header("cf-connecting-ip") ?? "127.0.0.1";
 }
 
-export function setSessionCookie(
-  c: AuthCtx,
-  token: string,
-  role: UserRole = "super_admin",
-) {
+export function setSessionCookie(c: AuthCtx, token: string) {
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     secure: isHttpsRequest(c),
     sameSite: "Lax",
     path: "/",
-    maxAge: sessionCookieMaxAgeSeconds(role),
+    maxAge: sessionCookieMaxAgeSeconds(),
   });
 }
 
@@ -93,41 +86,33 @@ export function clearSessionCookie(c: AuthCtx) {
   });
 }
 
-/**
- * The signed-in record. Rows and the work role arrive together, and only the
- * columns the payload shows are read.
- */
+/** The signed-in record. Only the columns the payload shows are read. */
 export async function authPayload(d: Db, userId: string) {
   const row = (
     await d
       .select({
         id: users.id,
+        name: users.name,
         phone: users.phone,
         email: users.email,
-        username: users.username,
-        name: users.name,
-        role: users.role,
         status: users.status,
-        permissionVersion: users.permissionVersion,
-        workRole: workRoles,
+        authVersion: users.authVersion,
+        createdAt: users.createdAt,
       })
       .from(users)
-      .leftJoin(workRoles, eq(users.workRoleId, workRoles.id))
       .where(eq(users.id, userId))
+      .limit(1)
   )[0];
-  const role = parseUserRole(row?.role);
-  if (!row || row.status !== "active" || !role) return null;
+  if (!row || row.status !== "active") return null;
   return {
     user: {
       id: row.id,
+      name: row.name,
       phone: row.phone,
       email: row.email,
-      username: row.username,
-      name: row.name,
-      role,
-      permissionVersion: row.permissionVersion,
-      workRole:
-        role === "super_admin" ? null : workRoleAccessFromRow(row.workRole),
+      status: "active" as const,
+      authVersion: row.authVersion,
+      createdAt: row.createdAt,
     },
   };
 }

@@ -1,5 +1,3 @@
-import { eq } from "drizzle-orm";
-import { telegramAdmins } from "../db/telegram-admin";
 import type { Env } from "../env";
 import type { Db, Transaction } from "../lib/db";
 import { timingSafeEqual } from "../lib/token";
@@ -82,9 +80,9 @@ function isFreshMessageTimestamp(
 
 /**
  * Creates an authority-bearing actor only for a fresh non-bot update in the
- * sender's own private chat. Group chats are staff-code delivery only: group
- * membership grants zero command authority, so no actor is ever created from
- * a group update.
+ * sender's own private chat. Group chats are sign-in code and alert delivery
+ * only: group membership grants zero command authority, so no actor is ever
+ * created from a group update.
  */
 export function createTelegramActor(
   env: TelegramAuthorityEnvironment,
@@ -134,18 +132,6 @@ export function assertVerifiedTelegramActor(
   }
 }
 
-/** Returns the normalized numeric ID, rejecting the immutable primary owner as an ACL target. */
-export function telegramAdminTargetId(
-  env: TelegramAuthorityEnvironment,
-  candidate: unknown,
-): string {
-  const targetId = positiveTelegramId(candidate);
-  const ownerId = positiveTelegramId(env.TELEGRAM_ADMIN_ID);
-  if (!targetId || !ownerId || targetId === ownerId)
-    throw new AuthorizationError();
-  return targetId;
-}
-
 type TelegramAdminAuthority = Readonly<{
   actorId: string;
   chatId: string;
@@ -155,9 +141,10 @@ type TelegramAdminAuthority = Readonly<{
 type TelegramAuthorityDb = Db | Transaction;
 
 /**
- * Checks the independent bot-admin ACL in the actor's private chat: the
- * configured primary owner, or an enabled allowlisted administrator. Locked
- * checks belong in mutation transactions.
+ * Bot authority is the single configured private chat owner: only
+ * TELEGRAM_ADMIN_ID, in that person's own private chat, may run commands.
+ * The database parameter stays in the signature for locked mutation
+ * transactions, which pass their transaction handle; no ACL lookup is needed.
  */
 export async function authorizeTelegramAdmin(
   db: TelegramAuthorityDb,
@@ -165,35 +152,16 @@ export async function authorizeTelegramAdmin(
   actor: TelegramActor,
   options: { lock?: boolean } = {},
 ): Promise<TelegramAdminAuthority> {
+  void db;
+  void options;
   assertVerifiedTelegramActor(actor);
   const configuredOwner = positiveTelegramId(env.TELEGRAM_ADMIN_ID);
-  if (!configuredOwner) throw new AuthorizationError();
-
-  if (actor.actorId === configuredOwner) {
-    return {
-      actorId: actor.actorId,
-      chatId: actor.chatId,
-      primaryOwner: true,
-    };
-  }
-
-  const query = db
-    .select({
-      telegramId: telegramAdmins.telegramId,
-      enabled: telegramAdmins.enabled,
-    })
-    .from(telegramAdmins)
-    .where(eq(telegramAdmins.telegramId, actor.actorId))
-    .limit(1);
-  const rows = options.lock ? await query.for("update") : await query;
-  const row = rows[0];
-  if (!row || row.enabled !== 1 || row.telegramId !== actor.actorId)
+  if (!configuredOwner || actor.actorId !== configuredOwner)
     throw new AuthorizationError();
-
   return {
     actorId: actor.actorId,
     chatId: actor.chatId,
-    primaryOwner: false,
+    primaryOwner: true,
   };
 }
 

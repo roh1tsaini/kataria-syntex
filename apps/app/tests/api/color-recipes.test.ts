@@ -1,86 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { app } from "../../src/server/index";
-import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
-import {
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../../src/server/db/auth-fixture";
+import { databaseEnv, headers, sessionReply } from "./session-fixture";
 
 afterEach(() => mock.restore());
-
-const token = "A".repeat(43);
-const headers = {
-  Authorization: `Bearer ${token}`,
-  "X-App-Version": APP_VERSION,
-  "Content-Type": "application/json",
-};
-const databaseEnv = {
-  DATABASE_URL: "mysql://test:test@database.example.invalid/test",
-} as Env;
-
-/** Session read reply for a staff member holding the given work permissions. */
-function session(permissions: string[]) {
-  const now = new Date();
-  const workRole = {
-    ...fixtureWorkRoleRow,
-    permissions: JSON.stringify(permissions),
-    all_work_permissions: 0,
-  };
-  return Response.json(
-    {
-      rows: [
-        [
-          "staff",
-          "Staff member",
-          "staff.member",
-          "+919987654321",
-          null,
-          "session",
-          "device",
-          "Browser",
-          "web",
-          "staff",
-          "active",
-          "1",
-          fixtureWorkRoleId,
-          null,
-          null,
-          new Date(now.getTime() + 30 * 86_400_000).toISOString(),
-          now.toISOString(),
-          ...Object.values(workRole).map((value) =>
-            value === null ? null : String(value),
-          ),
-        ],
-      ],
-      types: [
-        { name: "user_id", type: "VARCHAR" },
-        { name: "name", type: "VARCHAR" },
-        { name: "username", type: "VARCHAR" },
-        { name: "phone", type: "VARCHAR" },
-        { name: "email", type: "VARCHAR" },
-        { name: "session_id", type: "VARCHAR" },
-        { name: "device_id", type: "VARCHAR" },
-        { name: "device_label", type: "VARCHAR" },
-        { name: "device_platform", type: "VARCHAR" },
-        { name: "role", type: "VARCHAR" },
-        { name: "status", type: "VARCHAR" },
-        { name: "permission_version", type: "INT" },
-        { name: "work_role_id", type: "VARCHAR" },
-        { name: "session_revoked_at", type: "VARCHAR" },
-        { name: "device_revoked_at", type: "VARCHAR" },
-        { name: "expires_at", type: "VARCHAR" },
-        { name: "last_seen_at", type: "VARCHAR" },
-        ...Object.entries(fixtureWorkRoleRow).map(([name, value]) => ({
-          name,
-          type: typeof value === "number" ? "INT" : "VARCHAR",
-        })),
-      ],
-      rowsAffected: 0,
-    },
-    { headers: { "TiDB-Session": "test-session" } },
-  );
-}
 
 function reply(row?: Record<string, string | number | null>) {
   return Response.json(
@@ -105,16 +28,17 @@ function reply(row?: Record<string, string | number | null>) {
 }
 
 /** Ordered replies for one authenticated color recipe write transaction. */
-function writeReplies(permissions: string[], writes: Response[]) {
+function writeReplies(writes: Response[]) {
   return [
-    session(permissions),
+    sessionReply(),
     reply(),
     reply({
       id: "staff",
-      role: "staff",
+      name: "Staff member",
+      phone: "+919987654321",
+      email: null,
       status: "active",
-      permission_version: 1,
-      work_role_id: fixtureWorkRoleId,
+      auth_version: 1,
     }),
     reply({
       id: "device",
@@ -126,7 +50,6 @@ function writeReplies(permissions: string[], writes: Response[]) {
       revoked_at: null,
       expires_at: "2099-01-01T00:00:00.000Z",
     }),
-    reply({ ...fixtureWorkRoleRow }),
     ...writes,
   ];
 }
@@ -174,78 +97,33 @@ describe("color recipe routes", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
-  test("GET /api/color-recipes denies a role with no work permissions", async () => {
-    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      session([]),
-    );
+  test("GET /api/color-recipes reads joined recipes for any signed-in user", async () => {
+    const transport = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(sessionReply())
+      .mockResolvedValueOnce(reply(storedRow));
     const response = await app.request(
       "/api/color-recipes",
       { headers },
       databaseEnv,
     );
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "forbidden" });
-    expect(transport).toHaveBeenCalledTimes(1);
-  });
-
-  test.each([["stock.view"], ["masters.manage"]])(
-    "GET /api/color-recipes reads joined recipes with %s",
-    async (permission) => {
-      const transport = spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(session([permission]))
-        .mockResolvedValueOnce(reply(storedRow));
-      const response = await app.request(
-        "/api/color-recipes",
-        { headers },
-        databaseEnv,
-      );
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({
-        items: [
-          {
-            id: "rec-1",
-            denier: "150/48",
-            colorId: "color-1",
-            colorName: "Maroon",
-            note: "Standard maroon trial",
-            createdAt: "2026-11-26T09:00:00.000Z",
-            updatedAt: "2026-11-26T09:00:00.000Z",
-          },
-        ],
-      });
-      expect(transport).toHaveBeenCalledTimes(2);
-      const listQuery = String(transport.mock.calls[1]?.[1]?.body ?? "");
-      expect(listQuery).toContain("from `color_recipes`");
-      expect(listQuery).toContain("inner join `colors`");
-    },
-  );
-
-  test("POST /api/color-recipes denies a stock.view-only role", async () => {
-    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      session(["stock.view"]),
-    );
-    const response = await post("/api/color-recipes", {
-      denier: "150/48",
-      colorId: "color-1",
-      note: "",
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      items: [
+        {
+          id: "rec-1",
+          denier: "150/48",
+          colorId: "color-1",
+          colorName: "Maroon",
+          note: "Standard maroon trial",
+          createdAt: "2026-11-26T09:00:00.000Z",
+          updatedAt: "2026-11-26T09:00:00.000Z",
+        },
+      ],
     });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "forbidden" });
-    expect(transport).toHaveBeenCalledTimes(1);
-  });
-
-  test("PUT /api/color-recipes/:id denies a stock.view-only role", async () => {
-    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      session(["stock.view"]),
-    );
-    const response = await put("/api/color-recipes/rec-1", {
-      denier: "150/48",
-      colorId: "color-1",
-      note: "",
-    });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "forbidden" });
-    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport).toHaveBeenCalledTimes(2);
+    const listQuery = String(transport.mock.calls[1]?.[1]?.body ?? "");
+    expect(listQuery).toContain("from `color_recipes`");
+    expect(listQuery).toContain("inner join `colors`");
   });
 
   test.each([
@@ -263,7 +141,7 @@ describe("color recipe routes", () => {
     "POST /api/color-recipes rejects an invalid body %j before any write",
     async (body) => {
       const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-        session(["masters.manage"]),
+        sessionReply(),
       );
       const response = await post("/api/color-recipes", body);
       expect(response.status).toBe(400);
@@ -274,18 +152,15 @@ describe("color recipe routes", () => {
 
   test("POST /api/color-recipes creates a recipe with a default empty note", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(
-      ["masters.manage"],
-      [
-        reply({ name: "150/48" }),
-        reply({ id: "color-1", name: "Maroon" }),
-        reply(),
-        reply(),
-        reply(),
-        reply(),
-        reply(),
-      ],
-    ))
+    for (const item of writeReplies([
+      reply({ name: "150/48" }),
+      reply({ id: "color-1", name: "Maroon" }),
+      reply(),
+      reply(),
+      reply(),
+      reply(),
+      reply(),
+    ]))
       transport.mockResolvedValueOnce(item);
     const response = await post("/api/color-recipes", {
       denier: " 150/48 ",
@@ -310,7 +185,7 @@ describe("color recipe routes", () => {
       note: "",
     });
     expect(typeof body.item.id).toBe("string");
-    expect(transport).toHaveBeenCalledTimes(13);
+    expect(transport).toHaveBeenCalledTimes(12);
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );
@@ -333,19 +208,16 @@ describe("color recipe routes", () => {
 
   test("PUT /api/color-recipes/:id updates all recipe fields", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(
-      ["masters.manage"],
-      [
-        reply(storedRow),
-        reply({ name: "300/96" }),
-        reply({ id: "color-2", name: "Royal Blue" }),
-        reply(),
-        reply(),
-        reply(),
-        reply(),
-        reply(),
-      ],
-    ))
+    for (const item of writeReplies([
+      reply(storedRow),
+      reply({ name: "300/96" }),
+      reply({ id: "color-2", name: "Royal Blue" }),
+      reply(),
+      reply(),
+      reply(),
+      reply(),
+      reply(),
+    ]))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-1", {
       denier: "300/96",
@@ -369,7 +241,7 @@ describe("color recipe routes", () => {
       colorName: "Royal Blue",
       note: "Updated trial",
     });
-    expect(transport).toHaveBeenCalledTimes(14);
+    expect(transport).toHaveBeenCalledTimes(13);
     const update = transport.mock.calls
       .map((call) => String(call[1]?.body ?? ""))
       .find((body) => body.includes("update `color_recipes`"));
@@ -380,7 +252,7 @@ describe("color recipe routes", () => {
 
   test("PUT /api/color-recipes/:id answers 404 for a missing item", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(["masters.manage"], [reply(), reply()]))
+    for (const item of writeReplies([reply(), reply()]))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-9", {
       denier: "300/96",
@@ -393,27 +265,20 @@ describe("color recipe routes", () => {
     expect(lastQuery).toContain("ROLLBACK");
   });
 
-  test("DELETE /api/color-recipes/:id denies a stock.view-only role", async () => {
-    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      session(["stock.view"]),
-    );
-    const response = await del("/api/color-recipes/rec-1");
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "forbidden" });
-    expect(transport).toHaveBeenCalledTimes(1);
-  });
-
   test("DELETE /api/color-recipes/:id soft deletes an active recipe with 204", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(
-      ["masters.manage"],
-      [reply({ id: "rec-1" }), reply(), reply(), reply(), reply()],
-    ))
+    for (const item of writeReplies([
+      reply({ id: "rec-1" }),
+      reply(),
+      reply(),
+      reply(),
+      reply(),
+    ]))
       transport.mockResolvedValueOnce(item);
     const response = await del("/api/color-recipes/rec-1");
     expect(response.status).toBe(204);
     expect(await response.text()).toBe("");
-    expect(transport).toHaveBeenCalledTimes(11);
+    expect(transport).toHaveBeenCalledTimes(10);
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );
@@ -432,7 +297,7 @@ describe("color recipe routes", () => {
 
   test("DELETE /api/color-recipes/:id answers 404 for a missing or binned recipe", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(["masters.manage"], [reply(), reply()]))
+    for (const item of writeReplies([reply(), reply()]))
       transport.mockResolvedValueOnce(item);
     const response = await del("/api/color-recipes/rec-9");
     expect(response.status).toBe(404);
@@ -443,17 +308,14 @@ describe("color recipe routes", () => {
 
   test("POST /api/color-recipes rejects a duplicate denier and color with 409", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(
-      ["masters.manage"],
-      [
-        reply({ name: "300 LICHI" }),
-        reply({ id: "color-2", name: "Royal Blue" }),
-        reply(),
-        reply(),
-        reply({ id: "rec-2", denier: "300 lichi" }),
-        reply(),
-      ],
-    ))
+    for (const item of writeReplies([
+      reply({ name: "300 LICHI" }),
+      reply({ id: "color-2", name: "Royal Blue" }),
+      reply(),
+      reply(),
+      reply({ id: "rec-2", denier: "300 lichi" }),
+      reply(),
+    ]))
       transport.mockResolvedValueOnce(item);
     const response = await post("/api/color-recipes", {
       denier: " 300 LICHI ",
@@ -473,21 +335,18 @@ describe("color recipe routes", () => {
 
   test("PUT /api/color-recipes/:id rejects a duplicate denier and color with 409", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(
-      ["masters.manage"],
-      [
-        reply(storedRow),
-        reply({ name: "300 LICHI" }),
-        reply({ id: "color-2", name: "Royal Blue" }),
-        reply(),
-        reply(),
-        reply({
-          id: "rec-2",
-          denier: "300 LICHI",
-        }),
-        reply(),
-      ],
-    ))
+    for (const item of writeReplies([
+      reply(storedRow),
+      reply({ name: "300 LICHI" }),
+      reply({ id: "color-2", name: "Royal Blue" }),
+      reply(),
+      reply(),
+      reply({
+        id: "rec-2",
+        denier: "300 LICHI",
+      }),
+      reply(),
+    ]))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-1", {
       denier: "300 lichi",

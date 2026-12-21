@@ -29,7 +29,6 @@ import {
   FlaskConical,
   BookOpen,
   House,
-  ShieldCheck,
   Settings,
   Plus,
   type LucideIcon,
@@ -43,10 +42,6 @@ import {
   type SearchResponse,
   type ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
-import {
-  canWork,
-  WORK_ROLE_PERMISSION_CATALOG,
-} from "@kataria-syntex/shared/work-role-core";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError } from "@kataria-syntex/app-core/toast";
@@ -503,7 +498,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-job-work-send": Repeat,
   "receive-job-work": ArrowLeftRight,
   "new-challan": FileSpreadsheet,
-  "new-role": ShieldCheck,
   "open-home": House,
   "open-orders": ClipboardList,
   "open-packing": PackageCheck,
@@ -853,49 +847,9 @@ function RouteSearchList({
       if (innerRaf) cancelAnimationFrame(innerRaf);
     };
   }, [phone, closing]);
-  const allowed = useMemo<SearchCategory[]>(
-    () => [
-      ...(canWork(user, "orders.view") || canWork(user, "orders.manage")
-        ? ["orders" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "packing.manage")
-        ? ["packing" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "job_work.manage")
-        ? ["job_work" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "challans.manage")
-        ? ["challans" as const]
-        : []),
-      ...(WORK_ROLE_PERMISSION_CATALOG.some((permission) =>
-        canWork(user, permission),
-      )
-        ? ["analysis" as const]
-        : []),
-      ...(canWork(user, "stock.view") || canWork(user, "masters.manage")
-        ? ["masters" as const]
-        : []),
-      "settings" as const,
-    ],
-    [user],
-  );
-  const availableFilters = useMemo(
-    () =>
-      SEARCH_FILTERS.filter(
-        (item) =>
-          item.id === "all" ||
-          item.categories.some((category) => allowed.includes(category)),
-      ),
-    [allowed],
-  );
-  // A route asks the page to open on its own area, but a role that cannot read
-  // that area falls back to All instead of landing on a filter it cannot use.
-  const activeFilterId = availableFilters.some((item) => item.id === filterId)
-    ? filterId
-    : "all";
   // One record group can carry a server category; a filter that spans several
   // groups asks for all of them and keeps the ones it owns.
-  const filter = findFilter(activeFilterId);
+  const filter = findFilter(filterId);
   const [onlyCategory] = filter.categories;
   const serverCategory =
     filter.categories.length === 1 &&
@@ -1031,8 +985,8 @@ function RouteSearchList({
     fresh,
   ]);
   const catalog = useMemo(
-    () => workspaceSearchCatalog(user, companyId, trimmed),
-    [user, companyId, trimmed],
+    () => workspaceSearchCatalog(companyId, trimmed),
+    [companyId, trimmed],
   );
   const local = useMemo(
     () =>
@@ -1048,10 +1002,8 @@ function RouteSearchList({
     const candidates = [
       ...local,
       ...(trimmed && asksServer
-        ? (fresh ? Object.values(fresh).flat() : hits).filter(
-            (hit) =>
-              allowed.includes(hit.category) &&
-              filter.categories.includes(hit.category),
+        ? (fresh ? Object.values(fresh).flat() : hits).filter((hit) =>
+            filter.categories.includes(hit.category),
           )
         : []),
     ];
@@ -1065,7 +1017,7 @@ function RouteSearchList({
         return hit.category === group.category;
       }),
     }));
-  }, [local, trimmed, filter, asksServer, hits, allowed, fresh]);
+  }, [local, trimmed, filter, asksServer, hits, fresh]);
   // A scroller can end halfway through a row at any viewport height. Mark that
   // one cut row so CSS removes the whole partial glyph run instead of slicing
   // it. The row stays in the accessibility tree and becomes visible as soon as
@@ -1260,7 +1212,7 @@ function RouteSearchList({
   );
   const chips = (
     <div className="search-chips" role="group" aria-label="Search categories">
-      {availableFilters.map((item) => (
+      {SEARCH_FILTERS.map((item) => (
         <button
           type="button"
           key={item.id}
@@ -1491,8 +1443,8 @@ function RouteSearchList({
                 setFilterSheetMounted(false);
                 inputRef.current?.focus({ preventScroll: true });
               }}
-              options={availableFilters}
-              value={activeFilterId}
+              options={SEARCH_FILTERS}
+              value={filter.id}
               onSelect={applyFilter}
               inputRef={inputRef}
             />

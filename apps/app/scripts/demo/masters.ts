@@ -137,7 +137,7 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     if (!kind.success || !criteria.success)
       return c.json({ error: "invalid_request" }, 400);
     const scope = await registerScope(
-      { userId: data.user.id, permissionVersion: data.user.permissionVersion },
+      { userId: data.user.id, authVersion: data.user.authVersion },
       `master:${kind.data}`,
       criteria.data,
     );

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { telegramAdmins, telegramPendingActions } from "./telegram-admin";
+import { telegramPendingActions } from "./telegram-admin";
 import {
   cancelTelegramPendingAction,
   consumeTelegramPendingAction,
@@ -23,7 +23,7 @@ type PendingRow = {
   nonce: string;
   sourceUpdateId: string;
   actorId: string;
-  groupId: string;
+  chatId: string;
   actionKind: string;
   payloadJson: string;
   status: string;
@@ -34,9 +34,7 @@ type PendingRow = {
 };
 
 type MockState = {
-  allowed: Set<string>;
   pending: PendingRow | null;
-  authorityLocks?: number;
 };
 
 function actor(actorId: number, updateId: number) {
@@ -59,12 +57,6 @@ function actor(actorId: number, updateId: number) {
 
 function mockDb(state: MockState): Transaction {
   const selectedRows = (table: unknown) => {
-    if (table === telegramAdmins) {
-      const telegramId = state.allowed.has("67890")
-        ? "67890"
-        : [...state.allowed][0];
-      return telegramId ? [{ telegramId, enabled: 1 }] : [];
-    }
     if (table === telegramPendingActions && state.pending)
       return [state.pending];
     return [];
@@ -77,11 +69,7 @@ function mockDb(state: MockState): Transaction {
           limit: () => {
             const rows = selectedRows(table);
             return Object.assign(Promise.resolve(rows), {
-              for: async () => {
-                if (table === telegramAdmins)
-                  state.authorityLocks = (state.authorityLocks ?? 0) + 1;
-                return rows;
-              },
+              for: async () => rows,
             });
           },
         }),
@@ -129,13 +117,13 @@ function mockDb(state: MockState): Transaction {
 }
 
 const proposal = {
-  kind: "staff.update" as const,
-  payload: { staffId: "staff-1", name: "Ravi" },
+  kind: "user.update" as const,
+  payload: { userId: "user-1", name: "Ravi" },
 };
 
 async function createProposal(
   db: Transaction,
-  sourceActor = actor(67890, 123456),
+  sourceActor = actor(12345, 123456),
 ) {
   const created = await createTelegramPendingAction(
     db,
@@ -155,23 +143,26 @@ async function createProposal(
 }
 
 describe("Telegram pending actions", () => {
-  test("accepts a legitimate eight-digit Telegram administrator ID", async () => {
-    const state: MockState = { allowed: new Set(["67890"]), pending: null };
+  test("only the configured Telegram admin can create proposals", async () => {
+    const state: MockState = { pending: null };
     const db = mockDb(state);
     const result = await createTelegramPendingAction(
       db,
       env,
-      actor(67890, 333334),
-      { kind: "admin.add", payload: { telegramId: "12345678" } },
+      actor(12345, 333334),
+      proposal,
     );
-    expect(result?.payload).toEqual({ telegramId: "12345678" });
+    expect(result?.payload).toEqual(proposal.payload);
+    await expect(
+      createTelegramPendingAction(db, env, actor(54321, 333335), proposal),
+    ).rejects.toBeInstanceOf(AuthorizationError);
   });
+
   test("stores a bounded exact proposal and deduplicates its source update ID", async () => {
-    const state: MockState = { allowed: new Set(["67890"]), pending: null };
+    const state: MockState = { pending: null };
     const db = mockDb(state);
     const startedAt = Date.now();
     const first = await createProposal(db);
-    expect(state.authorityLocks).toBe(1);
     expect(first.created.nonce).toMatch(/^[0-9a-f-]{36}$/i);
     expect(Date.parse(first.created.expiresAt)).toBeGreaterThanOrEqual(
       startedAt + 5 * 60_000,
@@ -183,29 +174,25 @@ describe("Telegram pending actions", () => {
       createTelegramPendingAction(db, env, first.actor, proposal),
     ).resolves.toBeNull();
     expect(state.pending?.sourceUpdateId).toBe("123456");
+    expect(state.pending?.chatId).toBe("12345");
     expect(state.pending?.payloadJson).toBe(
-      '{"name":"Ravi","staffId":"staff-1"}',
+      '{"name":"Ravi","userId":"user-1"}',
     );
   });
 
-  test("rejects expired, revoked, wrong actor/chat, changed payload, and replay", async () => {
-    const state: MockState = {
-      allowed: new Set(["67890", "54321"]),
-      pending: null,
-    };
+  test("rejects expired, wrong actor, changed payload, and replay", async () => {
+    const state: MockState = { pending: null };
     const db = mockDb(state);
     const first = await createProposal(db);
     const otherActor = actor(54321, 222222);
 
-    state.allowed.delete("67890");
     await expect(
       readTelegramPendingAction(db, env, otherActor, first.expected),
     ).rejects.toBeInstanceOf(AuthorizationError);
-    state.allowed.add("67890");
     await expect(
       readTelegramPendingAction(db, env, first.actor, {
         ...first.expected,
-        payload: { staffId: "staff-1", name: "Changed" },
+        payload: { userId: "user-1", name: "Changed" },
       }),
     ).rejects.toBeInstanceOf(AuthorizationError);
 
@@ -216,12 +203,6 @@ describe("Telegram pending actions", () => {
       readTelegramPendingAction(db, env, first.actor, first.expected),
     ).rejects.toBeInstanceOf(AuthorizationError);
     state.pending.expiresAt = savedExpiry;
-
-    state.allowed.delete("67890");
-    await expect(
-      readTelegramPendingAction(db, env, first.actor, first.expected),
-    ).rejects.toBeInstanceOf(AuthorizationError);
-    state.allowed.add("67890");
 
     const consumed = await consumeTelegramPendingAction(
       db as unknown as Transaction,
@@ -245,7 +226,7 @@ describe("Telegram pending actions", () => {
   });
 
   test("cancel is single-use and cannot be consumed afterward", async () => {
-    const state: MockState = { allowed: new Set(["67890"]), pending: null };
+    const state: MockState = { pending: null };
     const db = mockDb(state);
     const first = await createProposal(db);
     await cancelTelegramPendingAction(
@@ -274,7 +255,7 @@ describe("Telegram pending actions", () => {
   });
 
   test("domain failure rolls back consumption when the caller's transaction aborts", async () => {
-    const state: MockState = { allowed: new Set(["67890"]), pending: null };
+    const state: MockState = { pending: null };
     const db = mockDb(state);
     const first = await createProposal(db);
     const original = state.pending ? { ...state.pending } : null;
@@ -299,26 +280,20 @@ describe("Telegram pending actions", () => {
   });
 
   test("refuses oversized payloads and OTP/credential-shaped fields", async () => {
-    const state: MockState = { allowed: new Set(["67890"]), pending: null };
+    const state: MockState = { pending: null };
     const db = mockDb(state);
-    const proposer = actor(67890, 333333);
+    const proposer = actor(12345, 333333);
     await expect(
       createTelegramPendingAction(db, env, proposer, {
-        kind: "staff.update",
+        kind: "user.update",
         payload: { description: "x".repeat(8_200) },
       }),
     ).rejects.toThrow("invalid_telegram_action");
     await expect(
       createTelegramPendingAction(db, env, proposer, {
-        kind: "staff.reset",
+        kind: "user.reset",
         payload: { otpCode: "123456" },
       }),
     ).rejects.toThrow("invalid_telegram_action");
-    await expect(
-      createTelegramPendingAction(db, env, proposer, {
-        kind: "admin.remove",
-        payload: { telegramId: 12345 },
-      }),
-    ).rejects.toBeInstanceOf(AuthorizationError);
   });
 });

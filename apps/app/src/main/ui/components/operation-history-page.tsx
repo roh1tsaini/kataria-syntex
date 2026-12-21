@@ -7,15 +7,11 @@ import {
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastUpdate } from "@kataria-syntex/app-core/toast";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   challanRecordSchema,
   packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
-import {
-  operationPermissions,
-  type OperationKind,
-} from "@kataria-syntex/shared/packing-challan-core";
+import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
 import type { HistoryKind } from "@kataria-syntex/shared/business";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
@@ -82,9 +78,6 @@ export function OperationHistoryPage({
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const canRestore =
-    canWork(user, operationPermissions[kind]) &&
-    canWork(user, "history.restore");
   const { confirm, dialog } = useConfirm();
   const [restoring, setRestoring] = useState<number | null>(null);
   const restorePending = useRef(false);
@@ -99,7 +92,7 @@ export function OperationHistoryPage({
 
   const restore = useCallback(
     async (version: number) => {
-      if (!canRestore || restorePending.current) return;
+      if (restorePending.current) return;
       restorePending.current = true;
       const approved = await confirm({
         title: `Restore version ${version}?`,
@@ -124,7 +117,7 @@ export function OperationHistoryPage({
         restorePending.current = false;
       }
     },
-    [canRestore, confirm, kind, company, id, refetchHistory],
+    [confirm, kind, company, id, refetchHistory],
   );
 
   // Extract each version's diff fields once per loaded history, so a parent
@@ -227,7 +220,7 @@ export function OperationHistoryPage({
                 after={card.after}
                 restoring={restoring === card.version}
                 mutationPending={restoring !== null}
-                canRestore={canRestore}
+                canRestore
                 onRestore={restore}
               />
             ))}

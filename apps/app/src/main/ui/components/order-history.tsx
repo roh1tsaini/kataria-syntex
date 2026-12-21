@@ -19,7 +19,6 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
 type OrderHistoryPageProps = {
   order: OrderRecord;
-  canRestore: boolean;
   onBack: () => void;
   onRestored: (order: OrderRecord) => void;
 };
@@ -29,7 +28,6 @@ type OrderHistoryPageProps = {
  */
 export function OrderHistoryPage({
   order,
-  canRestore,
   onBack,
   onRestored,
 }: OrderHistoryPageProps) {
@@ -43,7 +41,7 @@ export function OrderHistoryPage({
   usePendingSaveGuard(saving);
   useEffect(() => {
     let alive = true;
-    void fetchOrderHistory(order.id)
+    void fetchOrderHistory(order.companyId, order.id)
       .then((result) => {
         if (alive) {
           setHistory(result);
@@ -56,10 +54,10 @@ export function OrderHistoryPage({
     return () => {
       alive = false;
     };
-  }, [order.id, reload]);
+  }, [order.companyId, order.id, reload]);
   const restore = useCallback(
     async (version: number) => {
-      if (!canRestore || pending.current) return;
+      if (pending.current) return;
       pending.current = true;
       const approved = await confirm({
         title: `Restore version ${version}?`,
@@ -74,12 +72,16 @@ export function OrderHistoryPage({
       setRestoring(version);
       setError(null);
       try {
-        const restored = await restoreOrderVersion(order.id, version);
+        const restored = await restoreOrderVersion(
+          order.companyId,
+          order.id,
+          version,
+        );
         onRestored(restored);
         setHistory(null);
         toastUpdate("Version restored");
         try {
-          setHistory(await fetchOrderHistory(order.id));
+          setHistory(await fetchOrderHistory(order.companyId, order.id));
         } catch (cause) {
           setError(
             `Version restored. Could not refresh history. ${friendlyError(cause)}`,
@@ -92,7 +94,7 @@ export function OrderHistoryPage({
         setRestoring(null);
       }
     },
-    [canRestore, confirm, order.id, onRestored],
+    [confirm, order.companyId, order.id, onRestored],
   );
 
   // Extract each version's diff fields once per loaded history, so a parent
@@ -174,7 +176,7 @@ export function OrderHistoryPage({
                 isCurrent={card.isCurrent}
                 before={card.before}
                 after={card.after}
-                canRestore={canRestore}
+                canRestore
                 restoring={restoring === card.version}
                 mutationPending={saving}
                 onRestore={restore}

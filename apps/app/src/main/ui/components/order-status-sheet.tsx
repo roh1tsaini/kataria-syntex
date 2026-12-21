@@ -157,7 +157,7 @@ export function OrderStatusSheet({
       setSaving(true);
       setError(null);
       try {
-        const updated = await changeOrderStatus(order.id, {
+        const updated = await changeOrderStatus(order.companyId, order.id, {
           target: "order",
           status: next.status,
           revision: order.revision,

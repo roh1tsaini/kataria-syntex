@@ -11,14 +11,12 @@ import {
 
 type TestUser = {
   id: string;
-  permissionVersion: number;
-  workRole: { id: string; version: number } | null;
+  authVersion: number;
 };
 
-const STAFF: TestUser = {
+const USER: TestUser = {
   id: "user-1",
-  permissionVersion: 1,
-  workRole: { id: "role-1", version: 1 },
+  authVersion: 1,
 };
 
 let user: TestUser | null = null;
@@ -81,17 +79,13 @@ function locked() {
   return state.busy !== null || state.recovery !== null;
 }
 
-/** A permission bump on the same user, as a role edit from the owner side does. */
-function bumpPermissions(version: number) {
-  user = {
-    id: STAFF.id,
-    permissionVersion: version,
-    workRole: { id: "role-1", version },
-  };
+/** An auth-version bump for the same user, as a profile refresh does. */
+function bumpAuthVersion(version: number) {
+  user = { id: USER.id, authVersion: version };
 }
 
 beforeEach(() => {
-  user = { ...STAFF, workRole: STAFF.workRole && { ...STAFF.workRole } };
+  user = { ...USER };
   statuses = [];
   statusReads = [];
   attempts = [];
@@ -116,7 +110,7 @@ beforeEach(() => {
   controller.mount();
 });
 
-describe("useOperationSave under a mid-flight permission change", () => {
+describe("useOperationSave under a mid-flight auth-version change", () => {
   test("a committed write clears the intent, unlocks the guard and reports the save", async () => {
     const write = deferred<{ id: string }>();
     let saved = 0;
@@ -125,9 +119,9 @@ describe("useOperationSave under a mid-flight permission change", () => {
     });
     expect(controller.snapshot()).toEqual({ busy: "write", recovery: null });
 
-    // The POST is in flight when the owner edits this staff member's role, so
-    // the response carries the next permission version.
-    bumpPermissions(2);
+    // The POST is in flight when the profile refreshes with a new auth
+    // version; the save still belongs to the same user.
+    bumpAuthVersion(2);
     write.resolve({ id: "op-1" });
     await flush();
 
@@ -153,7 +147,7 @@ describe("useOperationSave under a mid-flight permission change", () => {
       saved += 1;
     });
 
-    bumpPermissions(2);
+    bumpAuthVersion(2);
     first.reject(saveFailure(0, "network_error"));
     await flush();
 
@@ -164,8 +158,8 @@ describe("useOperationSave under a mid-flight permission change", () => {
     expect(controller.snapshot().recovery?.retryBlocked).toBe(false);
     expect(locked()).toBe(true);
 
-    // A second bump must not break the receipt lookup for this intent.
-    bumpPermissions(3);
+    // A later bump must not break the receipt lookup for this intent.
+    bumpAuthVersion(3);
     statuses = [{ status: "unknown" }];
     controller.check();
     await flush();
@@ -193,7 +187,7 @@ describe("useOperationSave under a mid-flight permission change", () => {
     write.reject(saveFailure(0, "network_error"));
     await flush();
 
-    bumpPermissions(2);
+    bumpAuthVersion(2);
     statuses = [{ status: "committed", result: { id: "op-1" } }];
     controller.check();
     await flush();
@@ -210,7 +204,7 @@ describe("useOperationSave under a mid-flight permission change", () => {
     write.reject(saveFailure(0, "network_error"));
     await flush();
 
-    bumpPermissions(2);
+    bumpAuthVersion(2);
     statuses = [{ status: "not_saved" }];
     controller.check();
     await flush();
@@ -239,7 +233,7 @@ describe("useOperationSave under a mid-flight permission change", () => {
     write.reject(saveFailure(0, "network_error"));
     await flush();
 
-    bumpPermissions(2);
+    bumpAuthVersion(2);
     statuses = [{ status: "unknown" }];
     controller.check();
     await flush();
@@ -254,7 +248,7 @@ describe("useOperationSave under a mid-flight permission change", () => {
     expect(statusReads[1]).toBe(attempts[0]);
     expect(locked()).toBe(true);
 
-    bumpPermissions(3);
+    bumpAuthVersion(3);
     statuses = [{ status: "committed", result: { id: "op-1" } }];
     controller.check();
     await flush();
@@ -281,7 +275,7 @@ describe("useOperationSave when the signed-in user changes", () => {
 
     // Signing back in as the same person must not resurrect the old intent:
     // nothing is left to check, retry, or hold the page.
-    user = { ...STAFF, workRole: STAFF.workRole && { ...STAFF.workRole } };
+    user = { ...USER };
     controller.check();
     controller.retry();
     await flush();
@@ -294,7 +288,7 @@ describe("useOperationSave when the signed-in user changes", () => {
     const write = deferred<{ id: string }>();
     controller.save({}, respondWith(write.promise), () => undefined);
 
-    user = { id: "user-2", permissionVersion: 1, workRole: null };
+    user = { id: "user-2", authVersion: 1 };
     write.reject(saveFailure(0, "network_error"));
     await flush();
 
@@ -321,7 +315,7 @@ describe("useOperationSave when the signed-in user changes", () => {
     await flush();
     expect(controller.snapshot().recovery).not.toBeNull();
 
-    user = { id: "user-2", permissionVersion: 1, workRole: null };
+    user = { id: "user-2", authVersion: 1 };
     controller.check();
     await flush();
 
@@ -339,7 +333,7 @@ describe("useOperationSave when the signed-in user changes", () => {
 
     // The panel is still on screen when the app switches user, so the intent a
     // Save click would otherwise respect belongs to somebody else.
-    user = { id: "user-2", permissionVersion: 1, workRole: null };
+    user = { id: "user-2", authVersion: 1 };
     const next = deferred<{ id: string }>();
     let saved = 0;
     controller.save({}, respondWith(next.promise), () => {

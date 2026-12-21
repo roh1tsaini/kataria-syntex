@@ -169,15 +169,68 @@ describe("order transactions", () => {
     });
     fixture.done();
   });
+  test("order actions and history reject an order from another firm", async () => {
+    const wrongLock: Step = {
+      query: /^select .* from `orders`.*for update$/,
+      inspect: (query) => {
+        expect(query).toContain("`orders`.`company_id` = 'firm-b'");
+      },
+    };
+    const update = database([...start, wrongLock, rollback]);
+    await expect(
+      updateOrder(update.db, auth, "firm-b", "order", {
+        ...input,
+        revision: 2,
+      }),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    update.done();
+    const status = database([...start, wrongLock, rollback]);
+    await expect(
+      changeOrderStatus(status.db, auth, "firm-b", "order", {
+        target: "order",
+        status: "completed",
+        reason: null,
+        revision: 2,
+      }),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    status.done();
+    const deletion = database([...start, wrongLock, rollback]);
+    await expect(
+      deleteOrder(deletion.db, auth, "firm-b", "order", 2),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    deletion.done();
+    const restore = database([...start, wrongLock, rollback]);
+    await expect(
+      restoreOrderVersion(restore.db, auth, "firm-b", "order", 1),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    restore.done();
+    const history = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [],
+        inspect: (query) => {
+          expect(query).toContain("`orders`.`company_id` = 'firm-b'");
+        },
+      },
+    ]);
+    await expect(
+      getOrderHistory(history.db, "firm-b", "order"),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    history.done();
+  });
+
   test("stale update, status change and delete reject before writing", async () => {
     const update = database([...start, orderLock, rollback]);
     await expect(
-      updateOrder(update.db, auth, "order", { ...input, revision: 1 }),
+      updateOrder(update.db, auth, "company", "order", {
+        ...input,
+        revision: 1,
+      }),
     ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
     update.done();
     const status = database([...start, orderLock, rollback]);
     await expect(
-      changeOrderStatus(status.db, auth, "order", {
+      changeOrderStatus(status.db, auth, "company", "order", {
         target: "order",
         status: "completed",
         reason: null,
@@ -187,7 +240,7 @@ describe("order transactions", () => {
     status.done();
     const deletion = database([...start, orderLock, rollback]);
     await expect(
-      deleteOrder(deletion.db, auth, "order", 1),
+      deleteOrder(deletion.db, auth, "company", "order", 1),
     ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
     deletion.done();
   });
@@ -521,7 +574,7 @@ describe("order reads and transitions", () => {
       rollback,
     ]);
     await expect(
-      changeOrderStatus(fixture.db, auth, "order", {
+      changeOrderStatus(fixture.db, auth, "company", "order", {
         target: "order",
         status: "cancelled",
         reason: null,
@@ -630,7 +683,7 @@ test("a line status no-op is rejected without writes", async () => {
     rollback,
   ]);
   await expect(
-    changeOrderStatus(fixture.db, auth, "order", {
+    changeOrderStatus(fixture.db, auth, "company", "order", {
       target: "line",
       lineId: "line",
       status: "open",
@@ -655,7 +708,7 @@ test("cancelling a completed line directly is rejected without writes", async ()
     rollback,
   ]);
   await expect(
-    changeOrderStatus(fixture.db, auth, "order", {
+    changeOrderStatus(fixture.db, auth, "company", "order", {
       target: "line",
       lineId: "line",
       status: "cancelled",
@@ -696,7 +749,7 @@ test("deleting an order increments its revision and records deletion history", a
     },
     { query: /^COMMIT$/ },
   ]);
-  await deleteOrder(fixture.db, auth, "order", 1);
+  await deleteOrder(fixture.db, auth, "company", "order", 1);
   fixture.done();
 });
 import { getOrderHistory, restoreOrderVersion } from "./orders-actions";
@@ -897,7 +950,7 @@ test("update retains closed line status and accepts a renamed denier", async () 
     ...historyWrite("edit"),
     { query: /^COMMIT$/ },
   ]);
-  const result = await updateOrder(fixture.db, auth, "order", {
+  const result = await updateOrder(fixture.db, auth, "company", "order", {
     ...input,
     revision: 1,
     lines: [
@@ -987,13 +1040,19 @@ test("order status transitions handle remaining, all and reopening", async () =>
       ...historyWrite("edit"),
       { query: /^COMMIT$/ },
     ]);
-    const result = await changeOrderStatus(fixture.db, auth, "order", {
-      target: "order",
-      status: scenario.status,
-      reason: scenario.status === "open" ? null : "reason",
-      revision: 1,
-      ...(scenario.scope ? { cancelScope: scenario.scope } : {}),
-    });
+    const result = await changeOrderStatus(
+      fixture.db,
+      auth,
+      "company",
+      "order",
+      {
+        target: "order",
+        status: scenario.status,
+        reason: scenario.status === "open" ? null : "reason",
+        revision: 1,
+        ...(scenario.scope ? { cancelScope: scenario.scope } : {}),
+      },
+    );
     expect(result.order.status).toBe(scenario.expected);
     fixture.done();
   }
@@ -1040,13 +1099,19 @@ test("a line change keeps the order status timestamp unless the order status mov
     ...historyWrite("edit"),
     { query: /^COMMIT$/ },
   ]);
-  const kept = await changeOrderStatus(sameStatus.db, auth, "order", {
-    target: "line",
-    lineId: "open",
-    status: "completed",
-    reason: null,
-    revision: 1,
-  });
+  const kept = await changeOrderStatus(
+    sameStatus.db,
+    auth,
+    "company",
+    "order",
+    {
+      target: "line",
+      lineId: "open",
+      status: "completed",
+      reason: null,
+      revision: 1,
+    },
+  );
   expect(kept.order.status).toBe("in_progress");
   sameStatus.done();
 
@@ -1084,7 +1149,7 @@ test("a line change keeps the order status timestamp unless the order status mov
     ...historyWrite("edit"),
     { query: /^COMMIT$/ },
   ]);
-  const changed = await changeOrderStatus(moved.db, auth, "order", {
+  const changed = await changeOrderStatus(moved.db, auth, "company", "order", {
     target: "line",
     lineId: "open",
     status: "completed",
@@ -1118,7 +1183,7 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
       rollback,
     ]);
     await expect(
-      updateOrder(fixture.db, auth, "order", {
+      updateOrder(fixture.db, auth, "company", "order", {
         ...input,
         revision: 1,
         lines: closed
@@ -1166,7 +1231,7 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
     ...historyWrite("edit"),
     { query: /^COMMIT$/ },
   ]);
-  const result = await updateOrder(fixture.db, auth, "order", {
+  const result = await updateOrder(fixture.db, auth, "company", "order", {
     ...input,
     revision: 1,
     lines: kept.map((line) => ({ ...editedLine, id: String(line.id) })),
@@ -1214,7 +1279,7 @@ test("history parses snapshots and resolves lookup names", async () => {
       rows: [{ id: "location", address: "Plot 4, Ring road" }],
     },
   ]);
-  const result = await getOrderHistory(fixture.db, "order");
+  const result = await getOrderHistory(fixture.db, "company", "order");
   expect(result.versions[0].data).toEqual(orderSnapshotSchema.parse(snapshot));
   expect(result.partyNames).toEqual({ party: "Current customer" });
   expect(result.colorNames).toEqual({ color: "Current color" });
@@ -1273,7 +1338,13 @@ test("restore clears a missing location while retaining its historical details",
     ...historyWrite("restore"),
     { query: /^COMMIT$/ },
   ]);
-  const { order } = await restoreOrderVersion(fixture.db, auth, "order", 1);
+  const { order } = await restoreOrderVersion(
+    fixture.db,
+    auth,
+    "company",
+    "order",
+    1,
+  );
   expect(order).toMatchObject({
     number: 1,
     revision: 2,

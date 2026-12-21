@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { object, string } from "zod";
 import { colorRecipeInputSchema } from "@kataria-syntex/shared/color-recipes";
 import { requireAuth } from "../auth/session";
-import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { readJson } from "../lib/validate";
@@ -19,8 +18,6 @@ const idParamsSchema = object({ id: string().trim().min(1).max(36) });
 
 export const colorRecipesRoute = new Hono<AuthEnv>();
 colorRecipesRoute.use("*", requireAuth);
-// Reading needs View stock or Manage masters; every write needs Manage masters.
-colorRecipesRoute.use("*", requireWorkPermission("masters.manage"));
 colorRecipesRoute.onError((error, c) => {
   if (error instanceof ColorRecipeError)
     return apiError(c, error.code, error.status);

@@ -20,7 +20,6 @@ import "@/ui/styles/job-work.css";
 export function JobWorkReceiveDetails({
   record,
   lockedBoxIds,
-  canManage,
   onBack,
   onEdit,
   onHistory,
@@ -28,7 +27,6 @@ export function JobWorkReceiveDetails({
 }: {
   record: JobWorkReceiveRecord;
   lockedBoxIds: readonly string[];
-  canManage: boolean;
   onBack: () => void;
   onEdit: () => void;
   onHistory: () => void;
@@ -68,12 +66,12 @@ export function JobWorkReceiveDetails({
       Pack
     </Button>
   ) : null;
-  const primary = canManage ? (
+  const primary = (
     <Button variant="outline" onClick={onEdit}>
       <PencilLine aria-hidden="true" />
       Edit receive
     </Button>
-  ) : null;
+  );
   const actions = (
     <>
       {packAction}
@@ -317,17 +315,12 @@ export function JobWorkReceiveDetails({
         })}
       </section>
 
-      {canManage && (
-        <div className="job-detail-danger">
-          <Button
-            variant="destructive-outline"
-            onClick={() => onDelete(record)}
-          >
-            <Trash aria-hidden="true" />
-            Delete receive
-          </Button>
-        </div>
-      )}
+      <div className="job-detail-danger">
+        <Button variant="destructive-outline" onClick={() => onDelete(record)}>
+          <Trash aria-hidden="true" />
+          Delete receive
+        </Button>
+      </div>
     </WorkPage>
   );
 }

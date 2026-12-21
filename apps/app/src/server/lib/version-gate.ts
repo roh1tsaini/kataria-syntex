@@ -9,10 +9,9 @@
  * them before anything else) and only the unauthenticated auth entry
  * points plus session display/sign-out (config, me, logout) that an
  * outdated client needs to show the update dialog or sign out.
- * Authenticated security-admin endpoints (staff, work-roles,
- * telegram-admins, management-events, qr approve/info, login codes,
- * devices, owner proof verify) are deliberately NOT exempt: a
- * client below the floor gets 426 there like everywhere else.
+ * Authenticated endpoints (qr approve/info, devices, diagnostics) are
+ * deliberately NOT exempt: a client below the floor gets 426 there like
+ * everywhere else.
  */
 import type { MiddlewareHandler } from "hono";
 import { compareSemver } from "@kataria-syntex/shared/semver";

@@ -1,27 +1,13 @@
-import { afterEach, describe, expect, spyOn, test, mock } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   overviewLanePageSchema,
   overviewResponseSchema,
-  type WorkPermission,
 } from "@kataria-syntex/shared";
 import { app } from "../../src/server/index";
-import type { Env } from "../../src/server/env";
-import { APP_VERSION } from "../../src/server/lib/app-version";
-import {
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../../src/server/db/auth-fixture";
+import { databaseEnv, headers, sessionReply } from "./session-fixture";
 
 afterEach(() => mock.restore());
 
-const token = "A".repeat(43);
-const headers = {
-  Authorization: `Bearer ${token}`,
-  "X-App-Version": APP_VERSION,
-};
-const databaseEnv = {
-  DATABASE_URL: "mysql://test:test@database.example.invalid/test",
-} as Env;
 const company = "00000000-0000-4000-8000-000000000001";
 
 function tidbResponse(fields: string[], rows: unknown[][]) {
@@ -50,63 +36,48 @@ function tidbResponse(fields: string[], rows: unknown[][]) {
   );
 }
 
-function sessionReply(permissions: readonly WorkPermission[]) {
-  const now = new Date();
-  const workRole = {
-    ...fixtureWorkRoleRow,
-    permissions: JSON.stringify(permissions),
-    all_work_permissions: 0,
-  };
-  return tidbResponse(
-    [
-      "user_id",
-      "name",
-      "username",
-      "phone",
-      "email",
-      "session_id",
-      "device_id",
-      "device_label",
-      "device_platform",
-      "role",
-      "status",
-      "permission_version",
-      "work_role_id",
-      "session_revoked_at",
-      "device_revoked_at",
-      "expires_at",
-      "last_seen_at",
-      ...Object.keys(fixtureWorkRoleRow),
-    ],
-    [
-      [
-        "staff",
-        "Staff member",
-        "staff.member",
-        "+919987654321",
-        null,
-        "session",
-        "device",
-        "Browser",
-        "web",
-        "staff",
-        "active",
-        1,
-        fixtureWorkRoleId,
-        null,
-        null,
-        new Date(now.getTime() + 30 * 86_400_000).toISOString(),
-        now.toISOString(),
-        ...Object.values(workRole),
-      ],
-    ],
-  );
+function fullAccessTransport(overrides: { packingCount?: number } = {}) {
+  const queries: string[] = [];
+  spyOn(globalThis, "fetch").mockImplementation((async (_url, init) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { query: string };
+    const q = body.query;
+    queries.push(q);
+    if (q.includes("from `sessions`")) return sessionReply();
+    if (q.includes("from `orders`")) {
+      return q.includes("count(*)")
+        ? tidbResponse(["count"], [[0]])
+        : tidbResponse(["id"], []);
+    }
+    if (q.includes("from `job_workers`")) {
+      return tidbResponse(["party_id", "alert_days"], []);
+    }
+    if (
+      q.includes("from `operation_records`") &&
+      q.includes("inner join `packing_box_links`") &&
+      q.includes("count(*)")
+    ) {
+      return tidbResponse(["boxes", "kg"], [[0, 0]]);
+    }
+    if (q.includes("from `operation_records`") && q.includes("count(*)")) {
+      const packing = q.includes("'packing'");
+      const count = packing ? (overrides.packingCount ?? 0) : 0;
+      return tidbResponse(
+        ["count", "boxesCount", "netKg"],
+        [[count, packing ? count * 2 : 0, packing ? count * 10 : 0]],
+      );
+    }
+    if (q.includes("from `operation_records`")) {
+      return tidbResponse(["id"], []);
+    }
+    throw new Error(`Unexpected query: ${q}`);
+  }) as typeof fetch);
+  return queries;
 }
 
 describe("overview HTTP route", () => {
   test("rejects unknown legacy lanes like stock and job", async () => {
     const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      sessionReply(["stock.view"]),
+      sessionReply(),
     );
     const res = await app.request(
       `/api/overview?company=${company}&lane=stock`,
@@ -118,37 +89,8 @@ describe("overview HTTP route", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  test("returns summary aggregates and empty slices for permitted lanes without querying disallowed lanes", async () => {
-    const queries: string[] = [];
-    spyOn(globalThis, "fetch").mockImplementation((async (_url, init) => {
-      const body = JSON.parse(String(init?.body ?? "{}")) as { query: string };
-      const q = body.query;
-      queries.push(q);
-      if (q.includes("from `sessions`")) {
-        return sessionReply(["packing.manage", "challans.manage"]);
-      }
-      if (q.includes("from `orders`")) {
-        throw new Error(`Orders should not be queried: ${q}`);
-      }
-      if (
-        q.includes("from `operation_records`") &&
-        q.includes("inner join `packing_box_links`") &&
-        q.includes("count(*)")
-      ) {
-        return tidbResponse(["boxes", "kg"], [[4, 30.5]]);
-      }
-      if (q.includes("from `operation_records`") && q.includes("count(*)")) {
-        return tidbResponse(
-          ["count", "boxesCount", "netKg"],
-          [q.includes("'packing'") ? [2, 5, 42.5] : [1, 0, 18.25]],
-        );
-      }
-      if (q.includes("from `operation_records`")) {
-        return tidbResponse(["id"], []);
-      }
-      throw new Error(`Unexpected query: ${q}`);
-    }) as typeof fetch);
-
+  test("returns every lane for any signed-in user", async () => {
+    const queries = fullAccessTransport({ packingCount: 2 });
     const res = await app.request(
       `/api/overview?company=${company}`,
       { headers },
@@ -157,54 +99,43 @@ describe("overview HTTP route", () => {
     expect(res.status).toBe(200);
     const parsed = overviewResponseSchema.parse(await res.json());
     expect(parsed.allowed).toEqual({
-      orders: false,
-      job_work: false,
+      orders: true,
+      job_work: true,
       packing: true,
       challans: true,
     });
     expect(parsed.summary).toEqual({
-      ordersCount: null,
-      jobWorkCount: null,
-      jobWorkPendingKg: null,
-      jobWorkOverdueCount: null,
+      ordersCount: 0,
+      jobWorkCount: 0,
+      jobWorkPendingKg: 0,
+      jobWorkOverdueCount: 0,
       packingCount: 2,
-      packingBoxesCount: 5,
-      packingNetKg: 42.5,
-      packingAvailableBoxesCount: 4,
-      packingAvailableNetKg: 30.5,
-      challansCount: 1,
-      challansNetKg: 18.25,
+      packingBoxesCount: 4,
+      packingNetKg: 20,
+      packingAvailableBoxesCount: 0,
+      packingAvailableNetKg: 0,
+      challansCount: 0,
+      challansNetKg: 0,
     });
-    expect(parsed.orders).toBeNull();
-    expect(parsed.job_work).toBeNull();
+    expect(parsed.orders?.items).toEqual([]);
+    expect(parsed.job_work?.records).toEqual([]);
     expect(parsed.packing?.records).toEqual([]);
     expect(parsed.challans?.records).toEqual([]);
-    expect(queries.some((q) => q.includes("from `orders`"))).toBe(false);
+    expect(queries.some((q) => q.includes("from `orders`"))).toBe(true);
+    expect(
+      queries.some((q) => q.includes("`operation_records`.`kind` = 'challan'")),
+    ).toBe(true);
   });
 
-  test("permits packing lane queries when packing.manage is granted and denies orders lane", async () => {
-    spyOn(globalThis, "fetch").mockImplementation((async (_url, init) => {
-      const body = JSON.parse(String(init?.body ?? "{}")) as { query: string };
-      const q = body.query;
-      if (q.includes("from `sessions`")) {
-        return sessionReply(["packing.manage"]);
-      }
-      if (q.includes("from `operation_records`") && q.includes("count(*)")) {
-        return tidbResponse(["count", "boxesCount", "netKg"], [[3, 6, 60]]);
-      }
-      if (q.includes("from `operation_records`")) {
-        return tidbResponse(["id"], []);
-      }
-      throw new Error(`Unexpected query: ${q}`);
-    }) as typeof fetch);
-
-    const ok = await app.request(
+  test("lane queries are open for every signed-in user", async () => {
+    fullAccessTransport({ packingCount: 3 });
+    const packing = await app.request(
       `/api/overview?company=${company}&lane=packing`,
       { headers },
       databaseEnv,
     );
-    expect(ok.status).toBe(200);
-    expect(overviewLanePageSchema.parse(await ok.json())).toEqual({
+    expect(packing.status).toBe(200);
+    expect(overviewLanePageSchema.parse(await packing.json())).toEqual({
       lane: "packing",
       count: 3,
       packing: {
@@ -214,12 +145,20 @@ describe("overview HTTP route", () => {
       },
     });
 
-    const denied = await app.request(
+    const orders = await app.request(
       `/api/overview?company=${company}&lane=orders`,
       { headers },
       databaseEnv,
     );
-    expect(denied.status).toBe(403);
-    expect(await denied.json()).toEqual({ error: "forbidden" });
+    expect(orders.status).toBe(200);
+    expect(overviewLanePageSchema.parse(await orders.json())).toEqual({
+      lane: "orders",
+      count: 0,
+      orders: {
+        items: [],
+        nextCursor: null,
+        prevCursor: null,
+      },
+    });
   });
 });

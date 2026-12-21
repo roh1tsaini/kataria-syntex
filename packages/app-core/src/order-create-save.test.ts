@@ -8,9 +8,7 @@ import type { OrderInput, OrderRecord } from "@kataria-syntex/shared";
 const context: OrderCreateSaveContext = {
   userId: "u",
   companyId: "c",
-  permissionVersion: 1,
-  role: "staff",
-  workRoleVersion: 1,
+  authVersion: 1,
 };
 const input: OrderInput = {
   date: "2026-01-02",
@@ -127,6 +125,21 @@ test("definitive rejection permits a fresh save", async () => {
   await controller.submit(input);
   await controller.submit({ ...input, notes: "corrected" });
   expect(calls).toBe(2);
+});
+test("an invalid authVersion is rejected before transport", async () => {
+  let calls = 0;
+  setup(async () => {
+    calls++;
+    return { status: 200, body: {}, headers: {} };
+  });
+  const controller = new OrderCreateSaveController({
+    readCurrentContext: () => ({ ...context, authVersion: 0 }),
+  });
+  expect(await controller.submit(input)).toMatchObject({
+    status: "rejected",
+    reason: "invalid_context",
+  });
+  expect(calls).toBe(0);
 });
 
 for (const explicitCheck of [false, true]) {

@@ -1,166 +1,88 @@
-import { array, boolean, number, object, string } from "zod";
-import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared/work-role-core";
-import type { WorkPermission } from "@kataria-syntex/shared/work-role-core";
-import {
-  workRoleInputSchema,
-  workRoleUpdateInputSchema,
-} from "@kataria-syntex/shared/work-role";
-import type { UpdateStaffInput } from "@kataria-syntex/shared/auth";
-import type { WorkRole } from "@kataria-syntex/shared/work-role";
+import { object, string } from "zod";
 import type { TelegramActionInput } from "../db/telegram-admin";
+import { normalizePhone } from "../lib/phone";
 import {
-  createStaff,
-  updateStaff,
-  revokeDevice,
-  staffCreateAction,
-  staffUpdateAction,
-  staffResetAction,
-  staffDeviceRevokeAction,
+  createUser,
+  deviceRevokeAction,
+  resetUserAccess,
+  revokeManagedDevice,
+  updateUser,
+  userCreateAction,
+  userResetAction,
+  userUpdateAction,
 } from "./staff";
 import {
-  staffCreateInputSchema,
-  staffUpdateInputSchema,
-  staffIdSchema,
+  requireUserId,
+  userCreateInputSchema,
+  userIdSchema,
+  userUpdateInputSchema,
 } from "./staff-inputs";
-import { resetStaffAccess } from "./otp-login";
-import {
-  createWorkRole,
-  updateWorkRole,
-  listWorkRoles,
-  workRoleCreateAction,
-  workRoleUpdateAction,
-} from "./work-roles";
-import {
-  addTelegramAdmin,
-  removeTelegramAdmin,
-  telegramAdminAction,
-} from "./telegram-admins";
-import { isTelegramPrimaryOwner } from "./telegram-authority";
-import { AuthorizationError, AuthFlowError } from "./errors";
+import { startOwnerSetupInTx } from "./owner-setup";
+import { configuredOwnerId } from "./authority";
+import { managementMutation } from "./management";
+import { AuthFlowError } from "./errors";
 import { telegramFields, type TelegramCommandName } from "./telegram-input";
 import {
   botManagementActor,
   botPropose,
   botReply,
-  botStaff,
+  botUser,
   type BotContext,
 } from "./telegram-bot-common";
-import { botRoleDescription, BOT_PERMISSION_HELP } from "./telegram-bot-views";
 
-const permissionAliases: Record<string, WorkPermission> = {
-  view: "stock.view",
-  orders_view: "orders.view",
-  orders: "orders.manage",
-  masters: "masters.manage",
-  packing: "packing.manage",
-  challans: "challans.manage",
-  job_work: "job_work.manage",
-  restore: "history.restore",
-};
-function permissions(value: string) {
-  const lower = value.trim().toLowerCase();
-  if (lower === "all")
-    return {
-      permissions: [...WORK_ROLE_PERMISSION_CATALOG],
-      allWorkPermissions: true,
-    };
-  if (lower === "none") return { permissions: [], allWorkPermissions: false };
-  const selected: WorkPermission[] = [];
-  for (const word of lower.split(",")) {
-    const key = word.trim();
-    if (!Object.hasOwn(permissionAliases, key))
-      throw new AuthFlowError("invalid_request");
-    const permission = permissionAliases[key];
-    if (!permission) throw new AuthFlowError("invalid_request");
-    selected.push(permission);
-  }
-  return { permissions: selected, allWorkPermissions: false };
-}
+const MUTATING_COMMANDS: readonly TelegramCommandName[] = [
+  "setup",
+  "add_user",
+  "edit_user",
+  "disable_user",
+  "enable_user",
+  "reset_user",
+  "revoke_device",
+];
 
 export function botCommandGuide(name: TelegramCommandName): string {
   switch (name) {
-    case "add_staff":
-      return "Add staff\n/add_staff Full name | username | mobile | email or - | role name\n\nExample: /add_staff Ravi Kumar | ravi.kumar | +919876543210 | - | Packing\nUse /roles to see the available work roles. A confirmation appears before creation.";
-    case "edit_staff":
-      return "Edit staff\n/edit_staff USER | name=Full name | username=new.username | mobile=+919876543210 | email=- | role=Role name\n\nInclude only fields you want to change. USER can be their current username, mobile or email. Use - to remove optional email.";
-    case "assign_role":
-      return "Assign work role\n/assign_role USER | Role name\nOr open /staff and choose Change work role.";
-    case "disable_staff":
-    case "enable_staff":
-    case "reset_staff":
+    case "setup":
+      return "Owner setup\n/setup MOBILE\n\nExample: /setup +919876543210\nRuns only on an empty database. Creates the owner account and sends an 8-digit code to this private chat. A confirmation appears before creation.";
+    case "add_user":
+      return "Add user\n/add_user Full name | Mobile | Email or -\n\nExample: /add_user Ravi Kumar | +919876543210 | -\nEmail is optional. Run /setup MOBILE first. The user can sign in immediately with a code. A confirmation appears before creation.";
+    case "edit_user":
+      return "Edit user\n/edit_user USER | Name | Mobile | Email or -\n\nExample: /edit_user +919876543210 | Ravi Kumar | +919876543210 | ravi@example.com\nUse - to remove email. USER can be a mobile, email or user ID. Works for the owner too.";
+    case "disable_user":
+    case "enable_user":
+    case "reset_user":
     case "devices":
     case "code":
-      return `/${name} USER\nUse their username, mobile or email, or open /staff and select the person.`;
+      return `/${name} USER\nUse their mobile, email or user ID, or open /users and select the person.`;
     case "revoke_device":
-      return "/revoke_device USER | Device ID\nFor buttons showing the person's devices, use /devices USER.";
-    case "add_role":
-      return `Add work role\n/add_role Name | all\n/add_role Name | view,orders,packing,masters,restore\n\n${BOT_PERMISSION_HELP}\nUse none for a role with no work access. Account/security administration is never a work permission.`;
-    case "edit_role":
-      return `Edit a reusable work role\n/edit_role Current role name | name=New name | permissions=view,orders\nInclude only changes needed. Use all or none for permissions.\n\n${BOT_PERMISSION_HELP}\nChanges affect everyone assigned the role without signing them out.`;
-    case "allow":
-      return "Allow a Telegram administrator\n/allow NUMERIC_ID\n\nThey manage staff, roles, codes and logs from their own private chat with this bot. Owner setup and owner codes stay with the primary owner. Only the primary owner can allow or remove administrators.";
-    case "remove_admin":
-      return "/remove_admin NUMERIC_ID\nRemoves command authority and invalidates their pending confirmations.";
+      return "/revoke_device USER | Device ID\nOpen /devices USER to see device IDs.";
     default:
       return "Use /help for management commands and buttons.";
   }
 }
 
-async function roleByReference(
-  context: BotContext,
-  reference: string,
-): Promise<WorkRole> {
-  const roles = await listWorkRoles(context.db, botManagementActor(context));
-  const key = reference.normalize("NFKC").trim().toLowerCase();
-  const role = roles.find(
-    (row) =>
-      row.id === key ||
-      row.name.toLowerCase() === key ||
-      (key === "all" && row.allWorkPermissions),
-  );
-  if (!role) throw new AuthFlowError("not_found", 404);
-  return role;
-}
-
-export async function botAssignRole(
-  context: BotContext,
-  staffReference: string,
-  roleReference: string,
-): Promise<void> {
-  // The staff lookup and the role list are independent reads.
-  const [person, role] = await Promise.all([
-    botStaff(context, staffReference),
-    roleByReference(context, roleReference),
-  ]);
-  await botPropose(
-    context,
-    staffUpdateAction(person.id, { workRoleId: role.id }),
-    `Assign ${person.name} to ${role.name}?\n${botRoleDescription(role)}\nThis reusable role's live permissions apply, including future edits.`,
-  );
-}
-
-export async function botStaffStatus(
+export async function botUserStatus(
   context: BotContext,
   reference: string,
   status: "active" | "disabled",
 ): Promise<void> {
-  const person = await botStaff(context, reference);
+  const person = await botUser(context, reference);
   await botPropose(
     context,
-    staffUpdateAction(person.id, { status }),
-    `${status === "active" ? "Activate" : "Disable"} ${person.name}?\n${status === "disabled" ? "This ends their sessions and blocks sign-in." : "Their assigned work role will apply when they sign in."}`,
+    userUpdateAction(person.id, { status }),
+    `${status === "active" ? "Activate" : "Disable"} ${person.name}?\n${status === "disabled" ? "This signs them out everywhere, revokes devices and invalidates pending sign-in codes." : "They can sign in again with a new code."}`,
   );
 }
 
-export async function botResetStaff(
+export async function botResetUser(
   context: BotContext,
   reference: string,
 ): Promise<void> {
-  const person = await botStaff(context, reference);
+  const person = await botUser(context, reference);
   await botPropose(
     context,
-    staffResetAction(person.id),
-    `Reset ${person.name}'s access?\nThis signs them out everywhere and invalidates pending codes. Account status stays unchanged.`,
+    userResetAction(person.id),
+    `Reset ${person.name}'s access?\nThis signs them out everywhere, revokes devices and invalidates pending sign-in codes. Account status stays unchanged.`,
   );
 }
 
@@ -169,51 +91,11 @@ export async function botRevokeDevice(
   reference: string,
   deviceId: string,
 ): Promise<void> {
-  const person = await botStaff(context, reference);
+  const person = await botUser(context, reference);
   await botPropose(
     context,
-    staffDeviceRevokeAction(person.id, deviceId),
-    `Revoke the selected device for ${person.name}?\nDevice ID: ${deviceId}\nEarlier access from that device will stop working.`,
-  );
-}
-
-export async function botSetRolePermissions(
-  context: BotContext,
-  roleReference: string,
-  all: boolean,
-): Promise<void> {
-  const role = await roleByReference(context, roleReference);
-  await botPropose(
-    context,
-    workRoleUpdateAction(role.id, {
-      name: role.name,
-      permissions: all ? [...WORK_ROLE_PERMISSION_CATALOG] : [],
-      allWorkPermissions: all,
-      version: role.version,
-    }),
-    `${all ? "Grant all work permissions" : "Remove all work access"} for ${role.name}?\nThis applies to everyone assigned this role. It never grants owner/account administration.`,
-  );
-}
-
-export async function botChangeAdmin(
-  context: BotContext,
-  telegramId: string,
-  enabled: boolean,
-): Promise<void> {
-  if (!isTelegramPrimaryOwner(context.env, context.actor))
-    throw new AuthorizationError();
-  if (Number(telegramId) === Number(context.env.TELEGRAM_ADMIN_ID)) {
-    await botReply(
-      context,
-      "The primary owner is always allowed and cannot be added or removed as another administrator.",
-    );
-    return;
-  }
-  const action = telegramAdminAction(context.env, telegramId, enabled);
-  await botPropose(
-    context,
-    action,
-    `${enabled ? "Allow" : "Remove"} Telegram administrator ${telegramId}?\n${enabled ? "They can manage staff, roles, delivery codes and logs from their private chat. Owner setup and owner codes stay with you." : "Command authority and pending confirmations will be removed."}`,
+    deviceRevokeAction(person.id, deviceId),
+    `Revoke the selected device for ${person.name}?\nDevice ID: ${deviceId}\nEarlier access from that device will stop working and pending sign-in codes are invalidated.`,
   );
 }
 
@@ -222,148 +104,81 @@ export async function botPrepareCommand(
   name: TelegramCommandName,
   argument: string,
 ): Promise<boolean> {
-  if (
-    ![
-      "add_staff",
-      "edit_staff",
-      "assign_role",
-      "disable_staff",
-      "enable_staff",
-      "reset_staff",
-      "revoke_device",
-      "add_role",
-      "edit_role",
-      "allow",
-      "remove_admin",
-    ].includes(name)
-  )
-    return false;
+  if (!MUTATING_COMMANDS.includes(name)) return false;
   const fields = telegramFields(argument);
   const first = fields[0] ?? "";
   if (!first) {
     await botReply(context, botCommandGuide(name));
     return true;
   }
-  if (name === "add_staff") {
-    if (fields.length !== 5) throw new AuthFlowError("invalid_request");
-    const role = await roleByReference(context, fields[4] ?? "");
-    const input = staffCreateInputSchema.parse({
-      name: first,
-      username: fields[1],
+  if (name === "setup") {
+    if (fields.length !== 1) throw new AuthFlowError("invalid_request");
+    const phone = normalizePhone(first);
+    if (!phone) throw new AuthFlowError("invalid_identifier");
+    await botPropose(
+      context,
+      { kind: "owner.otp.issue", payload: { phone } },
+      `Create the owner account for ${phone} and send a setup code?\n/setup runs only on an empty database. The code is sent only to this private chat.`,
+    );
+    return true;
+  }
+  if (name === "add_user") {
+    if (fields.length < 2 || fields.length > 3)
+      throw new AuthFlowError("invalid_request");
+    const input = userCreateInputSchema.parse({
+      name: fields[0],
+      phone: fields[1],
+      ...(fields[2] !== undefined
+        ? { email: fields[2] === "-" ? null : fields[2] }
+        : {}),
+    });
+    if (!(await configuredOwnerId(context.db))) {
+      await botReply(
+        context,
+        "Run /setup MOBILE first. Add users only after owner setup.",
+      );
+      return true;
+    }
+    await botPropose(
+      context,
+      userCreateAction(input),
+      `Create user?\nName: ${input.name}\nMobile: ${input.phone}\nEmail: ${input.email ?? "Not added"}\nThey can sign in immediately with a code.`,
+    );
+    return true;
+  }
+  if (name === "edit_user") {
+    if (fields.length < 3 || fields.length > 4)
+      throw new AuthFlowError("invalid_request");
+    const person = await botUser(context, first);
+    const input = userUpdateInputSchema.parse({
+      name: fields[1],
       phone: fields[2],
-      email: fields[3] === "-" ? null : fields[3],
-      workRoleId: role.id,
+      ...(fields[3] !== undefined
+        ? { email: fields[3] === "-" ? null : fields[3] }
+        : {}),
     });
     await botPropose(
       context,
-      staffCreateAction(input),
-      `Create staff account?\nName: ${input.name}\nUsername: ${input.username}\nMobile: ${input.phone}\nEmail: ${input.email ?? "Not added"}\nWork role: ${role.name}\nStaff request their sign-in code automatically in the app.`,
+      userUpdateAction(person.id, input),
+      `Update ${person.name}?\nName: ${input.name ?? person.name}\nMobile: ${input.phone ?? person.phone}\nEmail: ${input.email === undefined ? (person.email ?? "Not added") : (input.email ?? "Not added")}`,
     );
     return true;
   }
-  if (name === "edit_staff") {
-    const person = await botStaff(context, first);
-    const raw: Record<string, string | null> = {};
-    for (const field of fields.slice(1)) {
-      const separator = field.indexOf("=");
-      const label = field.slice(0, separator).trim().toLowerCase();
-      const key =
-        label === "mobile" ? "phone" : label === "role" ? "workRoleId" : label;
-      if (
-        separator < 1 ||
-        !["name", "username", "phone", "email", "workRoleId"].includes(key) ||
-        key in raw
-      )
-        throw new AuthFlowError("invalid_request");
-      const value = field.slice(separator + 1).trim();
-      raw[key] =
-        key === "email" && value === "-"
-          ? null
-          : key === "workRoleId"
-            ? (await roleByReference(context, value)).id
-            : value;
-    }
-    const input: UpdateStaffInput = staffUpdateInputSchema.parse(raw);
-    await botPropose(
-      context,
-      staffUpdateAction(person.id, input),
-      `Update ${person.name}?\n${Object.entries(raw)
-        .map(
-          ([key, value]) =>
-            `${key === "workRoleId" ? "Work role ID" : key}: ${value ?? "Not added"}`,
-        )
-        .join("\n")}`,
-    );
-    return true;
-  }
-  if (name === "assign_role") {
-    if (fields.length !== 2) throw new AuthFlowError("invalid_request");
-    await botAssignRole(context, first, fields[1] ?? "");
-    return true;
-  }
-  if (name === "disable_staff" || name === "enable_staff") {
-    await botStaffStatus(
+  if (name === "disable_user" || name === "enable_user") {
+    await botUserStatus(
       context,
       first,
-      name === "enable_staff" ? "active" : "disabled",
+      name === "enable_user" ? "active" : "disabled",
     );
     return true;
   }
-  if (name === "reset_staff") {
-    await botResetStaff(context, first);
+  if (name === "reset_user") {
+    await botResetUser(context, first);
     return true;
   }
   if (name === "revoke_device") {
     if (fields.length !== 2) throw new AuthFlowError("invalid_request");
-    await botRevokeDevice(context, first, fields[1] ?? "");
-    return true;
-  }
-  if (name === "add_role") {
-    if (fields.length !== 2) throw new AuthFlowError("invalid_request");
-    const input = workRoleInputSchema.parse({
-      name: first,
-      ...permissions(fields[1] ?? ""),
-    });
-    await botPropose(
-      context,
-      workRoleCreateAction(input),
-      `Create reusable work role ${input.name}?\n${input.allWorkPermissions ? "All work permissions" : input.permissions.join(", ") || "No work access"}\nAccount/security administration stays separate.`,
-    );
-    return true;
-  }
-  if (name === "edit_role") {
-    const role = await roleByReference(context, first);
-    const input = {
-      name: role.name,
-      permissions: role.permissions,
-      allWorkPermissions: role.allWorkPermissions,
-      version: role.version,
-    };
-    const seen = new Set<string>();
-    for (const field of fields.slice(1)) {
-      const separator = field.indexOf("=");
-      const key = field.slice(0, separator).trim().toLowerCase();
-      const value = field.slice(separator + 1).trim();
-      if (
-        separator < 1 ||
-        !["name", "permissions"].includes(key) ||
-        seen.has(key)
-      )
-        throw new AuthFlowError("invalid_request");
-      seen.add(key);
-      if (key === "name") input.name = value;
-      else Object.assign(input, permissions(value));
-    }
-    if (!seen.size) throw new AuthFlowError("invalid_request");
-    await botPropose(
-      context,
-      workRoleUpdateAction(role.id, input),
-      `Update reusable role ${role.name}?\nNew name: ${input.name}\n${input.allWorkPermissions ? "All work permissions" : input.permissions.join(", ") || "No work access"}\nThis affects everyone assigned the role.`,
-    );
-    return true;
-  }
-  if (name === "allow" || name === "remove_admin") {
-    await botChangeAdmin(context, first, name === "allow");
+    await botRevokeDevice(context, first, requireUserId(fields[1]));
     return true;
   }
   return false;
@@ -377,86 +192,67 @@ export async function botExecuteAction(
 ): Promise<void> {
   const actor = botManagementActor(context, nonce);
   switch (action.kind) {
-    case "staff.create": {
-      const value = object({ input: staffCreateInputSchema })
+    case "user.create": {
+      const value = object({ input: userCreateInputSchema })
         .strict()
         .parse(action.payload);
-      await createStaff(context.db, actor, value.input);
+      await createUser(context.db, actor, value.input);
       return;
     }
-    case "staff.update": {
+    case "user.update": {
       const value = object({
-        staffId: staffIdSchema,
-        input: staffUpdateInputSchema,
+        userId: userIdSchema,
+        input: userUpdateInputSchema,
       })
         .strict()
         .parse(action.payload);
-      await updateStaff(context.db, actor, value.staffId, value.input);
+      await updateUser(context.db, actor, value.userId, value.input);
       return;
     }
-    case "staff.reset": {
-      const value = object({ staffId: staffIdSchema })
+    case "user.reset": {
+      const value = object({ userId: userIdSchema })
         .strict()
         .parse(action.payload);
-      await resetStaffAccess(context.db, actor, value.staffId);
+      await resetUserAccess(context.db, actor, value.userId);
+      return;
+    }
+    case "owner.otp.issue": {
+      const value = object({
+        phone: string().regex(/^[+()\d\s.-]{10,24}$/),
+      })
+        .strict()
+        .parse(action.payload);
+      const setup = await managementMutation(
+        context.db,
+        actor,
+        action,
+        async (tx) => {
+          const started = await startOwnerSetupInTx(tx, value.phone);
+          return {
+            result: { code: started.code, expiresAt: started.expiresAt },
+            subjectId: started.ownerId,
+          };
+        },
+      );
+      await botReply(
+        context,
+        `Threads owner setup\nCode: ${setup.code}\nExpires in 5 minutes. Open the app and enter this code with your mobile number to finish owner setup. This code was sent only to this private chat; never share it.`,
+      );
       return;
     }
     case "device.revoke": {
-      const value = object({ staffId: staffIdSchema, deviceId: staffIdSchema })
-        .strict()
-        .parse(action.payload);
-      await revokeDevice(
-        context.db,
-        actor,
-        value.staffId,
-        value.deviceId,
-        true,
-      );
-      return;
-    }
-    case "role.create": {
-      const input = workRoleInputSchema.parse(action.payload);
-      await createWorkRole(context.db, actor, input);
-      return;
-    }
-    case "role.update": {
       const value = object({
-        roleId: staffIdSchema,
-        name: string(),
-        permissions: array(string()),
-        allWorkPermissions: boolean(),
-        version: number(),
+        userId: userIdSchema,
+        deviceId: userIdSchema,
       })
         .strict()
         .parse(action.payload);
-      const { roleId, ...raw } = value;
-      await updateWorkRole(
+      await revokeManagedDevice(
         context.db,
         actor,
-        roleId,
-        workRoleUpdateInputSchema.parse(raw),
+        value.userId,
+        value.deviceId,
       );
-      return;
-    }
-    case "admin.add":
-    case "admin.remove": {
-      const value = object({ telegramId: string() })
-        .strict()
-        .parse(action.payload);
-      if (action.kind === "admin.add")
-        await addTelegramAdmin(
-          context.db,
-          actor,
-          context.env,
-          value.telegramId,
-        );
-      else
-        await removeTelegramAdmin(
-          context.db,
-          actor,
-          context.env,
-          value.telegramId,
-        );
       return;
     }
   }

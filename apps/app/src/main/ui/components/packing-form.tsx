@@ -11,7 +11,6 @@ import {
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
@@ -829,7 +828,6 @@ export function PackingForm({
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const canSave = canWork(user, "packing.manage");
   const operationSave = useOperationSave("packing");
   const { save, locked, recovery } = operationSave;
   const qualities = useMasters((state) => state.qualities);
@@ -1267,7 +1265,7 @@ export function PackingForm({
     // plain Save.
     const printStickers = printStickersAfterSave.current;
     printStickersAfterSave.current = false;
-    if (!canSave || locked) return;
+    if (locked) return;
     const nextHeader: {
       date?: string;
       lotNo?: string;
@@ -1446,7 +1444,6 @@ export function PackingForm({
 
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
-  const canCreateParty = canWork(user, "masters.manage");
   const customerOptions = useMemo<PickerOption[]>(
     () =>
       [...parties]
@@ -1781,40 +1778,38 @@ export function PackingForm({
       onBack={requestBack}
       backDisabled={locked}
       actions={
-        canSave ? (
-          <>
-            <OperationSaveRecovery {...operationSave} />
-            {!recovery && (
-              <>
-                {canPrintStickers && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={locked}
-                    onClick={() => {
-                      printStickersAfterSave.current = true;
-                      formRef.current?.requestSubmit();
-                    }}
-                  >
-                    <Printer aria-hidden />
-                    Save &amp; print stickers
-                  </Button>
-                )}
-                <LoadingButton
-                  type="submit"
-                  form="packing-form-fields"
-                  loading={operationSave.busy === "write"}
+        <>
+          <OperationSaveRecovery {...operationSave} />
+          {!recovery && (
+            <>
+              {canPrintStickers && (
+                <Button
+                  type="button"
+                  variant="outline"
                   disabled={locked}
                   onClick={() => {
-                    printStickersAfterSave.current = false;
+                    printStickersAfterSave.current = true;
+                    formRef.current?.requestSubmit();
                   }}
                 >
-                  {initialDraft ? "Save changes" : "Save packing"}
-                </LoadingButton>
-              </>
-            )}
-          </>
-        ) : undefined
+                  <Printer aria-hidden />
+                  Save &amp; print stickers
+                </Button>
+              )}
+              <LoadingButton
+                type="submit"
+                form="packing-form-fields"
+                loading={operationSave.busy === "write"}
+                disabled={locked}
+                onClick={() => {
+                  printStickersAfterSave.current = false;
+                }}
+              >
+                {initialDraft ? "Save changes" : "Save packing"}
+              </LoadingButton>
+            </>
+          )}
+        </>
       }
     >
       {dialog}
@@ -1823,7 +1818,7 @@ export function PackingForm({
         id="packing-form-fields"
         className="work-page-form"
         noValidate
-        inert={!canSave || locked}
+        inert={locked}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -1858,12 +1853,8 @@ export function PackingForm({
             description="Sticker printing defaults to this customer."
             optional
             clearLabel="None"
-            addLabel={canCreateParty ? "Add customer" : undefined}
-            onAdd={
-              canCreateParty
-                ? (name) => addParty(name).then((party) => party.id)
-                : undefined
-            }
+            addLabel="Add customer"
+            onAdd={(name) => addParty(name).then((party) => party.id)}
             onChange={setCustomerId}
           />
           <PickerField

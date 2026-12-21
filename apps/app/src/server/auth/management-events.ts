@@ -1,12 +1,10 @@
 import { and, desc, eq, lt, or } from "drizzle-orm";
-import { managementEventSchema } from "@kataria-syntex/shared/security-admin";
-import type {
-  ManagementAction,
-  ManagementEvent,
-} from "@kataria-syntex/shared/security-admin";
 import { managementEvents } from "../db/management-events";
+import {
+  isTelegramActionKind,
+  type TelegramActionKind,
+} from "../db/telegram-admin";
 import type { Database } from "../lib/db";
-import { isRecord } from "../lib/validate";
 import { AuthFlowError } from "./errors";
 import { managementRead, type ManagementActor } from "./management";
 
@@ -15,6 +13,14 @@ const MAX_PAGE_SIZE = 50;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CURSOR_PATTERN = /^([0-9a-z]{1,11})_([0-9a-f]{32})$/;
+
+export type ManagementEvent = Readonly<{
+  id: string;
+  actorId: string;
+  action: TelegramActionKind;
+  subjectId: string;
+  at: string;
+}>;
 
 type EventCursor = Readonly<{ at: string; id: string }>;
 
@@ -53,26 +59,43 @@ function decodeCursor(value: string | undefined): EventCursor | undefined {
 }
 
 /**
- * Legacy action names recorded before the unified action catalog. Historical
- * rows keep listing under the closest current action instead of crashing
- * schema validation.
+ * Action names recorded before the cleanup keep listing under their current
+ * action name instead of crashing validation.
  */
-const LEGACY_ACTION_ALIASES: Readonly<Record<string, ManagementAction>> = {
+const LEGACY_ACTION_ALIASES: Readonly<Record<string, TelegramActionKind>> = {
   "owner.enrollment.issue": "owner.otp.issue",
+  "staff.create": "user.create",
+  "staff.update": "user.update",
+  "staff.reset": "user.reset",
 };
 
-function checkedEvent(value: unknown): ManagementEvent | null {
-  const parsed = managementEventSchema.safeParse(value);
-  if (parsed.success) return parsed.data;
-  if (isRecord(value) && typeof value.action === "string") {
-    const action = LEGACY_ACTION_ALIASES[value.action];
-    if (action) {
-      const migrated = managementEventSchema.safeParse({ ...value, action });
-      if (migrated.success) return migrated.data;
-    }
-  }
-  // Unreadable legacy rows are skipped so listing never crashes validation.
-  return null;
+function checkedEvent(row: {
+  id: string;
+  actorId: string;
+  action: string;
+  subjectId: string;
+  at: string;
+}): ManagementEvent | null {
+  const action = isTelegramActionKind(row.action)
+    ? row.action
+    : LEGACY_ACTION_ALIASES[row.action];
+  if (
+    !action ||
+    !UUID_PATTERN.test(row.id) ||
+    !row.actorId ||
+    row.actorId.length > 36 ||
+    !row.subjectId ||
+    row.subjectId.length > 36 ||
+    !Number.isFinite(Date.parse(row.at))
+  )
+    return null;
+  return {
+    id: row.id,
+    actorId: row.actorId,
+    action,
+    subjectId: row.subjectId,
+    at: row.at,
+  };
 }
 
 export async function listManagementEvents(
@@ -88,9 +111,7 @@ export async function listManagementEvents(
     const rows = await tx
       .select({
         id: managementEvents.id,
-        actorSource: managementEvents.actorSource,
         actorId: managementEvents.actorId,
-        ownerUserId: managementEvents.ownerUserId,
         action: managementEvents.action,
         subjectId: managementEvents.subjectId,
         at: managementEvents.at,

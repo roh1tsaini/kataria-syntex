@@ -9,8 +9,6 @@ import {
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Info, RotateCcw, Trash } from "lucide-react";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
-import { operationPermissions } from "@kataria-syntex/shared/packing-challan-core";
 import { fmtDay, fmtRelative } from "@kataria-syntex/shared/format";
 import type { RecycleBinCriteria } from "@kataria-syntex/shared/recycle-bin";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
@@ -26,6 +24,7 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 
 import { invalidateOperations } from "@/lib/operation-queries";
+import { useMasters } from "@/store/masters";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { restoreRecycleItem } from "@/lib/business-api";
 import { recycleBinKeys, recycleBinPageQuery } from "@/lib/recycle-bin-queries";
@@ -86,14 +85,9 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
   job_work_receive: "Job work receive",
   color_recipe: "Color recipe",
 };
-function restorePermission(entity: RecycleItem["entity"]) {
-  if (entity === "order") return "orders.manage";
-  if (entity === "color_recipe") return "masters.manage";
-  return operationPermissions[entity];
-}
 /**
- * The bin spans companies, so every row names the company it came from.
- * Records outside a company (shared masters) leave the company out.
+ * Deleted orders and operations are scoped to the active company; shared
+ * color recipes leave the company out.
  */
 function rowMeta(item: RecycleItem) {
   return item.companyName
@@ -138,7 +132,6 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   isLast = false,
   start,
   measure,
-  restorable,
   restoreBusy,
   deletedLabel,
   onRestore,
@@ -148,26 +141,22 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   isLast?: boolean;
   start?: number;
   measure: (element: HTMLElement | null) => void;
-  /** Whether this record may be restored at all; otherwise no menu shows. */
-  restorable: boolean;
   /** Whether any restore is in flight, so a second tap never double-fires. */
   restoreBusy: boolean;
   deletedLabel: string;
   onRestore: (item: RecycleItem) => Promise<void>;
 }) {
-  const actions: RegisterAction[] = restorable
-    ? [
-        {
-          label: "Restore",
-          name: `Restore ${item.title}`,
-          icon: RotateCcw,
-          onSelect: () => {
-            if (restoreBusy) return;
-            void onRestore(item);
-          },
-        },
-      ]
-    : [];
+  const actions: RegisterAction[] = [
+    {
+      label: "Restore",
+      name: `Restore ${item.title}`,
+      icon: RotateCcw,
+      onSelect: () => {
+        if (restoreBusy) return;
+        void onRestore(item);
+      },
+    },
+  ];
   if (start !== undefined) {
     return (
       <li
@@ -242,7 +231,6 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
 type RecycleListProps = {
   rows: readonly RecycleItem[];
   windowKey: string;
-  canRestore: (item: RecycleItem) => boolean;
   restoringId: string | null;
   onRestore: (item: RecycleItem) => Promise<void>;
 };
@@ -251,7 +239,6 @@ type RecycleListProps = {
 const RecycleCardList = memo(function RecycleCardList({
   rows,
   windowKey,
-  canRestore,
   restoringId,
   onRestore,
 }: RecycleListProps) {
@@ -280,7 +267,6 @@ const RecycleCardList = memo(function RecycleCardList({
             isLast={virtualRow.index === rows.length - 1}
             start={virtualRow.start}
             measure={cardsWindow.measureElement}
-            restorable={canRestore(item)}
             restoreBusy={restoringId !== null}
             deletedLabel={fmtRelative(item.deletedAt, relativeTimeOptions)}
             onRestore={onRestore}
@@ -297,7 +283,6 @@ const RecycleTableList = memo(function RecycleTableList({
   windowKey,
   sort,
   onSortChange,
-  canRestore,
   restoringId,
   onRestore,
   footer,
@@ -366,7 +351,6 @@ const RecycleTableList = memo(function RecycleTableList({
                   item={item}
                   index={virtualRow.index}
                   measure={tableWindow.measureElement}
-                  restorable={canRestore(item)}
                   restoreBusy={restoringId !== null}
                   deletedLabel={fmtRelative(
                     item.deletedAt,
@@ -415,9 +399,8 @@ function periodIsoBounds(period: RecycleFilters["period"]) {
  */
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
-  const canRestore = (item: RecycleItem) =>
-    canWork(user, "history.restore") &&
-    canWork(user, restorePermission(item.entity));
+  const companyId = useMasters((state) => state.activeCompanyId);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const [search, setSearch] = useState("");
   const deferredSearch = useDebouncedValue(search);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -429,18 +412,32 @@ export function RecycleBinPage() {
   );
   const criteria: RecycleBinCriteria = useMemo(
     () => ({
+      company: companyId ?? "",
       ...(deferredSearch.trim() ? { q: deferredSearch.trim() } : {}),
       ...periodBounds,
       deadline: filters.deadline,
       sort: sort.key,
       direction: sort.direction,
     }),
-    [deferredSearch, periodBounds, filters.deadline, sort.key, sort.direction],
+    [
+      companyId,
+      deferredSearch,
+      periodBounds,
+      filters.deadline,
+      sort.key,
+      sort.direction,
+    ],
   );
   const account = registerAccountKey(user);
   const query = useInfiniteQuery({
     ...recycleBinPageQuery(account, criteria),
-    placeholderData: (previous) => previous,
+    enabled: Boolean(account && companyId),
+    placeholderData: (previous, nextQuery) =>
+      nextQuery?.queryKey[0] === "recycle-bin" &&
+      nextQuery?.queryKey[1] === account &&
+      nextQuery?.queryKey[2] === companyId
+        ? previous
+        : undefined,
   });
   const pages = query.data?.pages;
   const rows = useMemo(
@@ -456,15 +453,10 @@ export function RecycleBinPage() {
 
   const onRestore = useCallback(
     async (item: RecycleItem) => {
-      const current = useAuth.getState().user;
-      if (
-        !canWork(current, "history.restore") ||
-        !canWork(current, restorePermission(item.entity))
-      )
-        return;
+      if (!companyId) return;
       setRestoringId(item.id);
       try {
-        await restoreRecycleItem(item.id, item.entity);
+        await restoreRecycleItem(companyId, item.id, item.entity);
         recoverRowFocus(item.id);
         await Promise.all([
           appQueryClient.invalidateQueries({ queryKey: recycleBinKeys.all }),
@@ -497,12 +489,12 @@ export function RecycleBinPage() {
         setRestoringId(null);
       }
     },
-    [recoverRowFocus],
+    [companyId, recoverRowFocus],
   );
 
   const viewKey = useMemo(
-    () => JSON.stringify([deferredSearch.trim(), filters, sort]),
-    [deferredSearch, filters, sort],
+    () => JSON.stringify([companyId, deferredSearch.trim(), filters, sort]),
+    [companyId, deferredSearch, filters, sort],
   );
   const phone = useFormFactor();
   const presentation = phone ? "cards" : "table";
@@ -559,129 +551,137 @@ export function RecycleBinPage() {
     <PageLayout>
       <PageHeader title="Recycle bin" />
 
-      {loadError && (
-        <ScreenNotice
-          tone="error"
-          action={
-            <LoadingButton
-              variant="outline"
-              size="sm"
-              onClick={() => void query.refetch()}
-              loading={query.isRefetching}
+      {!companyId ? (
+        companiesLoaded ? (
+          <ScreenNotice tone="info">
+            Choose a company to see the recycle bin.
+          </ScreenNotice>
+        ) : null
+      ) : (
+        <>
+          {loadError && (
+            <ScreenNotice
+              tone="error"
+              action={
+                <LoadingButton
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void query.refetch()}
+                  loading={query.isRefetching}
+                >
+                  Try again
+                </LoadingButton>
+              }
             >
-              Try again
-            </LoadingButton>
-          }
-        >
-          {loadError}
-        </ScreenNotice>
-      )}
+              {loadError}
+            </ScreenNotice>
+          )}
 
-      {!(loadError && !query.data) && (
-        <section ref={registerSectionRef} className="register-section">
-          <RegisterToolbar
-            loading={!query.data}
-            srOnlyTitle
-            title="Deleted records"
-            count={summary?.count ?? rows.length}
-            total={summary?.total}
-            search={search}
-            onSearchChange={setSearch}
-            searchLabel="Search deleted records"
-            placeholder="Search deleted records"
-            sort={sort}
-            sortOptions={SORT_OPTIONS}
-            onSortChange={setSort}
-            filters={activeFilters}
-            onClearFilters={() => setFilters(EMPTY_FILTERS)}
-            onClearAll={clearAll}
-          >
-            <RegisterPeriodFilterField
-              label="Deleted date"
-              value={filters.period}
-              onChange={(period) =>
-                setFilters((current) => ({ ...current, period }))
-              }
-            />
-            <RegisterFilterField
-              label="Restore deadline"
-              value={filters.deadline}
-              options={DEADLINE_OPTIONS}
-              onChange={(deadline) =>
-                setFilters((current) => ({ ...current, deadline }))
-              }
-            />
-          </RegisterToolbar>
-          {/* The note is static policy copy, so it rides the loading state
+          {!(loadError && !query.data) && (
+            <section ref={registerSectionRef} className="register-section">
+              <RegisterToolbar
+                loading={!query.data}
+                srOnlyTitle
+                title="Deleted records"
+                count={summary?.count ?? rows.length}
+                total={summary?.total}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel="Search deleted records"
+                placeholder="Search deleted records"
+                sort={sort}
+                sortOptions={SORT_OPTIONS}
+                onSortChange={setSort}
+                filters={activeFilters}
+                onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                onClearAll={clearAll}
+              >
+                <RegisterPeriodFilterField
+                  label="Deleted date"
+                  value={filters.period}
+                  onChange={(period) =>
+                    setFilters((current) => ({ ...current, period }))
+                  }
+                />
+                <RegisterFilterField
+                  label="Restore deadline"
+                  value={filters.deadline}
+                  options={DEADLINE_OPTIONS}
+                  onChange={(deadline) =>
+                    setFilters((current) => ({ ...current, deadline }))
+                  }
+                />
+              </RegisterToolbar>
+              {/* The note is static policy copy, so it rides the loading state
               too: the card keeps its place when data lands, and an empty
               bin hides the note because its empty state already explains
               the rule. */}
-          {(query.isPending || (summary?.total ?? 0) > 0) && (
-            <div className="register-note" role="note">
-              <Info aria-hidden />
-              <p>
-                Deleted records stay here for 30 days. A packing entry or
-                challan used by another saved record stays until that record is
-                removed.
-              </p>
-            </div>
-          )}
-          <RegisterCard>
-            {!query.data ? (
-              <DelayedSkeleton
-                reserve={
-                  <div className="register-loading-reserve" aria-hidden />
-                }
-              >
-                <RegisterRowsSkeleton
-                  kind="recycle"
-                  rows={3}
-                  label="Loading deleted records…"
-                />
-              </DelayedSkeleton>
-            ) : (summary?.total ?? 0) === 0 ? (
-              <Empty className="register-empty">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Trash aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>Nothing in the bin</EmptyTitle>
-                  <EmptyDescription>
-                    Deleted records come here and can be restored. Most are
-                    removed for good after 30 days.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : rows.length === 0 ? (
-              <RegisterNoMatches onClear={clearAll} />
-            ) : (
-              <>
-                {revealStart}
-                {!phone ? (
-                  <RecycleTableList
-                    rows={rows}
-                    windowKey={viewKey}
-                    sort={sort}
-                    onSortChange={setSort}
-                    canRestore={canRestore}
-                    restoringId={restoringId}
-                    onRestore={onRestore}
-                    footer={revealEnd}
-                  />
+              {(query.isPending || (summary?.total ?? 0) > 0) && (
+                <div className="register-note" role="note">
+                  <Info aria-hidden />
+                  <p>
+                    Deleted records stay here for 30 days. A packing entry or
+                    challan used by another saved record stays until that record
+                    is removed.
+                  </p>
+                </div>
+              )}
+              <RegisterCard>
+                {!query.data ? (
+                  <DelayedSkeleton
+                    reserve={
+                      <div className="register-loading-reserve" aria-hidden />
+                    }
+                  >
+                    <RegisterRowsSkeleton
+                      kind="recycle"
+                      rows={3}
+                      label="Loading deleted records…"
+                    />
+                  </DelayedSkeleton>
+                ) : (summary?.total ?? 0) === 0 ? (
+                  <Empty className="register-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <Trash aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>Nothing in the bin</EmptyTitle>
+                      <EmptyDescription>
+                        Deleted records come here and can be restored. Most are
+                        removed for good after 30 days.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : rows.length === 0 ? (
+                  <RegisterNoMatches onClear={clearAll} />
                 ) : (
-                  <RecycleCardList
-                    rows={rows}
-                    windowKey={viewKey}
-                    canRestore={canRestore}
-                    restoringId={restoringId}
-                    onRestore={onRestore}
-                  />
+                  <>
+                    {revealStart}
+                    {!phone ? (
+                      <RecycleTableList
+                        rows={rows}
+                        windowKey={viewKey}
+                        sort={sort}
+                        onSortChange={setSort}
+                        restoringId={restoringId}
+                        onRestore={onRestore}
+                        footer={revealEnd}
+                      />
+                    ) : (
+                      <RecycleCardList
+                        rows={rows}
+                        windowKey={viewKey}
+                        restoringId={restoringId}
+                        onRestore={onRestore}
+                      />
+                    )}
+                    {presentation !== "table" && revealEnd}
+                  </>
                 )}
-                {presentation !== "table" && revealEnd}
-              </>
-            )}
-          </RegisterCard>
-        </section>
+              </RegisterCard>
+            </section>
+          )}
+        </>
       )}
     </PageLayout>
   );

@@ -21,13 +21,11 @@ import {
   ArrowLeftRight,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import {
-  operationPermissions,
-  type JobWorkReceiveSortKey,
-  type JobWorkSendSortKey,
+import type {
+  JobWorkReceiveSortKey,
+  JobWorkSendSortKey,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
   jobWorkReceiveRecordSchema,
@@ -898,12 +896,6 @@ export function JobWorkPage() {
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const noCompany = companiesLoaded && !companyId;
   const parties = useMasters((state) => state.parties);
-  const canAddCompany = useAuth((state) =>
-    canWork(state.user, "masters.manage"),
-  );
-  const canSave = useAuth((state) =>
-    canWork(state.user, operationPermissions.job_work_send),
-  );
   const phone = useFormFactor();
   const navigate = useNavigate();
   const { confirm, dialog } = useConfirm();
@@ -1238,17 +1230,13 @@ export function JobWorkPage() {
       icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
-    ...(canSave
-      ? [
-          {
-            label: "Delete",
-            name: `Delete ${row.sendNo}`,
-            icon: Trash,
-            destructive: true,
-            onSelect: () => deleteOperation("job_work_send", row),
-          },
-        ]
-      : []),
+    {
+      label: "Delete",
+      name: `Delete ${row.sendNo}`,
+      icon: Trash,
+      destructive: true,
+      onSelect: () => deleteOperation("job_work_send", row),
+    },
   ];
   const receiveActions = (row: JobWorkReceiveRecord): RegisterAction[] => [
     ...(row.alreadyPacked
@@ -1276,17 +1264,13 @@ export function JobWorkPage() {
       icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
-    ...(canSave
-      ? [
-          {
-            label: "Delete",
-            name: `Delete ${row.receiveNo}`,
-            icon: Trash,
-            destructive: true,
-            onSelect: () => deleteOperation("job_work_receive", row),
-          },
-        ]
-      : []),
+    {
+      label: "Delete",
+      name: `Delete ${row.receiveNo}`,
+      icon: Trash,
+      destructive: true,
+      onSelect: () => deleteOperation("job_work_receive", row),
+    },
   ];
 
   const sendActiveFilters = [
@@ -1382,18 +1366,16 @@ export function JobWorkPage() {
           <PageHeader
             title="Job work"
             action={
-              canSave && (
-                <PagePrimaryAction
-                  disabled={!companyId}
-                  onClick={newLayer}
-                  icon={<Plus aria-hidden />}
-                  label={
-                    tab === "sent"
-                      ? "Send to job worker"
-                      : "Receive from job worker"
-                  }
-                />
-              )
+              <PagePrimaryAction
+                disabled={!companyId}
+                onClick={newLayer}
+                icon={<Plus aria-hidden />}
+                label={
+                  tab === "sent"
+                    ? "Send to job worker"
+                    : "Receive from job worker"
+                }
+              />
             }
           />
 
@@ -1566,7 +1548,7 @@ export function JobWorkPage() {
                           </EmptyDescription>
                         )}
                       </EmptyHeader>
-                      {noCompany && canAddCompany && (
+                      {noCompany && (
                         <EmptyContent>
                           <Button
                             nativeButton={false}
@@ -1745,7 +1727,7 @@ export function JobWorkPage() {
                           </EmptyDescription>
                         )}
                       </EmptyHeader>
-                      {noCompany && canAddCompany && (
+                      {noCompany && (
                         <EmptyContent>
                           <Button
                             nativeButton={false}
@@ -1829,7 +1811,6 @@ export function JobWorkPage() {
                   {(record) => (
                     <JobWorkSendDetails
                       record={record}
-                      canManage={canSave}
                       onBack={back}
                       onEdit={() =>
                         appendLayer({ kind: "edit", id: record.id })
@@ -1888,7 +1869,6 @@ export function JobWorkPage() {
                   <JobWorkReceiveDetails
                     record={record}
                     lockedBoxIds={lockedBoxIds}
-                    canManage={canSave}
                     onBack={back}
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
                     onHistory={() =>

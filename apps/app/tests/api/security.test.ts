@@ -2,10 +2,6 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION, MIN_APP_VERSION } from "../../src/server/lib/app-version";
-import {
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../../src/server/db/auth-fixture";
 
 afterEach(() => mock.restore());
 
@@ -74,25 +70,12 @@ describe("real Hono API boundary without database credentials", () => {
     },
   );
   test.each([
-    ["GET", "/api/auth/staff"],
-    ["PATCH", "/api/auth/staff/staff-id"],
-    ["GET", "/api/auth/staff/staff-id/devices"],
-    ["DELETE", "/api/auth/staff/staff-id/devices/device-id"],
-    ["POST", "/api/auth/staff/staff-id/reset-access"],
-    ["GET", "/api/auth/work-roles"],
-    ["POST", "/api/auth/work-roles"],
-    ["PATCH", "/api/auth/work-roles/role-id"],
-    ["GET", "/api/auth/telegram-admins"],
-    ["POST", "/api/auth/telegram-admins"],
-    ["DELETE", "/api/auth/telegram-admins/12345"],
-    ["GET", "/api/auth/management-events"],
-    ["GET", "/api/auth/login/codes"],
     ["GET", "/api/auth/devices"],
     ["DELETE", "/api/auth/devices/device-id"],
-    ["POST", "/api/auth/owner/proof/start"],
-    ["POST", "/api/auth/owner/proof/verify"],
+    ["GET", "/api/auth/qr/info?id=request-1"],
+    ["POST", "/api/auth/qr/approve"],
   ])(
-    "authenticated security-admin %s %s below the floor receives 426",
+    "authenticated %s %s below the floor receives 426",
     async (method, path) => {
       const response = await app.request(path, { method });
       expect(response.status).toBe(426);
@@ -119,6 +102,22 @@ describe("real Hono API boundary without database credentials", () => {
     },
   );
   test.each([
+    ["POST", "/api/auth/staff"],
+    ["GET", "/api/auth/staff"],
+    ["PATCH", "/api/auth/staff/staff-id"],
+    ["GET", "/api/auth/staff/staff-id/devices"],
+    ["DELETE", "/api/auth/staff/staff-id/devices/device-id"],
+    ["POST", "/api/auth/staff/staff-id/reset-access"],
+    ["GET", "/api/auth/work-roles"],
+    ["POST", "/api/auth/work-roles"],
+    ["PATCH", "/api/auth/work-roles/role-id"],
+    ["GET", "/api/auth/telegram-admins"],
+    ["POST", "/api/auth/telegram-admins"],
+    ["DELETE", "/api/auth/telegram-admins/12345"],
+    ["GET", "/api/auth/management-events"],
+    ["GET", "/api/auth/login/codes"],
+    ["POST", "/api/auth/owner/proof/start"],
+    ["POST", "/api/auth/owner/proof/verify"],
     ["POST", "/api/auth/staff-login/start"],
     ["POST", "/api/auth/staff-login/claim"],
     ["GET", "/api/auth/staff-login/codes"],
@@ -134,17 +133,6 @@ describe("real Hono API boundary without database credentials", () => {
       expect(await response.json()).toEqual({ error: "not_found" });
     },
   );
-  test("POST /api/auth/staff is retired: no create handler, middleware still guards the path", async () => {
-    // Staff registration is Telegram-only; the /staff middleware still
-    // requires auth, so an unauthenticated POST is rejected with 401 and an
-    // authenticated one would hit no handler (404).
-    const response = await app.request("/api/auth/staff", {
-      method: "POST",
-      headers,
-    });
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: "unauthorized" });
-  });
   test("unknown API paths return JSON rather than the SPA document", async () => {
     const response = await app.request("/api/not-a-route", { headers });
     expect(response.status).toBe(404);
@@ -192,7 +180,6 @@ describe("real Hono API boundary without database credentials", () => {
     "/api/auth/login/claim",
     "/api/auth/qr/start",
     "/api/auth/qr/status",
-    "/api/auth/owner/proof/verify",
   ])(
     "malformed JSON on %s is a client error, including for stale builds",
     async (path) => {
@@ -218,37 +205,27 @@ describe("auth session revocation and UUID parameter normalization", () => {
     "X-App-Version": APP_VERSION,
   };
 
-  function ownerSessionTransport(totpVerifiedAt?: string | null) {
+  function ownerSessionTransport() {
     const queries: string[] = [];
     const now = new Date();
     const nowIso = now.toISOString();
     const futureIso = new Date(now.getTime() + 86_400_000).toISOString();
     const userId = "00000000-0000-4000-8000-000000000001";
     const cols: Record<string, string | number | null> = {
-      ...fixtureWorkRoleRow,
       id: userId,
-      user_id: userId,
       name: "Owner",
-      username: "owner",
       phone: "+919876543210",
       email: null,
-      session_id: "session-1",
-      device_id: "device-1",
-      device_label: "Desktop",
-      device_platform: "web",
-      role: "super_admin",
       status: "active",
-      permission_version: 1,
-      work_role_id: fixtureWorkRoleId,
-      session_revoked_at: null,
-      device_revoked_at: null,
+      auth_version: 1,
+      created_at: "2026-01-01T00:00:00.000Z",
+      label: "Desktop",
+      platform: "web",
       revoked_at: null,
       expires_at: futureIso,
       last_seen_at: nowIso,
-      totp_verified_at: totpVerifiedAt === undefined ? nowIso : totpVerifiedAt,
       // The session read joins the configured owner setting and compares the
       // stored value with this user in JavaScript.
-      key: "super_admin_user_id",
       value: userId,
     };
     const replyFor = (query: string): Response => {
@@ -277,10 +254,7 @@ describe("auth session revocation and UUID parameter normalization", () => {
     const handler = async (_input: RequestInfo | URL, init?: RequestInit) => {
       const { query } = JSON.parse(String(init?.body)) as { query: string };
       queries.push(query);
-      if (
-        /^select /i.test(query) &&
-        !/from `(?:qr_logins|staff_logins)`/i.test(query)
-      ) {
+      if (/^select /i.test(query) && !/from `qr_logins`/i.test(query)) {
         return replyFor(query);
       }
       return Response.json(
@@ -333,59 +307,16 @@ describe("auth session revocation and UUID parameter normalization", () => {
     );
     expect(qrRes.status).toBe(200);
     expect(await qrRes.json()).toEqual({
+      id: null,
       status: "not_found",
-      targetName: null,
       deviceLabel: null,
+      platform: null,
+      expiresAt: null,
+      accountName: null,
     });
     const qrSelect = qrQueries.find((q) => /from `qr_logins`/i.test(q)) ?? "";
     expect(qrSelect).toContain(upper.toLowerCase());
     expect(qrSelect).not.toContain(upper);
-
-    mock.restore();
-    const codeQueries = ownerSessionTransport();
-    const codeRes = await app.request(
-      `/api/auth/login/codes?cursor=${upper}`,
-      { headers: authHeaders },
-      databaseEnv,
-    );
-    expect(codeRes.status).toBe(200);
-    expect(await codeRes.json()).toEqual({ codes: [], nextCursor: null });
-    const codeSelect =
-      codeQueries.find((q) => /from `staff_logins`/i.test(q)) ?? "";
-    expect(codeSelect).toContain(upper.toLowerCase());
-    expect(codeSelect).not.toContain(upper);
-  });
-
-  test("a stale owner proof returns owner_proof_required (403) on sensitive actions", async () => {
-    // Six minutes old: past the 5-minute OWNER_PROOF_RECENCY_MS window.
-    const staleIso = new Date(Date.now() - 6 * 60_000).toISOString();
-    ownerSessionTransport(staleIso);
-    const res = await app.request(
-      "/api/auth/staff/00000000-0000-4000-8000-000000000002",
-      {
-        method: "PATCH",
-        headers: { ...authHeaders, "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Renamed" }),
-      },
-      databaseEnv,
-    );
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "owner_proof_required" });
-  });
-
-  test("a missing owner proof returns owner_proof_required (403) on sensitive actions", async () => {
-    ownerSessionTransport(null);
-    const res = await app.request(
-      "/api/auth/staff/00000000-0000-4000-8000-000000000002",
-      {
-        method: "PATCH",
-        headers: { ...authHeaders, "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Renamed" }),
-      },
-      databaseEnv,
-    );
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "owner_proof_required" });
   });
 });
 
@@ -401,10 +332,9 @@ describe("auth error responses stay neutral", () => {
     ["POST", "/api/auth/qr/status", 400],
     ["GET", "/api/auth/me", 401],
     ["POST", "/api/auth/logout", 401],
-    ["GET", "/api/auth/staff", 401],
-    ["GET", "/api/auth/login/codes", 401],
-    ["POST", "/api/auth/owner/proof/start", 401],
-    ["POST", "/api/auth/owner/proof/verify", 401],
+    ["GET", "/api/auth/devices", 401],
+    ["GET", "/api/auth/qr/info?id=request-1", 401],
+    ["POST", "/api/auth/qr/approve", 401],
   ])(
     "%s %s error response names no delivery channel or authenticator",
     async (method, path, expectedStatus) => {

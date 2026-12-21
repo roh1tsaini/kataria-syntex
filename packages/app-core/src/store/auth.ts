@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, ApiError, setPermissionHandlers } from "../api";
+import { api, ApiError, setAuthHandlers } from "../api";
 import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared/auth-core";
 import type {
   AuthConfig,
@@ -8,9 +8,6 @@ import type {
   LoginClaimRequest,
   LoginStartRequest,
   LoginStartResult,
-  OwnerProofStartResult,
-  OwnerProofVerifyRequest,
-  OwnerProofVerifyResult,
   QrApproveOutcome,
   QrApproveRequest,
   QrClaimResult,
@@ -18,7 +15,6 @@ import type {
   QrLoginStartResult,
   QrLoginStatusRequest,
 } from "@kataria-syntex/shared/auth";
-import type { LoginCodesPage } from "@kataria-syntex/shared/staff-login";
 import type {
   QrLoginInfo,
   QrLoginInfoQuery,
@@ -60,41 +56,29 @@ type AuthState = {
   reconcileForeground: () => Promise<void>;
   loadAuthConfig: () => Promise<AuthConfig>;
   /**
-   * Unified code login, one flow for every role. `startLogin` sends the
-   * identifier and returns a challenge whose `claimSecret` never leaves the
-   * device; `claimLogin` exchanges the 8-digit code for a session. The start
-   * response is identical for known and unknown identifiers, so these methods
-   * reveal neither existence nor role.
+   * Unified code login. `startLogin` sends the identifier and returns a
+   * challenge whose `claimSecret` never leaves the device; `claimLogin`
+   * exchanges the 8-digit code for a session. The start response is identical
+   * for known and unknown identifiers, so these methods reveal neither
+   * existence nor account details.
    */
   startLogin: (input: LoginStartRequest) => Promise<LoginChallenge>;
   claimLogin: (challenge: LoginChallenge, code: string) => Promise<void>;
-  /**
-   * Owner-only list of live staff sign-in codes. Owner codes are delivered
-   * privately and never appear here.
-   */
-  listLoginCodes: (cursor?: string | null) => Promise<LoginCodesPage>;
-  /**
-   * Owner step-up proof for sensitive actions. `startOwnerProof` sends a fresh
-   * code to the owner only; `verifyOwnerProof` checks it and stamps the
-   * session as recently proven.
-   */
-  startOwnerProof: () => Promise<OwnerProofStartResult>;
-  verifyOwnerProof: (code: string) => Promise<OwnerProofVerifyResult>;
   logout: () => Promise<void>;
   refreshDevices: () => Promise<void>;
   deleteDevice: (id: string) => Promise<void>;
   /**
-   * Generalized QR login, one flow for every role. The client never chooses a
-   * purpose; the server derives it from the identifier and the approving
-   * session. `startQrLogin` returns the code, claim secret and QR payload;
-   * `pollQrLogin` waits for approval and applies the session on success.
+   * Self-only QR login. `startQrLogin` returns the 16-character code, claim
+   * secret and QR payload; `pollQrLogin` waits for approval and applies the
+   * session on success. The approving session confirms the last 4 characters
+   * of the code shown on the waiting device.
    */
   startQrLogin: (input?: QrLoginStartRequest) => Promise<QrLoginStartResult>;
   /** Approve-screen lookup by request id (the QR URL carries it) or full code. */
   getQrLoginInfo: (query: QrLoginInfoQuery) => Promise<QrLoginInfo>;
   /**
-   * Approve a QR request by id plus code suffix, or by the full code. The
-   * approver is always the signed-in session.
+   * Approve your own QR request by id plus code suffix, or by the full code.
+   * The approver is always the signed-in session.
    */
   approveQrLogin: (request: QrApproveRequest) => Promise<QrApproveOutcome>;
   pollQrLogin: (request: QrLoginStatusRequest) => Promise<QrClaimResult>;
@@ -133,7 +117,7 @@ async function applySession(
 let bootstrapGeneration = 0;
 let bootstrapFlight: { generation: number; promise: Promise<void> } | null =
   null;
-// Own-device reads survive permission reconciliation, but never a session change.
+// Own-device reads survive a profile refresh, but never a session change.
 let sessionGeneration = 0;
 let tokenWrite: Promise<void> = Promise.resolve();
 function persistToken(token: string | null): Promise<void> {
@@ -186,10 +170,8 @@ function sameProfile(previous: AuthUser, next: AuthUser): boolean {
     previous.name === next.name &&
     previous.phone === next.phone &&
     previous.email === next.email &&
-    previous.username === next.username &&
-    previous.role === next.role &&
-    previous.permissionVersion === next.permissionVersion &&
-    JSON.stringify(previous.workRole) === JSON.stringify(next.workRole)
+    previous.status === next.status &&
+    previous.authVersion === next.authVersion
   );
 }
 
@@ -204,10 +186,8 @@ async function reconcileSession(generation: number): Promise<void> {
     if (
       previous &&
       (previous.id !== user.id ||
-        previous.permissionVersion !== user.permissionVersion ||
-        previous.role !== user.role ||
-        previous.workRole?.id !== user.workRole?.id ||
-        previous.workRole?.version !== user.workRole?.version)
+        previous.status !== user.status ||
+        previous.authVersion !== user.authVersion)
     ) {
       invalidateDataCaches();
     }
@@ -270,26 +250,6 @@ export const useAuth = create<AuthState>()((set, get) => ({
     await applySession(set, result);
   },
 
-  listLoginCodes: (cursor = null) => {
-    const query = new URLSearchParams();
-    if (cursor) query.set("cursor", cursor);
-    const suffix = query.size > 0 ? `?${query.toString()}` : "";
-    return api<LoginCodesPage>(`/auth/login/codes${suffix}`, {});
-  },
-
-  startOwnerProof: () =>
-    api<OwnerProofStartResult>("/auth/owner/proof/start", {
-      method: "POST",
-    }),
-
-  verifyOwnerProof: (code) => {
-    const body: OwnerProofVerifyRequest = { code };
-    return api<OwnerProofVerifyResult>("/auth/owner/proof/verify", {
-      method: "POST",
-      body,
-    });
-  },
-
   bootstrap: () => {
     if (bootstrapFlight?.generation === bootstrapGeneration)
       return bootstrapFlight.promise;
@@ -309,11 +269,11 @@ export const useAuth = create<AuthState>()((set, get) => ({
 
   reconcileForeground: async () => {
     // Coming back to the tab is the moment a revoked session or a changed
-    // work role should surface, so every return re-checks: bootstrap()
+    // account should surface, so every return re-checks: bootstrap()
     // performs that check, shares its in-flight call, and keeps the
     // in-memory profile when the server cannot answer. Reusing a check from
-    // a moment ago would leave a permission change made since the last
-    // answer undiscovered until some later return.
+    // a moment ago would leave a change made since the last answer
+    // undiscovered until some later return.
     //
     // A sign-out owns the session from its first line, while `status` is still
     // "authed" until it finishes: re-checking here would ask the server to
@@ -416,42 +376,33 @@ export const useAuth = create<AuthState>()((set, get) => ({
   },
 }));
 
-setPermissionHandlers(
-  (role, version, context, workRoleVersion) => {
+setAuthHandlers({
+  authChanged: (version, session) => {
+    if (session !== sessionGeneration) return;
     const state = useAuth.getState();
     const user = state.user;
-    if (
-      !user ||
-      context !== bootstrapGeneration ||
-      (version <= user.permissionVersion &&
-        role === user.role &&
-        workRoleVersion === (user.workRole?.version ?? 0))
-    )
-      return;
+    if (!user || state.status !== "authed" || logoutFlight) return;
+    if (user.authVersion === version) return;
     ++bootstrapGeneration;
-    const updated = {
-      ...user,
-      role,
-      permissionVersion: version,
-      workRole: null,
-    };
+    bootstrapFlight = null;
+    const updated = { ...user, authVersion: version };
     invalidateDataCaches();
     cacheSession({ user: updated });
     useAuth.setState({ user: updated });
     void useAuth.getState().bootstrap();
   },
-  () => {
+  forbidden: () => {
     if (useAuth.getState().status === "authed")
       void useAuth.getState().bootstrap();
   },
-  () => bootstrapGeneration,
-  (session) => {
+  authVersion: () => useAuth.getState().user?.authVersion ?? null,
+  unauthorized: (session) => {
     // A 401 from a request that belongs to a superseded session must never sign
     // the current one out: applySession() and signOut() move this generation, so
     // an older value proves the answer is about a session already replaced.
-    // Deliberately not bootstrapGeneration, which a foreground reconcile or a
-    // permission bump moves without touching the session, so keying on it would
-    // make a genuinely dead session look stale.
+    // Deliberately not bootstrapGeneration, which a foreground reconcile moves
+    // without touching the session, so keying on it would make a genuinely dead
+    // session look stale.
     if (session !== sessionGeneration) return;
     if (useAuth.getState().status !== "authed" || logoutFlight) return;
     ++bootstrapGeneration;
@@ -471,5 +422,5 @@ setPermissionHandlers(
     // is a local failure, not a reason to keep showing the session.
     void persistToken(null).catch(() => undefined);
   },
-  () => sessionGeneration,
-);
+  session: () => sessionGeneration,
+});

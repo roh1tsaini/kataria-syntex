@@ -2,6 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   answerTelegramCallback,
   editTelegramMessage,
+  sendLoginCodeMessage,
   sendOwnerPrivateMessage,
   sendPrivateGroupMessage,
   sendTelegramMessage,
@@ -54,6 +55,60 @@ describe("private Telegram group delivery", () => {
       ),
     ).toBe(false);
     expect(logs.mock.calls).toEqual([["telegram_staff_delivery_failed"]]);
+  });
+});
+
+describe("sign-in code delivery routing", () => {
+  test("the configured owner's code goes only to the owner's private chat", async () => {
+    const send = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ok: true }),
+    );
+    expect(
+      await sendLoginCodeMessage(
+        {
+          TELEGRAM_BOT_TOKEN: "test-token",
+          TELEGRAM_ADMIN_ID: "12345",
+          TELEGRAM_GROUP_ID: "-10012345678",
+        },
+        "owner",
+        "Owner code",
+      ),
+    ).toBe(true);
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
+      chat_id: "12345",
+      text: "Owner code",
+    });
+  });
+  test("another user's code goes to the configured group, else the owner's private chat", async () => {
+    const send = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    expect(
+      await sendLoginCodeMessage(
+        {
+          TELEGRAM_BOT_TOKEN: "test-token",
+          TELEGRAM_ADMIN_ID: "12345",
+          TELEGRAM_GROUP_ID: "-10012345678",
+        },
+        "user",
+        "User code",
+      ),
+    ).toBe(true);
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
+      chat_id: "-10012345678",
+      text: "User code",
+    });
+    expect(
+      await sendLoginCodeMessage(
+        { TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_ADMIN_ID: "12345" },
+        "user",
+        "User code fallback",
+      ),
+    ).toBe(true);
+    expect(JSON.parse(String(send.mock.calls[1]?.[1]?.body))).toMatchObject({
+      chat_id: "12345",
+      text: "User code fallback",
+    });
   });
 });
 

@@ -1,82 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { array, object, string } from "zod";
 import { app } from "../../src/server/index";
-import type { Env } from "../../src/server/env";
-import { APP_VERSION } from "../../src/server/lib/app-version";
-import {
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../../src/server/db/auth-fixture";
+import { databaseEnv, headers, sessionReply } from "./session-fixture";
 
 afterEach(() => mock.restore());
-
-const token = "A".repeat(43);
-const headers = {
-  Authorization: `Bearer ${token}`,
-  "X-App-Version": APP_VERSION,
-  "Content-Type": "application/json",
-};
-const databaseEnv = {
-  DATABASE_URL: "mysql://test:test@database.example.invalid/test",
-} as Env;
-
-/** Session read reply for a staff member whose work role allows masters. */
-function session() {
-  const now = new Date();
-  return Response.json(
-    {
-      rows: [
-        [
-          "staff",
-          "Staff member",
-          "staff.member",
-          "+919987654321",
-          null,
-          "session",
-          "device",
-          "Browser",
-          "web",
-          "staff",
-          "active",
-          "1",
-          fixtureWorkRoleId,
-          null,
-          null,
-          new Date(now.getTime() + 30 * 86_400_000).toISOString(),
-          now.toISOString(),
-          ...Object.values(fixtureWorkRoleRow).map((value) =>
-            value === null ? null : String(value),
-          ),
-        ],
-      ],
-      types: [
-        { name: "user_id", type: "VARCHAR" },
-        { name: "name", type: "VARCHAR" },
-        { name: "username", type: "VARCHAR" },
-        { name: "phone", type: "VARCHAR" },
-        { name: "email", type: "VARCHAR" },
-        { name: "session_id", type: "VARCHAR" },
-        { name: "device_id", type: "VARCHAR" },
-        { name: "device_label", type: "VARCHAR" },
-        { name: "device_platform", type: "VARCHAR" },
-        { name: "role", type: "VARCHAR" },
-        { name: "status", type: "VARCHAR" },
-        { name: "permission_version", type: "INT" },
-        { name: "work_role_id", type: "VARCHAR" },
-        { name: "session_revoked_at", type: "VARCHAR" },
-        { name: "device_revoked_at", type: "VARCHAR" },
-        { name: "expires_at", type: "VARCHAR" },
-        { name: "last_seen_at", type: "VARCHAR" },
-        ...Object.entries(fixtureWorkRoleRow).map(([name, value]) => ({
-          name,
-          type: typeof value === "number" ? "INT" : "VARCHAR",
-        })),
-      ],
-      rowsAffected: 0,
-    },
-    { headers: { "TiDB-Session": "test-session" } },
-  );
-}
 
 function reply(row?: Record<string, string | number | null>) {
   return Response.json(
@@ -103,14 +30,15 @@ function reply(row?: Record<string, string | number | null>) {
 /** Ordered replies for one authenticated master write transaction. */
 function writeReplies(writes: Response[]) {
   return [
-    session(),
+    sessionReply(),
     reply(),
     reply({
       id: "staff",
-      role: "staff",
+      name: "Staff member",
+      phone: "+919987654321",
+      email: null,
       status: "active",
-      permission_version: 1,
-      work_role_id: fixtureWorkRoleId,
+      auth_version: 1,
     }),
     reply({
       id: "device",
@@ -122,7 +50,6 @@ function writeReplies(writes: Response[]) {
       revoked_at: null,
       expires_at: "2099-01-01T00:00:00.000Z",
     }),
-    reply({ ...fixtureWorkRoleRow }),
     ...writes,
   ];
 }
@@ -174,7 +101,7 @@ describe("master shortcut creation through the full app", () => {
     expect(body.party.name).toBe("Supplier Co");
     expect(typeof body.party.id).toBe("string");
     expect(body.party.locations).toEqual([]);
-    expect(transport).toHaveBeenCalledTimes(15);
+    expect(transport).toHaveBeenCalledTimes(14);
   });
 
   test("POST /api/parties stores a delivery address as the first location", async () => {
@@ -204,7 +131,7 @@ describe("master shortcut creation through the full app", () => {
         /insert into `locations`/.test(String(call[1]?.body ?? "")),
       ),
     ).toBe(true);
-    expect(transport).toHaveBeenCalledTimes(16);
+    expect(transport).toHaveBeenCalledTimes(15);
   });
 
   test("POST /api/parties treats a blank delivery address as no location", async () => {
@@ -224,7 +151,7 @@ describe("master shortcut creation through the full app", () => {
     expect(response.status).toBe(201);
     const body = partyResponseSchema.parse(await response.json());
     expect(body.party.locations).toEqual([]);
-    expect(transport).toHaveBeenCalledTimes(15);
+    expect(transport).toHaveBeenCalledTimes(14);
   });
 
   test("POST /api/qualities creates a quality from a name", async () => {
@@ -242,14 +169,14 @@ describe("master shortcut creation through the full app", () => {
     expect(response.status).toBe(201);
     const body = qualityResponseSchema.parse(await response.json());
     expect(body.quality.name).toBe("2/40");
-    expect(transport).toHaveBeenCalledTimes(16);
+    expect(transport).toHaveBeenCalledTimes(15);
   });
 
   test.each(["/api/parties", "/api/qualities"])(
     "POST %s rejects a missing name before any write",
     async (path) => {
       const transport = spyOn(globalThis, "fetch");
-      transport.mockResolvedValueOnce(session());
+      transport.mockResolvedValueOnce(sessionReply());
       const response = await post(path, {});
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: "invalid_request" });
@@ -259,7 +186,7 @@ describe("master shortcut creation through the full app", () => {
 
   test("POST /api/parties rejects a delivery address over 1000 chars", async () => {
     const transport = spyOn(globalThis, "fetch");
-    transport.mockResolvedValueOnce(session());
+    transport.mockResolvedValueOnce(sessionReply());
     const response = await post("/api/parties", {
       name: "Supplier Co",
       deliveryAddress: "x".repeat(1001),

@@ -22,7 +22,6 @@ import {
   type MasterKind,
 } from "@kataria-syntex/shared/master-kinds";
 import { fmtKg } from "@kataria-syntex/shared/format";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   masterKindSchema,
   type MasterRecord,
@@ -198,7 +197,6 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   isLast,
   start,
   measure,
-  canManage,
   info,
   startForm,
   history,
@@ -208,24 +206,19 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   isLast: boolean;
   start?: number;
   measure: (element: HTMLElement | null) => void;
-  canManage: boolean;
   info: MasterDetail | undefined;
   startForm: (record: MasterRecord) => void;
   history: (record: MasterRecord) => void;
 }) {
   // The name button opens the record itself; the menu carries the row's
-  // other actions, Edit for a manager beside History for everyone.
+  // other actions, Edit beside History.
   const actions: RegisterAction[] = [
-    ...(canManage
-      ? [
-          {
-            label: "Edit",
-            name: `Edit ${record.name}`,
-            icon: PencilLine,
-            onSelect: () => startForm(record),
-          },
-        ]
-      : []),
+    {
+      label: "Edit",
+      name: `Edit ${record.name}`,
+      icon: PencilLine,
+      onSelect: () => startForm(record),
+    },
     {
       label: "History",
       name: `Change history for ${record.name}`,
@@ -242,7 +235,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       <button
         type="button"
         className="receipt-title text-left"
-        aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
+        aria-label={`Edit ${record.name}`}
         onClick={() => startForm(record)}
       >
         {record.name}
@@ -288,7 +281,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
         <button
           type="button"
           className="record-link text-left"
-          aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
+          aria-label={`Edit ${record.name}`}
           onClick={() => startForm(record)}
         >
           {record.name}
@@ -315,14 +308,12 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
 const MasterCardList = memo(function MasterCardList({
   records,
   windowKey,
-  canManage,
   detailsById,
   startForm,
   history,
 }: {
   records: readonly MasterRecord[];
   windowKey: string;
-  canManage: boolean;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: (record: MasterRecord | null) => void;
   history: (record: MasterRecord) => void;
@@ -351,7 +342,6 @@ const MasterCardList = memo(function MasterCardList({
             isLast={virtualRow.index === records.length - 1}
             start={virtualRow.start}
             measure={cardsWindow.measureElement}
-            canManage={canManage}
             info={detailsById.get(record.id)}
             startForm={startForm}
             history={history}
@@ -369,7 +359,6 @@ const MasterTableList = memo(function MasterTableList({
   label,
   sort,
   onSortChange,
-  canManage,
   hasDetails,
   detailsById,
   startForm,
@@ -381,7 +370,6 @@ const MasterTableList = memo(function MasterTableList({
   label: string;
   sort: RegisterSort<"name">;
   onSortChange: (next: RegisterSort<"name">) => void;
-  canManage: boolean;
   /** Lists whose records hold no facts paint no Details column. */
   hasDetails: boolean;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
@@ -435,7 +423,6 @@ const MasterTableList = memo(function MasterTableList({
                   index={virtualRow.index}
                   isLast={virtualRow.index === records.length - 1}
                   measure={tableWindow.measureElement}
-                  canManage={canManage}
                   info={detailsById.get(record.id)}
                   startForm={startForm}
                   history={history}
@@ -547,7 +534,6 @@ export function MastersPage() {
   const requestedKind = parsed.success ? parsed.data : "company";
   const listNavRef = useSectionChipsScroll(requestedKind);
   const user = useAuth((state) => state.user);
-  const canManage = canWork(user, "masters.manage");
   const account = registerAccountKey(user);
   const [criteriaKind, setCriteriaKind] = useState(requestedKind);
   const [search, setSearch] = useState("");
@@ -713,8 +699,6 @@ export function MastersPage() {
   }, [missing, closeLayers]);
   const startForm = useCallback(
     (record: MasterRecord | null) => {
-      if (!record && !canWork(useAuth.getState().user, "masters.manage"))
-        return;
       appendLayer({ kind: "form", id: record?.id ?? null });
     },
     [appendLayer],
@@ -767,7 +751,7 @@ export function MastersPage() {
       const loadingTitle =
         layer.kind === "history"
           ? "Change history"
-          : `${canManage ? (layer.id ? "Edit" : "Add") : "View"} ${list.singular}`;
+          : `${layer.id ? "Edit" : "Add"} ${list.singular}`;
       return (
         <MasterLoadingDialog
           key={`${layer.kind}:${index}`}
@@ -828,16 +812,12 @@ export function MastersPage() {
             title="Masters"
             titleRef={registerTitleRef}
             action={
-              <>
-                {canManage && (
-                  <PagePrimaryAction
-                    disabled={changingList || records === null}
-                    onClick={() => startForm(null)}
-                    icon={<Plus aria-hidden />}
-                    label={addLabel}
-                  />
-                )}
-              </>
+              <PagePrimaryAction
+                disabled={changingList || records === null}
+                onClick={() => startForm(null)}
+                icon={<Plus aria-hidden />}
+                label={addLabel}
+              />
             }
           />
           <div className="flex flex-col gap-2">
@@ -938,7 +918,6 @@ export function MastersPage() {
                         label={list.label}
                         sort={sort}
                         onSortChange={setSort}
-                        canManage={canManage}
                         hasDetails={rowLayout.hasDetails}
                         detailsById={detailsById}
                         startForm={startForm}
@@ -949,7 +928,6 @@ export function MastersPage() {
                       <MasterCardList
                         records={filtered}
                         windowKey={viewKey}
-                        canManage={canManage}
                         detailsById={detailsById}
                         startForm={startForm}
                         history={history}

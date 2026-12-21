@@ -21,7 +21,7 @@ Every business write in this app runs through one shape. Reading the state machi
 ### Transaction shape
 
 - `db.transaction()` in [db.ts](src/server/lib/db.ts) opens a TiDB transaction over the HTTP driver. There is no connection pool inside a request, so the transaction handle is the only place a statement may run.
-- Business writes call `businessTransaction(db, auth, permission, write)` in [permissions.ts](src/server/auth/permissions.ts), which opens the transaction, takes the authority locks, and only then runs the caller's `write`.
+- Business writes call `businessTransaction(db, auth, write)` in [permissions.ts](src/server/auth/permissions.ts), which opens the transaction, takes the authority locks, and only then runs the caller's `write`.
 - Reads do not open transactions. Exported `list*`, `read*` and `get*` helpers that may run independent top-level reads use `Database`, not `Db`. `Db` may be a transaction handle, while `Database` supports independent reads outside a transaction. Transaction-scoped helpers use `Db` and run their statements sequentially on that handle per Section 6 of [AGENTS.md](../../AGENTS.md).
 - `Transaction` in [db.ts](src/server/lib/db.ts) is derived from `Database["transaction"]`, so the handle type is never hand-written.
 
@@ -32,13 +32,11 @@ Every business write in this app runs through one shape. Reading the state machi
 1. `users` - the acting account, by id.
 2. `devices` - `(id, user_id)`.
 3. `sessions` - `(id, device_id)`.
-4. `work_roles` - read with `for("update")` through `readWorkRoleAccess(tx, workRoleId, true)`.
 
-The order is written as a comment on the function and is load-bearing: role changes and revocations in [management.ts](src/server/auth/management.ts) take the same locks in the same order, so a demotion cannot interleave with the write it is meant to stop.
+The order is written as a comment on the function and is load-bearing: account reset, disable and device revocation in [staff.ts](src/server/auth/staff.ts) and QR approval and claim in [qr-login.ts](src/server/auth/qr-login.ts) take the same locks in the same order, so a revocation cannot interleave with the write it is meant to stop.
 
 - `lockUsers` in [authority.ts](src/server/auth/authority.ts) locks at most two users in one ascending `inArray(...).orderBy(asc(users.id)).for("update")` statement. Never a per-user loop.
 - `lockDevices` and `lockSessionAuthority` in the same file lock devices and sessions only after every user involved is held.
-- `lockSuperAdmin` composes the three and additionally requires the configured owner id.
 
 ### Company-row and record-row serialization
 
@@ -64,22 +62,19 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 
 | Domain | Machine                       | Kind     | Storage or file                                                                                                    | States                                                                            |
 | ------ | ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| 1      | Staff account                 | explicit | `users.status`                                                                                                     | `pending`, `active`, `disabled`                                                   |
+| 1      | User account                  | explicit | `users.status`                                                                                                     | `pending`, `active`, `disabled`                                                   |
 | 1      | Session validity              | implicit | `sessions`, `devices`, `users`                                                                                     | valid, expired, revoked, disabled                                                 |
 | 1      | Device registration           | explicit | `devices.revoked_at`                                                                                               | live, revoked                                                                     |
-| 1      | Session lifetime              | implicit | `sessions.expires_at`                                                                                              | rolling owner, persistent staff, expired                                          |
-| 1      | Sign-in OTP                   | explicit | `staff_logins` (reused for owner and staff codes)                                                                  | issued, consumed, expired, exhausted                                              |
+| 1      | Session lifetime              | implicit | `sessions`, `devices`, `users`                                                                                     | persistent, ended                                                                 |
+| 1      | Sign-in OTP                   | explicit | `login_codes` (challenges and owner setup codes)                                                                   | issued, consumed, expired, exhausted                                              |
 | 1      | QR sign-in                    | explicit | `qr_logins.status`, `claimed_at`                                                                                   | pending, approved, claimed, expired                                               |
-| 1      | Owner step-up proof           | implicit | `sessions.totp_verified_at`                                                                                        | fresh, stale                                                                      |
-| 1      | Work role                     | explicit | `work_roles.version`                                                                                               | current, superseded                                                               |
-| 1      | Telegram admin allowlist      | explicit | `telegram_admins`                                                                                                  | present, absent                                                                   |
-| 1      | Telegram pending confirmation | explicit | `telegram_pending_actions.status`                                                                                  | pending, consumed, cancelled, expired                                             |
+| 1      | Telegram pending confirmation | explicit | `telegram_pending_actions.status`, `chat_id`                                                                       | pending, consumed, cancelled, expired                                             |
 | 1      | Rate limit bucket             | implicit | `rate_limits`                                                                                                      | open, full, reset                                                                 |
 | 2      | Operation reference           | explicit | `stock_operations.state`                                                                                           | absent, pending, committed                                                        |
 | 2      | Caller-visible save outcome   | derived  | [stock-operation.ts](src/server/lib/stock-operation.ts)                                                            | `unknown`, `not_saved`, `committed`, `conflict`, `expired`                        |
 | 2      | History version counter       | explicit | `history_version_counters`                                                                                         | unseeded, seeded, backfilled                                                      |
 | 2      | History backfill gate         | explicit | `app_settings.history-counters-v1`                                                                                 | preparing, complete                                                               |
-| 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at`                                                                                           | live, binned, protected, purgeable, purged                                        |
+| 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at` (per firm for orders and operations; shared for Color recipes)                            | live, binned, protected, purgeable, purged                                        |
 | 3      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
@@ -121,21 +116,36 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 5      | Auth and QR polling UI        | implicit | [auth.tsx](src/main/ui/pages/auth.tsx)                                                                             | form, polling, approved, claimed, failed                                          |
 | 5      | Update dialog                 | derived  | [updates.ts](src/main/store/updates.ts)                                                                            | hidden, required, optional, failed                                                |
 
-## Domain 1 - Server authentication, access and Telegram administration
+## Domain 1 - Server authentication, access and Telegram control
 
-### Staff account lifecycle
+### User account lifecycle
 
-States: `pending`, `active`, `disabled`, stored in `users.status` with a `pending` default in [schema.ts](src/server/db/schema.ts).
+States: `pending`, `active`, `disabled`, stored in `users.status` with a `pending` default in [schema.ts](src/server/db/schema.ts). User fields are `name`, required `phone` and optional `email`; there is no username or role column.
 
-| From       | To         | Trigger                                         | Guard                                                                                                                                            |
-| ---------- | ---------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| none       | `active`   | authorized Telegram admin confirms `/add_staff` | `isTelegramManagementActor` plus `managementMutation` authority, normalized fields and locked work role; `approvedBy` is `authority.ownerUserId` |
-| `pending`  | `active`   | rejected on the update path                     | 409, approval is not an edit                                                                                                                     |
-| `active`   | `disabled` | owner or authorized Telegram admin disables     | `managementMutation` rechecks authority; devices and sessions are revoked in the same transaction                                                |
-| `disabled` | `active`   | owner or authorized Telegram admin re-enables   | `managementMutation` rechecks authority; a fresh sign-in and device row are required                                                             |
+| From                   | To         | Trigger                                                              | Guard                                                                                                                                                                                         |
+| ---------------------- | ---------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none                   | `pending`  | `/setup MOBILE` confirmed by the Telegram admin on an empty database | configured admin in private chat, single-use 5-minute confirmation; creates the configured owner and stores only a setup code hash in `login_codes`                                           |
+| `pending`              | `active`   | first sign-in claim for the pending owner with the `/setup` code     | configured owner id, setup code within 5 minutes and below 5 attempts, compare-and-set on `users.status = pending` and `users.auth_version`; issues the first session in the same transaction |
+| none                   | `active`   | `/add_user Name \| Phone \| Email` confirmed by the Telegram admin   | configured admin in private chat, single-use 5-minute confirmation, normalized fields; every active user has full access across all firms                                                     |
+| `active`               | `disabled` | `/disable_user` confirmed by the Telegram admin                      | configured admin in private chat, single-use confirmation; revokes devices and sessions, invalidates pending `login_codes` and advances `users.auth_version`                                  |
+| `disabled`             | `active`   | `/enable_user` confirmed by the Telegram admin                       | configured admin in private chat, single-use confirmation; fresh sign-in and device row required                                                                                              |
+| `active` or `disabled` | `active`   | `/reset_user` confirmed by the Telegram admin                        | configured admin in private chat, single-use confirmation; revokes devices and sessions, invalidates pending `login_codes` and advances `users.auth_version`; status stays unchanged          |
 
-- Disabling also revokes live `devices` rows and their `sessions` rows, so reactivation cannot resurrect an old token.
-- Read-side normalisation in [staff.ts](src/server/auth/staff.ts) maps an unknown stored value to `disabled`; a bad row never reads as usable.
+- `/edit_user` updates name, phone or optional email with the same confirmation guard; an identifier change invalidates pending codes.
+- Read-side parsing in `parseUserStatus` in [auth-core.ts](../../packages/shared/src/auth-core.ts) maps an unknown stored value to `disabled`; a bad row never reads as usable.
+- Setup and user management run only through the configured Telegram admin in private chat. There is no allowlist, work role, granular permission or username field.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Pending : /setup MOBILE confirmed
+  Pending --> Active : first sign-in claim with setup code
+  [*] --> Active : /add_user confirmed
+  Active --> Disabled : /disable_user confirmed
+  Disabled --> Active : /enable_user confirmed
+  Active --> Active : /reset_user confirmed
+  Disabled --> Disabled : /reset_user confirmed
+```
 
 ### Effective session validity
 
@@ -144,48 +154,47 @@ Derived by `authenticatedIdentity` in [session.ts](src/server/auth/session.ts). 
 1. `users.status` is `active`.
 2. `sessions.revoked_at` is null.
 3. `devices.revoked_at` is null.
-4. `users.permission_version` is a positive safe integer.
-5. `sessions.expires_at` is null for staff, or in the future for the owner.
+4. `users.auth_version` is a positive safe integer matching the request's stamped `authVersion`.
+5. `sessions.expires_at` is null, or still in the future when a non-null value exists.
 
-An owner row may not carry a null expiry. Every request re-reads these values; the server keeps no cached authority.
+Every request re-reads these values and sends `X-Auth-Version`; the server keeps no cached authority. Sign-in stays active until the user signs out, revokes a device, or is disabled or reset from Telegram.
 
 ### Device lifecycle
 
 States: live and revoked, stored on `devices.revoked_at`, with `last_seen_at` presence tracking.
 
-| From    | To      | Trigger                                          | Guard                               |
-| ------- | ------- | ------------------------------------------------ | ----------------------------------- |
-| none    | live    | first sign-in on an installation                 | `(user_id, installation_id)` unique |
-| live    | live    | presence refresh                                 | `PRESENCE_INTERVAL_MS` is 5 minutes |
-| live    | revoked | device revoke, account disable, session teardown | row locked under `devices`          |
-| revoked | live    | a new sign-in from the same installation         | new device row and new session      |
+| From    | To      | Trigger                                                                         | Guard                                                  |
+| ------- | ------- | ------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| none    | live    | first sign-in on an installation                                                | `(user_id, installation_id)` unique                    |
+| live    | live    | presence refresh                                                                | `PRESENCE_INTERVAL_MS` is 5 minutes                    |
+| live    | revoked | own device revoke, `/revoke_device`, account disable, reset or session teardown | row locked under `devices`                             |
+| revoked | live    | a newer sign-in approval from the same installation                             | new device row or renewed installation and new session |
 
-Code sign-in needs no device approval step. QR sign-in approves a new device through the signed-in user's own approval (`self`) or the configured owner's approval of a named staff request. Those rules are owned by [spec.md](spec.md#staying-signed-in-and-staff-access), not by this file.
+- Code sign-in needs no device approval step. QR sign-in is self-only: a signed-in device approves its own new device with the last 4 characters of the 16-character code. Rules: [spec.md](spec.md#qr-code-sign-in).
 
 ### Session lifecycle
 
-Two lifetimes share one table.
-
-- Owner: `sessions.expires_at` sits `SESSION_TTL_MS` (30 days) ahead and is renewed on presence. The cookie max-age is also 30 days (2 592 000 seconds) in `sessionCookieMaxAgeSeconds` in [session.ts](src/server/auth/session.ts), not the persistent staff cookie max-age.
-- Staff: `sessions.expires_at` is null and the cookie is persistent. Validity comes from the account, device and revocation checks, so a staff session survives a restart until it is revoked.
+All active users share one persistent lifetime. `sessions.expires_at` is null, and the cookie max-age is `PERSISTENT_COOKIE_MAX_AGE_SECONDS` (2 147 483 647 seconds) in `sessionCookieMaxAgeSeconds` in [session.ts](src/server/auth/session.ts). Validity comes from the account status, device and session revocation checks and `users.auth_version`, so a session survives a restart until the user signs out, revokes the device, or is disabled or reset from Telegram.
 
 ### Sign-in OTP challenge
 
-States: issued, consumed, expired, exhausted, stored on `staff_logins` with `expires_at`, `consumed_at` and `attempts`. One machine serves owner and staff codes alike; the unified rollout reuses this existing storage.
+States: issued, consumed, expired, exhausted, stored on `login_codes` with `expires_at`, `consumed_at`, `attempts`, `auth_version`, `otp_hash`, `identifier_hash`, `budget_key`, `claim_secret_hash`, `installation_id`, `device_label` and `created_at`. One machine serves every active account; the configured owner's setup code also lives here. The Telegram `/codes` view lists active request metadata only, never plaintext OTPs.
 
-| From                         | To        | Trigger                                          | Guard                                                           |
-| ---------------------------- | --------- | ------------------------------------------------ | --------------------------------------------------------------- |
-| none                         | issued    | sign-in start request                            | configuration present, 5 starts per 15 minutes per budget key   |
-| issued                       | issued    | repeat start with the same request id and secret | same claim secret, identifier and installation                  |
-| issued                       | consumed  | correct code within 5 minutes                    | compare-and-set on `consumed_at IS NULL` and `attempts` below 5 |
-| issued                       | issued    | wrong code                                       | `attempts` incremented under the row lock                       |
-| issued                       | exhausted | fifth wrong code                                 | `LOGIN_CODE_ATTEMPTS` is 5                                      |
-| issued                       | expired   | `expires_at` passes                              | `LOGIN_CODE_TTL_MS` is 5 minutes                                |
-| consumed, expired, exhausted | terminal  | repeat start                                     | rejected as `invalid_code`                                      |
+| From                         | To        | Trigger                                          | Guard                                                                                                                                            |
+| ---------------------------- | --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| none                         | issued    | sign-in start request                            | configuration present, Turnstile on plain browsers, 30 starts per 15 minutes per IP and per installation, 5 starts per 15 minutes per budget key |
+| issued                       | issued    | repeat start with the same request id and secret | same claim secret, identifier hash and installation; no new code sent                                                                            |
+| issued                       | consumed  | correct 8-digit code within 5 minutes            | compare-and-set on `consumed_at IS NULL`, `attempts` below 5 and matching `auth_version`                                                         |
+| issued                       | issued    | wrong code                                       | `attempts` incremented under the row lock                                                                                                        |
+| issued                       | exhausted | fifth wrong code                                 | `LOGIN_CODE_ATTEMPTS` is 5                                                                                                                       |
+| issued                       | expired   | `expires_at` passes                              | `LOGIN_CODE_TTL_MS` is 5 minutes                                                                                                                 |
+| consumed, expired, exhausted | terminal  | repeat start                                     | rejected as `invalid_code`                                                                                                                       |
 
-Unknown, disabled and ineligible identifiers get an indistinguishable expiring challenge with no code and no delivery, so probing any identifier costs the same.
-
-`staff_logins.permission_version` is stamped at issue and compared at claim, and [staff.ts](src/server/auth/staff.ts) moves `users.permission_version` only when `status`, `phone`, `email`, `username` or `workRoleId` changes, so a name edit leaves a delivered code claimable.
+- Unknown, pending (other than the configured owner's setup) and disabled identifiers get an indistinguishable expiring challenge with no code and no delivery, so probing any identifier costs the same.
+- Delivery routing in [telegram.ts](src/server/lib/telegram.ts): the configured owner's OTP goes only to the private Telegram chat (`TELEGRAM_ADMIN_ID`); every other user's OTP goes to the configured Telegram group (`TELEGRAM_GROUP_ID`), falling back to `TELEGRAM_ADMIN_ID` only when no group is set. No other recipient is tried.
+- `login_codes.auth_version` is stamped at issue and compared at claim; disabling or resetting a user advances `users.auth_version`, so an older code cannot claim.
+- The owner setup code is stored as a hash on a `login_codes` row with budget key `setup-code:<userId>`; the first claim activates the pending owner and consumes both rows in one transaction ([owner-setup.ts](src/server/auth/owner-setup.ts), [otp-login.ts](src/server/auth/otp-login.ts)).
+- Turnstile on plain browsers is checked by `verifyBrowserChallenge` in [admission.ts](src/server/auth/admission.ts) for login start and wide QR start; the signed admission ticket binds request id, claim secret hash and installation for 10 minutes.
 
 ```mermaid
 stateDiagram-v2
@@ -203,22 +212,22 @@ stateDiagram-v2
 
 ### QR sign-in
 
-States: `pending` and `approved` in `qr_logins.status`; claimed is `claimed_at`. `QR_TTL_SECONDS` is 10 minutes. One machine serves owner and staff QR sign-in alike.
+States: `pending` and `approved` in `qr_logins.status`; claimed is `claimed_at`. `QR_TTL_SECONDS` is 10 minutes. Self-login only: the signed-in user approves their own new device, and an unbound QR signs the wide screen in as the scanning account. The requester exists on wide screens (`768px` and up) only.
 
-| From              | To       | Trigger                      | Guard                                                                                                                                                                                                                                                                            |
-| ----------------- | -------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none              | pending  | `startQrLogin`               | fresh code                                                                                                                                                                                                                                                                       |
-| pending           | pending  | approve screen reads details | not claimed, not expired                                                                                                                                                                                                                                                         |
-| pending           | approved | approve                      | `canApproveQrLogin` in [authority.ts](src/server/auth/authority.ts): the approver is the same account (`self`, any active user) or the configured owner for a named staff target; the 4-character suffix matches; compare-and-set on `status = pending` and `claimed_at IS NULL` |
-| approved          | claimed  | claim returns a session      | claimed under the same lock                                                                                                                                                                                                                                                      |
-| pending, approved | expired  | `expires_at` passes          | both read and approve refuse                                                                                                                                                                                                                                                     |
+| From              | To       | Trigger                                                                     | Guard                                                                                                                                                                                    |
+| ----------------- | -------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none              | pending  | `startQrLogin` / `POST /api/auth/qr/start`                                  | Turnstile on plain browsers, 30 starts per 15 minutes per IP and per installation, 16-character CSPRNG code, signed ticket                                                               |
+| pending           | pending  | approve screen reads details                                                | not claimed, not expired                                                                                                                                                                 |
+| pending           | approved | approve by id plus last-4-character suffix, or full 16-character code on PC | approver is the signed-in session itself (`self`), suffix matches, approver session, device and auth version are current; compare-and-set on `status = pending` and `claimed_at IS NULL` |
+| approved          | claimed  | `POST /api/auth/qr/status` returns a session                                | signed ticket, claim secret and installation match; approved session and device are still live and `approver_auth_version` still matches; claimed under the same lock                    |
+| pending, approved | expired  | `expires_at` passes                                                         | both read and approve refuse                                                                                                                                                             |
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Pending : start issues a 10 minute code
+  [*] --> Pending : start issues a 16-character code for 10 minutes
   Pending --> Pending : approve screen reads details
-  Pending --> Approved : approve compare-and-set (self, or configured owner for a named staff request; 4-character suffix matched)
+  Pending --> Approved : signed-in user confirms last 4 characters (self)
   Approved --> Claimed : claim hands over a session
   Pending --> Expired : expiry passes
   Approved --> Expired : expiry passes
@@ -226,37 +235,22 @@ stateDiagram-v2
   Expired --> [*]
 ```
 
-### Owner step-up proof freshness
+- Phone login has no QR requester button; a signed-in phone scans from Settings -> Connected devices -> `Sign in device` or the camera link `/login/scan/<id>`. Rules: [spec.md](spec.md#qr-code-sign-in).
 
-- Sensitive owner actions inside the app require a personal Telegram code step-up proof; no authenticator-app code is involved ([spec.md](spec.md#owner-access-and-recovery)). The client runs `POST /api/auth/owner/proof/start`, then `/verify`, then retries the action.
-- `recentOwnerProof` in [session.ts](src/server/auth/session.ts) accepts a proof verified at most `OWNER_PROOF_RECENCY_MS` (5 minutes) ago. It reads the `sessions.totp_verified_at` column, which stamps the owner's last proof code verification; `markOwnerProofVerified` stamps the live session row under the session lock.
-- `requireRecentOwnerProof` in [authority.ts](src/server/auth/authority.ts) throws `owner_proof_required` (403) when the proof is stale. Freshness gates owner-only management actions; it is not the login check.
-- The proof code is delivered only to the primary owner's private chat (`TELEGRAM_ADMIN_ID`); it never goes to the group or other admins.
+### Telegram admin and pending confirmations
 
-### Work-role optimistic CAS
+- One Telegram bot admin, the configured owner (`TELEGRAM_ADMIN_ID`), controls setup and user management from private Telegram chat only. Commands: `/setup`, `/users`, `/add_user`, `/edit_user`, `/disable_user`, `/enable_user`, `/reset_user`, `/devices`, `/revoke_device`, `/codes`, `/code`, `/events`, `/logs`, `/status`, `/whoami`, `/help`, `/start`. Group chats receive OTPs and alerts only and grant no command authority. Authority is checked by `authorizeTelegramAdmin` in [telegram-authority.ts](src/server/auth/telegram-authority.ts); there is no allowlist table.
+- Pending confirmations: `telegram_pending_actions.status` is `pending`, `consumed` or `cancelled`; expiry is a timestamp, not a stored status. Each row stores `actor_id`, `chat_id`, `source_update_id`, `action_kind`, `payload_json`, `created_at`, `expires_at`, `consumed_at` and `cancelled_at`. Writes are single-use and expire after 5 minutes.
 
-States: current and superseded, stored on `work_roles.version`.
+| From     | To                | Trigger                                           | Guard                                                                                                               |
+| -------- | ----------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| none     | pending           | configured admin prepares a write in private chat | nonce unique, source update id unique, `chat_id` matches the actor's private chat, `expires_at` set 5 minutes ahead |
+| pending  | consumed          | configured admin confirms                         | compare-and-set on `status = pending` and matching actor, chat, action kind and payload                             |
+| pending  | cancelled         | configured admin cancels                          | compare-and-set on `status = pending`                                                                               |
+| pending  | expired (derived) | `expires_at` passes                               | confirm refuses and asks the admin to prepare again                                                                 |
+| consumed | terminal          | second confirm                                    | already non-pending                                                                                                 |
 
-| From      | To          | Trigger          | Guard                                                    |
-| --------- | ----------- | ---------------- | -------------------------------------------------------- |
-| none      | version 1   | `createWorkRole` | owner-only middleware (`requireSuperAdmin`)              |
-| version n | version n+1 | `updateWorkRole` | `WHERE id = ? AND version = ?`, caller sends the version |
-| version n | rejected    | stale version    | mismatch throws, nothing written                         |
-
-The version also travels inside `AuthContext` as `workRoleVersion`, so a demotion invalidates an in-flight write instead of letting it land.
-
-### Telegram admin allowlist and pending confirmations
-
-- Allowlist: `telegram_admins` rows keyed by Telegram user id, read by `telegramAdminTargetId` and `authorizeTelegramAdmin` in [telegram-authority.ts](src/server/auth/telegram-authority.ts). Only the owner's personal Telegram ID, plus enabled allowlisted admin IDs for their permitted admin actions, can register users or run admin actions in private chat; owner codes and step-up proofs go only to the primary owner's private chat.
-- Pending confirmations: `telegram_pending_actions.status` is `pending`, `consumed` or `cancelled`; expiry is a timestamp, not a stored status.
-
-| From     | To                | Trigger                                   | Guard                                               |
-| -------- | ----------------- | ----------------------------------------- | --------------------------------------------------- |
-| none     | pending           | owner prepares a management action        | nonce unique, `expires_at` set                      |
-| pending  | consumed          | owner confirms                            | compare-and-set on `status = pending`               |
-| pending  | cancelled         | a newer preparation, or allowlist removal | compare-and-set on `status = pending`               |
-| pending  | expired (derived) | `expires_at` passes                       | confirm refuses and asks the owner to prepare again |
-| consumed | terminal          | second confirm                            | already non-pending                                 |
+- Management events record `actor_id`, `action`, `subject_id` and `at` in `management_events`; no credentials or request bodies are stored. `/events` reads them, `/logs` reads diagnostics.
 
 ### Durable rate limits and isolate shields
 
@@ -270,7 +264,7 @@ The version also travels inside `AuthContext` as `workRoleVersion`, so a demotio
 
 | Table                      | Removed when                                     |
 | -------------------------- | ------------------------------------------------ |
-| `staff_logins`             | `expires_at` is more than 15 minutes in the past |
+| `login_codes`              | `expires_at` is more than 15 minutes in the past |
 | `telegram_pending_actions` | `expires_at` is more than 15 minutes in the past |
 | `qr_logins`                | `expires_at` has passed                          |
 | `rate_limits`              | the window is more than one day old              |
@@ -330,21 +324,23 @@ States: unseeded, seeded, backfilled, stored on `history_version_counters` with 
 
 ### Recycle bin per-entity lifecycle
 
-One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
+Orders and operation records use the active firm's Recycle bin over `deleted_at`; `recycleBinCriteriaSchema` requires the active firm `company` id in [recycle-bin.ts](../../packages/shared/src/recycle-bin.ts). Deleted Color recipes stay shared across firms. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
 
-| Entity         | Table                      | Protected when |
-| -------------- | -------------------------- | -------------- |
-| `order`        | `orders` and `order_lines` | never          |
-| `packing`      | `operation_records`        | never          |
-| `challan`      | `operation_records`        | never          |
-| `color_recipe` | `color_recipes`            | never          |
+| Entity             | Table                      | Scope               | Protected when |
+| ------------------ | -------------------------- | ------------------- | -------------- |
+| `order`            | `orders` and `order_lines` | active firm         | never          |
+| `packing`          | `operation_records`        | active firm         | never          |
+| `challan`          | `operation_records`        | active firm         | never          |
+| `job_work_send`    | `operation_records`        | active firm         | never          |
+| `job_work_receive` | `operation_records`        | active firm         | never          |
+| `color_recipe`     | `color_recipes`            | shared across firms | never          |
 
-| From      | To        | Trigger                              | Guard                                        |
-| --------- | --------- | ------------------------------------ | -------------------------------------------- |
-| live      | binned    | delete                               | row and its stock move in one transaction    |
-| binned    | live      | restore                              | `history.restore` plus the entity permission |
-| binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                          |
-| purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked              |
+| From      | To        | Trigger                              | Guard                                                                                          |
+| --------- | --------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| live      | binned    | delete                               | row and its stock move in one transaction                                                      |
+| binned    | live      | restore                              | signed-in account, active firm for orders and operations, row locked and 30-day cutoff checked |
+| binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                                                                            |
+| purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked                                                                |
 
 ### Bin purge maintenance
 
@@ -363,7 +359,7 @@ One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and l
 | Situation                                                   | Action in `changeOrderStatus`    | Line changes                                                                                                                              | Guard and resulting order status                                                                                                        |
 | ----------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | none                                                        | create                           | lines start `open`                                                                                                                        | number allocated before lines are inserted                                                                                              |
-| any order with at least one `open` line                     | target `in_progress`             | each `open` line starts; closed lines stay unchanged                                                                                      | `orders.manage` and matching revision; status derives from mixed lines                                                                  |
+| any order with at least one `open` line                     | target `in_progress`             | each `open` line starts; closed lines stay unchanged                                                                                      | matching firm and revision; status derives from mixed lines                                                                             |
 | any order with at least one `open` or `in_progress` line    | target `completed`               | each `open` and `in_progress` line completes; existing closed lines stay unchanged                                                        | optional reason; status derives from all lines, including mixed completed and cancelled lines                                           |
 | any order with at least one non-cancelled line              | target `cancelled`               | cancel selected lines                                                                                                                     | optional reason; `cancelScope: "all"` cancels every non-cancelled line, while `"remaining"` cancels only `open` and `in_progress` lines |
 | order with any `completed` line                             | target `cancelled`               | requires explicit `cancelScope`; leaving completed lines under `"remaining"` can derive `completed`, while `"all"` can derive `cancelled` | lack of scope rejects with `invalid_order_transition`                                                                                   |
@@ -392,17 +388,17 @@ stateDiagram-v2
 
 ### Order numbering
 
-`order_sequences.next_number` is a per-company counter, locked before it is read inside the create transaction. Numbers are never reused on cancel or delete, and binned orders are ignored by the duplicate warning.
+`order_sequences.next_number` is a per-firm counter, locked before it is read inside the create transaction. Numbers are never reused on cancel or delete, and binned orders are ignored by the duplicate warning. Order update, status, delete, history and restore mutations check the active firm id against `orders.company_id`.
 
 ### Packing and challan records
 
 Packing and challan records share `operation_records` with a `kind` of `packing` or `challan`.
 
-| From   | To     | Trigger                         | Guard                                          |
-| ------ | ------ | ------------------------------- | ---------------------------------------------- |
-| live   | binned | `changeOperationDeletion`       | stock released in it                           |
-| binned | live   | Recycle bin restore             | `history.restore` plus the register permission |
-| live   | edited | save, with a reason when issued | revision matches                               |
+| From   | To     | Trigger                         | Guard                                                                |
+| ------ | ------ | ------------------------------- | -------------------------------------------------------------------- |
+| live   | binned | `changeOperationDeletion`       | stock released in it; active firm checked                            |
+| binned | live   | Recycle bin restore             | signed-in account, active firm, row locked and 30-day cutoff checked |
+| live   | edited | save, with a reason when issued | revision matches and active firm checked                             |
 
 ### Challan series numbering
 
@@ -412,19 +408,22 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 
 ### Packed box stock and allocations
 
-| From      | To        | Trigger                          | Guard                                                 |
-| --------- | --------- | -------------------------------- | ----------------------------------------------------- |
-| free      | allocated | a challan row references the box | `operation_batch_allocations` written with the record |
-| allocated | free      | the record is binned             | allocations removed in the same transaction           |
-| free      | packed    | packing save creates the box     | `packing_box_links` unique per batch                  |
+| From      | To        | Trigger                          | Guard                                                                                 |
+| --------- | --------- | -------------------------------- | ------------------------------------------------------------------------------------- |
+| free      | allocated | a challan row references the box | `operation_batch_allocations` written with the record; box belongs to the active firm |
+| allocated | free      | the record is binned             | allocations removed in the same transaction                                           |
+| free      | packed    | packing save creates the box     | `packing_box_links` unique per batch; `BOX-<n>` number unique in the firm             |
+
+- `nextBoxSequence` in [operation-records.ts](src/server/modules/operation-records.ts) reads `operation_sequences` with `scope = company`, `series = "BOX"` and `financial_year = ""`, and seeds from the highest `BOX-<n>` already linked in that firm.
+- `applyOperationStock` in [operation-stock.ts](src/server/modules/operation-stock.ts) rejects a `BOX-<n>` already used by another live record of the same firm; another firm may use the same number.
 
 ### Masters
 
-[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`.
+[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`. Masters data is shared across firms.
 
 | From | To        | Trigger                            | Guard                                                                                                                              |
 | ---- | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| none | live      | create                             | `masters.manage`, normalized fields                                                                                                |
+| none | live      | create                             | signed-in account, normalized fields                                                                                               |
 | live | live      | edit with a real change            | record locked when editing, history appended                                                                                       |
 | live | unchanged | save with no normalized difference | write skipped, current record returned                                                                                             |
 | live | binned    | delete                             | **Open:** not implemented, because no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
@@ -433,15 +432,15 @@ Only `quality` has a duplicate-name rule. The missing rules for the other master
 
 ### Color recipes
 
-`color_recipes` is a standalone table linking a required denier, a required color and an optional note, shared across all companies and outside the masters module. `colorRecipeDenierKey` in [color-recipes.ts](../../packages/shared/src/color-recipes.ts) trims and lowercases the denier for duplicate checks.
+`color_recipes` is a standalone table linking a required denier, a required color and an optional note, shared across all firms and outside the masters module. `colorRecipeDenierKey` in [color-recipes.ts](../../packages/shared/src/color-recipes.ts) trims and lowercases the denier for duplicate checks.
 
-| From   | To        | Trigger                 | Guard                                                                                                                                                                |
-| ------ | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none   | live      | create                  | `masters.manage`, active Denier and Color, `lock:color_recipe:save`, no active duplicate Denier + Color pair (`409 color_recipe_taken`)                              |
-| live   | live      | edit with a real change | row locked, `lock:color_recipe:save`, active Denier and Color, no active duplicate pair                                                                              |
-| live   | binned    | delete                  | `masters.manage`, sets `deleted_at` for the cross-company Recycle bin; no history version entry                                                                      |
-| binned | live      | restore                 | `masters.manage` + `history.restore`, within 30-day retention, active Denier and Color, `lock:color_recipe:save`, no active duplicate pair; no history version entry |
-| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                                                  |
+| From   | To        | Trigger                 | Guard                                                                                                                                             |
+| ------ | --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none   | live      | create                  | signed-in account, active Denier and Color, `lock:color_recipe:save`, no active duplicate Denier + Color pair (`409 color_recipe_taken`)          |
+| live   | live      | edit with a real change | row locked, `lock:color_recipe:save`, active Denier and Color, no active duplicate pair                                                           |
+| live   | binned    | delete                  | signed-in account, sets `deleted_at` for the shared Recycle bin; no history version entry                                                         |
+| binned | live      | restore                 | signed-in account, within 30-day retention, active Denier and Color, `lock:color_recipe:save`, no active duplicate pair; no history version entry |
+| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                               |
 
 - `lockColorRecipeSave` in [color-recipes.ts](src/server/modules/color-recipes.ts) serializes saves behind the `app_settings` row `lock:color_recipe:save` (insert then `for update`), so two concurrent saves cannot both pass the duplicate scan.
 - Recipes keep no change history versions: create, edit, delete and restore write no history entry.
@@ -475,6 +474,7 @@ Two generations make late answers harmless.
 - `bootstrapGeneration` cancels an older bootstrap or reconcile.
 - `sessionGeneration` invalidates per-account device reads without touching the bootstrap, and keys the 401 handler, so an answer from a session that has already been replaced cannot sign the current one out.
 - `applySession` validates the payload before either generation moves, so a rejected session leaves the in-flight bootstrap free to finish.
+- Every authenticated response carries `X-Auth-Version`; a changed version refreshes `/auth/me` and wipes account caches for the same user. The profile carries `status` and `authVersion`, with no role or work-role fields.
 
 ### Client auth and safe-save map
 
@@ -512,7 +512,7 @@ stateDiagram-v2
 
 ### Foreground reconcile and reachability probe
 
-- Every foreground return re-checks `/auth/me` through `bootstrap()` (in-flight calls are shared), so a revoked session or changed work role surfaces on the first return after it happens.
+- Every foreground return re-checks `/auth/me` through `bootstrap()` (in-flight calls are shared), so a revoked session or changed account surfaces on the first return after it happens.
 - A foreground return while a sign-out is in flight returns immediately: `logoutFlight` owns the session from its first line, while the store still reads `authed`.
 - `probeServer` in [sync-state.ts](../../packages/app-core/src/offline/sync-state.ts) hits the health endpoint. An HTTP error still counts as reachable, because a 5xx on health is not a dead network.
 - Platform online and offline events feed the same store as separate fields, so one signal cannot mask the other.
@@ -535,7 +535,7 @@ Invariants:
 
 - One intent per reference. A second `save()` returns while a write, a check, or this user's recovery panel is live, so nothing queues behind the first. Any other intent - a previous user's, or one with no recovery panel - is dropped before a new save starts.
 - `retryBlocked` disables retry after a conflict or expiry, and no later failure may clear an earlier uncertainty.
-- The identity token is the signed-in user, never a permission or role version, because a permission bump does not orphan a save.
+- The identity token is the signed-in user and active firm, never `authVersion`, because an auth-version bump for the same user and firm does not orphan a save.
 - A user switch drops the intent, clears the recovery panel and suppresses late callbacks.
 - `unmount()` clears the visible busy flag but keeps the intent, so a remount republishes an unresolved save instead of a stuck button.
 
@@ -575,7 +575,7 @@ The store holds local workspace only: no business data and no drafts. `reconcile
 ### Draft workspaces and shell preferences
 
 - [draft-workspaces.ts](src/main/store/draft-workspaces.ts) holds in-progress packing and challan drafts plus the remembered Tube tare and Box tare ids. A draft is cleared on save, discard or sign-out.
-- [shell.ts](src/main/store/shell.ts) holds the sidebar preference. It persists across pages and never gates a permission.
+- [shell.ts](src/main/store/shell.ts) holds the sidebar preference. It persists across pages and never gates access.
 
 ### URL task stack and work layers
 
@@ -732,31 +732,34 @@ Failure codes are stable strings (`CODE_*`), never exception text. A failed or c
 
 ### Auth, QR and update UI flows
 
-- Auth page: one identifier and code form for owner and staff, with QR sign-in beside it on wide or behind **Log in via QR** on phone; then QR polling, approved, claimed. A 401 from a login flow means the attempt failed, not that the session died.
-- QR approve panel: offers approve only while the request is pending and unexpired, and shows the 4-character suffix to match.
+- Auth page: one email-or-phone identifier and 8-digit code form, with QR sign-in beside it on wide (starting automatically once the Turnstile token arrives). Phone has no QR requester button. A 401 from a login flow means the attempt failed, not that the session died.
+- QR approve flow: a signed-in phone scans from Settings -> Connected devices -> `Sign in device` or the camera link `/login/scan/<id>`, confirms the last 4 characters of the 16-character code, then QR polling, approved and claimed.
+- QR approve panel: offers approve only while the request is pending and unexpired, and shows the last 4-character suffix to match.
 - Update dialog: shown when `requiredMinVersion` is above the running build. Copy comes from `UPDATE_ACTION_COPY`, one line per host.
 
 ## Current concurrency guard map
 
 These guards describe current source behavior. Live-load, provider and device acceptance stays in [backlog.md](backlog.md); this map makes no claim about unperformed runtime checks.
 
-| Property                                                | Where                                                                                                      | Why it holds                                                                                  |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Operation reference writes are serialized per user      | `executeStockOperation` inside `businessTransaction`                                                       | the caller holds the `users` row lock for the whole transaction                               |
-| Firm stock writes are serialized per firm               | `companies` row lock in operation registers and order create                                               | one row, one order, first lock                                                                |
-| Order edits serialize on the order                      | `lockedOrder`                                                                                              | revision compare-and-set under `for("update")`                                                |
-| Sign-in code replay is blocked                          | sign-in code claim path                                                                                    | atomic compare-and-set on consumption, so an accepted code cannot be reused                   |
-| QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                  |
-| Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                  |
-| Bin purge cannot drop protected rows                    | `purgeExpiredBin`                                                                                          | the entry and its evidence are re-locked and expiry is rechecked per row                      |
-| History counters cannot replay a version                | `allocateRecordVersion`                                                                                    | the counter is locked before the read, then updated in the same transaction                   |
-| Quality creates queue behind one row                    | `lockQualitySave`                                                                                          | insert-then-`for update` on `lock:master:quality`                                             |
-| Color recipe saves queue behind one row                 | `lockColorRecipeSave`                                                                                      | insert-then-`for update` on `lock:color_recipe:save`                                          |
-| Desktop state writes cannot interleave                  | `saveDesktopState`                                                                                         | one promise chain, `.tmp` then rename                                                         |
-| Android plugin work is single-flight per call           | `InstallerPlugin.claimOp`                                                                                  | a `@Synchronized` slot, released on destroy                                                   |
-| Android token reads never block the UI thread           | `SecureTokenPlugin`                                                                                        | disk and crypto work stay off the main thread                                                 |
-| Client saves never queue two intents                    | `useOperationSave` (implicit: `busy` and `recovery`); class safe-save controllers (explicit `intent` slot) | a second `save()` returns while a save or recovery is live; other-user or orphan intents drop |
-| A stale bootstrap cannot win                            | `bootstrapGeneration`                                                                                      | every late answer compares its generation                                                     |
-| A sign-out cannot be reconciled back                    | `logoutFlight`                                                                                             | both generations move before the request leaves and again before `guest`                      |
-| A dead session is torn down by the session that sent it | 401 handler keyed on `sessionGeneration`                                                                   | `applySession` and `signOut` move that generation                                             |
-| Work-tab reconciliation moves the URL with the store    | `reconcile` returns the surviving href                                                                     | the component replaces the route before the next paint                                        |
+| Property                                                | Where                                                                                                      | Why it holds                                                                                          |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Operation reference writes are serialized per user      | `executeStockOperation` inside `businessTransaction`                                                       | the caller holds the `users` row lock for the whole transaction                                       |
+| Firm stock writes are serialized per firm               | `companies` row lock in operation registers and order create                                               | one row, one order, first lock                                                                        |
+| Order mutations are firm-checked                        | order routes and `lockedOrder` in [orders-actions.ts](src/server/modules/orders-actions.ts)                | active firm id matches `orders.company_id` before the order lock                                      |
+| Order edits serialize on the order                      | `lockedOrder`                                                                                              | revision compare-and-set under `for("update")`                                                        |
+| Account reset and disable revoke everything             | `resetUserAccess` and `updateUser` in [staff.ts](src/server/auth/staff.ts)                                 | users, devices, sessions and pending `login_codes` update in one transaction; `auth_version` advances |
+| Sign-in code replay is blocked                          | sign-in code claim path                                                                                    | atomic compare-and-set on consumption, so an accepted code cannot be reused                           |
+| QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                          |
+| Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                          |
+| Bin purge cannot drop protected rows                    | `purgeExpiredBin`                                                                                          | the entry and its evidence are re-locked and expiry is rechecked per row                              |
+| History counters cannot replay a version                | `allocateRecordVersion`                                                                                    | the counter is locked before the read, then updated in the same transaction                           |
+| Quality creates queue behind one row                    | `lockQualitySave`                                                                                          | insert-then-`for update` on `lock:master:quality`                                                     |
+| Color recipe saves queue behind one row                 | `lockColorRecipeSave`                                                                                      | insert-then-`for update` on `lock:color_recipe:save`                                                  |
+| Desktop state writes cannot interleave                  | `saveDesktopState`                                                                                         | one promise chain, `.tmp` then rename                                                                 |
+| Android plugin work is single-flight per call           | `InstallerPlugin.claimOp`                                                                                  | a `@Synchronized` slot, released on destroy                                                           |
+| Android token reads never block the UI thread           | `SecureTokenPlugin`                                                                                        | disk and crypto work stay off the main thread                                                         |
+| Client saves never queue two intents                    | `useOperationSave` (implicit: `busy` and `recovery`); class safe-save controllers (explicit `intent` slot) | a second `save()` returns while a save or recovery is live; other-user or orphan intents drop         |
+| A stale bootstrap cannot win                            | `bootstrapGeneration`                                                                                      | every late answer compares its generation                                                             |
+| A sign-out cannot be reconciled back                    | `logoutFlight`                                                                                             | both generations move before the request leaves and again before `guest`                              |
+| A dead session is torn down by the session that sent it | 401 handler keyed on `sessionGeneration`                                                                   | `applySession` and `signOut` move that generation                                                     |
+| Work-tab reconciliation moves the URL with the store    | `reconcile` returns the surviving href                                                                     | the component replaces the route before the next paint                                                |

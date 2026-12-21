@@ -542,11 +542,6 @@ describe("reachability", () => {
 });
 
 describe("neutral auth error copy", () => {
-  test("owner_proof_required reads as a neutral code prompt", () => {
-    expect(friendlyError(new ApiError(403, "owner_proof_required"))).toBe(
-      "Enter the code to continue.",
-    );
-  });
   test("the retired totp code falls back and no message names a delivery channel", () => {
     // recent_totp_required left the API code union: it can no longer reach a
     // message of its own, and no copy names an authenticator app or Telegram.

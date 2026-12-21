@@ -228,6 +228,7 @@ export async function listRecycleBinPage(
   const ordersBase = and(
     isNotNull(orders.deletedAt),
     gt(orders.deletedAt, cutoffIso),
+    eq(orders.companyId, criteria.company),
   );
   const ordersCriteria = and(
     criteria.deletedAfter
@@ -253,6 +254,7 @@ export async function listRecycleBinPage(
   const opsBase = and(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),
+    eq(operationRecords.companyId, criteria.company),
     inArray(operationRecords.kind, [
       "packing",
       "challan",

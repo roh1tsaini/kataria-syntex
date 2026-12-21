@@ -91,13 +91,7 @@ app.use(
       "X-Operation-Created-At",
     ],
     maxAge: 86_400,
-    exposeHeaders: [
-      "X-User-Role",
-      "X-Permission-Version",
-      "X-Work-Role-Version",
-      "X-Request-Id",
-      "Retry-After",
-    ],
+    exposeHeaders: ["X-Auth-Version", "X-Request-Id", "Retry-After"],
   }),
 );
 

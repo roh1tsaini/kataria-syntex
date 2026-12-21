@@ -1,91 +1,14 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { app } from "../../src/server/index";
-import type { Env } from "../../src/server/env";
-import { APP_VERSION } from "../../src/server/lib/app-version";
-import {
-  fixtureWorkRoleId,
-  fixtureWorkRoleRow,
-} from "../../src/server/db/auth-fixture";
+import { writeAuthority } from "../../src/server/db/auth-fixture";
+import { databaseEnv, headers, sessionReply } from "./session-fixture";
 
 afterEach(() => mock.restore());
 
-const token = "A".repeat(43);
-const headers = {
-  Authorization: `Bearer ${token}`,
-  "X-App-Version": APP_VERSION,
-};
 const operationHeaders = {
   "X-Operation-Id": "b2877f59-9bea-4606-9444-6c830c821817",
   "X-Operation-Created-At": new Date().toISOString(),
 };
-const databaseEnv = {
-  DATABASE_URL: "mysql://test:test@database.example.invalid/test",
-} as Env;
-
-function session(
-  role = "staff",
-  assigned = false,
-  permissions = fixtureWorkRoleRow.permissions,
-) {
-  const now = new Date();
-  return Response.json(
-    {
-      rows: [
-        [
-          "staff",
-          "Staff member",
-          "staff.member",
-          "+919987654321",
-          null,
-          "session",
-          "device",
-          "Browser",
-          "web",
-          role,
-          "active",
-          "1",
-          assigned ? fixtureWorkRoleId : null,
-          null,
-          null,
-          new Date(now.getTime() + 30 * 86_400_000).toISOString(),
-          now.toISOString(),
-          ...Object.values(
-            assigned
-              ? { ...fixtureWorkRoleRow, permissions, all_work_permissions: 0 }
-              : Object.fromEntries(
-                  Object.keys(fixtureWorkRoleRow).map((key) => [key, null]),
-                ),
-          ).map((value) => (value === null ? null : String(value))),
-        ],
-      ],
-      types: [
-        { name: "user_id", type: "VARCHAR" },
-        { name: "name", type: "VARCHAR" },
-        { name: "username", type: "VARCHAR" },
-        { name: "phone", type: "VARCHAR" },
-        { name: "email", type: "VARCHAR" },
-        { name: "session_id", type: "VARCHAR" },
-        { name: "device_id", type: "VARCHAR" },
-        { name: "device_label", type: "VARCHAR" },
-        { name: "device_platform", type: "VARCHAR" },
-        { name: "role", type: "VARCHAR" },
-        { name: "status", type: "VARCHAR" },
-        { name: "permission_version", type: "INT" },
-        { name: "work_role_id", type: "VARCHAR" },
-        { name: "session_revoked_at", type: "VARCHAR" },
-        { name: "device_revoked_at", type: "VARCHAR" },
-        { name: "expires_at", type: "VARCHAR" },
-        { name: "last_seen_at", type: "VARCHAR" },
-        ...Object.entries(fixtureWorkRoleRow).map(([name, value]) => ({
-          name,
-          type: typeof value === "number" ? "INT" : "VARCHAR",
-        })),
-      ],
-      rowsAffected: 0,
-    },
-    { headers: { "TiDB-Session": "test-session" } },
-  );
-}
 
 const line = {
   denier: "120D",
@@ -100,14 +23,77 @@ const order = {
   date: "2026-11-22",
   lines: [line],
 };
+const updateBody = {
+  date: "2026-11-22",
+  dueDate: null,
+  partyId: "party",
+  deliveryLocationId: null,
+  notes: null,
+  lines: [line],
+  revision: 1,
+};
+const statusBody = {
+  target: "order",
+  status: "completed",
+  reason: null,
+  revision: 1,
+};
+const restorePath = (id = "order-id") => `/api/orders/${id}/versions/1/restore`;
 
-function authorized(permissions: string[]) {
-  return spyOn(globalThis, "fetch").mockResolvedValueOnce(
-    session("staff", true, JSON.stringify(permissions)),
+function emptyReply() {
+  return Response.json(
+    { rows: [], types: [], rowsAffected: 0 },
+    { headers: { "TiDB-Session": "test-session" } },
   );
 }
 
-describe("orders route validation and permissions", () => {
+function rowReply(row: Record<string, string | number | null>) {
+  return Response.json(
+    {
+      rows: [
+        Object.values(row).map((value) =>
+          value === null ? null : String(value),
+        ),
+      ],
+      types: Object.entries(row).map(([name, value]) => ({
+        name,
+        type: typeof value === "number" ? "INT" : "VARCHAR",
+      })),
+      rowsAffected: 0,
+    },
+    { headers: { "TiDB-Session": "test-session" } },
+  );
+}
+
+function authorityReply(query: string, userId: string): Response | null {
+  for (const entry of writeAuthority(userId)) {
+    if (!entry.query.test(query)) continue;
+    const row = entry.row;
+    if (query.includes("from `users`"))
+      return rowReply({
+        id: row.id ?? null,
+        name: row.name ?? null,
+        phone: row.phone ?? null,
+        email: row.email ?? null,
+        status: row.status ?? null,
+        auth_version: row.auth_version ?? null,
+      });
+    if (query.includes("from `devices`"))
+      return rowReply({
+        id: row.id ?? null,
+        revoked_at: row.revoked_at ?? null,
+        last_seen_at: row.last_seen_at ?? null,
+      });
+    return rowReply({
+      id: row.id ?? null,
+      revoked_at: row.revoked_at ?? null,
+      expires_at: row.expires_at ?? null,
+    });
+  }
+  return null;
+}
+
+describe("orders route validation", () => {
   test.each([
     ["due date before order", { ...order, dueDate: "2026-11-21" }],
     ["client line id", { ...order, lines: [{ ...line, id: "client" }] }],
@@ -121,7 +107,9 @@ describe("orders route validation and permissions", () => {
     ["zero cones", { ...order, lines: [{ ...line, targetCones: 0 }] }],
     ["fractional cones", { ...order, lines: [{ ...line, targetCones: 1.5 }] }],
   ])("rejects %s before business SQL", async (_name, body) => {
-    const transport = authorized(["orders.manage"]);
+    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      sessionReply(),
+    );
     const response = await app.request(
       "/api/orders",
       {
@@ -141,7 +129,9 @@ describe("orders route validation and permissions", () => {
   });
 
   test("create requires an operation reference", async () => {
-    const transport = authorized(["orders.manage"]);
+    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      sessionReply(),
+    );
     const response = await app.request(
       "/api/orders",
       {
@@ -155,22 +145,23 @@ describe("orders route validation and permissions", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  test("orders.view cannot read operation receipts", async () => {
-    const transport = authorized(["orders.view"]);
+  test("reads operation receipts for any signed-in user", async () => {
+    const transport = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(sessionReply())
+      .mockResolvedValueOnce(emptyReply());
     const response = await app.request(
       "/api/orders/operations/b2877f59-9bea-4606-9444-6c830c821817",
       { headers },
       databaseEnv,
     );
-    expect(response.status).toBe(403);
-    expect(transport).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "unknown" });
+    expect(transport).toHaveBeenCalledTimes(2);
   });
 
-  test("orders.view reads slim picker options", async () => {
+  test("reads slim picker options", async () => {
     const transport = spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        session("staff", true, JSON.stringify(["orders.view"])),
-      )
+      .mockResolvedValueOnce(sessionReply())
       .mockResolvedValueOnce(
         Response.json(
           {
@@ -232,34 +223,109 @@ describe("orders route validation and permissions", () => {
     "/api/orders?company=company&sort=party&beforeDate=2026-11-22&beforeId=id",
     "/api/orders/options?company=company&beforeDate=2026-11-22",
   ])("rejects invalid cursor %s", async (path) => {
-    const transport = authorized(["orders.view"]);
+    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      sessionReply(),
+    );
     const response = await app.request(path, { headers }, databaseEnv);
     expect(response.status).toBe(400);
     expect(transport).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("orders route firm scoping", () => {
+  test.each([
+    ["update", "/api/orders/order-id", "PUT", updateBody],
+    ["status", "/api/orders/order-id/status", "POST", statusBody],
+    ["delete", "/api/orders/order-id?revision=1", "DELETE", undefined],
+    ["history", "/api/orders/order-id/history", "GET", undefined],
+    ["restore", restorePath(), "POST", undefined],
+  ] as const)(
+    "%s requires a company query parameter",
+    async (_name, path, method, body) => {
+      const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        sessionReply(),
+      );
+      const response = await app.request(
+        path,
+        {
+          method,
+          headers:
+            body === undefined
+              ? headers
+              : { ...headers, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        },
+        databaseEnv,
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalid_request" });
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test.each([
-    ["POST", "/api/orders"],
-    ["PUT", "/api/orders/id"],
-    ["POST", "/api/orders/id/status"],
-    ["DELETE", "/api/orders/id?revision=1"],
-    ["POST", "/api/orders/id/versions/1/restore"],
-    ["POST", "/api/recycle-bin/order/id/restore"],
-  ])("orders.view cannot write %s %s", async (method, path) => {
-    const transport = authorized(["orders.view"]);
-    const response = await app.request(path, { method, headers }, databaseEnv);
-    expect(response.status).toBe(403);
-    expect(transport).toHaveBeenCalledTimes(1);
-  });
-
-  test.each([
-    "/api/orders?company=company",
-    "/api/orders/options?company=company",
-    "/api/orders/id",
-  ])("stock.view cannot read %s", async (path) => {
-    const transport = authorized(["stock.view"]);
-    const response = await app.request(path, { headers }, databaseEnv);
-    expect(response.status).toBe(403);
-    expect(transport).toHaveBeenCalledTimes(1);
-  });
+    ["update", "/api/orders/order-id?company=firm-b", "PUT", updateBody],
+    [
+      "status",
+      "/api/orders/order-id/status?company=firm-b",
+      "POST",
+      statusBody,
+    ],
+    [
+      "delete",
+      "/api/orders/order-id?company=firm-b&revision=1",
+      "DELETE",
+      undefined,
+    ],
+    [
+      "history",
+      "/api/orders/order-id/history?company=firm-b",
+      "GET",
+      undefined,
+    ],
+    ["restore", `${restorePath()}?company=firm-b`, "POST", undefined],
+  ] as const)(
+    "%s returns 404 when the order belongs to another firm",
+    async (_name, path, method, body) => {
+      const userId = "staff";
+      const bodies: string[] = [];
+      spyOn(globalThis, "fetch").mockImplementation((async (
+        _url: string | URL | Request,
+        init?: RequestInit,
+      ) => {
+        const raw = String(init?.body ?? "");
+        const parsed = JSON.parse(raw || "{}") as { query?: string };
+        const query = parsed.query ?? "";
+        bodies.push(raw);
+        if (/^(begin|commit|rollback)$/i.test(query)) return emptyReply();
+        if (query.includes("from `sessions`") && !/for update/i.test(query))
+          return sessionReply({ userId });
+        const authority = authorityReply(query, userId);
+        if (authority) return authority;
+        if (query.includes("from `orders`")) return emptyReply();
+        if (query.includes("from `stock_operations`")) return emptyReply();
+        throw new Error(`Unexpected query: ${query}`);
+      }) as unknown as typeof fetch);
+      const response = await app.request(
+        path,
+        {
+          method,
+          headers:
+            body === undefined
+              ? headers
+              : { ...headers, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        },
+        databaseEnv,
+      );
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "not_found" });
+      const orderLookup = bodies.find(
+        (raw) =>
+          raw.includes("from `orders`") && !raw.includes("stock_operations"),
+      );
+      expect(orderLookup).toContain("company_id");
+      expect(orderLookup).toContain("firm-b");
+    },
+  );
 });

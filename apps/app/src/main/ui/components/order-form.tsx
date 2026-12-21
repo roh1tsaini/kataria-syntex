@@ -19,7 +19,6 @@ import {
   type OrderCreateSaveState,
 } from "@kataria-syntex/app-core/order-create-save";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import {
   findDuplicateOrderMatches,
   formatOrderNumber,
@@ -655,7 +654,6 @@ export function OrderForm({
     if (!commitLineSheet()) return;
     setLineSheet({ key: null, draft: newLine(), errors: {} });
   };
-  const canAddMasters = canWork(user, "masters.manage");
   const addLineQuality = useCallback(
     async (name: string) => (await addQuality(name)).name,
     [addQuality],
@@ -676,19 +674,12 @@ export function OrderForm({
         readCurrentContext: () => {
           const auth = useAuth.getState();
           const active = useMasters.getState().activeCompanyId;
-          if (
-            auth.status !== "authed" ||
-            !auth.user ||
-            active !== companyId ||
-            !canWork(auth.user, "orders.manage")
-          )
+          if (auth.status !== "authed" || !auth.user || active !== companyId)
             return null;
           return {
             userId: auth.user.id,
             companyId,
-            permissionVersion: auth.user.permissionVersion,
-            role: auth.user.role,
-            workRoleVersion: auth.user.workRole?.version ?? 0,
+            authVersion: auth.user.authVersion,
           };
         },
       });
@@ -744,7 +735,7 @@ export function OrderForm({
     }
     if (order) {
       setBusy(true);
-      void updateOrder(order.id, {
+      void updateOrder(companyId, order.id, {
         ...parsed.data,
         revision: currentOrder?.revision ?? order.revision,
       })
@@ -945,34 +936,23 @@ export function OrderForm({
                   }
                 }}
                 addLabel="Add party"
-                onAdd={
-                  canAddMasters
-                    ? async (name) => {
-                        // addParty patches the full record, locations
-                        // included, into the master-list cache, so the new
-                        // address is selectable without a refetch.
-                        const created = await addParty(name, quickAddAddress);
-                        setQuickAddAddress("");
-                        const locationId = created.locations[0]?.id;
-                        if (locationId)
-                          quickAddLocationIds.current.set(
-                            created.id,
-                            locationId,
-                          );
-                        return created.id;
-                      }
-                    : undefined
-                }
-                addExtraField={
-                  canAddMasters
-                    ? {
-                        label: "Delivery address",
-                        value: quickAddAddress,
-                        onChange: setQuickAddAddress,
-                        maxLength: 1000,
-                      }
-                    : undefined
-                }
+                onAdd={async (name) => {
+                  // addParty patches the full record, locations included,
+                  // into the master-list cache, so the new address is
+                  // selectable without a refetch.
+                  const created = await addParty(name, quickAddAddress);
+                  setQuickAddAddress("");
+                  const locationId = created.locations[0]?.id;
+                  if (locationId)
+                    quickAddLocationIds.current.set(created.id, locationId);
+                  return created.id;
+                }}
+                addExtraField={{
+                  label: "Delivery address",
+                  value: quickAddAddress,
+                  onChange: setQuickAddAddress,
+                  maxLength: 1000,
+                }}
               />
               <DateField
                 key={`due:${currentOrder?.revision ?? "new"}`}
@@ -1108,10 +1088,8 @@ export function OrderForm({
                           canRemove={lines.length > 1}
                           qualityOptions={qualityOptions}
                           colorOptions={colorOptions}
-                          onAddQuality={
-                            canAddMasters ? addLineQuality : undefined
-                          }
-                          onAddColor={canAddMasters ? addLineColor : undefined}
+                          onAddQuality={addLineQuality}
+                          onAddColor={addLineColor}
                           patch={patch}
                           remove={removeLine}
                           denierError={errors[`lines.${index}.denier`]}
@@ -1156,8 +1134,8 @@ export function OrderForm({
                     errors={lineSheet.errors}
                     qualityOptions={qualityOptions}
                     colorOptions={colorOptions}
-                    onAddQuality={canAddMasters ? addLineQuality : undefined}
-                    onAddColor={canAddMasters ? addLineColor : undefined}
+                    onAddQuality={addLineQuality}
+                    onAddColor={addLineColor}
                   />
                 )}
                 {lineSheet?.key === null && (

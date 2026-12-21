@@ -8,7 +8,6 @@ import { asc, isNull } from "drizzle-orm";
 
 import { parties } from "../db/schema";
 import { requireAuth } from "../auth/session";
-import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { generateId } from "../lib/token";
@@ -22,11 +21,6 @@ partiesRoute.onError((error, c) => {
     return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
   throw error;
 });
-partiesRoute.use(
-  "*",
-  requireWorkPermission("masters.manage", { referenceRead: true }),
-);
-
 /** Active parties, alphabetical: every party picker's source. */
 partiesRoute.get("/", async (c) => {
   const db = getDb(c.env);
@@ -40,7 +34,7 @@ partiesRoute.get("/", async (c) => {
 
 /** Name-only creation from a shared entry picker, with an optional first
  *  delivery address that becomes the party's only location. */
-partiesRoute.post("/", requireWorkPermission("masters.manage"), async (c) => {
+partiesRoute.post("/", async (c) => {
   const body = await readJson(c.req, quickAddPartySchema);
   if (!body) return apiError(c, "invalid_request", 400);
   const input = quickAddPartyInput(body, generateId);

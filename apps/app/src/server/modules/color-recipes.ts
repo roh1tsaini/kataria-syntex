@@ -132,7 +132,7 @@ export function createColorRecipe(
   auth: AuthContext,
   input: ColorRecipeInput,
 ): Promise<ColorRecipeRecord> {
-  return businessTransaction(db, auth, "masters.manage", async (tx) => {
+  return businessTransaction(db, auth, async (tx) => {
     const { colorName, denierKey } = await validateInput(tx, input);
     const now = toIso(new Date());
     await lockColorRecipeSave(tx, now);
@@ -158,7 +158,7 @@ export function updateColorRecipe(
   id: string,
   input: ColorRecipeInput,
 ): Promise<ColorRecipeRecord> {
-  return businessTransaction(db, auth, "masters.manage", async (tx) => {
+  return businessTransaction(db, auth, async (tx) => {
     const [current] = await tx
       .select()
       .from(colorRecipes)
@@ -195,7 +195,7 @@ export function deleteColorRecipe(
   auth: AuthContext,
   id: string,
 ): Promise<void> {
-  return businessTransaction(db, auth, "masters.manage", async (tx) => {
+  return businessTransaction(db, auth, async (tx) => {
     const [current] = await tx
       .select({ id: colorRecipes.id })
       .from(colorRecipes)
@@ -217,40 +217,35 @@ export function restoreColorRecipe(
   auth: AuthContext,
   id: string,
 ): Promise<ColorRecipeRecord> {
-  return businessTransaction(
-    db,
-    auth,
-    ["masters.manage", "history.restore"],
-    async (tx) => {
-      const [current] = await tx
-        .select()
-        .from(colorRecipes)
-        .where(and(eq(colorRecipes.id, id), isNotNull(colorRecipes.deletedAt)))
-        .limit(1)
-        .for("update");
-      if (
-        !current?.deletedAt ||
-        Date.parse(current.deletedAt) + RECYCLE_RETENTION_MS <= Date.now()
-      )
-        throw new ColorRecipeError("not_found");
-      const { colorName, denierKey } = await validateInput(tx, {
-        denier: current.denier,
-        colorId: current.colorId,
-        note: current.note,
-      });
-      const now = toIso(new Date());
-      await lockColorRecipeSave(tx, now);
-      await assertUniqueColorRecipePair(tx, denierKey, current.colorId, id);
-      await tx
-        .update(colorRecipes)
-        .set({ deletedAt: null, updatedAt: now })
-        .where(eq(colorRecipes.id, id));
-      return record({
-        ...current,
-        colorName,
-        deletedAt: null,
-        updatedAt: now,
-      });
-    },
-  );
+  return businessTransaction(db, auth, async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(colorRecipes)
+      .where(and(eq(colorRecipes.id, id), isNotNull(colorRecipes.deletedAt)))
+      .limit(1)
+      .for("update");
+    if (
+      !current?.deletedAt ||
+      Date.parse(current.deletedAt) + RECYCLE_RETENTION_MS <= Date.now()
+    )
+      throw new ColorRecipeError("not_found");
+    const { colorName, denierKey } = await validateInput(tx, {
+      denier: current.denier,
+      colorId: current.colorId,
+      note: current.note,
+    });
+    const now = toIso(new Date());
+    await lockColorRecipeSave(tx, now);
+    await assertUniqueColorRecipePair(tx, denierKey, current.colorId, id);
+    await tx
+      .update(colorRecipes)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(eq(colorRecipes.id, id));
+    return record({
+      ...current,
+      colorName,
+      deletedAt: null,
+      updatedAt: now,
+    });
+  });
 }

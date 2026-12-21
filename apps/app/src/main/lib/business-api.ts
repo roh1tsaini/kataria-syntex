@@ -57,15 +57,11 @@ export async function openDemoSession() {
 }
 
 export function listRecycleBin(
-  criteria: RecycleBinCriteria = {
-    sort: "deletedAt",
-    direction: "desc",
-    deadline: "all",
-  },
+  criteria: RecycleBinCriteria,
   cursor?: RecycleBinCursor,
   signal?: AbortSignal,
 ): Promise<RecycleBinPage> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ company: criteria.company });
   if (criteria.q) params.set("q", criteria.q);
   if (criteria.deletedAfter) params.set("deletedAfter", criteria.deletedAfter);
   if (criteria.deletedBefore)
@@ -77,18 +73,18 @@ export function listRecycleBin(
   if (criteria.direction && criteria.direction !== "desc")
     params.set("direction", criteria.direction);
   if (cursor) params.set("cursor", JSON.stringify(cursor));
-  const query = params.toString();
-  return api<unknown>(query ? `/recycle-bin?${query}` : "/recycle-bin", {
+  return api<unknown>(`/recycle-bin?${params.toString()}`, {
     signal,
   }).then((data) => recycleBinPageSchema.parse(data));
 }
 
 export function restoreRecycleItem(
+  companyId: string,
   id: string,
   entity: RecycleItem["entity"] = "order",
 ) {
   return api<{ status: string }>(
-    `/recycle-bin/${encodeURIComponent(entity)}/${encodeURIComponent(id)}/restore`,
+    `/recycle-bin/${encodeURIComponent(entity)}/${encodeURIComponent(id)}/restore?company=${encodeURIComponent(companyId)}`,
     { method: "POST" },
   );
 }
@@ -183,46 +179,66 @@ export async function checkDuplicateOrders(
   ).matches;
 }
 export async function updateOrder(
+  companyId: string,
   id: string,
   input: OrderUpdateInput,
 ): Promise<OrderRecord> {
   return orderEnvelopeSchema.parse(
-    await api<unknown>(`/orders/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      body: input,
-    }),
+    await api<unknown>(
+      `/orders/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+      {
+        method: "PUT",
+        body: input,
+      },
+    ),
   ).order;
 }
 export async function changeOrderStatus(
+  companyId: string,
   id: string,
   action: OrderStatusAction,
 ): Promise<OrderRecord> {
   return orderEnvelopeSchema.parse(
-    await api<unknown>(`/orders/${encodeURIComponent(id)}/status`, {
-      method: "POST",
-      body: action,
-    }),
+    await api<unknown>(
+      `/orders/${encodeURIComponent(id)}/status?company=${encodeURIComponent(companyId)}`,
+      {
+        method: "POST",
+        body: action,
+      },
+    ),
   ).order;
 }
-export async function deleteOrder(id: string, revision: number): Promise<void> {
-  await api<unknown>(`/orders/${encodeURIComponent(id)}?revision=${revision}`, {
+export async function deleteOrder(
+  companyId: string,
+  id: string,
+  revision: number,
+): Promise<void> {
+  const query = new URLSearchParams({
+    company: companyId,
+    revision: String(revision),
+  });
+  await api<unknown>(`/orders/${encodeURIComponent(id)}?${query}`, {
     method: "DELETE",
   });
 }
 export async function fetchOrderHistory(
+  companyId: string,
   id: string,
 ): Promise<OrderHistoryPayload> {
   return orderHistoryPayloadSchema.parse(
-    await api<unknown>(`/orders/${encodeURIComponent(id)}/history`),
+    await api<unknown>(
+      `/orders/${encodeURIComponent(id)}/history?company=${encodeURIComponent(companyId)}`,
+    ),
   );
 }
 export async function restoreOrderVersion(
+  companyId: string,
   id: string,
   version: number,
 ): Promise<OrderRecord> {
   return orderEnvelopeSchema.parse(
     await api<unknown>(
-      `/orders/${encodeURIComponent(id)}/versions/${version}/restore`,
+      `/orders/${encodeURIComponent(id)}/versions/${version}/restore?company=${encodeURIComponent(companyId)}`,
       { method: "POST" },
     ),
   ).order;

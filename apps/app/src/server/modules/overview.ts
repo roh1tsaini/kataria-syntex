@@ -17,8 +17,6 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
-import type { WorkRoleAccess } from "@kataria-syntex/shared/work-role-core";
 import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
 import {
   OVERVIEW_INITIAL_BATCH,
@@ -27,7 +25,6 @@ import {
 import type {
   OverviewCriteria,
   OverviewCursor,
-  OverviewLane,
   OverviewLanePage,
   OverviewResponse,
 } from "@kataria-syntex/shared/overview";
@@ -40,8 +37,6 @@ import type {
   JobWorkSendRecord,
   OperationRecords,
 } from "@kataria-syntex/shared/packing-challan";
-import { AuthorizationError } from "../auth/permissions";
-import type { AuthContext } from "../auth/session";
 import {
   batches,
   colors,
@@ -65,37 +60,6 @@ import {
   decodeOperationRecord,
   operationSearchWord,
 } from "./operation-records";
-
-function overviewPermissions(
-  auth: AuthContext,
-  profile?: { role: string; workRole: WorkRoleAccess | null },
-) {
-  const actor = profile ?? {
-    role: auth.role,
-    workRole: auth.workPermissions
-      ? {
-          id: auth.workRoleId ?? auth.userId,
-          name: "",
-          permissions: auth.workPermissions,
-          allWorkPermissions: false,
-          version: auth.workRoleVersion ?? 1,
-        }
-      : null,
-  };
-  return {
-    orders: canWork(actor, "orders.view") || canWork(actor, "orders.manage"),
-    job_work: canWork(actor, "job_work.manage") || canWork(actor, "stock.view"),
-    packing: canWork(actor, "stock.view") || canWork(actor, "packing.manage"),
-    challans: canWork(actor, "stock.view") || canWork(actor, "challans.manage"),
-  };
-}
-
-function isLanePermitted(
-  lane: OverviewLane,
-  allowed: ReturnType<typeof overviewPermissions>,
-) {
-  return allowed[lane];
-}
 
 /** Company-day ISO date, so "recent" follows the Indian business day. */
 function recentDateCutoff(days: number): string {
@@ -709,20 +673,14 @@ async function queryPackingLane(
 
 export async function readOverview(
   db: Database,
-  auth: AuthContext,
   criteria: OverviewCriteria,
   scope: string,
   cursor?: OverviewCursor,
-  profile?: { role: string; workRole: WorkRoleAccess | null },
 ): Promise<OverviewResponse | OverviewLanePage> {
-  const allowed = overviewPermissions(auth, profile);
   const words = registerWords(criteria.q);
   const recentChallans = recentDateCutoff(30);
 
   if (criteria.lane) {
-    if (!isLanePermitted(criteria.lane, allowed)) {
-      throw new AuthorizationError();
-    }
     if (criteria.lane === "orders") {
       const result = await queryOrdersLane(
         db,
@@ -788,68 +746,63 @@ export async function readOverview(
 
   const [ordersData, jobWorkData, packingData, challansData] =
     await Promise.all([
-      allowed.orders
-        ? queryOrdersLane(
-            db,
-            criteria.company,
-            words,
-            scope,
-            OVERVIEW_INITIAL_BATCH,
-          )
-        : Promise.resolve(null),
-      allowed.job_work
-        ? queryJobWorkLane(
-            db,
-            criteria.company,
-            words,
-            scope,
-            OVERVIEW_INITIAL_BATCH,
-          )
-        : Promise.resolve(null),
-      allowed.packing
-        ? queryPackingLane(
-            db,
-            criteria.company,
-            words,
-            scope,
-            OVERVIEW_INITIAL_BATCH,
-          )
-        : Promise.resolve(null),
-      allowed.challans
-        ? queryOperationLane(
-            db,
-            "challan",
-            "challans",
-            criteria.company,
-            words,
-            scope,
-            OVERVIEW_INITIAL_BATCH,
-            undefined,
-            recentChallans,
-          )
-        : Promise.resolve(null),
+      queryOrdersLane(
+        db,
+        criteria.company,
+        words,
+        scope,
+        OVERVIEW_INITIAL_BATCH,
+      ),
+      queryJobWorkLane(
+        db,
+        criteria.company,
+        words,
+        scope,
+        OVERVIEW_INITIAL_BATCH,
+      ),
+      queryPackingLane(
+        db,
+        criteria.company,
+        words,
+        scope,
+        OVERVIEW_INITIAL_BATCH,
+      ),
+      queryOperationLane(
+        db,
+        "challan",
+        "challans",
+        criteria.company,
+        words,
+        scope,
+        OVERVIEW_INITIAL_BATCH,
+        undefined,
+        recentChallans,
+      ),
     ]);
 
   return {
-    allowed,
-    summary: {
-      ordersCount: ordersData ? ordersData.count : null,
-      jobWorkCount: jobWorkData ? jobWorkData.count : null,
-      jobWorkPendingKg: jobWorkData ? jobWorkData.pendingKg : null,
-      jobWorkOverdueCount: jobWorkData ? jobWorkData.overdueCount : null,
-      packingCount: packingData ? packingData.count : null,
-      packingBoxesCount: packingData ? packingData.boxesCount : null,
-      packingNetKg: packingData ? packingData.netKg : null,
-      packingAvailableBoxesCount: packingData
-        ? packingData.availableBoxes
-        : null,
-      packingAvailableNetKg: packingData ? packingData.availableKg : null,
-      challansCount: challansData ? challansData.count : null,
-      challansNetKg: challansData ? challansData.netKg : null,
+    allowed: {
+      orders: true,
+      job_work: true,
+      packing: true,
+      challans: true,
     },
-    orders: ordersData ? ordersData.slice : null,
-    job_work: jobWorkData ? jobWorkData.slice : null,
-    packing: packingData ? packingData.slice : null,
-    challans: challansData ? challansData.slice : null,
+    summary: {
+      ordersCount: ordersData.count,
+      jobWorkCount: jobWorkData.count,
+      jobWorkPendingKg: jobWorkData.pendingKg,
+      jobWorkOverdueCount: jobWorkData.overdueCount,
+      packingCount: packingData.count,
+      packingBoxesCount: packingData.boxesCount,
+      packingNetKg: packingData.netKg,
+      packingAvailableBoxesCount: packingData.availableBoxes,
+      packingAvailableNetKg: packingData.availableKg,
+      challansCount: challansData.count,
+      challansNetKg: challansData.netKg,
+    },
+    orders: ordersData.slice,
+    job_work: jobWorkData.slice,
+    packing: packingData.slice,
+    challans: challansData.slice,
   };
 }

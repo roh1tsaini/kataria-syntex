@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import {
   analysisQuerySchema,
-  hasAnalysisAccess,
   type AnalysisAlertRow,
   type AnalysisResponse,
   type JobWorkerBalanceRow,
@@ -9,7 +8,6 @@ import {
   type PackingGodownRow,
 } from "@kataria-syntex/shared/analysis";
 import {
-  canWork,
   challanRowWeights,
   packingBoxWeights,
   roundKg3,
@@ -58,10 +56,6 @@ export function demoAnalysisApi({
   app.get("/", (c) => {
     const parsed = analysisQuerySchema.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    // Any business work permission opens Match & Analysis, like the server.
-    if (!hasAnalysisAccess((permission) => canWork(data.user, permission))) {
-      return c.json({ error: "forbidden" }, 403);
-    }
     const criteria = parsed.data;
     const company = criteria.company;
     if (!data.companies.some((row) => row.id === company)) {

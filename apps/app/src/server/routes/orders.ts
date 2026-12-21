@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { coerce, iso, object, string, uuid } from "zod";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { ORDER_CREATE_OPERATION_SCOPE } from "@kataria-syntex/shared/orders-core";
 import {
   orderCreateInputSchema,
@@ -12,7 +11,6 @@ import {
   orderUpdateInputSchema,
 } from "@kataria-syntex/shared/orders";
 import { requireAuth } from "../auth/session";
-import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { HistoryError } from "../lib/history";
@@ -37,6 +35,7 @@ import {
 import type { AuthEnv } from "./auth-shared";
 
 const idSchema = string().trim().min(1).max(36);
+const companyQuery = object({ company: idSchema });
 const duplicateQuerySchema = object({
   company: idSchema,
   partyId: idSchema,
@@ -47,13 +46,6 @@ const revisionSchema = coerce.number().int().positive().safe();
 
 export const ordersRoute = new Hono<AuthEnv>();
 ordersRoute.use("*", requireAuth);
-ordersRoute.use(
-  "*",
-  requireWorkPermission("orders.manage", {
-    includeStockView: false,
-    readPermissions: ["orders.view"],
-  }),
-);
 ordersRoute.onError((error, c) => {
   if (
     error instanceof OrderError &&
@@ -126,8 +118,6 @@ ordersRoute.get("/duplicate-check", async (c) => {
   });
 });
 ordersRoute.get("/operations/:id", async (c) => {
-  if (!canWork(c.get("profile"), "orders.manage"))
-    return apiError(c, "forbidden", 403);
   const id = c.req.param("id");
   if (!uuid().safeParse(id).success || id !== id.toLowerCase())
     return apiError(c, "invalid_request", 400);
@@ -165,20 +155,39 @@ ordersRoute.post("/", async (c) => {
 });
 ordersRoute.put("/:id", async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
+  const query = companyQuery.safeParse(c.req.query());
   const body = await readJson(c.req, orderUpdateInputSchema);
-  if (!id.success || !body) return apiError(c, "invalid_request", 400);
-  return c.json(await updateOrder(getDb(c.env), c.get("auth"), id.data, body));
+  if (!id.success || !query.success || !body)
+    return apiError(c, "invalid_request", 400);
+  return c.json(
+    await updateOrder(
+      getDb(c.env),
+      c.get("auth"),
+      query.data.company,
+      id.data,
+      body,
+    ),
+  );
 });
 ordersRoute.post("/:id/status", async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
+  const query = companyQuery.safeParse(c.req.query());
   const body = await readJson(c.req, orderStatusActionSchema);
-  if (!id.success || !body) return apiError(c, "invalid_request", 400);
+  if (!id.success || !query.success || !body)
+    return apiError(c, "invalid_request", 400);
   return c.json(
-    await changeOrderStatus(getDb(c.env), c.get("auth"), id.data, body),
+    await changeOrderStatus(
+      getDb(c.env),
+      c.get("auth"),
+      query.data.company,
+      id.data,
+      body,
+    ),
   );
 });
 ordersRoute.delete("/:id", async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
+  const query = companyQuery.safeParse(c.req.query());
   const queryRevision = c.req.query("revision");
   const revision =
     queryRevision === undefined
@@ -190,25 +199,37 @@ ordersRoute.delete("/:id", async (c) => {
       : revision?.success
         ? revision.data
         : undefined;
-  if (!id.success || value === undefined)
+  if (!id.success || !query.success || value === undefined)
     return apiError(c, "invalid_request", 400);
-  await deleteOrder(getDb(c.env), c.get("auth"), id.data, value);
+  await deleteOrder(
+    getDb(c.env),
+    c.get("auth"),
+    query.data.company,
+    id.data,
+    value,
+  );
   return c.body(null, 204);
 });
 ordersRoute.get("/:id/history", async (c) => {
   const id = idSchema.safeParse(c.req.param("id"));
-  if (!id.success) return apiError(c, "invalid_request", 400);
-  return c.json(await getOrderHistory(getDb(c.env), id.data));
+  const query = companyQuery.safeParse(c.req.query());
+  if (!id.success || !query.success) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await getOrderHistory(getDb(c.env), query.data.company, id.data),
+  );
 });
 ordersRoute.post("/:id/versions/:version/restore", async (c) => {
   const params = object({ id: idSchema, version: revisionSchema }).safeParse(
     c.req.param(),
   );
-  if (!params.success) return apiError(c, "invalid_request", 400);
+  const query = companyQuery.safeParse(c.req.query());
+  if (!params.success || !query.success)
+    return apiError(c, "invalid_request", 400);
   return c.json(
     await restoreOrderVersion(
       getDb(c.env),
       c.get("auth"),
+      query.data.company,
       params.data.id,
       params.data.version,
     ),

@@ -14,7 +14,7 @@ export const operationRecords = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey(),
     kind: varchar("kind", { length: 24 }).notNull(),
-    companyId: varchar("company_id", { length: 36 }),
+    companyId: varchar("company_id", { length: 36 }).notNull(),
     date: varchar("date", { length: 10 }).notNull(),
     data: longtext("data").notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),

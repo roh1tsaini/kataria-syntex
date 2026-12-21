@@ -5,7 +5,6 @@ import {
   newOrder,
   orderFormPage,
 } from "./fixtures/app";
-import { signInAsStaff } from "./fixtures/staff-route";
 
 const SCROLL_CONTAINER =
   ".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible";
@@ -321,7 +320,7 @@ test("Settings follows section history and keyboard access at each width", async
       );
     }
     // Six section links: Appearance, Contrast, Controls, Updates, Connected
-    // devices, Security.
+    // devices, Account.
     await expect(
       dialog
         .getByRole("navigation", { name: "Settings sections" })
@@ -332,14 +331,14 @@ test("Settings follows section history and keyboard access at each width", async
       dialog.getByRole("searchbox", { name: "Search settings" }),
     ).toBeVisible();
     await dialog.getByRole("link", { name: "Updates", exact: true }).click();
-    await dialog.getByRole("link", { name: "Security", exact: true }).click();
+    await dialog.getByRole("link", { name: "Account", exact: true }).click();
     await page.goBack();
     await expect(
       dialog.getByRole("heading", { name: "Updates", exact: true }),
     ).toBeVisible();
     await page.goForward();
     await expect(
-      dialog.getByRole("heading", { name: "Security", exact: true }),
+      dialog.getByRole("heading", { name: "Account", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -356,39 +355,39 @@ test("Settings follows section history and keyboard access at each width", async
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // The phone index groups its links under three category headings, each in
-  // its own card: General, App & Device, Access & Safety.
+  // its own card: Account, General, App & Device.
   const nav = page.locator(".settings-page-navigation");
   await expect(nav).toBeVisible();
   await expect(nav.locator(".settings-nav-category")).toHaveText([
+    "Account",
     "General",
     "App & Device",
-    "Access & Safety",
   ]);
   await expect(nav.locator(".settings-nav-group")).toHaveCount(3);
   await expect(nav.locator(".settings-nav-list")).toHaveCount(3);
 
-  // General files Appearance and Contrast, App & Device files Controls and
-  // Updates, and Access & Safety files Connected devices and Security.
-  // Phone rows are single-line: icon, heading and chevron only, so each
-  // link's accessible name is exactly its heading.
+  // Account files Account and Connected devices, General files Appearance and
+  // Contrast, and App & Device files Controls and Updates. Phone rows are
+  // single-line: icon, heading and chevron only, so each link's accessible
+  // name is exactly its heading.
   const groups = nav.locator(".settings-nav-group");
   await expect(
-    groups.nth(0).getByRole("link", { name: "Appearance", exact: true }),
+    groups.nth(0).getByRole("link", { name: "Account", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(0).getByRole("link", { name: "Contrast", exact: true }),
+    groups.nth(0).getByRole("link", { name: "Connected devices", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: "Controls", exact: true }),
+    groups.nth(1).getByRole("link", { name: "Appearance", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(1).getByRole("link", { name: "Updates", exact: true }),
+    groups.nth(1).getByRole("link", { name: "Contrast", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(2).getByRole("link", { name: "Connected devices", exact: true }),
+    groups.nth(2).getByRole("link", { name: "Controls", exact: true }),
   ).toBeVisible();
   await expect(
-    groups.nth(2).getByRole("link", { name: "Security", exact: true }),
+    groups.nth(2).getByRole("link", { name: "Updates", exact: true }),
   ).toBeVisible();
 
   // No description line renders under any row heading.
@@ -434,9 +433,9 @@ test("Settings follows section history and keyboard access at each width", async
   ).toBeVisible();
 
   // The section title owns focus; on phone Search precedes it in the header.
-  await page.goto("/settings?section=security");
+  await page.goto("/settings?section=account");
   await expect(
-    page.getByRole("heading", { name: "Security", exact: true }),
+    page.getByRole("heading", { name: "Account", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   if (isMobile) {
@@ -489,35 +488,35 @@ test("wide Settings groups the rail into categories under a Settings / Section h
   const groups = rail.locator(".settings-nav-group");
   await expect(groups).toHaveCount(3);
   await expect(rail.locator(".settings-nav-category")).toHaveText([
+    "Account",
     "General",
     "App & Device",
-    "Access & Safety",
   ]);
-  // General files Appearance and Contrast, App & Device files Controls and
-  // Updates, and Access & Safety files Connected devices and Security.
+  // Account files Account and Connected devices, General files Appearance and
+  // Contrast, and App & Device files Controls and Updates.
   await expect(groups.nth(0).getByRole("link")).toHaveText([
+    "Account",
+    "Connected devices",
+  ]);
+  await expect(groups.nth(1).getByRole("link")).toHaveText([
     "Appearance",
     "Contrast",
   ]);
-  await expect(groups.nth(1).getByRole("link")).toHaveText([
+  await expect(groups.nth(2).getByRole("link")).toHaveText([
     "Controls",
     "Updates",
-  ]);
-  await expect(groups.nth(2).getByRole("link")).toHaveText([
-    "Connected devices",
-    "Security",
   ]);
 
   // Following a rail link moves the breadcrumb section with the pane.
   await groups
-    .nth(2)
-    .getByRole("link", { name: "Security", exact: true })
+    .nth(0)
+    .getByRole("link", { name: "Account", exact: true })
     .click();
-  await expect(page).toHaveURL(/section=security/);
-  await expect(header.locator("h1")).toHaveText("Security");
+  await expect(page).toHaveURL(/section=account/);
+  await expect(header.locator("h1")).toHaveText("Account");
   await expect(dialog.locator("h1")).toHaveCount(1);
   await expect(
-    rail.getByRole("link", { name: "Security", exact: true }),
+    rail.getByRole("link", { name: "Account", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 });
 
@@ -671,7 +670,7 @@ test("wide Settings search finds the Connected devices parts", async ({
     /settings-anchor-flash/,
   );
 
-  // "sign in device" finds the owner-only Sign in device action.
+  // "sign in device" finds the Sign in device action.
   await search.fill("sign in device");
   await expect(hits).toHaveCount(1);
   await expect(hits.locator(".settings-search-hit-title")).toHaveText(
@@ -682,10 +681,9 @@ test("wide Settings search finds the Connected devices parts", async ({
   );
 });
 
-test("wide Settings search hides owner-only Security parts from staff", async ({
+test("wide Settings search finds the Account parts and no removed admin parts", async ({
   page,
   isMobile,
-  demoApi,
 }) => {
   test.skip(isMobile, "Settings search is wide only");
   await page.goto("/settings?section=appearance");
@@ -694,82 +692,25 @@ test("wide Settings search hides owner-only Security parts from staff", async ({
   const search = dialog.getByRole("searchbox", { name: "Search settings" });
   const hits = dialog.locator(".settings-search-hit");
 
-  // The owner's search lists the owner-only Security parts.
-  await search.fill("staff");
+  // "account" finds Name and contact and Sign out under Account.
+  await search.fill("account");
   await expect(hits).toHaveCount(2);
   await expect(hits.locator(".settings-search-hit-title")).toHaveText([
-    "Staff sign-in codes",
-    "Staff",
-  ]);
-  await expect(hits.locator(".settings-search-hit-category")).toHaveText([
-    "Security",
-    "Security",
-  ]);
-
-  // A staff signer never sees them: the same query matches nothing.
-  const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
-    user: Record<string, unknown>;
-  };
-  await signInAsStaff(page, user, {
-    id: "33333333-3333-4333-8333-333333333333",
-    name: "Stock viewer",
-    permissions: ["stock.view"],
-  });
-  await page.reload();
-  await expect(dialog).toBeVisible();
-  await search.fill("staff");
-  await expect(hits).toHaveCount(0);
-  await expect(dialog.locator(".settings-search-empty")).toHaveText(
-    "No settings match your search.",
-  );
-
-  // The Security parts a staff signer may reach still match under their section.
-  await search.fill("security");
-  await expect(hits).toHaveCount(2);
-  await expect(hits.locator(".settings-search-hit-title")).toHaveText([
-    "Account",
+    "Name and contact",
     "Sign out",
   ]);
-});
+  await expect(hits.locator(".settings-search-hit-category")).toHaveText([
+    "Account",
+    "Account",
+  ]);
 
-test("Settings management opens a work page and returns to Security", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/settings?section=security");
-  // Staff registration left the app (it happens in the owner's channel), so
-  // the management work page this opens is the work-role form.
-  const addRole = page.getByRole("button", {
-    name: "Add work role",
-    exact: true,
-  });
-  await addRole.scrollIntoViewIfNeeded();
-  const pane = page.locator(".settings-dialog-pane");
-  const before = isMobile
-    ? 0
-    : await pane.evaluate((element) => element.scrollTop);
-  await addRole.click();
-  const form = page.locator('[data-work-page="work-role"]');
-  await expect(form).toBeVisible();
-  await expect(page.locator("[data-settings-dialog]:visible")).toHaveCount(0);
-  await expect(page.locator("h1:visible")).toHaveCount(1);
-  expect(
-    await form.evaluate((element) =>
-      element.closest('[data-slot="dialog-content"]'),
-    ),
-  ).toBeNull();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page).not.toHaveURL(/task=/);
-  await expect(
-    page.getByRole("heading", { name: "Staff", exact: true }),
-  ).toBeVisible();
-  if (!isMobile) {
-    await expect(
-      page.getByRole("dialog", { name: "Settings", exact: true }),
-    ).toBeVisible();
-    await expect
-      .poll(() => pane.evaluate((element) => element.scrollTop))
-      .toBe(before);
+  // Removed admin parts match nothing.
+  for (const term of ["codes", "audit", "permissions"]) {
+    await search.fill(term);
+    await expect(hits).toHaveCount(0);
+    await expect(dialog.locator(".settings-search-empty")).toHaveText(
+      "No settings match your search.",
+    );
   }
 });
 

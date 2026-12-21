@@ -44,7 +44,7 @@ const receiveStockQuery = companyQuery.extend({
 });
 const versionParam = coerce.number().int().positive().max(2_147_483_647);
 
-export const jobWorkRoute = registerRoute("job_work.manage");
+export const jobWorkRoute = registerRoute();
 
 function deleteHandler(kind: "job_work_send" | "job_work_receive") {
   return async (c: Context<AuthEnv>) => {
@@ -63,7 +63,7 @@ function deleteHandler(kind: "job_work_send" | "job_work_receive") {
 }
 
 const sends = new Hono<AuthEnv>();
-registerSaveLookup(sends, "job_work.manage", "job_work_send.save");
+registerSaveLookup(sends, "job_work_send.save");
 
 sends.get("/", async (c) => {
   const query = jobWorkSendRegisterCriteriaSchema.safeParse(c.req.query());
@@ -209,7 +209,7 @@ sends.delete("/:id", deleteHandler("job_work_send"));
 jobWorkRoute.route("/sends", sends);
 
 const receives = new Hono<AuthEnv>();
-registerSaveLookup(receives, "job_work.manage", "job_work_receive.save");
+registerSaveLookup(receives, "job_work_receive.save");
 
 receives.get("/", async (c) => {
   const query = jobWorkReceiveRegisterCriteriaSchema.safeParse(c.req.query());

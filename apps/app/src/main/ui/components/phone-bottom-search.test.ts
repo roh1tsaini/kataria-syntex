@@ -93,7 +93,7 @@ test("a workspace route opens the Search page on its own category", () => {
   expect(routeSearchFilter("/masters")).toBe("masters");
   expect(routeSearchFilter("/masters/parties")).toBe("masters");
   expect(routeSearchFilter("/settings")).toBe("settings");
-  expect(routeSearchFilter("/settings/security")).toBe("settings");
+  expect(routeSearchFilter("/settings/account")).toBe("settings");
 });
 
 test("every other route starts on All", () => {

@@ -37,9 +37,8 @@ export function timingSafeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Unified sign-in code for every role (8 digits, see LOGIN_OTP_LENGTH in
- * packages/shared). Staff codes permit owner relay without a pre-approved
- * device, so the whole login flow uses the larger guess space.
+ * Unified 8-digit sign-in code for every active account and owner setup
+ * (see LOGIN_OTP_LENGTH in packages/shared). Stored only as a hash.
  */
 export function generateStaffOtpCode(): string {
   return randomNumericCode(8);

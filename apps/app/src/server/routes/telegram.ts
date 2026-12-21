@@ -25,9 +25,9 @@ telegramRoute.post("/webhook", async (c) => {
   const chatType =
     update.data.message?.chat.type ??
     update.data.callback_query?.message?.chat.type;
-  // The configured group chat is staff-code and alert delivery only: incoming
-  // group updates grant no command authority and are never processed. Every
-  // command runs in the sender's own private chat.
+  // The configured group chat is sign-in code and alert delivery only:
+  // incoming group updates grant no command authority and are never processed.
+  // Every command runs in the sender's own private chat.
   if (chatType === "private")
     await handleTelegramPrivateUpdate(c.env, supplied, update.data);
   // Confirmed mutations carry their own durable single-use proof. Telegram delivery

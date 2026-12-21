@@ -21,7 +21,6 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
   formatOrderNumber,
@@ -508,7 +507,6 @@ const OrdersTableList = memo(function OrdersTableList({
 
 export function OrdersPage() {
   const user = useAuth((s) => s.user);
-  const canManage = canWork(user, "orders.manage");
   const companyId = useMasters((s) => s.activeCompanyId);
   const loaded = useMasters((s) => s.loaded);
   const companies = useMasters((s) => s.companies);
@@ -674,7 +672,7 @@ export function OrdersPage() {
   const recoverRowFocusRef = useRef<(id: string) => void>(() => undefined);
   const undoCompletedOrder = useCallback(
     async (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
-      if (!canManage || statusBusyRef.current) return;
+      if (statusBusyRef.current) return;
       statusBusyRef.current = true;
       try {
         const reverted = await undoOrderCompletion(
@@ -701,7 +699,7 @@ export function OrdersPage() {
         statusBusyRef.current = false;
       }
     },
-    [cacheOrder, canManage, refresh, status],
+    [cacheOrder, refresh, status],
   );
   const openCompletionReason = useCallback(
     (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
@@ -720,10 +718,10 @@ export function OrdersPage() {
       target: OrderStatus,
       cancelScope?: "remaining" | "all",
     ) => {
-      if (!canManage || statusBusyRef.current) return;
+      if (statusBusyRef.current) return;
       statusBusyRef.current = true;
       try {
-        const updated = await changeOrderStatus(order.id, {
+        const updated = await changeOrderStatus(order.companyId, order.id, {
           target: "order",
           status: target,
           revision: order.revision,
@@ -764,23 +762,10 @@ export function OrdersPage() {
         statusBusyRef.current = false;
       }
     },
-    [
-      cacheOrder,
-      canManage,
-      openCompletionReason,
-      refresh,
-      status,
-      undoCompletedOrder,
-    ],
+    [cacheOrder, openCompletionReason, refresh, status, undoCompletedOrder],
   );
   const requestStatusChange = useCallback(
     (order: OrderRecord, target: OrderStatus) => {
-      if (!canManage) {
-        toastError(
-          "You don't have permission to change order status. Ask the owner for access.",
-        );
-        return;
-      }
       if (!canTransitionOrder(order, target)) {
         toastError(unsupportedOrderDropReason(target));
         return;
@@ -814,7 +799,7 @@ export function OrdersPage() {
         onConfirm: () => applyOrderStatus(order, "cancelled", "all"),
       });
     },
-    [applyOrderStatus, canManage, confirm],
+    [applyOrderStatus, confirm],
   );
   const clear = useCallback(() => {
     setSearch("");
@@ -968,36 +953,34 @@ export function OrdersPage() {
     (row: OrderRecord): RegisterAction[] => {
       const num = formatOrderNumber(row.number);
       const list: RegisterAction[] = [];
-      if (canManage) {
-        if (row.status === "completed" || row.status === "cancelled") {
-          if (canTransitionOrder(row, "open")) {
-            list.push({
-              label: "Reopen",
-              name: `Reopen ${num}`,
-              icon: RotateCcw,
-              onSelect: () => requestStatusChange(row, "open"),
-            });
-          }
-        } else {
-          const showCompleteDirectly =
-            (row.status === "in_progress" || !phone) &&
-            canTransitionOrder(row, "completed");
-          const completeAction: RegisterAction = {
-            label: "Complete",
-            name: `Complete ${num}`,
-            icon: Check,
-            onSelect: () => requestStatusChange(row, "completed"),
-          };
-          const changeStatusAction: RegisterAction = {
-            label: "Change status",
-            name: `Change status for ${num}`,
-            icon: ArrowRightLeft,
-            onSelect: () => setStatusPickerOrder(row),
-          };
-          // Complete leads wherever it shows, so every row reads the same.
-          if (showCompleteDirectly) list.push(completeAction);
-          list.push(changeStatusAction);
+      if (row.status === "completed" || row.status === "cancelled") {
+        if (canTransitionOrder(row, "open")) {
+          list.push({
+            label: "Reopen",
+            name: `Reopen ${num}`,
+            icon: RotateCcw,
+            onSelect: () => requestStatusChange(row, "open"),
+          });
         }
+      } else {
+        const showCompleteDirectly =
+          (row.status === "in_progress" || !phone) &&
+          canTransitionOrder(row, "completed");
+        const completeAction: RegisterAction = {
+          label: "Complete",
+          name: `Complete ${num}`,
+          icon: Check,
+          onSelect: () => requestStatusChange(row, "completed"),
+        };
+        const changeStatusAction: RegisterAction = {
+          label: "Change status",
+          name: `Change status for ${num}`,
+          icon: ArrowRightLeft,
+          onSelect: () => setStatusPickerOrder(row),
+        };
+        // Complete leads wherever it shows, so every row reads the same.
+        if (showCompleteDirectly) list.push(completeAction);
+        list.push(changeStatusAction);
       }
       list.push({
         label: "History",
@@ -1007,7 +990,7 @@ export function OrdersPage() {
       });
       return list;
     },
-    [canManage, history, phone, requestStatusChange],
+    [history, phone, requestStatusChange],
   );
   const renderBoardCard = useCallback(
     (row: OrderRecord) => ({
@@ -1027,31 +1010,23 @@ export function OrdersPage() {
   );
   const dragMovesFor = useCallback(
     (row: OrderRecord) =>
-      canManage
-        ? columns
-            .filter(
-              (column) =>
-                column.id !== row.status && canTransitionOrder(row, column.id),
-            )
-            .map((column) => ({
-              targetId: column.id,
-              label: transitionActionLabel(column.id),
-              onMove: () => requestStatusChange(row, column.id),
-            }))
-        : [],
-    [canManage, requestStatusChange],
+      columns
+        .filter(
+          (column) =>
+            column.id !== row.status && canTransitionOrder(row, column.id),
+        )
+        .map((column) => ({
+          targetId: column.id,
+          label: transitionActionLabel(column.id),
+          onMove: () => requestStatusChange(row, column.id),
+        })),
+    [requestStatusChange],
   );
   const onUnsupportedDrop = useCallback(
     (_row: OrderRecord, targetId: string) => {
-      if (!canManage) {
-        toastError(
-          "You don't have permission to change order status. Ask the owner for access.",
-        );
-        return;
-      }
       toastError(unsupportedOrderDropReason(targetId as OrderStatus));
     },
-    [canManage],
+    [],
   );
   const pickerTransitions = useMemo(() => {
     if (!statusPickerOrder) return [];
@@ -1137,16 +1112,12 @@ export function OrdersPage() {
           <PageHeader
             title="Orders"
             action={
-              <>
-                {canManage && (
-                  <PagePrimaryAction
-                    disabled={!companyId}
-                    onClick={() => appendLayer({ kind: "new" })}
-                    icon={<Plus aria-hidden />}
-                    label="New order"
-                  />
-                )}
-              </>
+              <PagePrimaryAction
+                disabled={!companyId}
+                onClick={() => appendLayer({ kind: "new" })}
+                icon={<Plus aria-hidden />}
+                label="New order"
+              />
             }
           />
           {loaded && companies.length === 0 ? (
@@ -1161,16 +1132,14 @@ export function OrdersPage() {
                     Orders belong to a company.
                   </EmptyDescription>
                 </EmptyHeader>
-                {canWork(user, "masters.manage") && (
-                  <EmptyContent>
-                    <Button
-                      nativeButton={false}
-                      render={<Link to="/masters?list=company" />}
-                    >
-                      Add company
-                    </Button>
-                  </EmptyContent>
-                )}
+                <EmptyContent>
+                  <Button
+                    nativeButton={false}
+                    render={<Link to="/masters?list=company" />}
+                  >
+                    Add company
+                  </Button>
+                </EmptyContent>
               </Empty>
             </RegisterCard>
           ) : (
@@ -1446,8 +1415,7 @@ export function OrdersPage() {
                   </ScreenNotice>
                 </WorkPage>
               ) : (
-                companyId &&
-                canManage && (
+                companyId && (
                   <OrderForm
                     companyId={companyId}
                     order={null}
@@ -1507,17 +1475,12 @@ export function OrdersPage() {
                 width={layer.kind === "edit" ? "form" : "compact"}
                 hasDescription={layer.kind !== "edit"}
                 title={layer.kind === "history" ? "Change history" : undefined}
-                actionLabel={
-                  layer.kind === "edit" && canManage
-                    ? "Save changes"
-                    : undefined
-                }
+                actionLabel={layer.kind === "edit" ? "Save changes" : undefined}
                 onBack={back}
               />
             ) : layer.kind === "detail" ? (
               <OrderDetailsPage
                 order={record}
-                canManage={canManage}
                 onBack={back}
                 onEdit={() => appendLayer({ kind: "edit", id: layer.id })}
                 onHistory={() => history(layer.id)}
@@ -1544,12 +1507,6 @@ export function OrdersPage() {
                   await detail?.refetch();
                 }}
               />
-            ) : layer.kind === "edit" && !canManage ? (
-              <WorkPage id="order-access" title="Order" onBack={back}>
-                <ScreenNotice tone="error">
-                  You do not have permission to edit orders.
-                </ScreenNotice>
-              </WorkPage>
             ) : layer.kind === "edit" ? (
               <OrderForm
                 companyId={companyId}
@@ -1571,7 +1528,6 @@ export function OrdersPage() {
               >
                 <OrderHistoryPage
                   order={record}
-                  canRestore={canManage && canWork(user, "history.restore")}
                   onBack={back}
                   onRestored={saved}
                 />

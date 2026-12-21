@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import {
-  canWork,
   formatOrderNumber,
   searchQuerySchema,
   searchResponseSchema,
@@ -52,11 +51,7 @@ export function demoSearchApi({
       challans: [],
       masters: [],
     };
-    if (
-      company &&
-      allowed("orders") &&
-      (canWork(data.user, "orders.view") || canWork(data.user, "orders.manage"))
-    )
+    if (company && allowed("orders"))
       result.orders = orders
         .listActiveOrders(company)
         .filter(
@@ -87,11 +82,7 @@ export function demoSearchApi({
           badge: o.status,
           href: `/orders?task=detail:${o.id}`,
         }));
-    if (
-      company &&
-      allowed("packing") &&
-      (canWork(data.user, "stock.view") || canWork(data.user, "packing.manage"))
-    ) {
+    if (company && allowed("packing")) {
       result.packing = operations
         .listActiveRecords("packing", company)
         .filter(
@@ -139,12 +130,7 @@ export function demoSearchApi({
           };
         });
     }
-    if (
-      company &&
-      allowed("challans") &&
-      (canWork(data.user, "stock.view") ||
-        canWork(data.user, "challans.manage"))
-    ) {
+    if (company && allowed("challans")) {
       result.challans = operations
         .listActiveRecords("challan", company)
         .filter(
@@ -183,11 +169,7 @@ export function demoSearchApi({
           href: `/challans?task=view:${r.id}`,
         }));
     }
-    if (
-      company &&
-      allowed("job_work") &&
-      canWork(data.user, "job_work.manage")
-    ) {
+    if (company && allowed("job_work")) {
       const sends = operations
         .listActiveRecords("job_work_send", company)
         .filter(
@@ -266,9 +248,7 @@ export function demoSearchApi({
         .slice(0, 6)
         .map((row) => row.hit);
     }
-    const masterAccess =
-      canWork(data.user, "stock.view") || canWork(data.user, "masters.manage");
-    if (allowed("masters") && masterAccess) {
+    if (allowed("masters")) {
       const badgeFor = {
         company: "Company",
         party: "Party",
