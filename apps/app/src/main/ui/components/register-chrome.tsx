@@ -130,14 +130,6 @@ export function RegisterCardFacts({
   );
 }
 
-/**
- * Row, receipt-card and board actions share one labelled soft capsule so
- * Send, Check stock, History, Details and Restore read as one set. A loading
- * frame renders the same control, disabled, so its column keeps the width the
- * loaded group asks for.
- */
-export const REGISTER_ACTION = { variant: "secondary", size: "sm" } as const;
-
 export function RegisterCardActions({
   children,
   status,

@@ -26,7 +26,7 @@ colorRecipesRoute.onError((error, c) => {
   throw error;
 });
 
-/** The detached color-name list, alphabetical. */
+/** Recipes sort by denier, then the joined color name and id. */
 colorRecipesRoute.get("/", async (c) => {
   return c.json({ items: await listColorRecipes(getDb(c.env)) });
 });

@@ -439,6 +439,11 @@ export function OrderForm({
   const [location, setLocation] = useState<string | null>(
     order?.deliveryLocationId ?? null,
   );
+  // Quick-add Party draft: an optional first delivery address, plus the
+  // location ids quick-adds created, so the picker's follow-up onChange
+  // selects the new location instead of clearing it.
+  const [quickAddAddress, setQuickAddAddress] = useState("");
+  const quickAddLocationIds = useRef(new Map<string, string>());
   const [notes, setNotes] = useState(order?.notes ?? "");
   const [lines, setLines] = useState<Line[]>(() => {
     if (order) {
@@ -502,8 +507,8 @@ export function OrderForm({
     enabled: Boolean(account),
   });
   // Records derive straight from the cached queries. Quick-add patches the
-  // same cache (acceptRecord for color, store invalidation for party), so no
-  // local mirror is needed.
+  // same cache (acceptRecord for color, addParty for party), so no local
+  // mirror is needed.
   const records = partyQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const colors = colorQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const mastersError = partyQuery.error ?? colorQuery.error;
@@ -924,16 +929,47 @@ export function OrderForm({
                 onChange={(id) => {
                   setParty(id);
                   clearError("partyId");
-                  if (id !== party) setLocation(null);
+                  if (id !== party) {
+                    // A just-quick-added party keeps the location its add
+                    // created; switching to any other party clears it.
+                    const added =
+                      id === null
+                        ? undefined
+                        : quickAddLocationIds.current.get(id);
+                    if (id !== null && added !== undefined) {
+                      quickAddLocationIds.current.delete(id);
+                      setLocation(added);
+                    } else {
+                      setLocation(null);
+                    }
+                  }
                 }}
                 addLabel="Add party"
                 onAdd={
-                  canWork(user, "masters.manage")
+                  canAddMasters
                     ? async (name) => {
-                        // addParty invalidates the master-list cache; the
-                        // derived records refetch without a separate fetch.
-                        const created = await addParty(name);
+                        // addParty patches the full record, locations
+                        // included, into the master-list cache, so the new
+                        // address is selectable without a refetch.
+                        const created = await addParty(name, quickAddAddress);
+                        setQuickAddAddress("");
+                        const locationId = created.locations[0]?.id;
+                        if (locationId)
+                          quickAddLocationIds.current.set(
+                            created.id,
+                            locationId,
+                          );
                         return created.id;
+                      }
+                    : undefined
+                }
+                addExtraField={
+                  canAddMasters
+                    ? {
+                        label: "Delivery address (optional)",
+                        value: quickAddAddress,
+                        onChange: setQuickAddAddress,
+                        maxLength: 1000,
                       }
                     : undefined
                 }

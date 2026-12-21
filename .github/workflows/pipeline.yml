@@ -870,6 +870,8 @@ jobs:
         shell: bash
         env:
           APP_URL: ${{ vars.APP_URL }}
+          APP_TURNSTILE_SITE_KEY: ${{ vars.APP_TURNSTILE_SITE_KEY }}
+          APP_TURNSTILE_SECRET_KEY: ${{ secrets.APP_TURNSTILE_SECRET_KEY }}
           TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
           TELEGRAM_GROUP_ID: ${{ vars.TELEGRAM_GROUP_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -880,6 +882,9 @@ jobs:
           set -euo pipefail
           [ -n "${APP_URL:-}" ] || { echo "::error::APP_URL is not set"; exit 1; }
           [ -n "${DATABASE_URL:-}" ] || { echo "::error::TIDB_DATABASE_URL secret is not set"; exit 1; }
+          if [ -z "${APP_TURNSTILE_SITE_KEY:-}" ] || [ -z "${APP_TURNSTILE_SECRET_KEY:-}" ]; then
+            echo "::warning::APP_TURNSTILE_SITE_KEY and APP_TURNSTILE_SECRET_KEY must both be set. Browser sign-in stays closed until both are set."
+          fi
           case "$APP_URL" in
             https://*) APP_ORIGIN="${APP_URL%/}" ;;
             http://*) echo "::error::APP_URL must use HTTPS"; exit 1 ;;
@@ -948,24 +953,31 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun scripts/ci/ensure-r2-bucket.ts
 
-      - name: Configure app owner
+      - name: Configure app variables
         working-directory: apps/app
         env:
+          APP_TURNSTILE_SITE_KEY: ${{ vars.APP_TURNSTILE_SITE_KEY }}
+          APP_TURNSTILE_SECRET_KEY: ${{ secrets.APP_TURNSTILE_SECRET_KEY }}
           TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
           TELEGRAM_GROUP_ID: ${{ vars.TELEGRAM_GROUP_ID }}
         run: |
           set -euo pipefail
           sed -i "s/\"TELEGRAM_ADMIN_ID\": \"\"/\"TELEGRAM_ADMIN_ID\": \"$TELEGRAM_ADMIN_ID\"/" wrangler.jsonc
           sed -i "s/\"TELEGRAM_GROUP_ID\": \"\"/\"TELEGRAM_GROUP_ID\": \"$TELEGRAM_GROUP_ID\"/" wrangler.jsonc
+          if [ -n "${APP_TURNSTILE_SITE_KEY:-}" ] && [ -n "${APP_TURNSTILE_SECRET_KEY:-}" ]; then
+            sed -i "s/\"TURNSTILE_SITE_KEY\": \"\"/\"TURNSTILE_SITE_KEY\": \"$APP_TURNSTILE_SITE_KEY\"/" wrangler.jsonc
+          fi
 
-      # One API call instead of four: jq builds the JSON in the pipeline and
-      # wrangler reads it from stdin, so no secret reaches a log line or a
-      # file on disk.
-      - name: Set database and Telegram Worker secrets
+      # One API call for every configured secret: jq builds the JSON in the
+      # pipeline and wrangler reads it from stdin, so no secret reaches a log
+      # line or a file on disk.
+      - name: Set app Worker secrets
         working-directory: apps/app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_TURNSTILE_SITE_KEY: ${{ vars.APP_TURNSTILE_SITE_KEY }}
+          APP_TURNSTILE_SECRET_KEY: ${{ secrets.APP_TURNSTILE_SECRET_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
           TOTP_ENCRYPTION_KEY: ${{ secrets.TOTP_ENCRYPTION_KEY }}
@@ -977,7 +989,9 @@ jobs:
             --arg telegram_webhook_secret "$TELEGRAM_WEBHOOK_SECRET" \
             --arg totp_encryption_key "$TOTP_ENCRYPTION_KEY" \
             --arg database_url "$DATABASE_URL" \
-            '{TELEGRAM_BOT_TOKEN: $telegram_bot_token, TELEGRAM_WEBHOOK_SECRET: $telegram_webhook_secret, TOTP_ENCRYPTION_KEY: $totp_encryption_key, DATABASE_URL: $database_url}' \
+            --arg turnstile_site_key "$APP_TURNSTILE_SITE_KEY" \
+            --arg turnstile_secret_key "$APP_TURNSTILE_SECRET_KEY" \
+            '{TELEGRAM_BOT_TOKEN: $telegram_bot_token, TELEGRAM_WEBHOOK_SECRET: $telegram_webhook_secret, TOTP_ENCRYPTION_KEY: $totp_encryption_key, DATABASE_URL: $database_url} + (if $turnstile_site_key != "" and $turnstile_secret_key != "" then {TURNSTILE_SECRET_KEY: $turnstile_secret_key} else {} end)' \
             | bunx wrangler secret bulk
           echo "Worker secrets set"
 

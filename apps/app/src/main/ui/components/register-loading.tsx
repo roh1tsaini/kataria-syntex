@@ -31,7 +31,7 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
   masters: ["Name", "Details", "Actions"],
   mastersSimple: ["Name", "Actions"],
-  colorRecipes: ["Color name", "Added", "Actions"],
+  colorRecipes: ["Denier", "Color", "Note", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
   packing: ["Lot / Shade", "Date", "Boxes / Cones", "Net kg", "Actions"],
   challan: [
@@ -54,7 +54,7 @@ const COLUMN_CLASSES: Partial<Record<RegisterKind, Record<string, string>>> = {
     "Items / targets": "register-col-items",
     Dates: "register-col-date",
   },
-  colorRecipes: { Added: "register-col-date" },
+  colorRecipes: { Note: "register-col-note" },
   packing: { Date: "register-col-date" },
 };
 

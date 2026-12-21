@@ -6,6 +6,7 @@ import type {
   MasterInput,
   MasterRecord,
   MasterVersion,
+  PartyMasterRecord,
 } from "@kataria-syntex/shared/masters";
 
 export function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
@@ -40,10 +41,15 @@ export function listParties() {
   return api<{ parties: Party[] }>("/parties");
 }
 
-export function createParty(name: string) {
-  return api<{ party: Party }>("/parties", {
+/**
+ * Quick-add Party shortcut: a name plus an optional first delivery address.
+ * Returns the full record, locations included, so the caller can patch the
+ * master-list cache without a refetch.
+ */
+export function createParty(name: string, deliveryAddress?: string) {
+  return api<{ party: PartyMasterRecord }>("/parties", {
     method: "POST",
-    body: { name },
+    body: { name, deliveryAddress: deliveryAddress ?? "" },
   });
 }
 

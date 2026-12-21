@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { object, string } from "zod";
+import { array, object, string } from "zod";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
@@ -138,11 +138,12 @@ function versionReplies() {
   ];
 }
 
-const companyResponseSchema = object({
-  company: object({ id: string(), name: string() }),
-});
 const partyResponseSchema = object({
-  party: object({ id: string(), name: string() }),
+  party: object({
+    id: string(),
+    name: string(),
+    locations: array(object({ id: string(), address: string() })),
+  }),
 });
 const qualityResponseSchema = object({
   quality: object({ name: string() }),
@@ -157,18 +158,6 @@ function post(path: string, body: unknown) {
 }
 
 describe("master shortcut creation through the full app", () => {
-  test("POST /api/companies creates a company from a name", async () => {
-    const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies([reply(), ...versionReplies(), reply()]))
-      transport.mockResolvedValueOnce(item);
-    const response = await post("/api/companies", { name: "Acme Yarns" });
-    expect(response.status).toBe(201);
-    const body = companyResponseSchema.parse(await response.json());
-    expect(body.company.name).toBe("Acme Yarns");
-    expect(typeof body.company.id).toBe("string");
-    expect(transport).toHaveBeenCalledTimes(13);
-  });
-
   test("POST /api/parties creates a party from a name", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
@@ -184,6 +173,57 @@ describe("master shortcut creation through the full app", () => {
     const body = partyResponseSchema.parse(await response.json());
     expect(body.party.name).toBe("Supplier Co");
     expect(typeof body.party.id).toBe("string");
+    expect(body.party.locations).toEqual([]);
+    expect(transport).toHaveBeenCalledTimes(15);
+  });
+
+  test("POST /api/parties stores a delivery address as the first location", async () => {
+    const transport = spyOn(globalThis, "fetch");
+    for (const item of writeReplies([
+      reply(),
+      reply(),
+      reply(),
+      reply(),
+      ...versionReplies(),
+      reply(),
+    ]))
+      transport.mockResolvedValueOnce(item);
+    const response = await post("/api/parties", {
+      name: "Supplier Co",
+      deliveryAddress: "  Warehouse 5, Ring Road  ",
+    });
+    expect(response.status).toBe(201);
+    const body = partyResponseSchema.parse(await response.json());
+    expect(body.party.name).toBe("Supplier Co");
+    expect(body.party.locations).toHaveLength(1);
+    expect(body.party.locations[0]?.address).toBe("Warehouse 5, Ring Road");
+    expect(typeof body.party.locations[0]?.id).toBe("string");
+    // The location insert rides inside the same save transaction.
+    expect(
+      transport.mock.calls.some((call) =>
+        /insert into `locations`/.test(String(call[1]?.body ?? "")),
+      ),
+    ).toBe(true);
+    expect(transport).toHaveBeenCalledTimes(16);
+  });
+
+  test("POST /api/parties treats a blank delivery address as no location", async () => {
+    const transport = spyOn(globalThis, "fetch");
+    for (const item of writeReplies([
+      reply(),
+      reply(),
+      reply(),
+      ...versionReplies(),
+      reply(),
+    ]))
+      transport.mockResolvedValueOnce(item);
+    const response = await post("/api/parties", {
+      name: "Supplier Co",
+      deliveryAddress: "   ",
+    });
+    expect(response.status).toBe(201);
+    const body = partyResponseSchema.parse(await response.json());
+    expect(body.party.locations).toEqual([]);
     expect(transport).toHaveBeenCalledTimes(15);
   });
 
@@ -205,7 +245,7 @@ describe("master shortcut creation through the full app", () => {
     expect(transport).toHaveBeenCalledTimes(16);
   });
 
-  test.each(["/api/companies", "/api/parties", "/api/qualities"])(
+  test.each(["/api/parties", "/api/qualities"])(
     "POST %s rejects a missing name before any write",
     async (path) => {
       const transport = spyOn(globalThis, "fetch");
@@ -216,6 +256,18 @@ describe("master shortcut creation through the full app", () => {
       expect(transport).toHaveBeenCalledTimes(1);
     },
   );
+
+  test("POST /api/parties rejects a delivery address over 1000 chars", async () => {
+    const transport = spyOn(globalThis, "fetch");
+    transport.mockResolvedValueOnce(session());
+    const response = await post("/api/parties", {
+      name: "Supplier Co",
+      deliveryAddress: "x".repeat(1001),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
 
   test("POST /api/qualities rejects a duplicate quality name spelling", async () => {
     const transport = spyOn(globalThis, "fetch");

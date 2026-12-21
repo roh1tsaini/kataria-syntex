@@ -133,7 +133,10 @@ function writeReplies(permissions: string[], writes: Response[]) {
 
 const storedRow = {
   id: "rec-1",
+  denier: "150/48",
+  color_id: "color-1",
   color_name: "Maroon",
+  note: "Standard maroon trial",
   created_at: "2026-11-26T09:00:00.000Z",
   updated_at: "2026-11-26T09:00:00.000Z",
   deleted_at: null,
@@ -155,7 +158,7 @@ function put(path: string, body: unknown) {
   );
 }
 
-describe("detached color recipe routes", () => {
+describe("color recipe routes", () => {
   test("GET /api/color-recipes rejects an anonymous request before any SQL", async () => {
     const transport = spyOn(globalThis, "fetch");
     const response = await app.request(
@@ -182,7 +185,7 @@ describe("detached color recipe routes", () => {
   });
 
   test.each([["stock.view"], ["masters.manage"]])(
-    "GET /api/color-recipes reads the detached list with %s",
+    "GET /api/color-recipes reads joined recipes with %s",
     async (permission) => {
       const transport = spyOn(globalThis, "fetch")
         .mockResolvedValueOnce(session([permission]))
@@ -197,7 +200,10 @@ describe("detached color recipe routes", () => {
         items: [
           {
             id: "rec-1",
+            denier: "150/48",
+            colorId: "color-1",
             colorName: "Maroon",
+            note: "Standard maroon trial",
             createdAt: "2026-11-26T09:00:00.000Z",
             updatedAt: "2026-11-26T09:00:00.000Z",
           },
@@ -206,6 +212,7 @@ describe("detached color recipe routes", () => {
       expect(transport).toHaveBeenCalledTimes(2);
       const listQuery = String(transport.mock.calls[1]?.[1]?.body ?? "");
       expect(listQuery).toContain("from `color_recipes`");
+      expect(listQuery).toContain("inner join `colors`");
     },
   );
 
@@ -213,7 +220,11 @@ describe("detached color recipe routes", () => {
     const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
       session(["stock.view"]),
     );
-    const response = await post("/api/color-recipes", { colorName: "Blue" });
+    const response = await post("/api/color-recipes", {
+      denier: "150/48",
+      colorId: "color-1",
+      note: "",
+    });
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "forbidden" });
     expect(transport).toHaveBeenCalledTimes(1);
@@ -224,14 +235,27 @@ describe("detached color recipe routes", () => {
       session(["stock.view"]),
     );
     const response = await put("/api/color-recipes/rec-1", {
-      colorName: "Blue",
+      denier: "150/48",
+      colorId: "color-1",
+      note: "",
     });
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "forbidden" });
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  test.each([{}, { colorName: "" }, { colorName: "x".repeat(121) }])(
+  test.each([
+    {},
+    { denier: "", colorId: "color-1" },
+    { denier: "150/48", colorId: "" },
+    { denier: "x".repeat(61), colorId: "color-1" },
+    { denier: "150/48", colorId: "x".repeat(37) },
+    {
+      denier: "150/48",
+      colorId: "color-1",
+      note: "x".repeat(1001),
+    },
+  ])(
     "POST /api/color-recipes rejects an invalid body %j before any write",
     async (body) => {
       const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
@@ -244,56 +268,95 @@ describe("detached color recipe routes", () => {
     },
   );
 
-  test("POST /api/color-recipes creates a detached item with masters.manage", async () => {
+  test("POST /api/color-recipes creates a recipe with a default empty note", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies(["masters.manage"], [reply(), reply()]))
+    for (const item of writeReplies(
+      ["masters.manage"],
+      [
+        reply({ name: "150/48" }),
+        reply({ id: "color-1", name: "Maroon" }),
+        reply(),
+        reply(),
+      ],
+    ))
       transport.mockResolvedValueOnce(item);
-    // No X-Operation-Id: the detached list keeps no operation records.
     const response = await post("/api/color-recipes", {
-      colorName: "Royal Blue",
+      denier: " 150/48 ",
+      colorId: " color-1 ",
     });
     expect(response.status).toBe(201);
     const body = (await response.json()) as {
       item: {
         id: string;
+        denier: string;
+        colorId: string;
         colorName: string;
+        note: string;
         createdAt: string;
         updatedAt: string;
       };
     };
-    expect(body.item.colorName).toBe("Royal Blue");
+    expect(body.item).toMatchObject({
+      denier: "150/48",
+      colorId: "color-1",
+      colorName: "Maroon",
+      note: "",
+    });
     expect(typeof body.item.id).toBe("string");
-    expect(transport).toHaveBeenCalledTimes(8);
+    expect(transport).toHaveBeenCalledTimes(10);
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );
     const insert = bodies.find((body) =>
       body.includes("insert into `color_recipes`"),
     );
-    expect(insert).toContain("Royal Blue");
-    expect(insert).not.toContain("insert into `colors`");
+    expect(insert).toContain("150/48");
+    expect(insert).toContain("color-1");
+    expect(insert).not.toContain("color_name");
   });
 
-  test("PUT /api/color-recipes/:id renames the item with masters.manage", async () => {
+  test("PUT /api/color-recipes/:id updates all recipe fields", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies(
       ["masters.manage"],
-      [reply(storedRow), reply(), reply()],
+      [
+        reply(storedRow),
+        reply({ name: "300/96" }),
+        reply({ id: "color-2", name: "Royal Blue" }),
+        reply(),
+        reply(),
+      ],
     ))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-1", {
-      colorName: "Royal Blue",
+      denier: "300/96",
+      colorId: "color-2",
+      note: "Updated trial",
     });
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
-      item: { id: string; colorName: string };
+      item: {
+        id: string;
+        denier: string;
+        colorId: string;
+        colorName: string;
+        note: string;
+      };
     };
-    expect(body.item).toMatchObject({ id: "rec-1", colorName: "Royal Blue" });
-    expect(transport).toHaveBeenCalledTimes(9);
+    expect(body.item).toMatchObject({
+      id: "rec-1",
+      denier: "300/96",
+      colorId: "color-2",
+      colorName: "Royal Blue",
+      note: "Updated trial",
+    });
+    expect(transport).toHaveBeenCalledTimes(11);
     const update = transport.mock.calls
       .map((call) => String(call[1]?.body ?? ""))
       .find((body) => body.includes("update `color_recipes`"));
-    expect(update).toContain("Royal Blue");
+    expect(update).toContain("300/96");
+    expect(update).toContain("color-2");
+    expect(update).toContain("Updated trial");
   });
 
   test("PUT /api/color-recipes/:id answers 404 for a missing item", async () => {
@@ -301,7 +364,9 @@ describe("detached color recipe routes", () => {
     for (const item of writeReplies(["masters.manage"], [reply(), reply()]))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-9", {
-      colorName: "Royal Blue",
+      denier: "300/96",
+      colorId: "color-2",
+      note: "Updated trial",
     });
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "not_found" });

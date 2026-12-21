@@ -158,6 +158,37 @@ export const masterInputSchema = discriminatedUnion("kind", [
 ]);
 export type MasterInput = ZodInfer<typeof masterInputSchema>;
 export type MasterRecord = MasterInput & { id: string };
+/** A full Party payload, delivery locations included. */
+export type PartyMasterInput = ZodInfer<typeof partySchema>;
+export type PartyMasterRecord = PartyMasterInput & { id: string };
+
+/**
+ * Quick-add Party creation from a shared entry picker: a name plus an
+ * optional first delivery address. Empty or omitted keeps a zero-location
+ * party; the general address field is never touched.
+ */
+export const quickAddPartySchema = object({
+  name,
+  deliveryAddress: optionalText(1000),
+});
+export type QuickAddPartyBody = ZodInfer<typeof quickAddPartySchema>;
+
+/**
+ * Builds the Party input for a quick-add. A nonblank delivery address becomes
+ * the party's only location, created inside the same save as the party
+ * itself; `newLocationId` supplies that location's id.
+ */
+export function quickAddPartyInput(
+  body: QuickAddPartyBody,
+  newLocationId: () => string,
+): PartyMasterInput {
+  const address = body.deliveryAddress;
+  return partySchema.parse({
+    kind: "party",
+    name: body.name,
+    locations: address ? [{ id: newLocationId(), address }] : [],
+  });
+}
 export type MasterVersion = {
   version: number;
   kind: HistoryKind;

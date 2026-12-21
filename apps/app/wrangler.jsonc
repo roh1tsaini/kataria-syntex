@@ -47,6 +47,10 @@
     // Non-secret IDs. Private credentials are configured through Worker secrets.
     "TELEGRAM_ADMIN_ID": "",
     "TELEGRAM_GROUP_ID": "",
+    // The pipeline substitutes the real key only when both Turnstile values
+    // are configured; an empty string reads as unset everywhere (the login
+    // challenge fails closed and the client renders no widget).
+    "TURNSTILE_SITE_KEY": "",
     "HISTORY_PURGE_ENABLED": "false",
   },
 }

@@ -245,8 +245,8 @@ function seedRouteQuery(key: string, account: string) {
         .catch(() => {});
       return;
     case "/color-recipes":
-      // The register reads its own saved color names, detached from the
-      // Color book master, so it seeds its own list query.
+      // Each recipe pairs a denier with a Color book color, so the register
+      // seeds its own list query.
       void import("@/ui/pages/color-recipes")
         .then(({ colorRecipesQueryOptions }) => {
           if (!stillCurrent()) return;

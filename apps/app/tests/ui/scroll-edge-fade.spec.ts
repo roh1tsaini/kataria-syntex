@@ -178,7 +178,9 @@ test("the wide board states its own fit marker instead of a fade", async ({
     )
     .toBe(true);
   const state = await edgeOf(board);
-  expect(state.mask, "the wide board paints no vignette").toBe("none");
+  expect(["none", ""], "the wide board paints no vignette").toContain(
+    state.mask,
+  );
   expect(state.shadow, "the wide board casts no drop shadow").toBe("none");
 });
 

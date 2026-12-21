@@ -17,12 +17,15 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
 import {
   colorRecipeInputSchema,
+  type ColorRecipeInput,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
 import { foldSearch, fmtDay } from "@kataria-syntex/shared/format";
-import { MASTER_NAME_MAX_LENGTH } from "@kataria-syntex/shared/master-normalize";
 import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { masterListQuery } from "@/lib/register-queries";
+import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
+import { useMasters } from "@/store/masters";
 import { CloseButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { PageHeader } from "@/ui/components/page-header";
@@ -68,7 +71,8 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
-import { Input } from "@/ui/components/ui/input";
+import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { Textarea } from "@/ui/components/ui/textarea";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
@@ -85,24 +89,24 @@ function listColorRecipes(signal?: AbortSignal) {
   return api<{ items: ColorRecipeRecord[] }>("/color-recipes", { signal });
 }
 
-function createColorRecipe(colorName: string) {
+function createColorRecipe(input: ColorRecipeInput) {
   return api<{ item: ColorRecipeRecord }>("/color-recipes", {
     method: "POST",
-    body: { colorName },
+    body: input,
   });
 }
 
-function updateColorRecipe(id: string, colorName: string) {
+function updateColorRecipe(id: string, input: ColorRecipeInput) {
   return api<{ item: ColorRecipeRecord }>(
     `/color-recipes/${encodeURIComponent(id)}`,
-    { method: "PUT", body: { colorName } },
+    { method: "PUT", body: input },
   );
 }
 
 /**
  * The list query, keyed by account like every register read: an account
  * switch moves the key, and the data cache wipe on logout clears the old
- * one, so one account's color names never leak into another's session.
+ * one, so one account's color recipes never leak into another's session.
  * Exported so the shell can seed the read when the route is prefetched.
  */
 export function colorRecipesQueryOptions(account: string | null) {
@@ -123,6 +127,11 @@ const nameOrder = new Intl.Collator("en-IN", {
   numeric: true,
   sensitivity: "base",
 });
+
+/** The one-line name a recipe answers to in labels and menus. */
+function recipeLabel(record: ColorRecipeRecord) {
+  return `${record.denier} · ${record.colorName}`;
+}
 
 type ColorRecipeRowProps = {
   record: ColorRecipeRecord;
@@ -147,9 +156,10 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
   onOpen,
   actionsFor,
 }: ColorRecipeRowProps) {
-  // The name opens the record itself; the menu carries the same action, the
-  // way every register row works.
-  const openLabel = `${canManage ? "Edit" : "View"} ${record.colorName}`;
+  // The denier and color open the record itself; the menu carries the same
+  // action, the way every register row works.
+  const label = recipeLabel(record);
+  const openLabel = `${canManage ? "Edit" : "View"} ${label}`;
   const actions = actionsFor(record);
   if (start !== undefined) {
     return (
@@ -160,13 +170,11 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
         className="receipt-card"
         style={{ transform: `translateY(${start}px)` }}
       >
-        {/* A color recipe holds only its name, so the card leads with the
-            name beside the menu on the title row, the facts line inside the
-            same text block. */}
+        {/* The card leads with the denier and color beside the menu on the
+            title row; the note and the added date ride the facts line, so a
+            long note wraps there instead of stretching the title. */}
         <RegisterCardHead
-          actions={
-            <RegisterActions record={record.colorName} actions={actions} />
-          }
+          actions={<RegisterActions record={label} actions={actions} />}
         >
           <button
             type="button"
@@ -174,9 +182,11 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
             aria-label={openLabel}
             onClick={() => onOpen(record)}
           >
-            {record.colorName}
+            {label}
           </button>
-          <RegisterCardFacts facts={[`Added ${fmtDay(record.createdAt)}`]} />
+          <RegisterCardFacts
+            facts={[record.note || null, `Added ${fmtDay(record.createdAt)}`]}
+          />
         </RegisterCardHead>
       </li>
     );
@@ -190,18 +200,21 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
           aria-label={openLabel}
           onClick={() => onOpen(record)}
         >
-          {record.colorName}
+          {record.denier}
         </button>
       </td>
-      {/* The record's added date, the same fact the phone card states under
-          the name, so the wide table keeps a second column instead of one
-          name stretched across the page. */}
-      <td className="register-col-date tabular-nums whitespace-nowrap">
-        {fmtDay(record.createdAt)}
+      <td>{record.colorName}</td>
+      {/* A blank note reads as a quiet dash rather than an empty cell. */}
+      <td className="register-col-note">
+        {record.note ? (
+          <p>{record.note}</p>
+        ) : (
+          <p className="text-muted-foreground">-</p>
+        )}
       </td>
       <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
-          <RegisterActions record={record.colorName} actions={actions} />
+          <RegisterActions record={label} actions={actions} />
         </div>
       </td>
     </tr>
@@ -299,16 +312,15 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
       <table className="data-table">
         <thead>
           <tr>
+            <th scope="col">Denier</th>
             <SortableHeading
               column="name"
               sort={sort}
               onSortChange={onSortChange}
             >
-              Color name
+              Color
             </SortableHeading>
-            <th scope="col" className="register-col-date">
-              Added
-            </th>
+            <th scope="col">Note</th>
             <th scope="col" className="register-col-actions text-right">
               Actions
             </th>
@@ -317,7 +329,7 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
         <tbody ref={listRef}>
           <RegisterWindowRows
             items={tableItems}
-            colSpan={3}
+            colSpan={4}
             renderRow={(virtualRow) => {
               const record = rows[virtualRow.index];
               return (
@@ -334,17 +346,23 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
               );
             }}
           />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={3} />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
         </tbody>
       </table>
     </RegisterTable>
   );
 });
 
+type RecipeFieldErrors = {
+  denier?: string;
+  colorId?: string;
+  note?: string;
+};
+
 /**
- * The one-field popup: add a color name, edit one, or view one read-only.
- * Opens over the register, which stays mounted and visible behind it, the
- * same dialog pattern the Masters forms use.
+ * The recipe popup: add a denier and color pair with an optional note, edit
+ * one, or view one read-only. Opens over the register, which stays mounted
+ * and visible behind it, the same dialog pattern the Masters forms use.
  */
 function ColorRecipeFormDialog({
   record,
@@ -360,50 +378,111 @@ function ColorRecipeFormDialog({
 }) {
   const user = useAuth((state) => state.user);
   const canManage = canWork(user, "masters.manage");
-  const [colorName, setColorName] = useState(record?.colorName ?? "");
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [denier, setDenier] = useState<string | null>(record?.denier ?? null);
+  const [colorId, setColorId] = useState<string | null>(
+    record?.colorId ?? null,
+  );
+  const [note, setNote] = useState(record?.note ?? "");
+  const [fieldErrors, setFieldErrors] = useState<RecipeFieldErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
-  const inputId = useId();
-  // The saved name the draft is compared against, so retyping the same name
-  // (or only its spacing) never asks to discard nothing.
-  const [baseline] = useState(() => (record?.colorName ?? "").trim());
+  const noteId = useId();
+  // The saved recipe the draft is compared against, so reopening a record and
+  // changing nothing never asks to discard nothing.
+  const [baseline] = useState(() =>
+    JSON.stringify([
+      record?.denier ?? null,
+      record?.colorId ?? null,
+      record?.note ?? "",
+    ]),
+  );
   const saveMutation = useMutation({
     mutationKey: [...colorRecipesKey(account), "save"],
-    mutationFn: (name: string) =>
+    mutationFn: (input: ColorRecipeInput) =>
       record === null
-        ? createColorRecipe(name)
-        : updateColorRecipe(record.id, name),
+        ? createColorRecipe(input)
+        : updateColorRecipe(record.id, input),
   });
   const saving = saveMutation.isPending;
   // A pending save holds the browser-history trap and blocks navigation.
   usePendingSaveGuard(saving);
   const { requestBack, dialog } = useDiscardGuard(
-    canManage && colorName.trim() !== baseline,
+    canManage && JSON.stringify([denier, colorId, note]) !== baseline,
     onClose,
   );
   const title = `${canManage ? (record ? "Edit" : "Add") : "View"} color`;
 
+  // Both pickers list the active masters, the same stores the Orders and
+  // Packing forms read; a reopened record keeps its saved denier and color
+  // selectable even when a master was deleted since it was saved.
+  const qualities = useMasters((state) => state.qualities);
+  const qualityOptions = useMemo<PickerOption[]>(() => {
+    const options = qualityPickerOptions(qualities);
+    if (record && !options.some((option) => option.id === record.denier)) {
+      options.unshift({ id: record.denier, name: record.denier });
+    }
+    return options;
+  }, [qualities, record]);
+  const colorsQuery = useQuery({
+    ...masterListQuery(account, "color"),
+    enabled: Boolean(account),
+  });
+  const colorOptions = useMemo<PickerOption[]>(() => {
+    const options = colorPickerOptions(colorsQuery.data?.records);
+    if (record && !options.some((option) => option.id === record.colorId)) {
+      options.unshift({ id: record.colorId, name: record.colorName });
+    }
+    return options;
+  }, [colorsQuery.data, record]);
+
+  const clearError = (field: keyof RecipeFieldErrors) =>
+    setFieldErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+
   async function submit() {
     if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
       return;
-    const parsed = colorRecipeInputSchema.safeParse({ colorName });
+    const parsed = colorRecipeInputSchema.safeParse({
+      denier: denier ?? "",
+      colorId: colorId ?? "",
+      note,
+    });
     if (!parsed.success) {
-      setFieldError(parsed.error.issues[0]?.message ?? "Enter a color name.");
-      setNotice(null);
+      const errors: RecipeFieldErrors = {};
+      if (!denier) errors.denier = "Choose a denier.";
+      if (!colorId) errors.colorId = "Choose a color.";
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if (field === "denier")
+          errors.denier ??= "Choose a denier from the list.";
+        else if (field === "colorId")
+          errors.colorId ??= "Choose a color from the list.";
+        else if (field === "note")
+          errors.note ??= "Note must be 1,000 characters or fewer.";
+      }
+      setFieldErrors(errors);
+      setNotice(
+        Object.keys(errors).length
+          ? null
+          : "Check the recipe fields and try again.",
+      );
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
     pending.current = true;
     setNotice(null);
-    setFieldError(null);
+    setFieldErrors({});
     try {
-      const { item } = await saveMutation.mutateAsync(parsed.data.colorName);
+      const { item } = await saveMutation.mutateAsync(parsed.data);
       onSaved(item, record !== null);
     } catch (cause) {
-      // The failed save shows one error notice above the field.
+      // The failed save shows one error notice above the fields.
       setNotice(friendlyError(cause));
     } finally {
       pending.current = false;
@@ -450,25 +529,51 @@ function ColorRecipeFormDialog({
               className="work-page-form"
             >
               {notice && <ScreenNotice tone="error">{notice}</ScreenNotice>}
-              <Field data-invalid={Boolean(fieldError)}>
-                <FieldLabel htmlFor={inputId} required>
-                  Color name
-                </FieldLabel>
-                <Input
-                  id={inputId}
-                  value={colorName}
+              <PickerField
+                label="Denier"
+                required
+                value={denier}
+                options={qualityOptions}
+                placeholder="Choose denier"
+                error={fieldErrors.denier}
+                onChange={(next) => {
+                  setDenier(next);
+                  clearError("denier");
+                }}
+              />
+              <PickerField
+                label="Color"
+                required
+                value={colorId}
+                options={colorOptions}
+                placeholder="Choose color"
+                error={fieldErrors.colorId}
+                onChange={(next) => {
+                  setColorId(next);
+                  clearError("colorId");
+                }}
+              />
+              <Field data-invalid={Boolean(fieldErrors.note) || undefined}>
+                <FieldLabel htmlFor={noteId}>Note</FieldLabel>
+                <Textarea
+                  id={noteId}
+                  rows={3}
+                  maxLength={1000}
+                  value={note}
+                  placeholder="Optional note"
+                  aria-invalid={Boolean(fieldErrors.note) || undefined}
+                  aria-describedby={
+                    fieldErrors.note ? `${noteId}-error` : undefined
+                  }
                   onChange={(event) => {
-                    setColorName(event.target.value);
-                    if (fieldError) setFieldError(null);
+                    setNote(event.target.value);
+                    clearError("note");
                   }}
-                  maxLength={MASTER_NAME_MAX_LENGTH}
-                  autoComplete="off"
-                  required
-                  aria-invalid={Boolean(fieldError)}
-                  aria-describedby={fieldError ? `${inputId}-error` : undefined}
                 />
-                {fieldError && (
-                  <FieldError id={`${inputId}-error`}>{fieldError}</FieldError>
+                {fieldErrors.note && (
+                  <FieldError id={`${noteId}-error`}>
+                    {fieldErrors.note}
+                  </FieldError>
                 )}
               </Field>
             </fieldset>
@@ -517,13 +622,18 @@ export function ColorRecipesPage() {
   });
   const items = useMemo(() => recipesQuery.data ?? [], [recipesQuery.data]);
 
-  // One folded haystack per color name, rebuilt only when the list changes,
-  // so a keystroke never re-folds every row.
+  // One folded haystack per recipe, rebuilt only when the list changes, so a
+  // keystroke never re-folds every row. A search reads the denier, the color
+  // name and the note together.
   const haystacks = useMemo(
     () =>
       new Map(
         items.map(
-          (record) => [record.id, foldSearch(record.colorName)] as const,
+          (record) =>
+            [
+              record.id,
+              foldSearch(`${record.denier} ${record.colorName} ${record.note}`),
+            ] as const,
         ),
       ),
     [items],
@@ -563,7 +673,7 @@ export function ColorRecipesPage() {
     (record: ColorRecipeRecord): RegisterAction[] => [
       {
         label: canManage ? "Edit" : "View",
-        name: `${canManage ? "Edit" : "View"} ${record.colorName}`,
+        name: `${canManage ? "Edit" : "View"} ${recipeLabel(record)}`,
         icon: canManage ? PencilLine : Eye,
         onSelect: () => openRecord(record),
       },
@@ -587,8 +697,8 @@ export function ColorRecipesPage() {
             : [...existing, item];
         },
       );
-      if (editing) toastUpdate("Color name saved");
-      else toastSuccess("Color added");
+      if (editing) toastUpdate("Color recipe saved");
+      else toastSuccess("Color recipe added");
     },
     [account],
   );
@@ -621,8 +731,8 @@ export function ColorRecipesPage() {
               total={loading || failed ? undefined : items.length}
               search={search}
               onSearchChange={setSearch}
-              searchLabel="Search color names"
-              placeholder="Search color names"
+              searchLabel="Search color recipes"
+              placeholder="Search denier, color or note"
               sort={sort}
               sortOptions={SORTS}
               onSortChange={setSort}
@@ -646,8 +756,8 @@ export function ColorRecipesPage() {
                       </Button>
                     }
                   >
-                    Could not load saved colors. Check the connection and try
-                    again.
+                    Could not load saved color recipes. Check the connection and
+                    try again.
                   </ScreenNotice>
                 </div>
               ) : loading ? (
@@ -669,9 +779,9 @@ export function ColorRecipesPage() {
                     <EmptyMedia variant="icon">
                       <FlaskConical aria-hidden />
                     </EmptyMedia>
-                    <EmptyTitle>No saved colors yet</EmptyTitle>
+                    <EmptyTitle>No color recipes yet</EmptyTitle>
                     <EmptyDescription>
-                      Saved color names appear here once added.
+                      Color recipes appear here once added.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>

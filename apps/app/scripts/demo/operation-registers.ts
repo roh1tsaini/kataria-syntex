@@ -43,6 +43,7 @@ import {
 } from "@kataria-syntex/shared";
 import {
   colorRecipeInputSchema,
+  type ColorRecipeInput,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
 import {
@@ -1835,35 +1836,40 @@ export function demoOperationRegisters(
       });
     });
 
-    app.get(`${path}/stock`, (c) => {
-      const companyQuery = z
-        .string()
-        .trim()
-        .min(1)
-        .safeParse(c.req.query("company"));
-      if (!companyQuery.success)
-        return c.json({ error: "invalid_request" }, 400);
-      const company = companyQuery.data;
-      if (kind === "packing") return c.json({ stock: [] });
-      if (kind === "job_work_receive") {
-        const limitQuery = z.coerce
-          .number()
-          .int()
+    if (kind !== "packing") {
+      app.get(`${path}/stock`, (c) => {
+        const companyQuery = z
+          .string()
+          .trim()
           .min(1)
-          .max(200)
-          .optional()
-          .safeParse(c.req.query("limit"));
-        if (!limitQuery.success)
+          .safeParse(c.req.query("company"));
+        if (!companyQuery.success)
           return c.json({ error: "invalid_request" }, 400);
-        return c.json(
-          receiveStock(company, c.req.query("q") ?? "", limitQuery.data ?? 50),
-        );
-      }
-      const recordId = c.req.query("recordId");
-      return c.json({
-        stock: availablePacked(company, recordId).map(stockChoice),
+        const company = companyQuery.data;
+        if (kind === "job_work_receive") {
+          const limitQuery = z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(200)
+            .optional()
+            .safeParse(c.req.query("limit"));
+          if (!limitQuery.success)
+            return c.json({ error: "invalid_request" }, 400);
+          return c.json(
+            receiveStock(
+              company,
+              c.req.query("q") ?? "",
+              limitQuery.data ?? 50,
+            ),
+          );
+        }
+        const recordId = c.req.query("recordId");
+        return c.json({
+          stock: availablePacked(company, recordId).map(stockChoice),
+        });
       });
-    });
+    }
 
     if (kind === "challan") {
       app.get(`${path}/next-number`, (c) => {
@@ -2358,10 +2364,44 @@ export function demoOperationRegisters(
     });
   }
 
-  // Standalone color recipes, completely detached from the color masters.
+  function colorRecipeFields(input: ColorRecipeInput) {
+    const denier = input.denier.trim().toLowerCase();
+    const qualityExists = data.masters.some(
+      (master) =>
+        master.kind === "quality" &&
+        master.name.trim().toLowerCase() === denier,
+    );
+    const color = data.masters.find(
+      (master) => master.kind === "color" && master.id === input.colorId,
+    );
+    if (!qualityExists || color?.kind !== "color") return null;
+    return {
+      denier: input.denier,
+      colorId: color.id,
+      colorName: color.name,
+      note: input.note,
+    };
+  }
+
+  // Recipes resolve the color name live from the Color book at read time,
+  // matching the production join, so a renamed Color reflects at once.
+  function presentColorRecipe(recipe: ColorRecipeRecord): ColorRecipeRecord {
+    const color = data.masters.find(
+      (master) => master.kind === "color" && master.id === recipe.colorId,
+    );
+    return color?.kind === "color"
+      ? { ...recipe, colorName: color.name }
+      : recipe;
+  }
+
   app.get("/color-recipes", (c) => {
-    const items = [...colorRecipes].sort((a, b) =>
-      a.colorName.localeCompare(b.colorName, "en-IN", { sensitivity: "base" }),
+    const items = colorRecipes.map(presentColorRecipe).sort(
+      (a, b) =>
+        a.denier.localeCompare(b.denier, "en-IN", { sensitivity: "base" }) ||
+        a.colorName.localeCompare(b.colorName, "en-IN", {
+          sensitivity: "base",
+        }) ||
+        a.id.localeCompare(b.id),
     );
     return c.json({ items });
   });
@@ -2370,15 +2410,17 @@ export function demoOperationRegisters(
       await c.req.json<unknown>().catch(() => null),
     );
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const fields = colorRecipeFields(parsed.data);
+    if (!fields) return c.json({ error: "invalid_request" }, 400);
     const now = new Date().toISOString();
     const item: ColorRecipeRecord = {
       id: crypto.randomUUID(),
-      colorName: parsed.data.colorName,
+      ...fields,
       createdAt: now,
       updatedAt: now,
     };
     colorRecipes.push(item);
-    return c.json({ item }, 201);
+    return c.json({ item: presentColorRecipe(item) }, 201);
   });
   app.put("/color-recipes/:id", async (c) => {
     const index = colorRecipes.findIndex((row) => row.id === c.req.param("id"));
@@ -2389,13 +2431,15 @@ export function demoOperationRegisters(
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const existing = colorRecipes[index];
     if (!existing) return c.json({ error: "not_found" }, 404);
+    const fields = colorRecipeFields(parsed.data);
+    if (!fields) return c.json({ error: "invalid_request" }, 400);
     const item: ColorRecipeRecord = {
       ...existing,
-      colorName: parsed.data.colorName,
+      ...fields,
       updatedAt: new Date().toISOString(),
     };
     colorRecipes.splice(index, 1, item);
-    return c.json({ item });
+    return c.json({ item: presentColorRecipe(item) });
   });
 
   const deadline = (at: string) =>

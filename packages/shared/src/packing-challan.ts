@@ -81,8 +81,10 @@ export const packingFieldsSchema = packing.refine(
   (value) =>
     new Set(value.boxes.map((row) => row.key)).size === value.boxes.length &&
     value.boxes.every(
+      // A hand-entered tare may stay blank: packingBoxWeights reads a blank
+      // less as zero, so a box weighed straight to net keeps net = gross.
+      // Auto tare is untouched: without manualLess the cones set the tare.
       (row) =>
-        (!row.manualLess || Boolean(row.less)) &&
         packingBoxWeights(row, value.tubeGrams, value.boxGrams).netKg > 0,
     ),
 );

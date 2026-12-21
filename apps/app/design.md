@@ -264,7 +264,7 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 **Elevation.** Use a flat, shadow-free elevation system across every component, mode and skin.
 
 - Separate surfaces and controls with tonal fills (`--sidebar`, `--background`, `--card`, `--popover`), crisp hairlines (`--border`, `--control-border`, `--navigation-control-border`) and overlay scrims. Do not use drop shadows or rim highlights.
-- Resolve every shadow token (`--elev-1` through `--elev-4`, `--surface-edge`, `--shadow-*`) to `none`. No layer gains elevation from a shadow.
+- No layer gains elevation from a shadow: every surface and control stays flat.
 
 **Focus.** Follow these rules:
 
@@ -466,10 +466,9 @@ Each recipe states the shape, the measurements and the one interaction contract 
 - Keep the single three-dot action and horizontal table scrolling on thin scrollbars with clean clipping at the cut edge.
 - **Row actions** live inside one three-dot menu button on every data register row, phone card, board card and Settings list row, at every container width and text size. No labelled inline action group paints at any width.
 - The three-dot trigger is a quiet outline circle: a faint hairline at rest that steps to the hover edge and foreground ink with the row, then fills on its own hover, keyboard focus and open state.
-- A `RegisterActions.pinnedCount` leading action is a labelled capsule using the soft secondary style beside the menu.
-- Toolbar Filter controls and dialog secondary buttons use the outline style. The soft-secondary pinned row action does not change that filter style.
+- Toolbar Filter controls and dialog secondary buttons use the outline style.
 - **Phone card layout:** use 12px padding. Put the semibold name and any right-aligned quantity on one baseline, a muted secondary amount beneath it, then 4px to a middle-dot meta line of date, lot, denier, challan and owner. Keep a year range and its reference code on their own line so `2026-27` or `SY-267` cannot split at its hyphen.
-- **Phone card lines:** allow two lines by default and as text grows, then 12px before the footer, or 8px for an actions-only footer. Clip at that limit with no fade or vignette. Keep status badges beside the right-aligned 44px three-dot trigger and any `pinnedCount` capsule.
+- **Phone card lines:** allow two lines by default and as text grows, then 12px before the footer, or 8px for an actions-only footer. Clip at that limit with no fade or vignette. Keep status badges beside the right-aligned 44px three-dot trigger.
 - **Simple phone cards:** with no footer badge or status row, put the three-dot menu on the title row through `RegisterCardHead`. Below a 19rem card container, including 360px phones, keep a `.receipt-actions` pinned capsule content-sized at right (`flex: 0 1 auto`) rather than stretching; enlarged text may wrap the action row to full width.
 - **Sort state is legible**: the active header sits at weight 600 with a full-opacity chevron in the primary ink and the sort state announced, and the others reveal a faint chevron on hover and keyboard focus.
 
@@ -598,7 +597,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Packing, Challans and Color recipes
 
 - Persisted workspaces at packing and challans sharing one layout sheet. Business rules, numbering, stock effects and permissions live in [spec.md](spec.md).
-- **Rows lead with the action that matters** inside the three-dot menu: challans menus list **Print** and **Print 3 copies** first, and packing menus list **Stickers** first when the entry has a packed box. A `RegisterActions.pinnedCount` leading action renders as a labelled capsule beside the menu.
+- **Rows lead with the action that matters** inside the three-dot menu: challans menus list **Print** and **Print 3 copies** first, and packing menus list **Stickers** first when the entry has a packed box.
 - The challans header pairs **More challan actions** with **New challan**, holding series settings when saving is allowed and the sales report once a challan is saved.
 - **Printed documents** (challan, carton stickers, sales report) follow one print identity and never read app tokens or the screen theme: system text on canvas with a light color scheme, millimetre and point sizes, Arial with a Georgia masthead.
 - They use black rules and bold weight instead of fills, because the desktop print window prints no backgrounds, so the challan's column head prints as bold text over a heavy rule. Challan copies are 105 by 148 mm with a dashed cut line; stickers are 96 by 88.5 mm in a 2 by 3 grid.
@@ -609,12 +608,13 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - The Packing summary shows **`0 rejects`** when no reject boxes match. Never hide the rejects figure or leave it blank at zero.
 - `Lot, shade and denier` stays visible and open at the top by default on new and edited entries. Each box's pool status badge shows on the entry details and links the document holding it, and the details page offers 1-tap handoffs to **Job Work Send** or **Challans** while available boxes remain (status logic and handoff rules in [spec.md](spec.md#packing-challans-and-color-recipes) and [spec.md](spec.md#flexible-processing-job-work-and-matching)).
 - Box rows carry no box number because numbers are assigned on save. The boxes head holds the one unit switch. Previous-box cone defaults and **Add & next** behavior follow [spec.md](spec.md#packing-challans-and-color-recipes).
+- Box weight fields read in one sequence everywhere: the wide table columns run `# | Gross | Tare | Net | Cones | Reject`, and the phone row order is `Gross`, `Tare`, `Net`, then `Cones`, `Reject`. `Net` is the auto-calculated read-only figure (`Gross - Tare`); the entry rule lives in [spec.md](spec.md#packing-challans-and-color-recipes).
 - Place **Save & print stickers** beside **Save packing**, shown once a non-reject box holds a weight. The save-and-print sequence is owned by [spec.md](spec.md#packing-challans-and-color-recipes).
 - **Challans** put date, type and party in the shared three-column header, and the type's description names the next number, such as **Next: DC1-1 · FY 2026-27**, instead of a read-only field.
 - Delivery address sits above the items. An item reads its box number, lot, denier and colour from its stock source, and those rows appear only once a source is picked.
 - **Pick packed boxes** appears while unused boxes remain, opening one checklist of a checkbox, the box number and one muted line of lot, denier, cones, gross weight and shade. On wide it is the leading outline pill of the page's top action row, before **Save & print** and **Save challan**; on phone it stays beside add item, so the pinned bottom bar keeps only the save actions. The action counts its ticks and appends one whole-box row per tick alongside direct weight rows (all three challan types and box-sorting rules in [spec.md](spec.md#packing-challans-and-color-recipes) and [spec.md](spec.md#flexible-processing-job-work-and-matching)).
 - **Save & print** sits beside **Save challan**, and the saved notice carries print once the server returns the record id.
-- **Color recipes** uses one simple detached register of color names, with the shared register toolbar, search and one **Add** action. Fields, detachment and permissions are owned by [spec.md](spec.md#packing-challans-and-color-recipes).
+- **Color recipes** uses one register with the shared register toolbar, search and one **Add** action. The form holds a required **Denier** picker (active Qualities), a required **Color** picker (active Colors) and an optional **Note** field (at most 1,000 characters); wide columns and phone cards show Denier, Color and Note. Fields and permissions are owned by [spec.md](spec.md#packing-challans-and-color-recipes).
 
 [draft-forms.css](src/main/ui/styles/draft-forms.css) and [screens.css](src/main/ui/styles/screens.css).
 

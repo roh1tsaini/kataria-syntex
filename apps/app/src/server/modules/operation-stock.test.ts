@@ -258,15 +258,9 @@ function zeroKgDelivery(): ChallanRecord {
 }
 
 describe("operation stock", () => {
-  test("packing stock returns empty without querying raw or worker tables", async () => {
-    const data = database({ batches: [box()] });
-    expect(await operationStock(data.db, company, true)).toEqual([]);
-    expect(data.queries).toEqual([]);
-  });
-
   test("challan stock chooser offers only available active packed boxes owned by the company", async () => {
     const data = database({ batches: [box()] });
-    await operationStock(data.db, company, false);
+    await operationStock(data.db, company);
     const [query = ""] = data.queries;
     expect(query).toMatch(/`batches`.`stage` = 'packed'/);
     expect(query).toMatch(/`batches`.`owner_type` = 'company'/);
@@ -305,7 +299,7 @@ describe("operation stock", () => {
       ],
     });
 
-    const choices = await operationStock(data.db, company, false);
+    const choices = await operationStock(data.db, company);
     const byId = new Map(choices.map((choice) => [choice.id, choice]));
 
     // Real JSON strings pass through, including a numeric-looking string.

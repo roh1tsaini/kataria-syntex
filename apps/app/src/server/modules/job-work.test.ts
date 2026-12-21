@@ -416,7 +416,7 @@ describe("unified packing pool", () => {
       ],
     });
 
-    const kept = await operationStock(data.db, company, false, "challan-1");
+    const kept = await operationStock(data.db, company, "challan-1");
     expect(kept.map((row) => row.id)).toEqual(["b1"]);
     expect(kept[0]).toMatchObject({
       sourceKind: "packing",
@@ -426,13 +426,7 @@ describe("unified packing pool", () => {
       availableKg: 10,
     });
 
-    expect(await operationStock(data.db, company, false)).toEqual([]);
-  });
-
-  test("Packing asks for no stock at all", async () => {
-    const data = database({ batches: [box()] });
-    expect(await operationStock(data.db, company, true)).toEqual([]);
-    expect(data.queries).toEqual([]);
+    expect(await operationStock(data.db, company)).toEqual([]);
   });
 
   test("box statuses name the holding send and keep rejects separate", async () => {

@@ -331,23 +331,32 @@ export function createDemoRecords() {
     seed("demo-pvc-tube", { kind: "tare_item", name: "PVC tube", grams: 42 }),
     seed("demo-carton", { kind: "tare_item", name: "Carton", grams: 1860 }),
   ];
-  // Standalone color recipes, completely detached from the color masters.
+  // Seeded recipes point at real deniers and color masters above.
   const demoColorRecipes: ColorRecipeRecord[] = [
     {
       id: "demo-recipe-1",
+      denier: "150/48",
+      colorId: "demo-color",
       colorName: "Maroon",
+      note: "Standard deep maroon recipe.",
       createdAt: ago(10),
       updatedAt: ago(10),
     },
     {
       id: "demo-recipe-2",
+      denier: "300/96",
+      colorId: "demo-color-sky",
       colorName: "SKY",
+      note: "Light sky shade for the usual dye cycle.",
       createdAt: ago(8),
       updatedAt: ago(5),
     },
     {
       id: "demo-recipe-3",
+      denier: "75/36",
+      colorId: "demo-color-offwhite",
       colorName: "OFF WHITE",
+      note: "Keep the base clean and free of shade carry-over.",
       createdAt: ago(3),
       updatedAt: ago(3),
     },

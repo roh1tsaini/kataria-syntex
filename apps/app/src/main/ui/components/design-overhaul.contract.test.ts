@@ -316,8 +316,7 @@ test("no token is defined for a value every control already states", () => {
   // has an owner: the state feedback on every control family, the exit curve
   // the motion contract names, and the stacking ladder. Each retired name
   // stays retired, so no rule can quietly start reading a dead value again.
-  const globals = readSource("..", "globals.css");
-  for (const token of [
+  const retired = [
     "--state-hover",
     "--state-pressed",
     "--state-selected",
@@ -325,7 +324,26 @@ test("no token is defined for a value every control already states", () => {
     "--ease-morph-exit",
     "--overlay-popover-tint",
     "--z-chrome",
-  ]) {
+    // The flat no-shadow design retired these: each resolved to none and
+    // nothing read them, so the vocabulary goes with the values.
+    "--elev-1",
+    "--elev-2",
+    "--elev-3",
+    "--elev-4",
+    "--surface-edge",
+    "--shadow-surface",
+    "--shadow-popover",
+    "--shadow-drawer",
+    "--shadow-float",
+    "--shadow-fab",
+    "--shadow-drag",
+    "--shadow-control",
+    "--shadow-primary",
+    "--text-lg",
+    "--text-xl",
+  ];
+  const globals = readSource("..", "globals.css");
+  for (const token of retired) {
     expect(
       new RegExp(`^\\s*${token}:`, "m").test(globals),
       `${token} is not defined`,
@@ -335,15 +353,7 @@ test("no token is defined for a value every control already states", () => {
   const styles = sourceFiles(mainDir, [".css"])
     .map((path) => readFileSync(path, "utf8"))
     .join("\n");
-  for (const token of [
-    "--state-hover",
-    "--state-pressed",
-    "--state-selected",
-    "--ease-in",
-    "--ease-morph-exit",
-    "--overlay-popover-tint",
-    "--z-chrome",
-  ]) {
+  for (const token of retired) {
     expect(styles, `nothing reads ${token}`).not.toContain(`var(${token})`);
   }
 
@@ -373,8 +383,8 @@ test("row actions are one solid three-dot menu, never inline groups", () => {
   const screens = readSource("..", "styles", "screens.css");
 
   // One trigger per record on every viewport, with every action inside it:
-  // the trigger names the record, and a pinned leading action is the opt-in
-  // exception, never the default. The loading frame holds the same trigger.
+  // the trigger names the record, and the row hands its whole action list to
+  // that one menu directly. The loading frame holds the same trigger.
   expect(card, "the row renders one three-dot menu").toContain(
     "function RegisterMoreMenu(",
   );
@@ -384,8 +394,8 @@ test("row actions are one solid three-dot menu, never inline groups", () => {
   expect(card, "the trigger wears the shared class").toContain(
     '"register-more-button"',
   );
-  expect(card, "every action sits inside the menu by default").toContain(
-    "pinnedCount = 0",
+  expect(card, "the row hands every action to the one menu").toContain(
+    "<RegisterMoreMenu record={record} actions={actions} />",
   );
   expect(card, "menu items wear the shared item class").toContain(
     "register-menu-item",
@@ -402,13 +412,16 @@ test("row actions are one solid three-dot menu, never inline groups", () => {
 
   // The retired inline-action machinery is gone from every stylesheet and
   // component: no two-group rows, no container-cap rule that switched them,
-  // and no master-card history button.
+  // no pinned capsule beside the menu, and no master-card history button.
   for (const path of sourceFiles(mainDir, [".css", ".tsx"])) {
     const source = readFileSync(path, "utf8");
     const name = path.slice(mainDir.length + 1);
     for (const gone of [
       "register-row-action-full",
       "register-row-action-compact",
+      "register-row-action-pinned",
+      "pinnedCount",
+      "PinnedRegisterAction",
       "master-card-history",
     ]) {
       expect(source, `${name} keeps no ${gone}`).not.toContain(gone);

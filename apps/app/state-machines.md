@@ -69,9 +69,8 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 1      | Device registration           | explicit | `devices.revoked_at`                                                                                               | live, revoked                                                                     |
 | 1      | Session lifetime              | implicit | `sessions.expires_at`                                                                                              | rolling owner, persistent staff, expired                                          |
 | 1      | Sign-in OTP                   | explicit | `staff_logins` (reused for owner and staff codes)                                                                  | issued, consumed, expired, exhausted                                              |
-| 1      | Owner enrollment (legacy)     | explicit | `owner_authenticators`                                                                                             | absent, pending secret, active                                                    |
 | 1      | QR sign-in                    | explicit | `qr_logins.status`, `claimed_at`                                                                                   | pending, approved, claimed, expired                                               |
-| 1      | Owner step-up proof           | implicit | `sessions.totp_verified_at` (reused)                                                                               | fresh, stale                                                                      |
+| 1      | Owner step-up proof           | implicit | `sessions.totp_verified_at`                                                                                        | fresh, stale                                                                      |
 | 1      | Work role                     | explicit | `work_roles.version`                                                                                               | current, superseded                                                               |
 | 1      | Telegram admin allowlist      | explicit | `telegram_admins`                                                                                                  | present, absent                                                                   |
 | 1      | Telegram pending confirmation | explicit | `telegram_pending_actions.status`                                                                                  | pending, consumed, cancelled, expired                                             |
@@ -88,7 +87,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 3      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
 | 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
-| 3      | Color recipe record           | explicit | `color_recipes` (detached from the Color book)                                                                     | live, edited                                                                      |
+| 3      | Color recipe record           | explicit | `color_recipes` (denier, linked color, optional note)                                                              | live, edited                                                                      |
 | 3      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
 | 4      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
 | 4      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
@@ -202,10 +201,6 @@ stateDiagram-v2
   Terminal --> [*]
 ```
 
-### Legacy owner authenticator storage
-
-The confirmed sign-in model uses no authenticator app: owner sign-in and owner step-up proofs are personal Telegram codes delivered only to the primary owner's private chat ([spec.md](spec.md#owner-access-and-recovery)). The `owner_authenticators` table (absent, pending secret, active) and the `totp_verified_at` columns remain in the schema, untouched by the behavioral rollout; their physical cleanup is deferred until a destructive migration is authorized (open item in [backlog.md](backlog.md#open-decisions)).
-
 ### QR sign-in
 
 States: `pending` and `approved` in `qr_logins.status`; claimed is `claimed_at`. `QR_TTL_SECONDS` is 10 minutes. One machine serves owner and staff QR sign-in alike.
@@ -234,7 +229,7 @@ stateDiagram-v2
 ### Owner step-up proof freshness
 
 - Sensitive owner actions inside the app require a personal Telegram code step-up proof; no authenticator-app code is involved ([spec.md](spec.md#owner-access-and-recovery)). The client runs `POST /api/auth/owner/proof/start`, then `/verify`, then retries the action.
-- `recentOwnerProof` in [session.ts](src/server/auth/session.ts) accepts a proof verified at most `OWNER_PROOF_RECENCY_MS` (5 minutes) ago. It reads the existing `sessions.totp_verified_at` column, which the zero-migration rollout reuses to stamp the owner's last proof code verification; `markOwnerProofVerified` stamps the live session row under the session lock.
+- `recentOwnerProof` in [session.ts](src/server/auth/session.ts) accepts a proof verified at most `OWNER_PROOF_RECENCY_MS` (5 minutes) ago. It reads the `sessions.totp_verified_at` column, which stamps the owner's last proof code verification; `markOwnerProofVerified` stamps the live session row under the session lock.
 - `requireRecentOwnerProof` in [authority.ts](src/server/auth/authority.ts) throws `owner_proof_required` (403) when the proof is stale. Freshness gates owner-only management actions; it is not the login check.
 - The proof code is delivered only to the primary owner's private chat (`TELEGRAM_ADMIN_ID`); it never goes to the group or other admins.
 
@@ -424,7 +419,7 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 
 ### Masters
 
-[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`. Color recipes (`color_recipes`) is a detached standalone table with simple live and edited records, outside the masters module.
+[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`. Color recipes (`color_recipes`) is a standalone table linking a required denier, a required color and an optional note, with live and edited records, outside the masters module.
 
 | From | To        | Trigger                            | Guard                                                                                                                              |
 | ---- | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |

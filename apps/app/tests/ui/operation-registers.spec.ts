@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
+import { registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 let demoApi: ReturnType<typeof createDemoApi>;
@@ -499,7 +500,7 @@ test("packing details names each box's stock status instead of a bare used lock"
   await expect(boxCards.nth(1).getByText("On challan · DC1-2")).toBeVisible();
 });
 
-test("color recipes add, search, sort and edit one color name on the detached page", async ({
+test("color recipes add, search, sort and edit denier, color and note records on the detached page", async ({
   page,
   isMobile,
 }) => {
@@ -511,8 +512,8 @@ test("color recipes add, search, sort and edit one color name on the detached pa
       exact: true,
     }),
   ).toBeVisible();
-  // The page keeps only a color name: no recipe fields, no dye suggestions
-  // and no delete to a recycle bin.
+  // The page keeps one denier and color pair with an optional note: no dye
+  // suggestions and no delete to a recycle bin.
   await expect(
     page.getByRole("button", { name: "New recipe", exact: true }),
   ).toHaveCount(0);
@@ -523,10 +524,15 @@ test("color recipes add, search, sort and edit one color name on the detached pa
   await expect(
     form.getByRole("heading", { name: "Add color", exact: true }),
   ).toBeVisible();
-  await expect(form.getByLabel("Color name", { exact: true })).toHaveAttribute(
-    "maxlength",
-    "120",
-  );
+  const denier = form.getByRole("combobox", { name: "Denier", exact: true });
+  const color = form.getByRole("combobox", { name: "Color", exact: true });
+  const note = form.getByLabel("Note", { exact: true });
+  await expect(denier).toBeVisible();
+  await expect(color).toBeVisible();
+  await expect(note).toBeVisible();
+  await expect(note).toHaveAttribute("maxlength", "1000");
+  // The old one-field color name popup and its recipe fields are gone.
+  await expect(form.getByLabel("Color name", { exact: true })).toHaveCount(0);
   await expect(form.getByLabel("Shade name", { exact: true })).toHaveCount(0);
   await expect(form.getByLabel("Shade code", { exact: true })).toHaveCount(0);
   await expect(
@@ -536,7 +542,9 @@ test("color recipes add, search, sort and edit one color name on the detached pa
     form.getByRole("button", { name: "Add ingredient", exact: true }),
   ).toHaveCount(0);
   await expect(form.getByRole("button", { name: /Delete/ })).toHaveCount(0);
-  await form.getByLabel("Color name", { exact: true }).fill("Peacock Blue");
+  await pickOption(page, form, "Denier", "150/48", /^150\/48$/, isMobile);
+  await pickOption(page, form, "Color", "RED", /^RED$/, isMobile);
+  await note.fill("Peacock blue dye cycle");
 
   // A failed save keeps the draft in the dialog and shows one error notice.
   const failSave = async (route: Route) => {
@@ -552,14 +560,27 @@ test("color recipes add, search, sort and edit one color name on the detached pa
   await expect(
     form.getByText("Something went wrong on our side. Try again in a moment."),
   ).toBeVisible();
-  await expect(form.getByLabel("Color name", { exact: true })).toHaveValue(
-    "Peacock Blue",
-  );
+  // The phone picker is a button that reads its pick; the wide one is an
+  // input that holds the pick as its value.
+  if (isMobile) {
+    await expect(denier).toHaveText("150/48");
+    await expect(color).toHaveText("RED");
+  } else {
+    await expect(denier).toHaveValue("150/48");
+    await expect(color).toHaveValue("RED");
+  }
+  await expect(note).toHaveValue("Peacock blue dye cycle");
   await page.unroute("**/api/color-recipes", failSave);
   await form.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(form).toBeHidden();
+  const createdRow = registerRows(page).filter({
+    hasText: "Peacock blue dye cycle",
+  });
+  await expect(createdRow).toHaveCount(1);
+  await expect(createdRow).toContainText("150/48");
+  await expect(createdRow).toContainText("RED");
   await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue", exact: true }),
+    page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
   ).toBeVisible();
 
   // Search and the sort control live in the wide toolbar; a phone register
@@ -567,11 +588,9 @@ test("color recipes add, search, sort and edit one color name on the detached pa
   if (!isMobile) {
     const search = page.getByRole("searchbox");
     await search.fill("peacock");
+    await expect(createdRow).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Edit Peacock Blue", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Edit Maroon", exact: true }),
+      page.getByRole("button", { name: "Edit 150/48 · Maroon", exact: true }),
     ).toHaveCount(0);
     await search.fill("");
     const firstRowName = async () =>
@@ -590,34 +609,43 @@ test("color recipes add, search, sort and edit one color name on the detached pa
     await expect.poll(firstRowName).toContain("Maroon");
   }
 
-  // Edit renames the color through the same one-field popup.
+  // Edit keeps the denier and color picks and updates the note.
   await page
-    .getByRole("button", { name: "Edit Peacock Blue", exact: true })
+    .getByRole("button", { name: "Edit 150/48 · RED", exact: true })
     .click();
   await expect(
     form.getByRole("heading", { name: "Edit color", exact: true }),
   ).toBeVisible();
-  await expect(form.getByLabel("Color name", { exact: true })).toHaveValue(
-    "Peacock Blue",
-  );
-  await form.getByLabel("Color name", { exact: true }).fill("Peacock Blue 2");
+  if (isMobile) {
+    await expect(denier).toHaveText("150/48");
+    await expect(color).toHaveText("RED");
+  } else {
+    await expect(denier).toHaveValue("150/48");
+    await expect(color).toHaveValue("RED");
+  }
+  await expect(note).toHaveValue("Peacock blue dye cycle");
+  await note.fill("Peacock blue revised cycle");
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(form).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
-  ).toBeVisible();
+  const updatedRow = registerRows(page).filter({
+    hasText: "Peacock blue revised cycle",
+  });
+  await expect(updatedRow).toHaveCount(1);
+  await expect(updatedRow).toContainText("150/48");
+  await expect(updatedRow).toContainText("RED");
 
-  // The saved name survives a reload and never reaches the color book.
+  // The saved recipe survives a reload and never reaches the color book.
   await page.reload();
+  await expect(updatedRow).toHaveCount(1);
   await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
+    page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
   ).toBeVisible();
   await page.goto("/masters?list=color");
   await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
+    page.getByText("Peacock blue revised cycle", { exact: true }),
   ).toHaveCount(0);
   await page.goto("/recycle-bin");
-  await expect(page.getByText(/Peacock Blue/)).toHaveCount(0);
+  await expect(page.getByText(/Peacock blue/)).toHaveCount(0);
 });
 
 test("packing customer defaults stickers, challan saves without reference fields, and series FY reset toggles cleanly", async ({
@@ -1236,7 +1264,7 @@ test("packing remembers the tube tare picked last", async ({
   ).toContainText("Paper tube");
 });
 
-test("the phone box island walks Enter from gross weight to cones and Add & next repeats the box", async ({
+test("the phone box island walks Enter through the weighing sequence and Add & next repeats the box", async ({
   page,
   isMobile,
 }) => {
@@ -1247,9 +1275,18 @@ test("the phone box island walks Enter from gross weight to cones and Add & next
   const gross = sheet.getByLabel("Gross weight", { exact: true });
   const cones = sheet.getByLabel("Cones", { exact: true });
   await gross.fill("10");
+  // Automatic tare and the read-only Net are outputs, so Enter skips to Cones.
   await gross.press("Enter");
   await expect(cones).toBeFocused();
   await cones.fill("8");
+
+  // A hand-entered tare takes its place between Gross and Cones.
+  await sheet.getByLabel("Enter tare manually", { exact: true }).check();
+  const tare = sheet.getByLabel("Tare weight", { exact: true });
+  await gross.press("Enter");
+  await expect(tare).toBeFocused();
+  await tare.press("Enter");
+  await expect(cones).toBeFocused();
 
   await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
   // The island stays open on the next box, with its cones carried.

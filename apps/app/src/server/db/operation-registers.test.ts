@@ -1084,21 +1084,27 @@ describe("TiDB operation register transactions", () => {
     done();
   });
 
-  test("detached color recipes list, create and rename run against their own table", async () => {
+  test("color recipes join names, validate references and save denier and note", async () => {
     const listDb = database([
       {
-        query: /^select .* from `color_recipes`.*order by/,
+        query: /^select .* from `color_recipes` inner join `colors`.*order by/,
         rows: [
           {
             id: "rec-2",
-            color_name: "Royal Blue",
+            denier: "150/48",
+            color_id: "color-2",
+            name: "Royal Blue",
+            note: "Second trial",
             created_at: "2026-11-26T09:00:00.000Z",
             updated_at: "2026-11-26T09:00:00.000Z",
             deleted_at: null,
           },
           {
             id: "rec-1",
-            color_name: "Maroon",
+            denier: "75/36",
+            color_id: "color-1",
+            name: "Maroon",
+            note: "",
             created_at: "2026-11-26T09:00:00.000Z",
             updated_at: "2026-11-26T09:00:00.000Z",
             deleted_at: null,
@@ -1109,63 +1115,103 @@ describe("TiDB operation register transactions", () => {
     await expect(listColorRecipes(listDb.db)).resolves.toEqual([
       {
         id: "rec-2",
+        denier: "150/48",
+        colorId: "color-2",
         colorName: "Royal Blue",
+        note: "Second trial",
         createdAt: "2026-11-26T09:00:00.000Z",
         updatedAt: "2026-11-26T09:00:00.000Z",
       },
       {
         id: "rec-1",
+        denier: "75/36",
+        colorId: "color-1",
         colorName: "Maroon",
+        note: "",
         createdAt: "2026-11-26T09:00:00.000Z",
         updatedAt: "2026-11-26T09:00:00.000Z",
       },
     ]);
+    expect(listDb.queries[0]).toContain("order by `color_recipes`.`denier`");
     listDb.done();
 
     const createDb = database([
       begin,
       ...writeAuthority(auth.userId),
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      {
+        query: /^select `id`, `name` from `colors`/,
+        row: { id: "color-2", name: "Royal Blue" },
+      },
       {
         query: /^insert into `color_recipes`/,
         inspect: (q) => {
-          expect(q).toContain("Royal Blue");
-          expect(q).not.toContain("`colors`");
+          expect(q).toContain("300 lichi");
+          expect(q).toContain("color-2");
+          expect(q).toContain("First trial");
+          expect(q).not.toContain("Royal Blue");
         },
       },
       commit,
     ]);
     const created = await createColorRecipe(createDb.db, auth, {
-      colorName: "Royal Blue",
+      denier: "300 lichi",
+      colorId: "color-2",
+      note: "First trial",
     });
-    expect(created.colorName).toBe("Royal Blue");
+    expect(created).toMatchObject({
+      denier: "300 lichi",
+      colorId: "color-2",
+      colorName: "Royal Blue",
+      note: "First trial",
+    });
     expect(typeof created.id).toBe("string");
     createDb.done();
 
-    const renameDb = database([
+    const updateDb = database([
       begin,
       ...writeAuthority(auth.userId),
       {
         query: /^select .* from `color_recipes`.*for update$/,
         row: {
           id: "rec-1",
-          color_name: "Maroon",
+          denier: "150/48",
+          color_id: "color-1",
+          note: "",
           created_at: "2026-11-26T09:00:00.000Z",
           updated_at: "2026-11-26T09:00:00.000Z",
           deleted_at: null,
         },
       },
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      {
+        query: /^select `id`, `name` from `colors`/,
+        row: { id: "color-2", name: "Royal Blue" },
+      },
       {
         query: /^update `color_recipes`/,
-        inspect: (q) => expect(q).toContain("Royal Blue"),
+        inspect: (q) => {
+          expect(q).toContain("300 lichi");
+          expect(q).toContain("color-2");
+          expect(q).toContain("Updated trial");
+        },
       },
       commit,
     ]);
     await expect(
-      updateColorRecipe(renameDb.db, auth, "rec-1", {
-        colorName: "Royal Blue",
+      updateColorRecipe(updateDb.db, auth, "rec-1", {
+        denier: "300 lichi",
+        colorId: "color-2",
+        note: "Updated trial",
       }),
-    ).resolves.toMatchObject({ id: "rec-1", colorName: "Royal Blue" });
-    renameDb.done();
+    ).resolves.toMatchObject({
+      id: "rec-1",
+      denier: "300 lichi",
+      colorId: "color-2",
+      colorName: "Royal Blue",
+      note: "Updated trial",
+    });
+    updateDb.done();
 
     const missingDb = database([
       begin,
@@ -1175,9 +1221,44 @@ describe("TiDB operation register transactions", () => {
     ]);
     await expect(
       updateColorRecipe(missingDb.db, auth, "rec-9", {
-        colorName: "Royal Blue",
+        denier: "300 lichi",
+        colorId: "color-2",
+        note: "Updated trial",
       }),
     ).rejects.toMatchObject({ code: "not_found" });
     missingDb.done();
+  });
+
+  test("color recipe writes reject an unknown denier or color before writing", async () => {
+    const badDenierDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      rollback,
+    ]);
+    await expect(
+      createColorRecipe(badDenierDb.db, auth, {
+        denier: "Unknown denier",
+        colorId: "color-2",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    badDenierDb.done();
+
+    const badColorDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      { query: /^select `id`, `name` from `colors`/ },
+      rollback,
+    ]);
+    await expect(
+      createColorRecipe(badColorDb.db, auth, {
+        denier: "300 lichi",
+        colorId: "color-missing",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    badColorDb.done();
   });
 });

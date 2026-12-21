@@ -23,10 +23,8 @@ import {
   rememberRegisterColumnWidths,
   type RegisterKind,
 } from "@/ui/components/register-loading";
-import { REGISTER_ACTION } from "@/ui/components/register-chrome";
 export {
   CountPill,
-  REGISTER_ACTION,
   RegisterBar,
   RegisterCard,
   RegisterCardActions,
@@ -63,35 +61,17 @@ export type RegisterAction = {
  * A record's actions render as ONE three-dot menu on every viewport, wide
  * table rows, narrow rows, phone cards and board cards alike, with every
  * action listed inside it, whatever the count, even a single one. Rohit's
- * rule: no labelled action buttons on the row. A future review can promote
- * leading actions back onto the row with `pinnedCount`, one line per
- * register.
+ * rule: no labelled action buttons on the row.
  */
 export function RegisterActions({
   record,
   actions,
-  pinnedCount = 0,
 }: {
   record: string;
   actions: readonly RegisterAction[];
-  /**
-   * How many leading actions stay inline beside the three-dot menu, rendered
-   * as the labelled register capsule. Defaults to 0: every action sits inside
-   * the menu.
-   */
-  pinnedCount?: number;
 }) {
   if (!actions.length) return null;
-  const pinned = actions.slice(0, pinnedCount);
-  const rest = actions.slice(pinnedCount);
-  return (
-    <>
-      {pinned.map((action) => (
-        <PinnedRegisterAction key={action.label} action={action} />
-      ))}
-      {rest.length > 0 && <RegisterMoreMenu record={record} actions={rest} />}
-    </>
-  );
+  return <RegisterMoreMenu record={record} actions={actions} />;
 }
 
 /**
@@ -117,33 +97,6 @@ export function RegisterCardHead({
       <div className="receipt-card-head-text">{children}</div>
       <div className="receipt-card-head-actions">{actions}</div>
     </div>
-  );
-}
-
-/**
- * A pinned action renders as the labelled register capsule beside the menu,
- * the shape row actions wore before every action moved inside the menu.
- */
-function PinnedRegisterAction({ action }: { action: RegisterAction }) {
-  const Icon = action.icon;
-  // An optional extra hint rides the app's own tooltip on hover and keyboard
-  // focus, never the browser's native bubble; the aria-label already names
-  // the action, so the hint stays out of the accessible name.
-  const tooltip = useTooltip(action.title ?? null);
-  return (
-    <Button
-      {...REGISTER_ACTION}
-      {...(action.href
-        ? { render: <Link to={action.href} /> }
-        : { type: "button" as const, onClick: () => action.onSelect?.() })}
-      className="register-row-action-pinned"
-      aria-label={action.name}
-      {...tooltip}
-      disabled={action.disabled}
-    >
-      {Icon && <Icon aria-hidden />}
-      {action.label}
-    </Button>
   );
 }
 

@@ -501,11 +501,14 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
       `ZZ Company ${String(index + 1).padStart(2, "0")} for yarn packaging and dyeing ${"x".repeat(64)}`,
   );
   for (const name of names) {
-    const result = await demoApi.request("http://demo.test/api/companies", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
+    const result = await demoApi.request(
+      "http://demo.test/api/masters/company",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "company", name }),
+      },
+    );
     expect(result.status).toBe(201);
   }
   await page.setViewportSize({

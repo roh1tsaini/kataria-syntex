@@ -782,7 +782,7 @@
     height: var(--icon-size-sm);
   }
 
-  /* Same soft capsule feedback as REGISTER_ACTION (Button secondary). */
+  /* Same soft capsule feedback as the secondary button variant. */
   @media (hover: hover) {
     .register-board-card .register-board-actions > .ui-button:hover {
       background: var(--secondary-hover);

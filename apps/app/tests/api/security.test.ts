@@ -38,7 +38,6 @@ describe("real Hono API boundary without database credentials", () => {
   });
   test.each([
     ["GET", "/api/companies"],
-    ["POST", "/api/companies"],
     ["GET", "/api/parties"],
     ["POST", "/api/parties"],
     ["GET", "/api/qualities"],

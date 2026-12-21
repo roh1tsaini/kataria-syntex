@@ -165,20 +165,19 @@ export function operationRegisterRoute(kind: "packing" | "challan") {
       ),
     );
   });
-  route.get("/stock", async (c) => {
-    const query = stockQuery.safeParse(c.req.query());
-    if (!query.success) return apiError(c, "invalid_request", 400);
-    return c.json({
-      stock: await operationStock(
-        getDb(c.env),
-        query.data.company,
-        kind === "packing",
-        query.data.recordId,
-        query.data.q,
-      ),
-    });
-  });
   if (kind === "challan") {
+    route.get("/stock", async (c) => {
+      const query = stockQuery.safeParse(c.req.query());
+      if (!query.success) return apiError(c, "invalid_request", 400);
+      return c.json({
+        stock: await operationStock(
+          getDb(c.env),
+          query.data.company,
+          query.data.recordId,
+          query.data.q,
+        ),
+      });
+    });
     route.get("/next-number", async (c) => {
       const query = numberQuery.safeParse(c.req.query());
       if (!query.success) return apiError(c, "invalid_request", 400);

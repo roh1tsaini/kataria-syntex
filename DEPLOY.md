@@ -35,9 +35,18 @@
 
 ### App sign-in Turnstile
 
-- Browser sign-in on the app origin requires its own Turnstile widget, configured through `TURNSTILE_SITE_KEY` (repository variable) and `TURNSTILE_SECRET_KEY` (app Worker secret). Bindings and sign-in behavior: [spec.md](apps/app/spec.md) Sections 8 and 11.
-- These values are separate from the website widget above; website keys do not work for the app host.
-- Current state: the app-origin widget is not yet created, so app Worker provisioning and CI wiring for these two values are not yet configured. Rohit creates the app-origin Turnstile widget; wiring in `.github/workflows/pipeline.yml` and `apps/app/wrangler.jsonc` follows under an authorized change.
+Browser sign-in on the app origin uses its own Turnstile widget, separate from the website widget above; website keys do not work for the app host. Bindings and sign-in behavior: [spec.md](apps/app/spec.md) Sections 8 and 11.
+
+- GitHub Actions variable `APP_TURNSTILE_SITE_KEY` reaches the app Worker as the `TURNSTILE_SITE_KEY` var, and GitHub Actions secret `APP_TURNSTILE_SECRET_KEY` reaches it as the `TURNSTILE_SECRET_KEY` secret.
+- Deploy injects both bindings only when both values are non-empty, and the deploy run warns while either is unset.
+- Website Turnstile settings remain separate: repository variable `TURNSTILE_SITE_KEY` and the website Worker `TURNSTILE_SECRET_KEY` secret (Website inquiry security above).
+
+Quick setup:
+
+1. In the Cloudflare dashboard, open **Turnstile** and add a widget for the app origin. Copy its site key and secret key.
+2. In GitHub, open **Settings > Secrets and variables > Actions > Variables** and add the variable `APP_TURNSTILE_SITE_KEY` with the site key.
+3. Under **Settings > Secrets and variables > Actions > Secrets**, add the secret `APP_TURNSTILE_SECRET_KEY` with the secret key.
+4. Push to `main`; the deploy run picks up both values and warns while either is missing.
 
 ## 2. Origins
 
@@ -64,7 +73,7 @@
 
 - CI validates `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID` when set, `TELEGRAM_WEBHOOK_SECRET` (length and character rules, no whitespace) and `TOTP_ENCRYPTION_KEY` before migration or deployment.
 - Deploy writes the secrets to the Worker and registers `<APP_URL>/api/telegram/webhook`. Any setup or registration error fails the deploy.
-- Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it without a rotation procedure makes existing encrypted sign-in codes and any remaining legacy owner authenticator rows unreadable.
+- Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it without a rotation procedure makes existing encrypted sign-in codes unreadable.
 - Store local Worker credentials in `apps/app/.dev.vars`, outside version control.
 - Staff OTP behavior and Telegram authority: [staff sign-in](apps/app/spec.md#authentication---staff-otps) and [Telegram](apps/app/spec.md#telegram). Staff codes go to the configured private group (with the owner's protected code view as fallback); owner codes and owner step-up proofs go only to the primary owner's private chat. Email/SMS integrations are deferred and no Pingram sender is wired.
 - Never copy OTP codes into deployment or diagnostic logs.
@@ -164,6 +173,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 - MySQL DDL commits statement by statement. After a failed migration, inspect and repair the partial schema before retrying; the script never resets or drops the database.
 - App deployments apply TiDB migrations before publishing the Worker.
 - Website deployments apply D1 migrations before deploying the Worker so `wrangler.jsonc` carries the real DB ID.
+- The linear migration history in `apps/app/drizzle/` carries the schema cleanup: applying it drops the `owner_authenticators` table, drops the legacy `parties` columns `booking_station`, `godown_address` and `distance_km`, and replaces the `color_recipes` schema with its denier, color and note fields. Take and verify a backup before running any migration against a live database.
 
 ## Backups
 

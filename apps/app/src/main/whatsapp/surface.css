@@ -67,8 +67,6 @@ html[data-surface="overlay"] #surface {
   border-radius: var(--radius-surface);
   background: var(--card);
   color: var(--card-foreground);
-  /* A control shadow stays inside the view's padding: no clipped edge. */
-  box-shadow: var(--shadow-control);
 }
 .wa-card-enter {
   animation: wa-card-enter var(--duration-morph-open) var(--ease-morph);
@@ -198,7 +196,6 @@ html[data-surface="overlay"] #surface {
   border: var(--border-w) solid transparent;
   background: var(--primary);
   color: var(--primary-foreground);
-  box-shadow: var(--shadow-primary);
 }
 @media (hover: hover) {
   .wa-card-attach:hover {

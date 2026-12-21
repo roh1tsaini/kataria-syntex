@@ -237,74 +237,115 @@ test("finds a packed box and a challan number with its series", async () => {
   ).toBe(true);
 });
 
-test("detached color recipes list, create and update independently of colors", async () => {
+test("color recipes use denier, color references and notes", async () => {
   const api = createDemoApi();
+  type Recipe = {
+    id: string;
+    denier: string;
+    colorId: string;
+    colorName: string;
+    note: string;
+    createdAt: string;
+    updatedAt: string;
+  };
 
-  // Seeded recipes come back sorted by colorName ascending.
-  const list = await (await api.request("/api/color-recipes")).json();
-  expect(list.items.length).toBeGreaterThanOrEqual(3);
-  const names = list.items.map((row: { colorName: string }) => row.colorName);
-  expect([...names].sort()).toEqual(names);
+  const list = (await (await api.request("/api/color-recipes")).json()) as {
+    items: Recipe[];
+  };
+  expect(list.items.map((row) => row.id)).toEqual([
+    "demo-recipe-1",
+    "demo-recipe-2",
+    "demo-recipe-3",
+  ]);
+  expect(list.items.map((row) => row.denier)).toEqual([
+    "150/48",
+    "300/96",
+    "75/36",
+  ]);
 
-  // Create returns 201 with the new record.
   const created = await api.request("/api/color-recipes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ colorName: "Peacock Blue" }),
+    body: JSON.stringify({
+      denier: " 150/48 ",
+      colorId: "demo-color-coffee",
+      note: " First coffee recipe. ",
+    }),
   });
   expect(created.status).toBe(201);
-  const createdBody = (await created.json()) as {
-    item: {
-      id: string;
-      colorName: string;
-      createdAt: string;
-      updatedAt: string;
-    };
-  };
-  expect(createdBody.item.colorName).toBe("Peacock Blue");
+  const createdBody = (await created.json()) as { item: Recipe };
+  expect(createdBody.item).toMatchObject({
+    denier: "150/48",
+    colorId: "demo-color-coffee",
+    colorName: "COFFEE",
+    note: "First coffee recipe.",
+  });
   expect(createdBody.item.id).toBeTruthy();
 
-  // Update returns 200 with the changed record.
   const updated = await api.request(
     `/api/color-recipes/${createdBody.item.id}`,
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ colorName: "Peacock Green" }),
+      body: JSON.stringify({
+        denier: "300/96",
+        colorId: "demo-color-red",
+        note: "Adjusted red recipe.",
+      }),
     },
   );
   expect(updated.status).toBe(200);
-  const updatedBody = (await updated.json()) as {
-    item: { id: string; colorName: string };
-  };
-  expect(updatedBody.item.colorName).toBe("Peacock Green");
-  expect(updatedBody.item.id).toBe(createdBody.item.id);
+  const updatedBody = (await updated.json()) as { item: Recipe };
+  expect(updatedBody.item).toMatchObject({
+    id: createdBody.item.id,
+    denier: "300/96",
+    colorId: "demo-color-red",
+    colorName: "RED",
+    note: "Adjusted red recipe.",
+  });
 
-  // Updating a missing id answers 404.
   const missing = await api.request("/api/color-recipes/does-not-exist", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ colorName: "Nope" }),
+    body: JSON.stringify({
+      denier: "150/48",
+      colorId: "demo-color",
+      note: "No change",
+    }),
   });
   expect(missing.status).toBe(404);
   expect(await missing.json()).toEqual({ error: "not_found" });
 
-  // Invalid bodies are rejected.
-  const invalid = await api.request("/api/color-recipes", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ colorName: "" }),
-  });
-  expect(invalid.status).toBe(400);
+  for (const body of [
+    { denier: "Unknown denier", colorId: "demo-color", note: "" },
+    { denier: "150/48", colorId: "missing-color", note: "" },
+    { denier: "", colorId: "demo-color", note: "" },
+  ]) {
+    const invalid = await api.request("/api/color-recipes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toEqual({ error: "invalid_request" });
+  }
 
-  // Recipes stay detached from color masters: creating one adds no color.
-  const data = createDemoRecords();
-  const colorCount = data.masters.filter((m) => m.kind === "color").length;
-  const afterList = await (await api.request("/api/color-recipes")).json();
-  expect(
-    afterList.items.some(
-      (row: { colorName: string }) => row.colorName === "Peacock Green",
-    ),
-  ).toBe(true);
-  void colorCount;
+  const afterList = (await (
+    await api.request("/api/color-recipes")
+  ).json()) as { items: Recipe[] };
+  expect(afterList.items).toContainEqual(
+    expect.objectContaining({
+      id: createdBody.item.id,
+      denier: "300/96",
+      colorId: "demo-color-red",
+      colorName: "RED",
+      note: "Adjusted red recipe.",
+    }),
+  );
+});
+
+test("packing has no stock endpoint in the demo API", async () => {
+  const api = createDemoApi();
+  const response = await api.request("/api/packing/stock?company=demo-company");
+  expect(response.status).toBe(404);
 });

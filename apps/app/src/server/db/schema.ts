@@ -158,21 +158,6 @@ export const qrLogins = mysqlTable(
   (t) => [index("idx_qr_expiry").on(t.expiresAt, t.id)],
 );
 
-// Legacy table from the removed authenticator enrollment. No code reads or
-// writes it since the unified auth redesign; it stays only so the rollout
-// needs no destructive migration. A later pass may drop it deliberately.
-export const ownerAuthenticators = mysqlTable("owner_authenticators", {
-  userId: varchar("user_id", { length: 36 })
-    .primaryKey()
-    .references(() => users.id),
-  encryptedSecret: varchar("encrypted_secret", { length: 192 }),
-  lastCounter: int("last_counter").notNull().default(-1),
-  pendingSecret: varchar("pending_secret", { length: 192 }),
-  pendingRequestId: varchar("pending_request_id", { length: 36 }),
-  pendingExpiresAt: varchar("pending_expires_at", { length: 24 }),
-  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-});
-
 // ── Rate-limit counters (database-backed windows, see lib/rate-limit.ts) ─────────
 
 export const rateLimits = mysqlTable(
@@ -224,9 +209,6 @@ export const parties = mysqlTable(
     mobile: varchar("mobile", { length: 24 }),
     city: varchar("city", { length: 60 }),
     state: varchar("state", { length: 60 }),
-    bookingStation: varchar("booking_station", { length: 120 }),
-    godownAddress: text("godown_address"),
-    distanceKm: int("distance_km"),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),

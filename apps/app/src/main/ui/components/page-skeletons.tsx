@@ -988,8 +988,8 @@ function ColorRecipesSkeleton() {
         <PendingRegisterToolbar
           showFilters={false}
           title="Color recipes"
-          searchLabel="Search color names"
-          placeholder="Search color names"
+          searchLabel="Search color recipes"
+          placeholder="Search denier, color or note"
           sortLabel="Name: A to Z"
         />
         <RegisterCard>

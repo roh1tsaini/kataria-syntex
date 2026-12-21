@@ -2369,21 +2369,13 @@ test("vignette fades and shade strips are gone from every surface", () => {
   const card = readSource("..", "components", "register-card.tsx");
   const tight = (css: string) => css.replace(/\s+/g, "");
 
-  // Every elevation token resolves to none in the light and the dark block:
-  // surfaces separate by tonal fill and hairline, never by a drop shadow.
-  const shadowTokens = cssRules(globals).flatMap((rule) =>
-    [
-      ...rule.body.matchAll(
-        /(--(?:elev-\d|shadow-[\w-]+|surface-edge)):\s*([^;]+);/g,
-      ),
-    ].map((match) => ({ token: match[1], value: match[2].trim() })),
-  );
-  expect(shadowTokens.length, "both modes state every elevation token").toBe(
-    26,
-  );
-  for (const token of shadowTokens) {
-    expect(token.value, `${token.token} resolves to none`).toBe("none");
-  }
+  // The elevation tokens are retired entirely: surfaces separate by tonal
+  // fill and hairline, never by a drop shadow, so globals.css defines none
+  // of them and no rule may read one.
+  expect(
+    /--(?:elev-\d|shadow-[\w-]+|surface-edge)\s*:/.test(globals),
+    "globals.css defines no elevation token",
+  ).toBe(false);
   expect(
     tight([globals, screens, shell, boardCss, primitives].join("\n")),
     "no rule reads an elevation token any more",
@@ -3219,14 +3211,17 @@ test("a register loading frame holds its real row actions, disabled", () => {
   for (const gone of [
     "register-row-action-full",
     "register-row-action-compact",
+    "register-row-action-pinned",
+    "pinnedCount",
+    "PinnedRegisterAction",
   ]) {
     expect(screens, `${gone} left no rule behind`).not.toContain(gone);
     expect(actions, `${gone} left no mark in the row`).not.toContain(gone);
   }
 
   // The loaded row renders the same single three-dot menu with every action
-  // inside it: the trigger names the record, and a pinned leading action is
-  // the opt-in exception, never the default.
+  // inside it: the trigger names the record, and the row hands its whole
+  // action list to that one menu directly.
   expect(actions, "a row renders one three-dot menu").toContain(
     "function RegisterMoreMenu(",
   );
@@ -3236,8 +3231,8 @@ test("a register loading frame holds its real row actions, disabled", () => {
   expect(actions, "the trigger wears the shared class").toContain(
     '"register-more-button"',
   );
-  expect(actions, "every action sits inside the menu by default").toContain(
-    "pinnedCount = 0",
+  expect(actions, "the row hands every action to the one menu").toContain(
+    "<RegisterMoreMenu record={record} actions={actions} />",
   );
   expect(actions, "menu items wear the shared item class").toContain(
     "register-menu-item",

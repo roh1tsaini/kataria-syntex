@@ -6,7 +6,7 @@ Planned implementation, launch checks and open decisions for `apps/app` and `app
 
 Local implementation of confirmed authentication, Orders, Packing, Job work, Match & Analysis and Challans can continue while business rules remain open ([AGENTS.md](../../AGENTS.md) Section 0). Unreviewed inventory is not approval. Do not deploy, release, configure live provider accounts, change live data, or run a physical purge without explicit authorization.
 
-- **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Packing`, `Job Work`, `Challans`, `Match & Analysis`, `Color recipes`, `Masters`). Color recipes is a detached color-name-only screen awaiting future fields from Rohit.
+- **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Packing`, `Job Work`, `Challans`, `Match & Analysis`, `Color recipes`, `Masters`).
 - **Rules still to settle:** statutory challans, reports and printing, and automatic Order completion. For each unsettled screen or edge case, cover users, fields and defaults, stock effects, permissions, edits and cancellations, partial, mixed and repeated entries, concurrent saves, and phone and wide differences.
 
 ### Open owner questions
@@ -46,7 +46,11 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - Yarn cone style: Canvas winding selected. Tune fullness, thread density and thread thickness in [yarn-cone-compare.html](../../design-compare/yarn-cone-compare.html).
 - **Yarn texture presentation:** review [sol.html](../web/design-compare/sol.html) before any app or website integration; confirm unresolved trade labels against physical samples or supplier specifications before changing stock masters.
-- **Filter secondary button:** decide whether the shared Filter trigger stays `outline` or adopts `secondary`. Current shared code and the toolbar rule use `outline`; the pinned row action intentionally uses soft secondary. Keep design and code aligned after the decision.
+- **Filter secondary button:** decide whether the shared Filter trigger stays `outline` or adopts `secondary`. Current shared code and the toolbar rule use `outline`. Keep design and code aligned after the decision.
+
+**UI choices**
+
+- **Phone floating action button:** decide whether the floating action button shrinks while the page scrolls or keeps its full size at every scroll offset.
 
 **Business rules and fields still to decide**
 
@@ -56,7 +60,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Reports and stickers:** decide party report remarks meaning and relation to delivery address.
 - **Masters and Recycle bin:** decide master deletion behavior (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows.
 - **Duplicate master names:** `quality` rejects duplicate names after case and whitespace normalization. Decide duplicate-name and normalization rules for `company`, `party`, `color` and `tare_item`; do not invent matching rules for the other masters.
-- **Color recipes:** the screen holds only the color name for now; future fields wait until Rohit specifies them ([spec.md](spec.md#packing-challans-and-color-recipes)). Decide delete and recovery behavior, duplicate-name normalization, and whether records are shared across companies or separately scoped. The detached `color_recipes` table has no delete action and no duplicate-name check.
+- **Color recipes:** decide whether to block duplicate Denier + Color pairs, delete and restore behavior versus permanent delete, and whether records are shared across companies or separately scoped ([spec.md](spec.md#packing-challans-and-color-recipes)). The `color_recipes` table has no delete action and no duplicate-pair check.
 - **Mixed-lot packed boxes (unreviewed):** confirm whether two source lots may share one box number across two rows and how partial boxes affect tare allocations before treating that inventory behavior as approved.
 - **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
 - **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
@@ -68,14 +72,11 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Assumptions awaiting owner confirmation**
 
-- **Packing Grade:** confirm the proposed optional per-box `Grade` vocabulary `A`, `B`, `C`, `PDI` or blank. Current Packing has no Grade field; do not implement it as approved behavior until Rohit confirms it.
 - Edit, cancellation and restore behavior for packing boxes, job-work sends and challans when linked stock has already moved onward.
 
 **Deferred database cleanup**
 
 - **Pre-change order-history snapshots:** dev database history rows still holding the removed `colorCode`, `colorPartyId` and `colorPartyName` keys need a reset or cleanup before old order history is read again, because order snapshots are strict-parsed with no legacy parser (pre-change party snapshots stay readable; `masterInputSchema` strips unknown keys).
-- **Legacy owner authenticator storage:** the unified sign-in rollout reuses existing tables and columns and leaves the legacy `owner_authenticators` table and `totp_verified_at` columns physically untouched ([spec.md](spec.md#authentication---staff-otps)). Dropping them is a destructive migration that needs Rohit's explicit authorization and a backup check first.
-- **Unused party columns:** `parties.booking_station`, `parties.godown_address` and `parties.distance_km` stay in the schema, but no production code reads or writes them; only test fixtures mention them. Dropping them needs a destructive DROP migration authorized by Rohit plus a backup check first.
 - **Legacy company terms:** `companies.terms` is written by no production code and read only as a fallback for old challans whose series has no own terms ([challan-view.ts](../../packages/shared/src/challan-view.ts) sets `firm.terms = seriesTerms || companyTerms`). Schedule the DROP only once old challan terms are no longer needed.
 
 **Desktop WhatsApp sharing** ([WhatsApp sharing](spec.md#desktop-whatsapp-sharing))
@@ -89,15 +90,12 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 **Orders, packing and challans**
 
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed ([spec.md](spec.md#orders)).
-- **Direct net-only Packing:** implement the approved target for direct `Net` entry when gross and tare are unmeasured. Make the schema and migration semantics nullable where needed, keep net totals and history valid, and remove the current gross-weight requirement only with that work. See [spec.md](spec.md#packing-challans-and-color-recipes).
 - **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`), packing across multiple sources, differences between packed and source weights, and additional dispatch and return movements after their rules are confirmed.
 
 **UI and shell follow-ups**
 
 - **Home board drag-and-drop:** implement drag and phone or keyboard **Move** so each action opens the relevant prefilled form. Do not write stock or status directly from a Home board move. Keep Orders board status behavior separate ([spec.md](spec.md#kanban-lists-and-orders)).
 - **Staff work permissions:** establish future action grants alongside each confirmed workflow and verify the reusable-role boundary and Settings staff management in packaged shells.
-- **Unused design vocabulary and action audit:** clean up genuinely unused `--elev-*`, `--shadow-*`, `--surface-edge`, `--press-scale*` and `--text-lg` / `--text-xl` tokens; audit `RegisterActions.pinnedCount` usage and documentation separately. Keep intentional flat-surface and no-press-scale rules.
-- **Route removal confirmation:** confirm callers and intended API shape before removing the `POST /companies` server route and `GET /packing/stock`; complete removal only after that confirmation.
 
 **Data access and recovery**
 
@@ -112,9 +110,10 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 ### TiDB launch work
 
-- **App-login Turnstile (release blocker):** create and configure the app-login Turnstile widget; provision `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` privately for the Worker; wire the site key and secret through CI and deployment; verify browser widget hostname/action checks and fail-closed behavior. Keep this app setup distinct from the website widget.
+- **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
 - **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, packing and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production (`spec.md` Section 6).
+- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migration on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in, roles and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify role changes retire in-flight permissions and cached data; verify live locks, revocation and a 50-staff shared-office burst against the current 30 starts per IP per 15 minutes limit.
 - **Telegram administration:** verify slash commands, confirmation buttons, real-actor audit, webhook and replay guards, allowlist removal and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.
@@ -166,6 +165,7 @@ Unmeasured engineering targets, not provider guarantees; adjust after live measu
 
 Open owner decisions and follow-ups for `apps/web`:
 
+- **Stale security heading link:** [APP.md](../web/APP.md) Section 8 links its rollout-gaps note to a `backlog.md` heading anchor that does not resolve; the public website doc stays untouched pending Rohit's OK.
 - **Markets and export countries:** omit from the public site until verified by Rohit.
 - **Testimonials:** omit from the public site until real customer quotes are confirmed.
 - **Shade colour names:** shade names in `apps/web/src/components/shade/shade-name.ts` are colour families derived from screen hex values; confirm names and check yarn rendering against a physical shade card.

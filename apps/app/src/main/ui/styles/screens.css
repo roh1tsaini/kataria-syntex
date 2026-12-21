@@ -532,8 +532,7 @@
 
 /* Wide row actions are one quiet three-dot circle, the way a Linear or Stripe
  * table states them: a faint hairline at rest that steps to the hover edge and
- * ink with the row, then fills on its own hover and keyboard focus. A pinned
- * action (RegisterActions `pinnedCount`) keeps the labelled capsule beside it.
+ * ink with the row, then fills on its own hover and keyboard focus.
  * Phone cards style the same trigger through their own footer rules below. */
 @media (width >= 768px) {
   .register-row-actions > .ui-button {
@@ -548,22 +547,11 @@
       scale var(--duration-fast) var(--ease-out);
   }
 
-  .register-row-actions > .register-row-action-pinned {
-    min-height: 30px;
-    padding-inline: var(--space-2-5);
-    font-size: var(--text-meta);
-    white-space: nowrap;
-  }
-
   @media (pointer: coarse) {
     /* The trigger is the row's only control now, so it keeps the full touch
-     * box on touch screens, and a pinned capsule keeps its own. */
+     * box on touch screens. */
     .register-row-actions > .register-more-button {
       min-width: var(--touch-min);
-      min-height: var(--touch-min);
-    }
-
-    .register-row-actions > .register-row-action-pinned {
       min-height: var(--touch-min);
     }
   }
@@ -1599,6 +1587,21 @@
   min-width: 11rem;
 }
 
+/* A color recipe note wraps inside its column and stops at two lines instead
+ * of inflating the row; the full text stays readable on the phone card and
+ * in the record's form. */
+.register-col-note {
+  min-width: 10rem;
+}
+
+.data-table td.register-col-note > p {
+  display: block;
+  min-width: 0;
+  max-height: 2lh;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
 .register-col-weight {
   width: 9rem;
 }
@@ -1619,9 +1622,7 @@
 
 /* Every row action lives inside the three-dot menu at every container width
  * and text size, so no rule switches labelled action groups on or off
- * anymore. A register that pins a leading action with `pinnedCount` renders it
- * as .register-row-action-pinned beside the menu, styled by the wide row rules
- * above. */
+ * anymore. */
 
 /* Narrow containers: tighter columns keep every figure readable beside the
  * pinned action column, and the table scrolls under that column when the

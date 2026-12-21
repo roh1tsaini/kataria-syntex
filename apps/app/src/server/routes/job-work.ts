@@ -109,7 +109,6 @@ sends.get("/stock", async (c) => {
     stock: await operationStock(
       getDb(c.env),
       query.data.company,
-      false,
       query.data.recordId,
       query.data.q,
     ),

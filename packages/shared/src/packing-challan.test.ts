@@ -11,6 +11,7 @@ import {
   jobWorkSendRecordSchema,
   packingFieldsSchema,
 } from "./packing-challan";
+import { packingBoxWeights } from "./packing-challan-core";
 
 const box = {
   key: "box1",
@@ -120,6 +121,38 @@ describe("packing and challan links", () => {
         sourceReceiveNo: "JWR-3",
       }).success,
     ).toBe(true);
+  });
+
+  test("a blank manual tare reads as zero, so the net equals the gross", () => {
+    // Rohit's rule: someone who wants only the net enters the gross and
+    // leaves the hand-entered tare blank (or 0), and the net becomes the
+    // gross. Auto tare is untouched while manual entry is off.
+    const manual = { ...box, manualLess: true, less: "" };
+    expect(
+      packingFieldsSchema.safeParse({ ...packing, boxes: [manual] }).success,
+    ).toBe(true);
+    expect(
+      packingFieldsSchema.safeParse({
+        ...packing,
+        boxes: [{ ...manual, less: "0" }],
+      }).success,
+    ).toBe(true);
+    const blank = packingBoxWeights(manual, 0, 0);
+    expect(blank.lessKg).toBe(0);
+    expect(blank.netKg).toBe(blank.grossKg);
+    const zero = packingBoxWeights({ ...manual, less: "0" }, 0, 0);
+    expect(zero.netKg).toBe(zero.grossKg);
+    // A typed manual tare still subtracts, and auto tare still comes from
+    // the cones while manual entry is off.
+    expect(packingBoxWeights({ ...manual, less: "2" }, 0, 0).netKg).toBe(8);
+    expect(packingBoxWeights(box, 100, 50).lessKg).toBeGreaterThan(0);
+    // The net must still land above zero.
+    expect(
+      packingFieldsSchema.safeParse({
+        ...packing,
+        boxes: [{ ...manual, gross: "1", less: "2" }],
+      }).success,
+    ).toBe(false);
   });
 
   test("return and custom challans may import packed boxes", () => {

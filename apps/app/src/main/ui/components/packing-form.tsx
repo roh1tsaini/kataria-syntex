@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
@@ -172,7 +173,13 @@ function computeBoxMetrics(
       ? null
       : rawCones;
   const autoLessKg = roundKg3(((cones ?? 0) * tubeGrams + boxGrams) / 1000);
-  const lessKg = box.manualLess ? weightKg(box.less, factor) : autoLessKg;
+  // A blank hand-entered tare reads as zero, so a box weighed straight to
+  // net keeps net = gross; auto tare still comes from the cones.
+  const lessKg = box.manualLess
+    ? box.less.trim() === ""
+      ? 0
+      : weightKg(box.less, factor)
+    : autoLessKg;
   const netKg =
     grossKg !== null && lessKg !== null ? roundKg3(grossKg - lessKg) : null;
   return {
@@ -200,7 +207,7 @@ function validateBox(
     issues.cones = "Enter a whole number of cones.";
   }
   if (box.manualLess && (metrics.lessKg === null || metrics.lessKg < 0)) {
-    issues.less = "Enter the tare weight, or stop entering it by hand.";
+    issues.less = "Enter a valid tare weight, or stop entering it by hand.";
   }
   if (metrics.netKg !== null && metrics.netKg <= 0) {
     issues.net = "Net weight must be above zero. Check the gross and tare.";
@@ -223,6 +230,30 @@ function convertBoxUnit(
     gross: convertWeightText(box.gross, box.unit, nextUnit),
     less: convertWeightText(box.less, box.unit, nextUnit),
   };
+}
+
+/** Keep Enter on the weighing sequence instead of the manual-tare checkbox. */
+function focusPackingFieldOnEnter(
+  event: KeyboardEvent<HTMLInputElement>,
+  nextId: string,
+) {
+  if (
+    event.key !== "Enter" ||
+    event.nativeEvent.isComposing ||
+    event.altKey ||
+    event.shiftKey ||
+    event.ctrlKey ||
+    event.metaKey
+  ) {
+    return;
+  }
+  const next = document.getElementById(nextId);
+  if (!(next instanceof HTMLInputElement) || next.disabled || next.readOnly) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  next.focus();
 }
 
 /** The phone row sheet's box fields; the wide entry table renders its own
@@ -331,40 +362,17 @@ function PackingBoxInputs({
               netProblem && !box.manualLess && netErrorId,
             )}
             onChange={(gross) => onChange({ gross })}
+            onKeyDown={(event) =>
+              focusPackingFieldOnEnter(event, box.manualLess ? lessId : conesId)
+            }
           />
           {errors.gross && (
             <FieldError id={`${grossId}-error`}>{errors.gross}</FieldError>
           )}
         </Field>
-        <Field data-invalid={Boolean(errors.cones) || undefined}>
-          <FieldLabel htmlFor={conesId} required>
-            Cones
-          </FieldLabel>
-          <UnitSuffixInput
-            id={conesId}
-            suffix="cones"
-            inputMode="numeric"
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
-            required
-            value={box.cones}
-            aria-invalid={Boolean(errors.cones) || undefined}
-            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
-            onChange={(cones) => onChange({ cones })}
-          />
-          {errors.cones && (
-            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-          )}
-        </Field>
-      </div>
-
-      <div className="draft-pair-grid">
         <div className="grid content-start gap-(--space-inline)">
           <Field data-invalid={lessInvalid || undefined}>
-            <FieldLabel
-              htmlFor={box.manualLess ? lessId : autoLessId}
-              required={box.manualLess}
-            >
+            <FieldLabel htmlFor={box.manualLess ? lessId : autoLessId}>
               Tare weight
             </FieldLabel>
             {box.manualLess ? (
@@ -374,7 +382,6 @@ function PackingBoxInputs({
                 inputMode="decimal"
                 readOnly={locked}
                 data-readonly={locked ? "" : undefined}
-                required
                 value={box.less}
                 aria-invalid={lessInvalid || undefined}
                 aria-describedby={describe(
@@ -382,6 +389,7 @@ function PackingBoxInputs({
                   netProblem && box.manualLess && netErrorId,
                 )}
                 onChange={(less) => onChange({ less })}
+                onKeyDown={(event) => focusPackingFieldOnEnter(event, conesId)}
               />
             ) : (
               <output id={autoLessId} className="draft-derived-value">
@@ -420,7 +428,9 @@ function PackingBoxInputs({
             Enter tare manually
           </label>
         </div>
+      </div>
 
+      <div className="draft-pair-grid">
         <Field data-invalid={netProblem || undefined}>
           <FieldLabel htmlFor={netId}>Net weight</FieldLabel>
           <output
@@ -434,6 +444,26 @@ function PackingBoxInputs({
             <span className="draft-derived-unit">kg</span>
           </output>
           {errors.net && <FieldError id={netErrorId}>{errors.net}</FieldError>}
+        </Field>
+        <Field data-invalid={Boolean(errors.cones) || undefined}>
+          <FieldLabel htmlFor={conesId} required>
+            Cones
+          </FieldLabel>
+          <UnitSuffixInput
+            id={conesId}
+            suffix="cones"
+            inputMode="numeric"
+            readOnly={locked}
+            data-readonly={locked ? "" : undefined}
+            required
+            value={box.cones}
+            aria-invalid={Boolean(errors.cones) || undefined}
+            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
+            onChange={(cones) => onChange({ cones })}
+          />
+          {errors.cones && (
+            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
+          )}
         </Field>
       </div>
 
@@ -553,34 +583,9 @@ const PackingBoxRow = memo(function PackingBoxRow({
           </Field>
         </td>
         <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
-          <Field data-invalid={Boolean(errors.cones) || undefined}>
-            <FieldLabel htmlFor={conesId} required>
-              Cones
-            </FieldLabel>
-            <UnitSuffixInput
-              id={conesId}
-              suffix="cones"
-              inputMode="numeric"
-              readOnly={locked}
-              data-readonly={locked ? "" : undefined}
-              required
-              value={box.cones}
-              aria-invalid={Boolean(errors.cones) || undefined}
-              aria-describedby={errors.cones ? `${conesId}-error` : undefined}
-              onChange={(cones) => onChange({ cones })}
-            />
-            {errors.cones && (
-              <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-            )}
-          </Field>
-        </td>
-        <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
           <div className="grid gap-(--space-1)">
             <Field data-invalid={lessInvalid || undefined}>
-              <FieldLabel
-                htmlFor={box.manualLess ? lessId : autoLessId}
-                required={box.manualLess}
-              >
+              <FieldLabel htmlFor={box.manualLess ? lessId : autoLessId}>
                 Tare weight
               </FieldLabel>
               {box.manualLess ? (
@@ -590,7 +595,6 @@ const PackingBoxRow = memo(function PackingBoxRow({
                   inputMode="decimal"
                   readOnly={locked}
                   data-readonly={locked ? "" : undefined}
-                  required
                   value={box.less}
                   aria-invalid={lessInvalid || undefined}
                   aria-describedby={describe(
@@ -654,6 +658,28 @@ const PackingBoxRow = memo(function PackingBoxRow({
             </output>
             {errors.net && (
               <FieldError id={netErrorId}>{errors.net}</FieldError>
+            )}
+          </Field>
+        </td>
+        <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
+          <Field data-invalid={Boolean(errors.cones) || undefined}>
+            <FieldLabel htmlFor={conesId} required>
+              Cones
+            </FieldLabel>
+            <UnitSuffixInput
+              id={conesId}
+              suffix="cones"
+              inputMode="numeric"
+              readOnly={locked}
+              data-readonly={locked ? "" : undefined}
+              required
+              value={box.cones}
+              aria-invalid={Boolean(errors.cones) || undefined}
+              aria-describedby={errors.cones ? `${conesId}-error` : undefined}
+              onChange={(cones) => onChange({ cones })}
+            />
+            {errors.cones && (
+              <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
             )}
           </Field>
         </td>
@@ -1677,10 +1703,6 @@ export function PackingForm({
         <span className="draft-total-value">{fmtInt(totals.totalBoxes)}</span>
       </div>
       <div className="draft-total-cell">
-        <span className="draft-total-label">Cones</span>
-        <span className="draft-total-value">{fmtInt(totals.totalCones)}</span>
-      </div>
-      <div className="draft-total-cell">
         <span className="draft-total-label">Gross</span>
         <span className="draft-total-value">
           {fmtKg(totals.totalGrossKg)}{" "}
@@ -1703,6 +1725,14 @@ export function PackingForm({
           {fmtKg(totals.totalNetKg)}{" "}
           <span className="draft-total-unit">kg</span>
         </span>
+      </div>
+      <div className="draft-total-cell">
+        <span className="draft-total-label">Cones</span>
+        <span className="draft-total-value">{fmtInt(totals.totalCones)}</span>
+      </div>
+      <div className="draft-total-cell">
+        <span className="draft-total-label">Reject</span>
+        <span className="draft-total-value">{fmtInt(totals.rejectBoxes)}</span>
       </div>
       {totals.hasNegativeNet && (
         <p className="draft-totals-warning">
@@ -2038,17 +2068,17 @@ export function PackingForm({
                     >
                       Gross weight
                     </th>
-                    <th
-                      scope="col"
-                      className="entry-th-required entry-th-num entry-col-count"
-                    >
-                      Cones
-                    </th>
                     <th scope="col" className="entry-th-num entry-col-num">
                       Tare weight
                     </th>
                     <th scope="col" className="entry-th-num">
                       Net weight
+                    </th>
+                    <th
+                      scope="col"
+                      className="entry-th-required entry-th-num entry-col-count"
+                    >
+                      Cones
                     </th>
                     <th scope="col">Reject</th>
                     <th scope="col" className="entry-th-actions">

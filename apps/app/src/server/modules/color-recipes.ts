@@ -5,8 +5,8 @@ import type {
 } from "@kataria-syntex/shared/color-recipes";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
-import { colorRecipes } from "../db/schema";
-import type { Database, Db } from "../lib/db";
+import { colorRecipes, colors, qualities } from "../db/schema";
+import type { Database, Db, Transaction } from "../lib/db";
 import { toIso } from "../lib/datetime";
 import { generateId } from "../lib/token";
 
@@ -16,28 +16,58 @@ export class ColorRecipeError extends Error {
   }
 }
 
-type ColorRecipeRow = typeof colorRecipes.$inferSelect;
+type StoredColorRecipeRow = typeof colorRecipes.$inferSelect;
+type JoinedColorRecipeRow = StoredColorRecipeRow & { colorName: string };
 
-function record(row: ColorRecipeRow): ColorRecipeRecord {
+function record(row: JoinedColorRecipeRow): ColorRecipeRecord {
   return {
     id: row.id,
+    denier: row.denier,
+    colorId: row.colorId,
     colorName: row.colorName,
+    note: row.note,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
-/**
- * Standalone color-name list, detached from the colors master: binning or
- * renaming a color never touches these rows, and they carry no history
- * counters, operation records or recycle-bin entries.
- */
+async function validateInput(tx: Transaction, input: ColorRecipeInput) {
+  const denier = input.denier.trim().toLowerCase();
+  const denierRows = await tx
+    .select({ name: qualities.name })
+    .from(qualities)
+    .where(isNull(qualities.deletedAt));
+  const activeDeniers = new Set(
+    denierRows.map((row) => row.name.trim().toLowerCase()),
+  );
+  if (!activeDeniers.has(denier)) throw new ColorRecipeError("invalid_request");
+
+  const [color] = await tx
+    .select({ id: colors.id, name: colors.name })
+    .from(colors)
+    .where(and(eq(colors.id, input.colorId), isNull(colors.deletedAt)))
+    .limit(1);
+  if (!color) throw new ColorRecipeError("invalid_request");
+  return { colorName: color.name };
+}
+
+/** Recipes join the color name at read time and keep no history or recycle rows. */
 export async function listColorRecipes(db: Db): Promise<ColorRecipeRecord[]> {
   const rows = await db
-    .select()
+    .select({
+      id: colorRecipes.id,
+      denier: colorRecipes.denier,
+      colorId: colorRecipes.colorId,
+      colorName: colors.name,
+      note: colorRecipes.note,
+      createdAt: colorRecipes.createdAt,
+      updatedAt: colorRecipes.updatedAt,
+      deletedAt: colorRecipes.deletedAt,
+    })
     .from(colorRecipes)
+    .innerJoin(colors, eq(colors.id, colorRecipes.colorId))
     .where(isNull(colorRecipes.deletedAt))
-    .orderBy(asc(colorRecipes.colorName), asc(colorRecipes.id));
+    .orderBy(asc(colorRecipes.denier), asc(colors.name), asc(colorRecipes.id));
   return rows.map(record);
 }
 
@@ -47,10 +77,14 @@ export function createColorRecipe(
   input: ColorRecipeInput,
 ): Promise<ColorRecipeRecord> {
   return businessTransaction(db, auth, "masters.manage", async (tx) => {
+    const { colorName } = await validateInput(tx, input);
     const now = toIso(new Date());
-    const row: ColorRecipeRow = {
+    const row: JoinedColorRecipeRow = {
       id: generateId(),
-      colorName: input.colorName,
+      denier: input.denier,
+      colorId: input.colorId,
+      colorName,
+      note: input.note,
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
@@ -74,11 +108,24 @@ export function updateColorRecipe(
       .limit(1)
       .for("update");
     if (!current) throw new ColorRecipeError("not_found");
+    const { colorName } = await validateInput(tx, input);
     const now = toIso(new Date());
     await tx
       .update(colorRecipes)
-      .set({ colorName: input.colorName, updatedAt: now })
+      .set({
+        denier: input.denier,
+        colorId: input.colorId,
+        note: input.note,
+        updatedAt: now,
+      })
       .where(eq(colorRecipes.id, id));
-    return record({ ...current, colorName: input.colorName, updatedAt: now });
+    return record({
+      ...current,
+      denier: input.denier,
+      colorId: input.colorId,
+      colorName,
+      note: input.note,
+      updatedAt: now,
+    });
   });
 }

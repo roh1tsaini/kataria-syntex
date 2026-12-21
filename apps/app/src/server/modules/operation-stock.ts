@@ -165,11 +165,9 @@ function sameReceiveBox(oldBox: BoxOutput, nextBox: BoxOutput) {
 export async function operationStock(
   db: Db,
   company: string,
-  packing: boolean,
   currentRecordId?: string,
   q?: string,
 ): Promise<StockChoice[]> {
-  if (packing) return [];
   const words = registerWords(q);
   // The color name lives on the color master, so the label match reads it
   // through a correlated subquery instead of widening the join shape.

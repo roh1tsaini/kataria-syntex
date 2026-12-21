@@ -83,7 +83,7 @@ async function chooseUnit(page: Page, unit: "kg" | "g") {
     .click();
 }
 
-test("the detached color recipes page adds, searches, sorts and edits a color name without touching the color book", async ({
+test("the detached color recipes page adds, searches, sorts and edits denier, color and note records", async ({
   page,
   isMobile,
 }) => {
@@ -95,7 +95,6 @@ test("the detached color recipes page adds, searches, sorts and edits a color na
       exact: true,
     }),
   ).toBeVisible();
-  // The page offers only a color name: no recipe fields and no recycle bin.
   await expect(
     page.getByRole("button", { name: "New recipe", exact: true }),
   ).toHaveCount(0);
@@ -107,36 +106,46 @@ test("the detached color recipes page adds, searches, sorts and edits a color na
   await expect(
     dialog.getByRole("heading", { name: "Add color", exact: true }),
   ).toBeVisible();
-  const nameField = dialog.getByLabel("Color name", { exact: true });
-  await expect(nameField).toBeVisible();
-  await expect(nameField).toHaveAttribute("maxlength", "120");
+  const denier = dialog.getByRole("combobox", {
+    name: "Denier",
+    exact: true,
+  });
+  const color = dialog.getByRole("combobox", { name: "Color", exact: true });
+  const note = dialog.getByLabel("Note", { exact: true });
+  await expect(denier).toBeVisible();
+  await expect(color).toBeVisible();
+  await expect(note).toBeVisible();
+  await expect(dialog.getByLabel("Color name", { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("Shade name", { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("Shade code", { exact: true })).toHaveCount(0);
   await expect(
-    dialog.getByRole("combobox", { name: "Denier / quality", exact: true }),
-  ).toHaveCount(0);
-  await expect(
     dialog.getByRole("button", { name: "Add ingredient", exact: true }),
   ).toHaveCount(0);
-  await nameField.fill("Peacock Blue");
+  await denier.click();
+  await page.getByRole("option", { name: "150/48", exact: true }).click();
+  await color.click();
+  await page.getByRole("option", { name: "RED", exact: true }).click();
+  await note.fill("Reactive dye recipe");
   await fits(page);
   await dialog.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue", exact: true }),
-  ).toBeVisible();
+  const createdRow = registerRows(page).filter({
+    hasText: "Reactive dye recipe",
+  });
+  await expect(createdRow).toHaveCount(1);
+  await expect(createdRow).toContainText("150/48");
+  await expect(createdRow).toContainText("RED");
+  await expect(createdRow).toContainText("Reactive dye recipe");
 
   // Search and the sort control live in the wide toolbar; a phone register
   // keeps every row and sorts from its floating Sort sheet instead.
   if (!isMobile) {
     const search = page.getByRole("searchbox");
-    await search.fill("peacock");
-    await expect(
-      page.getByRole("button", { name: "Edit Peacock Blue", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Edit Maroon", exact: true }),
-    ).toHaveCount(0);
+    await search.fill("RED");
+    await expect(createdRow).toBeVisible();
+    await expect(registerRows(page).filter({ hasText: "Maroon" })).toHaveCount(
+      0,
+    );
     await search.fill("zz no such color");
     await expect(
       page.getByText("No matching records", { exact: true }),
@@ -155,34 +164,42 @@ test("the detached color recipes page adds, searches, sorts and edits a color na
     await expect.poll(firstRowName).toContain("Maroon");
   }
 
-  // Edit renames the color through the same one-field popup.
-  await page
-    .getByRole("button", { name: "Edit Peacock Blue", exact: true })
+  // Edit keeps the denier and color picks and updates the note.
+  await createdRow
+    .getByRole("button", { name: /^Edit /, exact: false })
     .click();
   await expect(
     dialog.getByRole("heading", { name: "Edit color", exact: true }),
   ).toBeVisible();
-  await expect(dialog.getByLabel("Color name", { exact: true })).toHaveValue(
-    "Peacock Blue",
-  );
-  await dialog.getByLabel("Color name", { exact: true }).fill("Peacock Blue 2");
+  if (isMobile) {
+    await expect(denier).toHaveText("150/48");
+    await expect(color).toHaveText("RED");
+  } else {
+    await expect(denier).toHaveValue("150/48");
+    await expect(color).toHaveValue("RED");
+  }
+  await expect(note).toHaveValue("Reactive dye recipe");
+  await note.fill("Updated reactive dye recipe");
   await dialog
     .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
-  ).toBeVisible();
+  const updatedRow = registerRows(page).filter({
+    hasText: "Updated reactive dye recipe",
+  });
+  await expect(updatedRow).toHaveCount(1);
+  await expect(updatedRow).toContainText("150/48");
+  await expect(updatedRow).toContainText("RED");
   await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
-  ).toBeVisible();
+  await expect(updatedRow).toHaveCount(1);
+  await expect(updatedRow).toContainText("150/48");
+  await expect(updatedRow).toContainText("RED");
 
-  // The page is detached from the color book: the saved color name never
-  // appears in /masters?list=color, and a color book entry never appears here.
+  // The recipe note stays out of the color book, and adding a color there
+  // does not add a recipe.
   await page.goto("/masters?list=color");
   await expect(
-    page.getByRole("button", { name: "Edit Peacock Blue 2", exact: true }),
+    page.getByText("Updated reactive dye recipe", { exact: true }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Add color", exact: true }).click();
   const form = page.locator('[data-work-page="master-form"]');
@@ -190,9 +207,9 @@ test("the detached color recipes page adds, searches, sorts and edits a color na
   await form.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(form).toBeHidden();
   await page.goto("/color-recipes");
-  await expect(
-    page.getByRole("button", { name: "Edit Book Only Color", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByText("Book Only Color", { exact: true })).toHaveCount(
+    0,
+  );
 });
 
 async function fits(page: Page) {

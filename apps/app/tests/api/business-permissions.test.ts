@@ -131,7 +131,6 @@ describe("business role enforcement through actual Hono routes", () => {
     ["POST", "/api/recycle-bin/order/record/restore"],
     ["GET", "/api/recycle-bin"],
     ["POST", "/api/recycle-bin/packing/record/restore"],
-    ["POST", "/api/companies"],
     ["POST", "/api/parties"],
     ["POST", "/api/qualities"],
   ])("Packer cannot use %s %s", async (method, path) => {

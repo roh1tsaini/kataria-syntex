@@ -333,7 +333,7 @@ test("date filters narrow the Job Worker Balance tab", async ({
   await filterButton.click();
   const surface = isMobile
     ? page.getByRole("dialog", { name: "Filter and sort", exact: true })
-    : page.locator('[data-slot="popover-content"]:visible');
+    : page.locator('[data-slot="menu-content"][aria-label="Filters"]');
   await expect(surface).toBeVisible();
 
   // A From date of today excludes every seeded send and receive.
@@ -347,9 +347,31 @@ test("date filters narrow the Job Worker Balance tab", async ({
       .getByRole("button", { name: "Today", exact: true })
       .click();
   } else {
-    await fromDate.fill(new Date().toISOString().slice(0, 10));
+    await surface
+      .getByRole("menuitem", { name: "Period: Any date", exact: true })
+      .click();
+    const period = page.locator(
+      '[data-slot="menu-content"][aria-label="Period"]',
+    );
+    await expect(period).toBeVisible();
+    await period
+      .getByRole("menuitemradio", { name: "Custom range…", exact: true })
+      .click();
+    const customDates = period.locator(".register-filter-custom-dates");
+    const today = new Date().toISOString().slice(0, 10);
+    await customDates.getByLabel("From date", { exact: true }).fill(today);
+    await customDates.getByLabel("To date", { exact: true }).fill(today);
   }
-  await closeFilterSheet(page);
+  if (isMobile) await closeFilterSheet(page);
+  else {
+    // Base UI nested menus close one layer per Escape: Period first, Filters next.
+    await page.keyboard.press("Escape");
+    await expect(
+      page.locator('[data-slot="menu-content"][aria-label="Period"]'),
+    ).toHaveCount(0);
+    await expect(surface).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
   await expect(surface).toHaveCount(0);
 
   if (isMobile) {

@@ -330,6 +330,7 @@ export function PickerField({
   description,
   addLabel,
   onAdd,
+  addExtraField,
   optional,
   required,
   clearLabel = "None",
@@ -356,6 +357,18 @@ export function PickerField({
    *  id, which the picker then selects. */
   addLabel?: string;
   onAdd?: (name: string) => Promise<string>;
+  /**
+   * Optional extra input shown inside the list popup exactly while the Add
+   * row is offered (a quick-add delivery address, say). Controlled by the
+   * parent, which reads the draft inside onAdd; the picker clears it through
+   * onChange when the list closes without adding.
+   */
+  addExtraField?: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    maxLength?: number;
+  };
   /** Optional fields offer a clear row at the top of the list. */
   optional?: boolean;
   required?: boolean;
@@ -487,6 +500,8 @@ export function PickerField({
     else if (!creatingRef.current) {
       setQuery(null);
       if (sheet) setCreateError(null);
+      // A draft extra value belongs to the add flow only; drop it on close.
+      addExtraField?.onChange("");
     }
   };
 
@@ -557,6 +572,27 @@ export function PickerField({
         >
           {loadingMore ? "Loading…" : "Load more"}
         </Button>
+      </div>
+    ) : null;
+  // The quick-add extra field rides inside the same popup as the Add row, so
+  // it shows exactly while a new name can be created.
+  const addExtraInput =
+    addExtraField && canCreate ? (
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- The wrapper only keeps keystrokes inside the nested input; the input itself is the interactive element.
+      <div
+        className="px-3 pt-1 pb-2"
+        onKeyDown={(event) => {
+          // Keys stay in the field; Escape still closes the list.
+          if (event.key !== "Escape") event.stopPropagation();
+        }}
+      >
+        <Input
+          value={addExtraField.value}
+          placeholder={addExtraField.label}
+          aria-label={addExtraField.label}
+          maxLength={addExtraField.maxLength}
+          onChange={(event) => addExtraField.onChange(event.target.value)}
+        />
       </div>
     ) : null;
 
@@ -699,6 +735,7 @@ export function PickerField({
                 No matches.
               </ComboboxEmpty>
               {list}
+              {addExtraInput}
               {loadMoreFooter}
             </div>
           </Combobox>
@@ -808,6 +845,7 @@ export function PickerField({
         <ComboboxContent anchor={anchorRef} className="picker-dropdown">
           <ComboboxEmpty>No matches.</ComboboxEmpty>
           {list}
+          {addExtraInput}
           {loadMoreFooter}
         </ComboboxContent>
       </Combobox>
