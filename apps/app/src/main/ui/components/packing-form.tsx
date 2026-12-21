@@ -14,7 +14,7 @@ import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
-import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import type { OrderOption, OrderRecord } from "@kataria-syntex/shared/orders";
 import { packingFieldsSchema } from "@kataria-syntex/shared/packing-challan";
 import type { ReceiveStockChoice } from "@kataria-syntex/shared/packing-challan-core";
 import { randomId } from "@kataria-syntex/app-core/id";
@@ -23,7 +23,7 @@ import {
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
+import { orderDetailQuery, orderOptionsQuery } from "@/lib/orders-queries";
 import { invalidateOperations, useReceiveStock } from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
@@ -938,7 +938,7 @@ export function PackingForm({
   const [orderSearch, setOrderSearch] = useState("");
   const orderSearchDebounced = useDebouncedValue(orderSearch);
   const ordersQuery = useInfiniteQuery({
-    ...ordersPageQuery(account, {
+    ...orderOptionsQuery(account, {
       companyId,
       q: orderSearchDebounced.trim() || undefined,
       sort: "date",
@@ -1465,8 +1465,8 @@ export function PackingForm({
 
   // A picked link fills only what is still blank, so it never overwrites a
   // value staff typed first.
-  const applyOrderFields = useCallback((order: OrderRecord) => {
-    const firstLine = order.lines[0];
+  const applyOrderFields = useCallback((order: OrderRecord | OrderOption) => {
+    const firstLine = "lines" in order ? order.lines[0] : order.firstLine;
     setCustomerId((current) => current ?? order.partyId);
     setDenier((current) => current ?? firstLine?.denier ?? null);
     setColorId((current) => current ?? firstLine?.colorId ?? null);

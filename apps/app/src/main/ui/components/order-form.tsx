@@ -36,7 +36,6 @@ import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import {
   checkDuplicateOrders,
   fetchOrder,
-  listMasterRecords,
   saveMasterRecord,
   updateOrder,
 } from "@/lib/business-api";
@@ -86,6 +85,7 @@ type Line = {
   notes: string;
   status: OrderStatus;
 };
+const EMPTY_MASTER_RECORDS: MasterRecord[] = [];
 const newLine = (): Line => ({
   key: randomId(),
   denier: "",
@@ -431,8 +431,6 @@ export function OrderForm({
   const acceptRecord = useMasters((state) => state.acceptRecord);
   const notesId = useId();
   const linesErrorId = useId();
-  const [records, setRecords] = useState<MasterRecord[]>([]);
-  const [colors, setColors] = useState<MasterRecord[]>([]);
   const [party, setParty] = useState<string | null>(order?.partyId ?? null);
   const [date, setDate] = useState(order?.date ?? todayIso());
   const [due, setDue] = useState(order?.dueDate ?? "");
@@ -471,7 +469,6 @@ export function OrderForm({
   const [save, setSave] = useState<OrderCreateSaveState>({ status: "idle" });
   const [currentOrder, setCurrentOrder] = useState(order);
   const [revisionConflict, setRevisionConflict] = useState(false);
-  const recordsRef = useRef(records);
   const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const controller = useRef<OrderCreateSaveController | null>(null);
@@ -504,15 +501,11 @@ export function OrderForm({
     ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
-  useEffect(() => {
-    if (partyQuery.data) {
-      recordsRef.current = partyQuery.data.records;
-      setRecords(partyQuery.data.records);
-    }
-  }, [partyQuery.data]);
-  useEffect(() => {
-    if (colorQuery.data) setColors(colorQuery.data.records);
-  }, [colorQuery.data]);
+  // Records derive straight from the cached queries. Quick-add patches the
+  // same cache (acceptRecord for color, store invalidation for party), so no
+  // local mirror is needed.
+  const records = partyQuery.data?.records ?? EMPTY_MASTER_RECORDS;
+  const colors = colorQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const mastersError = partyQuery.error ?? colorQuery.error;
   useEffect(() => {
     if (mastersError) setError(friendlyError(mastersError));
@@ -665,8 +658,9 @@ export function OrderForm({
   const addLineColor = useCallback(
     async (name: string) => {
       const result = await saveMasterRecord({ kind: "color", name });
+      // acceptRecord patches the master-list query cache, so the derived
+      // colors pick the new record up without a local state write.
       acceptRecord(result.record);
-      setColors((current) => [...current, result.record]);
       return result.record.id;
     },
     [acceptRecord],
@@ -936,10 +930,9 @@ export function OrderForm({
                 onAdd={
                   canWork(user, "masters.manage")
                     ? async (name) => {
+                        // addParty invalidates the master-list cache; the
+                        // derived records refetch without a separate fetch.
                         const created = await addParty(name);
-                        const result = await listMasterRecords("party");
-                        recordsRef.current = result.records;
-                        setRecords(result.records);
                         return created.id;
                       }
                     : undefined

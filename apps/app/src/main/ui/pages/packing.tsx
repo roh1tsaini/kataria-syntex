@@ -292,7 +292,6 @@ const PackingCardList = memo(function PackingCardList({
                 <RegisterActions
                   record={packingTitle(row)}
                   actions={actionsFor(row)}
-                  layout="card"
                 />
               </RegisterCardActions>
             </li>
@@ -450,7 +449,6 @@ const PackingTableList = memo(function PackingTableList({
                       <RegisterActions
                         record={packingTitle(row)}
                         actions={actionsFor(row)}
-                        layout="row"
                       />
                     </div>
                   </td>
@@ -838,11 +836,11 @@ export function PackingPage() {
                     : undefined
                   : "0",
                 detail:
-                  companyId && summary && summary.rejectBoxes > 0
-                    ? `${fmtInt(summary.rejectBoxes)}\u00a0${
-                        summary.rejectBoxes === 1 ? "reject" : "rejects"
-                      }`
-                    : undefined,
+                  companyId && !summary
+                    ? undefined
+                    : `${fmtInt(summary?.rejectBoxes ?? 0)}\u00a0${
+                        (summary?.rejectBoxes ?? 0) === 1 ? "reject" : "rejects"
+                      }`,
               },
             ]}
           />

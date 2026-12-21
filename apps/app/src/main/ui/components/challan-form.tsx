@@ -36,7 +36,7 @@ import {
   useOperationRecord,
   useOperationStock,
 } from "@/lib/operation-queries";
-import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
+import { orderDetailQuery, orderOptionsQuery } from "@/lib/orders-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
@@ -1208,7 +1208,7 @@ export function ChallanForm({
   const [orderSearch, setOrderSearch] = useState("");
   const orderSearchDebounced = useDebouncedValue(orderSearch);
   const ordersQuery = useInfiniteQuery({
-    ...ordersPageQuery(account, {
+    ...orderOptionsQuery(account, {
       companyId,
       q: orderSearchDebounced.trim() || undefined,
       sort: "date",
@@ -1382,9 +1382,12 @@ export function ChallanForm({
     return options;
   }, [orderRecords, orderDetail.data, orderId, orderNo]);
 
-  const applyOrderFields = useCallback((order: OrderRecord) => {
-    setPartyId((current) => current ?? order.partyId);
-  }, []);
+  const applyOrderFields = useCallback(
+    (order: Pick<OrderRecord, "partyId">) => {
+      setPartyId((current) => current ?? order.partyId);
+    },
+    [],
+  );
   const pickOrder = (id: string | null) => {
     setOrderId(id);
     if (!id) {

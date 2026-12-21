@@ -22,7 +22,9 @@ import type { AuthContext } from "../auth/session";
 import { businessTransaction } from "../auth/permissions";
 import { companies, operationRecords, orders, parties } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
-import { appendVersion } from "../lib/history";
+import { caseRowValues } from "../lib/case-row-values";
+import { appendVersion, appendVersions } from "../lib/history";
+import { bulkRowBytes, chunkBounded } from "../lib/history-counters";
 import { containsWord, registerWords } from "../lib/register-read";
 import { RegisterError } from "./operation-register-rules";
 
@@ -146,13 +148,10 @@ export type JobWorkSendProgress = {
  * The credit must be the one `allocateReceiveCredits` computed over every
  * linked send: derived from this send alone, a shared receive would read
  * whole to one send. A missing credit, or one beyond what the send holds,
- * is a job-work conflict and never a silent completed badge. `receives`
- * stays in the signature because every caller passes the linked receives
- * next to the credit.
+ * is a job-work conflict and never a silent completed badge.
  */
 export function jobWorkSendProgress(
   send: JobWorkSendRecord,
-  receives: readonly JobWorkReceiveRecord[],
   credit: JobWorkSendCredit | undefined,
 ): JobWorkSendProgress {
   if (!credit) throw new RegisterError("operation_job_work_unavailable");
@@ -223,7 +222,7 @@ export async function validateSendLinks(
   const credits = allocateReceiveCredits(sends, receives);
   const allowed = new Set(alreadyLinked.map((link) => link.sendId));
   for (const send of sends) {
-    const progress = jobWorkSendProgress(send, receives, credits.get(send.id));
+    const progress = jobWorkSendProgress(send, credits.get(send.id));
     if (
       (send.closedManually || progress.pendingStatus === "completed") &&
       !allowed.has(send.id)
@@ -275,34 +274,63 @@ export async function assertSendEditSafe(
   await assertSendLinksClear(tx, company, before.id);
 }
 
-/** Close linked sends inside the receive transaction, with one version each. */
+/**
+ * Close linked sends inside the receive transaction, with one version each.
+ * The record writes, the version allocation and the history append all run as
+ * bounded bulk statements inside the same sequential transaction, so closing
+ * the 50 sends a receive can link costs a flat handful of round trips instead
+ * of four to six per send. Version numbering, the before/after snapshots and
+ * the rollback atomicity are exactly the single-row behavior.
+ */
 export async function closeSends(
   tx: Transaction,
   userId: string,
   sends: readonly JobWorkSendRecord[],
   now: string,
 ): Promise<void> {
-  for (const send of sends) {
-    if (send.closedManually) continue;
-    const record: JobWorkSendRecord = {
+  const closing = sends.filter((send) => !send.closedManually);
+  if (closing.length === 0) return;
+  const records = closing.map((send) => {
+    const after: JobWorkSendRecord = {
       ...send,
       closedManually: true,
       revision: send.revision + 1,
       updatedAt: now,
     };
+    return { before: send, after, data: JSON.stringify(after) };
+  });
+  for (const chunk of chunkBounded(records, (record) =>
+    bulkRowBytes(record.data),
+  )) {
     await tx
       .update(operationRecords)
-      .set({ data: JSON.stringify(record), updatedAt: now })
-      .where(eq(operationRecords.id, send.id));
-    await appendVersion(tx, {
-      entity: "job_work_send",
-      recordId: send.id,
-      kind: "edit",
-      before: send,
-      data: record,
-      userId,
-    });
+      .set({
+        data: caseRowValues(
+          chunk.map((record) => ({ id: record.before.id, data: record.data })),
+          "data",
+          operationRecords.id,
+          operationRecords.data,
+        ),
+        updatedAt: now,
+      })
+      .where(
+        inArray(
+          operationRecords.id,
+          chunk.map((record) => record.before.id),
+        ),
+      );
   }
+  await appendVersions(
+    tx,
+    records.map((record) => ({
+      entity: "job_work_send",
+      recordId: record.before.id,
+      kind: "edit" as const,
+      before: record.before,
+      data: record.after,
+      userId,
+    })),
+  );
 }
 
 /** A send leaves the bin or is binned only when no live receive names it. */
@@ -362,6 +390,35 @@ async function receivesForSends(
   });
 }
 
+/** Live sends of one firm by id, in id order; corrupt rows read as absent. */
+async function liveSendsByIds(
+  db: Db,
+  company: string,
+  ids: readonly string[],
+): Promise<JobWorkSendRecord[]> {
+  if (!ids.length) return [];
+  const rows = await db
+    .select({ id: operationRecords.id, data: operationRecords.data })
+    .from(operationRecords)
+    .where(
+      and(
+        inArray(operationRecords.id, ids),
+        eq(operationRecords.kind, "job_work_send"),
+        eq(operationRecords.companyId, company),
+        isNull(operationRecords.deletedAt),
+      ),
+    )
+    .orderBy(operationRecords.id);
+  return rows.flatMap((row) => {
+    try {
+      const parsed = jobWorkSendRecordSchema.safeParse(JSON.parse(row.data));
+      return parsed.success ? [parsed.data] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Fill each send's received figures and pending badge from live receives. */
 export async function hydrateJobWorkSends(
   db: Db,
@@ -375,10 +432,28 @@ export async function hydrateJobWorkSends(
     company,
     records.map((record) => record.id),
   );
-  const credits = allocateReceiveCredits(records, receives);
+  // A receive splits across every send it names, in link order, so a send
+  // outside this set still takes its share before these sends are credited.
+  // Fetch any linked send the set does not cover (same firm, live sends
+  // only) and include it in the split; the returned rows stay this set, and
+  // no missing sibling means no extra query.
+  const known = new Set(records.map((record) => record.id));
+  const siblingIds = [
+    ...new Set(
+      receives.flatMap((receive) =>
+        receive.sendLinks.map((link) => link.sendId),
+      ),
+    ),
+  ]
+    .filter((id) => !known.has(id))
+    .sort();
+  const creditSends = siblingIds.length
+    ? [...records, ...(await liveSendsByIds(db, company, siblingIds))]
+    : records;
+  const credits = allocateReceiveCredits(creditSends, receives);
   return records.map((send) => ({
     ...send,
-    ...jobWorkSendProgress(send, receives, credits.get(send.id)),
+    ...jobWorkSendProgress(send, credits.get(send.id)),
   }));
 }
 

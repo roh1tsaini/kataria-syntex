@@ -312,6 +312,219 @@ describe("readAnalysis", () => {
     fixture.done();
   });
 
+  test.each([
+    {
+      name: "good-only over-receipt",
+      goodKg: 21,
+      rejectKg: 0,
+      signedPendingKg: -1,
+      pendingKg: 0,
+    },
+    {
+      name: "good and reject over-receipt",
+      goodKg: 20,
+      rejectKg: 1,
+      signedPendingKg: -1,
+      pendingKg: 0,
+    },
+    {
+      name: "exact zero",
+      goodKg: 20,
+      rejectKg: 0,
+      signedPendingKg: 0,
+      pendingKg: 0,
+    },
+    {
+      name: "positive 0.001 kg",
+      goodKg: 19.999,
+      rejectKg: 0,
+      signedPendingKg: 0.001,
+      pendingKg: 0.001,
+    },
+    {
+      name: "negative 0.001 kg",
+      goodKg: 20.001,
+      rejectKg: 0,
+      signedPendingKg: -0.001,
+      pendingKg: 0,
+    },
+  ])(
+    "uses signed rounded balances for $name without changing displayed pending kg",
+    async ({ goodKg, rejectKg, signedPendingKg, pendingKg }) => {
+      const goodRow = {
+        key: "row-1",
+        unit: "kg",
+        boxNo: "B-2",
+        lotNo: "L1",
+        denier: "100D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "9",
+        gross: String(goodKg),
+        manualLess: false,
+        less: "",
+        isReject: false,
+        rejectNote: "",
+      };
+      const rows = [
+        goodRow,
+        ...(rejectKg > 0
+          ? [
+              {
+                ...goodRow,
+                key: "row-2",
+                boxNo: "B-3",
+                gross: String(rejectKg),
+                isReject: true,
+                rejectNote: "Damaged",
+              },
+            ]
+          : []),
+      ];
+      const fixture = database([
+        {
+          query: /^select .* from `operation_records`/,
+          rows: [
+            operationRecord(
+              "send-1",
+              "job_work_send",
+              sendRow({ date: istDaysAgo(2) }),
+            ),
+            operationRecord(
+              "receive-1",
+              "job_work_receive",
+              receiveRow({
+                date: istDaysAgo(1),
+                rows,
+                totalGoodKg: goodKg,
+                totalRejectKg: rejectKg,
+                totalNetKg: goodKg + rejectKg,
+                totalGrossKg: goodKg + rejectKg,
+                totalCones: rejectKg > 0 ? 18 : 9,
+              }),
+            ),
+          ],
+        },
+        { query: /^select .* from `job_workers`/, rows: [] },
+      ]);
+      const result = await readAnalysis(fixture.db, owner, "company", {
+        tab: "job_worker",
+      });
+      expect(result.jobWorkerRows[0]?.pendingKg).toBe(pendingKg);
+      const overReceiptAlerts = result.alerts.filter(
+        (alert) => alert.kind === "pending_job_work",
+      );
+      if (signedPendingKg < 0) {
+        expect(overReceiptAlerts).toEqual([
+          expect.objectContaining({
+            message: `Received more than sent for L1 (${signedPendingKg} kg).`,
+            netKg: Math.abs(signedPendingKg),
+          }),
+        ]);
+      } else {
+        expect(overReceiptAlerts).toEqual([]);
+      }
+      fixture.done();
+    },
+  );
+
+  test("raises both over-receipt and process-loss alerts", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          operationRecord(
+            "send-1",
+            "job_work_send",
+            sendRow({
+              rows: [
+                {
+                  key: "row-1",
+                  sourceBatchId: null,
+                  boxNo: "B-1",
+                  lotNo: "L1",
+                  denier: "100D",
+                  colorId: null,
+                  colorLabel: "",
+                  bags: "1",
+                  cones: "10",
+                  grossKg: "100",
+                  lessKg: "0",
+                },
+              ],
+              totalGrossKg: 100,
+              totalNetKg: 100,
+            }),
+          ),
+          operationRecord(
+            "receive-1",
+            "job_work_receive",
+            receiveRow({
+              rows: [
+                {
+                  key: "row-1",
+                  unit: "kg",
+                  boxNo: "B-2",
+                  lotNo: "L1",
+                  denier: "100D",
+                  colorId: null,
+                  colorLabel: "",
+                  bags: "1",
+                  cones: "8",
+                  gross: "80",
+                  manualLess: false,
+                  less: "",
+                  isReject: false,
+                  rejectNote: "",
+                },
+                {
+                  key: "row-2",
+                  unit: "kg",
+                  boxNo: "B-3",
+                  lotNo: "L1",
+                  denier: "100D",
+                  colorId: null,
+                  colorLabel: "",
+                  bags: "1",
+                  cones: "2",
+                  gross: "25",
+                  manualLess: false,
+                  less: "",
+                  isReject: true,
+                  rejectNote: "Damaged",
+                },
+              ],
+              totalGoodKg: 80,
+              totalRejectKg: 25,
+              totalNetKg: 105,
+              totalGrossKg: 105,
+              totalCones: 10,
+            }),
+          ),
+        ],
+      },
+      { query: /^select .* from `job_workers`/, rows: [] },
+    ]);
+    const result = await readAnalysis(fixture.db, owner, "company", {
+      tab: "job_worker",
+    });
+    const balanceAlerts = result.alerts.filter(
+      (alert) => alert.kind === "pending_job_work",
+    );
+    expect(balanceAlerts).toEqual([
+      expect.objectContaining({
+        message: "Received more than sent for L1 (-5 kg).",
+        netKg: 5,
+      }),
+      expect.objectContaining({
+        message: "Process loss 20% for L1.",
+        netKg: 20,
+      }),
+    ]);
+    fixture.done();
+  });
+
   test("raises unmatched, reject, overdue and loss alerts", async () => {
     const fixture = database([
       {

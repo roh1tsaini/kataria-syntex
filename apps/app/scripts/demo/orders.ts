@@ -397,9 +397,21 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     order: orderView(order),
     linkedRecords: orderLinkedRecords(order),
   });
-  app.get("/", (c) => {
-    const query = orderRegisterQuerySchema.safeParse(c.req.query());
-    if (!query.success) return c.json({ error: "invalid_request" }, 400);
+  const orderOption = (order: OrderRecord) => {
+    const firstLine = order.lines[0];
+    return {
+      id: order.id,
+      number: order.number,
+      partyId: order.partyId,
+      partyName: order.partyName,
+      firstLine: firstLine
+        ? { denier: firstLine.denier, colorId: firstLine.colorId }
+        : null,
+    };
+  };
+  const readOrders = (rawQuery: Record<string, string>, slim = false) => {
+    const query = orderRegisterQuerySchema.safeParse(rawQuery);
+    if (!query.success) return null;
     const {
       company,
       status,
@@ -504,8 +516,10 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     });
     const first = page[0],
       last = page.at(-1);
-    return c.json({
-      orders: page.map(orderView),
+    return {
+      orders: page.map((order) =>
+        slim ? orderOption(order) : orderView(order),
+      ),
       nextCursor:
         (reverse ? Boolean(last) : matching.length > 50 && Boolean(last)) &&
         last
@@ -517,8 +531,18 @@ export function demoOrdersApi(data: Data, registers: Operations) {
           : Boolean(beforeId && first)) && first
           ? makeCursor(first, "prev")
           : null,
-      summary,
-    });
+      ...(slim ? {} : { summary }),
+    };
+  };
+  app.get("/", (c) => {
+    const result = readOrders(c.req.query());
+    if (!result) return c.json({ error: "invalid_request" }, 400);
+    return c.json(result);
+  });
+  app.get("/options", (c) => {
+    const result = readOrders(c.req.query(), true);
+    if (!result) return c.json({ error: "invalid_request" }, 400);
+    return c.json(result);
   });
   app.get("/duplicate-check", (c) => {
     const company = c.req.query("company"),

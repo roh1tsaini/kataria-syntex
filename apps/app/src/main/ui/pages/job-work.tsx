@@ -375,7 +375,6 @@ const SendCardList = memo(function SendCardList({
                 <RegisterActions
                   record={row.sendNo}
                   actions={actionsFor(row)}
-                  layout="card"
                 />
               </RegisterCardActions>
             </li>
@@ -520,7 +519,6 @@ const SendTableList = memo(function SendTableList({
                       <RegisterActions
                         record={row.sendNo}
                         actions={actionsFor(row)}
-                        layout="row"
                       />
                     </div>
                   </td>
@@ -620,7 +618,6 @@ const ReceiveCardList = memo(function ReceiveCardList({
                 <RegisterActions
                   record={row.receiveNo}
                   actions={actionsFor(row)}
-                  layout="card"
                 />
               </RegisterCardActions>
             </li>
@@ -772,7 +769,6 @@ const ReceiveTableList = memo(function ReceiveTableList({
                       <RegisterActions
                         record={row.receiveNo}
                         actions={actionsFor(row)}
-                        layout="row"
                       />
                     </div>
                   </td>

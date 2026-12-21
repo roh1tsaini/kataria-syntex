@@ -322,11 +322,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
             </>
           }
         >
-          <RegisterActions
-            record={orderName(row)}
-            actions={actions}
-            layout="card"
-          />
+          <RegisterActions record={orderName(row)} actions={actions} />
         </RegisterCardActions>
       </li>
     );
@@ -361,11 +357,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
       </td>
       <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
-          <RegisterActions
-            record={orderName(row)}
-            actions={actions}
-            layout="row"
-          />
+          <RegisterActions record={orderName(row)} actions={actions} />
         </div>
       </td>
     </tr>

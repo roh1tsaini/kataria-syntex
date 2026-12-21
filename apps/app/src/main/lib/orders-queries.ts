@@ -6,7 +6,7 @@ import {
   type OrderSortKey,
 } from "@kataria-syntex/shared/orders";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
-import { fetchOrder, listOrders } from "./business-api";
+import { fetchOrder, listOrderOptions, listOrders } from "./business-api";
 
 export type OrdersRegisterCriteria = {
   companyId: string;
@@ -28,6 +28,21 @@ export function ordersPageQuery(
     maxPages: 5,
     queryFn: ({ pageParam, signal }) =>
       listOrders({ ...criteria, cursor: pageParam, signal }),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    getPreviousPageParam: (page) => page.prevCursor ?? undefined,
+  });
+}
+
+export function orderOptionsQuery(
+  account: string | null,
+  criteria: OrdersRegisterCriteria,
+) {
+  return infiniteQueryOptions({
+    queryKey: ["orders", account, criteria.companyId, "options", criteria],
+    initialPageParam: undefined as OrderCursor | undefined,
+    maxPages: 5,
+    queryFn: ({ pageParam, signal }) =>
+      listOrderOptions({ ...criteria, cursor: pageParam, signal }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     getPreviousPageParam: (page) => page.prevCursor ?? undefined,
   });

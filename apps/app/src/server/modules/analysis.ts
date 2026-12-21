@@ -221,11 +221,7 @@ function jobWorkerBalances(decoded: Decoded): JobWorkerBalanceRow[] {
   const credits = allocateReceiveCredits(decoded.sends, decoded.receives);
   const sendPending = new Map(
     decoded.sends.map((send) => {
-      const progress = jobWorkSendProgress(
-        send,
-        decoded.receives,
-        credits.get(send.id),
-      );
+      const progress = jobWorkSendProgress(send, credits.get(send.id));
       return [
         send.id,
         !send.closedManually &&
@@ -545,11 +541,7 @@ async function alerts(
   const credits = allocateReceiveCredits(decoded.sends, decoded.receives);
   const today = todayIst();
   for (const send of decoded.sends) {
-    const progress = jobWorkSendProgress(
-      send,
-      decoded.receives,
-      credits.get(send.id),
-    );
+    const progress = jobWorkSendProgress(send, credits.get(send.id));
     if (send.closedManually || progress.pendingStatus === "completed") continue;
     const pending = progress.pendingKg;
     if (pending <= 0) continue;
@@ -574,15 +566,18 @@ async function alerts(
     });
   }
   for (const balance of balances) {
-    if (balance.pendingKg < 0)
+    const signedPendingKg = roundKg3(
+      balance.sentKg - balance.receivedKg - balance.rejectKg,
+    );
+    if (signedPendingKg < 0)
       result.push({
         kind: "pending_job_work",
         refId: balance.jobWorkerId,
         refNo: balance.jobWorkerName,
-        message: `Received more than sent for ${balance.lotNo || "no lot"} (${balance.pendingKg} kg).`,
-        netKg: Math.abs(balance.pendingKg),
+        message: `Received more than sent for ${balance.lotNo || "no lot"} (${signedPendingKg} kg).`,
+        netKg: Math.abs(signedPendingKg),
       });
-    else if (balance.lossGainPercent < -10)
+    if (balance.lossGainPercent < -10)
       result.push({
         kind: "pending_job_work",
         refId: balance.jobWorkerId,

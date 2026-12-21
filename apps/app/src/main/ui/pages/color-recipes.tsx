@@ -165,11 +165,7 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
             same text block. */}
         <RegisterCardHead
           actions={
-            <RegisterActions
-              record={record.colorName}
-              actions={actions}
-              layout="card"
-            />
+            <RegisterActions record={record.colorName} actions={actions} />
           }
         >
           <button
@@ -205,11 +201,7 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
       </td>
       <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
-          <RegisterActions
-            record={record.colorName}
-            actions={actions}
-            layout="row"
-          />
+          <RegisterActions record={record.colorName} actions={actions} />
         </div>
       </td>
     </tr>

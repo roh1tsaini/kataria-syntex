@@ -29,6 +29,7 @@ import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { MetricStrip } from "@/ui/components/metric-strip";
+import { Skeleton } from "@/ui/components/motion";
 import {
   InputGroup,
   InputGroupAddon,
@@ -61,6 +62,7 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
+import "@/ui/styles/analysis-skeleton.css";
 import "@/ui/styles/job-work.css";
 export { ScanApproveSkeleton } from "@/ui/components/public-skeletons";
 
@@ -283,7 +285,6 @@ function HomeSkeleton() {
                     label: "Available packed stock",
                     singular: "Available packed box",
                     value: undefined,
-                    unit: "boxes",
                   },
                 ]
               : []),
@@ -370,17 +371,21 @@ function HomeSkeleton() {
           <div className="register-note" role="note">
             <Info aria-hidden />
             <div className="process-note-line">
-              <span>
-                Only records that still need action appear here.{"\u00A0"}
+              <span>Only records that still need action appear </span>
+              <span className="process-why-unit">
+                {[
+                  "here.\u00A0",
+                  <button
+                    key="why"
+                    type="button"
+                    className="process-why-trigger"
+                    data-variant="link"
+                    disabled
+                  >
+                    Why?
+                  </button>,
+                ]}
               </span>
-              <button
-                type="button"
-                className="process-why-trigger"
-                data-variant="link"
-                disabled
-              >
-                Why?
-              </button>
             </div>
           </div>
         )}
@@ -894,6 +899,28 @@ function ChallansSkeleton() {
   );
 }
 
+function AnalysisAlertSkeleton() {
+  return (
+    <div className="analysis-alert analysis-alert-loading">
+      <Skeleton shape="control" className="analysis-alert-icon" />
+      <div className="analysis-alert-body">
+        <div className="analysis-alert-head">
+          <Skeleton className="h-[1lh] w-24" />
+          <Skeleton className="h-[1lh] w-16" />
+        </div>
+        <div className="analysis-alert-message">
+          <Skeleton className="h-[1lh] w-full" />
+          <Skeleton className="h-[1lh] w-2/3" />
+        </div>
+      </div>
+      <div className="analysis-alert-tail">
+        <Skeleton className="h-[1lh] w-12" />
+        <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
+      </div>
+    </div>
+  );
+}
+
 function AnalysisSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading analysis…">
@@ -909,6 +936,19 @@ function AnalysisSkeleton() {
           { label: "Unmatched alerts", value: undefined },
         ]}
       />
+      <section
+        className="analysis-alerts"
+        aria-labelledby="analysis-alerts-title"
+      >
+        <div className="analysis-alerts-head">
+          <h2 id="analysis-alerts-title">Unmatched and exception alerts</h2>
+          <CountPillSkeleton />
+        </div>
+        <div className="analysis-alert-grid" aria-hidden>
+          <AnalysisAlertSkeleton />
+          <AnalysisAlertSkeleton />
+        </div>
+      </section>
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           title="Job worker balances"

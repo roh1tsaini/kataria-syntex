@@ -441,7 +441,7 @@ async function queryJobWorkLane(
   const hydrated: (JobWorkSendRecord & JobWorkSendProgress)[] = parsedSends.map(
     (send) => ({
       ...send,
-      ...jobWorkSendProgress(send, receives, credits.get(send.id)),
+      ...jobWorkSendProgress(send, credits.get(send.id)),
     }),
   );
   const pending = hydrated.filter(

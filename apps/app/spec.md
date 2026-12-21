@@ -2,9 +2,9 @@
 
 ## Rebuild status: confirmed areas approved for implementation
 
-- **Implementation authority:** the owner authorized implementing confirmed authentication and clear orders, packing, challans and masters rules while discussion continues. Build confirmed parts now; ask grouped multiple-choice questions only where a missing business rule blocks dependent work, and keep unrelated work moving. Unreviewed sections are not approved. No commit, deployment, live-account setup, or live-data operation is authorized here.
+- **Implementation authority:** the owner authorized implementing confirmed authentication and clear orders, packing, challans and masters rules while business questions remain open. Build confirmed parts now; ask grouped multiple-choice questions only where a missing business rule blocks dependent work, and keep unrelated work moving. Unreviewed sections are not approved. Do not deploy, configure live provider accounts, change live data, or run a physical purge without explicit authorization.
 - **Fresh development app:** there is no real business data. No backward compatibility is required for old code, clients, or test records, though this does not authorize deleting test data.
-- **Source of intent:** only the confirmed requirements below are the rebuild contract. The rejected specification sits separately under [Unreviewed implementation inventory](#unreviewed-implementation-inventory) and never proves intent.
+- **Source of intent:** only the confirmed requirements below are the rebuild contract. The technical implementation inventory describes current code and never overrides an approved business rule.
 
 ## Confirmed rebuild requirements
 
@@ -12,9 +12,9 @@
 
 - **Confirmed:** agreed requirement. **Open:** unresolved decision or detail. **Deferred:** revisit later. **Current code:** verified implementation, which may differ from approved intent.
 - Each topic pairs its rules and limits with a Mermaid map; update both together when a rule changes.
-- Maps cover decisions agreed so far; screen names, exact stock math, and the full flow are still under discussion. A map does not mean a feature is implemented.
+- Maps describe confirmed requirements, not implementation status. Unsettled business details remain in [backlog.md](backlog.md).
 - Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [haptic feedback](#haptic-feedback), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [Party master](#party-master), [packing, challans and color recipes](#packing-challans-and-color-recipes), [flexible processing, job work and matching](#flexible-processing-job-work-and-matching), [workspace search](#workspace-search), [staff accounts](#staff-accounts-and-work-permissions), [sign-in and codes](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
-- Open questions and gaps: [backlog](backlog.md#rebuild-requirements-discussion-active). UI values: [design](design.md). Operations and secrets: [deployment guide](../../DEPLOY.md).
+- Open questions and gaps: [backlog](backlog.md#rebuild-requirements). UI values: [design](design.md). Operations and secrets: [deployment guide](../../DEPLOY.md).
 
 ### App structure and hosting
 
@@ -137,7 +137,7 @@ flowchart TD
 
 - **Confirmed scope:** Chrome-style work tabs on wide PC and web layouts only. Phone layouts and Android (including wide Android screens) keep their single-page navigation with no tab strip. Visual styling, dimensions, and drag-region geometry belong to [design.md](design.md#wide-work-tabs).
 - **Title bar and sidebar:** on wide layouts, the work tab strip sits outside the rounded work area panel, directly on the sidebar-tinted outer shell frame and aligned horizontally with the sidebar's top row (never above the sidebar). Directly below the tab strip, the work area sits inside an inset rounded-corner panel whose own crisp top border cleanly separates the tabs from the page below (phone stays full-bleed with no inset frame or work tabs). Closing the sidebar collapses it into a compact icon rail that hides the wordmark and keeps **Open sidebar** centered at the top of the 60px rail (68px on a coarse pointer or enlarged text), plus Search, Workspace and Manage page icons with tooltips, Calculator, Settings, and a compact company switcher icon in the rail footer. Company selection lives in the open sidebar's top row (full name beside **Close sidebar**) and in the collapsed rail footer, never duplicated in the content title bar or a breadcrumb prefix. Page switching stays available via the rail, `+` and search; the full page heading remains below the title bar. Do not copy browser navigation or address controls.
-- **Single-page workspace:** split view is removed. Keep one tab row and one visible page with no split actions, grouped tabs, second pane, or resize divider.
+- **Single-page workspace:** do not provide split view. Keep one tab row and one visible page with no split actions, grouped tabs, second pane, or resize divider.
 - **Navigation in a tab:** sidebar links, ordinary page search, and browser Back and Forward replace the current tab's page in place without creating another tab or changing other tabs. Each tab has its own identity; opening a page already open in another tab still loads it in the current tab.
 - **New tabs and closing:** `+` opens a menu of permitted work pages, excluding popup-only pages like Settings and Desktop-only WhatsApp. Picking a page opens a new tab (duplicates allowed); cancelling creates nothing. The number of open tabs is limited by window width: once every tab is at its minimum width, `+` is disabled and says to close a tab first. On Desktop, an explicit **Share on WhatsApp** action may still open the single dedicated **WhatsApp** tab even when `+` is disabled at that limit (see [Desktop: WhatsApp sharing](#desktop-whatsapp-sharing)). Widening the window or closing the sidebar or a tab makes room again. Shrinking the window never closes open tabs. Tabs can be selected, closed, and reordered. Closing the active tab activates its right neighbour, then its left; closing the last tab opens the first permitted work page. Reopening a closed page starts fresh local state. Settings stays outside the tab strip per [Page workflows and small popups](#page-workflows-and-small-popups).
 - **Pointer reordering:** Drag a tab along the strip to preview its new position. Release to apply the order or press Escape to restore the original order. The current page stays selected during reordering.
@@ -235,10 +235,10 @@ Short vibration confirms actions on phones. It supplements the visible feedback 
   - **Available packed stock:** packed boxes still free in the pool, not sent to job work or placed on a challan.
   - **Challans:** challans from the last 30 days.
 - **One-tap next-step actions:** Home cards expose direct next-step actions without forcing a fixed order across stages: order cards offer `Pack`, `Send to job worker`, `Make challan` and, with Manage orders, `Change status`; job-work cards offer `Receive back`; packing cards offer `Send to job worker` and `Make challan`. Each opens the relevant prefilled form with no status-only stock mutations.
-- **Current code:** `src/main/ui/pages/home.tsx`, `src/main/ui/components/process-overview.tsx` and `src/server/modules/overview.ts` show the four lanes with those card actions on Board and List, each lane paging from the server overview. The Home board has no drag moves yet.
+- **Current code:** `src/main/ui/pages/home.tsx`, `src/main/ui/components/process-overview.tsx` and `src/server/modules/overview.ts` show the four lanes with those card actions on Board and List, each lane paging from the server overview. Home board drag-and-drop is not implemented.
 - **Phone view:** below 768px Home shows one list with a section chip row (`All` first, then each active Home column with its count) instead of the Board/List switch; a chip narrows the list to that column and `All` clears it. Wide keeps Board and List.
 - **Summary:** the Home summary reports bounded permission-checked batches alongside full-dataset totals, server search, and **See all** links to each owning register: active orders, job-work sends with pending kg and overdue count, available packed boxes and net kg, and recent challans with net kg. Never claim a partially loaded list is complete.
-- **Drag, Move, save, and partial moves (`Approved target` for board drag and Move):** each card opens its record's own page or register. Dragging a card (or using **Move** on phone and keyboard across all shells) opens the relevant prefilled form when details are needed; partial or review saves refresh actual state rather than forcing a column move. Orders board drag-and-drop status changes follow [Orders](#orders). Cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue.
+- **Home drag-and-drop and Move (Approved target):** each card opens its record's own page or register. Dragging a card, or using **Move** on phone and keyboard across all shells, opens the relevant prefilled form when details are needed; it never writes stock or status directly. Partial or review saves refresh actual state rather than forcing a column move. Orders board drag-and-drop status changes follow [Orders](#orders). Cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue. **Current code:** explicit next-step actions open prefilled forms; Home board drag-and-drop remains in [backlog.md](backlog.md#planned-implementation).
 - **Deferred:** combined card identity across lanes, linked boards, production columns, and stock reservation.
 
 ```mermaid
@@ -254,7 +254,9 @@ flowchart TB
   ChallanCol --> SeeAll
   Lanes --> NextStep["Card actions (no forced order): Pack, Send to job worker, Make challan, Change status, Receive back"]
   NextStep --> Form["Open prefilled form; cancel makes no change"]
-  Form --> Check["Normal server validation, permissions and stock rules"]
+  HomeDrag["Approved target: Home board drag or phone and keyboard Move"] -.-> Form
+  HomeDrag -.-> HomeGap["Current code: Home board drag not implemented; explicit next-step actions are available"]
+  Form --> Check["Normal server validation, permissions and stock rules; no direct Home stock write"]
   Check -->|Saved| Refresh["Both views refresh from authoritative records"]
   Check -->|Uncertain| Resolve["Keep pending result; reconcile without duplicate writes"]
 ```
@@ -268,7 +270,7 @@ flowchart TB
 - **Pickers:** searchable Party, Color, and Denier pickers with inline **+ Add** for users with **Manage masters**, listing one shared color list. The Party picker lists all parties.
 - **Numbering and duplicate warning:** atomic company sequence assigns `ORD-1`, `ORD-2`, … (never reused on cancel or delete). Warn without blocking when another active non-deleted `open` or `in_progress` order in the same company, party, and order date matches a line's denier and color (including two blank colors), naming that order.
 - **Optional downstream links and live progress:** an Order is always optional across Packing, Job Work, and Challans and never blocks direct or stock work. Linking an Order (directly on a form, or via imported boxes or receives) tracks live progress across `Ordered`, `Sent to job worker`, `Received`, `Packed`, and `Dispatched` (see [Order Flow Trace](#flexible-processing-job-work-and-matching)). **Current code:** Packing, Job Work Send and Receive, and Challan forms carry optional order links; order register rows show a progress summary, and the order detail page shows the **Order progress** strip (kg and cones per stage) plus **Linked movements** (packing, job work sent, job work received, challan) that open their records. Stock reservation remains **Open** in [backlog.md](backlog.md).
-- **Line lifecycle and overall status:** lines move between `Open`, `In progress`, `Completed`, and `Cancelled` with a status timestamp and optional reason (at most 1,000 characters, for example short or overweight closure like 97 kg versus a 100 kg target). Individual lines and whole orders support manual **Mark in progress**, **Complete**, **Cancel**, and **Reopen**; when some lines are already completed, distinguish cancelling remaining lines from cancelling the whole order. Overall status: `Cancelled` if all lines cancelled; `Completed` if none open or in progress and at least 1 completed; `In progress` if any in-progress or open and closed mixed; `Open` if all open. **Open:** the automatic `Done` (`Completed`) completion trigger remains deferred for later discussion in [backlog.md](backlog.md), while manual status actions stay active.
+- **Line lifecycle and overall status:** lines move between `Open`, `In progress`, `Completed`, and `Cancelled` with a status timestamp and optional reason (at most 1,000 characters, for example short or overweight closure like 97 kg versus a 100 kg target). Individual lines and whole orders support manual **Mark in progress**, **Complete**, **Cancel**, and **Reopen**; when some lines are already completed, distinguish cancelling remaining lines from cancelling the whole order. Overall status: `Cancelled` if all lines cancelled; `Completed` if none open or in progress and at least 1 completed; `In progress` if any in-progress or open and closed mixed; `Open` if all open. **Open:** the automatic `Done` (`Completed`) completion trigger stays deferred in [backlog.md](backlog.md); manual status actions stay active.
 - **Phone sections:** below 768px the Orders register shows one section chip row instead of the List/Board switch: `All` first, then `Open`, `In progress`, `Completed` and `Cancelled` with their counts. A chip applies the same status filter the Filter sheet applies on wide, so its rows and counts stay true server figures; `All` clears it. The Status field leaves the phone Filter sheet because the chip row owns it.
 - **Orders board drag-and-drop status changes:** on the Orders board (`Open`, `In progress`, `Completed`, `Cancelled`), dropping an order card on another status column changes the order's status using the existing order-level status change (`changeOrderStatus` with `target: "order"` in `src/server/modules/orders-actions.ts`), requiring `orders.manage` and the order's current `revision`:
   - **Confirmation versus direct moves:** moving to `Cancelled` asks for a short confirmation first; cancelling the confirmation leaves the order unchanged. Moving to `Completed` (from Orders row or card actions, the Orders board, **Change status**, or **Complete order** on the order detail page) and other allowed moves apply directly without confirmation or a reason gate; completing shows a toast with **Undo** (reopening to the previous status) and **Add reason** (opening reason editing).
@@ -279,7 +281,7 @@ flowchart TB
     - To `Open` (`open`, reopen): moves `completed` and `cancelled` lines back to `open` without changing `in_progress` lines; allowed only when at least one line is `completed` or `cancelled` (so an `In progress` order with no closed lines cannot move directly back to `Open`). If an `In progress` order still has an `in_progress` line after reopening its closed lines, its derived status stays `In progress` and the board reflects the authoritative status.
   - **Disallowed drops and conflicts:** if a drop targets a status the rules do not allow (for example `invalid_order_transition`) or fails a revision or permission check (for example `order_revision_conflict`), the card returns to its original column and a short message explains why.
   - **Current code:** Orders board drag-and-drop status changes, direct **Complete** row/card actions (for in-progress orders, and on wide also for open orders beside **Change status**), immediate completion with **Undo** and **Add reason** toast actions (shared with `src/main/ui/components/order-details.tsx`), confirmation prompts for `Cancelled` (including `cancelScope`), and disallowed-drop feedback are implemented in `src/main/ui/pages/orders.tsx`.
-- **Concurrency and recovery:** optimistic revision checks on edits, status changes, and deletes; immutable `X-Operation-Id` uncertain-save protocol on create (no offline queue). Retain 30-day change history with before-and-after comparison (**Restore** requires `orders.manage` + `history.restore`) and 30-day soft-delete in the shared Recycle bin (restore keeps original company and `ORD` number).
+- **Concurrency and recovery:** optimistic revision checks on edits, status changes, and deletes; immutable `X-Operation-Id` uncertain-save protocol on create (no offline queue). [History and Recycle bin retention](#history-and-recycle-bin-retention) applies; **Restore** requires `orders.manage` + `history.restore` and keeps the original company and `ORD` number.
 - **Access:** `orders.view` and `orders.manage` (**Add and edit orders**; includes view) are reusable work permissions included in **All work permissions**. Owner always has full access; `stock.view` alone does not grant order access.
 
 ```mermaid
@@ -316,7 +318,8 @@ flowchart TB
 
 - **Popup dialogs over the register:** Company, Party, Color, Denier / quality and Tare item add, edit and view forms, and each record's Change history, open as popup dialogs (`DialogContent presentation="form"`) over the visible Masters register rather than full-page replacements. The register stays mounted and visible behind the dialog; the open dialog is mirrored in the URL so browser and Android Back close the top dialog first and a reload restores it. Unsaved-changes discard protection, pending-save guards and phone nested row sheets work the same as on dedicated work pages. Presentation: [design.md](design.md#masters).
 - **Scope:** applies to all master records managed in `/masters`: Companies (`company`), Parties (`party`), Color book (`color`), Denier / quality (`quality`), and Tare items (`tare_item`).
-- **Confirmed: Tare items hold only a name and a weight.** Each tare item (`/masters?list=tare_item`) holds its **name** and its weight (`grams`, entered in kg by default with a grams switch). There is no item type or category, no material, and no active or inactive toggle. The **Tube tare** and **Box tare** pickers in Packing and Job work list all tare items.
+- **Confirmed: Tare items hold only a name and a weight.** Each tare item (`/masters?list=tare_item`) holds its **name** and its weight (`grams`, entered in kg by default with a grams switch). There is no item type or category, no material, and no active or inactive toggle. The **Tube tare** and **Box tare** pickers in Packing and Job work list all tare items. A workflow entry stores the tare weights used at save time, so editing a tare item never rewrites an earlier entry.
+- **Company fields and challan terms:** a company holds its name, address, multiple phone numbers (`phones`), email, website, GSTIN, PAN and numbering series. The `mobile` field is the first phone number. **Series settings** on Challans owns printed challan terms. Blank series terms fall back to Company terms, then to the standard print terms in [Packing, challans and color recipes](#packing-challans-and-color-recipes).
 - **Confirmed: Denier / quality holds only a name.** Each quality (`/masters?list=quality`) holds its **name** (up to 120 characters), with a duplicate check that ignores case and whitespace. There is no family, denier or count, ply, quality word, HSN code, tube nose color, or other names or aliases.
 - **Confirmed: Color book holds only a name.** Each color (`/masters?list=color`) holds its **name** (up to 120 characters). There is no color code, shade system, depth, dark flag, party link, default quality, other names or aliases, notes, or recipes.
 - **No-change saves disallowed:** saving an existing master record with no field changes is not allowed.
@@ -356,15 +359,17 @@ flowchart TB
 
 - **Unified Packing pool:** Packing is one shared screen and one pool of numbered boxes/bori (`Box No.`, never separate job-work versus sales packing screens). Packed boxes can be imported into either **Job Work Send** or **Delivery / Return / Custom Challans** and show clear status (`Available`, `Sent to job worker`, `On challan`, or `Reject`). Packing may optionally link to an **Order** or a **Job Work Receive** (or save standalone). `Lot, shade and denier` stays open at the top of the Packing form by default (rather than collapsed).
 - **Packing fields and current behavior:** record the date (with derived financial year `FY YYYY-YY`), optional customer (`customerId`), lot, shade, denier, tare choices and weights, remarks, and boxes with gross weight, cone count and any manual tare or reject note. The server assigns each box a permanent number from a single continuous sequence across firms. Picking a customer sets the default party in the Stickers popup. **Current code:** `src/main/ui/components/packing-form.tsx` creates one traceable packed or reject stock batch per box, offers optional **Order** and **Job work receive** pickers that fill blank customer, lot, denier and shade (or saves standalone), and keeps `Lot, shade and denier` open at the top. The entry details show each box's pool status with the document holding it, and boxes already sent to job work or used on a challan stay locked while unused boxes remain editable. The Packing register filters `Has reject boxes` and counts each entry's rejects.
-- **Packing words, tare formula, optional lot and Grade (Assumptions):** use standard weighing labels (**`Cones`**, **`Tare`** / **`Tare Wt.`**, **`Net`** / **`Net Wt.`**) alongside the trade terms **`Carton No.`** / **`Box No.`** and packing units **`Box` / `Carton` / `Bori` / `Bag`** (covering both cartons and 200–504 cone `bori` bales). Default per-box tare uses **`tare = (cones × per-cone weight) + cover weight`** (for example `0.08 kg` per cone plus a variable carton or bag cover around `1.8` to `1.9` kg), keeping manual tare entry (**Enter tare manually**) per box and optional `Net`-only entry when gross and tare are unmeasured. Keep `Lot No.` optional free text (never auto-numbered or used as a stock key; mixed-shade boxes may select `MULTI COLOUR` or a combined shade). Add an optional **`Grade`** (`A`, `B`, `C`, `PDI`, blank by default) on each packed box. Print no standalone "Packing list"; packing outputs the six-up A4 carton stickers and feeds the dispatch report.
+- **Packing words, tare formula and optional lot (Assumptions):** use standard weighing labels (**`Cones`**, **`Tare`** / **`Tare Wt.`**, **`Net`** / **`Net Wt.`**) alongside the trade terms **`Carton No.`** / **`Box No.`** and packing units **`Box` / `Carton` / `Bori` / `Bag`** (covering both cartons and 200–504 cone `bori` bales). Default per-box tare uses **`tare = (cones × per-cone weight) + cover weight`** (for example `0.08 kg` per cone plus a variable carton or bag cover around `1.8` to `1.9` kg), including `(boxes × box weight)` or `(bags × bag weight)` when multiple covers apply. Net is **`net = gross − tare`**, with manual tare entry (**Enter tare manually**) per box. Keep `Lot No.` optional free text (never auto-numbered or used as a stock key; mixed-shade boxes may select `MULTI COLOUR` or a combined shade). Print no standalone "Packing list"; packing outputs the six-up A4 carton stickers and feeds the dispatch report.
+- **Direct net-only Packing (Approved target):** allow a box's direct `Net` entry when gross and tare are unmeasured. **Current code:** gross weight is required; nullable gross/tare schema and migration work remain in [backlog.md](backlog.md#planned-implementation). Do not present direct net-only entry as available until that work ships.
+- **Packing Grade (Assumption awaiting Rohit's confirmation):** an optional per-box `Grade` uses `A`, `B`, `C`, `PDI` or blank. **Current code:** no per-box Grade field. Confirm the vocabulary before implementation ([backlog.md](backlog.md#open-decisions)).
 - **Packing repeats the batch (owner rule):** a new box starts with the cone count of the box before it, because one lot is packed the same way box after box; staff change the count only when it differs. The device also remembers the last **Tube tare** and **Box tare** picked and starts the next packing entry on them, so the same tube and cover are never re-picked for every batch; both remembered tares clear on account reset. **Save & print stickers** saves the entry and then always opens the **Print stickers** popup for the saved entry, because the owner decided printing waits for the party choice and never runs on its own.
 - **Carton stickers (six-up A4, Assumption):** print six plain ruled heavy-frame labels per A4 sheet containing: firm name and financial year, customer/party name (always printed), `Carton No.` (with year context), `Lot No.`, `Gross Wt.`, `Tare Wt.`, and `Net Wt.` (in that order), `Denier` (the quality name), `Sh.` (the color name), `Cones`, and the exact notice `Please do not mix this lot no. with any other lot no.`.
 - **Challans (`Delivery`, `Return`, `Custom`):** record the date (and stored `financialYear`), type, party, an optional linked Order, delivery address when supplied, remarks and measured item rows. They have no Broker, Buyer's order number, Invoice number or HSN code. **Pick packed boxes** / stock import and loose/direct weight rows are both allowed on **Delivery** (`DC1`), **Return** (`RT1`) and **Custom** (`CH1`) challans, including ready packed boxes received from a job worker. **Current code:** `src/main/ui/components/challan-form.tsx` reads the same unified pool for all three types and keeps `sourceBatchId` links on picked boxes.
 - **Picking packed boxes (owner rule):** a challan offers **Pick packed boxes** while unused boxes remain, as the leading action of the wide top row (before **Save & print** and **Save challan**) and beside **Add item** on a phone. One checklist lists every available packed box in stock (plus ready packed boxes received from a job worker), leaving out boxes already sent on another challan or to job work and boxes this challan already holds. Confirmed ticks become one whole-box row each, in the same order as the checklist, and the challan's untouched starting row makes way for them. **Add item** stays for loose/direct weight rows.
 - **Saving and printing a challan (owner rule):** **Save & print** beside **Save challan** saves the challan and then prints the saved record with its issued number, Original and Duplicate, exactly as **Print** does from the register. The **Challan saved** notice also offers **Print** for that saved challan, so it needs no trip back to the register.
 - **Real challan layout and dispatch record (Assumptions):** print challans in the **C5 "Reference classic"** layout (two copies side-by-side on A5 landscape for `Original` and `Duplicate`, plus optional `Triplicate`) with exact line columns **`Sr.` | `Box No.` | `Cones` | `Gross Wt.` | `Tare Wt.` | `Net Wt.` | `Denier` | `Color` | `Lot No.`** and totals stack **`Total Box` | `Total Cones` | `Total Gross Wt.` | `Total Tare Wt.` | `Total Net Wt.`**, terms (`1. Please do not mix different lots.`, `2. Subject to Surat jurisdiction.`), firm `GSTIN` and `PAN No.`, repeated document identity on continuation pages. Printed challans and stickers always show the Bill-to `party` name. Use the **`Date- and party-wise sales challan report`** (grouped register layout showing `Date`, `Ch. No.`, `Party Name`, `Box No.`, `Lot No.`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier Name`, `Color Name`, `Remarks`, and `Grand Total`) as the primary internal dispatch record rather than a separate "Dispatch list".
-- **Numbering:** delivery, return and custom documents use their own series (`DC1`, `RT1`, `CH1`), and job work sends and receives use `JW1` and `JWR`. Each firm and series uses continuous numbering by default; **Series settings** on `/challans` (`operation_series_settings`) lets `challans.manage` users opt any series, including `JW1`, into an annual **1 April financial-year reset** (`resetOnFinancialYear`), create their own custom numbering series (code, name/heading, type, reset schedule), and set printed **terms per series**. Continuous saves also advance that year's floor in `operation_sequences`, and opening an annual bucket skips already issued numbers in that financial year across active and soft-deleted challans so numbers never collide. The preview (`GET /api/challans/next-number` with `date`) updates for the selected date and series. Save assigns the final number. Each challan keeps its issued number and financial year (`FY YYYY-YY`) through edits, deletion and restoration. Custom series created in Series settings appear as extra choices in the challan form's type picker; picking one fills its type, series code and heading automatically.
-- **Printing:** every printed document is generated from a typed view model in the shared bundle and opens the host print dialog on web, desktop and Android, laid out for its paper (challan A5 landscape, stickers A4 portrait, report A4 landscape). Paper uses black ink only, with no background fills, and the trade's shapes: weights with three decimals, challan dates `dd-mm-yy`, report dates `dd-mm-yyyy`, box numbers without the stored `BOX-` prefix (`1596`), and the financial year from the document date (`FY 2026-27`; 1 April starts a new year).
+- **Numbering:** delivery, return and custom documents use their own series (`DC1`, `RT1`, `CH1`), and job work sends and receives use `JW1` and `JWR`. Each firm and series uses continuous numbering by default; custom series codes allow at most 16 characters matching `[A-Za-z0-9/-]`. **Series settings** on `/challans` (`operation_series_settings`) lets `challans.manage` users opt any series, including `JW1`, into an annual **1 April financial-year reset** (`resetOnFinancialYear`), create their own custom numbering series (code, name/heading, type, reset schedule), and set printed **terms per series**. Continuous saves also advance that year's floor in `operation_sequences`, and opening an annual bucket skips already issued numbers in that financial year across active and soft-deleted challans so numbers never collide. The preview (`GET /api/challans/next-number` with `date`) updates for the selected date and series. Save assigns the final number. Each challan keeps its issued number and financial year (`FY YYYY-YY`) through edits, deletion and restoration. Custom series created in Series settings appear as extra choices in the challan form's type picker; picking one fills its type, series code and heading automatically.
+- **Printing:** every printed document is generated from a typed view model in the shared bundle and opens the host print dialog on web, desktop and Android, laid out for its paper (challan A5 landscape, stickers A4 portrait, report A4 landscape). Paper uses black ink only, with no background fills, and the trade's shapes: weights with three decimals, challan dates `dd-mm-yy`, report dates `dd-mm-yyyy`, box numbers without the stored `BOX-` prefix (`1596`), and the financial year from the document date (`FY 2026-27`; 1 April starts a new year). Challan totals are sums of the saved rows, never independently typed figures.
   - **Challans register:** **Print** prints Original and Duplicate side by side on one A5 landscape sheet; **Print 3 copies** adds a Triplicate on its own sheet. The masthead title follows the type (`Delivery Challan`, `Return Challan`, or the custom heading). The firm block, party address, mobile and GSTIN come from Masters. Delivery, Return and Custom challans do not print Broker, Buyer's Order No., Invoice No. or HSN. The series' own terms (set per numbering in **Series settings**) replace the company terms when filled; blank series terms fall back to the company terms, then to the two standard Surat lines. `Total Box` counts each numbered box once and each row sent by weight by its bags. Rows fill each page by measured height and never split; continuation pages repeat the firm, party and number, the totals stack always covers the whole challan, and the page foot shows that page's boxes and net weight.
   - **Long challan text:** Long addresses, terms and remarks carry over to numbered continuation pages for each printed copy.
   - **Sales report:** **Sales report** on the Challans page prints every delivery challan matching the current search and date filter, oldest first, one block per challan with its box rows and a block total, then `Grand Total`. A long block can continue on the next page. The party line names the party when only one appears, otherwise `All parties`. The report is internal, so it always shows party names.
@@ -477,7 +482,7 @@ flowchart TD
 - **Owner-managed:** no public signup or profile-completion flow. Staff registration happens only in Telegram through `/add_staff Name | username | mobile | email or - | role` (email optional, confirmation required); there is no in-app Add staff form. Edit, disable, reactivate, reset, revoke, roles, allowlist and history stay with the owner and explicitly allowed Telegram administrators under [Telegram](#telegram); ordinary work roles cannot. Staff never receive database credentials.
 - **Fields:** name, mobile number, and username (email optional). Mobile, username, and supplied email are each unique to one account. Normalize identifiers before checks and lookup; prevent cross-field ambiguity.
 - **Role selection:** one reusable work role per staff member; pick an existing role, create and configure one, or select **All work permissions**.
-- **Authority boundary:** **All work permissions** grants business work only; account and security administration stays owner-only. The old Admin and Packer model is unreviewed and does not define rebuild roles.
+- **Authority boundary:** each staff member has one reusable work role. **All work permissions** grants business work only; account and security administration stays owner-only. Do not introduce fixed Admin or Packer roles.
 - **Current work-permission catalog:** `View stock`, `View orders`, `Manage orders` (**Add and edit orders**), `Manage masters`, `Manage packing`, `Manage challans`, `Send and receive job work` (`job_work.manage`), `Restore history`. Managing a workflow includes viewing it. Assigned roles can read reference choices needed by their forms; an empty or missing role grants no business access. Restoring a record also requires manage permission for its owning workflow. **All work permissions** selects every current work permission and never account and security administration.
 - **Live enforcement:** role assignments and edits apply immediately on the server without signing staff out. Writes recheck current account, session, role version, and required actions inside their transaction. Clients refresh changed access and clear affected caches; stale UI cannot authorize writes. Viewers see details read-only; inline reference creation requires **Manage masters**.
 - **Open:** final role names and screen and action permissions with remaining workflows, and changed or reassigned identifiers.
@@ -554,9 +559,9 @@ flowchart TB
   Copy["Prompts say Enter code and Code; they never name Telegram or a delivery service"] -.-> Start
 ```
 
-#### Auth implementation inventory - verification in progress
+#### Authentication implementation inventory
 
-**Current code**: verified source facts, not deployment proof or approval of unfinished behavior. Remaining integration and checks live in [backlog.md](backlog.md).
+**Current code**: source-checked implementation facts, not deployment proof or approval of unfinished behavior. Remaining integration and acceptance work lives in [backlog.md](backlog.md).
 
 | Area           | Source state                                                                                                                                                                                                                                   |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -564,7 +569,7 @@ flowchart TB
 | Staff OTP      | Independent automatic request and claim path, encrypted active-code view and reset: [staff login](src/server/auth/otp-login.ts), [routes](src/server/routes/auth-login.ts)                                                                     |
 | Staff screen   | One login screen for owner and staff: [login form](src/main/ui/components/login-form.tsx), [QR panel](src/main/ui/components/qr-login-panel.tsx); owner code view in Security: [owner code view](src/main/ui/components/staff-login-codes.tsx) |
 | Staff sessions | Non-expiring server credentials with live account, role, and revocation checks: [sessions](src/server/auth/session.ts)                                                                                                                         |
-| Roles          | Reusable work roles, assignment, and live transactional checks replace Admin and Packer across shared navigation and forms; verification in progress                                                                                           |
+| Roles          | Reusable work roles, assignment, and live transactional checks apply across shared navigation and forms; live database and packaged-shell acceptance pending                                                                                   |
 | Owner          | Unified sign-in reuses the existing login tables; owner codes go only to the primary owner's private chat. Legacy `owner_authenticators` storage stays untouched until an authorized destructive migration                                     |
 | Telegram       | Group commands and buttons call shared staff, role, and access services with transactional confirmations and actor audit; live provider, database, and shell verification pending                                                              |
 | Excluded paths | Public staff signup, staff SMS and in-app staff registration are not part of the current auth flow; QR sign-in serves owner and staff alike                                                                                                    |
@@ -791,188 +796,13 @@ flowchart TB
   Current -.-> Future
 ```
 
-### Discussion coverage
-
-- **Confirmed so far:** topics and maps above, including numerical OTP limits, the bounded current-code inventory, and the confirmed process and UX rules: no separate purchase-stock screen or hardcoded flow, pending-only Home overview with one-tap next steps, optional Order links with live progress trace, unified Packing pool with `Lot, shade and denier` open by default, packed-box import on Delivery/Return/Custom challans, one Color recipes workflow, the simplified Party master (no short code, no roles or tags, always-printed name, address-only delivery addresses), and the Job Work (`Sent` and `Received`) and quantity-only Match & Analysis (`Job Worker Balance`, `Order Flow Trace`, `Packing & Godown Match`) screens.
-- **Open:** Order automatic `Done` completion trigger, stock reservation, statutory challan details and copy counts, remaining reports and printing details, screen and permission inventory, concurrency and uncertain saves, free-tier capacity, operations, and launch acceptance ([backlog](backlog.md#rebuild-requirements-discussion-active)).
-- **Deferred:** email and SMS delivery, monetary features (prices, job-work rates, invoicing, tax, and accounting unless later requested), and parked processing exceptions.
-
-## Unreviewed implementation inventory
-
-These sections keep the implementation inventory for review. Confirmed requirements above always win on any conflict.
+## Technical implementation inventory
 
 ### Ownership
 
-- Part 1: unreviewed business inventory awaiting owner reconfirmation.
-- Part 2: technical behavior and implementation inventory (verify claims against code; gaps live in [backlog.md](backlog.md)). Section numbers 1–14 belong to Part 2.
-- UI values: [design.md](design.md). Operations, CI, secrets, and backups: [DEPLOY.md](../../DEPLOY.md). Planned work and open decisions: [backlog.md](backlog.md).
-
-### Part 1 - Business
-
-#### Overview
-
-- Hosting, shells and scope are governed by [App structure and hosting](#app-structure-and-hosting) and [Business scope and firms](#business-scope-and-firms).
-- Real-practice business profile: textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`) traded and dyed; English UI; retain years of records, transactions, and lineage in one database.
-
-#### Navigation
-
-- General: Home and Settings. The sidebar's Manage group holds Masters, Recycle bin and Settings, in the wide sidebar and the phone drawer alike; Recycle bin appears for users with restore permission. Connected devices lives inside Settings under Access & Safety (`/settings?section=devices`) and lists your own signed-in sessions with per-device revocation; the owner-only per-staff member Devices view stays inside Security under Staff. `/devices` redirects to `/settings?section=devices`. Settings holds only its own sections and never links out to the sidebar's pages.
-- Operations: Home (the process overview), Orders, Packing (`/packing`, outputting six-up carton stickers rather than a separate Packing list), Job work (`/job-work`), Challans (`/challans`), Match & Analysis (`/analysis`), Color recipes (`/color-recipes`), and Reports (including the Date- and party-wise sales challan report as the dispatch record).
-- Focused registers with a Board start on List and remember the last choice for each register on this device. A view specified in a link takes precedence.
-- Masters: Companies, Parties, Color book, Denier/quality list, Tare items.
-- Searchable master pickers filter as you type and offer a named **+ Add** (name only, rest filled in Masters); typing alone never creates a record. Exception: Owner accepts existing companies and parties only. Presentation: [design.md](design.md) Section 4. Screen order and gaps: [backlog.md](backlog.md).
-
-```mermaid
-flowchart LR
-  Sidebar --> Home["Home and process board"]
-  Sidebar --> Orders
-  Sidebar --> Packing["Packing and stickers"]
-  Sidebar --> JobWork["Job work"]
-  Sidebar --> Challans
-  Sidebar --> Analysis["Match & Analysis"]
-  Sidebar --> Recipes["Color recipes"]
-  Sidebar --> Masters
-  Sidebar --> Reports["Dispatch report"]
-  Sidebar --> Settings
-  Settings --> Devices["Connected devices (Access & Safety)"]
-  Sidebar --> Bin["Recycle bin (with restore permission)"]
-```
-
-#### Masters management
-
-- Confirmed no-change save rule: [Masters and change history](#masters-and-change-history).
-- `/masters` manages Companies, Parties, Color book, Denier/quality, and Tare items with search, alphabetical sort, auto-loading on scroll, create and edit, and retained version history with restore. Field rules: [Masters and change history](#masters-and-change-history).
-- Company details: name, address, multiple phone numbers (`phones`), email, website, GST number (`gstin`), PAN number (`pan`), and active document/invoice series with optional 1 April financial-year reset (`resetOnFinancialYear`). Challan terms are no longer edited here; they live per numbering series in **Series settings** on `/challans`. The `mobile` field serves as the first phone number.
-- Party details: confirmed rules live in [Party master](#party-master). Fields: `name`, main `address`, `city`, `state`, `gstin`, `mobile`, optional job-worker settings (`capacityCones`, `alertDays`), and multiple delivery addresses (address text only). Built-in `In-house` keeps its fixed name and identity (`IN_HOUSE_PARTY_ID` / `IN_HOUSE_PARTY_NAME`).
-- Denier/quality: name only (up to 120 characters), with a case- and whitespace-insensitive duplicate check. Confirmed rule: [Masters and change history](#masters-and-change-history).
-- Color book: name only (up to 120 characters), shared across companies. Confirmed rule: [Masters and change history](#masters-and-change-history). Color recipes live on their own detached page, not inside the Color book.
-- Tare items: name and weight (`grams`, entered in kg by default with a grams switch); no type, material or active flag. The Tube tare and Box tare pickers list all tare items. Confirmed rule: [Masters and change history](#masters-and-change-history).
-- Renaming a master updates pickers without altering saved denier text or stock quantities. Master writes and snapshots commit together. Deletion remains **Open** in [backlog.md](backlog.md).
-
-#### Auth
-
-- Staff OTPs and sessions: [Authentication - staff OTPs](#authentication---staff-otps) and [Staying signed in and staff access](#staying-signed-in-and-staff-access). Owner auth inventory: Section 8.
-
-#### Roles and permissions
-
-- Staff roles follow [Staff accounts and work permissions](#staff-accounts-and-work-permissions) (reusable work roles replace Admin and Packer).
-- Unreviewed inventory retained for reference: Super Admin is bound via verified owner setup (never first anonymous signup) and protected against deletion, disabling, or role removal that leaves no Super Admin. The Packer role had packing-only access across all companies with no per-packer company assignment (further company-model changes deferred in [backlog.md](backlog.md)); Admin and challan roles could assemble packing entries into a challan.
-
-#### History and recycle bin
-
-- Confirmed no-change master-save rule: [Masters and change history](#masters-and-change-history).
-- Every change appends a version; snapshots and comparison evidence expire after a rolling 30 days and are permanently deleted. Expired versions are hidden from UI and API immediately even before physical cleanup; no archive retains expired baselines.
-- **History** shows who changed what and when with before-and-after comparison ([design.md](design.md) Section 4). Restoring requires current permissions and stock validation and creates a new higher version (version numbers never reset or reuse).
-- Expiry applies only to change snapshots, never to current records, stock entries, completed transactions, or movement lineage.
-- Deleting soft-deletes to one cross-company **Recycle bin** (`deleted_at`). Every row names the company the record belonged to. Deleting a stock entry removes its stock; restoring returns it to its original company with its original number. Sequences and duplicate warnings ignore binned records. The bin is restore-only (no manual purge); ordinary binned records purge permanently after 30 days.
-- Data: `history(id, entity, record_id, version, data, user_id, at, kind)` (`create`, `edit`, `delete`, `restore`). Rollout and backfill gates live in [backlog.md](backlog.md) and [DEPLOY.md](../../DEPLOY.md).
-
-#### Companies
-
-- Per company (own legal firm): name, address, multiple phone numbers (`phones`), email, website, GST number (`gstin`), PAN number (`pan`), document/invoice series, and stock (`+ Add company` from the switcher opens the full Company details form). Challan terms moved out of the Company form into per-series terms in **Series settings** on `/challans`; the stored company `terms` column remains as the fallback when a series has no terms of its own. The `mobile` field serves as the first phone number. Two active own firms may bill concurrently from the same premises (`KATARIA SYNTEX` on `G-`, sister firm on `S-`). Return and custom documents are series within a firm, never separate companies.
-- Shared across companies: parties, color book, tare items, and denier/quality list.
-- Data: `companies(id, name, address, phones, email, website, gstin, pan, mobile, terms)`.
-
-#### Parties (one list)
-
-- Confirmed rules live in [Party master](#party-master): one list for all parties with no short code, no roles or tags, always-printed name, and multiple delivery addresses holding only address text.
-- Data: `parties(id, name, address, city, state, gstin, mobile)`, `locations(id, party_id, address)`, `job_workers(party_id, capacity_cones, alert_days)`. Unused legacy columns `booking_station`, `godown_address` and `distance_km` remain in the schema awaiting explicit authorization to drop (see [backlog.md](backlog.md)).
-
-#### Stock model
-
-- Unit of stock is a batch: optional lot no, owner (one of our companies or any party), holder (our factory, job worker, or in transit), stage, denier/quality, color, cones, kg, parent links.
-- Supplier delivers; owner owns; holder stores or processes. Party-owned stock is processed and returned, never sold by us. **Change owner** records ownership transfer with history.
-- Packing and challans link parent to child stock for batch **History**.
-- Data: `batches(id, lot_no, company_id, owner_id, holder_id, stage, denier, color_id, cones, kg)`, `movements(id, type, from_batch, to_batch, kg, cones, by, at)`, `links(parent_id, child_id, share)`.
-
-#### Denier/quality list
-
-- Managed list shared across companies. Each quality holds only its `name` (up to 120 characters), with a case- and whitespace-insensitive duplicate check among live qualities. Confirmed rule: [Masters and change history](#masters-and-change-history).
-- Data: `qualities(id, name)`.
-
-#### Packing (packer screen)
-
-- Header: date (auto), optional lot, color (name, or `MULTI COLOUR`), denier, Tube tare and Box tare picks (last used remembered), packing unit (`Box` / `Carton` / `Bori` / `Bag`). Rows: `Carton No.` / `Box No.` (auto with FY context), `Gross Wt.`, `Cones`, `Tare Wt.` (calculated via `(cones × tube wt) + cover wt` or manual override via **Enter tare manually**), `Net Wt.` (auto from Gross minus Tare, or direct `Net` entry), optional `Grade` (`A`, `B`, `C`, `PDI`, blank by default), and optional reject note.
-- Entries wait as `"packed, waiting for challan"`. Partial boxes and mixing leftovers across lots are valid (no fixed carton size or fixed tare). Two lots in one box share the box no across two lines. Packing rejects keep source links in reject stock. Outputs six-up A4 heavy-frame carton stickers with the exact line `Please do not mix this lot no. with any other lot no.` (no standalone Packing list document).
-- Data: `boxes(id, box_no, financial_year, company_id, batch_id, lot_no, grade, unit_kind, gross, tare, cones, net, packed_by, packed_at, challan_id, status)`.
-- See [Packing, challans and color recipes](#packing-challans-and-color-recipes) for the register behavior.
-
-#### Tare items
-
-- Tare items hold only a name and a weight (`grams`, entered in kg by default with a grams switch). The Tube tare and Box tare pickers in Packing and Job work list all tare items, and the device remembers the last pick of each. Confirmed rule: [Masters and change history](#masters-and-change-history).
-- Data: `tare_items(id, name, grams)`.
-
-#### Challans
-
-- Types: delivery (`DC`), outbound return (`RT`, for goods returned to party, sample, or not-for-sale), and custom, each with heading text, series code, financial-year display (`FY YYYY-YY`), optional 1 April reset (`resetOnFinancialYear`), direction, item type (`yarn` or `other`), columns, stock effect, and copies. Firm name stays constant; heading shows the type; the party name always prints.
-- Fields: date, number + FY, my company, Bill-to party, optional linked Order, delivery address, non-tare deduction note, and remarks.
-- C5 "Reference classic" print layout: two-up side-by-side A5 landscape (`Original` and `Duplicate`, plus optional `Triplicate`); columns left-to-right `Sr.`, `Box No.`, `Cones`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier`, `Color`, `Lot No.`; totals stack `Total Box`, `Total Cones`, `Total Gross Wt.`, `Total Tare Wt.`, `Total Net Wt.`; footer `GSTIN`, `PAN No.`, `Remarks`, terms, signatures, repeated identity and separate page totals on continuation pages.
-- Local deliveries and out-of-state dispatches attach the **Date- and party-wise sales challan report** as the internal dispatch record.
-- Data: `challan_types(id, heading, series, reset_fy, direction, columns, stock_effect)`, `challans(id, company_id, type_id, number, financial_year, date, party_id, location_id, remarks, status)`, `challan_rows(id, challan_id, box_id, lot_no, denier, color_id, cones, gross, tare, net, bags)`.
-- See [Packing, challans and color recipes](#packing-challans-and-color-recipes) for the register behavior.
-
-#### Orders and kanban
-
-- Confirmed order entry, status lifecycle, and overview board behavior live in [Orders](#orders) and [Kanban, lists and orders](#kanban-lists-and-orders).
-- Unreviewed future and inventory items: on order create, check matching stock and reserve chosen sources (never auto oldest-first); progress bar in kg; partial delivery (for example, 95 of 100 kg); cancel or edit releases reservations; `order_batches(order_id, batch_id, kg)`. Card fields remain **Open** in [backlog.md](backlog.md).
-
-#### Color book and Color recipes
-
-- Color book: each color holds only its `name` (up to 120 characters), shared across companies. Confirmed rule: [Masters and change history](#masters-and-change-history).
-- Data: `colors(id, name)`.
-- Color recipes (`/color-recipes`) is a detached page, separate from the Color book master. Each record holds only its color name (`color_name`, up to 120 characters); future fields are deferred until the owner defines them. Changes require Manage masters, and viewing requires View stock or Manage masters.
-- Data: `color_recipes(id, color_name)`.
-
-#### Reports (Excel and PDF generated on device)
-
-- **Date- and party-wise sales challan report (`SALES CHALLAN REPORT (DATE-PARTY WISE)`):** primary internal dispatch record (R3 Grouped register layout: `Date`, `Ch. No.`, `Party Name`, `Box No.`, `Lot No.`, `Gross Wt.`, `Tare Wt.`, `Net Wt.`, `Denier Name`, `Color Name`, `Remarks`, with `Grand Total`), plus `Date-Denier`, `Date-Party-Denier`, and `Date-Wise` groupings.
-
-#### Alerts
-
-- Daily check triggers app badge and Telegram admin alert when an order is due in `n` days.
-
-#### Printing
-
-- Challan on A5 landscape (two copies side-by-side Original and Duplicate, optional Triplicate); carton stickers six-up on A4 (S6 plain heavy-frame); sales challan report on A4; PDF for everything.
-
-#### Settings
-
-- Routing and window and full-screen behavior: [Page workflows and small popups](#page-workflows-and-small-popups). Presentation: [design.md](design.md) Sections 3 and 4.
-- Sections: Appearance (color mode, theme, text size, preview), Contrast (app contrast, border contrast, contrast color, solid surfaces), Controls (haptic feedback and, on wide PC and web, keyboard shortcuts), Updates, Permissions (Android only), Connected devices (signed-in sessions with per-device revocation, under Access & Safety), and Security (sign-in methods, staff accounts, work roles, Telegram link). Business setup (challan types and series, FY reset flag, alert limits) follows granted business permissions.
-
-#### Core
-
-- Stock changes only through entries (never edited directly); changes append versions per History and recycle bin.
-- kg is the master unit (up to 3 decimals, each form has a kg ⇄ grams switch, stock stored in kg); `Cones` are a softer count. No machine tracking. Connectivity rules: Section 9.
-
-#### Calculations
-
-- `tare = (cones × tube wt) + cover wt` (supporting `(boxes × box wt)` and `(bags × bag wt)` when multiple covers apply); `net = gross − tare`; challan totals = sum of rows (never typed).
-- Tare weights copy into each saved entry so editing a master never alters past entries.
-
-#### Stage rules
-
-- Packing: optional lot, optional Grade, color (name), denier, box no, gross, tare, net, cones recorded.
-
-#### Lot numbers
-
-- Optional free text typed by hand (blank by default; alphanumeric such as `G-1`, `AS1510`, or `0` allowed); never auto-numbered and never used as a stock identity key. Multiple shades may share one lot number.
-
-#### Box numbers
-
-- One global unique auto-incrementing number assigned on save (gaps allowed; deleted numbers never reused), stored and printed with the financial year (`FY`) on carton stickers so numbers across years stay unambiguous. Same number goes on carton, sticker, and challan (challan `Sr.` counts 1, 2, 3 per challan). Two lots in one box share the box no on two lines; partial boxes calculate tare weight from cones.
-
-#### Challan numbers
-
-- Continuous per company and series code (`DC1`, `RT1`, `CH1`, `G-`, `S-`, or plain integers), at most 16 characters (`[A-Za-z0-9/-]`), with optional 1 April financial-year reset (`resetOnFinancialYear`) and financial-year label (`FY YYYY-YY`) displayed and printed alongside every number. Cancelled challans stay `cancelled`, reverse stock, and never reuse the number. Issued challans are locked (admin edits with a reason).
-
-#### Selling
-
-- Delivery challan rows take packed boxes or measured kg from company-owned stock (never party-owned yarn). Stock drops when the challan is created; challan carries Bill-to party and its optional linked Order. Internal dispatch is recorded by the Date- and party-wise sales challan report.
-
-#### Data limits
-
-- Free-tier numbers: Section 11. Every query uses an index; reports are paginated; dashboards never repeat full scans.
+- Confirmed requirements above own business behavior.
+- Sections 1–14 below own technical behavior and source references. Verify implementation claims against current code and track gaps in [backlog.md](backlog.md).
+- UI values: [design.md](design.md). Operations, CI, secrets, and backups: [DEPLOY.md](../../DEPLOY.md).
 
 ### Part 2 - Tech
 
@@ -988,7 +818,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 - Frontend: React 19, Vite 8, Tailwind v4, Zustand, shadcn/ui-style primitives (`ui/components/ui/*`), `lucide-react` + inline brand glyphs.
 - Desktop: Electron 43, electron-builder. Android: Capacitor 8 (`apps/android`).
-- Backend: Hono 4 on Cloudflare Workers, Drizzle ORM (`drizzle-orm@1.0.0-rc.4`) over MySQL schema and TiDB HTTP driver.
+- Backend: Hono 4 on Cloudflare Workers, Drizzle ORM (`drizzle-orm@1.0.0-rc.5-ab785fc`) over MySQL schema and TiDB HTTP driver.
 - Auth: [staff OTPs](#authentication---staff-otps) and Section 8. Assets: `sharp`. Toolchain: Bun 1.4.2 + Turborepo.
 
 #### 3. Source map
@@ -1086,9 +916,15 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 - ISO UTC timestamps and date-only strings stay strings; weights stay JavaScript numbers; JSON snapshots stay serialized strings.
 - Queries use Drizzle's MySQL builder (portable to MySQL-compatible hosts). Worker uses TiDB's HTTP driver, whose interactive transactions are provider-marked experimental, so live transaction verification is required before production.
 
+##### History and Recycle bin retention
+
+- History snapshots and before-and-after comparison evidence remain visible for a rolling 30 days, then are hidden immediately when expired and physically removed later by controlled maintenance. Current records, stock quantities and transaction lineage do not expire with those snapshots.
+- Deletes place records in the cross-company Recycle bin for 30 days. Restoration preserves identity and numbering, appends a higher history version and requires current authority plus stock validation. History version numbers never reset or repeat. Ordinary rows have no manual purge.
+- Physical purge stays disabled until migration, history-backfill and rollout prerequisites pass. Only the controlled `purgeExpiredBin` maintenance path may purge after enablement.
+
 ##### Tables
 
-- `users` (mobile, username, and optional email, role, status, permission version; passwords removed), `work_roles`, `devices`, `sessions`, `staff_logins` (sign-in codes; [Authentication - staff OTPs](#authentication---staff-otps)), `qr_logins` (QR sign-in claims for owner and staff), `owner_authenticators` (legacy storage, untouched until an authorized destructive migration), `telegram_admins`, `telegram_pending_actions`, `management_events`, `rate_limits`, `app_settings` (public-registration table).
+- `users` (mobile, username, and optional email, role, status, permission version; users store no passwords), `work_roles`, `devices`, `sessions`, `staff_logins` (sign-in codes; [Authentication - staff OTPs](#authentication---staff-otps)), `qr_logins` (QR sign-in claims for owner and staff), `owner_authenticators` (legacy storage, untouched until an authorized destructive migration), `telegram_admins`, `telegram_pending_actions`, `management_events`, `rate_limits`, `app_settings` (general key-value application settings).
 - `companies`, `parties`, `qualities`, `locations`, `job_workers` (built-in `In-house` seeded by migration), `colors`, `color_recipes` (detached color-name records), `tare_items` (name and grams).
 - `batches` (stock: lot, owner, holder, stage, denier, cones, nullable kg, allocated kg, revision, quantity-review state), `stock_operations`.
 - `orders`, `order_lines`, `order_sequences` ([Orders](#orders); migration acceptance pending).
@@ -1107,17 +943,17 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 - **Version gate:** `src/server/lib/version-gate.ts` keeps only the exact paths `/api/health`, `/api/auth/config`, `/api/auth/me`, `/api/auth/logout`, `/api/auth/login/start`, `/api/auth/login/claim`, `/api/auth/qr/start`, and `/api/auth/qr/status` reachable below the `minAppVersion` floor. Every other path, including authenticated security-admin routes, returns `426 update_required` below that floor. Telegram diagnostics (`botDiagnosticList` in `src/server/auth/telegram-bot-views.ts`) verify through `managementRead` that the configured owner account is still an active database owner account, for the primary owner as well as for other administrators. If TiDB cannot be reached during an outage, `/logs` falls back to the D1 diagnostics store for the primary Telegram owner only and shows a warning that owner authority could not be re-verified; a disabled or demoted owner and every other actor still fail closed.
 - **Rate limits and staff traffic safeguard:** per-route auth and OTP buckets return JSON 429. Normal authenticated work has no small daily cap. Abnormal bursts temporarily throttle only the affected device or session (engineering default: 600 authenticated requests per device per minute, best-effort per isolate) with one private owner alert per device per 15 minutes, bounded retry delay, preserved forms, and sign-out always open, never auto-sign-out, suspend accounts, hold Workers open, or auto-replay writes. Thresholds need workload verification before rollout.
 - **Efficiency and list loading:** combine related screen reads where bounded and role-checked. Enforce bounded server-side cursor batches with auth, search, filters, and stable sort on every request, auto-loading near scroll end; never fetch full datasets to slice client-side or expose batch size to staff. Cursors stay scoped to account, company, and permissions; aggregates cover all matching records.
-- **Stock-save safety and operation references:** write only on valid explicit save; never write on typing, search, or navigation; no offline queue or auto-replay. Stock writes accept optional `X-Operation-Id` (lowercase UUID) and `X-Operation-Created-At` (canonical UTC ISO, at most 24 hours old and at most 1 minute in the future; partial or malformed → 400; Android CORS allows both). Valid intent locks current user, device, and session authority and commits the record, stock, and history atomically. Exact replay returns the original response; changed payload, timestamp, or scope returns `409`.
+- **Stock-save safety and operation references:** stock changes only through valid workflow entries, never direct batch edits. Write only on valid explicit save; never write on typing, search, or navigation; no offline queue or auto-replay. Stock writes accept optional `X-Operation-Id` (lowercase UUID) and `X-Operation-Created-At` (canonical UTC ISO, at most 24 hours old and at most 1 minute in the future; partial or malformed → 400; Android CORS allows both). Valid intent locks current user, device, and session authority and commits the record, stock, and history atomically. Exact replay returns the original response; changed payload, timestamp, or scope returns `409`.
 - **Shared transport:** `api(path, { operation })` sends validated `StockOperationReference` headers on POST, PUT, PATCH, and DELETE across web, Android, and Electron IPC (fails locally on bad metadata or reads; caller owns intent lifetime).
 
 ##### Routes (`src/server/routes/`)
 
-- Auth and admin: `auth-public`, `auth-staff`, `auth-login`, `auth-qr`, `auth-session`, `auth-work-roles`, `auth-telegram-admins`, `auth-shared`, `telegram`, `diagnostics` ([auth inventory](#auth-implementation-inventory---verification-in-progress)).
+- Auth and admin: `auth-public`, `auth-staff`, `auth-login`, `auth-qr`, `auth-session`, `auth-work-roles`, `auth-telegram-admins`, `auth-shared`, `telegram`, `diagnostics` ([Authentication implementation inventory](#authentication-implementation-inventory)).
 - Business: `overview` (`GET /api/overview`), `companies`, `parties`, `qualities`, `masters` (`src/server/modules/masters.ts`), `orders`, `operation-registers` (`/api/packing`, `/api/challans`, `/api/color-recipes`), `job-work`, `analysis`, `recycle-bin` (immediate expiry cutoff; physical purge only via scheduled maintenance), `search`, `health` (`GET /api/health`).
 
 #### 8. Auth & security
 
-Staff accounts, codes, and persistent sessions follow [Authentication - staff OTPs](#authentication---staff-otps) and [Staying signed in and staff access](#staying-signed-in-and-staff-access). Public signup, staff SMS, and owner per-device approval are not part of the current auth flow; QR sign-in uses self-approval or configured-owner approval of a named staff request ([deferred email and SMS](#deferred-email-and-sms); [auth inventory](#auth-implementation-inventory---verification-in-progress)).
+Staff accounts, codes, and persistent sessions follow [Authentication - staff OTPs](#authentication---staff-otps) and [Staying signed in and staff access](#staying-signed-in-and-staff-access). Public signup, staff SMS, and owner per-device approval are not part of the current auth flow; QR sign-in uses self-approval or configured-owner approval of a named staff request ([deferred email and SMS](#deferred-email-and-sms); [Authentication implementation inventory](#authentication-implementation-inventory)).
 
 ##### Owner authentication and session implementation
 
@@ -1171,25 +1007,28 @@ Staff accounts, codes, and persistent sessions follow [Authentication - staff OT
 
 ##### Provider allowances
 
-Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify before any cost claim.
+Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; D1 29 Oct 2026; Brevo, Mailjet, R2 and Pingram 27 Oct 2026. Re-verify before any cost claim.
 
-| Service           | Published free allowance                                                                                                                | Source                                                                                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workers           | 100,000 requests per day; 10 ms CPU per request or cron invocation; 50 external subrequests per invocation; 5 cron triggers per account | [Limits](https://developers.cloudflare.com/workers/platform/limits/)                                                                                |
-| TiDB Starter Free | Per eligible MySQL instance: 5 GiB row, 5 GiB columnar, 50 million request units per month; no payment method at $0                     | [Pricing](https://www.pingcap.com/tidb-cloud-starter-pricing-details/), [Setup](https://docs.pingcap.com/tidbcloud/create-tidb-cluster-serverless/) |
-| R2 Standard       | 10 GB-month storage per month; 1 million Class A and 10 million Class B requests per month; $0 egress                                   | [Pricing](https://developers.cloudflare.com/r2/pricing/)                                                                                            |
-| Pingram           | Advertised 100 US-equivalent SMS and 3,000 emails per month (shared-budget terms also say either channel)                               | [Pricing](https://www.pingram.io/pricing)                                                                                                           |
+| Service           | Published free allowance                                                                                                                | Source                                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workers           | 100,000 requests per day; 10 ms CPU per request or cron invocation; 50 external subrequests per invocation; 5 cron triggers per account | [Limits](https://developers.cloudflare.com/workers/platform/limits/)                                                                                                  |
+| TiDB Starter Free | Per eligible MySQL instance: 5 GiB row, 5 GiB columnar, 50 million request units per month; no payment method at $0                     | [Pricing](https://www.pingcap.com/tidb-cloud-starter-pricing-details/), [Setup](https://docs.pingcap.com/tidbcloud/create-tidb-cluster-serverless/)                   |
+| R2 Standard       | 10 GB-month storage per month; 1 million Class A and 10 million Class B requests per month; $0 egress                                   | [Pricing](https://developers.cloudflare.com/r2/pricing/)                                                                                                              |
+| D1 Free           | 500 MB storage per database; 5 million rows read and 100,000 rows written per day, shared across databases in the account               | [Limits](https://developers.cloudflare.com/d1/platform/limits/)                                                                                                       |
+| Brevo Free        | 300 emails per day; no card for the published Free plan                                                                                 | [Plans](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans)                                                                               |
+| Mailjet Free      | 6,000 emails per month and 200 emails per day; no card for the published Free plan                                                      | [Pricing](https://www.mailjet.com/pricing/), [Free limits](https://documentation.mailjet.com/hc/en-us/articles/19154256993051-Understanding-Mailjet-Free-Plan-Limits) |
+| Pingram           | Advertised 100 US-equivalent SMS and 3,000 emails per month (shared-budget terms also say either channel)                               | [Pricing](https://www.pingram.io/pricing)                                                                                                                             |
 
-- Allowances are limits, not permanent free guarantees. TiDB limits apply per instance (exceeding throttles or suspends; never enable paid overages). Website D1 limits live in [../web/APP.md](../web/APP.md).
+- Allowances are limits, not permanent free guarantees. TiDB limits apply per instance (exceeding throttles or suspends; never enable paid overages). Website D1 limits are the [D1 Free allowance above](#provider-allowances).
 - R2 usage above allowance is billable (not a hard cap). Owner reports existing R2 use; verify account usage and release budget before deploy ([SECURITY-REVIEW.md](../../SECURITY-REVIEW.md) S16, [backlog.md](backlog.md)).
-- Pingram (deferred optional SMS-only sender): owner estimates roughly 10–14 free India SMS per month (shared credit budget with destination-specific per-segment rates; other account use or multi-segment messages reduce remaining count). Use actual remaining provider free credit and verify free-only behavior without paid fallback at setup; never replace or add providers without owner approval.
+- Pingram (deferred optional SMS-only sender): owner estimates roughly 10–15 free India SMS per month (shared credit budget with destination-specific per-segment rates; other account use or multi-segment messages reduce remaining count). Use actual remaining provider free credit and verify free-only behavior without paid fallback at setup; never replace or add providers without owner approval.
 
 #### 12. Updates & versioning
 
-- **Single source of truth:** `apps/app/package.json` holds `version` (two numeric parts; bump rule: [AGENTS.md](../../AGENTS.md) Section 4.0.1) and `minAppVersion` (`0.0` = gate off; `gate` fails if `minAppVersion > version`). Electron packaging pads a third zero (`0.64` → `0.64.0`); API headers, manifests, and UI keep two parts.
+- **Single source of truth:** current `version` and `minAppVersion` values are defined in `apps/app/package.json` (`version` has two numeric parts; bump rule: [AGENTS.md](../../AGENTS.md) Section 4.0.1; `minAppVersion` `0.0` turns the gate off; `gate` fails if `minAppVersion > version`). Electron packaging pads the two-part version with a third zero; API headers, manifests, and UI keep two parts.
 - **Version floor:** server returns `426 update_required` when `X-App-Version < minAppVersion` (`src/server/lib/version-gate.ts`, `floorAppliesTo` in `packages/shared/src/semver.ts`). Only a live `426` makes an update mandatory; release metadata never carries a floor.
 - **Manifest and feeds:** R2 manifest `app/android/latest.json` holds `version`, `releasedAt`, per-platform paths (x64 + arm64 for Windows and Linux), and APK `sha256` and `size`. Download page, app checks, and generated Electron feeds (`latest-linux.yml` x64, `latest-linux-arm64.yml` arm64) read it. Pipeline, signing, and pruning: [DEPLOY.md](../../DEPLOY.md).
-- **Planned update signing ($0):** app-owned signed metadata binds version, platform and architecture, path, size, and digest; native updaters verify signature against a bundled public key and verify the downloaded file before installing or launching. Keep signing access separate from R2 credentials. Preserves Android APK signing (does not add OS publisher trust for unsigned desktop installers); first trusted install, rollout, key lifecycle, and enforcement live in [backlog.md](backlog.md).
+- **Update signing:** the proposed signed-update rollout, key lifecycle and acceptance work live in [backlog.md](backlog.md#free-signed-update-design). Current update behavior stays defined above.
 
 #### 13. Caching
 

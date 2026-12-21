@@ -143,15 +143,6 @@
   justify-content: flex-start;
 }
 
-.master-section-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline) var(--surface-padding);
-  min-width: 0;
-}
-
 .master-subsection {
   display: flex;
   flex-direction: column;

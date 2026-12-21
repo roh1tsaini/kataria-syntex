@@ -131,6 +131,15 @@ export function createDevicePermissionsStore(
     /** A bridge read is open right now; a second one would only cross the
      *  native bridge for an answer the first is already carrying. */
     let refreshInFlight = false;
+    /** Set when a refresh is requested while a read is open. The open read's
+     *  finally runs the trailing check so a permission changed mid-read (an
+     *  action result, a resume) is never missed. */
+    let refreshTrailing = false;
+    /** Shared promise that stays pending until the open read and every
+     *  trailing read coalesced onto it have finished, so an awaited refresh
+     *  means the stored statuses are current. */
+    let refreshDrain: Promise<void> | null = null;
+    let finishRefreshDrain: (() => void) | null = null;
     let activeAction:
       | {
           key: DevicePermissionKey;
@@ -169,35 +178,76 @@ export function createDevicePermissionsStore(
       });
     }
 
-    async function refresh(): Promise<void> {
-      if (!bridge) return;
+    function openRefreshDrain(): Promise<void> {
+      if (!refreshDrain) {
+        refreshDrain = new Promise<void>((resolve) => {
+          finishRefreshDrain = resolve;
+        });
+      }
+      return refreshDrain;
+    }
+
+    function refresh(): Promise<void> {
+      if (!bridge) return Promise.resolve();
       if (activeAction) {
         refreshAfterAction = true;
-        return;
+        // The action's finally opens the follow-up read before its result
+        // settles, so waiting on that result and then the shared drain
+        // covers the read the action schedules.
+        const settled = activeAction.result;
+        return settled.then(() => refreshDrain ?? Promise.resolve());
       }
-      const revision = ++readRevision;
+      // Coalesce overlapping refreshes: a read already crossing the bridge
+      // carries the answer a second one would ask for, so the request schedules
+      // a trailing read instead of opening a parallel one. The trailing read
+      // runs from the open read's finally, after the bridge has settled, so a
+      // permission changed mid-read is picked up. The caller waits on the
+      // shared drain, which resolves only after that trailing read finishes.
+      if (refreshInFlight) {
+        refreshTrailing = true;
+        return openRefreshDrain();
+      }
       refreshInFlight = true;
+      const drain = openRefreshDrain();
+      const revision = ++readRevision;
       if (!get().statuses) set({ isLoading: true });
-      try {
-        const statuses = await bridge.checkAll();
-        if (revision !== readRevision) return;
-        const completeOnFirstCheck =
-          !hasCheckedPermissions &&
-          !get().setupCompleted &&
-          !needsSetup(statuses, false);
-        hasCheckedPermissions = true;
-        if (completeOnFirstCheck) markPermissionsSetupCompleted();
-        setStatuses(statuses, completeOnFirstCheck || get().setupCompleted);
-      } catch {
-        if (revision === readRevision) {
-          set({
-            isLoading: false,
-            refreshError: "Could not check device permissions. Try again.",
-          });
+      void (async () => {
+        try {
+          const statuses = await bridge.checkAll();
+          if (revision !== readRevision) return;
+          const completeOnFirstCheck =
+            !hasCheckedPermissions &&
+            !get().setupCompleted &&
+            !needsSetup(statuses, false);
+          hasCheckedPermissions = true;
+          if (completeOnFirstCheck) markPermissionsSetupCompleted();
+          setStatuses(statuses, completeOnFirstCheck || get().setupCompleted);
+        } catch {
+          if (revision === readRevision) {
+            set({
+              isLoading: false,
+              refreshError: "Could not check device permissions. Try again.",
+            });
+          }
+        } finally {
+          // Only the read that owns the in-flight slot clears it. Because
+          // overlapping refreshes coalesce onto the trailing flag, this finally
+          // is the single writer and can never clobber a newer read's state.
+          refreshInFlight = false;
+          if (refreshTrailing) {
+            refreshTrailing = false;
+            void refresh();
+          } else {
+            // No read and no trailing read remain, so every caller waiting on
+            // the shared drain can go.
+            const finish = finishRefreshDrain;
+            refreshDrain = null;
+            finishRefreshDrain = null;
+            finish?.();
+          }
         }
-      } finally {
-        refreshInFlight = false;
-      }
+      })();
+      return drain;
     }
 
     function runAction(
@@ -326,18 +376,6 @@ export function useDevicePermissions(): DevicePermissionsState {
 /** Whether this shell has a device-permission bridge at all. */
 export function useDevicePermissionsSupported(): boolean {
   return useStore(permissionsStore(), (state) => state.supported);
-}
-
-/** The camera's status, or null until the first read answers. Connects like
- *  the full hook does, so a weight field mounted without the shell's
- *  permissions setup (a fixture page, a standalone sheet) still loads the
- *  statuses it reads instead of waiting on a connection nobody opened. */
-export function useCameraPermissionStatus(): DevicePermissionStatus | null {
-  const store = permissionsStore();
-  const status = useStore(store, (state) => state.statuses?.camera ?? null);
-  const connect = store.getState().connect;
-  useEffect(() => connect(), [connect]);
-  return status;
 }
 
 export type DevicePermissionsSetupState = {

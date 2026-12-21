@@ -1,6 +1,6 @@
 # Assumptions for Rohit to review
 
-Rohit handed over full control of the app to build, simplify and finish. This file lists every decision taken without asking him. It is the only place these assumptions are listed. Where a decision became a rule, the rule lives in its owning file (`apps/app/spec.md`, `apps/app/design.md` or `apps/web/design.md`), and the entry below links to it.
+Rohit handed over full control of the app to build, simplify and finish. This file lists the decisions taken without asking him that still await his review. It is the only place these open assumptions are listed. A confirmed rule lives in its owning file (`apps/app/spec.md`, `apps/app/design.md`, `apps/web/design.md` or `AGENTS.md`), and open questions live in `apps/app/backlog.md`.
 
 How to read each entry:
 
@@ -8,17 +8,13 @@ How to read each entry:
 - **Why:** the short reason.
 - **Undo:** what changes if Rohit disagrees.
 
-Keep one short plain-English entry per decision under the right heading, newest last. Never remove a recorded decision; if one is reversed, edit its entry to say so.
+Keep one short plain-English entry per decision under the right heading, newest last. Keep only unresolved decisions still awaiting Rohit's review: when a decision is confirmed, move the rule to its owning file and remove the entry here; open questions move to `apps/app/backlog.md`.
 
 ## Working method
 
 - **Decision:** work runs across parallel build and review workers rather than one person doing everything sequentially.
   - **Why:** Rohit asked for fast parallel progress with independent checks before changes are kept.
   - **Undo:** none needed.
-- **Decision:** when one model hits its usage limit, its unfinished work moves to the fallback model at the highest thinking level and is checked by the next review pass instead of pausing.
-  - **Current status:** reversed by Rohit. [AI models](AI-MODELS.md) now lists one model, Mistral 5 Flash, with no fallback; if it fails, is unavailable, or hits its usage limit, work pauses and Rohit is asked.
-  - **Why:** Rohit asked for uninterrupted progress without stopping to ask about model switches.
-  - **Undo:** pause work whenever a model hits its limit.
 
 ## Navigation and screens
 
@@ -55,7 +51,6 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** packing can run directly or link to upstream work without blocking entry, while matching real grade labels and optional lot numbers.
   - **Undo:** require a single factory stock source per packing entry, drop Grade, or require lot numbers.
 - **Decision:** adopt the C5 "Reference classic" two-up A5 landscape challan (`Original`/`Duplicate`, plus optional `Triplicate`) with transport and delivery fields (`Through`, `P/P / R.R / M.R. No.`, `L.R. No.`, `Vehicle`, `Driver`, `E-way bill`, `Consignee / Delivery At`), the S6 plain heavy-frame six-up A4 carton sticker with the exact `Please do not mix this lot no. with any other lot no.` line, and the R3 `Date- and party-wise sales challan report` as the primary dispatch record (no separate packing-list or dispatch-list documents). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
-  - **Current status:** the per-party `printNameOnDocument` flag (`NAME JAYGA / NAME NAHI JAYGA`) originally included here is reversed by Rohit: challans and carton stickers always print the party name, and the flag is removed. See [Party master](apps/app/spec.md#party-master).
   - **Why:** C5, S6 and R3 match the shop's physical paperwork, transport pads and internal dispatch register without inventing unfamiliar forms.
   - **Undo:** choose a different print layout or add separate packing-list and dispatch-list documents.
 - **Decision:** give each challan row two print buttons: **Print** (Original and Duplicate on one A5 sheet) and **Print 3 copies** (adds a Triplicate on a second sheet). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
@@ -71,44 +66,35 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** cartons, pads and transporters use plain running numbers and often fill those four transport lines by pen.
   - **Undo:** print the `BOX-` prefix, count only boxes, or hide empty transport lines.
 - **Decision:** the sales challan report covers delivery challans matching the Challans search and dates and always prints party names.
-  - **Why:** it is an internal register, and challans and stickers now always print party names under the confirmed [Party master](apps/app/spec.md#party-master) rules.
+  - **Why:** it is an internal register, and challans and stickers always print party names under the confirmed [Party master](apps/app/spec.md#party-master) rules.
   - **Undo:** add a separate party filter.
 
 ### Masters and color recipes
 
-- **Decision:** Masters edit forms keep **Save changes** enabled all the time, like every other form, showing field errors if something is wrong instead of greying the button out. See [Masters and change history](apps/app/spec.md#masters-and-change-history).
-  - **Why:** a greyed-out button looked like missing permission, and every other form stays clickable.
+- **Decision:** Masters edit forms keep **Save changes** enabled at all times, like every other form, and show field errors when something is wrong. See [Masters and change history](apps/app/spec.md#masters-and-change-history).
+  - **Why:** a disabled save button reads as missing permission, and every other form stays clickable.
   - **Undo:** disable **Save changes** again until a field changes.
 
 ## Design and look
 
 - **Decision:** every weight field names the measurement in its label (`Net weight`, `Gross weight`, `Tare weight`) and shows its unit inside the box. See [Weight input](apps/app/design.md#weight-input).
-  - **Why:** different forms placed the unit in different places, making the same weight box look inconsistent.
+  - **Why:** one label and unit position keeps every weight box consistent across forms.
   - **Undo:** move units back into field labels such as `Gross (kg)`.
-- **Decision:** phone popups put their actions in a top bar (X on the left, title in the middle, Tick on the right) instead of a bottom footer, keeping the responsive bottom footer only for delete and other field-free confirmations. See [Shared components](apps/app/design.md#30-shared-components).
+- **Decision:** phone popups put their actions in a top bar (X on the left, title in the middle, Tick on the right); the responsive bottom footer appears only for delete and other field-free confirmations. See [Shared components](apps/app/design.md#30-shared-components).
   - **Why:** Rohit confirmed the top-bar pattern; only the confirmation-dialog exception is an assumption.
   - **Undo:** move confirmation dialogs to the top bar too.
-- **Decision:** the phone **Filter and sort** sheet closes with the top-bar X (**Close**) and keeps only **Clear filters** at the bottom, removing the bottom **Done** button; X reads **Close** when nothing is discarded and **Cancel** when a draft is discarded. See [Shared components](apps/app/design.md#30-shared-components).
-  - **Why:** filters apply live as staff tap them, so Done duplicated X and left an unnecessary footer.
+- **Decision:** the phone **Filter and sort** sheet closes with the top-bar X (**Close**) and keeps only **Clear filters** at the bottom; X reads **Close** when nothing is discarded and **Cancel** when a draft is discarded. See [Shared components](apps/app/design.md#30-shared-components).
+  - **Why:** filters apply live as staff tap them, so a separate Done action would duplicate Close.
   - **Undo:** restore a bottom Done button under phone filter fields.
-- **Decision:** signing in another device uses the same phone top bar (**Close** or Back chevron on the left, **Approve device** Tick on the right) instead of a full-width bottom button. See [Shared components](apps/app/design.md#30-shared-components).
-  - **Why:** typing a login code opened the keyboard right over the old bottom button.
+- **Decision:** signing in another device puts its actions in the same phone top bar (**Close** or Back chevron on the left, **Approve device** Tick on the right). See [Shared components](apps/app/design.md#30-shared-components).
+  - **Why:** the top bar keeps the actions visible above the on-screen keyboard while a login code is typed.
   - **Undo:** put **Approve device** back beneath the phone code field.
-- **Decision:** every register summary strip shows the exact same layout and weight precision on phone and PC: label above figure, unit on the figure line, and tile notes (such as `1 cancelled`) under their own tile. See [Register chrome](apps/app/design.md#register-chrome).
-  - **Why:** phone used to flip labels below figures and round weights differently from PC, so the two screens never matched.
-  - **Undo:** return phone strips to compact rounded figures with labels underneath.
-- **Decision:** sign-in, downloads and scan approval show the building app mark beside the business name instead of the letter K tile. See [Sign-in and downloads](apps/app/design.md#sign-in-and-downloads).
-  - **Why:** the signed-in app sidebar already uses the building mark, so signed-out screens now match.
-  - **Undo:** restore the K tile on signed-out headers.
-- **Decision:** the downloads page lists only platforms that have a published installer, and replaces the cards with a **Check again** notice when release info cannot load. See [Sign-in and downloads](apps/app/design.md#sign-in-and-downloads).
-  - **Why:** empty platform cards with no download button looked broken.
+- **Decision:** the downloads page lists only platforms that have a published installer, and shows a **Check again** notice in place of the cards when release info cannot load. See [Sign-in and downloads](apps/app/design.md#sign-in-and-downloads).
+  - **Why:** a platform with no installer shows no empty card, and a failed release read shows one honest notice.
   - **Undo:** show every platform with an Unavailable button when missing.
 - **Decision:** printed documents use black ink rules and bold text with no background fills, so the C5 challan's column header prints as bold text over a heavy rule. See [Packing, Challans and Color recipes](apps/app/design.md#packing-challans-and-color-recipes).
   - **Why:** desktop printing omits background fills by default, which would turn white-on-black headers invisible.
   - **Undo:** enable background printing on every shell and restore the solid black header band.
-- **Decision:** Masters and phone board column tabs share one wrapping outlined-chip style (`.section-chips`), keeping sliding segmented controls for short switches such as List/Board and `kg`/`g`. See [Focus, keyboard and motion](apps/app/design.md#32-focus-keyboard-and-motion).
-  - **Why:** the screens used different switchers, and wrapping chips keep every tab visible on narrow phones without cutting labels off.
-  - **Undo:** restore the segmented control on Masters or horizontal scrolling on narrow strips.
 - **Decision:** phone registers show their section heading and record count above the toolbar just like PC, and Masters uses the same phone **Filter and sort** sheet as every other register. See [Register chrome](apps/app/design.md#register-chrome).
   - **Why:** every register opens with the same layout and controls on both phone and PC.
   - **Undo:** hide phone register headings or place a separate sort picker under Masters search.
@@ -116,9 +102,8 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** one consistent rule stops tinted and outlined secondary buttons appearing side by side for the same role.
   - **Undo:** switch in-card shortcuts back to `outline`.
 - **Decision:** wide entry forms (`width="form"`) align to the left page gutter instead of centering, Orders shows party name first with order number and dates on the second line across every view, and clicking anywhere on a wide table row opens its details. See [Density and type](apps/app/design.md#22-density-and-type) and [Orders and order form](apps/app/design.md#orders-and-order-form).
-  - **Why:** page titles stop jumping sideways between registers and forms, Orders stays consistent across views, and wide rows open as easily as phone cards.
+  - **Why:** page titles stay aligned between registers and forms, Orders stays consistent across views, and wide rows open as easily as phone cards.
   - **Undo:** re-center `.page-layout[data-width="form"]` in `apps/app/src/main/ui/components/shell.css`, move `ORD-N` back to the Orders title, or remove row click handling in `apps/app/src/main/ui/components/register-card.tsx`.
-
 - **Decision:** haptic feedback is one device preference, on by default, fired only where the app already gives visible feedback: phone sidebar open and close, Calculator keys and copy, a QR scan and notices. Android uses the official `@capacitor/haptics` plugin, and web and desktop fire `navigator.vibrate` on any host that exposes it, whatever the pointer type; hosts without vibration hardware stay silent. See [Haptic feedback](apps/app/spec.md#haptic-feedback).
   - **Why:** short vibration helps staff confirm a scan or save without looking at the screen, while a single switch keeps it quiet wherever it is not wanted.
   - **Undo:** remove the switch and the `triggerHaptic` calls, or narrow the trigger list.
@@ -131,7 +116,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** log active staff-code reveals as one non-secret `staff.codes.reveal` event per staff member only when active codes are actually shown, and log `owner.enrollment.issue` and `owner.otp.issue` with only the request ID (never OTP values).
   - **Why:** the active-code screen refreshes every 15 seconds while open, so logging empty polls would waste free-tier database writes, and storing only IDs guarantees codes never enter audit logs.
   - **Undo:** log empty polls or add extra audit columns in a migration.
-- **Decision:** on Android, keep the app window edge to edge under the soft keyboard: `windowSoftInputMode="adjustResize"` in `apps/android/android/app/src/main/AndroidManifest.xml` (so Android dispatches the keyboard insets on every supported API level), `WindowCompat.setDecorFitsSystemWindows(window, false)` and `KeyboardInsetsPlugin.kt` reporting the keyboard inset and safe areas to the page, and `SystemBars` with `insetsHandling: "disable"` in `apps/android/capacitor.config.ts`; the web app sets `interactive-widget=resizes-content` in its viewport meta tag ([spec.md](apps/app/spec.md) Section 5.1). The unused Capacitor status-bar plugin stays out. See [Soft keyboard](apps/app/design.md#soft-keyboard). Physical Android API 24 to 36 verification stays pending until tested on devices.
+- **Decision:** on Android, keep the app window edge to edge under the soft keyboard: `windowSoftInputMode="adjustResize"` in `apps/android/android/app/src/main/AndroidManifest.xml` (so Android dispatches the keyboard insets on every supported API level), `WindowCompat.setDecorFitsSystemWindows(window, false)` and `KeyboardInsetsPlugin.kt` reporting the keyboard inset and safe areas to the page, and `SystemBars` with `insetsHandling: "disable"` in `apps/android/capacitor.config.ts`; the web app sets `interactive-widget=resizes-content` in its viewport meta tag ([spec.md](apps/app/spec.md) Section 5.1). The unused Capacitor status-bar plugin stays out. See [Soft keyboard](apps/app/design.md#soft-keyboard).
   - **Why:** one shared keyboard measurement in every shell keeps sheets lifting only the minimum, the save bar pinned above the keyboard, and the app controls status-bar colours itself.
   - **Undo:** drop the `SystemBars` `insetsHandling` setting and remove `KeyboardInsetsPlugin.kt`, so Capacitor's SystemBars pads the window and the WebView resizes for the keyboard again (the web `visualViewport` path stays).
 - **Decision:** Home loads the process overview in one permission-checked server request with full lane counts, net-kg totals and up to 20 active records per permitted lane, then loads 50-record pages on demand (`maxPages: 5`).
@@ -143,16 +128,10 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** in the local sample demo, **Sign out** ends the sample session and the sign-in screen shows a demo-only **Open the sample workspace** button to start a fresh one.
   - **Why:** the demo has no real accounts or OTP codes, so without that button signing out would strand the user until cookies were cleared.
   - **Undo:** remove the button from `apps/app/src/main/ui/pages/auth.tsx` and `/api/auth/demo/session` from `apps/app/scripts/demo/api.ts`.
-- **Decision:** pre-change order history snapshots that still contain the removed `colorCode`, `colorPartyId` and `colorPartyName` keys get no legacy compatibility parser; the rebuild reads only the current snapshot shape.
-  - **Why:** this rebuild is pre-production under [AGENTS.md](AGENTS.md) Section 4.0.1, which carries no backward-compatibility requirement, so obsolete compatibility code is removed instead of retained. Existing dev database history rows holding the old keys would need a reset or cleanup before old order history is read again.
-  - **Undo:** add a legacy parser for the old snapshot keys and keep dev history rows readable without a reset.
-- **Decision:** pre-change party history snapshots that still contain the removed `shortCode`, `tags`, `printNameOnDocument`, location `name` and `isDefault` keys get no legacy compatibility parser; the rebuild reads only the current snapshot shape. See [Party master](apps/app/spec.md#party-master).
-  - **Why:** same pre-production rule under [AGENTS.md](AGENTS.md) Section 4.0.1 as the color snapshot keys above; the removed party fields have no backward-compatibility requirement. `masterInputSchema` strips unknown keys, so pre-change party history snapshots stay readable with the old keys ignored. Only pre-change order history snapshots, which are strict-parsed, would need a reset or cleanup before old order history is read again.
-  - **Undo:** add a legacy parser for the old snapshot keys and keep dev history rows readable without a reset.
 
 ## Website
 
-- **Decision:** the public yarn range lists only the seven qualities the business actually trades: `300 LICHI`, `300 CATONIC` and `255 NEPS` (DTY), `2/40`, `40/1` and `3/20` (Spun polyester), and Jari covering 75, 100 and 150 denier on one page. Unconfirmed cotton lines, Ne count ranges, "D" suffixes, MOQ, packing, export claims and fabric-use lists are removed; each quality states only its denier or count, yarn, ply where applicable and form. See [Website reference](apps/web/APP.md).
+- **Decision:** the public yarn range lists only the seven qualities the business actually trades: `300 LICHI`, `300 CATONIC` and `255 NEPS` (DTY), `2/40`, `40/1` and `3/20` (Spun polyester), and Jari covering 75, 100 and 150 denier on one page. Unconfirmed cotton lines, Ne count ranges, "D" suffixes, MOQ, packing, export claims and fabric-use lists are not published; each quality states only its denier or count, yarn, ply where applicable and form. See [Website reference](apps/web/APP.md).
   - **Why:** the site should reflect the exact qualities on the shop's own weighment sheets, recipe cards and jari list without publishing unconfirmed claims.
   - **Undo:** edit `packages/shared/src/products.ts` (and `apps/web/src/content/product-images.ts` if adding a new photo).
 - **Decision:** the Jari page omits the dyed-shade band and shade-card prompt, keeping those on the DTY and Spun polyester pages only.
@@ -162,12 +141,6 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** Rohit asked for the recommended brand direction to be applied without waiting, and all brand tokens sit in one preset block.
   - **Undo:** change the preset in `apps/web/src/app/brand.css`, the wordmark outlines and `apps/web/src/app/icon.svg`.
 
-## Not done because it needs Rohit or real devices
+## Pending checks and open setup
 
-- **Live TiDB setup and private secrets:** create the TiDB Cloud Starter Free databases (`kataria_syntex` and `kataria_syntex_dev`), add GitHub/Worker secrets and variables (`TIDB_DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID`, `TOTP_ENCRYPTION_KEY`, `APP_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, Android release keystore secrets), check existing R2 free-tier usage, and authorize the first live migration and deployment ([DEPLOY.md](DEPLOY.md)).
-- **Website Turnstile keys:** create the Cloudflare Turnstile widget and store `TURNSTILE_SITE_KEY` (GitHub variable) and `TURNSTILE_SECRET_KEY` (Worker secret) so live website inquiries are accepted ([DEPLOY.md](DEPLOY.md#website-inquiry-security)).
-- **Android keyboard on a real phone:** check the edge-to-edge APK keyboard flow (`adjustResize`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) on Android API 24 to 29, 30 to 34 and 35 to 36, and the phone feel of minimal-lift sheets and the pinned save bar above the keyboard. `user-verified pending`.
-- **Physical printing and label fit:** print and check real paper proofs from desktop and Android for the two-up A5 landscape delivery challan (including 3-copy Triplicate and continuation pages), six-up A4 carton stickers on real label stock and the A4 sales challan report. `user-verified pending`.
-- **QR code scanning on real phones:** test scanning device sign-in QR codes with real phone cameras. `user-verified pending`.
-- **App installation, updates and motion on real devices:** install the signed Android APK and packaged desktop builds, and verify Android permissions setup, in-place updates, sliding phone drawer motion, touch scrolling and persistent sign-in across app and device restarts. `user-verified pending`.
-- **Unconfirmed website facts and product photos:** confirm whether to name the RAJ shade card publicly, confirm the seven qualities and partner dyeing / lab-dip copy, supply any confirmed packing, MOQ, count-range, fabric-use, market/export, testimonial or social-link details, check physical shade-card colour names, and replace the three shared yarn photos with per-product photos ([backlog.md](apps/app/backlog.md#website-redesign-backlog)).
+Live provider setup, real-device checks and unconfirmed website facts are tracked in [apps/app/backlog.md](apps/app/backlog.md); provisioning and secret steps live in [DEPLOY.md](DEPLOY.md).

@@ -8,7 +8,7 @@ import {
   deleteOrder,
   updateOrder,
 } from "./orders-actions";
-import { checkDuplicateOrders, listOrders } from "./orders";
+import { checkDuplicateOrders, listOrderOptions, listOrders } from "./orders";
 
 type Row = Record<string, string | number | null>;
 type Step = { query: RegExp; rows?: Row[]; inspect?: (query: string) => void };
@@ -261,6 +261,116 @@ const partyRead: Step = {
 };
 
 describe("order reads and transitions", () => {
+  test("lists slim picker options with one company-scoped read", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [
+          {
+            ...orderRow("found", 1),
+            name: "Customer",
+            denier: "75D",
+            color_id: "color-1",
+          },
+          { ...orderRow("missing", 2), name: null, denier: null },
+        ],
+        inspect: (query) => {
+          expect(query).toContain("company_id");
+          expect(query).toContain("'company'");
+          expect(query).toContain("left join `order_lines`");
+          expect(query).toContain("position` = 0");
+        },
+      },
+    ]);
+    const result = await listOrderOptions(fixture.db, {
+      companyId: "company",
+      q: "customer",
+    });
+    expect(result).toEqual({
+      orders: [
+        {
+          id: "found",
+          number: 1,
+          partyId: "party",
+          partyName: "Customer",
+          firstLine: { denier: "75D", colorId: "color-1" },
+        },
+        {
+          id: "missing",
+          number: 2,
+          partyId: "party",
+          partyName: "Unknown party",
+          firstLine: null,
+        },
+      ],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    fixture.done();
+  });
+
+  test("options keep search, page size and cursor fields", async () => {
+    const rows = Array.from({ length: 51 }, (_, index) => ({
+      ...orderRow(`order-${String(index).padStart(2, "0")}`, index + 1),
+      name: "Customer",
+      denier: "75D",
+      color_id: null,
+    }));
+    const firstFixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows,
+        inspect: (query) => {
+          expect(query).toContain("customer");
+          expect(query).toMatch(/limit 51$/);
+        },
+      },
+    ]);
+    const first = await listOrderOptions(firstFixture.db, {
+      companyId: "company",
+      q: "customer",
+      sort: "party",
+      direction: "asc",
+    });
+    expect(first.orders).toHaveLength(50);
+    expect(first.nextCursor).toEqual({
+      date: "2026-11-01",
+      id: "order-49",
+      value: "customer",
+    });
+    expect(first.prevCursor).toBeNull();
+    firstFixture.done();
+
+    const nextFixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: rows.slice(50),
+        inspect: (query) => {
+          expect(query).toContain("'order-49'");
+          expect(query).toContain("'2026-11-01'");
+        },
+      },
+    ]);
+    const next = await listOrderOptions(nextFixture.db, {
+      companyId: "company",
+      q: "customer",
+      sort: "party",
+      direction: "asc",
+      beforeDate: "2026-11-01",
+      beforeId: "order-49",
+      beforeValue: "customer",
+    });
+    expect(next.orders.map((order) => order.id)).toEqual(["order-50"]);
+    expect(next.nextCursor).toBeNull();
+    expect(next.prevCursor).toEqual({
+      date: "2026-11-01",
+      id: "order-50",
+      value: "customer",
+      edge: "prev",
+    });
+    nextFixture.done();
+  });
+
   test.each([50, 51])(
     "paginates %i rows at the fiftieth order",
     async (count) => {

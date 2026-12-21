@@ -75,12 +75,6 @@ export function RegisterActions({
   record: string;
   actions: readonly RegisterAction[];
   /**
-   * Retained so every existing call site keeps passing it. The menu itself
-   * answers phone vs wide through `useFormFactor`, and the row vs card frame
-   * styles through its own CSS context, so the prop changes no rendering.
-   */
-  layout: "row" | "card";
-  /**
    * How many leading actions stay inline beside the three-dot menu, rendered
    * as the labelled register capsule. Defaults to 0: every action sits inside
    * the menu.

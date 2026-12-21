@@ -34,7 +34,6 @@ import "@/ui/styles/signed-out.css";
 export function AuthPage() {
   const configLoader = useAuth((s) => s.loadAuthConfig);
   const authLoading = useAuth((s) => s.status === "loading");
-  const authed = useAuth((s) => s.status === "authed");
   // The server ended a live session, so this visit is not a first one and the
   // card says what happened. A cold visit, a sign-out and a fresh sign-in all
   // leave this null, and the store drops it as soon as a session lands.
@@ -63,10 +62,6 @@ export function AuthPage() {
       current = false;
     };
   }, [configLoader, attempt]);
-
-  useEffect(() => {
-    if (authed) navigate(safeNextPath(params.get("next")), { replace: true });
-  }, [authed, navigate, params]);
 
   // The sample-data demo has no accounts to sign in with: a revoked sample
   // session is reopened with one button instead of an impossible code.

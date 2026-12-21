@@ -7,12 +7,14 @@ import { api } from "@kataria-syntex/app-core/api";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import {
   orderPageSchema,
+  orderOptionsPageSchema,
   orderEnvelopeSchema,
   orderDuplicateCheckResponseSchema,
   orderHistoryPayloadSchema,
   type OrderSortKey,
   type OrderCursor,
   type OrderPage,
+  type OrderOptionsPage,
   type OrderRecord,
   type OrderDuplicateMatch,
   type OrderUpdateInput,
@@ -43,7 +45,6 @@ export {
   fetchMasterHistory,
   restoreMasterVersion,
   listCompanies,
-  createCompany,
   listParties,
   createParty,
   listQualities,
@@ -119,6 +120,35 @@ export async function listOrders(params: {
   }
   return orderPageSchema.parse(
     await api<unknown>(`/orders?${query}`, { signal: params.signal }),
+  );
+}
+export async function listOrderOptions(params: {
+  companyId: string;
+  status?: OrderStatus;
+  partyId?: string;
+  denier?: string;
+  q?: string;
+  sort?: OrderSortKey;
+  direction?: "asc" | "desc";
+  cursor?: OrderCursor;
+  signal?: AbortSignal;
+}): Promise<OrderOptionsPage> {
+  const query = new URLSearchParams({ company: params.companyId });
+  if (params.status) query.set("status", params.status);
+  if (params.partyId) query.set("party", params.partyId);
+  if (params.denier) query.set("denier", params.denier);
+  if (params.q) query.set("q", params.q);
+  if (params.sort) query.set("sort", params.sort);
+  if (params.direction) query.set("direction", params.direction);
+  if (params.cursor) {
+    query.set("beforeDate", params.cursor.date);
+    query.set("beforeId", params.cursor.id);
+    if (params.cursor.value !== undefined)
+      query.set("beforeValue", String(params.cursor.value ?? ""));
+    if (params.cursor.edge) query.set("edge", params.cursor.edge);
+  }
+  return orderOptionsPageSchema.parse(
+    await api<unknown>(`/orders/options?${query}`, { signal: params.signal }),
   );
 }
 export async function fetchOrder(

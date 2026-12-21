@@ -1,6 +1,13 @@
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
@@ -19,13 +26,13 @@ import {
   overviewLaneInfiniteQuery,
   toOverviewLaneSeed,
 } from "@/lib/overview-queries";
+import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
-import { OrderStatusSheet } from "@/ui/components/order-status-sheet";
 import { ProcessOverview } from "@/ui/components/process-overview";
 import { RegisterCard } from "@/ui/components/register-card";
 import { useRegisterView } from "@/ui/components/register-board";
@@ -48,6 +55,12 @@ import {
   createOverlaySheet,
   useOverlaySheet,
 } from "@/ui/lib/work-layers";
+
+const OrderStatusSheet = lazyRoute(() =>
+  import("@/ui/components/order-status-sheet").then((module) => ({
+    default: module.OrderStatusSheet,
+  })),
+);
 
 /** The order status sheet deep-links as `?sheet=order_status:<id>`. */
 const statusSheets = createOverlaySheet<{ id: string }>(
@@ -426,9 +439,13 @@ export function HomePage() {
               value: summary
                 ? fmtInt(summary.packingAvailableBoxesCount ?? 0)
                 : undefined,
-              unit: summary?.packingAvailableBoxesCount === 1 ? "box" : "boxes",
+              unit: summary
+                ? summary.packingAvailableBoxesCount === 1
+                  ? "box"
+                  : "boxes"
+                : undefined,
               detail: summary
-                ? `${fmtKg(summary.packingAvailableNetKg ?? 0)} kg`
+                ? `${fmtKg(summary.packingAvailableNetKg ?? 0)} kg packed stock`
                 : undefined,
             },
           ]
@@ -440,7 +457,7 @@ export function HomePage() {
               singular: "Challan",
               value: summary ? fmtInt(summary.challansCount ?? 0) : undefined,
               detail: summary
-                ? `${fmtKg(summary.challansNetKg ?? 0)} kg`
+                ? `${fmtKg(summary.challansNetKg ?? 0)} kg on challans`
                 : undefined,
             },
           ]
@@ -581,16 +598,20 @@ export function HomePage() {
         </PageLayout>
       </div>
       {statusSheet && (
-        <OrderStatusSheet
-          companyId={companyId}
-          orderId={statusSheet.id}
-          initialOrder={statusOrder?.id === statusSheet.id ? statusOrder : null}
-          onClose={closeOrderStatus}
-          onChanged={() => {
-            refresh();
-            closeOrderStatus();
-          }}
-        />
+        <Suspense fallback={null}>
+          <OrderStatusSheet
+            companyId={companyId}
+            orderId={statusSheet.id}
+            initialOrder={
+              statusOrder?.id === statusSheet.id ? statusOrder : null
+            }
+            onClose={closeOrderStatus}
+            onChanged={() => {
+              refresh();
+              closeOrderStatus();
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

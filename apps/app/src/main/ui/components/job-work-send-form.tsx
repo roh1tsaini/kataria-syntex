@@ -44,7 +44,7 @@ import {
   useNextJobWorkSendNumber,
   useOperationStock,
 } from "@/lib/operation-queries";
-import { ordersPageQuery, orderDetailQuery } from "@/lib/orders-queries";
+import { orderOptionsQuery, orderDetailQuery } from "@/lib/orders-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
@@ -255,7 +255,7 @@ function useOrderOptions(companyId: string) {
   const [search, setSearch] = useState("");
   const searchDebounced = useDebouncedValue(search);
   const query = useInfiniteQuery({
-    ...ordersPageQuery(account, {
+    ...orderOptionsQuery(account, {
       companyId,
       q: searchDebounced.trim() || undefined,
       sort: "date",

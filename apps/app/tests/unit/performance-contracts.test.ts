@@ -212,6 +212,145 @@ test("vite.config.ts includes keyboard-inset in the shell-shared chunk", () => {
   expect(shellShared).toContain("keyboard-inset");
 });
 
+test("the WhatsApp overlay reads appearance without joining the shell graph", () => {
+  const viteConfig = readApp("vite.config.ts");
+  const appearanceChunk = enclosingBlock(viteConfig, 'name: "appearance"');
+  const shellShared = enclosingBlock(viteConfig, 'name: "shell-shared"');
+  expect(appearanceChunk.length).toBeGreaterThan(0);
+  expect(appearanceChunk).toContain(
+    "src[\\\\/]main[\\\\/]ui[\\\\/]lib[\\\\/]appearance",
+  );
+  expect(appearanceChunk).toContain("priority: 40");
+  expect(appearanceChunk).toContain("includeDependenciesRecursively: false");
+  expect(viteConfig.indexOf('name: "appearance"')).toBeLessThan(
+    viteConfig.indexOf('name: "shell-shared"'),
+  );
+  expect(stripJsComments(shellShared)).not.toContain("appearance");
+
+  const appearance = stripJsComments(readApp("src/main/ui/lib/appearance.ts"));
+  expect(appearance).not.toMatch(/^\s*import\s/m);
+  const surface = stripJsComments(readApp("src/main/whatsapp/surface.ts"));
+  expect(surface).toContain('from "@/ui/lib/appearance"');
+  for (const excluded of [
+    'from "react"',
+    'from "react-router-dom"',
+    "@tanstack/react-query",
+    "shell-shared",
+  ]) {
+    expect(surface).not.toContain(excluded);
+  }
+});
+
+test("Home lazy-loads its status sheet and date-only reads skip the picker", () => {
+  const home = stripJsComments(readApp("src/main/ui/pages/home.tsx"));
+  expect(home).not.toMatch(
+    /^import\s+\{\s*OrderStatusSheet\s*\}\s+from\s+["']@\/ui\/components\/order-status-sheet["']/m,
+  );
+  expect(home).toContain("const OrderStatusSheet = lazyRoute(");
+  expect(home).toContain('import("@/ui/components/order-status-sheet")');
+
+  const dateIso = stripJsComments(readApp("src/main/ui/lib/date-iso.ts"));
+  expect(dateIso).not.toMatch(/^\s*import\s/m);
+  expect(dateIso).toContain("export function todayIso()");
+  expect(dateIso).not.toContain("toISOString");
+  const dateField = stripJsComments(
+    readApp("src/main/ui/components/ui/date-field.tsx"),
+  );
+  expect(dateField).toContain('import { todayIso } from "../../lib/date-iso"');
+  expect(dateField).toContain('export { todayIso } from "../../lib/date-iso"');
+  const overview = stripJsComments(
+    readApp("src/main/ui/components/process-overview.tsx"),
+  );
+  expect(overview).toContain('import { todayIso } from "../lib/date-iso"');
+  expect(overview).not.toContain('from "./ui/date-field"');
+});
+
+test("Analysis loading alerts mirror real cards and keep clamped balances neutral", () => {
+  const analysis = stripJsComments(readApp("src/main/ui/pages/analysis.tsx"));
+  const routeSkeletons = stripJsComments(
+    readApp("src/main/ui/components/page-skeletons.tsx"),
+  );
+  const pendingAlert = blockAfter(analysis, "function AnalysisAlertSkeleton");
+  const routeAlert = blockAfter(
+    routeSkeletons,
+    "function AnalysisAlertSkeleton",
+  );
+  expect(pendingAlert.length).toBeGreaterThan(0);
+  expect(routeAlert).toBe(pendingAlert);
+  for (const geometry of [
+    "analysis-alert-icon",
+    "analysis-alert-body",
+    "analysis-alert-head",
+    "analysis-alert-message",
+    "analysis-alert-tail",
+  ]) {
+    expect(pendingAlert).toContain(geometry);
+  }
+  const loadedAlerts = analysis.slice(
+    analysis.indexOf("function AnalysisAlerts"),
+    analysis.indexOf("function AnalysisSkeleton"),
+  );
+  expect(loadedAlerts).toContain("<CountPillSkeleton />");
+  const routeAlerts = routeSkeletons.slice(
+    routeSkeletons.indexOf("function AnalysisSkeleton"),
+    routeSkeletons.indexOf("function ColorRecipesSkeleton"),
+  );
+  expect(routeAlerts).toContain("<CountPillSkeleton />");
+  const loadingRule = cssRules(readApp("src/main/ui/styles/analysis.css")).find(
+    (rule) => rule.selector === ".analysis-alert-loading",
+  );
+  expect(loadingRule).toBeDefined();
+  expect(loadingRule?.body).toBe("pointer-events: none;");
+
+  const balanceViews = analysis.slice(
+    analysis.indexOf("const renderBalanceCard"),
+    analysis.indexOf("const renderFlowCard"),
+  );
+  expect(balanceViews.length).toBeGreaterThan(0);
+  expect(balanceViews).not.toContain("data-negative");
+  expect(balanceViews).not.toContain("negative=");
+  const flowCard = analysis.slice(
+    analysis.indexOf("const renderFlowCard"),
+    analysis.indexOf("const renderFlowRow"),
+  );
+  expect(flowCard).toContain(
+    'data-negative={row.pendingKg < 0 ? "" : undefined}',
+  );
+});
+
+test("Home and Packing keep named summary details and stable inline copy", () => {
+  const home = stripJsComments(readApp("src/main/ui/pages/home.tsx"));
+  expect(home).toContain("kg packed stock");
+  expect(home).toContain("kg on challans");
+
+  const packing = stripJsComments(readApp("src/main/ui/pages/packing.tsx"));
+  expect(packing).toContain("reserveNotes");
+  expect(packing).toContain("companyId && !summary");
+  expect(packing).toContain("summary?.rejectBoxes ?? 0");
+  expect(packing).not.toContain("summary.rejectBoxes > 0");
+
+  const overview = stripJsComments(
+    readApp("src/main/ui/components/process-overview.tsx"),
+  );
+  const skeletons = stripJsComments(
+    readApp("src/main/ui/components/page-skeletons.tsx"),
+  );
+  expect(overview).toContain('className="process-why-unit"');
+  expect(overview).toMatch(/"here\.\\u00A0",\s*<Popover key="why">/);
+  expect(skeletons).toContain('className="process-why-unit"');
+  expect(skeletons).toMatch(/"here\.\\u00A0",\s*<button\s+key="why"/);
+  expect(
+    cssRules(readApp("src/main/ui/components/process-overview.css")).find(
+      (rule) => rule.selector === ".process-why-unit",
+    )?.body,
+  ).toBe("white-space: nowrap;");
+
+  expect(overview).toContain(
+    'record.challanType === "custom" ? record.customHeading : null',
+  );
+  expect(overview).not.toContain("\n        : typeLabel,");
+});
+
 test("eager boot modules import @kataria-syntex/shared subpaths only and keep heavy queries lazy", () => {
   const barrelImport = /["']@kataria-syntex\/shared["']/;
   for (const file of [

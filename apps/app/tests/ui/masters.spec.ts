@@ -199,7 +199,7 @@ async function fits(page: Page) {
   const overflow = await page
     .locator(
       // The list switcher scrolls sideways on phone by design.
-      ".master-field-grid, .master-subsection, .master-section-heading, .master-table td, .receipt-card, .work-page-form",
+      ".master-field-grid, .master-subsection, .master-table td, .receipt-card, .work-page-form",
     )
     .evaluateAll((elements) =>
       elements

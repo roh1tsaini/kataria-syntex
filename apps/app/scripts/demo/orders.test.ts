@@ -6,6 +6,7 @@ import {
   orderHistoryPayloadSchema,
   orderCreateOperationLookupSchema,
 } from "@kataria-syntex/shared";
+import { orderOptionsPageSchema } from "@kataria-syntex/shared/orders";
 import { createDemoApi } from "./api.ts";
 
 const input = {
@@ -39,6 +40,56 @@ const headers = () => ({
 });
 
 describe("demo orders", () => {
+  test("mirrors slim options, search and cursor state", async () => {
+    const api = createDemoApi();
+    const compare = async (suffix: string) => {
+      const full = orderPageSchema.parse(
+        await (
+          await api.request(`/api/orders?company=demo-company${suffix}`)
+        ).json(),
+      );
+      const options = orderOptionsPageSchema.parse(
+        await (
+          await api.request(`/api/orders/options?company=demo-company${suffix}`)
+        ).json(),
+      );
+      expect(options.orders.map((order) => order.id)).toEqual(
+        full.orders.map((order) => order.id),
+      );
+      expect(options.nextCursor).toEqual(full.nextCursor);
+      expect(options.prevCursor).toEqual(full.prevCursor);
+      for (const option of options.orders) {
+        const fullOrder = full.orders.find((order) => order.id === option.id);
+        expect(fullOrder).toBeDefined();
+        expect(Object.keys(option).sort()).toEqual([
+          "firstLine",
+          "id",
+          "number",
+          "partyId",
+          "partyName",
+        ]);
+        const firstLine = fullOrder?.lines[0];
+        expect(option.firstLine).toEqual(
+          firstLine
+            ? { denier: firstLine.denier, colorId: firstLine.colorId }
+            : null,
+        );
+      }
+      return full;
+    };
+    const initial = await compare("");
+    const first = initial.orders[0];
+    const last = initial.orders.at(-1);
+    if (!first || !last) throw new Error("Missing sample orders");
+    await compare(`&q=${encodeURIComponent(first.partyName)}`);
+    await compare(
+      `&beforeDate=${encodeURIComponent(last.date)}&beforeId=${encodeURIComponent(last.id)}`,
+    );
+    await compare(
+      `&beforeDate=${encodeURIComponent(first.date)}&beforeId=${encodeURIComponent(first.id)}&edge=prev`,
+    );
+  });
+
   test("requires a cancellation scope and can cancel remaining, all, and reopen", async () => {
     const api = createDemoApi();
     const page = orderPageSchema.parse(

@@ -33,6 +33,12 @@
 - The site key is public and copied into the exported HTML; the secret key stays private and never enters the build.
 - Local development runs without either key, so the form shows the security check as unavailable.
 
+### App sign-in Turnstile
+
+- Browser sign-in on the app origin requires its own Turnstile widget, configured through `TURNSTILE_SITE_KEY` (repository variable) and `TURNSTILE_SECRET_KEY` (app Worker secret). Bindings and sign-in behavior: [spec.md](apps/app/spec.md) Sections 8 and 11.
+- These values are separate from the website widget above; website keys do not work for the app host.
+- Current state: the app-origin widget is not yet created, so app Worker provisioning and CI wiring for these two values are not yet configured. Rohit creates the app-origin Turnstile widget; wiring in `.github/workflows/pipeline.yml` and `apps/app/wrangler.jsonc` follows under an authorized change.
+
 ## 2. Origins
 
 - Set repository variable `APP_URL` to the deployed app HTTPS origin or bare hostname.
@@ -94,7 +100,7 @@
 - Concurrency has two layers. The workflow keeps one group per run on `main` (`pipeline-<run_id>`), so validation never cancels or waits behind another run's native build, and one group per pull request that cancels superseded runs. Live writes then serialize on fixed per-ref groups with `cancel-in-progress: false`: `deploy-web-*`, `release-publish-*` and `deploy-app-*`. `publish-releases` and `deploy-app` deliberately hold separate groups, so a later run's deploy can never evict a queued publication; inside one run, `needs` still orders publication strictly before the deploy.
 - `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and one content-addressed package cache keyed by platform and lockfile; `node_modules` is never cached.
 - `.github/actions/setup-playwright/action.yml` caches `~/.cache/ms-playwright` by the pinned `@playwright/test` version and installs only the shared libraries the runner image lacks.
-- Caches follow what each lane actually writes. `checks` restores a `.turbo` cache whose key is a tree hash of every workspace from the plan. `web-ci` caches `apps/web/.next/cache`. `setup-playwright` caches `~/.cache/ms-playwright`. `desktop` caches the Electron toolchains and `android` caches Gradle and the Android SDK components. `app-build` runs the workspace Vite build directly, which takes under a second, and caches nothing.
+- Caches follow what each lane actually writes. `checks` restores a `.turbo` cache whose key is a tree hash of every workspace from the plan. `web-ci` caches `apps/web/.next/cache`. `setup-playwright` caches `~/.cache/ms-playwright`. `desktop` caches the Electron toolchains and `android` caches Gradle and the Android SDK components. `app-build` runs the workspace Vite build directly and caches nothing.
 - `web-ci` and `app-build` build once and upload `ks-web-out`, `ks-app-renderer` and `ks-app-electron`; the deploy jobs download those artifacts and never rebuild.
 - `ks-app-renderer` is built once with the normalized API origin and reused by the desktop matrix, the Android APK and the deployed app Worker. `ks-app-electron` is compiled once and reused across the desktop matrix.
 - `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations and deploys the Worker with `bunx wrangler deploy` from the downloaded export.
@@ -138,7 +144,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 5. For local API work, set `DATABASE_URL` in `apps/app/.dev.vars`. For local migration commands, set the development URL privately in your shell's `DATABASE_URL` environment variable (`migrate-db.ts` does not read `.dev.vars`).
 
 - Connection transport: the Worker uses TiDB's HTTPS SQL gateway; `migrate-db.ts` uses MySQL over TLS with certificate verification. Ensure the owner's machine and CI runner have network access to the instance.
-- Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial owner setup runs through the primary owner's private Telegram `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#owner-access-and-recovery)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements-discussion-active).
+- Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial owner setup runs through the primary owner's private Telegram `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#owner-access-and-recovery)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
 - Local migration files are prepared but unapplied. The rebuild's auth/profile and Electron IPC changes require an appropriate `minAppVersion` floor at an authorized release ([AGENTS.md](AGENTS.md) Section 4.0.1).
 - History maintenance: the app Worker runs a five-minute cron (`*/5 * * * *`) with `HISTORY_PURGE_ENABLED=false` by default in `apps/app/wrangler.jsonc`. Complete migration snapshot validation and the checkpointed backfill before enabling `HISTORY_PURGE_ENABLED` during an authorized rollout; app requests never run physical purge.
 - Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0003_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then ([spec.md](apps/app/spec.md#part-2---tech)).

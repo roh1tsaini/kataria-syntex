@@ -38,7 +38,7 @@ import {
   invalidateOperations,
   useOperationRegister,
 } from "@/lib/operation-queries";
-import { ordersPageQuery } from "@/lib/orders-queries";
+import { orderOptionsQuery } from "@/lib/orders-queries";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
@@ -192,7 +192,7 @@ export function useOrderOptions(companyId: string) {
   const [search, setSearch] = useState("");
   const searchDebounced = useDebouncedValue(search);
   const query = useInfiniteQuery({
-    ...ordersPageQuery(account, {
+    ...orderOptionsQuery(account, {
       companyId,
       q: searchDebounced.trim() || undefined,
       sort: "date",

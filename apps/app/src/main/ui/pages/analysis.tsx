@@ -67,6 +67,7 @@ import {
   CountPill,
   type RegisterAction,
 } from "@/ui/components/register-card";
+import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import {
   RegisterPeriodFilterField,
   registerPeriodLabel,
@@ -88,6 +89,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import "@/ui/styles/analysis-skeleton.css";
 import "@/ui/styles/analysis.css";
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
@@ -460,22 +462,15 @@ function QuantityCell({
   cones,
   kg,
   pending = false,
-  negative = false,
 }: {
   cones: number;
   kg: number;
   pending?: boolean;
-  negative?: boolean;
 }) {
   return (
     <td className="analysis-num" data-pending={pending ? "" : undefined}>
       <p className="analysis-figure">{fmtCount(cones, "cone", "cones")}</p>
-      <p
-        className="analysis-figure-note"
-        data-negative={negative ? "" : undefined}
-      >
-        {`${fmtKg(kg)}\u00a0kg`}
-      </p>
+      <p className="analysis-figure-note">{`${fmtKg(kg)}\u00a0kg`}</p>
     </td>
   );
 }
@@ -558,6 +553,28 @@ function AnalysisAlertRow({
   );
 }
 
+function AnalysisAlertSkeleton() {
+  return (
+    <div className="analysis-alert analysis-alert-loading">
+      <Skeleton shape="control" className="analysis-alert-icon" />
+      <div className="analysis-alert-body">
+        <div className="analysis-alert-head">
+          <Skeleton className="h-[1lh] w-24" />
+          <Skeleton className="h-[1lh] w-16" />
+        </div>
+        <div className="analysis-alert-message">
+          <Skeleton className="h-[1lh] w-full" />
+          <Skeleton className="h-[1lh] w-2/3" />
+        </div>
+      </div>
+      <div className="analysis-alert-tail">
+        <Skeleton className="h-[1lh] w-12" />
+        <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
+      </div>
+    </div>
+  );
+}
+
 function AnalysisAlerts({
   alerts,
   loading,
@@ -575,19 +592,20 @@ function AnalysisAlerts({
     <section
       className="analysis-alerts"
       aria-labelledby="analysis-alerts-title"
+      aria-busy={loading || undefined}
     >
       <div className="analysis-alerts-head">
         <h2 id="analysis-alerts-title">Unmatched and exception alerts</h2>
-        {!loading && <CountPill>{fmtInt(alerts.length)}</CountPill>}
+        {loading ? (
+          <CountPillSkeleton />
+        ) : (
+          <CountPill>{fmtInt(alerts.length)}</CountPill>
+        )}
       </div>
       {loading ? (
         <div className="analysis-alert-grid" aria-hidden>
-          <div className="analysis-alert analysis-alert-loading">
-            <Skeleton className="h-[1lh] w-2/3" />
-          </div>
-          <div className="analysis-alert analysis-alert-loading">
-            <Skeleton className="h-[1lh] w-1/2" />
-          </div>
+          <AnalysisAlertSkeleton />
+          <AnalysisAlertSkeleton />
         </div>
       ) : alerts.length === 0 ? (
         <p className="analysis-alerts-clear">
@@ -900,10 +918,7 @@ export function AnalysisPage() {
     >
       <RegisterCardHeader
         quantity={
-          <span
-            className="analysis-card-pending"
-            data-negative={row.pendingKg < 0 ? "" : undefined}
-          >
+          <span className="analysis-card-pending">
             {fmtKg(row.pendingKg)}
             {"\u00a0"}
             <span className="analysis-unit">kg</span>
@@ -927,7 +942,6 @@ export function AnalysisPage() {
         <RegisterActions
           record={row.jobWorkerName}
           actions={balanceActions(row)}
-          layout="card"
         />
       </RegisterCardActions>
     </li>
@@ -954,12 +968,7 @@ export function AnalysisPage() {
       <QuantityCell cones={row.sentCones} kg={row.sentKg} />
       <QuantityCell cones={row.receivedCones} kg={row.receivedKg} />
       <QuantityCell cones={row.rejectCones} kg={row.rejectKg} />
-      <QuantityCell
-        cones={row.pendingCones}
-        kg={row.pendingKg}
-        pending
-        negative={row.pendingKg < 0}
-      />
+      <QuantityCell cones={row.pendingCones} kg={row.pendingKg} pending />
       <td className="analysis-num">
         <p className="analysis-figure">{lossGainKgText(row.lossGainKg)}</p>
         <p className="analysis-figure-note">
@@ -977,7 +986,6 @@ export function AnalysisPage() {
           <RegisterActions
             record={row.jobWorkerName}
             actions={balanceActions(row)}
-            layout="row"
           />
         </div>
       </td>
@@ -1016,7 +1024,6 @@ export function AnalysisPage() {
         <RegisterActions
           record={formatOrderNumber(row.orderNumber)}
           actions={flowActions(row)}
-          layout="card"
         />
       </RegisterCardActions>
     </li>
@@ -1056,7 +1063,6 @@ export function AnalysisPage() {
             <RegisterActions
               record={formatOrderNumber(row.orderNumber)}
               actions={flowActions(row)}
-              layout="row"
             />
           </div>
         </td>
@@ -1119,7 +1125,6 @@ export function AnalysisPage() {
         <RegisterActions
           record={`Lot ${row.lotNo}`}
           actions={packingActions()}
-          layout="card"
         />
       </RegisterCardActions>
     </li>
@@ -1167,7 +1172,6 @@ export function AnalysisPage() {
           <RegisterActions
             record={`Lot ${row.lotNo}`}
             actions={packingActions()}
-            layout="row"
           />
         </div>
       </td>

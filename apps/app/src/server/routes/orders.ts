@@ -22,6 +22,7 @@ import { readJson } from "../lib/validate";
 import {
   checkDuplicateOrders,
   getOrder,
+  listOrderOptions,
   listOrders,
   OrderError,
 } from "../modules/orders";
@@ -92,6 +93,20 @@ ordersRoute.get("/", async (c) => {
   const cursorValue = orderRegisterCursorValue(rest.sort, beforeValue);
   return c.json(
     await listOrders(getDb(c.env), {
+      companyId: company,
+      partyId: party,
+      beforeValue: cursorValue?.value,
+      ...rest,
+    }),
+  );
+});
+ordersRoute.get("/options", async (c) => {
+  const query = orderRegisterQuerySchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  const { company, party, beforeValue, ...rest } = query.data;
+  const cursorValue = orderRegisterCursorValue(rest.sort, beforeValue);
+  return c.json(
+    await listOrderOptions(getDb(c.env), {
       companyId: company,
       partyId: party,
       beforeValue: cursorValue?.value,

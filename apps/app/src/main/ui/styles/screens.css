@@ -2468,6 +2468,16 @@ button.receipt-title {
   background: var(--card);
 }
 
+@media (width < 30rem) {
+  /* Home's explicit packed-stock and challan notes take two lines on narrow
+     phones. Hold both lines before the figures arrive so the records below
+     keep their position. */
+  .home-summary.register-summary
+    :is(.metric-strip-notes, .metric-strip-notes-empty) {
+    min-height: calc(2 * 1lh + 2 * var(--space-1-5) + var(--border-w));
+  }
+}
+
 @media (width < 768px) {
   /* Phone states the summary as a raised card of its own instead of figures
      floating on the page canvas: one rounded surface, one hairline grid. */

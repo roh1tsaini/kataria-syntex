@@ -51,7 +51,7 @@ import {
 } from "./register-sections";
 import { Badge } from "./ui/badge";
 import { useTooltip } from "./ui/tooltip";
-import { todayIso } from "./ui/date-field";
+import { todayIso } from "../lib/date-iso";
 import {
   RegisterActions,
   RegisterCard,
@@ -354,9 +354,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     quantitySub: "Net",
     detail: [
       `${record.totalRows} ${record.totalRows === 1 ? "row" : "rows"}`,
-      record.challanType === "custom" && record.customHeading
-        ? record.customHeading
-        : typeLabel,
+      record.challanType === "custom" ? record.customHeading : null,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -458,11 +456,7 @@ const ProcessOverviewCardRow = memo(function ProcessOverviewCardRow({
         </div>
       </div>
       <RegisterCardActions status={<StatusBadges chips={itemFacts.chips} />}>
-        <RegisterActions
-          record={recordName(row)}
-          actions={rowActions}
-          layout="card"
-        />
+        <RegisterActions record={recordName(row)} actions={rowActions} />
       </RegisterCardActions>
     </article>
   );
@@ -520,11 +514,7 @@ const ProcessOverviewTableRow = memo(function ProcessOverviewTableRow({
       </td>
       <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
-          <RegisterActions
-            record={recordName(row)}
-            actions={actionsFor(row)}
-            layout="row"
-          />
+          <RegisterActions record={recordName(row)} actions={actionsFor(row)} />
         </div>
       </td>
     </tr>
@@ -1030,43 +1020,47 @@ export function ProcessOverview({
         <div className="register-note" role="note">
           <Info aria-hidden />
           <div className="process-note-line">
-            {/* The non-breaking space binds "Why?" to the sentence's last
-                word, so the trigger never wraps onto a line of its own. */}
-            <span>
-              Only records that still need action appear here.{"\u00A0"}
-            </span>
-            <Popover>
-              <PopoverTrigger
-                render={
-                  // An inline link: its ::after keeps the touch target, so the
-                  // global coarse-pointer height must not push the line down.
-                  <button
-                    type="button"
-                    className="process-why-trigger"
-                    data-variant="link"
+            {/* The last word and its trigger wrap as one unit, with a real
+                non-breaking space between them and no JSX text in between. */}
+            <span>Only records that still need action appear </span>
+            <span className="process-why-unit">
+              {[
+                "here.\u00A0",
+                <Popover key="why">
+                  <PopoverTrigger
+                    render={
+                      // An inline link: its ::after keeps the touch target, so the
+                      // global coarse-pointer height must not push the line down.
+                      <button
+                        type="button"
+                        className="process-why-trigger"
+                        data-variant="link"
+                      >
+                        Why?
+                      </button>
+                    }
+                  />
+                  <PopoverContent
+                    align="start"
+                    collisionPadding={12}
+                    className="process-why-popover"
                   >
-                    Why?
-                  </button>
-                }
-              />
-              <PopoverContent
-                align="start"
-                collisionPadding={12}
-                className="process-why-popover"
-              >
-                <PopoverTitle>What appears here</PopoverTitle>
-                <p>
-                  Open and in-progress orders, sends still out with a job
-                  worker, packing with a free box, and recent challans. Finished
-                  records stay in their registers under See all.
-                </p>
-                <p className="mt-2" role="status">
-                  Counts include all matching active records
-                  {moreActive ? "; more items load as you scroll" : ""}.
-                  Quantities refer to each source, not a combined stock total.
-                </p>
-              </PopoverContent>
-            </Popover>
+                    <PopoverTitle>What appears here</PopoverTitle>
+                    <p>
+                      Open and in-progress orders, sends still out with a job
+                      worker, packing with a free box, and recent challans.
+                      Finished records stay in their registers under See all.
+                    </p>
+                    <p className="mt-2" role="status">
+                      Counts include all matching active records
+                      {moreActive ? "; more items load as you scroll" : ""}.
+                      Quantities refer to each source, not a combined stock
+                      total.
+                    </p>
+                  </PopoverContent>
+                </Popover>,
+              ]}
+            </span>
           </div>
         </div>
       )}

@@ -248,6 +248,24 @@ export const orderCursorSchema = strictObject({
   edge: zEnum(["next", "prev"]).optional(),
 });
 export type OrderCursor = ZodOutput<typeof orderCursorSchema>;
+export const orderOptionFirstLineSchema = strictObject({
+  denier: string(),
+  colorId: nullableString,
+});
+export const orderOptionSchema = strictObject({
+  id,
+  number: number().int().positive(),
+  partyId: id,
+  partyName: string(),
+  firstLine: orderOptionFirstLineSchema.nullable(),
+});
+export type OrderOption = ZodOutput<typeof orderOptionSchema>;
+export const orderOptionsPageSchema = strictObject({
+  orders: array(orderOptionSchema),
+  nextCursor: orderCursorSchema.nullable(),
+  prevCursor: orderCursorSchema.nullable().optional(),
+});
+export type OrderOptionsPage = ZodOutput<typeof orderOptionsPageSchema>;
 export const orderPageSchema = strictObject({
   orders: array(orderRecordSchema),
   nextCursor: orderCursorSchema.nullable(),

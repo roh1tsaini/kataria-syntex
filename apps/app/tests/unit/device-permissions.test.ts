@@ -296,7 +296,7 @@ describe("device permission state", () => {
     expect(store.getState().needsGuidedSetup).toBe(false);
   });
 
-  test("ignores an older read after an action and refreshes a queued resume", async () => {
+  test("ignores an older read after an action and runs a trailing read for the queued resume", async () => {
     const { bridge, resume } = fakeBridge();
     const store = createDevicePermissionsStore(bridge);
     const older = Promise.withResolvers<DevicePermissionsMap>();
@@ -305,10 +305,109 @@ describe("device permission state", () => {
     const action = store.getState().openPermissionSettings("camera");
     resume();
     expect(await action).toBe("granted");
-    expect(bridge.checkAll).toHaveBeenCalledTimes(2);
+    // The post-action refresh coalesces onto the still-open read instead of
+    // crossing the bridge a second time in parallel.
+    expect(bridge.checkAll).toHaveBeenCalledTimes(1);
     older.resolve(ungranted);
     await Promise.resolve();
+    // The open read's finally runs the trailing read, which picks up the
+    // post-action statuses; the stale read's answer is discarded.
+    expect(bridge.checkAll).toHaveBeenCalledTimes(2);
     expect(store.getState().statuses?.camera).toBe("granted");
+    disconnect();
+  });
+
+  test("coalesces overlapping refreshes into one trailing read", async () => {
+    const { bridge } = fakeBridge();
+    const store = createDevicePermissionsStore(bridge);
+    const first = Promise.withResolvers<DevicePermissionsMap>();
+    bridge.checkAll.mockReturnValueOnce(first.promise);
+    // Three refreshes while the first read is open: only one bridge cross.
+    void store.getState().refresh();
+    void store.getState().refresh();
+    void store.getState().refresh();
+    expect(bridge.checkAll).toHaveBeenCalledTimes(1);
+    first.resolve(ungranted);
+    await Promise.resolve();
+    // The open read's finally runs exactly one trailing read, not three.
+    expect(bridge.checkAll).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    expect(store.getState().statuses).toEqual(ungranted);
+    expect(bridge.checkAll).toHaveBeenCalledTimes(2);
+  });
+
+  test("an awaited overlapping refresh stays pending until the trailing read finishes", async () => {
+    const { bridge, setStatuses } = fakeBridge();
+    const store = createDevicePermissionsStore(bridge);
+    const first = Promise.withResolvers<DevicePermissionsMap>();
+    const trailing = Promise.withResolvers<DevicePermissionsMap>();
+    bridge.checkAll.mockReturnValueOnce(first.promise);
+    bridge.checkAll.mockReturnValueOnce(trailing.promise);
+    const initial = store.getState().refresh();
+    // The permission changes while the first read is still crossing, and a
+    // second refresh coalesces onto a trailing read.
+    setStatuses(granted);
+    let settled = false;
+    const overlapping = store
+      .getState()
+      .refresh()
+      .then(() => {
+        settled = true;
+      });
+    first.resolve(ungranted);
+    await Promise.resolve();
+    await Promise.resolve();
+    // The first read finished and the trailing read is still crossing, so
+    // the awaited overlapping refresh has not resolved yet.
+    expect(bridge.checkAll).toHaveBeenCalledTimes(2);
+    expect(settled).toBe(false);
+    trailing.resolve(granted);
+    await overlapping;
+    expect(settled).toBe(true);
+    // The trailing read's answer is what the store now shows.
+    expect(store.getState().statuses).toEqual(granted);
+    await initial;
+  });
+
+  test("a resume during an open read schedules a trailing read that picks up the change", async () => {
+    const { bridge, resume, setStatuses } = fakeBridge();
+    const store = createDevicePermissionsStore(bridge);
+    const open = Promise.withResolvers<DevicePermissionsMap>();
+    bridge.checkAll.mockReturnValueOnce(open.promise);
+    const disconnect = store.getState().connect();
+    // The permission changes while the first read is still crossing.
+    setStatuses(granted);
+    resume();
+    // The resume's refresh coalesces; no parallel bridge cross.
+    expect(bridge.checkAll).toHaveBeenCalledTimes(1);
+    open.resolve(ungranted);
+    await Promise.resolve();
+    // The trailing read crosses after the first settles and sees the change.
+    expect(bridge.checkAll).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    expect(store.getState().statuses).toEqual(granted);
+    disconnect();
+  });
+
+  test("an older read's finally never clears a newer read's in-flight state", async () => {
+    const { bridge } = fakeBridge();
+    const store = createDevicePermissionsStore(bridge);
+    const first = Promise.withResolvers<DevicePermissionsMap>();
+    bridge.checkAll.mockReturnValueOnce(first.promise);
+    void store.getState().refresh();
+    // A second refresh coalesces onto the trailing flag rather than opening
+    // a parallel read, so there is only ever one in-flight slot. The first
+    // read's finally hands the slot to the trailing read, never to a stale
+    // clear that a connect() would mistake for an idle store.
+    void store.getState().refresh();
+    expect(bridge.checkAll).toHaveBeenCalledTimes(1);
+    // A connect while the first read is still open must not start a duplicate.
+    const disconnect = store.getState().connect();
+    expect(bridge.checkAll).toHaveBeenCalledTimes(1);
+    first.resolve(ungranted);
+    await Promise.resolve();
+    // The trailing read runs from the first read's finally.
+    expect(bridge.checkAll).toHaveBeenCalledTimes(2);
     disconnect();
   });
 

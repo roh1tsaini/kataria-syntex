@@ -277,7 +277,6 @@ const ChallanCardList = memo(function ChallanCardList({
                 <RegisterActions
                   record={row.challanNo}
                   actions={actionsFor(row)}
-                  layout="card"
                 />
               </RegisterCardActions>
             </li>
@@ -428,7 +427,6 @@ const ChallanTableList = memo(function ChallanTableList({
                       <RegisterActions
                         record={row.challanNo}
                         actions={actionsFor(row)}
-                        layout="row"
                       />
                     </div>
                   </td>

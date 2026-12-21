@@ -39,6 +39,9 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
+import { todayIso } from "../../lib/date-iso";
+
+export { todayIso } from "../../lib/date-iso";
 
 /**
  * Desktop date entry and the shared calendar. Values stay local-time
@@ -85,10 +88,6 @@ function toIsoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-export function todayIso(): string {
-  return toIsoDate(new Date());
 }
 
 function parseIso(iso: string): Date | undefined {

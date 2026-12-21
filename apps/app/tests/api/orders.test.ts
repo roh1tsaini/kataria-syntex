@@ -166,6 +166,63 @@ describe("orders route validation and permissions", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
+  test("orders.view reads slim picker options", async () => {
+    const transport = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        session("staff", true, JSON.stringify(["orders.view"])),
+      )
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            rows: [
+              [
+                "order-1",
+                "7",
+                "2026-11-22",
+                null,
+                "party",
+                "Customer",
+                "75D",
+                "color-1",
+              ],
+            ],
+            types: [
+              { name: "id", type: "VARCHAR" },
+              { name: "number", type: "INT" },
+              { name: "date", type: "VARCHAR" },
+              { name: "due_date", type: "VARCHAR" },
+              { name: "party_id", type: "VARCHAR" },
+              { name: "name", type: "VARCHAR" },
+              { name: "denier", type: "VARCHAR" },
+              { name: "color_id", type: "VARCHAR" },
+            ],
+            rowsAffected: 0,
+          },
+          { headers: { "TiDB-Session": "test-session" } },
+        ),
+      );
+    const response = await app.request(
+      "/api/orders/options?company=company",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      orders: [
+        {
+          id: "order-1",
+          number: 7,
+          partyId: "party",
+          partyName: "Customer",
+          firstLine: { denier: "75D", colorId: "color-1" },
+        },
+      ],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
   test.each([
     "/api/orders?company=company&beforeDate=2026-11-22",
     "/api/orders?company=company&edge=prev",
@@ -173,6 +230,7 @@ describe("orders route validation and permissions", () => {
     "/api/orders?company=company&sort=number&beforeDate=2026-11-22&beforeId=id&beforeValue=abc",
     "/api/orders?company=company&sort=due&beforeDate=2026-11-22&beforeId=id&beforeValue=bad-date",
     "/api/orders?company=company&sort=party&beforeDate=2026-11-22&beforeId=id",
+    "/api/orders/options?company=company&beforeDate=2026-11-22",
   ])("rejects invalid cursor %s", async (path) => {
     const transport = authorized(["orders.view"]);
     const response = await app.request(path, { headers }, databaseEnv);
@@ -194,13 +252,14 @@ describe("orders route validation and permissions", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  test.each(["/api/orders?company=company", "/api/orders/id"])(
-    "stock.view cannot read %s",
-    async (path) => {
-      const transport = authorized(["stock.view"]);
-      const response = await app.request(path, { headers }, databaseEnv);
-      expect(response.status).toBe(403);
-      expect(transport).toHaveBeenCalledTimes(1);
-    },
-  );
+  test.each([
+    "/api/orders?company=company",
+    "/api/orders/options?company=company",
+    "/api/orders/id",
+  ])("stock.view cannot read %s", async (path) => {
+    const transport = authorized(["stock.view"]);
+    const response = await app.request(path, { headers }, databaseEnv);
+    expect(response.status).toBe(403);
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
 });

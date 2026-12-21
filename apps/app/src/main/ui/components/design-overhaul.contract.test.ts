@@ -322,6 +322,8 @@ test("no token is defined for a value every control already states", () => {
     "--state-pressed",
     "--state-selected",
     "--ease-in",
+    "--ease-morph-exit",
+    "--overlay-popover-tint",
     "--z-chrome",
   ]) {
     expect(
@@ -338,6 +340,8 @@ test("no token is defined for a value every control already states", () => {
     "--state-pressed",
     "--state-selected",
     "--ease-in",
+    "--ease-morph-exit",
+    "--overlay-popover-tint",
     "--z-chrome",
   ]) {
     expect(styles, `nothing reads ${token}`).not.toContain(`var(${token})`);

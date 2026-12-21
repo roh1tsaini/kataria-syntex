@@ -1034,11 +1034,7 @@ function BoardCardContents({
             )}
             {hasActions && (
               <div className="register-board-actions">
-                <RegisterActions
-                  record={name}
-                  actions={actions}
-                  layout="card"
-                />
+                <RegisterActions record={name} actions={actions} />
                 {extraActions}
               </div>
             )}

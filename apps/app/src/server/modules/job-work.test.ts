@@ -30,6 +30,7 @@ import {
   assertPackingFitsReceive,
   assertSendEditSafe,
   closeJobWorkSend,
+  closeSends,
   hydrateJobWorkReceives,
   hydrateJobWorkSends,
   jobWorkSendProgress,
@@ -381,22 +382,18 @@ describe("unified packing pool", () => {
           allocated_kg: 10,
           source_record_id: "pack-1",
           kind: "packing",
-          data: JSON.stringify({
-            orderId: "order-1",
-            orderNo: "ORD-1",
-            customerId: "customer-1",
-          }),
+          order_id: "order-1",
+          order_no: "ORD-1",
+          customer_id: "customer-1",
         }),
         box({
           id: "b2",
           allocated_kg: 10,
           source_record_id: "receive-1",
           kind: "job_work_receive",
-          data: JSON.stringify({
-            alreadyPacked: true,
-            orderId: "order-2",
-            orderNo: "ORD-2",
-          }),
+          order_id: "order-2",
+          order_no: "ORD-2",
+          customer_id: null,
         }),
       ],
       packing_box_links: [
@@ -826,18 +823,18 @@ describe("job work progress", () => {
 
   test("send progress rejects a missing or over-filling credit", () => {
     const target = send();
-    expect(() => jobWorkSendProgress(target, [], undefined)).toThrow(
+    expect(() => jobWorkSendProgress(target, undefined)).toThrow(
       "operation_job_work_unavailable",
     );
     expect(() =>
-      jobWorkSendProgress(target, [], {
+      jobWorkSendProgress(target, {
         receivedGoodKg: 11,
         receivedRejectKg: 0,
         receivedCones: 0,
       }),
     ).toThrow("operation_job_work_unavailable");
     expect(
-      jobWorkSendProgress(target, [], {
+      jobWorkSendProgress(target, {
         receivedGoodKg: 4,
         receivedRejectKg: 0,
         receivedCones: 2,
@@ -1350,5 +1347,300 @@ describe("job work saves", () => {
       query.startsWith("insert into `packing_box_links`"),
     );
     expect(linkInsert).toContain("BOX-1");
+  });
+});
+
+type CounterSeed = {
+  counters: Record<string, number>;
+  legacyMax: Record<string, number>;
+};
+
+/**
+ * Answers the bulk close statements from in-memory counter and history state,
+ * the way TiDB would: a locked read returns only the counter rows that exist,
+ * the seed creates the missing ones, and the bump moves each counter to the
+ * greatest version it was offered.
+ */
+function bulkCloseDb(seed: CounterSeed) {
+  const counters = new Map(Object.entries(seed.counters));
+  const queries: string[] = [];
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      ) {
+        throw new Error("bad_request");
+      }
+      const query = body.query;
+      queries.push(query);
+      const respond = (
+        rows: (string | null)[][],
+        names: string[],
+        rowsAffected = 1,
+      ) =>
+        Response.json(
+          {
+            rows,
+            types: names.map((name) => ({ name, type: "VARCHAR" })),
+            rowsAffected,
+          },
+          { headers: { "TiDB-Session": "job-work-test-session" } },
+        );
+      const literals = (text: string) =>
+        [...text.matchAll(/'((?:[^']|'')*)'/g)].map((match) =>
+          (match[1] ?? "").replace(/''/g, "'"),
+        );
+      if (
+        /^select\b/i.test(query) &&
+        query.includes("from `history_version_counters`")
+      ) {
+        const keys = literals(/ in \(([^)]*)\)/.exec(query)?.[1] ?? "");
+        return respond(
+          keys
+            .filter((key) => counters.has(key))
+            .map((key) => [key, String(counters.get(key))]),
+          ["key", "last_version"],
+        );
+      }
+      if (/^insert into `history_version_counters`/i.test(query)) {
+        const values = /values (.*?) on duplicate key/i.exec(query)?.[1] ?? "";
+        for (const match of values.matchAll(/\('((?:[^']|'')*)',\s*0\)/g)) {
+          const key = (match[1] ?? "").replace(/''/g, "'");
+          if (!counters.has(key)) counters.set(key, 0);
+        }
+        return respond([], []);
+      }
+      if (/^update `history_version_counters`/i.test(query)) {
+        for (const match of query.matchAll(
+          /when '((?:[^']|'')*)' then GREATEST\([^,]+, (\d+)\)/g,
+        )) {
+          const key = (match[1] ?? "").replace(/''/g, "'");
+          counters.set(key, Math.max(counters.get(key) ?? 0, Number(match[2])));
+        }
+        return respond([], []);
+      }
+      if (/^select\b/i.test(query) && /from `history`/.test(query)) {
+        const ids = literals(
+          /`record_id` in \(([^)]*)\)/.exec(query)?.[1] ?? "",
+        );
+        return respond(
+          ids
+            .filter((id) => id in seed.legacyMax)
+            .map((id) => [id, String(seed.legacyMax[id])]),
+          ["record_id", "max_version"],
+        );
+      }
+      return respond([], []);
+    },
+  });
+  return { db: drizzle({ client }), queries, counters };
+}
+
+const businessStatements = (queries: string[]) =>
+  queries.filter((query) => query !== "BEGIN" && query !== "COMMIT");
+
+const countStatements = (queries: string[], pattern: RegExp) =>
+  queries.filter((query) => pattern.test(query)).length;
+
+const occurrences = (text: string, pattern: RegExp) =>
+  [...text.matchAll(pattern)].length;
+
+function sentVersions(insert: string): Map<string, number> {
+  const versions = new Map<string, number>();
+  for (const match of insert.matchAll(
+    /\('([^']+)', 'job_work_send', '([^']+)', (\d+), 'edit'/g,
+  )) {
+    versions.set(match[2] ?? "", Number(match[3]));
+  }
+  return versions;
+}
+
+describe("closeSends bulk statement budget", () => {
+  test("closing 50 linked sends with mixed live and missing counters stays in single digits", async () => {
+    const sends = Array.from({ length: 50 }, (_, index) =>
+      send({ id: `send-${String(index + 1).padStart(2, "0")}` }),
+    );
+    // One send is already closed and must be skipped entirely.
+    sends[49] = send({ id: "send-50", closedManually: true });
+    const closing = sends.slice(0, 49);
+    const data = bulkCloseDb({
+      // Odd-numbered sends have a live counter at version 2.
+      counters: Object.fromEntries(
+        closing
+          .filter((item) => Number(item.id.slice(5)) % 2 === 1)
+          .map((item) => [`job_work_send:${item.id}`, 2]),
+      ),
+      // send-02 has no counter but retains history up to version 5, and
+      // send-03 has both a live counter and newer retained history.
+      legacyMax: { "send-02": 5, "send-03": 7 },
+    });
+
+    await data.db.transaction((tx) => closeSends(tx, "user-1", sends, at));
+
+    const statements = businessStatements(data.queries);
+    // One record update, one counter lock read, one seed, one re-read, one
+    // legacy-max read, one counter bump, one history insert.
+    expect(statements).toHaveLength(7);
+    expect(countStatements(statements, /^update `operation_records`/)).toBe(1);
+    expect(countStatements(statements, /^insert into `history` \(/)).toBe(1);
+    expect(
+      countStatements(statements, /^select .* from `history_version_counters`/),
+    ).toBe(2);
+    expect(
+      countStatements(statements, /^insert into `history_version_counters`/),
+    ).toBe(1);
+    expect(
+      countStatements(statements, /^update `history_version_counters`/),
+    ).toBe(1);
+    expect(countStatements(statements, /^select .* from `history` /)).toBe(1);
+
+    // The single record update carries every closing send exactly once.
+    const recordUpdate = statements.find((query) =>
+      query.startsWith("update `operation_records`"),
+    );
+    expect(recordUpdate).toBeDefined();
+    expect(occurrences(recordUpdate ?? "", /when 'send-/g)).toBe(49);
+    expect(occurrences(recordUpdate ?? "", /closedManually/g)).toBe(49);
+
+    // The counter lock read lists every key once, in sorted order.
+    const lockRead = statements.find(
+      (query) =>
+        query.startsWith("select `key`") && query.includes("for update"),
+    );
+    expect(lockRead).toBeDefined();
+    const lockedKeys = [
+      ...((lockRead ?? "").matchAll(/'(job_work_send:[^']+)'/g) ?? []),
+    ].map((match) => match[1] ?? "");
+    expect(lockedKeys).toHaveLength(49);
+    expect([...lockedKeys].sort()).toEqual(lockedKeys);
+
+    // The seed covers exactly the missing counters, no more.
+    const seed = statements.find((query) =>
+      query.startsWith("insert into `history_version_counters`"),
+    );
+    const seededKeys = [
+      ...((seed ?? "").matchAll(/'(job_work_send:[^']+)'/g) ?? []),
+    ].map((match) => match[1] ?? "");
+    expect(seededKeys).toHaveLength(24);
+    expect(
+      seededKeys.every((key) => Number(/send-(\d+)$/.exec(key)?.[1]) % 2 === 0),
+    ).toBe(true);
+
+    // Every closing send gets one history row at its own next version: past
+    // the larger of its live counter and its retained history.
+    const insert = statements.find((query) =>
+      query.startsWith("insert into `history` "),
+    );
+    expect(insert).toBeDefined();
+    expect(occurrences(insert ?? "", /, 'job_work_send', /g)).toBe(49);
+    const versions = sentVersions(insert ?? "");
+    expect(versions.size).toBe(49);
+    for (const item of closing) {
+      const number = Number(item.id.slice(5));
+      const live = number % 2 === 1;
+      const legacy = item.id === "send-02" ? 5 : item.id === "send-03" ? 7 : 0;
+      const expected = Math.max(live ? 2 : 0, legacy) + 1;
+      expect(versions.get(item.id)).toBe(expected);
+      expect(data.counters.get(`job_work_send:${item.id}`)).toBe(expected);
+    }
+    expect(data.counters.has("job_work_send:send-50")).toBe(false);
+  });
+
+  test("live counters everywhere skip the seed and its re-read", async () => {
+    const sends = Array.from({ length: 50 }, (_, index) =>
+      send({ id: `send-${String(index + 1).padStart(2, "0")}` }),
+    );
+    const data = bulkCloseDb({
+      counters: Object.fromEntries(
+        sends.map((item) => [`job_work_send:${item.id}`, 2]),
+      ),
+      legacyMax: {},
+    });
+
+    await data.db.transaction((tx) => closeSends(tx, "user-1", sends, at));
+
+    const statements = businessStatements(data.queries);
+    expect(statements).toHaveLength(5);
+    expect(
+      countStatements(statements, /^insert into `history_version_counters`/),
+    ).toBe(0);
+    expect(
+      countStatements(statements, /^select .* from `history_version_counters`/),
+    ).toBe(1);
+    const insert = statements.find((query) =>
+      query.startsWith("insert into `history` "),
+    );
+    const versions = sentVersions(insert ?? "");
+    expect(versions.size).toBe(50);
+    expect(versions.get("send-01")).toBe(3);
+    expect(versions.get("send-50")).toBe(3);
+  });
+
+  test("sends that are already closed write nothing at all", async () => {
+    const sends = Array.from({ length: 50 }, (_, index) =>
+      send({
+        id: `send-${String(index + 1).padStart(2, "0")}`,
+        closedManually: true,
+      }),
+    );
+    const data = bulkCloseDb({ counters: {}, legacyMax: {} });
+
+    await data.db.transaction((tx) => closeSends(tx, "user-1", sends, at));
+
+    expect(businessStatements(data.queries)).toHaveLength(0);
+  });
+
+  test("oversized records split into byte-bounded chunks", async () => {
+    // Each record carries about 200 KB, so against the doubled worst-case
+    // escaping estimate the 1,000,000-byte statement bound fits two record
+    // updates per chunk but only one history row (data plus its before
+    // snapshot) per chunk. The override applies after validation so the
+    // test can exceed the remarks field limit.
+    const sends = Array.from({ length: 6 }, (_, index) => ({
+      ...send({ id: `send-${index + 1}` }),
+      remarks: "x".repeat(200_000),
+    }));
+    const data = bulkCloseDb({
+      counters: Object.fromEntries(
+        sends.map((item) => [`job_work_send:${item.id}`, 0]),
+      ),
+      legacyMax: {},
+    });
+
+    await data.db.transaction((tx) => closeSends(tx, "user-1", sends, at));
+
+    const statements = businessStatements(data.queries);
+    const recordUpdates = statements.filter((query) =>
+      query.startsWith("update `operation_records`"),
+    );
+    expect(recordUpdates).toHaveLength(3);
+    for (const update of recordUpdates) {
+      expect(occurrences(update, /when 'send-/g)).toBe(2);
+    }
+    const historyInserts = statements.filter((query) =>
+      query.startsWith("insert into `history` "),
+    );
+    expect(historyInserts).toHaveLength(6);
+    for (const insert of historyInserts) {
+      expect(occurrences(insert, /, 'job_work_send', /g)).toBe(1);
+    }
+    // Counter statements stay flat regardless of record size.
+    expect(
+      countStatements(statements, /^select .* from `history_version_counters`/),
+    ).toBe(1);
+    expect(
+      countStatements(statements, /^update `history_version_counters`/),
+    ).toBe(1);
+    const versions = sentVersions(historyInserts.join("\n"));
+    expect(versions.size).toBe(6);
+    expect(versions.get("send-1")).toBe(1);
   });
 });

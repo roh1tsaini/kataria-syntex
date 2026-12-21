@@ -15,56 +15,7 @@
 
 /* ---- Unmatched and exception alerts ---------------------------------- */
 
-.analysis-alerts {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-inline);
-}
-
-.analysis-alerts-head {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-inline);
-}
-
-.analysis-alerts-head h2 {
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  letter-spacing: var(--tracking-section);
-  line-height: var(--leading-heading);
-}
-
-.analysis-alert-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-  gap: var(--space-inline);
-}
-
-.analysis-alert {
-  /* One geometry at every width: the icon tile inline-left, the title and
-     message in the free middle track, and the kg figure with its chevron
-     pinned to the trailing edge on the title line. The body wraps inside its
-     own track, so every card keeps the same shape and the kg figures line up
-     down the grid instead of wrapping onto a second row on phones. */
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  background-clip: padding-box;
-  color: var(--foreground);
-  text-decoration: none;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
-}
-
+/* Shared alert geometry lives in analysis-skeleton.css for the eager boot frame. */
 @media (hover: hover) {
   .analysis-alert:hover {
     border-color: var(--control-border-hover);
@@ -74,18 +25,6 @@
 
 .analysis-alert:active {
   background: var(--surface-active);
-}
-
-.analysis-alert-icon {
-  display: inline-flex;
-  width: calc(var(--icon-size) + var(--space-4));
-  height: calc(var(--icon-size) + var(--space-4));
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-control);
-  background: var(--muted);
-  color: var(--muted-foreground);
 }
 
 .analysis-alert[data-tone="warning"] .analysis-alert-icon {
@@ -108,21 +47,6 @@
   height: var(--icon-size);
 }
 
-.analysis-alert-body {
-  display: grid;
-  min-width: 0;
-  flex: 1 1 auto;
-  gap: var(--space-0-5);
-}
-
-.analysis-alert-head {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-unit) var(--space-inline);
-}
-
 .analysis-alert-kind {
   color: var(--foreground);
   font-size: var(--text-meta);
@@ -137,21 +61,6 @@
   overflow-wrap: anywhere;
 }
 
-.analysis-alert-message {
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  line-height: var(--leading-body);
-  overflow-wrap: anywhere;
-}
-
-.analysis-alert-tail {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-unit);
-  color: var(--muted-foreground);
-}
-
 .analysis-alert-kg {
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
@@ -159,10 +68,6 @@
 }
 
 .analysis-alert-loading {
-  display: grid;
-  min-height: calc(var(--text-body) * 3);
-  align-content: center;
-  gap: var(--space-inline);
   pointer-events: none;
 }
 
@@ -254,8 +159,7 @@ td.analysis-num {
   font-weight: 400;
 }
 
-.analysis-figure[data-negative],
-.analysis-figure-note[data-negative] {
+.analysis-figure[data-negative] {
   color: var(--destructive);
 }
 

@@ -389,20 +389,31 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 60,
               },
               {
+                // Appearance has no imports and is the only app-module runtime
+                // dependency of whatsapp.html. Claim it before the shell so the
+                // plain-DOM overlay never imports the shell's React dependency
+                // closure just to read saved colors and text size.
+                // Production captures only this pure module; UI tests keep Rolldown's recursive default, with purity guarded by performance-contracts.test.ts.
+                name: "appearance",
+                test: /src[\\/]main[\\/]ui[\\/]lib[\\/]appearance\./,
+                priority: 40,
+                ...(uiTest ? {} : { includeDependenciesRecursively: false }),
+              },
+              {
                 // The boot shell's own dependencies, shared by the shell chunk
                 // and every page chunk. keyboard-inset stays here because the
                 // first paint subscribes to it, and `shell-boot-skeleton` stays
                 // because that is the frame painted before the shell mounts.
                 // `page-skeletons`, `register-chrome` and `register-loading`
                 // arrive with the shell and its pages, so they are no longer
-                // pinned into this chunk. Appearance, the theme hook, the
-                // shortcut table, the shell's session and document helpers,
-                // the overlay registry, `cn`, the form-factor and loading-delay
-                // hooks, the work-route map and the nav config are all read
-                // before the first paint, so naming them here reaches the
-                // browser inside this one chunk instead of four more requests.
+                // pinned into this chunk. The theme hook, the shortcut table,
+                // the shell's session and document helpers, the overlay
+                // registry, `cn`, the form-factor and loading-delay hooks, the
+                // work-route map and the nav config are all read before the
+                // first paint, so naming them here reaches the browser inside
+                // this one chunk instead of four more requests.
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|device-permissions|work-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|appearance|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|platform-whatsapp|masters-api|device-permissions|work-route)|store[\\/]masters|ui[\\/](?:lib[\\/](?:motion|task-stack|keyboard-inset|work-shortcuts|session-hint|document-tabbed|overlay-registry|choice-open|cn)|hooks[\\/](?:use-theme|use-form-factor|use-loading-delay)|components[\\/](?:icon-button|page-layout|page-header|shell-boot-skeleton|public-skeletons|protected-route|error-boundary|title-bar|loading-button|toast|toast-store|nav-config)))\./,
                 priority: 30,
               },
               {

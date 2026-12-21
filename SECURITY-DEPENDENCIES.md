@@ -1,15 +1,16 @@
 # Dependency security findings
 
-Review date: 29 October 2026. Status: advisory inventory and triage; targeted security updates selected for the final plan. Exact versions and implementation remain unapproved.
+Status: advisory inventory and triage against the current `bun.lock`. Targeted supported updates are the selected direction; exact versions and implementation await approval (open items: [backlog](apps/app/backlog.md#security-and-reliability-work)).
 
 ## How to read this report
 
-- Main review: [SECURITY-REVIEW.md](SECURITY-REVIEW.md), finding S25. Proposed work and decisions: [backlog](apps/app/backlog.md#security-review-approved-implementation).
-- Command run from the repository root: `bun --no-env-file audit --json`. It disables Bun's automatic environment-file loading and does not install or update packages.
-- Result: exit 1; 60 advisory/range records across 13 package names, representing 55 distinct advisory URLs. Duplicate records for different Undici version ranges are combined below. These are registry matches, not 55 proven exploitable application vulnerabilities.
-- Versions below are from the current `bun.lock`, including nested copies, not inferred from manifest ranges. Severity and affected ranges are the audit feed's labels; actual application risk also depends on runtime, caller and attack prerequisites.
-- All reported findings are retained below. Not every advisory's primary patch or every transitive caller was independently investigated. No runtime exploit, native-library scan or production bundle inspection was performed.
+- Main review: [SECURITY-REVIEW.md](SECURITY-REVIEW.md), finding S25. Proposed work and decisions: [backlog](apps/app/backlog.md#security-and-reliability-work).
+- Command: `bun --no-env-file audit --json` from the repository root. It disables Bun's automatic environment-file loading and does not install or update packages. Re-run it after any dependency change.
+- Audit results are registry matches, not proven exploitable application vulnerabilities; duplicate records for different version ranges are combined below. The inventory covers every locked package name with an advisory match.
+- Versions below are from the current `bun.lock`, including nested copies, not inferred from manifest ranges; each was re-verified against the lockfile for this inventory. Severity and affected ranges are the audit feed's labels; actual application risk also depends on runtime, caller and attack prerequisites.
+- Not every advisory's primary patch or every transitive caller was independently investigated; no runtime exploit, native-library scan or production bundle inspection is part of this inventory.
 - No patch version is designated as the final update plan. Recheck official advisories, compatibility and all matched ranges at approval time. Do not run a blanket dependency upgrade.
+- A clean audit result is not proof that authorization, rate limits or recovery are correct; the code findings in [SECURITY-REVIEW.md](SECURITY-REVIEW.md) stay in scope.
 
 ## Maintainer evidence checked
 
@@ -59,7 +60,7 @@ Review date: 29 October 2026. Status: advisory inventory and triage; targeted se
 ### hono
 
 - Locked: `4.13.7`.
-- Triage: The reported flaw requires Hono serveStatic with protected static prefixes. This app serves public assets through the Cloudflare assets binding and does not use that middleware in the reviewed server path. No matching exploit path established; update the supported dependency after approval rather than report an authentication bypass here.
+- Triage: The reported flaw requires Hono serveStatic with protected static prefixes. This app serves public assets through the Cloudflare assets binding and does not use that middleware in the server path. No matching exploit path established; update the supported dependency after approval rather than report an authentication bypass here.
 
 | Reported severity | Advisory                                                                                                                                                       | Reported affected range |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
@@ -92,15 +93,6 @@ Review date: 29 October 2026. Status: advisory inventory and triage; targeted se
 | high              | [Next.js: Denial of Service in App Router using Server Actions](https://github.com/advisories/GHSA-p3m5-59mp-jv5r)                                                                   | `>=16.0.0 <=16.4.0`     |
 | critical          | [Next.js: Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/advisories/GHSA-2464-fhr4-w9xw)                                | `>=16.0.0 <=16.4.0`     |
 | critical          | [Next.js: Unauthenticated Remote Code Execution in use cache functions returning typed arrays](https://github.com/advisories/GHSA-673q-mjm6-r5xr)                                    | `>=16.0.0 <=16.4.0`     |
-
-### satori
-
-- Locked: `0.16.0`.
-- Triage: Present through the image/OG toolchain. No inspected user-supplied SVG/OG generation endpoint; runtime reachability remains to be checked. Keep untrusted SVG/image generation excluded until triaged.
-
-| Reported severity | Advisory                                                                                        | Reported affected range |
-| ----------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
-| moderate          | [Satori-generated SVG has improper escaping](https://github.com/advisories/GHSA-wx4j-mvgx-mqwp) | `>=0.0.27 <0.33.5`      |
 
 ### sharp
 
@@ -179,8 +171,6 @@ Review date: 29 October 2026. Status: advisory inventory and triage; targeted se
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
 | high              | [Zod can exhaust memory while validating oversized constrained collections](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | `<4.6.6`                |
 
-## Proposed acceptance after approval
+## Next steps
 
-- Update the smallest compatible supported dependency set, including nested toolchain owners and the sharp override; rerun the audit and document any accepted non-reachable findings with evidence.
-- Typecheck/lint affected workspaces, test actual auth and stock behavior, and run release gates/native builds for shipped runtime changes. Verify production website output from the static export and its deployed `_headers` rather than assuming upstream Next.js runtime behavior.
-- A dependency result with no advisory matches is not proof that authorization, rate limits or recovery are correct. Keep the code findings in the main review in scope.
+Proposed acceptance after approval is tracked in [apps/app/backlog.md](apps/app/backlog.md#security-and-reliability-work).

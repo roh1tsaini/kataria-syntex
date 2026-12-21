@@ -2,13 +2,16 @@
   min-width: 0;
 }
 
-/* The note reads as one inline sentence: the text and the Why? trigger share
-   a single line flow, and the non-breaking space before the trigger binds it
-   to the sentence's last word, so the trigger never wraps onto a line of its
-   own on a narrow phone. */
+/* The note reads as one inline sentence. Its final word and the Why? trigger
+   form one unbreakable inline unit, so the trigger never wraps onto a line of
+   its own on a narrow phone. */
 .process-note-line {
   display: block;
   min-width: 0;
+}
+
+.process-why-unit {
+  white-space: nowrap;
 }
 
 .process-why-trigger {

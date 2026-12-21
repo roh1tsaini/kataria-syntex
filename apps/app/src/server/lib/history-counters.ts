@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { history, versionCounters, appSettings } from "../db/schema";
 import type { Db, Transaction } from "./db";
 
@@ -118,6 +118,215 @@ export async function allocateRecordVersion(
     })
     .where(eq(versionCounters.key, key));
   return next;
+}
+
+/** Most rows one bulk statement carries. */
+const BULK_STATEMENT_MAX_ROWS = 50;
+
+/**
+ * Statement byte bound for one bulk write, compared against `bulkRowBytes`
+ * estimates rather than raw payload sizes. The TiDB HTTP driver documents no
+ * per-request cap of its own, so the bound stays conservative on purpose: one
+ * million estimated bytes keeps every multi-row chunk far inside a single
+ * round trip, well below TiDB's default 64 MiB max_allowed_packet. A row
+ * whose estimate alone exceeds the bound still forms its own chunk, so a
+ * valid oversized snapshot keeps writing alone.
+ */
+export const BULK_STATEMENT_MAX_BYTES = 1_000_000;
+
+/**
+ * Fixed per-row byte allowance for the statement syntax around a payload:
+ * parentheses, commas, quotes and the non-payload columns such as ids, kind,
+ * version and timestamps, each also escaped worst case.
+ */
+const BULK_ROW_SYNTAX_BYTES = 1_024;
+
+const textEncoder = new TextEncoder();
+
+/** UTF-8 byte length, the unit the bulk statement byte bound counts in. */
+export function utf8Bytes(text: string): number {
+  return textEncoder.encode(text).byteLength;
+}
+
+/**
+ * Conservative byte estimate for one row inside a bulk statement. The TiDB
+ * HTTP driver inlines every value into the SQL text and escapes quotes,
+ * backslashes and control characters into two-byte sequences, so any payload
+ * byte can double: payload bytes count twice, plus the fixed syntax
+ * allowance. Chunk bounds compare against this estimate, so the emitted
+ * statement stays under the byte cap even for a worst-case payload.
+ */
+export function bulkRowBytes(payload: string): number {
+  return utf8Bytes(payload) * 2 + BULK_ROW_SYNTAX_BYTES;
+}
+
+/**
+ * Split rows into statement-sized chunks bounded by row count and by the
+ * estimated statement bytes, so one bulk write stays inside a single TiDB
+ * HTTP round trip. Callers measure each row with `bulkRowBytes`, which counts
+ * payload bytes twice for worst-case driver escaping plus a fixed syntax
+ * allowance. Chunks keep the input order, and a row that alone exceeds the
+ * byte bound still forms its own chunk.
+ */
+export function chunkBounded<Row>(
+  rows: readonly Row[],
+  bytes: (row: Row) => number,
+  maxRows = BULK_STATEMENT_MAX_ROWS,
+  maxBytes = BULK_STATEMENT_MAX_BYTES,
+): Row[][] {
+  const chunks: Row[][] = [];
+  let chunk: Row[] = [];
+  let chunkBytes = 0;
+  for (const row of rows) {
+    const rowBytes = bytes(row);
+    if (
+      chunk.length > 0 &&
+      (chunk.length >= maxRows || chunkBytes + rowBytes > maxBytes)
+    ) {
+      chunks.push(chunk);
+      chunk = [];
+      chunkBytes = 0;
+    }
+    chunk.push(row);
+    chunkBytes += rowBytes;
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks;
+}
+
+export type VersionRequest = {
+  entity: string;
+  recordId: string;
+};
+
+/**
+ * Bulk form of `allocateRecordVersion` for one transaction that edits many
+ * records at once. One locked read covers every live counter, one idempotent
+ * seed plus one re-read cover the missing ones, and one CASE update bumps
+ * them all, instead of two to four round trips per record. Every bulk writer
+ * requests its counter keys in the same sorted order, which is what keeps two
+ * concurrent bulk allocations from deadlocking over counter rows; the ORDER
+ * BY states that order in the SQL, but the clause alone does not prove the
+ * sequence TiDB takes the row locks, since the optimizer chooses the scan.
+ * Each record still allocates past the larger of its durable counter and its
+ * newest retained snapshot, exactly like the single-row path. Versions come
+ * back in the order the entries were passed; a repeated record keeps
+ * climbing past the version its own earlier entry took.
+ */
+export async function allocateRecordVersions(
+  tx: Transaction,
+  entries: readonly VersionRequest[],
+): Promise<number[]> {
+  if (entries.length === 0) return [];
+  const requested = entries.map((entry, index) => ({
+    index,
+    key: counterKey(entry.entity, entry.recordId),
+    entity: entry.entity,
+    recordId: entry.recordId,
+  }));
+  // Every bulk writer sorts its keys the same way; the ORDER BY in the read
+  // below states that order in the SQL, though the clause alone does not
+  // prove TiDB's lock acquisition sequence.
+  const byKey = [...requested].sort((a, b) =>
+    a.key < b.key ? -1 : a.key > b.key ? 1 : a.index - b.index,
+  );
+  const keys = [...new Set(byKey.map((entry) => entry.key))];
+  const keyBytes = (key: string) => bulkRowBytes(key);
+  const locked = new Map<string, number>();
+  const readCounters = async (chunk: readonly string[]) => {
+    const rows = await tx
+      .select({
+        key: versionCounters.key,
+        lastVersion: versionCounters.lastVersion,
+      })
+      .from(versionCounters)
+      .where(inArray(versionCounters.key, [...chunk]))
+      .orderBy(versionCounters.key)
+      .for("update");
+    for (const row of rows) locked.set(row.key, Number(row.lastVersion));
+  };
+  for (const chunk of chunkBounded(keys, keyBytes)) await readCounters(chunk);
+  const missing = keys.filter((key) => !locked.has(key));
+  if (missing.length > 0) {
+    for (const chunk of chunkBounded(missing, keyBytes)) {
+      await tx
+        .insert(versionCounters)
+        .values(chunk.map((key) => ({ key, lastVersion: 0 })))
+        .onDuplicateKeyUpdate({ set: { key: sql`${versionCounters.key}` } });
+    }
+    for (const chunk of chunkBounded(missing, keyBytes)) {
+      await readCounters(chunk);
+    }
+    if (missing.some((key) => !locked.has(key))) {
+      throw new HistoryError("history_preparing", 503);
+    }
+  }
+  // The newest retained snapshot per record, read once the counter locks are
+  // held: no writer can append history for these records without first taking
+  // the same counter lock, so the grouped read cannot race an append. Like
+  // the single-row path, this read stays a plain scan; an aggregate over the
+  // counter row itself would drop the row handle below the lock.
+  const legacyMax = new Map<string, number>();
+  const byEntity = new Map<string, string[]>();
+  for (const entry of byKey) {
+    const group = byEntity.get(entry.entity);
+    if (group) group.push(entry.recordId);
+    else byEntity.set(entry.entity, [entry.recordId]);
+  }
+  for (const [entity, recordIds] of byEntity) {
+    const unique = [...new Set(recordIds)];
+    for (const chunk of chunkBounded(unique, (id) => bulkRowBytes(id))) {
+      const rows = await tx
+        .select({
+          recordId: history.recordId,
+          maxVersion: sql<number>`coalesce(max(${history.version}), 0)`.as(
+            "max_version",
+          ),
+        })
+        .from(history)
+        .where(
+          and(eq(history.entity, entity), inArray(history.recordId, chunk)),
+        )
+        .groupBy(history.recordId);
+      for (const row of rows) {
+        legacyMax.set(counterKey(entity, row.recordId), Number(row.maxVersion));
+      }
+    }
+  }
+  const allocated = new Map<string, number>();
+  const versions: number[] = [];
+  for (const entry of byKey) {
+    const next = checkedVersion(
+      Math.max(
+        locked.get(entry.key) ?? 0,
+        legacyMax.get(entry.key) ?? 0,
+        allocated.get(entry.key) ?? 0,
+      ) + 1,
+    );
+    allocated.set(entry.key, next);
+    versions[entry.index] = next;
+  }
+  const bumps = [...allocated].map(([key, next]) => ({ key, next }));
+  for (const chunk of chunkBounded(bumps, (bump) => bulkRowBytes(bump.key))) {
+    await tx
+      .update(versionCounters)
+      .set({
+        lastVersion: sql`case ${versionCounters.key} ${sql.join(
+          chunk.map(
+            (bump) =>
+              sql`when ${bump.key} then GREATEST(${versionCounters.lastVersion}, ${bump.next})`,
+          ),
+          sql` `,
+        )} else ${versionCounters.lastVersion} end`,
+      })
+      .where(
+        inArray(
+          versionCounters.key,
+          chunk.map((bump) => bump.key),
+        ),
+      );
+  }
+  return versions;
 }
 
 export async function historyBackfillComplete(db: Db): Promise<boolean> {

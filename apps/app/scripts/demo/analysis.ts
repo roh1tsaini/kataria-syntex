@@ -468,15 +468,18 @@ export function demoAnalysisApi({
       });
     }
     for (const balance of balances) {
-      if (balance.pendingKg < 0)
+      const signedPendingKg = roundKg3(
+        balance.sentKg - balance.receivedKg - balance.rejectKg,
+      );
+      if (signedPendingKg < 0)
         alerts.push({
           kind: "pending_job_work",
           refId: balance.jobWorkerId,
           refNo: balance.jobWorkerName,
-          message: `Received more than sent for ${balance.lotNo || "no lot"} (${balance.pendingKg} kg).`,
-          netKg: Math.abs(balance.pendingKg),
+          message: `Received more than sent for ${balance.lotNo || "no lot"} (${signedPendingKg} kg).`,
+          netKg: Math.abs(signedPendingKg),
         });
-      else if (balance.lossGainPercent < -10)
+      if (balance.lossGainPercent < -10)
         alerts.push({
           kind: "pending_job_work",
           refId: balance.jobWorkerId,

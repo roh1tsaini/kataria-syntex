@@ -212,14 +212,29 @@ export function operationSearchWord(kind: OperationKind, word: string) {
 }
 
 /**
- * Sends that still count as pending: not closed by hand and not finished by
- * the shared receive-credit math. The register filters on these ids so the
- * page, its summary and its cursor all read the same set.
+ * The one shared pending read for a pending-only register: the ids that still
+ * count as pending (not closed by hand and not finished by the shared
+ * receive-credit math), the summary's pending kilograms, and every matching
+ * send hydrated once, so the page, its summary and its cursor all read the
+ * same set.
  */
-async function pendingJobWorkSendIds(
+type PendingSendPass = {
+  pendingIds: string[];
+  pendingKg: number;
+  hydratedById: Map<string, JobWorkSendRecord>;
+};
+
+/**
+ * One hydration pass over every matching send, shared by the pending id
+ * filter, the summary's pending kilograms and the page rows, so overlapping
+ * sets are never hydrated separately and all three read the same credits.
+ * The pending math itself is unchanged: same predicate, same credit split,
+ * same per-send addend and rounding as the standalone readers.
+ */
+async function pendingJobWorkSendPass(
   db: Database,
   criteria: JobWorkSendRegisterCriteria,
-): Promise<string[]> {
+): Promise<PendingSendPass> {
   const words = registerWords(criteria.q);
   const rows = await db
     .select({ id: operationRecords.id, data: operationRecords.data })
@@ -249,11 +264,31 @@ async function pendingJobWorkSendIds(
     }
   });
   const hydrated = await hydrateJobWorkSends(db, sends);
-  return hydrated
-    .filter(
-      (send) => !send.closedManually && send.pendingStatus !== "completed",
-    )
-    .map((send) => send.id);
+  return {
+    pendingIds: hydrated
+      .filter(
+        (send) => !send.closedManually && send.pendingStatus !== "completed",
+      )
+      .map((send) => send.id),
+    // The same addend pendingSendKg sums, over the same whole set: a send
+    // closed by hand or finished by receives reads completed and adds nothing.
+    pendingKg: roundKg3(
+      hydrated.reduce(
+        (total, send) =>
+          send.pendingStatus === "completed"
+            ? total
+            : total +
+              Math.max(
+                0,
+                send.totalNetKg -
+                  (send.receivedGoodKg ?? 0) -
+                  (send.receivedRejectKg ?? 0),
+              ),
+        0,
+      ),
+    ),
+    hydratedById: new Map(hydrated.map((send) => [send.id, send])),
+  };
 }
 
 export async function listOperationRecords<K extends OperationKind>(
@@ -282,11 +317,15 @@ export async function listOperationRecords<K extends OperationKind>(
       : kind === "job_work_receive"
         ? (criteria as JobWorkReceiveRegisterCriteria)
         : null;
-  const pendingIds =
+  const pendingPass =
     kind === "job_work_send" &&
     (criteria as JobWorkSendRegisterCriteria).pendingOnly
-      ? await pendingJobWorkSendIds(db, criteria as JobWorkSendRegisterCriteria)
+      ? await pendingJobWorkSendPass(
+          db,
+          criteria as JobWorkSendRegisterCriteria,
+        )
       : undefined;
+  const pendingIds = pendingPass?.pendingIds;
   const matching = and(
     base,
     criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
@@ -453,7 +492,9 @@ export async function listOperationRecords<K extends OperationKind>(
         ? {
             total: totals[0].total,
             ...matched[0],
-            pendingKg: await pendingSendKg(db, matching),
+            pendingKg: pendingPass
+              ? pendingPass.pendingKg
+              : await pendingSendKg(db, matching),
           }
         : { total: totals[0].total, ...matched[0] }
     ) as OperationSummary[K];
@@ -486,7 +527,13 @@ export async function listOperationRecords<K extends OperationKind>(
   if (records.length && kind === "packing") {
     records = await withPackingStatus(db, records as PackingRecord[]);
   } else if (records.length && kind === "job_work_send") {
-    records = await hydrateJobWorkSends(db, records as JobWorkSendRecord[]);
+    // Page rows are a subset of the pass set, so the shared hydration already
+    // covers them; only a plain register read hydrates the page on its own.
+    records = pendingPass
+      ? (records as JobWorkSendRecord[]).map(
+          (send) => pendingPass.hydratedById.get(send.id) ?? send,
+        )
+      : await hydrateJobWorkSends(db, records as JobWorkSendRecord[]);
   } else if (records.length && kind === "job_work_receive") {
     records = await hydrateJobWorkReceives(
       db,

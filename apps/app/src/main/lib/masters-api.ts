@@ -36,13 +36,6 @@ export function listCompanies() {
   return api<{ companies: Company[] }>("/companies");
 }
 
-export function createCompany(name: string) {
-  return api<{ company: Company }>("/companies", {
-    method: "POST",
-    body: { name },
-  });
-}
-
 export function listParties() {
   return api<{ parties: Party[] }>("/parties");
 }

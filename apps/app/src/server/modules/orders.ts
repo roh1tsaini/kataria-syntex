@@ -18,6 +18,7 @@ import type {
   OrderCursor,
   OrderEnvelope,
   OrderLinkedRecord,
+  OrderOption,
   OrderProgress,
   OrderRecord,
   OrderSortKey,
@@ -822,6 +823,204 @@ export async function listOrders(db: Database, query: ListQuery) {
         ? makeCursor(first, "prev")
         : null,
     summary,
+  };
+}
+
+/**
+ * Picker reads keep register filtering and cursor semantics without hydrating
+ * full records or discovering downstream operations. Position zero is the
+ * first line written and restored by the order actions.
+ */
+export async function listOrderOptions(db: Database, query: ListQuery) {
+  const denier = query.denier?.toLowerCase();
+  const sort = query.sort ?? "date";
+  const direction = query.direction ?? "desc";
+  const edge = query.edge ?? "next";
+  const reverse = Boolean(
+    query.beforeDate && query.beforeId && edge === "prev",
+  );
+  const partyName = sql`coalesce(${parties.name}, 'Unknown party')`;
+  const sortColumn = {
+    date: orders.date,
+    due: orders.dueDate,
+    party: sql`lower(${partyName})`,
+    number: orders.number,
+  }[sort];
+  const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
+  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%e %b %Y'), ''))`;
+  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%e %b %Y'), ''))`;
+  const base = and(
+    eq(orders.companyId, query.companyId),
+    isNull(orders.deletedAt),
+    query.partyId ? eq(orders.partyId, query.partyId) : undefined,
+    denier
+      ? exists(
+          db
+            .select({ id: orderLines.id })
+            .from(orderLines)
+            .where(
+              and(
+                eq(orderLines.orderId, orders.id),
+                sql`LOWER(${orderLines.denier}) = ${denier}`,
+              ),
+            ),
+        )
+      : undefined,
+    ...registerWords(query.q).map((word) =>
+      or(
+        containsWord(
+          word,
+          sql`concat('ord-', ${orders.number})`,
+          partyName,
+          orders.notes,
+          statusLabel,
+          formattedDate,
+          formattedDue,
+        ),
+        exists(
+          db
+            .select({ id: orderLines.id })
+            .from(orderLines)
+            .leftJoin(colors, eq(colors.id, orderLines.colorId))
+            .where(
+              and(
+                eq(orderLines.orderId, orders.id),
+                containsWord(
+                  word,
+                  orderLines.denier,
+                  orderLines.notes,
+                  colors.name,
+                ),
+              ),
+            ),
+        ),
+      ),
+    ),
+  );
+  const cursor = (() => {
+    const { beforeDate, beforeId } = query;
+    if (!beforeDate || !beforeId) return undefined;
+    const value = sort === "date" ? beforeDate : (query.beforeValue ?? null);
+    if (reverse) {
+      const backwardTie =
+        sort === "date"
+          ? gt(orders.id, beforeId)
+          : or(
+              gt(orders.date, beforeDate),
+              and(eq(orders.date, beforeDate), gt(orders.id, beforeId)),
+            );
+      return registerBefore(
+        sortColumn,
+        direction,
+        value,
+        backwardTie,
+        sort === "due",
+      );
+    }
+    const forwardTie =
+      sort === "date"
+        ? lt(orders.id, beforeId)
+        : or(
+            lt(orders.date, beforeDate),
+            and(eq(orders.date, beforeDate), lt(orders.id, beforeId)),
+          );
+    return registerAfter(
+      sortColumn,
+      direction,
+      value,
+      forwardTie,
+      sort === "due",
+    );
+  })();
+  const rows = await db
+    .select({
+      id: orders.id,
+      number: orders.number,
+      date: orders.date,
+      dueDate: orders.dueDate,
+      partyId: orders.partyId,
+      partyName: parties.name,
+      firstLineDenier: orderLines.denier,
+      firstLineColorId: orderLines.colorId,
+    })
+    .from(orders)
+    .leftJoin(parties, eq(parties.id, orders.partyId))
+    .leftJoin(
+      orderLines,
+      and(eq(orderLines.orderId, orders.id), eq(orderLines.position, 0)),
+    )
+    .where(
+      and(
+        base,
+        query.status ? eq(orders.status, query.status) : undefined,
+        cursor,
+      ),
+    )
+    .orderBy(
+      ...(reverse
+        ? [
+            ...(sort === "due" ? [desc(isNull(sortColumn))] : []),
+            ...registerOrder(sortColumn, oppositeDirection(direction), false),
+            ...(sort === "date" ? [] : [asc(orders.date)]),
+            asc(orders.id),
+          ]
+        : [
+            ...registerOrder(sortColumn, direction, sort === "due"),
+            ...(sort === "date" ? [] : [desc(orders.date)]),
+            desc(orders.id),
+          ]),
+    )
+    .limit(51);
+  const hasMore = rows.length > 50;
+  const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
+  const result: (OrderOption & Pick<OrderRecord, "date" | "dueDate">)[] =
+    ordered.map((item) => ({
+      id: item.id,
+      number: item.number,
+      date: item.date,
+      dueDate: item.dueDate,
+      partyId: item.partyId,
+      partyName: item.partyName ?? "Unknown party",
+      firstLine:
+        item.firstLineDenier === null
+          ? null
+          : {
+              denier: item.firstLineDenier,
+              colorId: item.firstLineColorId,
+            },
+    }));
+  const makeCursor = (
+    item: OrderOption & Pick<OrderRecord, "date" | "dueDate">,
+    cursorEdge?: "prev",
+  ) => ({
+    date: item.date,
+    id: item.id,
+    ...(sort === "date"
+      ? {}
+      : {
+          value:
+            sort === "due"
+              ? item.dueDate
+              : sort === "number"
+                ? item.number
+                : item.partyName.toLowerCase(),
+        }),
+    ...(cursorEdge ? { edge: cursorEdge } : {}),
+  });
+  const first = result[0];
+  const last = result.at(-1);
+  return {
+    orders: result.map(({ date: _date, dueDate: _dueDate, ...item }) => item),
+    nextCursor:
+      (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
+        ? makeCursor(last)
+        : null,
+    prevCursor:
+      (reverse
+        ? hasMore && Boolean(first)
+        : Boolean(query.beforeId && first)) && first
+        ? makeCursor(first, "prev")
+        : null,
   };
 }
 

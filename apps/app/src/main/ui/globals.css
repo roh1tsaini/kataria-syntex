@@ -330,10 +330,6 @@
   --check-border-w: 1.5px;
   --leading-body: 1.5;
   --leading-heading: 1.2;
-  /* Solid surfaces are the default: a popover paints its own opaque surface,
-     so the tint stays fully opaque and no blur or saturation filter token
-     exists anywhere. */
-  --overlay-popover-tint: 100%;
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
@@ -365,7 +361,6 @@
   --ease-out: var(--ease-feedback);
   --ease-drawer: var(--ease-surface);
   --ease-morph: var(--ease-surface);
-  --ease-morph-exit: var(--ease-exit);
   --ease-theme: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-linear: linear;
   --ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);

@@ -28,6 +28,24 @@ import type { OperationRecord } from "./operation-register-rules";
 
 type Batch = typeof batches.$inferSelect;
 
+/**
+ * One source-record link field read in SQL. The json_valid gate keeps a
+ * malformed stored record from raising a JSON error, and the json_type gate
+ * keeps JSON null, true, false, numbers, objects and arrays from unquoting
+ * into the text "null", "true" or "42": only a real JSON string passes, which
+ * matches the string types these fields carry in the record schema and the
+ * typeof checks the pool mapping applies on the way out. A missing key or any
+ * other JSON type reads as NULL.
+ */
+function sourceLinkField(path: string, alias: string) {
+  const extracted = sql`json_extract(${operationRecords.data}, ${`$.${path}`})`;
+  return sql<
+    string | null
+  >`case when json_valid(${operationRecords.data}) and json_type(${extracted}) = 'STRING' then json_unquote(${extracted}) else null end`.as(
+    alias,
+  );
+}
+
 /** Allocation rows of binned records stay inert until restore. */
 function liveRecordHolding(db: Db) {
   return exists(
@@ -174,7 +192,11 @@ export async function operationStock(
         "source_record_id",
       ),
       sourceKind: operationRecords.kind,
-      sourceData: operationRecords.data,
+      // Only the three link fields the pool offers, extracted in SQL, instead
+      // of the whole source record JSON.
+      orderId: sourceLinkField("orderId", "order_id"),
+      orderNo: sourceLinkField("orderNo", "order_no"),
+      customerId: sourceLinkField("customerId", "customer_id"),
     })
     .from(batches)
     .innerJoin(packingBoxLinks, eq(packingBoxLinks.batchId, batches.id))
@@ -196,8 +218,14 @@ export async function operationStock(
         gt(batches.kg, 0),
         isNull(operationRecords.deletedAt),
         inArray(operationRecords.kind, ["packing", "job_work_receive"]),
+        // The already-packed gate reads a JSON boolean only: the json_valid
+        // guard keeps a malformed record from raising a JSON error, and the
+        // type gate keeps any other JSON value, including the string "true",
+        // from matching, exactly like the schema's boolean type.
         sql`case when ${operationRecords.kind} = 'job_work_receive'
-          then json_unquote(json_extract(${operationRecords.data}, '$.alreadyPacked')) = 'true'
+          then case when json_valid(${operationRecords.data}) and json_type(json_extract(${operationRecords.data}, '$.alreadyPacked')) = 'BOOLEAN'
+            then json_unquote(json_extract(${operationRecords.data}, '$.alreadyPacked')) = 'true'
+            else false end
           else true end`,
         ...words.map((word) =>
           containsWord(
@@ -217,8 +245,6 @@ export async function operationStock(
     .select({
       batchId: operationBatchAllocations.batchId,
       recordId: operationRecords.id,
-      kind: operationRecords.kind,
-      data: operationRecords.data,
     })
     .from(operationBatchAllocations)
     .innerJoin(
@@ -250,7 +276,6 @@ export async function operationStock(
     const availableKg = roundKg3(row.kg ?? 0);
     if (availableKg <= 0) return [];
     const { id, lotNo, denier, colorId, box } = row;
-    const source = readSourceLinks(row.sourceData);
     return [
       {
         id,
@@ -259,9 +284,9 @@ export async function operationStock(
         colorId,
         box,
         availableKg,
-        orderId: source.orderId,
-        orderNo: source.orderNo,
-        customerId: source.customerId,
+        orderId: typeof row.orderId === "string" ? row.orderId : null,
+        orderNo: typeof row.orderNo === "string" ? row.orderNo : "",
+        customerId: typeof row.customerId === "string" ? row.customerId : null,
         sourceKind:
           row.sourceKind === "job_work_receive"
             ? ("job_work_receive" as const)
@@ -270,29 +295,6 @@ export async function operationStock(
       },
     ];
   });
-}
-
-function readSourceLinks(data: string | null): {
-  orderId: string | null;
-  orderNo: string;
-  customerId: string | null;
-} {
-  if (!data) return { orderId: null, orderNo: "", customerId: null };
-  try {
-    const parsed = JSON.parse(data) as {
-      orderId?: unknown;
-      orderNo?: unknown;
-      customerId?: unknown;
-    };
-    return {
-      orderId: typeof parsed.orderId === "string" ? parsed.orderId : null,
-      orderNo: typeof parsed.orderNo === "string" ? parsed.orderNo : "",
-      customerId:
-        typeof parsed.customerId === "string" ? parsed.customerId : null,
-    };
-  } catch {
-    return { orderId: null, orderNo: "", customerId: null };
-  }
 }
 
 /**

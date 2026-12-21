@@ -6,7 +6,13 @@ import { history, users } from "../db/schema";
 import type { Db, Transaction } from "./db";
 import { generateId } from "./token";
 import { toIso } from "./datetime";
-import { allocateRecordVersion, HistoryError } from "./history-counters";
+import {
+  allocateRecordVersion,
+  allocateRecordVersions,
+  bulkRowBytes,
+  chunkBounded,
+  HistoryError,
+} from "./history-counters";
 export { HistoryError } from "./history-counters";
 
 type VersionEntry = {
@@ -47,6 +53,54 @@ export async function appendVersion(
     userId: entry.userId,
     at: toIso(new Date()),
   });
+}
+
+/**
+ * Bulk form of `appendVersion` for one transaction that changes many records
+ * at once, such as closing every send a receive links. Versions allocate in
+ * one locked pass and the snapshots insert as multi-row writes in bounded
+ * chunks, so the statement count stays flat instead of growing per record.
+ * Every snapshot is validated up front: an oversize payload aborts the batch
+ * before any counter moves, and the surrounding transaction rolls back the
+ * rest, exactly like a single append.
+ */
+export async function appendVersions(
+  db: Transaction,
+  entries: readonly VersionEntry[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  const snapshots = entries.map((entry) => ({
+    entry,
+    data: snapshotJson(entry.data),
+    beforeData: entry.before === undefined ? null : snapshotJson(entry.before),
+  }));
+  const versions = await allocateRecordVersions(
+    db,
+    entries.map((entry) => ({
+      entity: entry.entity,
+      recordId: entry.recordId,
+    })),
+  );
+  const at = toIso(new Date());
+  const rows = snapshots.map((snapshot, index) => ({
+    id: generateId(),
+    entity: snapshot.entry.entity,
+    recordId: snapshot.entry.recordId,
+    version: versions[index],
+    kind: snapshot.entry.kind,
+    data: snapshot.data,
+    beforeData: snapshot.beforeData,
+    userId: snapshot.entry.userId,
+    at,
+  }));
+  for (const chunk of chunkBounded(
+    rows,
+    (row) =>
+      bulkRowBytes(row.data) +
+      (row.beforeData === null ? 0 : bulkRowBytes(row.beforeData)),
+  )) {
+    await db.insert(history).values(chunk);
+  }
 }
 
 type VersionRow = {

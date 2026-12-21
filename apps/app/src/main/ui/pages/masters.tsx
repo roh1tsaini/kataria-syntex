@@ -264,9 +264,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
         {info.text}
       </p>
     ) : null;
-    const menu = (
-      <RegisterActions record={record.name} actions={actions} layout="card" />
-    );
+    const menu = <RegisterActions record={record.name} actions={actions} />;
     return (
       <li
         data-index={index}
@@ -317,11 +315,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       )}
       <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
-          <RegisterActions
-            record={record.name}
-            actions={actions}
-            layout="row"
-          />
+          <RegisterActions record={record.name} actions={actions} />
         </div>
       </td>
     </tr>

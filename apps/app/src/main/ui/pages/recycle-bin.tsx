@@ -201,11 +201,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
             </span>
           }
         >
-          <RegisterActions
-            record={item.title}
-            actions={actions}
-            layout="card"
-          />
+          <RegisterActions record={item.title} actions={actions} />
         </RegisterCardActions>
       </li>
     );
@@ -234,7 +230,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
       </td>
       <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
-          <RegisterActions record={item.title} actions={actions} layout="row" />
+          <RegisterActions record={item.title} actions={actions} />
         </div>
       </td>
     </tr>

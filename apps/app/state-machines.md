@@ -1,18 +1,17 @@
 # State machines and concurrency reference
 
-Every explicit and implicit state machine in `apps/app`, with its storage, its transitions, the invariant that stops it going wrong, and the issue list that records the defects found against it, their fix and their regression test.
+Every explicit and implicit state machine in `apps/app`, with its storage, transitions, invariants and current concurrency guards.
 
-- Owners: this file owns the machine index, the transition tables and the defect list. Business rules stay in [spec.md](spec.md); planned work stays in [backlog.md](backlog.md); UI values stay in [design.md](design.md).
+- Owners: this file owns the machine index, transition tables and current guard map. Business rules stay in [spec.md](spec.md); planned work stays in [backlog.md](backlog.md); UI values stay in [design.md](design.md).
 - Scope: `apps/app` server and client, `packages/app-core`, `packages/shared`, `apps/app/electron` and `apps/android`.
 - Shell tags: `Android:`, `Web:`, `Desktop:`. Phone and wide are form factors, never shells.
-- Line numbers in the issue list were checked against the current tree. Re-grep the quoted expression when a number drifts; the quoting is deliberate.
 
 ## How to read this file
 
 - A machine is **explicit** when the code stores a status column or a discriminated union; it is **implicit** when the state is derived from nullable timestamps, counters or flags.
 - Every transition table names the states, the trigger, the guard that must hold, and the storage touched.
 - Derived states are written as `derived` and always name the columns they are computed from, so a reader can re-check them in SQL.
-- The defect list uses `SM-nn` identifiers. `SM-Dn` identifiers are tracked non-defect gaps.
+- Current guards name durable symbols and owning files, not brittle line numbers.
 - A number quoted here is a code constant that decides a transition. A business limit behind the same value stays owned by [spec.md](spec.md) and is linked, not restated.
 
 ## Concurrency baseline
@@ -23,7 +22,7 @@ Every business write in this app runs through one shape. Reading the state machi
 
 - `db.transaction()` in [db.ts](src/server/lib/db.ts) opens a TiDB transaction over the HTTP driver. There is no connection pool inside a request, so the transaction handle is the only place a statement may run.
 - Business writes call `businessTransaction(db, auth, permission, write)` in [permissions.ts](src/server/auth/permissions.ts), which opens the transaction, takes the authority locks, and only then runs the caller's `write`.
-- Reads do not open transactions. Exported `list*`, `read*` and `get*` helpers take `Db` and open none, per Section 6 of [AGENTS.md](../../AGENTS.md).
+- Reads do not open transactions. Exported `list*`, `read*` and `get*` helpers that may run independent top-level reads use `Database`, not `Db`. `Db` may be a transaction handle, while `Database` supports independent reads outside a transaction. Transaction-scoped helpers use `Db` and run their statements sequentially on that handle per Section 6 of [AGENTS.md](../../AGENTS.md).
 - `Transaction` in [db.ts](src/server/lib/db.ts) is derived from `Database["transaction"]`, so the handle type is never hand-written.
 
 ### Lock order for business writes
@@ -82,46 +81,46 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 2      | History version counter       | explicit | `history_version_counters`                                                                                         | unseeded, seeded, backfilled                                                      |
 | 2      | History backfill gate         | explicit | `app_settings.history-counters-v1`                                                                                 | preparing, complete                                                               |
 | 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at`                                                                                           | live, binned, protected, purgeable, purged                                        |
-| 4      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
-| 4      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
-| 4      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
-| 4      | Packing and challan record    | implicit | `operation_records.deleted_at`                                                                                     | live, binned, restored                                                            |
-| 4      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
-| 4      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
-| 4      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
-| 4      | Color recipe record           | explicit | `color_recipes` (detached from the Color book)                                                                     | live, edited                                                                      |
-| 4      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
-| 5      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
-| 5      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
-| 5      | Reachability                  | explicit | [sync-state.ts](../../packages/app-core/src/offline/sync-state.ts)                                                 | online, offline, unknown                                                          |
-| 5      | Safe save                     | explicit | [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts)                                                   | `idle`, `saving`, `checking`, `uncertain`, `committed`, `rejected`, `invalidated` |
-| 5      | Updates store                 | explicit | [updates.ts](src/main/store/updates.ts)                                                                            | `idle`, `checking`, `downloading`, `installing`, `ready`, `error`                 |
-| 5      | Masters store                 | implicit | [masters.ts](src/main/store/masters.ts)                                                                            | empty, loading, loaded, stale                                                     |
-| 5      | Work tabs                     | explicit | [work-tabs.ts](src/main/store/work-tabs.ts)                                                                        | open, active, closed, reconciled                                                  |
-| 5      | Draft workspace               | implicit | [draft-workspaces.ts](src/main/store/draft-workspaces.ts)                                                          | empty, edited, cleared                                                            |
-| 5      | URL task stack                | implicit | [next-path.ts](../../packages/shared/src/next-path.ts)                                                             | safe target, rejected target                                                      |
-| 5      | Overlay registry              | implicit | [overlay-registry.ts](src/main/ui/lib/overlay-registry.ts)                                                         | no overlay, dialog open, work page open                                           |
-| 5      | Save guard depth              | implicit | [use-pending-save-guard.ts](src/main/ui/hooks/use-pending-save-guard.ts)                                           | unlocked, held                                                                    |
-| 5      | Camera stream                 | implicit | [use-camera-stream.ts](src/main/ui/hooks/use-camera-stream.ts)                                                     | idle, opening, live, failed, stopped                                              |
-| 5      | QR decoder                    | implicit | [qr-decoder.ts](src/main/lib/qr-decoder.ts), [qr-reader-worker.ts](src/main/lib/qr-reader-worker.ts)               | cold, warm, busy, closed                                                          |
-| 5      | Device permissions            | explicit | [device-permissions.ts](src/main/lib/device-permissions.ts)                                                        | `prompt`, `granted`, `denied`, unsupported                                        |
-| 5      | Haptics preference            | explicit | `kataria-haptics.v1`                                                                                               | enabled, disabled                                                                 |
-| 5      | Chunk reload guard            | implicit | [lazy-route.ts](src/main/lib/lazy-route.ts)                                                                        | armed, spent                                                                      |
-| 5      | Pointer drag                  | implicit | [use-pointer-drag.ts](src/main/ui/hooks/use-pointer-drag.ts)                                                       | idle, pressing, dragging, dropped                                                 |
-| 5      | Session hint                  | implicit | [session-hint.ts](src/main/ui/lib/session-hint.ts)                                                                 | unknown, cached, cleared                                                          |
-| 6      | Desktop state write queue     | implicit | [state.ts](electron/state.ts)                                                                                      | idle, writing, flushing                                                           |
-| 6      | Electron updater              | explicit | [updater.ts](electron/updater.ts)                                                                                  | `idle`, `checking`, `available`, `not-available`, `downloading`, `ready`, `error` |
-| 6      | Electron windows and IPC      | implicit | [main.ts](electron/main.ts)                                                                                        | created, loading, ready, closing, destroyed                                       |
-| 6      | Desktop WhatsApp tab          | explicit | [window.ts](electron/whatsapp/window.ts)                                                                           | `ready`, `attaching`, `no-chat`, `preview-open`, `failed`                         |
-| 6      | Desktop share pipeline        | implicit | [window.ts](electron/whatsapp/window.ts)                                                                           | preparing, writing, waiting, attaching, attached                                  |
-| 6      | Android installer             | implicit | [InstallerPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/InstallerPlugin.kt)           | idle, downloading, awaiting settings, awaiting installer, staged, installed       |
-| 6      | Android permissions           | explicit | [PermissionsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/PermissionsPlugin.kt)       | `prompt`, `granted`, `denied`, settings handoff                                   |
-| 6      | Android secure token          | implicit | [SecureTokenPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/SecureTokenPlugin.kt)       | absent, encrypted at rest, cached in memory                                       |
-| 6      | Android local cache           | implicit | [LocalCachePlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/LocalCachePlugin.kt)         | cold, hydrated                                                                    |
-| 6      | Android keyboard insets       | implicit | [KeyboardInsetsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/KeyboardInsetsPlugin.kt) | hidden, animating, shown                                                          |
-| 6      | Android document print        | implicit | [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/DocumentPrintPlugin.kt)   | idle, rendering, printing, destroyed                                              |
-| 6      | Auth and QR polling UI        | implicit | [auth.tsx](src/main/ui/pages/auth.tsx)                                                                             | form, polling, approved, claimed, failed                                          |
-| 6      | Update dialog                 | derived  | [updates.ts](src/main/store/updates.ts)                                                                            | hidden, required, optional, failed                                                |
+| 3      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
+| 3      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
+| 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
+| 3      | Packing and challan record    | implicit | `operation_records.deleted_at`                                                                                     | live, binned, restored                                                            |
+| 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
+| 3      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
+| 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
+| 3      | Color recipe record           | explicit | `color_recipes` (detached from the Color book)                                                                     | live, edited                                                                      |
+| 3      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
+| 4      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
+| 4      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
+| 4      | Reachability                  | explicit | [sync-state.ts](../../packages/app-core/src/offline/sync-state.ts)                                                 | online, offline, unknown                                                          |
+| 4      | Safe save                     | explicit | [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts)                                                   | `idle`, `saving`, `checking`, `uncertain`, `committed`, `rejected`, `invalidated` |
+| 4      | Updates store                 | explicit | [updates.ts](src/main/store/updates.ts)                                                                            | `idle`, `checking`, `downloading`, `installing`, `ready`, `error`                 |
+| 4      | Masters store                 | implicit | [masters.ts](src/main/store/masters.ts)                                                                            | empty, loading, loaded, stale                                                     |
+| 4      | Work tabs                     | explicit | [work-tabs.ts](src/main/store/work-tabs.ts)                                                                        | open, active, closed, reconciled                                                  |
+| 4      | Draft workspace               | implicit | [draft-workspaces.ts](src/main/store/draft-workspaces.ts)                                                          | empty, edited, cleared                                                            |
+| 4      | URL task stack                | implicit | [next-path.ts](../../packages/shared/src/next-path.ts)                                                             | safe target, rejected target                                                      |
+| 4      | Overlay registry              | implicit | [overlay-registry.ts](src/main/ui/lib/overlay-registry.ts)                                                         | no overlay, dialog open, work page open                                           |
+| 4      | Save guard depth              | implicit | [use-pending-save-guard.ts](src/main/ui/hooks/use-pending-save-guard.ts)                                           | unlocked, held                                                                    |
+| 4      | Camera stream                 | implicit | [use-camera-stream.ts](src/main/ui/hooks/use-camera-stream.ts)                                                     | idle, opening, live, failed, stopped                                              |
+| 4      | QR decoder                    | implicit | [qr-decoder.ts](src/main/lib/qr-decoder.ts), [qr-reader-worker.ts](src/main/lib/qr-reader-worker.ts)               | cold, warm, busy, closed                                                          |
+| 4      | Device permissions            | explicit | [device-permissions.ts](src/main/lib/device-permissions.ts)                                                        | `prompt`, `granted`, `denied`, unsupported                                        |
+| 4      | Haptics preference            | explicit | `kataria-haptics.v1`                                                                                               | enabled, disabled                                                                 |
+| 4      | Chunk reload guard            | implicit | [lazy-route.ts](src/main/lib/lazy-route.ts)                                                                        | armed, spent                                                                      |
+| 4      | Pointer drag                  | implicit | [use-pointer-drag.ts](src/main/ui/hooks/use-pointer-drag.ts)                                                       | idle, pressing, dragging, dropped                                                 |
+| 4      | Session hint                  | implicit | [session-hint.ts](src/main/ui/lib/session-hint.ts)                                                                 | unknown, cached, cleared                                                          |
+| 5      | Desktop state write queue     | implicit | [state.ts](electron/state.ts)                                                                                      | idle, writing, flushing                                                           |
+| 5      | Electron updater              | explicit | [updater.ts](electron/updater.ts)                                                                                  | `idle`, `checking`, `available`, `not-available`, `downloading`, `ready`, `error` |
+| 5      | Electron windows and IPC      | implicit | [main.ts](electron/main.ts)                                                                                        | created, loading, ready, closing, destroyed                                       |
+| 5      | Desktop WhatsApp tab          | explicit | [window.ts](electron/whatsapp/window.ts)                                                                           | `ready`, `attaching`, `no-chat`, `preview-open`, `failed`                         |
+| 5      | Desktop share pipeline        | implicit | [window.ts](electron/whatsapp/window.ts)                                                                           | preparing, writing, waiting, attaching, attached                                  |
+| 5      | Android installer             | implicit | [InstallerPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/InstallerPlugin.kt)           | idle, downloading, awaiting settings, awaiting installer, staged, installed       |
+| 5      | Android permissions           | explicit | [PermissionsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/PermissionsPlugin.kt)       | `prompt`, `granted`, `denied`, settings handoff                                   |
+| 5      | Android secure token          | implicit | [SecureTokenPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/SecureTokenPlugin.kt)       | absent, encrypted at rest, cached in memory                                       |
+| 5      | Android local cache           | implicit | [LocalCachePlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/LocalCachePlugin.kt)         | cold, hydrated                                                                    |
+| 5      | Android keyboard insets       | implicit | [KeyboardInsetsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/KeyboardInsetsPlugin.kt) | hidden, animating, shown                                                          |
+| 5      | Android document print        | implicit | [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/DocumentPrintPlugin.kt)   | idle, rendering, printing, destroyed                                              |
+| 5      | Auth and QR polling UI        | implicit | [auth.tsx](src/main/ui/pages/auth.tsx)                                                                             | form, polling, approved, claimed, failed                                          |
+| 5      | Update dialog                 | derived  | [updates.ts](src/main/store/updates.ts)                                                                            | hidden, required, optional, failed                                                |
 
 ## Domain 1 - Server authentication, access and Telegram administration
 
@@ -129,13 +128,12 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 
 States: `pending`, `active`, `disabled`, stored in `users.status` with a `pending` default in [schema.ts](src/server/db/schema.ts).
 
-| From       | To         | Trigger                       | Guard                                                |
-| ---------- | ---------- | ----------------------------- | ---------------------------------------------------- |
-| none       | `pending`  | owner creates a staff record  | `staff.manage`, phone normalized                     |
-| none       | `active`   | create with an approved phone | the owner is the approver                            |
-| `pending`  | `active`   | rejected on the update path   | 409, approval is not an edit                         |
-| `active`   | `disabled` | owner disables                | devices and sessions revoked in the same transaction |
-| `disabled` | `active`   | owner re-enables              | a fresh sign-in and device row are required          |
+| From       | To         | Trigger                                         | Guard                                                                                                                                            |
+| ---------- | ---------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| none       | `active`   | authorized Telegram admin confirms `/add_staff` | `isTelegramManagementActor` plus `managementMutation` authority, normalized fields and locked work role; `approvedBy` is `authority.ownerUserId` |
+| `pending`  | `active`   | rejected on the update path                     | 409, approval is not an edit                                                                                                                     |
+| `active`   | `disabled` | owner or authorized Telegram admin disables     | `managementMutation` rechecks authority; devices and sessions are revoked in the same transaction                                                |
+| `disabled` | `active`   | owner or authorized Telegram admin re-enables   | `managementMutation` rechecks authority; a fresh sign-in and device row are required                                                             |
 
 - Disabling also revokes live `devices` rows and their `sessions` rows, so reactivation cannot resurrect an old token.
 - Read-side normalisation in [staff.ts](src/server/auth/staff.ts) maps an unknown stored value to `disabled`; a bad row never reads as usable.
@@ -356,7 +354,7 @@ One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and l
 
 `purgeExpiredBin` in [bin-maintenance.ts](src/server/lib/bin-maintenance.ts) is the scheduled, finite purge hook. Physical purge stays disabled until its history and rollout prerequisites pass, so it currently deletes nothing. When enabled, it commits per row: lock one candidate, recheck its expiry, delete it, then commit. A scheduled run handles at most three rows every five minutes, so one bad row cannot discard another row's purge.
 
-## Domain 4 - Orders, operation registers, masters and diagnostics
+## Domain 3 - Orders, operation registers, masters and diagnostics
 
 ### Order and line status
 
@@ -366,29 +364,34 @@ One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and l
 - A line may only leave `completed` or `cancelled` through a status action, which is why an update that drops such a line is a transition rather than an edit.
 - `status_changed_at` records the last real status change, not the last save.
 
-| From                  | To            | Trigger              | Guard                                   |
-| --------------------- | ------------- | -------------------- | --------------------------------------- |
-| none                  | `open`        | create               | number allocated, lines inserted `open` |
-| `open`                | `in_progress` | a line starts        | revision matches                        |
-| `in_progress`         | `completed`   | every line completed | derived, not chosen                     |
-| `open`, `in_progress` | `cancelled`   | cancel with a reason | a completed line needs a cancel scope   |
-| `completed`           | `open`        | rejected             | closed lines may not be dropped         |
-| `cancelled`           | `open`        | rejected             | closed lines may not be dropped         |
+| Situation                                                   | Action in `changeOrderStatus`    | Line changes                                                                                                                              | Guard and resulting order status                                                                                                        |
+| ----------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| none                                                        | create                           | lines start `open`                                                                                                                        | number allocated before lines are inserted                                                                                              |
+| any order with at least one `open` line                     | target `in_progress`             | each `open` line starts; closed lines stay unchanged                                                                                      | `orders.manage` and matching revision; status derives from mixed lines                                                                  |
+| any order with at least one `open` or `in_progress` line    | target `completed`               | each `open` and `in_progress` line completes; existing closed lines stay unchanged                                                        | optional reason; status derives from all lines, including mixed completed and cancelled lines                                           |
+| any order with at least one non-cancelled line              | target `cancelled`               | cancel selected lines                                                                                                                     | optional reason; `cancelScope: "all"` cancels every non-cancelled line, while `"remaining"` cancels only `open` and `in_progress` lines |
+| order with any `completed` line                             | target `cancelled`               | requires explicit `cancelScope`; leaving completed lines under `"remaining"` can derive `completed`, while `"all"` can derive `cancelled` | lack of scope rejects with `invalid_order_transition`                                                                                   |
+| any order with at least one `completed` or `cancelled` line | target `open`, the reopen action | every `completed` and `cancelled` line reopens; `in_progress` lines stay unchanged                                                        | status becomes `open` when no `in_progress` line remains, otherwise it stays `in_progress`                                              |
+| one identified line                                         | line-level status action         | that line alone changes; it may not already have the target status                                                                        | a completed line cannot be cancelled by a line-level action; use order-level cancellation with a scope                                  |
+
+An order-level action with no eligible line rejects with `invalid_order_transition`. Every status action locks the order, checks its revision and derives `orders.status` through `deriveOrderStatus`; none trusts a client-supplied overall status. Completion and cancellation reasons are optional.
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Open : order created with open lines
-  Open --> InProgress : a line starts
-  InProgress --> Completed : every line completed
-  Open --> Cancelled : cancelled with a reason
-  InProgress --> Cancelled : cancelled with a reason
-  Completed --> Completed : line edit keeps status
-  Cancelled --> Cancelled : line edit keeps status
-  Completed --> Open : rejected, closed lines cannot be dropped
-  Open --> [*]
-  Completed --> [*]
-  Cancelled --> [*]
+  [*] --> Open : create with open lines
+  Open --> InProgress : start an open line
+  Open --> Completed : complete all open lines
+  InProgress --> Completed : complete remaining lines or cancel remaining beside a completed line
+  Open --> Cancelled : cancel all non-cancelled lines, optional reason
+  InProgress --> Cancelled : cancel all non-cancelled lines, optional reason
+  Completed --> Cancelled : cancel all with completed-line scope
+  Completed --> Open : reopen closed lines
+  Cancelled --> Open : reopen closed lines
+  InProgress --> InProgress : reopen closed lines while another line stays in progress
+  Open --> Open : line edit keeps derived status
+  Completed --> Completed : line edit keeps derived status
+  Cancelled --> Cancelled : line edit keeps derived status
 ```
 
 ### Order numbering
@@ -430,7 +433,7 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 | live | unchanged | save with no normalized difference | write skipped, current record returned                                                                                             |
 | live | binned    | delete                             | **Open:** not implemented, because no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
 
-Only `quality` has a duplicate-name rule today; see `SM-12` and `SM-D2`.
+Only `quality` has a duplicate-name rule. The missing rules for the other master kinds stay in [backlog.md](backlog.md#open-decisions).
 
 ### D1 diagnostics alerting
 
@@ -439,7 +442,7 @@ Only `quality` has a duplicate-name rule today; see `SM-12` and `SM-D2`.
 - The bucket is one hour, stated once in the owner copy in [diagnostic-alert.ts](src/server/lib/diagnostic-alert.ts).
 - `maintainDiagnostics` trims old rows on a schedule.
 
-## Domain 5 - Shared client core, stores, safe saves, navigation and QR scanning
+## Domain 4 - Shared client core, stores, safe saves, navigation and QR scanning
 
 ### Client auth session store
 
@@ -616,7 +619,7 @@ A cross-tab storage change updates the in-memory value. Missing storage, a devic
 - [use-pointer-drag.ts](src/main/ui/hooks/use-pointer-drag.ts) runs idle, pressing, dragging, dropped. Pointer capture is released on every exit path.
 - [session-hint.ts](src/main/ui/lib/session-hint.ts) remembers whether a cached profile existed, so a cold boot can decide whether the shell will mount before `bootstrap()` hydrates. The hint is cleared by the same `registerDataCache` hook that wipes the account caches, so a signed-out boot cannot promise the authed shell.
 
-## Domain 6 - Native shells and stateful UI flows
+## Domain 5 - Native shells and stateful UI flows
 
 ### Desktop persisted state write queue
 
@@ -722,276 +725,9 @@ Failure codes are stable strings (`CODE_*`), never exception text. A failed or c
 - QR approve panel: offers approve only while the request is pending and unexpired, and shows the 4-character suffix to match.
 - Update dialog: shown when `requiredMinVersion` is above the running build. Copy comes from `UPDATE_ACTION_COPY`, one line per host.
 
-## Prioritized issues and grouped fixes
+## Current concurrency guard map
 
-Ordered by impact: P0 High, then P1 Medium. There are no P2 findings. Each issue is closed in the current code and held by a named regression test.
-
-### Status legend
-
-- `Fixed` - the path described under Defect is no longer reachable, the code named under Guard now is the guard in the current tree, and the test named under Regression test fails if that guard is removed.
-- `Tracked / Deferred` - a known gap that no rule or fix covers yet. These are listed under Deferred and tracked non-defect gaps at the end of this file.
-
-Line numbers were re-checked against the current tree. Re-grep the quoted expression when a number drifts; the quoting is deliberate.
-
-### Issue 1 (P0 High) - Client auth session lifecycle and revocation teardown
-
-#### SM-04 - Logout could be resurrected by an in-flight bootstrap
-
-- Status: `Fixed`
-- Defect: `logout()` reset `lastReconcileAt` before awaiting `/auth/logout` while the store still read `authed`, so a foreground reconcile could start a higher-generation `bootstrap()` whose `/auth/me` answered 200 and restored `authed` after the teardown had set `guest` with no token.
-- Evidence: [auth.ts](../../packages/app-core/src/store/auth.ts) `logout` at line 311, with `logoutFlight` at line 136 and the refusal at line 275 so a foreground reconcile cannot start while a sign-out is in flight.
-- Trace:
-  1. The owner taps sign out. The generation increments and the reconcile interval resets.
-  2. Before `await api("/auth/logout")` resolves, the window fires a foreground return.
-  3. `reconcileForeground` sees `authed` and a 0 interval, so it starts `bootstrap()` at a new generation.
-  4. `/auth/me` still answers 200 because the server has not processed the logout yet.
-  5. `applySession` sets `authed`; the teardown then sets `guest` and clears the token, leaving a store that claims a session it cannot send.
-- Invariant: a sign-out generation must outlive every reconcile it cancels.
-- Fix: one `logoutFlight` makes the teardown authoritative. `signOut` bumps `bootstrapGeneration` and `sessionGeneration` before the request leaves and again in the `finally` that lands `guest`, `reconcileForeground` returns while it runs, and a repeated tap joins the flight instead of starting a second teardown.
-- Guard now: [auth.ts](../../packages/app-core/src/store/auth.ts) line 136 `let logoutFlight: Promise<void> | null = null`, line 138 `async function signOut(set)`, bumps at lines 141 and 142 and again at lines 157 and 158, line 275 `if (logoutFlight) return;` inside `reconcileForeground`, line 315 `if (logoutFlight) return logoutFlight;` inside `logout`.
-- Regression test: [auth-state.test.ts](tests/unit/auth-state.test.ts) line 387 "a foreground reconcile during logout cannot resurrect the session", line 418 "a bootstrap that starts during logout cannot sign the user back in", line 442 "a second logout joins the sign-out already in flight".
-
-#### SM-05 - Non-`/auth/me` 401s never tore the session down
-
-- Status: `Fixed`
-- Defect: `api()` had a 403 hook only, so a 401 from a session-scoped route left a zombie `authed` shell until the next foreground reconcile.
-- Evidence: [api.ts](../../packages/app-core/src/api.ts) `setPermissionHandlers` took a forbidden callback and no unauthorized one, and `api()` classified 403 only.
-- Trace:
-  1. The server revokes the session, for example through owner revocation.
-  2. The shell loads a register and gets 401.
-  3. `classify` throws and the page shows an error toast.
-  4. The store still says `authed`, so the header, caches and retry affordances stay live.
-  5. Only a foreground return more than 60 seconds later fixes it.
-- Invariant: a session-scoped 401 is session death; a login-flow 401 is only a failed attempt.
-- Fix: classify 401s in one place and tear the session down before the caller sees the error. The handler carries the `sessionGeneration` its request started under and ignores an answer from a session that has already been replaced, so a late 401 cannot sign a fresh sign-in out.
-- Guard now: [api.ts](../../packages/app-core/src/api.ts) line 62 `setPermissionHandlers` takes a fourth `unauthorized` callback at line 77 and a fifth `sessionContext` callback at line 78; line 101 `unauthorizedMeansSessionDeath` excludes `/auth/me` and `/auth/logout` at line 103 and the `LOGIN_FLOW_PATHS` list at line 88; the hook fires at line 289 on the fetch transport and line 321 on the IPC transport. [auth.ts](../../packages/app-core/src/store/auth.ts) line 453 `if (session !== sessionGeneration) return;` gates the teardown, and line 466 supplies `sessionGeneration` as the context.
-- Regression test: [auth-state.test.ts](tests/unit/auth-state.test.ts) line 467 "a 401 from a business route ends the session and drops its caches", line 486 "Electron reports the same dead session through its IPC transport", line 532 "a 401 from the previous session cannot sign the new one out", line 592 "two parallel 401s tear the session down once", line 620 "a 401 while the session is still loading leaves the boot alone".
-
-#### SM-06 - A validation throw stranded the store in `loading`
-
-- Status: `Fixed`
-- Defect: `applySession` incremented `bootstrapGeneration` before validating the payload, so an invalid payload cancelled the in-flight bootstrap and then threw, leaving `status: "loading"` with nothing running.
-- Evidence: [auth.ts](../../packages/app-core/src/store/auth.ts) `applySession` moved the generation before `parseAuthUser`.
-- Trace:
-  1. Sign-in returns a payload with a malformed user or token.
-  2. `applySession` bumps the generation, so any bootstrap in flight is now stale.
-  3. `parseAuthUser` returns null or the token check fails, and the function throws.
-  4. No caller sets a status, so the shell sits on the loading screen.
-- Invariant: a generation bump commits the caller to setting a terminal status.
-- Fix: validate first and move the generation only after validation passes, so a rejected payload leaves the in-flight bootstrap free to finish.
-- Guard now: [auth.ts](../../packages/app-core/src/store/auth.ts) line 83 `applySession`, line 90 `parseAuthUser(payload.user)` with the token check on line 92, and the generation move at line 95.
-- Regression test: [auth-state.test.ts](tests/unit/auth-state.test.ts) line 667 "an invalid session payload cannot cancel an in-flight bootstrap".
-
-#### SM-07 - The cached-profile hint outlived logout
-
-- Status: `Fixed`
-- Defect: `session-hint.ts` latched `cachedProfile` on the first hit and nothing cleared it, so a signed-out browser still promised the authed shell on the next cold boot.
-- Evidence: [session-hint.ts](src/main/ui/lib/session-hint.ts) exported `hasCachedSession` with a module-level latch and registered no cache clear.
-- Trace:
-  1. A signed-in boot reads the cached session and latches the hint.
-  2. The person signs out. The session cache is cleared but the hint is not.
-  3. The next cold boot reads the hint as true and renders the workspace shell.
-  4. `bootstrap()` finds no token and flips to `guest`, so the shell flashes and then leaves.
-- Invariant: any cache that promises an authed shell must die with the account caches.
-- Fix: clear the hint in the same registry hook that wipes the register caches on logout, 401 and account switch.
-- Guard now: [session-hint.ts](src/main/ui/lib/session-hint.ts) line 29 `registerDataCache(() => {` with line 30 `cachedProfile = false;`.
-- Regression test: [auth-state.test.ts](tests/unit/auth-state.test.ts) line 684 "the boot-time session hint resets when the account caches are wiped", line 692 "logout clears the boot-time hint so a guest boots the guest shell".
-
-### Issue 2 (P0 High) - Client safe-save intent orphaning
-
-#### SM-08 - An identity token that includes the permission version orphaned the save
-
-- Status: `Fixed`
-- Defect: `perform()` compared `intent.account === registerAccountKey(user)`, and that key includes `permissionVersion` and the work-role version. A mid-flight permission bump therefore failed the comparison, and the early return skipped both the recovery panel and the unlock.
-- Evidence: [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts) compared a register account key; [query.ts](src/main/lib/query.ts) `registerAccountKey` at line 5 still hashes id, permission version and work-role version for query keys, which is correct there and wrong here.
-- Trace:
-  1. Staff press Save and the intent is stored with the current account key.
-  2. The write commits, or ends uncertain.
-  3. The owner changes that person's role, so `permissionVersion` rises and a later page read applies it.
-  4. `perform` reaches its success or recovery path, and `current()` now returns false, so it returns before `setRecovery`.
-  5. `pending` stays non-null, `recovery` stays null and `locked` is false. The guard is released, so Save looks available, but `save()` returns immediately: the button is dead and the intent is lost on remount, so a retry writes a duplicate record.
-  6. `check()` calls `perform` on the same intent, fails the same comparison, and the Check button is dead too.
-- Invariant: the identity that decides whether a save may finish is the user, not the permission that authorises it. The server keys its receipt on user and operation id.
-- Fix: compare user ids only. A different user drops the intent through `drop()`, which clears `pending`, `unresolvedWrite` and `recovery` together, so a live intent always has a visible recovery panel and the navigation guard is never released over an unresolved save. `unmount()` clears the busy flag while keeping `pending`, so a remount republishes the unresolved save instead of a stuck form.
-- Guard now: [use-operation-save.ts](src/main/ui/hooks/use-operation-save.ts) line 37 `userId: string | null` on `SaveIntent`, line 66 `createOperationSaveController`, line 99 `function sameUser`, line 104 `function drop`, line 113 `if (!sameUser(intent.userId))`, line 211 `if (sameUser(pending.userId) && recovery) return;` with line 212 `drop(pending)`, line 239 `unmount()` clearing `busy` at line 246.
-- Regression test: [use-operation-save.test.ts](src/main/ui/hooks/use-operation-save.test.ts) line 120 "a committed write clears the intent, unlocks the guard and reports the save", line 267 "signing out mid-write drops the intent instead of locking the guard", line 333 "a stale intent from another user never blocks this user's first save", line 357 "an unmount during an in-flight write cannot leave busy stuck after a remount", line 402 "a remount republishes the unresolved save instead of losing it".
-
-### Issue 3 (P1 Medium) - Order lifecycle guards
-
-#### SM-10 - Order status timestamp overwritten by a line-only change
-
-- Status: `Fixed`
-- Defect: `changeOrderStatus` wrote `statusChangedAt: now` unconditionally, so a line-level change that left `orders.status` alone still moved the order's status time.
-- Evidence: `changeOrderStatus` set `statusChangedAt: now` beside the derived status.
-- Trace:
-  1. An order is `in_progress` with two lines.
-  2. A status action completes one line, and the derived order status stays `in_progress`.
-  3. The update writes `status_changed_at = now` anyway.
-  4. Filters, aging and reports read a status change that never happened.
-- Invariant: `status_changed_at` records a status transition, not any write.
-- Fix: write the timestamp only when the derived status differs from the stored one, on both the status action and the plain edit.
-- Guard now: [orders-actions.ts](src/server/modules/orders-actions.ts) line 386 `statusChangedAt: status !== row.status ? now : row.statusChangedAt` inside `changeOrderStatus`, and the same guard at line 289 inside `updateOrder`.
-- Regression test: [orders.test.ts](src/server/modules/orders.test.ts) line 874 "a line change keeps the order status timestamp unless the order status moves".
-
-#### SM-11 - Dropping closed lines reverted an order to `open`
-
-- Status: `Fixed`
-- Defect: `updateOrder` derived the next status from the submitted lines only, then deleted and re-inserted them, so omitting a `completed` or `cancelled` line let a finished order become `open` with no transition and no reason.
-- Evidence: `updateOrder` called `deriveOrderStatus` on `nextLines` with no check against the stored lines.
-- Trace:
-  1. An order has one completed line and one open line.
-  2. A client PUT sends only the open line.
-  3. `nextLines` holds no completed line, so `deriveOrderStatus` returns `open`.
-  4. The order is updated to `open` and the completed line is deleted with no reason.
-  5. The completed work disappears from every report.
-- Invariant: `completed` and `cancelled` are terminal for a line; only a status action may change them.
-- Fix: reject an update that omits an existing closed line with 409 `invalid_order_transition`, before the next status is derived.
-- Guard now: [orders-actions.ts](src/server/modules/orders-actions.ts) line 258 `throw new OrderError("invalid_order_transition", 409)` for a dropped closed line, with `deriveOrderStatus` at line 279 running only after it.
-- Regression test: [orders.test.ts](src/server/modules/orders.test.ts) line 970 "an edit may drop an open line but never a completed or cancelled one", line 726 "update retains closed line status and accepts a renamed denier".
-
-### Issue 4 (P1 Medium) - Quality master concurrency
-
-#### SM-12 - Concurrent duplicate quality names
-
-- Status: `Fixed`
-- Defect: the duplicate check read all live qualities without a lock or a unique index, and `saveMaster` locks a record only when editing, so two creates on different staff accounts could both pass.
-- Evidence: [masters.ts](src/server/modules/masters.ts) `checkMasterLinks` scanned `qualities` with no lock held.
-- Trace:
-  1. Two staff open New quality with names that differ only by case or whitespace.
-  2. Both transactions read the live list and find no match.
-  3. Neither insert is serialized, so both commit.
-  4. Two qualities now share one name up to case and whitespace, and every picker lists both.
-- Invariant: a quality name is unique among live qualities, ignoring case and whitespace.
-- Fix: serialize quality writes on one settings row with the insert-then-`for update` pattern, and take that lock before the duplicate scan and the write.
-- Guard now: [masters.ts](src/server/modules/masters.ts) line 338 `const QUALITY_SAVE_LOCK_KEY = "lock:master:quality"`, line 347 `async function lockQualitySave`, called at line 442 before `checkMasterLinks` at line 443, which computes the case- and whitespace-insensitive name key at line 381, scans live names at line 389 and throws `master_name_taken` at line 391.
-- Regression test: [masters.test.ts](src/server/modules/masters.test.ts) line 1051 "a new quality takes the lock before scanning names and inserting", line 1074 "a renamed quality takes the same lock before scanning names and updating"; [tidb.test.ts](src/server/db/tidb.test.ts) line 124 "failed history rolls back the master rather than returning a saved record" scripts the same lock statements.
-
-### Issue 5 (P1 Medium) - Staff-login OTP state-machine hardening
-
-#### SM-15a - Repeat start answered 200 for a terminal request
-
-- Status: `Fixed`
-- Defect: a repeat start on a consumed, expired or exhausted request returned the stored request as if it were still usable, so a client could sit on a code that could never be claimed.
-- Evidence: `startStaffLogin` returned the stored row whenever the claim secret matched, whatever its state.
-- Trace:
-  1. A code is consumed and a session is issued.
-  2. A stale client retries start with the same request id and secret.
-  3. The handler returns 200 with the old expiry.
-  4. The client shows a code entry screen for a code that cannot succeed.
-- Invariant: a terminal request is indistinguishable from a wrong secret.
-- Fix: reject a terminal request with the generic `invalid_code` 400 answer, the same one a wrong claim secret gets, so eligibility stays indistinguishable.
-- Guard now: [otp-login.ts](src/server/auth/otp-login.ts) lines 239-243 test `existingStaff.consumedAt || existingStaff.expiresAt <= nowIso || existingStaff.attempts >= LOGIN_CODE_ATTEMPTS`, throwing `invalid_code` with the 400 default from [errors.ts](src/server/auth/errors.ts) line 21.
-- Regression test: [otp-login.test.ts](src/server/auth/otp-login.test.ts) line 377 `test.each` over consumed, expired and guess-exhausted: "repeating the start of a %s staff request is rejected".
-
-#### SM-15b - Client-chosen request id could collide on insert
-
-- Status: `Fixed`
-- Defect: the insert used the client's `requestId` as the primary key with no duplicate-key handling, so a concurrent identical id produced a 500 instead of a clean conflict.
-- Evidence: the insert ran outside a `try` that understood `isDuplicateKey`.
-- Trace:
-  1. A client retries start with the same request id from two tabs.
-  2. Both transactions read no row.
-  3. Both insert, and the second gets a duplicate key error.
-  4. The route maps an unknown error to 500.
-- Invariant: a client-chosen identifier may not turn a race into a server error.
-- Fix: catch the duplicate key and answer in the same generic `invalid_code` 400 shape as a wrong secret.
-- Guard now: [otp-login.ts](src/server/auth/otp-login.ts) line 310 `if (isDuplicateKey(error)) throw new AuthFlowError("invalid_code");`.
-
-#### SM-15c - Display-name edits invalidated live OTPs
-
-- Status: `Fixed`
-- Defect: `updateStaff` bumped `permissionVersion` on every save, so renaming a staff member invalidated a delivered code and hid it from the active-codes read.
-- Evidence: `updateStaff` wrote `permissionVersion: nextVersion(target.permissionVersion)` unconditionally.
-- Trace:
-  1. Staff ask for a code, and the row is stamped with the current permission version.
-  2. The owner fixes a spelling in the person's name and saves.
-  3. `permissionVersion` rises.
-  4. Claim compares the stamped version with the live one and refuses, and the active-codes read no longer lists it.
-- Invariant: a version that authorises work may only move when permissions, role or status change.
-- Fix: bump only when `status`, `phone`, `email`, `username` or `workRoleId` changes, and leave a rename alone. An unchanged full form keeps the version too.
-- Guard now: [staff.ts](src/server/auth/staff.ts) line 259 `const accessChanged =` over those five fields, written at lines 286 to 288.
-- Regression test: [staff.test.ts](src/server/auth/staff.test.ts) line 392 "a name-only edit keeps the permission version so live codes stay valid", line 413 "resaving an unchanged full form keeps the permission version", line 482 "clearing a stored email still advances permissions".
-
-### Issue 6 (P1 Medium) - Native shells and work-tabs state integrity
-
-#### SM-16 - Closing the WhatsApp tab wiped pending share folders
-
-- Status: `Fixed`
-- Defect: `closeWhatsAppTab` called `removeAllShareFiles` while keeping the signed-in guest alive, so a reopened tab still showed a queue whose files no longer existed and the attach step failed with ENOENT.
-- Evidence: the close-tab path cleared every share folder, attached ones included.
-- Trace:
-  1. A share is prepared, PDFs are written, and the queue holds the folder.
-  2. The person closes the WhatsApp tab and the guest survives.
-  3. `removeAllShareFiles` deletes the queue folder and every `pendingDeletes` folder.
-  4. The tab is reopened and the overlay still lists the file names from the surviving page.
-  5. Attach looks for a missing path and fails.
-- Invariant: the queue and the files it names are cleared together, or kept together.
-- Fix: `closeWhatsAppTab` clears the queue with `replaceQueue(null)` and leaves attached folders to their `pendingDeletes` TTL timers, since the page stays loaded and a file already handed over may still be uploading. `removeAllShareFiles` runs only in a full `closeWhatsApp` teardown.
-- Guard now: [window.ts](electron/whatsapp/window.ts) line 2107 `export function closeWhatsAppTab`, `replaceQueue(null)` at line 2120, `closeWhatsApp` at line 2136 calling `removeAllShareFiles()` at line 2189.
-- Regression test: [whatsapp-share.test.ts](tests/unit/whatsapp-share.test.ts) line 1253 "closing the tab keeps a handed-over PDF but deletes the waiting share", line 1281 "closing the tab mid-attach aborts the handoff and keeps the earlier one".
-
-#### SM-17 - Installer callback nullability and print view cleanup
-
-- Status: `Fixed`
-- Defect: `onUnknownSourcesReturn` declared `call: PluginCall`, so a settings return after process death crashed with an IllegalArgumentException instead of rejecting cleanly; `DocumentPrintPlugin` could also hold `printingView` after a render that never finished.
-- Evidence: the installer callback took a non-null call and the print plugin settled its call only from `onPageFinished`.
-- Trace:
-  1. The installer opens the unknown-sources settings page with `startActivityForResult`.
-  2. Android kills the process while that page is open.
-  3. The person returns, and Capacitor dispatches the result with no stored call.
-  4. A non-null Kotlin parameter throws, so the bridge logs a crash instead of a rejection.
-  5. Separately, a print whose `onPageFinished` never fires keeps `printingView` set, so every later print is refused.
-- Invariant: a bridge callback may always arrive without its call, and a view handle must die with its keep-alive.
-- Fix: declare the call nullable, track the settings hand-off in its own `unknownSourcesOp` slot and release it on destroy, and settle a stale op with `stalled`. The print plugin settles `pendingCall` once and clears the view on a load error, a renderer crash and destroy.
-- Guard now: [InstallerPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/InstallerPlugin.kt) line 115 `private var unknownSourcesOp: PluginCall?`, line 497 `private fun onUnknownSourcesReturn(call: PluginCall?, result: ActivityResult)`, line 235 `releaseStaleOp`, line 253 `releaseUnknownSourcesOp`. [DocumentPrintPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/DocumentPrintPlugin.kt) line 38 `private var pendingCall: PluginCall?`, line 116 `onReceivedError`, line 130 `onRenderProcessGone`, the single settle at line 146, line 165 `handleOnDestroy`.
-- Regression test: [performance-contracts.test.ts](tests/unit/performance-contracts.test.ts) line 854 "SM-17 keeps the Android installer callback nullable and settles a print call once". It asserts these Kotlin source contracts: the nullable `onUnknownSourcesReturn(call: PluginCall?, result: ActivityResult)`, the `unknownSourcesOp` slot released by `releaseUnknownSourcesOp()` only from a null call, the `pendingCall` slot, the one `settle(` that clears the slot before it resolves, and the `onReceivedError`, `onRenderProcessGone` and `handleOnDestroy` overrides, alongside the Android release APK build.
-
-#### SM-18 - Reconciled work tabs left the URL behind
-
-- Status: `Fixed`
-- Defect: `reconcile` recomputed `activeId` when a permission shrink removed the active tab but nothing navigated, so the store and the URL disagreed until the person clicked a tab.
-- Evidence: `reconcile` returned nothing and the component had no navigation after it.
-- Trace:
-  1. A staff member has a challan tab active and loses `challans.manage`.
-  2. Allowed paths shrink, `reconcile` drops the challan tab and activates another.
-  3. The URL still points at the challan route, so a reload or back gesture returns to a page they may not use.
-  4. The header shows the new active tab while the content is the removed one.
-- Invariant: the active work tab and the URL always describe the same page.
-- Fix: `reconcile` returns the surviving active href, or null when the active tab survived, and `useWorkTabs` replaces the route with it.
-- Guard now: [work-tabs.ts](src/main/store/work-tabs.ts) line 33 `reconcile: (allowedPaths: string[]) => string | null`, implementation at line 127, `return kept ? null : (tabs[0]?.href ?? null)` at line 137; [work-tabs.tsx](src/main/ui/components/work-tabs.tsx) line 220 `const next = state.reconcile(allowedPaths);` with `navigate(next, { replace: true })` at line 226.
-- Regression test: [work-tabs.test.ts](src/main/store/work-tabs.test.ts) line 124 "reconciliation names the page to show when it drops the active tab", line 140 "reconciliation leaves a surviving active tab alone and reports nothing".
-
-### Bug priority summary
-
-| Priority  | Issue   | Items                      | Machines                                          | Status  |
-| --------- | ------- | -------------------------- | ------------------------------------------------- | ------- |
-| P0 High   | Issue 1 | SM-04, SM-05, SM-06, SM-07 | Client auth store, session validity, session hint | `Fixed` |
-| P0 High   | Issue 2 | SM-08                      | Safe save                                         | `Fixed` |
-| P1 Medium | Issue 3 | SM-10, SM-11               | Order status                                      | `Fixed` |
-| P1 Medium | Issue 4 | SM-12                      | Quality master                                    | `Fixed` |
-| P1 Medium | Issue 5 | SM-15a, SM-15b, SM-15c     | Staff login OTP, staff account                    | `Fixed` |
-| P1 Medium | Issue 6 | SM-16, SM-17, SM-18        | WhatsApp queue, Android installer, work tabs      | `Fixed` |
-
-## Deferred and tracked non-defect gaps
-
-These are recorded so the refresh pass does not rediscover them as new defects. None is a bug against the current rules; each carries the status `Tracked / Deferred`.
-
-### SM-D1 - A purge date exists while physical purge is disabled
-
-- Status: `Tracked / Deferred`
-- `purge_at` is computed for orders, packing and challans, but physical purge stays disabled until the history and rollout prerequisites pass, per the planned implementation table in [backlog.md](backlog.md) and the Recycle bin rule in [spec.md](spec.md#unreviewed-implementation-inventory).
-- Only `purgeExpiredBin` deletes rows.
-- Owner: [backlog.md](backlog.md).
-
-### SM-D2 - No duplicate-name rule for `company`, `party`, `color` or `tare_item`
-
-- Status: `Tracked / Deferred`
-- `quality` rejects a duplicate name ignoring case and whitespace. The other four master kinds have no such check in `checkMasterLinks`, and [spec.md](spec.md#masters-and-change-history) states no rule for them yet.
-- Treating a missing rule as a bug would invent intent, so it stays a gap until the rule is written.
-
-## Verified-guarded concurrency summary
-
-These properties were read and confirmed in the code. They are the reason most of the machines above hold under load.
+These guards describe current source behavior. Live-load, provider and device acceptance stays in [backlog.md](backlog.md); this map makes no claim about unperformed runtime checks.
 
 | Property                                                | Where                                                                                                      | Why it holds                                                                                  |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |

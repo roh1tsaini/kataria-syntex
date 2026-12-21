@@ -17,28 +17,29 @@
 
 ## Docs
 
-| File                                                         | Read for                                                                          |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [AGENTS.md](AGENTS.md)                                       | Agent rules, business context, decisions and verification                         |
-| [AI models](AI-MODELS.md)                                    | Coordinator and sub-agent roles, model selection, concurrency and thinking levels |
-| [DEPLOY.md](DEPLOY.md)                                       | Setup, CI, releases, signing and backups                                          |
-| [Security review](SECURITY-REVIEW.md)                        | Security findings, free-tier limits and implementation coverage                   |
-| [Dependency findings](SECURITY-DEPENDENCIES.md)              | Lockfile advisory inventory and runtime applicability                             |
-| [Business spec and Mermaid maps](apps/app/spec.md)           | Topic-by-topic rebuild decisions, limits and separate code inventory              |
-| [App design](apps/app/design.md)                             | Exact UI tokens, layouts, screen recipes and verification                         |
-| [State machines](apps/app/state-machines.md)                 | State machines, transitions, guards and defects                                   |
-| [Backlog](apps/app/backlog.md)                               | Planned work, implementation gaps and open decisions                              |
-| [Assumptions](ASSUMPTIONS.md)                                | Decisions taken without the owner, for later review                               |
-| [Website reference](apps/web/APP.md)                         | Pages, inquiries, content and SEO                                                 |
-| [Website design](apps/web/design.md)                         | Public-site identity and responsive rules                                         |
-| [Brand and print comparison index](design-compare/README.md) | Scratch identity, visiting-card and print galleries                               |
+Doc ownership is defined once in [AGENTS.md](AGENTS.md) Section 5; this index says what to read each file for.
+
+| File                                                         | Read for                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| [AGENTS.md](AGENTS.md)                                       | How agents work here: routing, rules, commands and verification          |
+| [AI models](AI-MODELS.md)                                    | Which model and role handles each kind of work                           |
+| [DEPLOY.md](DEPLOY.md)                                       | Provisioning, CI lanes, releases, signing and backups                    |
+| [Security review](SECURITY-REVIEW.md)                        | Current security controls, exposure and residual risks                   |
+| [Dependency findings](SECURITY-DEPENDENCIES.md)              | Locked dependency versions and advisory triage                           |
+| [Business spec and Mermaid maps](apps/app/spec.md)           | Business rules, limits and maps (the contract); allowances in Section 11 |
+| [App design](apps/app/design.md)                             | UI tokens, layouts and screen recipes                                    |
+| [State machines](apps/app/state-machines.md)                 | State machines, invariants and transition tables                         |
+| [Backlog](apps/app/backlog.md)                               | Planned work and open decisions                                          |
+| [Assumptions](ASSUMPTIONS.md)                                | Unresolved decisions awaiting Rohit's review                             |
+| [Website reference](apps/web/APP.md)                         | Website pages, inquiries, content and SEO                                |
+| [Website design](apps/web/design.md)                         | Public-site identity and responsive rules                                |
+| [Brand and print comparison index](design-compare/README.md) | Scratch identity, visiting-card and print galleries                      |
 
 - [Complete brand studio](design-compare/brand-identity-compare.html): offline logo, font, colour, card and website comparisons.
 - [Website design studies](apps/web/design-compare/README.md): scratch website and yarn previews.
-- Quick links for business-app discussion: [topic guide](apps/app/spec.md#reading-guide), [OTP rules and map](apps/app/spec.md#authentication---staff-otps), [flexible processing map](apps/app/spec.md#flexible-processing-job-work-and-matching) and [open questions](apps/app/backlog.md#rebuild-requirements-discussion-active).
+- Quick links for business-app discussion: [topic guide](apps/app/spec.md#reading-guide), [OTP rules and map](apps/app/spec.md#authentication---staff-otps), [flexible processing map](apps/app/spec.md#flexible-processing-job-work-and-matching) and [open questions](apps/app/backlog.md#rebuild-requirements).
 - One fact, one owner: [AGENTS.md](AGENTS.md) Section 5. Scratch folders are never product references: [AGENTS.md](AGENTS.md) Section 2.
 
 ## Business-app documentation
 
-- Edit [apps/app/spec.md](apps/app/spec.md). Keep each topic's rules, decisions, limits and Mermaid diagrams together, with confirmed, open, deferred and current-code behavior clearly labelled.
-- Mermaid maps live only as fenced `mermaid` blocks in the Markdown; there is no separate HTML copy.
+- Doc-writing rules: [AGENTS.md](AGENTS.md) Section 1.1. Business-app rules, decisions, limits and Mermaid maps live in [apps/app/spec.md](apps/app/spec.md).
