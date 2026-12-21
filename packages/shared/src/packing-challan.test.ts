@@ -11,7 +11,11 @@ import {
   jobWorkSendRecordSchema,
   packingFieldsSchema,
 } from "./packing-challan";
-import { packingBoxWeights } from "./packing-challan-core";
+import {
+  challanRowWeights,
+  challanTareBreakdown,
+  packingBoxWeights,
+} from "./packing-challan-core";
 
 const box = {
   key: "box1",
@@ -321,6 +325,155 @@ describe("packing and challan links", () => {
     });
     expect(legacySend.sendNo).toBe("JW1-1");
     expect("vehicleNo" in legacySend).toBe(false);
+  });
+});
+
+describe("challan tare formula", () => {
+  const looseRow = {
+    key: "loose1",
+    sourceBatchId: null,
+    boxNo: "",
+    lotNo: "L1",
+    denier: "30",
+    colorId: null,
+    colorLabel: "",
+    bags: "1",
+    cones: "20",
+    grossKg: "25",
+    lessKg: null,
+  };
+  const tare = {
+    tareItems: [{ id: "tube-1", label: "Paper tube", grams: 100 }],
+    baseTareGrams: 200,
+  };
+
+  test("formula tare follows cones and header items", () => {
+    expect(challanRowWeights(looseRow, tare)).toEqual({
+      grossKg: 25,
+      lessKg: 2.2,
+      netKg: 22.8,
+    });
+    const breakdown = challanTareBreakdown(looseRow, tare);
+    expect(breakdown.mode).toBe("formula");
+    expect(breakdown.cones).toBe(20);
+    expect(breakdown.items).toEqual([
+      { id: "tube-1", label: "Paper tube", grams: 100, totalKg: 2 },
+    ]);
+    expect(breakdown.baseTareKg).toBe(0.2);
+    expect(breakdown.formulaLessKg).toBe(2.2);
+    expect(breakdown.lessKg).toBe(2.2);
+    expect(breakdown.netKg).toBe(22.8);
+  });
+
+  test("sums every header tare item per cone", () => {
+    const header = {
+      tareItems: [
+        { id: "tube-1", label: "Paper tube", grams: 100 },
+        { id: "tube-2", label: "PVC tube", grams: 42 },
+      ],
+      baseTareGrams: 50,
+    };
+    const row = { ...looseRow, cones: "10", grossKg: "15" };
+    expect(challanRowWeights(row, header)).toEqual({
+      grossKg: 15,
+      lessKg: 1.47,
+      netKg: 13.53,
+    });
+    const breakdown = challanTareBreakdown(row, header);
+    expect(breakdown.items.map((item) => item.totalKg)).toEqual([1, 0.42]);
+    expect(breakdown.baseTareKg).toBe(0.05);
+    expect(breakdown.formulaLessKg).toBe(1.47);
+  });
+
+  test("an empty header leaves the formula tare at zero", () => {
+    expect(challanRowWeights(looseRow)).toEqual({
+      grossKg: 25,
+      lessKg: 0,
+      netKg: 25,
+    });
+    expect(
+      challanRowWeights(looseRow, { tareItems: [], baseTareGrams: 0 }),
+    ).toEqual({ grossKg: 25, lessKg: 0, netKg: 25 });
+    const breakdown = challanTareBreakdown(looseRow, {
+      tareItems: [],
+      baseTareGrams: 0,
+    });
+    expect(breakdown.mode).toBe("zero");
+    expect(breakdown.items).toEqual([]);
+    expect(breakdown.formulaLessKg).toBe(0);
+  });
+
+  test("a typed row tare overrides the header formula", () => {
+    const direct = { ...looseRow, lessKg: "2.5" };
+    expect(challanRowWeights(direct, tare)).toEqual({
+      grossKg: 25,
+      lessKg: 2.5,
+      netKg: 22.5,
+    });
+    expect(challanTareBreakdown(direct, tare).mode).toBe("direct");
+
+    const cleared = { ...looseRow, lessKg: "" };
+    expect(challanRowWeights(cleared, tare)).toEqual({
+      grossKg: 25,
+      lessKg: 0,
+      netKg: 25,
+    });
+    const breakdown = challanTareBreakdown(cleared, tare);
+    expect(breakdown.mode).toBe("direct");
+    expect(breakdown.formulaLessKg).toBe(2.2);
+    expect(breakdown.lessKg).toBe(0);
+  });
+
+  test("a packed box row keeps its saved tare and ignores the header formula", () => {
+    const packedRow = {
+      ...looseRow,
+      sourceBatchId: "batch1",
+      boxNo: "BOX-1",
+      lessKg: "0.6",
+    };
+    expect(challanRowWeights(packedRow, tare)).toEqual({
+      grossKg: 25,
+      lessKg: 0.6,
+      netKg: 24.4,
+    });
+    expect(challanTareBreakdown(packedRow, tare).mode).toBe("packed");
+    expect(challanRowWeights({ ...packedRow, lessKg: null }, tare).lessKg).toBe(
+      0,
+    );
+  });
+
+  test("challan schema defaults header tare and applies formula to null rows", () => {
+    const parsed = challanFieldsSchema.parse({
+      ...challan,
+      rows: [looseRow],
+    });
+    expect(parsed.tareItems).toEqual([]);
+    expect(parsed.baseTareGrams).toBe(0);
+    expect(parsed.rows[0]?.lessKg).toBeNull();
+    const withFormula = challanFieldsSchema.parse({
+      ...challan,
+      tareItems: tare.tareItems,
+      baseTareGrams: tare.baseTareGrams,
+      rows: [looseRow],
+    });
+    expect(withFormula.tareItems).toEqual(tare.tareItems);
+    expect(withFormula.baseTareGrams).toBe(200);
+  });
+
+  test("challan schema rejects a row whose header tare reaches its gross", () => {
+    const tooHeavy = {
+      ...challan,
+      tareItems: tare.tareItems,
+      baseTareGrams: tare.baseTareGrams,
+      rows: [{ ...looseRow, grossKg: "2.2" }],
+    };
+    expect(challanFieldsSchema.safeParse(tooHeavy).success).toBe(false);
+    expect(
+      challanFieldsSchema.safeParse({
+        ...tooHeavy,
+        rows: [{ ...looseRow, grossKg: "2.201" }],
+      }).success,
+    ).toBe(true);
   });
 });
 

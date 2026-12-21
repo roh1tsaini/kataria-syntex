@@ -369,7 +369,7 @@ export function demoAnalysisApi({
       }
       for (const challan of challans) {
         for (const row of challan.rows) {
-          groupOf(row).dispatchedKg += challanRowWeights(row).netKg;
+          groupOf(row).dispatchedKg += challanRowWeights(row, challan).netKg;
         }
       }
       // Ready cartons come from the whole free pool, including receives that

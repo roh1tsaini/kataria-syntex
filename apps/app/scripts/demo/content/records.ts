@@ -24,6 +24,7 @@ import type {
   JobWorkReceiveRecord,
   JobWorkSendRecord,
   PackingRecord,
+  TareItemSnapshot,
 } from "@kataria-syntex/shared/packing-challan";
 import {
   challanRowWeights,
@@ -616,7 +617,7 @@ export function createDemoRecords() {
     closedManually?: boolean;
     rows: Array<ImportRow | LooseRow>;
   }): JobWorkSendRecord => {
-    const weights = input.rows.map(challanRowWeights);
+    const weights = input.rows.map((row) => challanRowWeights(row));
     return {
       companyId: "demo-company",
       date: input.date,
@@ -745,9 +746,15 @@ export function createDemoRecords() {
     orderId?: string | null;
     orderNo?: string;
     remarks?: string;
+    tareItems?: TareItemSnapshot[];
+    baseTareGrams?: number;
     rows: Array<ImportRow | LooseRow>;
   }): ChallanRecord => {
-    const weights = input.rows.map(challanRowWeights);
+    const tareItems = input.tareItems ?? [];
+    const baseTareGrams = input.baseTareGrams ?? 0;
+    const weights = input.rows.map((row) =>
+      challanRowWeights(row, { tareItems, baseTareGrams }),
+    );
     return {
       companyId: "demo-company",
       challanType: input.challanType,
@@ -760,6 +767,8 @@ export function createDemoRecords() {
       orderNo: input.orderNo ?? "",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
+      tareItems,
+      baseTareGrams,
       remarks: input.remarks ?? "",
       rows: input.rows,
       id: input.id,

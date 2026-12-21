@@ -124,7 +124,7 @@
   justify-content: space-between;
   gap: var(--space-inline);
   padding: var(--space-1) var(--control-px);
-  border: var(--border-w) solid transparent;
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--muted);
   color: var(--foreground);
@@ -132,9 +132,10 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   line-height: var(--leading-body);
+  cursor: default;
 }
 
-/* A read-only field holding a derived value shares the muted, borderless
+/* A read-only field holding a derived value shares the bordered, muted
    `.ui-input[data-readonly]` look owned by job-work.css, so receipts and
    worker arrivals use the same result styling as these forms. */
 
@@ -359,6 +360,7 @@
 
 @media (forced-colors: active) {
   .draft-derived-value,
+  .draft-derived-value[data-invalid],
   .draft-totals-bar {
     border-color: CanvasText;
   }

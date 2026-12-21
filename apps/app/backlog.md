@@ -51,6 +51,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **Challans:** decide permitted fields on challan rows without a box; custom challan types (heading, series, direction, columns, stock effect, numbering); statutory challan fields and copy count (confirm with Rohit's adviser).
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
+- **Tare strip migration:** extending the Challan single **Tare items** + **Base tare** strip (and removing **Manual** checkboxes and legacy `tube*` / `box*` tare fields) to Packing, Job Work Receive and Job Work Send waits on Rohit's go-ahead.
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports and stickers:** decide party report remarks meaning and relation to delivery address.
 - **Masters deletion and Recycle bin:** decide whether master records get Delete and Recycle bin support (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows. Color recipes use the Recycle bin; master deletion stays a separate decision.

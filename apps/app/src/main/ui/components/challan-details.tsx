@@ -1,12 +1,16 @@
 import { PencilLine, Printer, RotateCcwClock, Trash } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { challanRowWeights } from "@kataria-syntex/shared/packing-challan-core";
+import {
+  challanRowWeights,
+  challanTareBreakdown,
+} from "@kataria-syntex/shared/packing-challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
+import { TareBreakdownTrigger } from "./tare-controls";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
@@ -141,7 +145,8 @@ export function ChallanDetailsPage({
       <section className="job-section" aria-label="Items">
         <h2 className="job-detail-title">Items</h2>
         {record.rows.map((row, index) => {
-          const weights = challanRowWeights(row);
+          const weights = challanRowWeights(row, record);
+          const breakdown = challanTareBreakdown(row, record);
           const itemTitle = `Item ${index + 1}`;
           return (
             <section className="job-batch" key={row.key} aria-label={itemTitle}>
@@ -204,7 +209,12 @@ export function ChallanDetailsPage({
                 <div>
                   <dt>Tare weight</dt>
                   <dd>
-                    <KgValue kg={weights.lessKg} />
+                    <TareBreakdownTrigger
+                      breakdown={breakdown}
+                      label={`Tare breakdown, ${itemTitle}`}
+                    >
+                      <KgValue kg={weights.lessKg} />
+                    </TareBreakdownTrigger>
                   </dd>
                 </div>
                 <div>

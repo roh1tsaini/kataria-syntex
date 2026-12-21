@@ -11,6 +11,7 @@ import type {
   JobWorkSendRecord,
 } from "./packing-challan";
 import { challanRowWeights } from "./packing-challan-core";
+import type { TareHeader } from "./packing-challan-core";
 import { financialYearLabel, printBoxNo } from "./print-format";
 
 type CompanyMaster = Extract<MasterRecord, { kind: "company" }>;
@@ -77,9 +78,10 @@ export function colorMap(
 function challanViewRows(
   rows: readonly ChallanFields["rows"][number][],
   colors: ReadonlyMap<string, ColorMaster>,
+  tare?: TareHeader,
 ): DeliveryChallanView["rows"] {
   return rows.map((row) => {
-    const weights = challanRowWeights(row);
+    const weights = challanRowWeights(row, tare);
     const bags = row.bags ? Number(row.bags) : null;
     const cones = row.cones ? Number(row.cones) : null;
     return {
@@ -151,7 +153,7 @@ export function deliveryChallanView(
     party: partyFromMaster(party, record.partyName),
     deliveryAt,
     remarks: record.remarks,
-    rows: challanViewRows(record.rows, sources.colors),
+    rows: challanViewRows(record.rows, sources.colors, record),
     copies,
   };
 }

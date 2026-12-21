@@ -42,6 +42,13 @@ const quantity = (max: number, whole = false) =>
 const count = quantity(1_000_000, true);
 const weight = quantity(100_000_000);
 
+export const tareItemSnapshotSchema = object({
+  id,
+  label: text(120).min(1),
+  grams: zNumber().nonnegative().max(1_000_000),
+});
+export type TareItemSnapshot = ZodInfer<typeof tareItemSnapshotSchema>;
+
 const box = object({
   key: id,
   boxNo: text(32),
@@ -104,6 +111,20 @@ const item = object({
   lessKg: weight,
 });
 
+const challanItem = object({
+  key: id,
+  sourceBatchId: id.nullable(),
+  boxNo: text(32),
+  lotNo: text(60),
+  denier: text(60),
+  colorId: id.nullable(),
+  colorLabel: text(120),
+  bags: count,
+  cones: count,
+  grossKg: weight,
+  lessKg: weight.nullable().default(null),
+});
+
 export const challanSeriesSchema = text(16)
   .min(1)
   .regex(/^[A-Za-z0-9/-]+$/)
@@ -121,8 +142,10 @@ const challan = object({
   orderNo: text(32).default(""),
   deliveryLocationId: id.nullable(),
   deliveryLocationLabel: text(1000),
+  tareItems: array(tareItemSnapshotSchema).max(50).default([]),
+  baseTareGrams: zNumber().nonnegative().max(1_000_000).default(0),
   remarks: text(1000),
-  rows: array(item).min(1).max(100),
+  rows: array(challanItem).min(1).max(100),
 });
 
 export const challanFieldsSchema = challan.refine((value) => {
@@ -153,7 +176,7 @@ export const challanFieldsSchema = challan.refine((value) => {
       (row) =>
         (row.sourceBatchId !== null ||
           (Boolean(row.lotNo || row.boxNo) && Boolean(row.denier))) &&
-        challanRowWeights(row).netKg > 0,
+        challanRowWeights(row, value).netKg > 0,
     )
   );
 });
@@ -251,6 +274,8 @@ export const jobWorkSendFieldsSchema = jobWorkSend.superRefine((value, ctx) => {
       });
   });
 });
+
+export type JobWorkSendFields = ZodInfer<typeof jobWorkSend>;
 
 export const jobWorkSendSaveSchema = object({
   ...save,

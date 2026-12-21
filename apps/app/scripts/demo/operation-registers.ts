@@ -604,12 +604,14 @@ export function demoOperationRegisters(
   function recordNeeds(record: Entry | null): Map<string, number> {
     const needs = new Map<string, number>();
     if (!record || isPacking(record) || isReceive(record)) return needs;
+    const tare = isChallan(record) ? record : undefined;
     for (const row of record.rows) {
       if (!row.sourceBatchId) continue;
       needs.set(
         row.sourceBatchId,
         roundKg3(
-          (needs.get(row.sourceBatchId) ?? 0) + challanRowWeights(row).netKg,
+          (needs.get(row.sourceBatchId) ?? 0) +
+            challanRowWeights(row, tare).netKg,
         ),
       );
     }
@@ -1656,7 +1658,7 @@ export function demoOperationRegisters(
         input.fields.orderNo,
       ),
     };
-    const weights = fields.rows.map(challanRowWeights);
+    const weights = fields.rows.map((row) => challanRowWeights(row));
     return {
       ...fields,
       id,

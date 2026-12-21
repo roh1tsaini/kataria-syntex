@@ -104,7 +104,7 @@ export function dispatchReportView(
       partyName: record.partyName,
       remarks: record.remarks,
       rows: record.rows.map((row) => {
-        const weights = challanRowWeights(row);
+        const weights = challanRowWeights(row, record);
         return {
           boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
           bags: row.bags ? Number(row.bags) : null,

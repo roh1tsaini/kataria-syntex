@@ -463,7 +463,7 @@ function godownRows(
   for (const challan of decoded.challans)
     for (const row of challan.rows)
       entry(row.lotNo, row.denier, row.colorId, row.colorLabel).dispatchedKg +=
-        challanRowWeights(row).netKg;
+        challanRowWeights(row, challan).netKg;
   for (const row of ready) {
     const group = entry(
       row.lotNo ?? "",

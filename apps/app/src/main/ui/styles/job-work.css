@@ -374,26 +374,48 @@
   padding-bottom: var(--space-grid);
 }
 
-/* A field that holds a derived value reads as a result, not as something to
-   type into: no field edge, muted surface, figures at body size. Packing,
-   challans, receipts and worker arrivals share this one rule. */
-.ui-input[data-readonly],
+/* A field that holds a derived or locked value reads as a result, not as
+   something to type into: muted surface, thin field edge, figures at body
+   size. Packing, challans, receipts and worker arrivals share this one rule. */
+.ui-input[data-readonly]:not([data-slot="input-group-control"]),
 .ui-input-group:has(> [data-readonly]) {
   min-height: var(--control-h);
-  border-color: transparent;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
   background: var(--muted);
   color: var(--foreground);
   font-size: var(--text-body);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  cursor: default;
 }
-/* The hover step only cancels the shared field edge on pointers that can
-   hover; a touch screen's sticky hover never lifts the result's calm edge. */
+.ui-input[data-readonly]:not([data-slot="input-group-control"]) {
+  padding: var(--space-1) var(--control-px);
+  caret-color: transparent;
+}
+.ui-input-group:has(> [data-readonly]) {
+  justify-content: space-between;
+}
+.ui-input-group:has(> [data-readonly]) [data-slot="input-group-control"] {
+  cursor: default;
+  caret-color: transparent;
+}
+/* Hover and focus never lift or ring a locked field. */
 @media (hover: hover) {
-  .ui-input[data-readonly]:hover,
+  .ui-input[data-readonly]:not([data-slot="input-group-control"]):hover,
   .ui-input-group:has(> [data-readonly]):hover {
-    border-color: transparent;
+    border-color: var(--border);
   }
+}
+.ui-input[data-readonly]:not([data-slot="input-group-control"]):focus,
+.ui-input[data-readonly]:not([data-slot="input-group-control"]):focus-visible,
+.ui-input-group:has(> [data-readonly]):focus-within,
+.ui-input-group:has(> [data-readonly]):has(
+    [data-slot="input-group-control"]:focus-visible
+  ) {
+  border-color: var(--border);
+  outline: none;
+  box-shadow: none;
 }
 .ui-input[data-readonly][aria-invalid="true"],
 .ui-input-group:has(> [data-readonly][aria-invalid="true"]) {
@@ -403,9 +425,107 @@
 }
 @media (forced-colors: active) {
   .ui-input[data-readonly],
-  .ui-input-group:has(> [data-readonly]) {
+  .ui-input[data-readonly][aria-invalid="true"],
+  .ui-input-group:has(> [data-readonly]),
+  .ui-input-group:has(> [data-readonly][aria-invalid="true"]) {
     border-color: CanvasText;
   }
+}
+
+/* Challan tare strip and breakdown popover. */
+.tare-header-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-grid);
+  min-width: 0;
+}
+.tare-header-strip > * {
+  min-width: 0;
+}
+.tare-items-trigger {
+  width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+  gap: var(--space-inline);
+  text-align: left;
+}
+.tare-items-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tare-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
+}
+.tare-input-wrap > :is(.ui-input-group, .ui-input) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.tare-breakdown-btn {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.tare-breakdown-anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--shape-sm);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  font-variant-numeric: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: help;
+}
+.tare-breakdown-anchor:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+.tare-breakdown-popover.ui-popover {
+  width: min(20rem, calc(100vw - 2 * var(--gutter)));
+  gap: var(--space-2);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+.tare-breakdown-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tare-breakdown-divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: var(--border-w) solid var(--border);
+}
+.tare-breakdown-total {
+  margin: 0;
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tare-breakdown-action {
+  align-self: flex-start;
+}
+@media (width <= 360px) {
+  .tare-header-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+:root[data-text-large] .tare-header-strip {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Receipt weights (Decision 12): plain section, Net first and larger, Gross & Tare below */
@@ -681,21 +801,36 @@
     flex-shrink: 0;
   }
 
-  /* A derived read-only output (a running total) sits flush right on the same
-   * vertical rhythm as the inputs beside it. */
+  /* A derived read-only output (a running total) sits in the same muted,
+   * bordered box as the editable fields beside it. */
   .entry-cell-derived {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
+    gap: var(--space-inline);
+    width: 100%;
     min-height: var(--control-h);
+    padding: var(--space-1) var(--control-px);
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--muted);
     color: var(--foreground);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    cursor: default;
   }
   /* A derived value that fails validation (a negative net) reads in the
-   * destructive ink, matching the inline FieldError beneath it. */
+   * destructive ink, edge and soft fill, matching the inline FieldError. */
   .entry-cell-derived[data-invalid] {
+    border-color: var(--destructive);
+    background: var(--destructive-soft);
     color: var(--destructive);
+  }
+  @media (forced-colors: active) {
+    .entry-cell-derived,
+    .entry-cell-derived[data-invalid] {
+      border-color: CanvasText;
+    }
   }
 
   /* Column headers name each field, so a FieldLabel inside a cell stays

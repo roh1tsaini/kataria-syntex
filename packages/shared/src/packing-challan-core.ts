@@ -1,5 +1,9 @@
 import { tareLessGrams } from "./master-normalize";
-import type { ChallanFields, PackingFields } from "./packing-challan";
+import type {
+  ChallanFields,
+  PackingFields,
+  TareItemSnapshot,
+} from "./packing-challan";
 
 export const CHALLAN_SERIES = {
   delivery: "DC1",
@@ -161,10 +165,77 @@ export function packingBoxWeights(
   return { grossKg, lessKg, cones, netKg: roundKg3(grossKg - lessKg) };
 }
 
-export function challanRowWeights(row: ChallanFields["rows"][number]) {
+export type TareHeader = {
+  tareItems?: readonly TareItemSnapshot[];
+  baseTareGrams?: number;
+};
+
+export type ChallanTareBreakdown = {
+  mode: "packed" | "direct" | "formula" | "zero";
+  cones: number;
+  items: { id: string; label: string; grams: number; totalKg: number }[];
+  baseTareKg: number;
+  formulaLessKg: number;
+  lessKg: number;
+  netKg: number;
+};
+
+function typedKg(value: string | null): number | null {
+  if (value === null) return null;
+  const kg = Number(value);
+  return Number.isFinite(kg) ? roundKg3(kg) : null;
+}
+
+export function challanTareBreakdown(
+  row: ChallanFields["rows"][number],
+  tare?: TareHeader,
+): ChallanTareBreakdown {
   const grossKg = roundKg3(Number(row.grossKg));
-  const lessKg = roundKg3(Number(row.lessKg));
-  return { grossKg, lessKg, netKg: roundKg3(grossKg - lessKg) };
+  const cones = Number(row.cones) || 0;
+  const tareItems = tare?.tareItems ?? [];
+  const baseTareGrams = tare?.baseTareGrams ?? 0;
+  const sumGrams = tareItems.reduce((sum, item) => sum + item.grams, 0);
+  const items = tareItems.map((item) => ({
+    id: item.id,
+    label: item.label,
+    grams: item.grams,
+    totalKg: roundKg3((cones * item.grams) / 1000),
+  }));
+  const baseTareKg = roundKg3(baseTareGrams / 1000);
+  const formulaLessKg = roundKg3((cones * sumGrams + baseTareGrams) / 1000);
+  let mode: ChallanTareBreakdown["mode"];
+  let lessKg: number;
+  if (row.sourceBatchId !== null) {
+    mode = "packed";
+    lessKg = typedKg(row.lessKg) ?? 0;
+  } else if (row.lessKg !== null) {
+    mode = "direct";
+    lessKg = typedKg(row.lessKg) ?? 0;
+  } else {
+    lessKg = formulaLessKg;
+    mode =
+      formulaLessKg > 0 || tareItems.length > 0 || baseTareGrams > 0
+        ? "formula"
+        : "zero";
+  }
+  return {
+    mode,
+    cones,
+    items,
+    baseTareKg,
+    formulaLessKg,
+    lessKg,
+    netKg: roundKg3(grossKg - lessKg),
+  };
+}
+
+export function challanRowWeights(
+  row: ChallanFields["rows"][number],
+  tare?: TareHeader,
+) {
+  const grossKg = roundKg3(Number(row.grossKg));
+  const { lessKg, netKg } = challanTareBreakdown(row, tare);
+  return { grossKg, lessKg, netKg };
 }
 
 export const OPERATION_KINDS = [

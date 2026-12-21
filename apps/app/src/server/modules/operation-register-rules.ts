@@ -44,12 +44,14 @@ export function stockNeeds(record: OperationRecord | null) {
   const needs = new Map<string, number>();
   if (!record) return needs;
   const rows = "challanType" in record || "sendNo" in record ? record.rows : [];
+  const tare = "challanType" in record ? record : undefined;
   for (const row of rows) {
     if (!row.sourceBatchId) continue;
     needs.set(
       row.sourceBatchId,
       roundKg3(
-        (needs.get(row.sourceBatchId) ?? 0) + challanRowWeights(row).netKg,
+        (needs.get(row.sourceBatchId) ?? 0) +
+          challanRowWeights(row, tare).netKg,
       ),
     );
   }
@@ -138,7 +140,7 @@ export function buildChallanRecord(
   ) {
     throw new RegisterError("operation_challan_reason_required", 400);
   }
-  const weights = fields.rows.map(challanRowWeights);
+  const weights = fields.rows.map((row) => challanRowWeights(row, fields));
   return {
     ...fields,
     financialYear:
@@ -173,7 +175,7 @@ export function buildJobWorkSendRecord(
   number: string,
 ): JobWorkSendRecord {
   const fields = input.fields;
-  const weights = fields.rows.map(challanRowWeights);
+  const weights = fields.rows.map((row) => challanRowWeights(row));
   return jobWorkSendRecordSchema.parse({
     ...fields,
     // Closing has its own action; an ordinary edit keeps the closed state.

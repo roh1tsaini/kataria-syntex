@@ -196,7 +196,7 @@ export function challanFields(data: ChallanRecord): DiffField[] {
       value: `${data.totalRows} ${data.totalRows === 1 ? "row" : "rows"} · ${data.totalCones} cones · ${fmtKg(data.totalNetKg)} kg net`,
     },
     ...data.rows.map((row, index) => {
-      const weights = challanRowWeights(row);
+      const weights = challanRowWeights(row, data);
       return {
         key: `row:${row.key}`,
         label: `Row ${index + 1}`,

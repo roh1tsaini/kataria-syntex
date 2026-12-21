@@ -505,6 +505,7 @@ export async function applyOperationStock(
     .for("update");
   const byId = new Map(rows.map((row) => [row.id, row]));
 
+  const nextTare = after && "challanType" in after ? after : undefined;
   const nextRows =
     after && ("challanType" in after || "sendNo" in after) ? after.rows : [];
   if (nextRows.some((row) => row.sourceBatchId)) {
@@ -534,7 +535,7 @@ export async function applyOperationStock(
         throw new RegisterError("operation_stock_changed");
       }
       const box = packed.get(batch.id);
-      const weight = challanRowWeights(item);
+      const weight = challanRowWeights(item, nextTare);
       if (
         !box ||
         box.boxNo !== item.boxNo ||

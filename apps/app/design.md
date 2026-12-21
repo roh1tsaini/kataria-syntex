@@ -290,7 +290,7 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 - An example placeholder starts with `e.g.`, so it never reads as a filled value.
 - A picker placeholder names the choice, as in **Choose sender**.
 - An optional picker whose clear label names a real default, such as **Undyed / Raw**, shows that label in the normal text color, while a genuine prompt keeps the muted placeholder color.
-- A derived value such as a calculated net weight carries a read-only flag and takes the borderless muted look.
+- A derived value such as a calculated net weight carries a read-only flag and takes the read-only field look: a soft `--muted` fill with a thin `--border` edge ([Weight input](#weight-input)).
 - An invalid submission focuses the first visible invalid control after its inline error renders.
 - A focused field has no shadow or outer halo. Its single solid border and inset outline both use `--ring` on valid fields and `--destructive` on invalid fields. The focused outline uses `--field-focus-w: 2px`, with `calc(-1 * var(--field-focus-w))` as its offset, at every app contrast and border contrast. On `.ui-input-group`, the outer group paints that one edge while the inner input control (`[data-slot="input-group-control"]`) drops its own border, outline and shadow. Focus never moves the field or its text.
 
@@ -577,7 +577,8 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 - Every weight field uses `WeightInput`. Measurement labels, unit conversion, persistence and validation follow [spec.md](spec.md#weight-input).
 - **Wide and phone:** use the same input group, with the value and unit inside the field at the shared height and radius. A section-level unit switch keeps its accessible name **Weight unit**.
-- Use the shared plain focus edge, the standard invalid edge and a phone numeric keyboard. Read-only nets keep the same box with muted text and no caret.
+- Use the shared plain focus edge, the standard invalid edge and a phone numeric keyboard for editable fields.
+- **Editable and read-only:** editable fields use a `--card` fill with a `--input` border. A read-only derived figure such as `Net` and a read-only locked packed-box field use a soft `--muted` fill with a thin `--border` edge, matching input height, radius and padding, with the value left and unit right. They show no hover, focus or caret, keeping them distinct from editable inputs.
 
 [weight-input.tsx](src/main/ui/components/weight-input.tsx).
 
@@ -624,6 +625,8 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Box weight fields read in one sequence everywhere: the wide table columns run `# | Gross | Tare | Net | Cones | Reject`, and the phone row order is `Gross`, `Tare`, `Net`, then `Cones`, `Reject`. `Net` is the auto-calculated read-only figure (`Gross - Tare`); the entry rule lives in [spec.md](spec.md#packing-challans-and-color-recipes).
 - Place **Save & print stickers** beside **Save packing**, shown once a non-reject box holds a weight. The save-and-print sequence is owned by [spec.md](spec.md#packing-challans-and-color-recipes).
 - **Challans** put date, type and party in the shared three-column header, and the type's description names the next number, such as **Next: DC1-1 · FY 2026-27**, instead of a read-only field.
+- **Challan tare strip:** above the item rows, one reusable strip holds a **Tare items** multi-select from the Tare items master (each selected item's weight multiplied per cone) and an optional **Base tare** flat weight in grams subtracted per row or box (blank reads `0`). Each row's **Tare** is editable with no **Manual** checkbox; typed or cleared values stay fixed when cones or the header tare change, and blank reads `0`.
+- **Tare breakdown popover:** saved challan detail headers show only the combined Tare total, with no separate Tare items or Base tare lines. Hover on PC or tap on phone on a row's Tare opens the shared `Popover` (`openOnHover` on PC, tap on phone): **Entered directly** for overridden rows, **From packed box** for packed rows, or each selected item plus **Base tare** for formula rows. In edit mode, **Use formula** appears when the row is overridden and the header has a non-zero formula.
 - Delivery address sits above the items. An item reads its box number, lot, denier and colour from its stock source, and those rows appear only once a source is picked.
 - **Pick packed boxes** appears while unused boxes remain, opening one checklist of a checkbox, the box number and one muted line of lot, denier, cones, gross weight and shade. On wide it is the leading outline pill of the page's top action row, before **Save & print** and **Save challan**; on phone it stays beside add item, so the pinned bottom bar keeps only the save actions. The action counts its ticks and appends one whole-box row per tick alongside direct weight rows (all three challan types and box-sorting rules in [spec.md](spec.md#packing-challans-and-color-recipes) and [spec.md](spec.md#flexible-processing-job-work-and-matching)).
 - **Save & print** sits beside **Save challan**, and the saved notice carries print once the server returns the record id.

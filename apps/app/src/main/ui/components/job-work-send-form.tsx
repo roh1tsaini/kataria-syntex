@@ -18,7 +18,7 @@ import {
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
   jobWorkSendFieldsSchema,
-  type ChallanFields,
+  type JobWorkSendFields,
   type JobWorkSendRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
@@ -104,7 +104,7 @@ import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 
 /** A save row plus the two entry-only facts the shared schema never stores. */
-export type SendRowDraft = ChallanFields["rows"][number] & {
+export type SendRowDraft = JobWorkSendFields["rows"][number] & {
   manualLess: boolean;
 };
 
