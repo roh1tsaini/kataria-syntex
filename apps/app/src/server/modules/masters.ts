@@ -256,26 +256,14 @@ async function lockQualitySave(tx: Transaction, now: string): Promise<void> {
 }
 
 /**
- * Links a master points at must be live records: a party's default broker
- * (never itself). Quality names are unique once trimmed, case-folded and
- * spaces collapsed, which the database cannot index.
+ * Quality names are unique once trimmed, case-folded and spaces collapsed,
+ * which the database cannot index.
  */
 async function checkMasterLinks(
   tx: Transaction,
   input: MasterInput,
   recordId: string,
 ): Promise<void> {
-  if (input.kind === "party" && input.defaultBrokerId) {
-    if (input.defaultBrokerId === recordId)
-      throw new MasterError("invalid_request");
-    const broker = await tx
-      .select({ id: parties.id })
-      .from(parties)
-      .where(
-        and(eq(parties.id, input.defaultBrokerId), isNull(parties.deletedAt)),
-      );
-    if (!broker[0]) throw new MasterError("invalid_request");
-  }
   if (input.kind === "quality") {
     const key = masterNameKey(input.name);
     // The list is a few dozen names; compare in code so folded spellings
@@ -381,7 +369,6 @@ export async function saveMaster(
             mobile: input.mobile,
             city: input.city,
             state: input.state,
-            defaultBrokerId: input.defaultBrokerId,
           };
           if (id)
             await tx

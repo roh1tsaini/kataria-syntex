@@ -101,17 +101,17 @@ describe("simplified master schemas", () => {
       jobWorker: null,
       city: "",
       state: "",
-      defaultBrokerId: null,
     });
   });
 
-  test("a party parse strips the removed tag, print and location fields", () => {
+  test("a party parse strips the removed tag, print, broker and location fields", () => {
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Sagar Roadlines",
       shortCode: "sgr",
       tags: ["customer"],
       printNameOnDocument: false,
+      defaultBrokerId: "broker-1",
       locations: [
         {
           id: "loc1",
@@ -122,7 +122,12 @@ describe("simplified master schemas", () => {
       ],
     });
     const keys = Object.keys(party);
-    for (const removed of ["shortCode", "tags", "printNameOnDocument"])
+    for (const removed of [
+      "shortCode",
+      "tags",
+      "printNameOnDocument",
+      "defaultBrokerId",
+    ])
       expect(keys).not.toContain(removed);
     if (party.kind === "party") {
       expect(party.locations).toEqual([
@@ -144,7 +149,6 @@ describe("simplified master schemas", () => {
       mobile: "98140 00000",
       city: "Surat",
       state: "Gujarat",
-      defaultBrokerId: "broker-1",
       jobWorker: { capacityCones: 500, alertDays: 7 },
     });
     expect(party.kind).toBe("party");
@@ -154,7 +158,6 @@ describe("simplified master schemas", () => {
       expect(party.mobile).toBe("98140 00000");
       expect(party.city).toBe("Surat");
       expect(party.state).toBe("Gujarat");
-      expect(party.defaultBrokerId).toBe("broker-1");
       expect(party.jobWorker).toEqual({ capacityCones: 500, alertDays: 7 });
     }
   });

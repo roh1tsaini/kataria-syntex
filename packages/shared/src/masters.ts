@@ -76,7 +76,6 @@ const positiveCount = number()
   .max(1_000_000)
   .nullable()
   .default(null);
-const optionalId = string().trim().min(1).max(36).nullable().default(null);
 
 export const companySchema = object({
   kind: literal("company"),
@@ -131,7 +130,6 @@ const partySchema = object({
     .default(null),
   city: optionalText(60),
   state: optionalText(60),
-  defaultBrokerId: optionalId,
 });
 export const colorMasterInputSchema = object({
   kind: literal("color"),

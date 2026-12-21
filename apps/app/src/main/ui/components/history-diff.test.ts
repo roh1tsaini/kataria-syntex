@@ -49,10 +49,7 @@ test("matches delivery addresses by location ID across reordering", () => {
     .reverse()
     .map((row) => (row.id === "a" ? { ...row, address: "New address" } : row));
   expect(
-    compareFields(
-      masterFields(party, []),
-      masterFields({ ...party, locations }, []),
-    ),
+    compareFields(masterFields(party), masterFields({ ...party, locations })),
   ).toEqual([
     {
       key: "location:a",
@@ -93,7 +90,7 @@ test("party diffs list delivery addresses with none of the removed fields", () =
     ],
   });
   if (party.kind !== "party") throw new Error("wrong kind");
-  const fields = masterFields(party, []);
+  const fields = masterFields(party);
   expect(fields.map((field) => field.key)).toEqual([
     "name",
     "address",
@@ -101,7 +98,6 @@ test("party diffs list delivery addresses with none of the removed fields", () =
     "mobile",
     "city",
     "state",
-    "broker",
     "location:loc1",
     "location:loc2",
   ]);
@@ -112,7 +108,6 @@ test("party diffs list delivery addresses with none of the removed fields", () =
     "Mobile",
     "City",
     "State",
-    "Default broker",
     "Delivery address 1",
     "Delivery address 2",
   ]);
@@ -127,11 +122,11 @@ test("party diffs list delivery addresses with none of the removed fields", () =
 test("master diffs cover the simplified color, quality and tare fields", () => {
   const color = masterInputSchema.parse({ kind: "color", name: "Blue" });
   if (color.kind !== "color") throw new Error("wrong kind");
-  expect(masterFields(color, []).map((field) => field.key)).toEqual(["name"]);
+  expect(masterFields(color).map((field) => field.key)).toEqual(["name"]);
   expect(
     compareFields(
-      masterFields(color, []),
-      masterFields({ ...color, name: "Red" }, []),
+      masterFields(color),
+      masterFields({ ...color, name: "Red" }),
     ).map((row) => row.key),
   ).toEqual(["name"]);
 
@@ -139,7 +134,7 @@ test("master diffs cover the simplified color, quality and tare fields", () => {
     kind: "quality",
     name: "300 LICHI",
   });
-  expect(masterFields(quality, []).map((field) => field.key)).toEqual(["name"]);
+  expect(masterFields(quality).map((field) => field.key)).toEqual(["name"]);
 
   const tare = masterInputSchema.parse({
     kind: "tare_item",
@@ -147,15 +142,14 @@ test("master diffs cover the simplified color, quality and tare fields", () => {
     grams: 42,
   });
   if (tare.kind !== "tare_item") throw new Error("wrong kind");
-  expect(masterFields(tare, []).map((field) => field.key)).toEqual([
+  expect(masterFields(tare).map((field) => field.key)).toEqual([
     "name",
     "grams",
   ]);
   expect(
-    compareFields(
-      masterFields(tare, []),
-      masterFields({ ...tare, grams: 50 }, []),
-    ).map((row) => row.key),
+    compareFields(masterFields(tare), masterFields({ ...tare, grams: 50 })).map(
+      (row) => row.key,
+    ),
   ).toEqual(["grams"]);
 });
 

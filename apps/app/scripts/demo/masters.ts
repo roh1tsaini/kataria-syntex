@@ -118,13 +118,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
         masterNameKey(row.name) === masterNameKey(input.name),
     );
   const valid = (input: MasterInput, id?: string) => {
-    if (
-      input.kind === "party" &&
-      input.defaultBrokerId &&
-      (input.defaultBrokerId === id ||
-        !data.parties.some((row) => row.id === input.defaultBrokerId))
-    )
-      return false;
     return !(
       input.kind === "party" &&
       id === IN_HOUSE_PARTY_ID &&

@@ -13,7 +13,6 @@ import { CloseButton } from "@/ui/components/icon-button";
 import { masterFields } from "./history-diff";
 import { HistoryEmpty } from "./history-empty";
 import { HistoryVersionCard } from "./history-version-card";
-import { useMasters } from "@/store/masters";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
@@ -38,7 +37,6 @@ export function MasterHistoryPage({
   const user = useAuth((state) => state.user);
   const canRestore =
     canWork(user, "masters.manage") && canWork(user, "history.restore");
-  const parties = useMasters((state) => state.parties);
   const [versions, setVersions] = useState<MasterVersion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -108,8 +106,8 @@ export function MasterHistoryPage({
     [canRestore, confirm, record, onRestored],
   );
 
-  // Extract each version's diff fields once per loaded history and lookup
-  // change, so a parent re-render does not re-extract every card.
+  // Extract each version's diff fields once per loaded history,
+  // so a parent re-render does not re-extract every card.
   const cards = useMemo(
     () =>
       (versions ?? []).map((version, index) => ({
@@ -121,10 +119,10 @@ export function MasterHistoryPage({
         before:
           version.before == null
             ? version.before
-            : masterFields(version.before, parties),
-        after: masterFields(version.data, parties),
+            : masterFields(version.before),
+        after: masterFields(version.data),
       })),
-    [versions, parties],
+    [versions],
   );
   const requestBack = () => {
     if (pending.current) return;

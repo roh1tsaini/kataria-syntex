@@ -61,7 +61,6 @@ const party: MasterRecord = {
   jobWorker: null,
   city: "",
   state: "",
-  defaultBrokerId: null,
 };
 
 const color: MasterRecord = {

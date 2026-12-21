@@ -2,7 +2,6 @@ import {
   memo,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -13,7 +12,6 @@ import {
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
 import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
-import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import {
   Field,
@@ -23,7 +21,6 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
-import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { WeightInput } from "@/ui/components/weight-input";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import {
@@ -468,14 +465,6 @@ export function MasterFields({
   errors?: Errors;
   recordId?: string;
 }) {
-  const parties = useMasters((s) => s.parties);
-  const defaultBrokerOptions = useMemo<PickerOption[]>(
-    () =>
-      parties
-        .filter((party) => party.id !== recordId)
-        .map((party) => ({ id: party.id, name: party.name })),
-    [parties, recordId],
-  );
   const inHouse = value.kind === "party" && recordId === IN_HOUSE_PARTY_ID;
   const phone = useFormFactor();
   const [locationSheet, setLocationSheet] = useState<RowSheet<Location> | null>(
@@ -648,22 +637,6 @@ export function MasterFields({
       )}
       {value.kind === "party" && (
         <>
-          <PickerField
-            label="Default broker"
-            optional
-            clearLabel="No broker"
-            value={value.defaultBrokerId}
-            options={defaultBrokerOptions}
-            onChange={(defaultBrokerId) =>
-              onChange({ ...value, defaultBrokerId })
-            }
-            addLabel="Add broker"
-            onAdd={async (name) =>
-              (await useMasters.getState().addParty(name)).id
-            }
-            placeholder="Choose broker"
-            error={errors.defaultBrokerId}
-          />
           <section
             className="master-role-section"
             aria-labelledby={`${sectionId}-job-worker`}

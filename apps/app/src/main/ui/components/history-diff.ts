@@ -218,10 +218,7 @@ export function challanFields(data: ChallanRecord): DiffField[] {
   ];
 }
 
-export function masterFields(
-  data: MasterInput,
-  parties: { id: string; name: string }[],
-): DiffField[] {
+export function masterFields(data: MasterInput): DiffField[] {
   const fields: DiffField[] = [];
   const add = (
     key: string,
@@ -244,15 +241,6 @@ export function masterFields(
     add("mobile", "Mobile", data.mobile);
     add("city", "City", data.city);
     add("state", "State", data.state);
-    add(
-      "broker",
-      "Default broker",
-      data.defaultBrokerId
-        ? (parties.find((party) => party.id === data.defaultBrokerId)?.name ??
-            "Name unavailable")
-        : null,
-      data.defaultBrokerId ?? "",
-    );
     data.locations.forEach((location, index) => {
       add(
         `location:${location.id}`,

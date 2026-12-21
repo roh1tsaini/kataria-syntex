@@ -336,15 +336,14 @@ flowchart TB
 ### Party master
 
 - **Confirmed: no short code.** A party holds no short code. Reports and pickers use the party name.
-- **Confirmed: no role or tag system.** A party holds no preset role (`supplier`, `customer`, `job worker`, `broker`) and no custom tags. Nothing auto-tags a party on save or use, and no picker filters parties by role. Party pickers, broker pickers and job-worker pickers list all parties, including the built-in `In-house`.
+- **Confirmed: no role or tag system.** A party holds no preset role (`supplier`, `customer`, `job worker`, `broker`) and no custom tags. Nothing auto-tags a party on save or use, and no picker filters parties by role. Party pickers and job-worker pickers list all parties, including the built-in `In-house`.
 - **Confirmed: always print the party name.** Challans and carton stickers always print the party name. There is no print-name option on the party.
 - **Confirmed: multiple delivery addresses with a single address field.** Each delivery address holds only its `address` text (no location name, no default address checkbox). A party can hold several delivery addresses alongside its main address. Orders and Challans let staff pick among the party's delivery addresses, labeled by the address text, when more than one exists.
-- **Confirmed: unchanged fields.** A party keeps `name`, main `address`, `city`, `state`, `gstin`, `mobile`, an optional `defaultBrokerId` (shown on the Party form, picking from all parties), and optional job-worker settings (`capacityCones`, `alertDays`; shown on the Party form without needing a role tag). The built-in `In-house` identity (`IN_HOUSE_PARTY_ID` / `IN_HOUSE_PARTY_NAME`) stays fixed.
+- **Confirmed: unchanged fields.** A party keeps `name`, main `address`, `city`, `state`, `gstin`, `mobile`, and optional job-worker settings (`capacityCones`, `alertDays`; shown on the Party form without needing a role tag). The built-in `In-house` identity (`IN_HOUSE_PARTY_ID` / `IN_HOUSE_PARTY_NAME`) stays fixed.
 
 ```mermaid
 flowchart TB
   Party["Party master"] --> Fields["name, address, city, state, gstin, mobile"]
-  Party --> Broker["Optional default broker (picks from all parties)"]
   Party --> JW["Optional job-worker settings: capacityCones, alertDays"]
   Party --> Addresses["Multiple delivery addresses: address text only, no name, no default flag"]
   Party --> InHouse["Built-in In-house: fixed identity, listed in every party picker"]
@@ -844,7 +843,7 @@ flowchart LR
 - Confirmed no-change save rule: [Masters and change history](#masters-and-change-history).
 - `/masters` manages Companies, Parties, Color book, Denier/quality, and Tare items with search, alphabetical sort, auto-loading on scroll, create and edit, and retained version history with restore. Field rules: [Masters and change history](#masters-and-change-history).
 - Company details: name, address, multiple phone numbers (`phones`), email, website, GST number (`gstin`), PAN number (`pan`), and active document/invoice series with optional 1 April financial-year reset (`resetOnFinancialYear`). Challan terms are no longer edited here; they live per numbering series in **Series settings** on `/challans`. The `mobile` field serves as the first phone number.
-- Party details: confirmed rules live in [Party master](#party-master). Fields: `name`, main `address`, `city`, `state`, `gstin`, `mobile`, optional `defaultBrokerId`, optional job-worker settings (`capacityCones`, `alertDays`), and multiple delivery addresses (address text only). Built-in `In-house` keeps its fixed name and identity (`IN_HOUSE_PARTY_ID` / `IN_HOUSE_PARTY_NAME`).
+- Party details: confirmed rules live in [Party master](#party-master). Fields: `name`, main `address`, `city`, `state`, `gstin`, `mobile`, optional job-worker settings (`capacityCones`, `alertDays`), and multiple delivery addresses (address text only). Built-in `In-house` keeps its fixed name and identity (`IN_HOUSE_PARTY_ID` / `IN_HOUSE_PARTY_NAME`).
 - Denier/quality: name only (up to 120 characters), with a case- and whitespace-insensitive duplicate check. Confirmed rule: [Masters and change history](#masters-and-change-history).
 - Color book: name only (up to 120 characters), shared across companies. Confirmed rule: [Masters and change history](#masters-and-change-history). Color recipes live on their own detached page, not inside the Color book.
 - Tare items: name and weight (`grams`, entered in kg by default with a grams switch); no type, material or active flag. The Tube tare and Box tare pickers list all tare items. Confirmed rule: [Masters and change history](#masters-and-change-history).
@@ -877,7 +876,7 @@ flowchart LR
 #### Parties (one list)
 
 - Confirmed rules live in [Party master](#party-master): one list for all parties with no short code, no roles or tags, always-printed name, and multiple delivery addresses holding only address text.
-- Data: `parties(id, name, address, city, state, gstin, mobile, default_broker_id)`, `locations(id, party_id, address)`, `job_workers(party_id, capacity_cones, alert_days)`. Unused legacy columns `booking_station`, `godown_address` and `distance_km` remain in the schema awaiting explicit authorization to drop (see [backlog.md](backlog.md)).
+- Data: `parties(id, name, address, city, state, gstin, mobile)`, `locations(id, party_id, address)`, `job_workers(party_id, capacity_cones, alert_days)`. Unused legacy columns `booking_station`, `godown_address` and `distance_km` remain in the schema awaiting explicit authorization to drop (see [backlog.md](backlog.md)).
 
 #### Stock model
 

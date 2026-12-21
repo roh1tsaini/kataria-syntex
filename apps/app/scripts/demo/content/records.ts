@@ -215,7 +215,6 @@ export function createDemoRecords() {
     { id: "demo-owner", name: "Shah Textiles" },
     { id: IN_HOUSE_PARTY_ID, name: IN_HOUSE_PARTY_NAME },
     { id: "demo-worker", name: "Surat Dye Works" },
-    { id: "demo-broker", name: "Navkar Yarn Agency" },
     { id: "demo-quiet-buyer", name: "Om Lace Works" },
   ];
   const qualities: Quality[] = [
@@ -269,7 +268,6 @@ export function createDemoRecords() {
       mobile: "+919876543220",
       city: "Surat",
       state: "Gujarat",
-      defaultBrokerId: "demo-broker",
       locations: [
         {
           id: "demo-owner-location-1",
@@ -288,11 +286,6 @@ export function createDemoRecords() {
         "Surat Dye Works\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
       gstin: "24FGHIJ5678K2Z6",
       mobile: "+919876543221",
-      city: "Surat",
-      state: "Gujarat",
-    },
-    "demo-broker": {
-      address: "Navkar Yarn Agency\nShop 7, Market Yard\nSurat, Gujarat 395001",
       city: "Surat",
       state: "Gujarat",
     },

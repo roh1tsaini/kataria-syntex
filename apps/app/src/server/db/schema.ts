@@ -224,9 +224,6 @@ export const parties = mysqlTable(
     mobile: varchar("mobile", { length: 24 }),
     city: varchar("city", { length: 60 }),
     state: varchar("state", { length: 60 }),
-    // Another party used as default broker; checked on save, not a foreign
-    // key, so binning a broker never blocks its customers.
-    defaultBrokerId: varchar("default_broker_id", { length: 36 }),
     bookingStation: varchar("booking_station", { length: 120 }),
     godownAddress: text("godown_address"),
     distanceKm: int("distance_km"),

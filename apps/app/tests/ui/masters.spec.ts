@@ -1155,10 +1155,10 @@ test("the color book searches by name alone, and the party form drops role chips
   await page.getByRole("button", { name: "Add party", exact: true }).click();
   const party = page.locator('[data-work-page="master-form"]');
   await party.getByLabel("Name", { exact: true }).fill("Quiet test buyer");
-  // The simplified form shows the default broker picker for every party.
+  // The simplified form renders no default broker picker on Add party.
   await expect(
     party.getByRole("combobox", { name: "Default broker", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   // No print-name flag, no short code, no role chips, no other tags.
   await expect(
     party.getByLabel("Print name on challans and stickers", { exact: true }),

@@ -491,43 +491,6 @@ describe("saveMaster quality names and links", () => {
     );
     done();
   });
-
-  test("rejects a party chosen as its own default broker", async () => {
-    const partyRow = {
-      id: "party-1",
-      name: "Navkar Agency",
-      address: null,
-      gstin: null,
-      mobile: null,
-      city: null,
-      state: null,
-      default_broker_id: null,
-      booking_station: null,
-      godown_address: null,
-      distance_km: null,
-      created_at: "2026-01-01T00:00:00.000Z",
-      updated_at: "2026-01-01T00:00:00.000Z",
-      deleted_at: null,
-    };
-    const { db, done } = scriptedDatabase([
-      begin,
-      ...writeSteps(),
-      rowStep(/^select .*`parties`.*for update$/, { id: "party-1" }),
-      rowStep(/^select .*`parties`/, partyRow),
-      { query: /^select .*`locations`/ },
-      { query: /^select .*`job_workers`/ },
-      { query: /^ROLLBACK$/ },
-    ]);
-    const submitted = masterInputSchema.parse({
-      kind: "party",
-      name: "Navkar Agency",
-      defaultBrokerId: "party-1",
-    });
-    await expect(
-      saveMaster(db, submitted, businessAuth, "party-1"),
-    ).rejects.toMatchObject({ code: "invalid_request" });
-    done();
-  });
 });
 
 describe("master equality, normalization and register search", () => {
