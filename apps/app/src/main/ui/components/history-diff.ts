@@ -2,6 +2,7 @@ import {
   CHALLAN_SERIES,
   challanRowWeights,
   packingBoxWeights,
+  packingTotals,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type {
@@ -94,6 +95,7 @@ export function compareFields(
 }
 
 export function packingFields(data: PackingRecord): DiffField[] {
+  const totals = packingTotals(data.boxes, data.tubeGrams, data.boxGrams);
   return [
     {
       key: "date",
@@ -127,7 +129,7 @@ export function packingFields(data: PackingRecord): DiffField[] {
     {
       key: "totals",
       label: "Batch totals",
-      value: `${data.totalBoxes} ${data.totalBoxes === 1 ? "box" : "boxes"} · ${data.totalCones} cones · ${fmtKg(data.totalNetKg)} kg net`,
+      value: `${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"} · ${totals.totalCones} cones · ${fmtKg(totals.totalNetKg)} kg net`,
     },
     ...data.boxes.map((box, index) => {
       const weights = packingBoxWeights(box, data.tubeGrams, data.boxGrams);
@@ -154,7 +156,6 @@ export function packingFields(data: PackingRecord): DiffField[] {
 
 const CHALLAN_LABELS: Record<keyof typeof CHALLAN_SERIES, string> = {
   delivery: "Delivery challan",
-  return: "Return challan",
   custom: "Custom challan",
 };
 
@@ -355,7 +356,7 @@ export function orderFields(order: OrderRecord): DiffField[] {
  */
 export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
   return [
-    { key: "sendNo", label: "Send no", value: data.sendNo },
+    { key: "sendNo", label: "Challan no", value: data.sendNo },
     {
       key: "date",
       label: "Date",

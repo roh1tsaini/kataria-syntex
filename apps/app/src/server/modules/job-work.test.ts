@@ -3,6 +3,7 @@ import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
   challanRecordSchema,
+  challanSaveSchema,
   jobWorkReceiveRecordSchema,
   jobWorkReceiveSaveSchema,
   jobWorkSendRecordSchema,
@@ -24,6 +25,7 @@ import {
 import {
   buildJobWorkReceiveRecord,
   buildJobWorkSendRecord,
+  buildPackingRecord,
   stockNeeds,
 } from "./operation-register-rules";
 import {
@@ -325,14 +327,14 @@ function receive(
 }
 
 function challan(
-  type: "delivery" | "return" | "custom",
+  type: "delivery" | "custom",
   overrides: Partial<ChallanRecord> = {},
 ): ChallanRecord {
   return challanRecordSchema.parse({
     id: `challan-${type}`,
     companyId: company,
     challanType: type,
-    seriesCode: type === "delivery" ? "DC1" : type === "return" ? "RT1" : "CH1",
+    seriesCode: type === "delivery" ? "DC1" : "CH1",
     customHeading: type === "custom" ? "Job work finish" : "",
     date: "2026-11-26",
     partyId: "party-1",
@@ -357,7 +359,7 @@ function challan(
         lessKg: "0",
       },
     ],
-    challanNo: `${type === "delivery" ? "DC1" : type === "return" ? "RT1" : "CH1"}-1`,
+    challanNo: `${type === "delivery" ? "DC1" : "CH1"}-1`,
     financialYear: "FY 2026-27",
     reason: "",
     totalRows: 1,
@@ -545,11 +547,9 @@ describe("unified packing pool", () => {
 });
 
 describe("stock needs by document type", () => {
-  test("every challan type and a job-work send allocate their imported boxes", () => {
-    for (const type of ["delivery", "return", "custom"] as const) {
-      const needs = stockNeeds(challan(type));
-      expect(needs.get("b1")).toBe(10);
-    }
+  test("delivery challans and job-work sends allocate imported boxes while custom challans stay standalone", () => {
+    expect(stockNeeds(challan("delivery")).get("b1")).toBe(10);
+    expect(stockNeeds(challan("custom"))).toEqual(new Map());
     expect(
       stockNeeds(
         send({
@@ -572,6 +572,63 @@ describe("stock needs by document type", () => {
       ).get("b1"),
     ).toBe(10);
     expect(stockNeeds(packing())).toEqual(new Map());
+  });
+
+  test("return and RT1 are rejected and custom challans reject order or packed box links", () => {
+    const baseFields = {
+      companyId: company,
+      challanType: "delivery",
+      seriesCode: "DC1",
+      customHeading: "",
+      date: "2026-11-26",
+      partyId: "party-1",
+      partyName: "Mehta Textiles",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      rows: [
+        {
+          key: "row-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "10",
+          grossKg: "10",
+          lessKg: "0",
+        },
+      ],
+    };
+    const parse = (fields: Record<string, unknown>) =>
+      challanSaveSchema.safeParse({
+        revision: null,
+        reason: "",
+        fields: { ...baseFields, ...fields },
+      }).success;
+    expect(parse({ challanType: "return", seriesCode: "RT1" })).toBe(false);
+    const custom = {
+      challanType: "custom",
+      seriesCode: "CH1",
+      customHeading: "Gate pass",
+    };
+    expect(parse(custom)).toBe(true);
+    expect(parse({ ...custom, orderId: "order-1" })).toBe(false);
+    expect(parse({ ...custom, orderNo: "ORD-1" })).toBe(false);
+    expect(
+      parse({
+        ...custom,
+        rows: [
+          {
+            ...baseFields.rows[0],
+            sourceBatchId: "b1",
+            boxNo: "BOX-1",
+          },
+        ],
+      }),
+    ).toBe(false);
   });
 });
 
@@ -688,6 +745,73 @@ describe("job work builders", () => {
   });
 });
 
+describe("packing totals", () => {
+  test("packing totals count good boxes only and keep reject info separate", async () => {
+    const input = packingSaveSchema.parse({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: company,
+        date: "2026-11-26",
+        lotNo: "LOT-1",
+        colorId: null,
+        colorLabel: "",
+        denier: "150D/48",
+        tubeTareId: null,
+        tubeTareLabel: "None (0 g)",
+        tubeGrams: 0,
+        boxTareId: null,
+        boxTareLabel: "None (0 g)",
+        boxGrams: 0,
+        remarks: "",
+        boxes: [
+          {
+            key: "good",
+            boxNo: "",
+            unit: "kg",
+            gross: "10",
+            cones: "5",
+            manualLess: false,
+            less: "",
+            isReject: false,
+            rejectNote: "",
+          },
+          {
+            key: "reject",
+            boxNo: "",
+            unit: "kg",
+            gross: "4",
+            cones: "2",
+            manualLess: true,
+            less: "1",
+            isReject: true,
+            rejectNote: "Off shade",
+          },
+        ],
+      },
+    });
+    const record = await buildPackingRecord(
+      input,
+      null,
+      "pack-1",
+      at,
+      async (count) => {
+        expect(count).toBe(2);
+        return 1;
+      },
+    );
+    expect(record).toMatchObject({
+      totalBoxes: 1,
+      rejectBoxes: 1,
+      rejectNetKg: 3,
+      totalCones: 5,
+      totalGrossKg: 10,
+      totalLessKg: 0,
+      totalNetKg: 10,
+    });
+  });
+});
+
 describe("job work stock effects", () => {
   test("a send importing a packed box allocates the batch to the send", async () => {
     const data = database({
@@ -724,18 +848,34 @@ describe("job work stock effects", () => {
     expect(allocation).toContain("b1");
   });
 
-  test("a return challan may import a box and rejects changed weights", async () => {
+  test("a delivery challan may import a box and rejects changed weights while custom challans touch no stock", async () => {
     const data = database({
       batches: [box()],
       packing_box_links: [link()],
     });
     await data.db.transaction((tx) =>
-      applyOperationStock(tx, null, challan("return"), at),
+      applyOperationStock(tx, null, challan("delivery"), at),
     );
     const allocation = data.queries.find((query) =>
       query.startsWith("insert into `operation_batch_allocations`"),
     );
-    expect(allocation).toContain("challan-return");
+    expect(allocation).toContain("challan-delivery");
+
+    const custom = database({
+      batches: [box()],
+      packing_box_links: [],
+    });
+    await custom.db.transaction((tx) =>
+      applyOperationStock(tx, null, challan("custom"), at),
+    );
+    expect(
+      custom.queries.filter(
+        (query) =>
+          query !== "BEGIN" &&
+          query !== "COMMIT" &&
+          !query.startsWith("select "),
+      ),
+    ).toEqual([]);
 
     const changed = database({
       batches: [box()],
@@ -743,9 +883,88 @@ describe("job work stock effects", () => {
     });
     await expect(
       changed.db.transaction((tx) =>
-        applyOperationStock(tx, null, challan("custom"), at),
+        applyOperationStock(tx, null, challan("delivery"), at),
       ),
     ).rejects.toMatchObject({ code: "operation_stock_changed" });
+  });
+
+  test("editing or deleting a legacy custom challan releases stale allocations and links", async () => {
+    const legacy = challan("custom", {
+      rows: [
+        {
+          ...challan("custom").rows[0]!,
+          sourceBatchId: "b1",
+          grossKg: "10",
+          lessKg: "0",
+        },
+      ],
+    });
+    const data = database({
+      batches: [box({ allocated_kg: 10, stock_revision: 2 })],
+      operation_batch_allocations: [
+        { record_id: "challan-custom", batch_id: "b1" },
+      ],
+      packing_box_links: [{ batch_id: "b1", packing_id: "challan-custom" }],
+    });
+    await data.db.transaction((tx) =>
+      applyOperationStock(tx, legacy, null, at),
+    );
+    expect(
+      data.queries.some((query) => query.startsWith("update `batches`")),
+    ).toBe(true);
+    const update = data.queries.find((query) =>
+      query.startsWith("update `batches`"),
+    );
+    expect(update).toContain("0");
+    expect(
+      data.queries.some((query) =>
+        query.startsWith("delete from `operation_batch_allocations`"),
+      ),
+    ).toBe(true);
+    expect(
+      data.queries.some((query) =>
+        query.startsWith("delete from `packing_box_links`"),
+      ),
+    ).toBe(true);
+  });
+
+  test("a custom challan with stale DB rows but no legacy source rows still releases them", async () => {
+    const record = challan("custom", {
+      rows: [
+        {
+          ...challan("custom").rows[0]!,
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+        },
+      ],
+    });
+    const data = database({
+      batches: [box({ allocated_kg: 10 })],
+      operation_batch_allocations: [
+        { record_id: "challan-custom", batch_id: "b1" },
+      ],
+      packing_box_links: [{ batch_id: "b1", packing_id: "challan-custom" }],
+    });
+    await data.db.transaction((tx) =>
+      applyOperationStock(tx, record, record, at),
+    );
+    const update = data.queries.find((query) =>
+      query.startsWith("update `batches`"),
+    );
+    expect(update).toBeDefined();
+    expect(update).toContain("allocated_kg");
+    expect(
+      data.queries.some((query) =>
+        query.startsWith("delete from `operation_batch_allocations`"),
+      ),
+    ).toBe(true);
+    expect(
+      data.queries.some((query) =>
+        query.startsWith("delete from `packing_box_links`"),
+      ),
+    ).toBe(true);
   });
 
   test("an already-packed receive creates packed batch rows and box links", async () => {
@@ -1206,15 +1425,92 @@ describe("job work numbering", () => {
       "2026-11-26",
     );
     expect(settings.find((setting) => setting.series === "JW1")).toMatchObject({
+      prefix: "JW1",
+      suffix: "",
       nextNumber: "JW1-7",
       resetOnFinancialYear: false,
       financialYear: "FY 2026-27",
     });
     expect(settings.find((setting) => setting.series === "JWR")).toMatchObject({
+      prefix: "JWR",
+      suffix: "",
       nextNumber: "JWR-1",
       resetOnFinancialYear: false,
       financialYear: "FY 2026-27",
     });
+  });
+
+  test("series prefix and suffix format previews including a blank prefix", async () => {
+    const formatted = database({
+      operation_series_settings: [
+        {
+          company_id: company,
+          series: "JW1",
+          reset_on_financial_year: 0,
+          prefix: "KS/",
+          suffix: "/26",
+        },
+      ],
+      operation_sequences: [
+        { series: "JW1", financial_year: "", next_number: 7 },
+      ],
+    });
+    expect(
+      await previewNextJobWorkSendNumber(formatted.db, company, "2026-11-26"),
+    ).toBe("KS/7/26");
+    const settings = await listChallanSeriesSettings(
+      formatted.db,
+      company,
+      "2026-11-26",
+    );
+    expect(settings.find((setting) => setting.series === "JW1")).toMatchObject({
+      prefix: "KS/",
+      suffix: "/26",
+      nextNumber: "KS/7/26",
+    });
+
+    const blank = database({
+      operation_series_settings: [
+        {
+          company_id: company,
+          series: "JW1",
+          reset_on_financial_year: 0,
+          prefix: "",
+          suffix: "/26",
+        },
+      ],
+      operation_sequences: [
+        { series: "JW1", financial_year: "", next_number: 3 },
+      ],
+    });
+    expect(
+      await previewNextJobWorkSendNumber(blank.db, company, "2026-11-26"),
+    ).toBe("3/26");
+  });
+
+  test("series settings hide RT1 from stored settings, sequences and issued records", async () => {
+    const data = database({
+      operation_series_settings: [
+        {
+          company_id: company,
+          series: "RT1",
+          reset_on_financial_year: 0,
+          label: "Return",
+        },
+      ],
+      operation_sequences: [
+        { series: "RT1", financial_year: "", next_number: 5 },
+      ],
+      operation_records: [
+        { data: JSON.stringify({ seriesCode: "RT1", challanNo: "RT1-4" }) },
+      ],
+    });
+    const settings = await listChallanSeriesSettings(
+      data.db,
+      company,
+      "2026-11-26",
+    );
+    expect(settings.some((setting) => setting.series === "RT1")).toBe(false);
   });
 
   test("the JW1 preview scans issued sends when no counter row exists", async () => {

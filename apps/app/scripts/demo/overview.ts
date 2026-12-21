@@ -6,6 +6,7 @@ import {
   formatOrderNumber,
   overviewCriteriaSchema,
   overviewCursorSchema,
+  packingTotals,
   roundKg3,
   type ChallanRecord,
   type JobWorkSendRecord,
@@ -254,6 +255,7 @@ export function demoOverviewApi({
     const matchingChallans = (): ChallanRecord[] =>
       operations
         .listActiveRecords("challan", company)
+        .filter((record) => record.challanType === "delivery")
         .filter((record) => record.date >= recentChallans)
         .filter((record) =>
           searchWords(
@@ -456,10 +458,26 @@ export function demoOverviewApi({
           : null,
         packingCount: allowed.packing ? packingRows.length : null,
         packingBoxesCount: allowed.packing
-          ? packingRows.reduce((sum, row) => sum + row.totalBoxes, 0)
+          ? packingRows.reduce(
+              (sum, row) =>
+                sum +
+                row.boxes.reduce(
+                  (count, box) => count + (box.isReject ? 0 : 1),
+                  0,
+                ),
+              0,
+            )
           : null,
         packingNetKg: allowed.packing
-          ? roundKg3(packingRows.reduce((sum, row) => sum + row.totalNetKg, 0))
+          ? roundKg3(
+              packingRows.reduce(
+                (sum, row) =>
+                  sum +
+                  packingTotals(row.boxes, row.tubeGrams, row.boxGrams)
+                    .totalNetKg,
+                0,
+              ),
+            )
           : null,
         packingAvailableBoxesCount: allowed.packing
           ? packingRows.reduce(

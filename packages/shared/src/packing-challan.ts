@@ -19,6 +19,9 @@ import {
   JOB_WORK_RECEIVE_SORT_KEYS,
   JOB_WORK_SEND_SORT_KEYS,
   JOB_WORK_SERIES,
+  MAX_OPERATION_NUMBER_LENGTH,
+  MAX_SERIES_PREFIX_LENGTH,
+  MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
   packingBoxWeights,
 } from "./packing-challan-core";
@@ -73,7 +76,7 @@ const packing = object({
   orderId: id.nullable().default(null),
   orderNo: text(32).default(""),
   sourceReceiveId: id.nullable().default(null),
-  sourceReceiveNo: text(32).default(""),
+  sourceReceiveNo: text(MAX_OPERATION_NUMBER_LENGTH).default(""),
   tubeTareId: id.nullable(),
   tubeTareLabel: text(120),
   tubeGrams: zNumber().nonnegative().max(1_000_000),
@@ -132,7 +135,7 @@ export const challanSeriesSchema = text(16)
 
 const challan = object({
   companyId: id,
-  challanType: zEnum(["delivery", "return", "custom"]),
+  challanType: zEnum(["delivery", "custom"]),
   seriesCode: challanSeriesSchema,
   customHeading: text(120),
   date: iso.date(),
@@ -152,6 +155,10 @@ export const challanFieldsSchema = challan.refine((value) => {
   if (value.challanType === "custom") {
     if (
       !value.customHeading ||
+      value.orderId !== null ||
+      value.orderNo !== "" ||
+      value.rows.some((row) => row.sourceBatchId !== null) ||
+      value.seriesCode === "BOX" ||
       Object.values(JOB_WORK_SERIES).some(
         (code) => code === value.seriesCode,
       ) ||
@@ -166,8 +173,8 @@ export const challanFieldsSchema = challan.refine((value) => {
       Object.values(CHALLAN_SERIES).some((code) => code === value.seriesCode) ||
       Object.values(JOB_WORK_SERIES).some((code) => code === value.seriesCode))
   ) {
-    // A delivery or return challan takes its own built-in code or a custom
-    // series code, never a reserved code another sequence owns.
+    // A delivery challan takes its own built-in code or a custom series code,
+    // never a reserved code another sequence owns.
     return false;
   }
   return (
@@ -222,13 +229,14 @@ export const packingRecordSchema = packing.extend({
   boxes: array(box.extend({ batchId: id })),
   totalBoxes: zNumber(),
   rejectBoxes: zNumber(),
+  rejectNetKg: zNumber().optional(),
   availableBoxes: zNumber().optional(),
   availableNetKg: zNumber().optional(),
 });
 
 export const challanRecordSchema = challan.extend({
   ...record,
-  challanNo: text(32).min(1),
+  challanNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
   financialYear: text(16).default(""),
   reason: text(1000),
   totalRows: zNumber(),
@@ -284,7 +292,7 @@ export const jobWorkSendSaveSchema = object({
 
 export const jobWorkSendRecordSchema = jobWorkSend.extend({
   ...record,
-  sendNo: text(32).min(1),
+  sendNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
   financialYear: text(16).default(""),
   reason: text(1000),
   totalRows: zNumber(),
@@ -306,7 +314,7 @@ export const jobWorkSendCloseSchema = object({
 
 export const sendLinkSchema = object({
   sendId: id,
-  sendNo: text(32).default(""),
+  sendNo: text(MAX_OPERATION_NUMBER_LENGTH).default(""),
 });
 
 const jobWorkReceiveRow = object({
@@ -409,7 +417,7 @@ export const jobWorkReceiveRecordRowSchema = jobWorkReceiveRow.extend({
 
 export const jobWorkReceiveRecordSchema = jobWorkReceive.extend({
   ...record,
-  receiveNo: text(32).min(1),
+  receiveNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
   financialYear: text(16).default(""),
   reason: text(1000),
   rows: array(jobWorkReceiveRecordRowSchema).min(1).max(100),
@@ -429,7 +437,6 @@ const optionalText = (max: number) => string().trim().max(max).default("");
 
 const BUILT_IN_SERIES_TYPES: ReadonlyMap<string, ChallanType> = new Map([
   [CHALLAN_SERIES.delivery, "delivery"],
-  [CHALLAN_SERIES.return, "return"],
   [CHALLAN_SERIES.custom, "custom"],
   [JOB_WORK_SERIES.send, "custom"],
   [JOB_WORK_SERIES.receive, "custom"],
@@ -441,13 +448,15 @@ export const challanSeriesSettingInputSchema = object({
   series: challanSeriesSchema.refine((value) => value !== "BOX"),
   resetOnFinancialYear: boolean(),
   label: optionalText(80),
-  challanType: zEnum(["delivery", "return", "custom"]).optional(),
+  challanType: zEnum(["delivery", "custom"]).optional(),
   terms: optionalText(4000),
+  prefix: string().trim().max(MAX_SERIES_PREFIX_LENGTH).optional(),
+  suffix: optionalText(MAX_SERIES_SUFFIX_LENGTH),
 }).superRefine((value, ctx) => {
   const builtIn = BUILT_IN_SERIES_TYPES.get(value.series);
   if (builtIn === undefined) return;
-  // A built-in series keeps its own type and label; only its terms and
-  // yearly-reset flag are editable.
+  // A built-in series keeps its own type and label; its terms, prefix, suffix
+  // and yearly-reset flag stay editable.
   if (value.challanType !== undefined && value.challanType !== builtIn) {
     ctx.addIssue({
       code: "custom",
@@ -501,7 +510,7 @@ export const challanRegisterCriteriaSchema = object({
   q: text(1000).optional(),
   first: iso.date().optional(),
   last: iso.date().optional(),
-  challanType: zEnum(["delivery", "return", "custom"]).optional(),
+  challanType: zEnum(["delivery", "custom"]).optional(),
   sort: zEnum(["date", "challanNo", "partyName", "netKg"]).default("date"),
   direction: zEnum(["asc", "desc"]).default("desc"),
 });

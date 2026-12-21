@@ -6,7 +6,7 @@ import {
   Trash,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
+import { fmtCount, fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
 import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/packing-challan";
@@ -14,12 +14,15 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
+import { ScreenNotice } from "./screen-notice";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
 
 export function JobWorkReceiveDetails({
   record,
   lockedBoxIds,
+  linkedSendSentKg,
+  linkedSendCumulativeReceivedKg,
   onBack,
   onEdit,
   onHistory,
@@ -27,6 +30,10 @@ export function JobWorkReceiveDetails({
 }: {
   record: JobWorkReceiveRecord;
   lockedBoxIds: readonly string[];
+  /** Total sent weight of the linked sends, when the detail response has it. */
+  linkedSendSentKg?: number;
+  /** Cumulative received weight across every live receive on those sends. */
+  linkedSendCumulativeReceivedKg?: number;
   onBack: () => void;
   onEdit: () => void;
   onHistory: () => void;
@@ -36,6 +43,18 @@ export function JobWorkReceiveDetails({
   const packedKg = record.packedKg ?? 0;
   const remainingKg = record.remainingToPackKg ?? record.totalGoodKg;
   const locked = new Set(lockedBoxIds);
+  const sentKg = typeof linkedSendSentKg === "number" ? linkedSendSentKg : null;
+  const cumulativeReceivedKg =
+    typeof linkedSendCumulativeReceivedKg === "number"
+      ? linkedSendCumulativeReceivedKg
+      : null;
+  const overReceiptNotice =
+    record.sendLinks.length > 0 &&
+    sentKg !== null &&
+    cumulativeReceivedKg !== null &&
+    cumulativeReceivedKg > sentKg
+      ? `Received ${fmtKg(cumulativeReceivedKg)} kg across linked receives, above ${fmtKg(sentKg)} kg sent. Review linked receives or edit this entry.`
+      : null;
 
   const moreItems: MoreMenuItem[] = [
     {
@@ -90,6 +109,9 @@ export function JobWorkReceiveDetails({
       actions={actions}
       actionsClassName="job-detail-footer"
     >
+      {overReceiptNotice && (
+        <ScreenNotice tone="warning">{overReceiptNotice}</ScreenNotice>
+      )}
       <section className="ui-surface job-summary" aria-label="Receive summary">
         <div className="job-summary-head">
           <div className="job-summary-lead">
@@ -109,8 +131,8 @@ export function JobWorkReceiveDetails({
             </div>
             <p className="text-(length:--text-meta) text-muted-foreground">
               Reject <KgValue kg={record.totalRejectKg} /> · Net{" "}
-              <KgValue kg={record.totalNetKg} /> · {fmtInt(record.totalCones)}{" "}
-              cones
+              <KgValue kg={record.totalNetKg} /> ·{" "}
+              {fmtCount(record.totalCones, "cone", "cones")}
             </p>
           </div>
         </div>

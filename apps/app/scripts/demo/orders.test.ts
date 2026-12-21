@@ -8,6 +8,9 @@ import {
 } from "@kataria-syntex/shared";
 import { orderOptionsPageSchema } from "@kataria-syntex/shared/orders";
 import { createDemoApi } from "./api.ts";
+import { createDemoRecords } from "./content/records.ts";
+import { demoOperationRegisters } from "./operation-registers.ts";
+import { demoOrdersApi } from "./orders.ts";
 
 const input = {
   companyId: "demo-company",
@@ -683,7 +686,7 @@ describe("demo orders", () => {
     expect(first.progress?.sentKg).toBeGreaterThan(0);
     expect(first.progress?.receivedKg).toBeGreaterThan(0);
     expect(first.progress?.packedKg).toBeGreaterThan(0);
-    // Only delivery challans count as dispatched: order 1's challan is custom.
+    // Custom challans are standalone and never link to an order or dispatch.
     expect(first.progress?.dispatchedKg).toBe(0);
     const second = page.orders.find((order) => order.number === 2);
     if (!second) throw new Error("Missing second sample order");
@@ -695,17 +698,29 @@ describe("demo orders", () => {
     );
     const kinds = (detail.linkedRecords ?? []).map((row) => row.kind);
     expect(kinds).toEqual(
-      expect.arrayContaining([
-        "packing",
-        "job_work_send",
-        "job_work_receive",
-        "challan",
-      ]),
+      expect.arrayContaining(["packing", "job_work_send", "job_work_receive"]),
     );
+    expect(kinds).not.toContain("challan");
     // The send badge carries its derived pending status, not a stored field.
     const send = (detail.linkedRecords ?? []).find(
       (row) => row.kind === "job_work_send",
     );
     expect(send?.status).toBeTruthy();
+  });
+
+  test("active orders for overview carry computed progress", () => {
+    const data = createDemoRecords();
+    const operations = demoOperationRegisters(data);
+    const orders = demoOrdersApi(data, operations);
+    const active = orders.listActiveOrders("demo-company");
+    expect(active.length).toBeGreaterThan(0);
+    expect(active.every((order) => order.progress !== undefined)).toBe(true);
+    const first = active.find((order) => order.number === 1);
+    if (!first) throw new Error("Missing first sample order");
+    expect(first.progress?.orderedKg).toBe(300);
+    expect(first.progress?.sentKg).toBeGreaterThan(0);
+    expect(first.progress?.receivedKg).toBeGreaterThan(0);
+    expect(first.progress?.packedKg).toBeGreaterThan(0);
+    expect(first.progress?.dispatchedKg).toBe(0);
   });
 });

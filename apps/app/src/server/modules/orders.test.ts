@@ -1573,16 +1573,31 @@ test("order detail carries live progress and every linked document", async () =>
         rejectNote: "",
         batchId: "batch-pack",
       },
+      {
+        key: "box-2",
+        boxNo: "B-2",
+        unit: "kg",
+        gross: "5",
+        cones: "2",
+        manualLess: false,
+        less: "",
+        isReject: true,
+        rejectNote: "Off shade",
+        batchId: "batch-reject",
+      },
     ],
     id: "pack",
     revision: 1,
     updatedAt: timestamp,
-    totalBoxes: 1,
-    rejectBoxes: 0,
-    totalCones: 5,
-    totalGrossKg: 20,
+    totalBoxes: 2,
+    rejectBoxes: 1,
+    rejectNetKg: 5,
+    // Stale stored totals that include the reject box must not reach Order
+    // progress.
+    totalCones: 7,
+    totalGrossKg: 25,
     totalLessKg: 0,
-    totalNetKg: 20,
+    totalNetKg: 25,
   });
   const send = jobWorkSendRecordSchema.parse({
     companyId: "company",
@@ -1691,6 +1706,46 @@ test("order detail carries live progress and every linked document", async () =>
     totalLessKg: 0,
     totalNetKg: 18,
   });
+  const customChallan = challanRecordSchema.parse({
+    companyId: "company",
+    challanType: "custom",
+    seriesCode: "CH1",
+    date: "2026-11-06",
+    partyId: "party",
+    partyName: "Customer",
+    customHeading: "Gate pass",
+    orderId: "order",
+    orderNo: "ORD-1",
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    remarks: "",
+    rows: [
+      {
+        key: "row-1",
+        sourceBatchId: null,
+        boxNo: "",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "40",
+        lessKg: "0",
+      },
+    ],
+    id: "challan-custom",
+    revision: 1,
+    updatedAt: timestamp,
+    challanNo: "CH1-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGrossKg: 40,
+    totalLessKg: 0,
+    totalNetKg: 40,
+  });
   const fixture = database([
     { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
     {
@@ -1711,6 +1766,7 @@ test("order detail carries live progress and every linked document", async () =>
         linkedRow("send", "job_work_send", "order", send),
         linkedRow("receive", "job_work_receive", "order", receive),
         linkedRow("challan", "challan", "order", challan),
+        linkedRow("challan-custom", "challan", "order", customChallan),
       ],
     },
     { query: /^select .* from `operation_batch_allocations`/ },
@@ -1752,6 +1808,12 @@ test("order detail carries live progress and every linked document", async () =>
     netKg: 18,
     cones: 5,
     status: "delivery",
+  });
+  expect(linked.some((item) => item.id === "challan-custom")).toBe(false);
+  expect(linked.find((item) => item.kind === "packing")).toMatchObject({
+    id: "pack",
+    netKg: 20,
+    cones: 5,
   });
   // The send badge reflects its derived pending status, not a stored field.
   expect(linked.find((item) => item.kind === "job_work_send")).toMatchObject({

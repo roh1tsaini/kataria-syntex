@@ -10,6 +10,7 @@ import {
 import {
   challanRowWeights,
   packingBoxWeights,
+  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
@@ -123,6 +124,7 @@ export function demoAnalysisApi({
       );
     const challans = operations
       .listActiveRecords("challan", company)
+      .filter((row) => row.challanType === "delivery")
       .filter(
         (row) =>
           inRange(row.date) &&
@@ -361,7 +363,11 @@ export function demoAnalysisApi({
         }
       }
       for (const packing of packings) {
-        groupOf(packing).packedKg += packing.totalNetKg;
+        groupOf(packing).packedKg += packingTotals(
+          packing.boxes,
+          packing.tubeGrams,
+          packing.boxGrams,
+        ).totalNetKg;
       }
       for (const challan of challans) {
         for (const row of challan.rows) {
@@ -423,7 +429,10 @@ export function demoAnalysisApi({
         refId: packing.id,
         refNo,
         message: `Packing ${refNo} has no order or receive link.`,
-        netKg: roundKg3(packing.totalNetKg),
+        netKg: roundKg3(
+          packingTotals(packing.boxes, packing.tubeGrams, packing.boxGrams)
+            .totalNetKg,
+        ),
       });
     }
     for (const challan of challans) {
@@ -504,7 +513,12 @@ export function demoAnalysisApi({
           Math.max(0, sentKg - (receivedKg + receivedRejectKg)),
         ),
         packedKg: roundKg3(
-          packings.reduce((sum, row) => sum + row.totalNetKg, 0),
+          packings.reduce(
+            (sum, row) =>
+              sum +
+              packingTotals(row.boxes, row.tubeGrams, row.boxGrams).totalNetKg,
+            0,
+          ),
         ),
         dispatchedKg: roundKg3(
           challans.reduce((sum, row) => sum + row.totalNetKg, 0),

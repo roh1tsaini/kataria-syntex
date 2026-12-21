@@ -45,7 +45,7 @@ export function ChallanDetailsPage({
 }: ChallanDetailsPageProps) {
   const financialYear = record.financialYear || financialYearLabel(record.date);
   const facts: { label: string; value: ReactNode }[] = [
-    ...(record.orderId
+    ...(record.challanType !== "custom" && record.orderId
       ? [
           {
             label: "Order",

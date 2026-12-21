@@ -43,6 +43,7 @@ import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
 import { parseNumberField, useDraftWorkspaces } from "@/store/draft-workspaces";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -1279,6 +1280,8 @@ export function JobWorkReceiveForm({
     isSnapshotDirty(baseline, snapshot),
     onBack,
   );
+  const { confirm, dialog: closeConfirmDialog } = useConfirm();
+  const closeConfirmOpenRef = useRef(false);
 
   const phone = useFormFactor();
   const formRef = useRef<HTMLFormElement>(null);
@@ -1321,13 +1324,65 @@ export function JobWorkReceiveForm({
     () => roundKg3(linkedRecords.reduce((sum, row) => sum + row.totalNetKg, 0)),
     [linkedRecords],
   );
+  const linkedPendingKg = useMemo(
+    () =>
+      roundKg3(
+        linkedRecords.reduce(
+          (sum, row) =>
+            sum +
+            Math.max(
+              0,
+              row.totalNetKg -
+                (row.receivedGoodKg ?? 0) -
+                (row.receivedRejectKg ?? 0),
+            ),
+          0,
+        ),
+      ),
+    [linkedRecords],
+  );
   const sentCones = useMemo(
     () => linkedRecords.reduce((sum, row) => sum + row.totalCones, 0),
     [linkedRecords],
   );
+  // On edit the linked sends already credited this saved receive, so add that
+  // credit back to read the pending figure this draft is filling. Each send's
+  // hydrated credit is capped at what it can hold, so an over-received saved
+  // receive only adds back the weight the sends actually credited, and saved
+  // sends still linked stay credited when another send is added or removed.
+  const savedCreditKg = useMemo(() => {
+    if (!initialDraft) return 0;
+    const savedSendIds = new Set(
+      initialDraft.sendLinks.map((link) => link.sendId),
+    );
+    const keptSavedCredit = linkedRecords.reduce(
+      (sum, row) =>
+        savedSendIds.has(row.id)
+          ? sum + (row.receivedGoodKg ?? 0) + (row.receivedRejectKg ?? 0)
+          : sum,
+      0,
+    );
+    return roundKg3(Math.min(initialDraft.totalNetKg, keptSavedCredit));
+  }, [initialDraft, linkedRecords]);
+  const pendingBeforeReceiveKg = roundKg3(linkedPendingKg + savedCreditKg);
   const stillPendingKg = roundKg3(
-    Math.max(0, sentKg - totals.goodKg - totals.rejectKg),
+    Math.max(0, pendingBeforeReceiveKg - totals.netKg),
   );
+  const linksSettled =
+    sendLinks.length > 0 &&
+    linkQueries.every((query) => query.isSuccess && !query.isFetching);
+  const linksError =
+    sendLinks.length > 0 && linkQueries.some((query) => query.isError);
+  const closeNeedsPendingCheck =
+    closeLinkedSends && sendLinks.length > 0 && !linksSettled;
+  const overReceived =
+    linksSettled &&
+    (totals.netKg > pendingBeforeReceiveKg || totals.netKg > sentKg);
+  const closeWithPending =
+    linksSettled &&
+    closeLinkedSends &&
+    sendLinks.length > 0 &&
+    stillPendingKg > 0;
 
   const hasRowValues = useMemo(
     () => rows.some((row) => !isBlankReceiveRow(row)),
@@ -1480,6 +1535,20 @@ export function JobWorkReceiveForm({
       return;
     }
 
+    if (closeLinkedSends && sendLinks.length > 0 && !linksSettled) {
+      toast.error(
+        linksError
+          ? "Could not check pending weight"
+          : "Still checking pending weight",
+        {
+          description: linksError
+            ? "Try again before closing the linked Job Work Challans."
+            : "Wait for the linked sends to load, then save again.",
+        },
+      );
+      return;
+    }
+
     const jobWorkerName =
       parties.find((party) => party.id === jobWorkerId)?.name ??
       initialDraft?.jobWorkerName ??
@@ -1517,30 +1586,49 @@ export function JobWorkReceiveForm({
       toast.error("Check the job worker, linked sends and row weights");
       return;
     }
-    save(
-      { fields: parsed.data, revision: initialDraft?.revision ?? null, reason },
-      async (body, reference) => {
-        const written = await saveOperationEntry(
-          "job_work_receive",
-          body,
-          initialDraft?.id ?? null,
-          reference,
-        );
-        createdIdRef.current = written.id;
-        return written;
-      },
-      () => {
-        onSaved();
-        if (!initialDraft) {
-          rememberTubeTare(tubeTareId === NONE_TARE ? null : tubeTareId);
-          rememberBoxTare(boxTareId === NONE_TARE ? null : boxTareId);
-        }
-        void invalidateOperations(companyId).catch(() => undefined);
-        toast.success(initialDraft ? "Receive updated" : "Receive saved", {
-          description: `${jobWorkerName || "Job worker"} · ${fmtKg(totals.goodKg)} kg good${totals.rejectKg > 0 ? ` · ${fmtKg(totals.rejectKg)} kg reject` : ""}`,
-        });
-      },
-    );
+    const writeReceive = () =>
+      save(
+        {
+          fields: parsed.data,
+          revision: initialDraft?.revision ?? null,
+          reason,
+        },
+        async (body, reference) => {
+          const written = await saveOperationEntry(
+            "job_work_receive",
+            body,
+            initialDraft?.id ?? null,
+            reference,
+          );
+          createdIdRef.current = written.id;
+          return written;
+        },
+        () => {
+          onSaved();
+          if (!initialDraft) {
+            rememberTubeTare(tubeTareId === NONE_TARE ? null : tubeTareId);
+            rememberBoxTare(boxTareId === NONE_TARE ? null : boxTareId);
+          }
+          void invalidateOperations(companyId).catch(() => undefined);
+          toast.success(initialDraft ? "Receive updated" : "Receive saved", {
+            description: `${jobWorkerName || "Job worker"} · ${fmtKg(totals.goodKg)} kg good${totals.rejectKg > 0 ? ` · ${fmtKg(totals.rejectKg)} kg reject` : ""}`,
+          });
+        },
+      );
+    if (closeWithPending) {
+      if (closeConfirmOpenRef.current) return;
+      closeConfirmOpenRef.current = true;
+      void confirm({
+        title: "Close linked Job Work Challans?",
+        description: `${fmtKg(stillPendingKg)} kg is still pending at the worker after this receive. Closing the linked Job Work Challans is still allowed.`,
+        confirmLabel: "Close and save receive",
+      }).then((confirmed) => {
+        closeConfirmOpenRef.current = false;
+        if (confirmed) writeReceive();
+      });
+      return;
+    }
+    writeReceive();
   };
 
   useEnterToNext(formRef);
@@ -1596,6 +1684,7 @@ export function JobWorkReceiveForm({
       }
     >
       {dialog}
+      {closeConfirmDialog}
       <form
         ref={formRef}
         id="job-work-receive-fields"
@@ -1776,15 +1865,35 @@ export function JobWorkReceiveForm({
               </>
             )}
             {sendLinks.length > 0 && (
-              <label className="job-check">
-                <Checkbox
-                  checked={closeLinkedSends}
-                  onChange={(event) =>
-                    setCloseLinkedSends(event.target.checked)
-                  }
-                />
-                Close the linked sends after this receive
-              </label>
+              <>
+                <label className="job-check">
+                  <Checkbox
+                    checked={closeLinkedSends}
+                    onChange={(event) =>
+                      setCloseLinkedSends(event.target.checked)
+                    }
+                  />
+                  Close the linked sends after this receive
+                </label>
+                {closeNeedsPendingCheck &&
+                  (linksError ? (
+                    <ScreenNotice tone="error">
+                      Could not check pending weight. Try again before closing
+                      the linked Job Work Challans.
+                    </ScreenNotice>
+                  ) : (
+                    <p className="job-field-hint" role="status">
+                      Checking pending weight…
+                    </p>
+                  ))}
+                {closeWithPending && (
+                  <ScreenNotice tone="warning">
+                    {fmtKg(stillPendingKg)} kg will still be pending at the
+                    worker after this receive. Closing the linked Job Work
+                    Challans is allowed and asks for confirmation before saving.
+                  </ScreenNotice>
+                )}
+              </>
             )}
           </DisclosureRow>
 
@@ -1881,6 +1990,12 @@ export function JobWorkReceiveForm({
               {stillPendingKg === 0 ? "Nothing pending" : "At the worker"}
             </span>
           </div>
+        )}
+
+        {overReceived && (
+          <ScreenNotice tone="warning">
+            Received weight is above sent pending weight. Saving is allowed.
+          </ScreenNotice>
         )}
 
         <div className="job-section">

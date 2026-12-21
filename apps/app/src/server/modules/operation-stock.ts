@@ -20,9 +20,11 @@ import { caseRowValues } from "../lib/case-row-values";
 import type { Database, Db, Transaction } from "../lib/db";
 import { containsWord, registerWords } from "../lib/register-read";
 import {
+  isStandaloneCustomChallan,
   RegisterError,
   stockAllocation,
   stockNeeds,
+  stockNeedsForRelease,
 } from "./operation-register-rules";
 import type { OperationRecord } from "./operation-register-rules";
 
@@ -46,6 +48,11 @@ function sourceLinkField(path: string, alias: string) {
   );
 }
 
+/** Custom challans are standalone and never hold packed stock. */
+function notCustomChallanSql() {
+  return sql`(${operationRecords.kind} <> 'challan' or case when json_valid(${operationRecords.data}) then coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanType')), '') else '' end <> 'custom')`;
+}
+
 /** Allocation rows of binned records stay inert until restore. */
 function liveRecordHolding(db: Db) {
   return exists(
@@ -56,6 +63,7 @@ function liveRecordHolding(db: Db) {
         and(
           eq(operationRecords.id, operationBatchAllocations.recordId),
           isNull(operationRecords.deletedAt),
+          notCustomChallanSql(),
         ),
       ),
   );
@@ -156,8 +164,9 @@ function sameReceiveBox(oldBox: BoxOutput, nextBox: BoxOutput) {
 }
 
 /**
- * The unified Packing pool offered to Job Work Send and to every challan type.
- * Only non-deleted Packing entries and already-packed job-work receives count,
+ * The unified Packing pool offered to Job Work Challan and delivery challans.
+ * Custom challans are standalone and never take packed boxes. Only non-deleted
+ * Packing entries and already-packed job-work receives count,
  * and a box held by another live send or challan is left out. Boxes on the
  * record being edited stay in the list so an edit can keep them. An optional
  * search narrows the pool by box number, lot, denier or color name.
@@ -254,6 +263,7 @@ export async function operationStock(
         inArray(operationBatchAllocations.batchId, ids),
         isNull(operationRecords.deletedAt),
         inArray(operationRecords.kind, ["job_work_send", "challan"]),
+        notCustomChallanSql(),
       ),
     );
   const elsewhere = new Set(
@@ -297,9 +307,9 @@ export async function operationStock(
 
 /**
  * Locks for one Packing entry's cartons. A carton is locked when stock is
- * allocated against it or a live Job Work Send or challan holds it. The two
- * reads keep their original SQL shape: the packing detail route is tested
- * against them.
+ * allocated against it or a live Job Work Challan or delivery challan holds
+ * it. The two reads keep their original SQL shape: the packing detail route is
+ * tested against them.
  */
 export async function lockedPackingBoxes(
   db: Database,
@@ -399,6 +409,7 @@ export async function packingBoxStatuses(
           inArray(operationBatchAllocations.batchId, boxIds),
           isNull(operationRecords.deletedAt),
           inArray(operationRecords.kind, ["job_work_send", "challan"]),
+          notCustomChallanSql(),
         ),
       ),
   ]);
@@ -474,8 +485,8 @@ export function packingAvailability(record: PackingRecordWithStatus) {
 /**
  * Adjust stock and carton ownership for one operation save, delete or
  * restore, in the caller's transaction. Imported packed boxes are allocated to
- * the document, loose rows move nothing, and Packing or already-packed receive
- * cartons become traceable batches.
+ * the document, loose rows move nothing, custom challans stay standalone, and
+ * Packing or already-packed receive cartons become traceable batches.
  */
 export async function applyOperationStock(
   tx: Transaction,
@@ -483,20 +494,49 @@ export async function applyOperationStock(
   after: OperationRecord | null,
   now: string,
 ) {
+  const recordId = (after ?? before)?.id;
+  const company = (after ?? before)?.companyId;
+  if (!company) return;
   const oldNeeds = stockNeeds(before);
   const nextNeeds = stockNeeds(after);
   const oldBoxes = recordBoxes(before);
   const nextBoxes = recordBoxes(after);
-  const sourceIds = [...new Set([...oldNeeds.keys(), ...nextNeeds.keys()])];
-  const ids = [
-    ...new Set([
-      ...sourceIds,
-      ...oldBoxes.map((box) => box.batchId),
-      ...nextBoxes.map((box) => box.batchId),
-    ]),
-  ].sort();
-  const company = (after ?? before)?.companyId;
-  if (!company || !ids.length) return;
+  const sourceIds = new Set([...oldNeeds.keys(), ...nextNeeds.keys()]);
+  const boxIds = new Set([
+    ...oldBoxes.map((box) => box.batchId),
+    ...nextBoxes.map((box) => box.batchId),
+  ]);
+  let releaseNeeds = oldNeeds;
+  let fallbackRelease = false;
+  let staleAllocations: { batchId: string }[] = [];
+  let staleLinks: { batchId: string }[] = [];
+  if (!sourceIds.size && !boxIds.size && recordId) {
+    fallbackRelease = true;
+    staleAllocations = await tx
+      .select({ batchId: operationBatchAllocations.batchId })
+      .from(operationBatchAllocations)
+      .where(eq(operationBatchAllocations.recordId, recordId))
+      .for("update");
+    staleLinks = await tx
+      .select({ batchId: packingBoxLinks.batchId })
+      .from(packingBoxLinks)
+      .where(eq(packingBoxLinks.packingId, recordId))
+      .for("update");
+    if (before && isStandaloneCustomChallan(before)) {
+      releaseNeeds = stockNeedsForRelease(before);
+      for (const id of releaseNeeds.keys()) sourceIds.add(id);
+    }
+    for (const row of staleAllocations) sourceIds.add(row.batchId);
+  }
+  const ids = [...new Set([...sourceIds, ...boxIds])].sort();
+  if (!ids.length) {
+    if (staleLinks.length && recordId) {
+      await tx
+        .delete(packingBoxLinks)
+        .where(eq(packingBoxLinks.packingId, recordId));
+    }
+    return;
+  }
   const rows = await tx
     .select()
     .from(batches)
@@ -505,9 +545,16 @@ export async function applyOperationStock(
     .for("update");
   const byId = new Map(rows.map((row) => [row.id, row]));
 
-  const nextTare = after && "challanType" in after ? after : undefined;
+  const nextTare =
+    after && "challanType" in after && !isStandaloneCustomChallan(after)
+      ? after
+      : undefined;
   const nextRows =
-    after && ("challanType" in after || "sendNo" in after) ? after.rows : [];
+    after &&
+    !isStandaloneCustomChallan(after) &&
+    ("challanType" in after || "sendNo" in after)
+      ? after.rows
+      : [];
   if (nextRows.some((row) => row.sourceBatchId)) {
     const packedIds = [
       ...new Set(
@@ -550,7 +597,20 @@ export async function applyOperationStock(
     }
   }
 
-  const updates = sourceIds.flatMap((id) => {
+  const updates = [...sourceIds].flatMap((id) => {
+    if (fallbackRelease) {
+      const source = byId.get(id);
+      if (!source || source.companyId !== company) return [];
+      const previous = releaseNeeds.get(id) ?? 0;
+      const next = nextNeeds.get(id) ?? 0;
+      const allocated =
+        previous === 0 && next === 0
+          ? 0
+          : roundKg3(Math.max(0, source.allocatedKg - previous + next));
+      return allocated === source.allocatedKg
+        ? []
+        : [{ id, allocated, revision: source.stockRevision + 1 }];
+    }
     const source = sourceBatch(byId.get(id), company, nextNeeds.has(id));
     const previous = oldNeeds.get(id) ?? 0;
     const next = nextNeeds.get(id) ?? 0;
@@ -667,9 +727,14 @@ export async function applyOperationStock(
       );
   }
 
-  const recordId = (after ?? before)?.id;
+  if (staleLinks.length && recordId) {
+    await tx
+      .delete(packingBoxLinks)
+      .where(eq(packingBoxLinks.packingId, recordId));
+  }
+
   if (recordId) {
-    if (oldNeeds.size) {
+    if (oldNeeds.size || staleAllocations.length) {
       await tx
         .delete(operationBatchAllocations)
         .where(eq(operationBatchAllocations.recordId, recordId));

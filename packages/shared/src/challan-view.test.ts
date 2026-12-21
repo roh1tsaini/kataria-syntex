@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { deliveryChallanView, jobWorkSendView } from "./challan-view";
+import {
+  challanTitle,
+  deliveryChallanView,
+  jobWorkSendView,
+} from "./challan-view";
 import {
   challanRecordSchema,
   type ChallanRecord,
@@ -93,6 +97,22 @@ describe("job work send print view", () => {
     ).toBe("");
     expect(jobWorkSendView(record, sources).firm.terms).toBe("");
   });
+
+  test("never prints reject rows on a job work challan", () => {
+    const rejectRow = {
+      ...record.rows[0],
+      key: "row2",
+      boxNo: "BOX-2",
+      lotNo: "REJECTED",
+      isReject: true,
+    };
+    const view = jobWorkSendView(
+      { ...record, rows: [...record.rows, rejectRow] },
+      sources,
+    );
+    expect(view.rows).toHaveLength(1);
+    expect(view.rows[0]?.lotNo).toBe("L1");
+  });
 });
 
 const challanRecord: ChallanRecord = challanRecordSchema.parse({
@@ -136,6 +156,42 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
 });
 
 describe("delivery challan print view", () => {
+  test("prints the delivery and custom titles without a return type", () => {
+    expect(challanTitle(challanRecord)).toBe("Delivery Challan");
+    expect(
+      challanTitle({
+        ...challanRecord,
+        challanType: "custom",
+        seriesCode: "CH1",
+        customHeading: "Gate Pass",
+      }),
+    ).toBe("Gate Pass");
+    expect(
+      challanTitle({
+        ...challanRecord,
+        challanType: "custom",
+        seriesCode: "CH1",
+        customHeading: "",
+      }),
+    ).toBe("Challan");
+  });
+
+  test("never prints reject rows on a delivery challan", () => {
+    const rejectRow = {
+      ...challanRecord.rows[0],
+      key: "row2",
+      boxNo: "BOX-2",
+      lotNo: "REJECTED",
+      isReject: true,
+    };
+    const view = deliveryChallanView(
+      { ...challanRecord, rows: [...challanRecord.rows, rejectRow] },
+      { ...sources, party: null },
+    );
+    expect(view.rows).toHaveLength(1);
+    expect(view.rows[0]?.lotNo).toBe("L1");
+  });
+
   test("prints only trimmed series terms and leaves blank terms empty", () => {
     expect(
       deliveryChallanView(challanRecord, {

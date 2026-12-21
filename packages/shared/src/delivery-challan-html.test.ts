@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   challanRowSpaceMm,
+  challanTotals,
   deliveryChallanHtml,
   type DeliveryChallanView,
 } from "./delivery-challan-html";
@@ -202,5 +203,24 @@ describe("delivery challan document", () => {
     expect(html).toContain("<dt>Order No.:</dt>");
     expect(html).toContain("<dd>ORD-7</dd>");
     expect(html).not.toContain("Buyer's Order No.");
+  });
+
+  test("never prints reject rows or reject labels", () => {
+    const rejectRow = {
+      ...view.rows[0],
+      boxNo: "BOX-999",
+      lotNo: "REJECT-LOT",
+      netKg: 50,
+      isReject: true,
+    };
+    const rows = [...view.rows, rejectRow];
+    const totals = challanTotals(rows);
+    expect(totals.boxes).toBe(1);
+    expect(totals.netKg).toBe(92);
+    const html = deliveryChallanHtml({ ...view, rows });
+    expect(html).not.toContain("REJECT-LOT");
+    expect(html).not.toContain("BOX-999");
+    expect(html).not.toContain("Reject");
+    expect(html).not.toContain("50.000");
   });
 });

@@ -37,7 +37,7 @@ describe("workspaceSearchCatalog", () => {
   });
 
   test("every signed-in user sees every page and action", () => {
-    expect(titlesFor("job work")).toContain("New job work send");
+    expect(titlesFor("job work")).toContain("New Job Work Challan");
     expect(titlesFor("job work")).toContain("Receive from job worker");
     expect(titlesFor("job work")).toContain("Open Job work");
     expect(titlesFor("analysis")).toContain("Open Match & Analysis");
@@ -64,12 +64,27 @@ describe("workspaceSearchCatalog", () => {
 
   test("job work hits point at the job work page", () => {
     const hits = workspaceSearchCatalog("company-1", "job work");
-    const send = hits.find((hit) => hit.title === "New job work send");
+    const send = hits.find((hit) => hit.title === "New Job Work Challan");
     expect(send?.category).toBe("actions");
     expect(send?.href).toBe("/job-work?tab=sent&task=new");
     expect(
       hits.find((hit) => hit.title === "Receive from job worker")?.href,
     ).toBe("/job-work?tab=received&task=new");
+  });
+
+  test("retired Return challan entries are gone", () => {
+    for (const query of ["return", "RT1"]) {
+      expect(
+        workspaceSearchCatalog("company-1", query).some((hit) =>
+          /return challan|RT1/i.test(`${hit.title} ${hit.subtitle ?? ""}`),
+        ),
+        query,
+      ).toBe(false);
+    }
+    const challan = workspaceSearchCatalog("company-1", "new challan").find(
+      (hit) => hit.title === "New challan",
+    );
+    expect(challan?.href).toBe("/challans?task=new");
   });
 
   test("contrast hits point at the contrast settings section", () => {

@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import type { createDemoApi } from "../../scripts/demo/api";
 import { expect, registerRows, test } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
@@ -204,6 +205,191 @@ function readCapturedPrints(page: Page): Promise<string[]> {
   );
 }
 
+/** Puts already-packed receive cartons on a delivery challan so their rows lock. */
+async function lockBoxesOnDeliveryChallan(
+  demoApi: ReturnType<typeof createDemoApi>,
+  boxNos: readonly string[],
+) {
+  const stockResponse = await demoApi.request(
+    "http://localhost/api/challans/stock?company=demo-company",
+  );
+  const { stock } = (await stockResponse.json()) as {
+    stock: {
+      id: string;
+      lotNo: string | null;
+      denier: string | null;
+      colorId: string | null;
+      box: {
+        boxNo: string;
+        grossKg: number;
+        lessKg: number;
+        cones: number;
+      } | null;
+    }[];
+  };
+  const rows = boxNos.map((boxNo) => {
+    const item = stock.find((row) => row.box?.boxNo === boxNo);
+    if (!item || !item.box) throw new Error(`Missing packed box ${boxNo}`);
+    return {
+      key: crypto.randomUUID(),
+      sourceBatchId: item.id,
+      boxNo: item.box.boxNo,
+      lotNo: item.lotNo ?? "",
+      denier: item.denier ?? "",
+      colorId: item.colorId,
+      colorLabel: "",
+      bags: "1",
+      cones: String(item.box.cones),
+      grossKg: String(item.box.grossKg),
+      lessKg: String(item.box.lessKg),
+    };
+  });
+  const response = await demoApi.request("http://localhost/api/challans", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Operation-Id": crypto.randomUUID(),
+      "X-Operation-Created-At": new Date().toISOString(),
+    },
+    body: JSON.stringify({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: "demo-company",
+        challanType: "delivery",
+        seriesCode: "DC1",
+        customHeading: "",
+        date: "2026-12-17",
+        partyId: "demo-owner",
+        partyName: "Shah Textiles",
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        rows,
+      },
+    }),
+  });
+  if (response.status !== 201)
+    throw new Error(`Could not seed delivery challan (${response.status})`);
+}
+
+/** Operation headers for a direct demo API write from a UI test. */
+function operationHeaders() {
+  return {
+    "Content-Type": "application/json",
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  };
+}
+
+/** Creates a loose 150/48 job work send and returns its id. */
+async function createJobWorkSend(
+  demoApi: ReturnType<typeof createDemoApi>,
+  grossKg: string,
+  lotNo: string,
+): Promise<{ id: string }> {
+  const response = await demoApi.request(
+    "http://localhost/api/job-work/sends",
+    {
+      method: "POST",
+      headers: operationHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: "demo-company",
+          date: "2026-12-17",
+          dueDate: null,
+          jobWorkerId: "demo-worker",
+          jobWorkerName: "Surat Dye Works",
+          orderId: null,
+          orderNo: "",
+          remarks: "",
+          closedManually: false,
+          rows: [
+            {
+              key: crypto.randomUUID(),
+              sourceBatchId: null,
+              boxNo: "",
+              lotNo,
+              denier: "150/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "1",
+              grossKg,
+              lessKg: "0",
+            },
+          ],
+        },
+      }),
+    },
+  );
+  if (response.status !== 201)
+    throw new Error(`Could not seed job work send (${response.status})`);
+  return (await response.json()) as { id: string };
+}
+
+/** Creates a loose receive linked to one send and returns its id. */
+async function createLinkedReceive(
+  demoApi: ReturnType<typeof createDemoApi>,
+  sendId: string,
+  grossKg: string,
+  lotNo: string,
+): Promise<{ id: string }> {
+  const response = await demoApi.request(
+    "http://localhost/api/job-work/receives",
+    {
+      method: "POST",
+      headers: operationHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: "demo-company",
+          date: "2026-12-17",
+          jobWorkerId: "demo-worker",
+          jobWorkerName: "Surat Dye Works",
+          workerChallanNo: "",
+          orderId: null,
+          orderNo: "",
+          sendLinks: [{ sendId, sendNo: "" }],
+          closeLinkedSends: false,
+          alreadyPacked: false,
+          tubeTareId: null,
+          tubeTareLabel: "",
+          tubeGrams: 0,
+          boxTareId: null,
+          boxTareLabel: "",
+          boxGrams: 0,
+          remarks: "",
+          rows: [
+            {
+              key: crypto.randomUUID(),
+              unit: "kg",
+              boxNo: "",
+              lotNo,
+              denier: "150/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "1",
+              gross: grossKg,
+              manualLess: true,
+              less: "0",
+              isReject: false,
+              rejectNote: "",
+            },
+          ],
+        },
+      }),
+    },
+  );
+  if (response.status !== 201)
+    throw new Error(`Could not seed job work receive (${response.status})`);
+  return (await response.json()) as { id: string };
+}
+
 for (const theme of THEMES) {
   test(`${theme}: job work registers list seeded sends and receives`, async ({
     page,
@@ -240,7 +426,7 @@ for (const theme of THEMES) {
 
     if (!isMobile) {
       const search = page.getByRole("searchbox", {
-        name: "Search job work sends",
+        name: "Search job work challans",
       });
       await search.fill("JW1-2");
       await expect(rows).toHaveCount(1);
@@ -369,7 +555,9 @@ for (const theme of THEMES) {
     }
 
     await expect(form.getByLabel("Send totals")).toContainText("Total net");
-    await page.getByRole("button", { name: "Save send", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Save Job Work Challan", exact: true })
+      .click();
     await expect(form).toBeHidden();
 
     const saved = registerRows(page).filter({ hasText: "JW1-4" });
@@ -468,7 +656,7 @@ for (const theme of THEMES) {
       );
       await pickOption(page, sheet, "Color", "SKY", /SKY/, isMobile);
       await sheet.getByLabel("Box number", { exact: true }).fill("BOX-602");
-      await sheet.getByLabel("Gross weight", { exact: true }).fill("2");
+      await sheet.getByLabel("Gross weight", { exact: true }).fill("12");
       await sheet.getByLabel("Cones", { exact: true }).fill("2");
       await sheet.getByLabel("Mark as reject", { exact: true }).click();
       await sheet
@@ -497,7 +685,7 @@ for (const theme of THEMES) {
       await row2
         .getByLabel("Box number, Row 2", { exact: true })
         .fill("BOX-602");
-      await row2.getByLabel("Gross weight, Row 2", { exact: true }).fill("2");
+      await row2.getByLabel("Gross weight, Row 2", { exact: true }).fill("12");
       await row2.getByLabel("Cones, Row 2", { exact: true }).fill("2");
       await row2.getByLabel("Mark as reject", { exact: true }).click();
       // The reject note rides in a sub-row directly beneath its main row.
@@ -506,7 +694,12 @@ for (const theme of THEMES) {
 
     const balance = form.getByLabel("Sent versus received");
     await expect(balance).toContainText("Still pending");
-    await expect(balance).toContainText("At the worker");
+    await expect(balance).toContainText("Nothing pending");
+    const overReceiptWarning =
+      "Received weight is above sent pending weight. Saving is allowed.";
+    await expect(
+      form.getByText(overReceiptWarning, { exact: true }),
+    ).toBeVisible();
 
     await page
       .getByRole("button", { name: "Save receive", exact: true })
@@ -520,6 +713,11 @@ for (const theme of THEMES) {
       .click();
     const detail = page.locator('[data-work-page="job-work-receive-detail"]');
     await expect(detail).toBeVisible();
+    await expect(
+      detail.getByText(
+        /^Received .+ kg across linked receives, above .+ kg sent\. Review linked receives or edit this entry\.$/,
+      ),
+    ).toBeVisible();
     await expect(
       detail.getByLabel("Receive summary", { exact: true }),
     ).toContainText("Already packed");
@@ -569,7 +767,111 @@ for (const theme of THEMES) {
       .click();
   });
 
-  test(`${theme}: send details close and reopen, print the slip and keep change history`, async ({
+  test(`${theme}: receive detail warns on cumulative over-receipt across linked receives`, async ({
+    page,
+    demoApi,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const send = await createJobWorkSend(demoApi, "100", "KS-OVER-100");
+    const first = await createLinkedReceive(
+      demoApi,
+      send.id,
+      "60",
+      "KS-OVER-60",
+    );
+    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
+    const anyOverReceipt =
+      /^Received .+ kg across linked receives, above .+ kg sent\. Review linked receives or edit this entry\.$/;
+    const cumulativeWarning =
+      "Received 110 kg across linked receives, above 100 kg sent. Review linked receives or edit this entry.";
+
+    await page.goto(`/job-work?tab=received&record=${first.id}`);
+    await expect(detail).toBeVisible();
+    await expect(detail.getByText(anyOverReceipt)).toHaveCount(0);
+
+    const second = await createLinkedReceive(
+      demoApi,
+      send.id,
+      "50",
+      "KS-OVER-50",
+    );
+    await page.goto(`/job-work?tab=received&record=${second.id}`);
+    await expect(detail).toBeVisible();
+    await expect(
+      detail.getByText(cumulativeWarning, { exact: true }),
+    ).toBeVisible();
+
+    await page.goto(`/job-work?tab=received&record=${first.id}`);
+    await expect(detail).toBeVisible();
+    await expect(
+      detail.getByText(cumulativeWarning, { exact: true }),
+    ).toBeVisible();
+  });
+
+  test(`${theme}: closing linked Job Work Challans warns about pending weight and asks to confirm`, async ({
+    page,
+    demoApi,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/job-work?tab=received");
+    await page
+      .getByRole("button", { name: "Details for JWR-1", exact: true })
+      .click();
+    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
+    await expect(detail).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Edit receive", exact: true })
+      .click();
+    const form = page.locator('[data-work-page="job-work-receive-form"]');
+    await expect(form).toBeVisible();
+    await form
+      .getByLabel("Close the linked sends after this receive", {
+        exact: true,
+      })
+      .click();
+    await expect(
+      form.getByText(
+        "4.415 kg will still be pending at the worker after this receive. Closing the linked Job Work Challans is allowed and asks for confirmation before saving.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    const cancelConfirm = page.getByRole("alertdialog");
+    await expect(cancelConfirm).toContainText(
+      "Close linked Job Work Challans?",
+    );
+    await expect(cancelConfirm).toContainText(
+      "4.415 kg is still pending at the worker after this receive. Closing the linked Job Work Challans is still allowed.",
+    );
+    await cancelConfirm
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(cancelConfirm).toBeHidden();
+    await expect(form).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    const saveConfirm = page.getByRole("alertdialog");
+    await expect(saveConfirm).toContainText("Close linked Job Work Challans?");
+    await saveConfirm
+      .getByRole("button", { name: "Close and save receive", exact: true })
+      .click();
+    await expect(form).toBeHidden();
+
+    const sendResponse = await demoApi.request(
+      "http://localhost/api/job-work/sends/d1000000-0000-4000-8000-000000000002?company=demo-company",
+    );
+    const sendBody = (await sendResponse.json()) as {
+      record: { closedManually: boolean };
+    };
+    expect(sendBody.record.closedManually).toBe(true);
+  });
+
+  test(`${theme}: Job Work Challan details close and reopen, print and keep change history`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
@@ -579,18 +881,56 @@ for (const theme of THEMES) {
     const summary = detail.getByLabel("Send summary", { exact: true });
     await expect(summary).not.toContainText("Closed");
 
-    await chooseMoreAction(page, "More send actions", "Close send");
+    await chooseMoreAction(
+      page,
+      "More Job Work Challan actions",
+      "Close Job Work Challan",
+    );
+    const closeConfirm = page.getByRole("alertdialog");
+    await expect(closeConfirm).toContainText("Close JW1-1?");
+    await expect(closeConfirm).toContainText(
+      /kg is still pending\. You can still close this Job Work Challan\./,
+    );
+    await closeConfirm
+      .getByRole("button", { name: "Close Job Work Challan", exact: true })
+      .click();
+    await expect(closeConfirm).toHaveCount(0);
     await expect(summary).toContainText("Closed");
-    await chooseMoreAction(page, "More send actions", "Reopen send");
+
+    await chooseMoreAction(
+      page,
+      "More Job Work Challan actions",
+      "Reopen Job Work Challan",
+    );
+    const reopenConfirm = page.getByRole("alertdialog");
+    await expect(reopenConfirm).toContainText("Reopen JW1-1?");
+    await expect(reopenConfirm).toContainText(
+      /kg is still pending\. You can still reopen this Job Work Challan\./,
+    );
+    await reopenConfirm
+      .getByRole("button", { name: "Reopen Job Work Challan", exact: true })
+      .click();
+    await expect(reopenConfirm).toHaveCount(0);
     await expect(summary).not.toContainText("Closed");
 
-    await chooseMoreAction(page, "More send actions", "Print slip");
+    await chooseMoreAction(
+      page,
+      "More Job Work Challan actions",
+      "Print Job Work Challan",
+    );
     await expect
       .poll(async () => (await readCapturedPrints(page)).length)
       .toBeGreaterThan(0);
+    expect((await readCapturedPrints(page)).join("\n")).toContain(
+      "Job Work Challan",
+    );
     expect((await readCapturedPrints(page)).join("\n")).toContain("JW1-1");
 
-    await chooseMoreAction(page, "More send actions", "Change history");
+    await chooseMoreAction(
+      page,
+      "More Job Work Challan actions",
+      "Change history",
+    );
     const history = page.locator('[data-work-page="job-work-history"]');
     await expect(history).toBeVisible();
     await expect(history.getByText("Version 1", { exact: true })).toBeVisible();
@@ -607,7 +947,7 @@ for (const theme of THEMES) {
     await page.goto("/job-work");
     const detail = await openSendDetail(page, "JW1-1");
     await detail
-      .getByRole("button", { name: "Delete send", exact: true })
+      .getByRole("button", { name: "Delete Job Work Challan", exact: true })
       .click();
     const confirm = page.getByRole("alertdialog");
     await expect(confirm).toContainText("Delete this job work entry?");
@@ -663,7 +1003,7 @@ for (const theme of THEMES) {
     await page.goto("/job-work");
     const detail = await openSendDetail(page, "JW1-2");
     await detail
-      .getByRole("button", { name: "Edit send", exact: true })
+      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
       .click();
     const form = page.locator('[data-work-page="job-work-send-form"]');
     await expect(form).toBeVisible();
@@ -680,7 +1020,7 @@ for (const theme of THEMES) {
     await page.goto("/job-work");
     const reopened = await openSendDetail(page, "JW1-2");
     await reopened
-      .getByRole("button", { name: "Edit send", exact: true })
+      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
       .click();
     await expect(form).toBeVisible();
     await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
@@ -700,7 +1040,7 @@ for (const theme of THEMES) {
     await page.goto("/job-work");
     const linkedDetail = await openSendDetail(page, "JW1-2");
     await linkedDetail
-      .getByRole("button", { name: "Edit send", exact: true })
+      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
       .click();
     await expect(form).toBeVisible();
     const futureDate = new Date(Date.now() + 5 * 86_400_000)
@@ -716,7 +1056,7 @@ for (const theme of THEMES) {
     await page.goto("/job-work");
     const verifyDetail = await openSendDetail(page, "JW1-2");
     await verifyDetail
-      .getByRole("button", { name: "Edit send", exact: true })
+      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
       .click();
     await expect(form).toBeVisible();
     await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
@@ -727,11 +1067,13 @@ for (const theme of THEMES) {
   test(`${theme}: a receive row whose packed box is on a challan stays locked`, async ({
     page,
     isMobile,
+    demoApi,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
 
-    // JWR-2 is an already-packed receive. Both its cartons (BOX-401 on RT1-1
-    // and BOX-402 on CH1-1) are used on challans, so both rows stay locked.
+    // JWR-2 is an already-packed receive. Put both its cartons on a delivery
+    // challan so both rows stay locked.
+    await lockBoxesOnDeliveryChallan(demoApi, ["BOX-401", "BOX-402"]);
     await page.goto("/job-work?tab=received");
     await page
       .getByRole("button", { name: "Details for JWR-2", exact: true })
@@ -816,6 +1158,41 @@ for (const theme of THEMES) {
     }
   });
 }
+
+test("series settings open from Job Work, preview JW1 prefix and suffix, and save them", async ({
+  page,
+}) => {
+  await page.goto("/job-work");
+  await chooseMoreAction(page, "More job work actions", "Series settings");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("Job Work Challan (JW1)", { exact: true }),
+  ).toBeVisible();
+  const prefix = dialog.getByLabel("Prefix for JW1", { exact: true });
+  const suffix = dialog.getByLabel("Suffix for JW1", { exact: true });
+  await expect(prefix).toHaveValue("JW1");
+  await expect(suffix).toHaveValue("");
+  await expect(
+    dialog.getByText("Preview: JW1-4", { exact: true }),
+  ).toBeVisible();
+  await prefix.fill("KS/");
+  await suffix.fill("/26");
+  await expect(
+    dialog.getByText("Preview: KS/4/26", { exact: true }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Save settings", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+
+  await page
+    .getByRole("button", { name: "New Job Work Challan", exact: true })
+    .click();
+  const form = page.locator('[data-work-page="job-work-send-form"]');
+  await expect(form).toBeVisible();
+  await expect(form.getByText("Next: KS/4/26", { exact: true })).toBeVisible();
+});
 
 test("the phone send island offers Add & next on a new loose row and keeps an invalid draft open", async ({
   page,

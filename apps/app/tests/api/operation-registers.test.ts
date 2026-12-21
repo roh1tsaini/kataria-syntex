@@ -130,6 +130,17 @@ function mockSql(
     operationKind?: "packing" | "challan";
     lockedAlloc?: boolean;
     operationScope?: string;
+    packingHistoryData?: string;
+    packingSummary?: {
+      count: number;
+      totalBoxes: number;
+      totalGrossKg: number;
+      totalLessKg: number;
+      totalNetKg: number;
+      totalCones: number;
+      rejectBoxes: number;
+      rejectNetKg: number;
+    };
   } = {},
 ) {
   const tables: Record<string, Row> = {
@@ -220,11 +231,13 @@ function mockSql(
       version: 1,
       kind: "create",
       before_data: null,
-      data: JSON.stringify(
-        options.operationKind === "challan"
-          ? sampleChallanRecord
-          : samplePackingRecord,
-      ),
+      data:
+        options.packingHistoryData ??
+        JSON.stringify(
+          options.operationKind === "challan"
+            ? sampleChallanRecord
+            : samplePackingRecord,
+        ),
       at: nowIso,
       by_user_id: "staff-1",
       by_name: "Staff",
@@ -254,6 +267,41 @@ function mockSql(
     const query = parsed.query;
     queries.push(query);
     const fields = selectedFields(query);
+    if (
+      options.packingSummary &&
+      query.includes("WITH RECURSIVE box_indexes")
+    ) {
+      const summary = options.packingSummary;
+      const names = [
+        "record_count",
+        "total_boxes",
+        "total_gross_kg",
+        "total_less_kg",
+        "total_net_kg",
+        "total_cones",
+        "reject_boxes",
+        "reject_net_kg",
+      ];
+      return Response.json(
+        {
+          rows: [
+            [
+              summary.count,
+              summary.totalBoxes,
+              summary.totalGrossKg,
+              summary.totalLessKg,
+              summary.totalNetKg,
+              summary.totalCones,
+              summary.rejectBoxes,
+              summary.rejectNetKg,
+            ].map(String),
+          ],
+          types: names.map((name) => ({ name, type: "DOUBLE" })),
+          rowsAffected: 0,
+        },
+        { headers: { "TiDB-Session": "api-test-session" } },
+      );
+    }
     if (/^(begin|commit|rollback)$/i.test(query)) {
       return Response.json(
         { rows: [], types: [], rowsAffected: 0 },
@@ -448,6 +496,84 @@ describe("operation register HTTP routes", () => {
     }
   });
 
+  test("packing register summary returns good-only totals and reject figures", async () => {
+    mockSql({
+      operationKind: "packing",
+      packingSummary: {
+        count: 2,
+        totalBoxes: 2,
+        totalGrossKg: 25,
+        totalLessKg: 0,
+        totalNetKg: 20,
+        totalCones: 12,
+        rejectBoxes: 1,
+        rejectNetKg: 5,
+      },
+    });
+    const response = await app.request(
+      `/api/packing?company=${companyId}`,
+      { headers: baseHeaders },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      summary: Record<string, number>;
+    };
+    expect(body.summary).toMatchObject({
+      count: 2,
+      totalBoxes: 2,
+      totalGrossKg: 25,
+      totalLessKg: 0,
+      totalNetKg: 20,
+      totalCones: 12,
+      rejectBoxes: 1,
+      rejectNetKg: 5,
+    });
+  });
+
+  test("packing version restore normalizes reject-inclusive snapshot totals", async () => {
+    const legacySnapshot = {
+      ...samplePackingRecord,
+      boxes: [
+        samplePackingRecord.boxes[0],
+        {
+          ...samplePackingRecord.boxes[0],
+          key: "b2",
+          boxNo: "BOX-2",
+          batchId: "pbox-2",
+          gross: "5",
+          cones: "5",
+          isReject: true,
+          rejectNote: "Stained",
+        },
+      ],
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      totalCones: 15,
+      totalGrossKg: 15,
+      totalLessKg: 0,
+      totalNetKg: 15,
+    };
+    const queries = mockSql({
+      operationKind: "packing",
+      packingHistoryData: JSON.stringify(legacySnapshot),
+    });
+    const response = await app.request(
+      `/api/packing/pack-1/versions/1/restore?company=${companyId}`,
+      { method: "POST", headers: baseHeaders },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    const update = queries.find((query) =>
+      query.startsWith("update `operation_records`"),
+    );
+    expect(update).toBeDefined();
+    expect(update).toContain('\\"totalBoxes\\":1');
+    expect(update).toContain('\\"rejectBoxes\\":1');
+    expect(update).toContain('\\"rejectNetKg\\":5');
+    expect(update).toContain('\\"totalNetKg\\":10');
+  });
+
   test("any signed-in user can read and write every operation register", async () => {
     mockSql();
 
@@ -618,6 +744,50 @@ describe("operation register HTTP routes", () => {
     });
   });
 
+  test("return challans and custom order or packed box links are rejected", async () => {
+    mockSql();
+    const attempt = (fields: object) =>
+      app.request(
+        "/api/challans",
+        {
+          method: "POST",
+          headers: opHeaders,
+          body: JSON.stringify({
+            revision: null,
+            reason: "",
+            fields: { ...validChallanBody.fields, ...fields },
+          }),
+        },
+        databaseEnv,
+      );
+    expect(
+      (await attempt({ challanType: "return", seriesCode: "RT1" })).status,
+    ).toBe(400);
+    const rt1Custom = await attempt({
+      challanType: "custom",
+      seriesCode: "RT1",
+      customHeading: "Gate pass",
+    });
+    expect(rt1Custom.status).toBe(400);
+    expect(await rt1Custom.json()).toMatchObject({ error: "invalid_request" });
+    expect(
+      (await attempt({ orderId: "order-1", orderNo: "ORD-1" })).status,
+    ).toBe(400);
+    expect(
+      (
+        await attempt({
+          rows: [
+            {
+              ...validChallanBody.fields.rows[0],
+              sourceBatchId: "source-1",
+              boxNo: "BOX-1",
+            },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+  });
+
   test("series settings are available to any signed-in user", async () => {
     const queries = mockSql({ operationKind: "challan" });
 
@@ -630,13 +800,20 @@ describe("operation register HTTP routes", () => {
     const settingsBody = (await getSettings.json()) as {
       settings: Array<{
         series: string;
+        prefix: string;
+        suffix: string;
         resetOnFinancialYear: boolean;
         nextNumber: string;
         financialYear: string;
       }>;
     };
-    expect(settingsBody.settings.some((s) => s.series === "DC1")).toBe(true);
-    expect(settingsBody.settings[0]?.financialYear).toBe("FY 2026-27");
+    expect(settingsBody.settings[0]).toMatchObject({
+      series: "DC1",
+      prefix: "DC1",
+      suffix: "",
+      nextNumber: "DC1-1",
+      financialYear: "FY 2026-27",
+    });
 
     const putSettings = await app.request(
       "/api/challans/series-settings",
@@ -645,14 +822,42 @@ describe("operation register HTTP routes", () => {
         headers: baseHeaders,
         body: JSON.stringify({
           companyId,
-          settings: [{ series: "DC1", resetOnFinancialYear: true }],
+          settings: [
+            {
+              series: "DC1",
+              resetOnFinancialYear: true,
+              prefix: "KS/",
+              suffix: "/26",
+            },
+          ],
         }),
       },
       databaseEnv,
     );
     expect(putSettings.status).toBe(200);
-    expect(
-      queries.some((q) => /insert into `operation_series_settings`/.test(q)),
-    ).toBe(true);
+    const insert = queries.find((q) =>
+      /insert into `operation_series_settings`/.test(q),
+    );
+    expect(insert).toBeDefined();
+    expect(insert).toContain("`prefix`");
+    expect(insert).toContain("`suffix`");
+    expect(insert).toContain("KS/");
+    expect(insert).toContain("/26");
+    expect(insert).toContain("case when values(`prefix`) is null");
+
+    const putRt1 = await app.request(
+      "/api/challans/series-settings",
+      {
+        method: "PUT",
+        headers: baseHeaders,
+        body: JSON.stringify({
+          companyId,
+          settings: [{ series: "RT1", resetOnFinancialYear: false }],
+        }),
+      },
+      databaseEnv,
+    );
+    expect(putRt1.status).toBe(400);
+    expect(await putRt1.json()).toMatchObject({ error: "invalid_request" });
   });
 });

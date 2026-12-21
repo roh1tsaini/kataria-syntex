@@ -144,16 +144,38 @@ flowchart LR
 ## Orders, Packing, Job work and Challans
 
 - Linking Orders to Packing, Job work or Challans stays optional.
-- Reject boxes are for in-app information only: never printed on challans, and excluded from packed totals and Order progress.
-- Receiving more yarn than sent from a job worker is allowed with a warning and flagged in Match & Analysis.
+- Reject boxes are in-app information only: never printed on challans or stickers. Packed totals count good boxes only: `totalBoxes`, `totalNetKg`, `totalGrossKg`, `totalLessKg` and `totalCones` exclude reject boxes, and Analysis packed totals and Order progress exclude them too. The reject count is reported separately and shown in-app even at zero (for example `0 rejects`), and reject net weight is shown alongside it when rejects are above zero.
+- Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and Match & Analysis flags it as `Received more than sent`.
+- Manual actions stay allowed even with pending weight remaining. On Orders, completing or cancelling an order with pending weight asks for confirmation showing that pending weight, while reopening moves the order back to Open directly without a pending-weight warning. On Job Work Challans, closing or reopening with pending weight asks for confirmation showing that pending weight. Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` warns inline when weight remains pending after that receive and asks for confirmation before closing them; saving without closing is unaffected.
+
+### Challan types
+
+| Type             | Series                             | Links and stock effects                                                                                             |
+| ---------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Job Work Challan | `JW1`, stored as `job_work_send`   | One record owned by the Job Work tab; incoming yarn is a linked `Job Work Receive` (`JWR`)                          |
+| Delivery Challan | `DC1`                              | Linked with Orders; takes packed boxes out of stock; counts toward Order dispatched                                 |
+| Custom Challans  | `CH1` and user-added custom series | Numbering, register and printing only; zero connection to stock, packed boxes, Orders, Job Work or Match & Analysis |
+
+- There are two built-in challan types, Job Work Challan and Delivery Challan. There is no Return challan type or `RT1` series, and `RT1` is reserved against reuse as a new custom series.
+
+### Numbering
+
+- Every series numbers automatically in order `1, 2, 3...` per series across `DC1`, `JW1`, `CH1`, `JWR` and custom series.
+- Series settings edit `prefix` and `suffix`, each up to 24 characters.
+- Record numbers support up to 80 characters, covering a 24-character prefix, the running number and a 24-character suffix.
+- A blank `prefix` gives plain numbers (`1`, `2`, `3`). A null `prefix` defaults to the series code. A blank `suffix` adds nothing.
 
 ```mermaid
 flowchart LR
   Order["Order"] -.->|"optional link"| Packing["Packing"]
-  Order -.->|"optional link"| JobWork["Job work"]
-  Order -.->|"optional link"| Challans["Challans"]
-  Packing --> Rejects["Reject boxes: in-app only, not printed, excluded from packed totals and Order progress"]
-  JobWork --> Over["Receive more than sent: warning and Match & Analysis flag"]
+  Order -.->|"optional link"| JWC["Job Work Challan (JW1, job_work_send)"]
+  Order -.->|"optional link"| DC["Delivery Challan (DC1)"]
+  JWC -->|"incoming yarn"| JWR["Job Work Receive (JWR)"]
+  Packing -->|"packed boxes"| DC
+  DC -->|"out of stock, counts toward Order dispatched"| Order
+  Packing --> Rejects["Reject boxes: in-app only, never printed on challans or stickers, excluded from packed totals, Analysis and Order progress"]
+  JWR --> Over["Received more than sent: allowed, warning banner, flagged in Match & Analysis"]
+  Custom["Custom Challans (CH1 and user-added series)"] --> Only["Numbering, register and printing only; no stock, packed boxes, Orders, Job Work or Match & Analysis links"]
 ```
 
 ## Weights and Tare
@@ -163,7 +185,7 @@ flowchart LR
 - Blank or `0` Tare gives `Net = Gross`.
 - **Packing** has no `Grade` field.
 - Read-only **Net** weight and locked read-only packed-box fields sit in a distinct muted box with a thin softer border, not plain text on a line.
-- **Challan** tare system (currently Challan only; Packing, Job Work Receive and Job Work Send wait on Rohit's go-ahead):
+- **Challan** tare system (currently Challan only; Packing, Job Work Receive and Job Work Challan wait on Rohit's go-ahead):
   - One top strip with a `Tare items` multi-select (multiplies per cone) and optional `Base tare` in grams (flat per row or box, blank = `0`).
   - No `Manual` checkbox. Directly typing or clearing a loose row's Tare stays fixed when Cones or header tare change (blank = `0`).
   - Saved Challan detail headers show only the combined Tare total, with no `Tare items` or `Base tare` lines. Hover on PC or tap on phone on a row's Tare shows the breakdown, plus `Use formula` in edit mode when overridden and header formula is above 0.

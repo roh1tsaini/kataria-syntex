@@ -4,6 +4,8 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import { getColumns } from "drizzle-orm";
 import {
   challanSaveSchema,
+  jobWorkReceiveRecordSchema,
+  jobWorkSendRecordSchema,
   packingRecordSchema,
   packingSaveSchema,
 } from "@kataria-syntex/shared/packing-challan";
@@ -596,6 +598,61 @@ describe("TiDB operation register transactions", () => {
       nextOperationNumber(fixture.db, companyId, "SMP", "2026-11-26"),
     ).resolves.toBe("SMP-5");
     fixture.done();
+  });
+
+  test("next number uses editable prefix and suffix including a blank prefix", async () => {
+    const formatted = database([
+      {
+        query: /^select .* from `operation_series_settings`/,
+        row: { reset_on_financial_year: 0, prefix: "KS/", suffix: "/26" },
+      },
+      {
+        query: /^select .* from `operation_sequences`/,
+        row: { next_number: 7 },
+      },
+    ]);
+    await expect(
+      nextOperationNumber(formatted.db, companyId, "SMP", "2026-11-26"),
+    ).resolves.toBe("KS/7/26");
+    formatted.done();
+
+    const blank = database([
+      {
+        query: /^select .* from `operation_series_settings`/,
+        row: { reset_on_financial_year: 0, prefix: "", suffix: "" },
+      },
+      {
+        query: /^select .* from `operation_sequences`/,
+        row: { next_number: 1 },
+      },
+    ]);
+    await expect(
+      nextOperationNumber(blank.db, companyId, "SMP", "2026-11-26"),
+    ).resolves.toBe("1");
+    blank.done();
+
+    const scanned = database([
+      {
+        query: /^select .* from `operation_series_settings`/,
+        row: { reset_on_financial_year: 0, prefix: "KS/", suffix: "/26" },
+      },
+      { query: /^select .* from `operation_sequences`/ },
+      {
+        query: /^select .* from `operation_records`/,
+        row: {
+          data: JSON.stringify({
+            seriesCode: "SMP",
+            challanNo: "KS/9/26",
+            financialYear: "FY 2026-27",
+            date: "2026-11-20",
+          }),
+        },
+      },
+    ]);
+    await expect(
+      nextOperationNumber(scanned.db, companyId, "SMP", "2026-11-26"),
+    ).resolves.toBe("KS/10/26");
+    scanned.done();
   });
 
   test("packing create atomically allocates sequence, creates packed boxes, and writes history", async () => {
@@ -1313,6 +1370,12 @@ describe("TiDB operation register transactions", () => {
       {
         query: /^select `id`, `name` from `parties`.*for update$/,
         row: { id: "party-1", name: "Shree Textiles" },
+      },
+      {
+        query: /^select `batch_id` from `operation_batch_allocations`/,
+      },
+      {
+        query: /^select `batch_id` from `packing_box_links`/,
       },
       {
         query: /^update `operation_records`/,
@@ -2130,6 +2193,12 @@ describe("operation reference validation after master deletion", () => {
         inspect: (query) => expect(query).not.toContain("is null"),
       },
       {
+        query: /^select `batch_id` from `operation_batch_allocations`/,
+      },
+      {
+        query: /^select `batch_id` from `packing_box_links`/,
+      },
+      {
         query: /^update `operation_records`/,
         inspect: (query) => expect(query).toContain("Old gate note"),
       },
@@ -2140,5 +2209,235 @@ describe("operation reference validation after master deletion", () => {
       restoreOperationVersion(db.db, auth, "challan", companyId, "ch-1", 1),
     ).resolves.toEqual({ id: "ch-1" });
     db.done();
+  });
+
+  test("restoring a binned legacy custom challan releases stale allocations and box links", async () => {
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const legacyCustom = {
+      companyId,
+      challanType: "custom" as const,
+      seriesCode: "SMP",
+      customHeading: "Legacy gate pass",
+      date: "2026-11-26",
+      partyId: "party-1",
+      partyName: "Shree Textiles",
+      orderId: null,
+      orderNo: "",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      rows: [
+        {
+          key: "r-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "KS-1",
+          denier: "150D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "10",
+          grossKg: "10",
+          lessKg: "0",
+        },
+      ],
+      id: "ch-legacy",
+      updatedAt: "2026-11-26T10:05:00.000Z",
+      revision: 2,
+      reason: "",
+      challanNo: "SMP-1",
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 10,
+      totalGrossKg: 10,
+      totalLessKg: 0,
+      totalNetKg: 10,
+    };
+    const fixture = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select `id` from `companies`.*for update$/,
+        row: { id: companyId },
+      },
+      {
+        query: /^select .* from `operation_records`.*for update$/,
+        row: {
+          id: "ch-legacy",
+          kind: "challan",
+          company_id: companyId,
+          date: "2026-11-26",
+          data: JSON.stringify(legacyCustom),
+          updated_at: "2026-11-26T10:05:00.000Z",
+          deleted_at: recent,
+        },
+      },
+      {
+        query: /^select `id`, `name` from `parties`.*for update$/,
+        row: { id: "party-1", name: "Shree Textiles" },
+      },
+      {
+        query: /^select `batch_id` from `operation_batch_allocations`/,
+        row: { batch_id: "pbox-1" },
+      },
+      {
+        query: /^select `batch_id` from `packing_box_links`/,
+        row: { batch_id: "pbox-1" },
+      },
+      {
+        query: /^select .* from `batches`.*for update$/,
+        row: {
+          ...sourceBatchRow,
+          id: "pbox-1",
+          stage: "packed",
+          kg: 10,
+          allocated_kg: 10,
+          cones: 10,
+        },
+      },
+      { query: /^update `batches`.*`allocated_kg`/ },
+      { query: /^delete from `packing_box_links`/ },
+      { query: /^delete from `operation_batch_allocations`/ },
+      {
+        query: /^update `operation_records`/,
+        inspect: (query) => expect(query).toContain("`deleted_at` = null"),
+      },
+      ...historySteps(2),
+      commit,
+    ]);
+
+    await expect(
+      changeOperationDeletion(
+        fixture.db,
+        auth,
+        "challan",
+        "ch-legacy",
+        null,
+        companyId,
+      ),
+    ).resolves.toBeUndefined();
+    fixture.done();
+  });
+
+  test("receive detail returns cumulative linked-send and received weights", async () => {
+    const timestamp = "2026-11-26T09:00:00.000Z";
+    const receive = (id: string, netKg: number) =>
+      jobWorkReceiveRecordSchema.parse({
+        companyId,
+        date: "2026-11-26",
+        jobWorkerId: "worker-1",
+        jobWorkerName: "Rainbow Dyeing",
+        sendLinks: [{ sendId: "send-1", sendNo: "JW1-1" }],
+        rows: [
+          {
+            key: "row-1",
+            unit: "kg",
+            boxNo: "",
+            lotNo: "LOT-1",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "5",
+            gross: String(netKg),
+            manualLess: false,
+            less: "",
+            isReject: false,
+            rejectNote: "",
+            batchId: null,
+          },
+        ],
+        id,
+        receiveNo: `JWR-${id}`,
+        financialYear: "FY 2026-27",
+        reason: "",
+        totalRows: 1,
+        totalBags: 1,
+        totalCones: 5,
+        totalGoodKg: netKg,
+        totalRejectKg: 0,
+        totalGrossKg: netKg,
+        totalLessKg: 0,
+        totalNetKg: netKg,
+        revision: 1,
+        updatedAt: timestamp,
+      });
+    const send = jobWorkSendRecordSchema.parse({
+      companyId,
+      date: "2026-11-26",
+      jobWorkerId: "worker-1",
+      jobWorkerName: "Rainbow Dyeing",
+      rows: [
+        {
+          key: "row-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "LOT-1",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          grossKg: "100",
+          lessKg: "0",
+        },
+      ],
+      id: "send-1",
+      sendNo: "JW1-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 5,
+      totalGrossKg: 100,
+      totalLessKg: 0,
+      totalNetKg: 100,
+      revision: 1,
+      updatedAt: timestamp,
+    });
+    const current = receive("receive-current", 50);
+    const earlier = receive("receive-earlier", 60);
+    const fixture = database([
+      {
+        query: /^select .* from `operation_records`/,
+        row: {
+          id: "receive-current",
+          kind: "job_work_receive",
+          company_id: companyId,
+          date: "2026-11-26",
+          data: JSON.stringify(current),
+          updated_at: timestamp,
+          deleted_at: null,
+        },
+      },
+      {
+        query: /^select `data` from `operation_records`.*`kind` = 'packing'/,
+      },
+      {
+        query:
+          /^select `data` from `operation_records`.*`kind` = 'job_work_send'/,
+        row: { data: JSON.stringify(send) },
+      },
+      {
+        query: /^select .* from `operation_records`.*json_contains/,
+        rows: [
+          { id: "receive-earlier", data: JSON.stringify(earlier) },
+          { id: "receive-current", data: JSON.stringify(current) },
+        ],
+      },
+    ]);
+
+    const detail = await getOperationRecordDetail(
+      fixture.db,
+      "job_work_receive",
+      companyId,
+      "receive-current",
+    );
+    expect(detail.lockedBoxIds).toEqual([]);
+    expect(detail).toMatchObject({
+      linkedSendSentKg: 100,
+      linkedSendCumulativeReceivedKg: 110,
+    });
+    fixture.done();
   });
 });

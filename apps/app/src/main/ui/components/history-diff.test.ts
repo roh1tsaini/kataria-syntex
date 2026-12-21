@@ -2,9 +2,15 @@ import { expect, test } from "bun:test";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import {
+  challanRecordSchema,
+  jobWorkSendRecordSchema,
+} from "@kataria-syntex/shared/packing-challan";
+import {
   BLANK_FIELD_VALUE,
+  challanFields,
   compareFields,
   diffField,
+  jobWorkSendFields,
   masterFields,
   orderFields,
 } from "./history-diff";
@@ -276,4 +282,84 @@ test("formats order dates, due date, weights and per-field item diffs", () => {
       afterBlank: false,
     },
   ]);
+});
+
+test("challan diffs cover Delivery and Custom types with no Return type", () => {
+  const base = {
+    id: "ch1",
+    revision: 1,
+    updatedAt: "2026-08-08T10:00:00.000Z",
+    companyId: "c1",
+    challanType: "delivery" as const,
+    seriesCode: "DC1",
+    customHeading: "",
+    date: "2026-08-08",
+    partyId: "p1",
+    partyName: "SHRI RAM EMBROIDERY",
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    remarks: "",
+    challanNo: "DC1-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 0,
+    totalCones: 5,
+    totalGrossKg: 10,
+    totalLessKg: 1,
+    totalNetKg: 9,
+    rows: [
+      {
+        key: "r1",
+        sourceBatchId: null,
+        boxNo: "",
+        lotNo: "L1",
+        denier: "150D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "10",
+        lessKg: "1",
+      },
+    ],
+  };
+  const delivery = challanFields(challanRecordSchema.parse(base));
+  expect(delivery.find((field) => field.key === "type")?.value).toBe(
+    "Delivery challan",
+  );
+  const custom = challanFields(
+    challanRecordSchema.parse({
+      ...base,
+      challanType: "custom",
+      seriesCode: "CH1",
+      customHeading: "Gate pass",
+    }),
+  );
+  expect(custom.find((field) => field.key === "type")?.value).toBe(
+    "Custom challan (Gate pass)",
+  );
+  const send = jobWorkSendFields(
+    jobWorkSendRecordSchema.parse({
+      id: "s1",
+      revision: 1,
+      updatedAt: "2026-08-08T10:00:00.000Z",
+      companyId: "c1",
+      date: "2026-08-08",
+      jobWorkerId: "p1",
+      jobWorkerName: "Surat Dye Works",
+      sendNo: "JW1-1",
+      reason: "",
+      totalRows: 1,
+      totalBags: 0,
+      totalCones: 5,
+      totalGrossKg: 10,
+      totalLessKg: 1,
+      totalNetKg: 9,
+      rows: base.rows,
+    }),
+  );
+  expect(send.find((field) => field.key === "sendNo")).toMatchObject({
+    label: "Challan no",
+    value: "JW1-1",
+  });
 });

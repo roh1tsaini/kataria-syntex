@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
+import { emptyOrderProgress } from "@kataria-syntex/shared/orders-core";
 import {
   OVERVIEW_INITIAL_BATCH,
   OVERVIEW_LANE_BATCH,
@@ -50,7 +51,7 @@ import {
 } from "../db/schema";
 import type { Database } from "../lib/db";
 import { containsWord, registerWords } from "../lib/register-read";
-import { hydrateOrdersConcurrent } from "./orders";
+import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
 import {
   allocateReceiveCredits,
   jobWorkSendProgress,
@@ -60,6 +61,7 @@ import {
   decodeOperationRecord,
   operationSearchWord,
 } from "./operation-records";
+import { readPackingGoodSummary } from "./packing-totals";
 
 /** Company-day ISO date, so "recent" follows the Indian business day. */
 function recentDateCutoff(days: number): string {
@@ -152,7 +154,12 @@ async function queryOrdersLane(
   const pageRows = reverse
     ? rows.slice(0, limit).reverse()
     : rows.slice(0, limit);
-  const items = await hydrateOrdersConcurrent(db, pageRows);
+  const hydrated = await hydrateOrdersConcurrent(db, pageRows);
+  const progress = await orderProgressFor(db, company, hydrated);
+  const items = hydrated.map((order) => ({
+    ...order,
+    progress: progress.get(order.id) ?? emptyOrderProgress(),
+  }));
   const first = items[0];
   const last = items.at(-1);
   const makeCursor = (
@@ -200,6 +207,9 @@ async function queryOperationLane<K extends "packing" | "challan">(
     eq(operationRecords.kind, kind),
     eq(operationRecords.companyId, company),
     isNull(operationRecords.deletedAt),
+    kind === "challan"
+      ? sql`case when json_valid(${operationRecords.data}) then coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanType')), '') else '' end = 'delivery'`
+      : undefined,
     dateFrom ? gte(operationRecords.date, dateFrom) : undefined,
     ...words.map((word) => operationSearchWord(kind, word)),
   );
@@ -221,15 +231,28 @@ async function queryOperationLane<K extends "packing" | "challan">(
         )
     : undefined;
 
+  const totalsQuery =
+    kind === "packing"
+      ? readPackingGoodSummary(db, matching).then((summary) => [
+          {
+            count: summary.count,
+            boxesCount: summary.totalBoxes,
+            netKg: summary.totalNetKg,
+          },
+        ])
+      : db
+          .select({
+            count: count(),
+            boxesCount: sql<number>`0`.mapWith(Number),
+            netKg:
+              sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)), 0), 3)`.mapWith(
+                Number,
+              ),
+          })
+          .from(operationRecords)
+          .where(matching);
   const [totalsRows, rows] = await Promise.all([
-    db
-      .select({
-        count: count(),
-        boxesCount: sql<number>`cast(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0) as signed)`,
-        netKg: sql<number>`cast(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)), 0) as double)`,
-      })
-      .from(operationRecords)
-      .where(matching),
+    totalsQuery,
     db
       .select()
       .from(operationRecords)
@@ -487,6 +510,7 @@ function notAllocatedBox(db: Database, batchId: SQLWrapper) {
           eq(operationBatchAllocations.batchId, batchId),
           isNull(allocRecord.deletedAt),
           inArray(allocRecord.kind, ["job_work_send", "challan"]),
+          sql`(${allocRecord.kind} <> 'challan' or case when json_valid(${allocRecord.data}) then coalesce(json_unquote(json_extract(${allocRecord.data}, '$.challanType')), '') else '' end <> 'custom')`,
         ),
       ),
   );
@@ -589,15 +613,8 @@ async function queryPackingLane(
         )
     : undefined;
 
-  const [totalsRows, rows, availableRows] = await Promise.all([
-    db
-      .select({
-        count: count(),
-        boxesCount: sql<number>`cast(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0) as signed)`,
-        netKg: sql<number>`cast(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)), 0) as double)`,
-      })
-      .from(operationRecords)
-      .where(matching),
+  const [summary, rows, availableRows] = await Promise.all([
+    readPackingGoodSummary(db, matching),
     db
       .select()
       .from(operationRecords)
@@ -650,9 +667,9 @@ async function queryPackingLane(
   });
 
   return {
-    count: Number(totalsRows[0]?.count ?? 0),
-    boxesCount: Number(totalsRows[0]?.boxesCount ?? 0),
-    netKg: Number(totalsRows[0]?.netKg ?? 0),
+    count: summary.count,
+    boxesCount: summary.totalBoxes,
+    netKg: summary.totalNetKg,
     availableBoxes: Number(availableRows[0]?.boxes ?? 0),
     availableKg: Number(availableRows[0]?.kg ?? 0),
     slice: {

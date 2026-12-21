@@ -81,7 +81,7 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
   order: "Order",
   packing: "Packing",
   challan: "Challan",
-  job_work_send: "Job work send",
+  job_work_send: "Job Work Challan",
   job_work_receive: "Job work receive",
   color_recipe: "Color recipe",
   company: "Company",

@@ -89,7 +89,7 @@ import {
 } from "@/ui/lib/form-weight-unit";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
-import { fmtInt } from "@kataria-syntex/shared/format";
+import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 
 const NONE_TARE = "__none__";
 const NONE_TARE_LABEL = "None (0 g)";
@@ -188,6 +188,59 @@ function computeBoxMetrics(
     lessKg,
     netKg,
     negativeNet: netKg !== null && netKg < 0,
+  };
+}
+
+/**
+ * Live totals for draft boxes. A row counts only once its gross weight, cones
+ * and tare parse to valid numbers, so blank or half-typed text never adds NaN
+ * or a negative net from a missing gross weight. Good boxes make up the packed
+ * totals; reject boxes stay separate in-app information.
+ */
+function packingDraftTotals(
+  boxes: readonly PackingBoxDraft[],
+  tubeGrams: number,
+  boxGrams: number,
+) {
+  let totalBoxes = 0;
+  let totalCones = 0;
+  let totalGrossKg = 0;
+  let totalLessKg = 0;
+  let totalNetKg = 0;
+  let rejectBoxes = 0;
+  let rejectNetKg = 0;
+  let hasNegativeNet = false;
+  for (const box of boxes) {
+    const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
+    if (metrics.negativeNet) hasNegativeNet = true;
+    if (
+      metrics.grossKg === null ||
+      metrics.cones === null ||
+      metrics.lessKg === null ||
+      metrics.netKg === null
+    ) {
+      continue;
+    }
+    if (box.isReject) {
+      rejectBoxes += 1;
+      rejectNetKg += metrics.netKg;
+      continue;
+    }
+    totalBoxes += 1;
+    totalCones += metrics.cones;
+    totalGrossKg += metrics.grossKg;
+    totalLessKg += metrics.lessKg;
+    totalNetKg += metrics.netKg;
+  }
+  return {
+    totalBoxes,
+    totalCones,
+    totalGrossKg: roundKg3(totalGrossKg),
+    totalLessKg: roundKg3(totalLessKg),
+    totalNetKg: roundKg3(totalNetKg),
+    rejectBoxes,
+    rejectNetKg: roundKg3(rejectNetKg),
+    hasNegativeNet,
   };
 }
 
@@ -1104,32 +1157,10 @@ export function PackingForm({
   const tubeGrams = tube.choice.grams;
   const boxGrams = boxTare.choice.grams;
 
-  const totals = useMemo(() => {
-    let totalCones = 0;
-    let totalGrossKg = 0;
-    let totalLessKg = 0;
-    let totalNetKg = 0;
-    let rejectBoxes = 0;
-    let hasNegativeNet = false;
-    for (const box of boxes) {
-      const m = computeBoxMetrics(box, tubeGrams, boxGrams);
-      totalCones += m.cones ?? 0;
-      totalGrossKg += m.grossKg ?? 0;
-      totalLessKg += m.lessKg ?? 0;
-      totalNetKg += m.netKg ?? 0;
-      if (box.isReject) rejectBoxes += 1;
-      if (m.negativeNet) hasNegativeNet = true;
-    }
-    return {
-      totalBoxes: boxes.length,
-      totalCones,
-      totalGrossKg: roundKg3(totalGrossKg),
-      totalLessKg: roundKg3(totalLessKg),
-      totalNetKg: roundKg3(totalNetKg),
-      rejectBoxes,
-      hasNegativeNet,
-    };
-  }, [boxes, tubeGrams, boxGrams]);
+  const totals = useMemo(
+    () => packingDraftTotals(boxes, tubeGrams, boxGrams),
+    [boxes, tubeGrams, boxGrams],
+  );
   const hasBoxValues = useMemo(
     () =>
       boxes.some((box) =>
@@ -1742,10 +1773,20 @@ export function PackingForm({
         <span className="draft-total-label">Cones</span>
         <span className="draft-total-value">{fmtInt(totals.totalCones)}</span>
       </div>
-      <div className="draft-total-cell">
-        <span className="draft-total-label">Reject</span>
-        <span className="draft-total-value">{fmtInt(totals.rejectBoxes)}</span>
-      </div>
+      <p className="draft-totals-note">
+        <TriangleAlert aria-hidden />
+        <span>
+          {totals.rejectBoxes === 0 ? (
+            "0 rejects. In-app only, not in packed totals."
+          ) : (
+            <>
+              Reject: {fmtCount(totals.rejectBoxes, "box", "boxes")} (
+              {fmtKg(totals.rejectNetKg)} kg). In-app only, not in packed
+              totals.
+            </>
+          )}
+        </span>
+      </p>
       {totals.hasNegativeNet && (
         <p className="draft-totals-warning">
           <TriangleAlert aria-hidden />A box has a net weight below zero. Check

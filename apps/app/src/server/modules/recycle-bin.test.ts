@@ -554,6 +554,106 @@ describe("firm scoping in the recycle bin", () => {
   });
 });
 
+describe("legacy packing recycle descriptions", () => {
+  test("uses good-only box totals instead of stale stored totals", async () => {
+    const scope = "s".repeat(43);
+    const now = new Date("2026-11-26T12:00:00.000Z");
+    const legacyPacking = packingRecordSchema.parse({
+      companyId: "company-1",
+      date: "2026-11-20",
+      lotNo: "LEGACY-LOT",
+      colorId: null,
+      colorLabel: "",
+      denier: "150D/48",
+      tubeTareId: null,
+      tubeTareLabel: "None (0 g)",
+      tubeGrams: 0,
+      boxTareId: null,
+      boxTareLabel: "None (0 g)",
+      boxGrams: 0,
+      remarks: "",
+      boxes: [
+        {
+          key: "box-1",
+          boxNo: "BOX-1",
+          unit: "kg",
+          gross: "10",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "batch-1",
+        },
+        {
+          key: "box-2",
+          boxNo: "BOX-2",
+          unit: "kg",
+          gross: "5",
+          cones: "5",
+          manualLess: false,
+          less: "",
+          isReject: true,
+          rejectNote: "Stained",
+          batchId: "batch-2",
+        },
+      ],
+      id: "pack-legacy",
+      revision: 1,
+      updatedAt: "2026-11-20T10:00:00.000Z",
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      totalCones: 15,
+      totalGrossKg: 15,
+      totalLessKg: 0,
+      totalNetKg: 15,
+    });
+    const { db, queries } = makeMockDb((query) => {
+      const masterReply = emptyMasterReply(query);
+      if (masterReply) return masterReply;
+      if (query.includes("from `orders`")) {
+        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+      }
+      if (query.includes("from `color_recipes`")) {
+        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+      }
+      if (query.includes("from `operation_records`")) {
+        if (query.includes("count(*)")) return [{ total: 1, count: 1 }];
+        return [
+          {
+            id: "pack-legacy",
+            kind: "packing",
+            companyName: "Kataria Syntex",
+            data: JSON.stringify(legacyPacking),
+            deletedAt: "2026-11-25T09:00:00.000Z",
+          },
+        ];
+      }
+      throw new Error(`Unexpected query: ${query}`);
+    });
+    const page = await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({
+        company: "company-1",
+        q: "10",
+      }),
+      scope,
+      undefined,
+      now,
+    );
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]?.description).toContain(" · 10 kg");
+    const opQuery = queries.find(
+      (query) =>
+        query.includes("from `operation_records`") &&
+        !query.includes("count(*)"),
+    );
+    expect(opQuery).toContain("$.boxes[");
+    expect(opQuery).toContain("isReject");
+    expect(opQuery).toContain("case when");
+  });
+});
+
 describe("master recycle items", () => {
   test("lists all five binned master kinds as shared across firms", async () => {
     const scope = "s".repeat(43);

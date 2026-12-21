@@ -16,12 +16,15 @@ import {
   type PackingSave,
 } from "@kataria-syntex/shared";
 import {
+  assertSeriesCodeAvailable,
   buildChallanRecord,
   buildPackingRecord,
+  normalizePackingRecord,
   RegisterError,
   restoreOperationSnapshot,
   stockAllocation,
   stockNeeds,
+  stockNeedsForRelease,
 } from "../../src/server/modules/operation-register-rules";
 
 const UUID_1 = "11111111-1111-4111-8111-111111111111";
@@ -309,7 +312,7 @@ describe("operation register domain helpers", () => {
     blankCones.boxes[0]!.cones = "";
     expect(packingFieldsSchema.safeParse(blankCones).success).toBe(false);
 
-    for (const reserved of ["DC1", "RT1", "JW1", "JWR"]) {
+    for (const reserved of ["DC1", "JW1", "JWR", "BOX"]) {
       const badCustom = {
         ...baseChallanSave().fields,
         challanType: "custom" as const,
@@ -350,10 +353,13 @@ describe("operation register domain helpers", () => {
     expect(allocCalls).toEqual([2]);
     expect(created.revision).toBe(1);
     expect(created.boxes.map((b) => b.boxNo)).toEqual(["BOX-10", "BOX-11"]);
-    expect(created.totalBoxes).toBe(2);
+    expect(created.totalBoxes).toBe(1);
     expect(created.rejectBoxes).toBe(1);
-    expect(created.totalCones).toBe(15);
-    expect(created.totalNetKg).toBe(15.05);
+    expect(created.rejectNetKg).toBe(5.05);
+    expect(created.totalCones).toBe(10);
+    expect(created.totalGrossKg).toBe(10.6);
+    expect(created.totalLessKg).toBe(0.6);
+    expect(created.totalNetKg).toBe(10);
 
     const editSave = basePackingSave();
     editSave.revision = 1;
@@ -383,6 +389,13 @@ describe("operation register domain helpers", () => {
     expect(updated.boxes[0]!.batchId).toBe(created.boxes[0]!.batchId);
     expect(updated.boxes[1]!.boxNo).toBe("BOX-12");
     expect(updated.boxes[1]!.batchId).not.toBe(created.boxes[1]!.batchId);
+    expect(updated.totalBoxes).toBe(2);
+    expect(updated.rejectBoxes).toBe(0);
+    expect(updated.rejectNetKg).toBe(0);
+    expect(updated.totalCones).toBe(15);
+    expect(updated.totalGrossKg).toBe(16.6);
+    expect(updated.totalLessKg).toBe(0.95);
+    expect(updated.totalNetKg).toBe(15.65);
   });
 
   test("buildChallanRecord enforces edit reason and unchanging series/type while summing totals", () => {
@@ -431,8 +444,9 @@ describe("operation register domain helpers", () => {
           reason: "Switch type",
           fields: {
             ...baseChallanSave().fields,
-            challanType: "return",
-            seriesCode: "RT1",
+            challanType: "custom",
+            seriesCode: "CH1",
+            customHeading: "Switch type",
           },
         },
         created,
@@ -441,6 +455,140 @@ describe("operation register domain helpers", () => {
         "DC1-1",
       ),
     ).toThrow(RegisterError);
+  });
+
+  test("RT1 is reserved on the server while legacy RT1 edits and release needs stay allowed", () => {
+    expect(() => assertSeriesCodeAvailable("RT1")).toThrow(RegisterError);
+    expect(() => assertSeriesCodeAvailable("RT1", "RT1")).not.toThrow();
+    expect(() => assertSeriesCodeAvailable("CH1")).not.toThrow();
+
+    const rt1Save = challanSaveSchema.parse({
+      revision: null,
+      reason: "",
+      fields: {
+        ...baseChallanSave().fields,
+        seriesCode: "RT1",
+      },
+    });
+    expect(() =>
+      buildChallanRecord(
+        rt1Save,
+        null,
+        UUID_2,
+        "2026-11-26T10:00:00.000Z",
+        "RT1-1",
+      ),
+    ).toThrow(RegisterError);
+
+    const legacyCustom: ChallanRecord = {
+      ...baseChallanSave().fields,
+      id: UUID_2,
+      updatedAt: "2026-11-26T10:00:00.000Z",
+      revision: 1,
+      reason: "",
+      challanNo: "RT1-1",
+      financialYear: "FY 2026-27",
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 10,
+      totalGrossKg: 10.6,
+      totalLessKg: 0.6,
+      totalNetKg: 10,
+      challanType: "custom",
+      seriesCode: "RT1",
+      customHeading: "Legacy return",
+    };
+    expect(stockNeeds(legacyCustom).size).toBe(0);
+    expect(stockNeedsForRelease(legacyCustom).get("packed-batch-1")).toBe(10);
+  });
+
+  test("normalizePackingRecord recomputes good-only totals from box rows", () => {
+    const stored: PackingRecord = {
+      ...basePackingSave().fields,
+      id: UUID_1,
+      financialYear: "FY 2026-27",
+      updatedAt: "2026-11-26T10:00:00.000Z",
+      revision: 1,
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      totalCones: 15,
+      totalGrossKg: 16,
+      totalLessKg: 0.95,
+      totalNetKg: 15.05,
+      boxes: [
+        {
+          ...basePackingSave().fields.boxes[0]!,
+          boxNo: "BOX-1",
+          batchId: "b1",
+        },
+        {
+          ...basePackingSave().fields.boxes[1]!,
+          boxNo: "BOX-2",
+          batchId: "b2",
+        },
+      ],
+    };
+    const normalized = normalizePackingRecord(stored);
+    expect(normalized).toMatchObject({
+      totalBoxes: 1,
+      rejectBoxes: 1,
+      rejectNetKg: 5.05,
+      totalCones: 10,
+      totalGrossKg: 10.6,
+      totalLessKg: 0.6,
+      totalNetKg: 10,
+    });
+  });
+
+  test("restoreOperationSnapshot normalizes reject-inclusive packing totals to good-only", () => {
+    const legacySnapshot: PackingRecord = {
+      ...basePackingSave().fields,
+      id: UUID_1,
+      financialYear: "FY 2026-27",
+      updatedAt: "2026-11-26T10:00:00.000Z",
+      revision: 1,
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      totalCones: 15,
+      totalGrossKg: 16,
+      totalLessKg: 0.95,
+      totalNetKg: 15.05,
+      boxes: [
+        {
+          ...basePackingSave().fields.boxes[0]!,
+          boxNo: "BOX-1",
+          batchId: UUID_2,
+        },
+        {
+          ...basePackingSave().fields.boxes[1]!,
+          boxNo: "BOX-2",
+          batchId: UUID_3,
+        },
+      ],
+    };
+    const livePacking: PackingRecord = {
+      ...legacySnapshot,
+      revision: 3,
+      updatedAt: "2026-11-26T10:05:00.000Z",
+    };
+    const restored = restoreOperationSnapshot(
+      "packing",
+      livePacking,
+      JSON.stringify(legacySnapshot),
+      1,
+      "2026-11-26T11:00:00.000Z",
+    );
+    expect(restored).toMatchObject({
+      id: UUID_1,
+      revision: 4,
+      totalBoxes: 1,
+      rejectBoxes: 1,
+      rejectNetKg: 5.05,
+      totalCones: 10,
+      totalGrossKg: 10.6,
+      totalLessKg: 0.6,
+      totalNetKg: 10,
+    });
   });
 
   test("stockNeeds and stockAllocation enforce measured ceiling and delta math", () => {
@@ -693,6 +841,7 @@ describe("operation register domain helpers", () => {
       resetOnFinancialYear: true,
       label: "",
       terms: "",
+      suffix: "",
     });
   });
 });

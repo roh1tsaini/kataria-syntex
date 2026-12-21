@@ -9,11 +9,15 @@ import {
 import { Link } from "react-router-dom";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
+import {
+  packingBoxWeights,
+  packingTotals,
+} from "@kataria-syntex/shared/packing-challan-core";
 import type { BoxAllocationStatus } from "@kataria-syntex/shared/packing-challan-core";
 import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
+import { ScreenNotice } from "./screen-notice";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
@@ -86,6 +90,8 @@ export function PackingDetailsPage({
 }: PackingDetailsPageProps) {
   const title = record.lotNo || "Packing entry";
   const financialYear = record.financialYear || financialYearLabel(record.date);
+  // Packed totals count good boxes only; rejects stay separate in-app info.
+  const totals = packingTotals(record.boxes, record.tubeGrams, record.boxGrams);
   // Stickers print per packed box, so an all-reject entry offers none.
   const printable = record.boxes.some((box) => !box.isReject);
   const statusFor = (
@@ -130,11 +136,14 @@ export function PackingDetailsPage({
       onSelect: onHistory,
     },
   ];
-  // One filled primary per screen: Send to job worker when it can go,
+  // One filled primary per screen: Job Work Challan when it can go,
   // otherwise Make challan, otherwise Edit packing. Every other action steps
   // back to the outline style beside the more menu.
+  // Compact pills keep all four header controls inside the compact page's
+  // 68 percent action cap beside a long lot number on desktop.
   const primary = (
     <Button
+      size="sm"
       variant={availableBoxes > 0 ? "outline" : "default"}
       onClick={onEdit}
     >
@@ -146,6 +155,7 @@ export function PackingDetailsPage({
     availableBoxes > 0 ? (
       <>
         <Button
+          size="sm"
           nativeButton={false}
           render={
             <Link
@@ -154,9 +164,10 @@ export function PackingDetailsPage({
           }
         >
           <Send aria-hidden="true" />
-          Send to job worker
+          Job Work Challan
         </Button>
         <Button
+          size="sm"
           variant="outline"
           nativeButton={false}
           render={
@@ -193,21 +204,16 @@ export function PackingDetailsPage({
             <span className="job-summary-label">Total net</span>
             <div className="job-summary-figure">
               <span className="job-summary-value">
-                {fmtKg(record.totalNetKg)}{" "}
+                {fmtKg(totals.totalNetKg)}{" "}
                 <span className="receipt-weight-unit">kg</span>
               </span>
               <span className="job-summary-tail">
-                · {fmtCount(record.totalBoxes, "box", "boxes")}
+                · {fmtCount(totals.totalBoxes, "box", "boxes")}
               </span>
-              {record.rejectBoxes > 0 && (
-                <Badge variant="warning" className="status-badge">
-                  {fmtCount(record.rejectBoxes, "reject", "rejects")}
-                </Badge>
-              )}
             </div>
             <p className="text-(length:--text-meta) text-muted-foreground">
-              Gross <KgValue kg={record.totalGrossKg} /> · Tare{" "}
-              <KgValue kg={record.totalLessKg} />
+              Gross <KgValue kg={totals.totalGrossKg} /> · Tare{" "}
+              <KgValue kg={totals.totalLessKg} />
             </p>
           </div>
         </div>
@@ -244,7 +250,7 @@ export function PackingDetailsPage({
           </div>
           <div>
             <dt>Total cones</dt>
-            <dd>{fmtInt(record.totalCones)}</dd>
+            <dd>{fmtInt(totals.totalCones)}</dd>
           </div>
           <div>
             <dt>Available</dt>
@@ -281,6 +287,17 @@ export function PackingDetailsPage({
           </div>
         )}
       </section>
+      <ScreenNotice tone={totals.rejectBoxes > 0 ? "warning" : "info"}>
+        {totals.rejectBoxes === 0 ? (
+          "0 rejects. In-app only, not in packed totals or print."
+        ) : (
+          <>
+            Reject: {fmtCount(totals.rejectBoxes, "box", "boxes")} (
+            {fmtKg(totals.rejectNetKg)} kg). In-app only, not in packed totals
+            or print.
+          </>
+        )}
+      </ScreenNotice>
       <section className="job-section" aria-label="Boxes">
         <h2 className="job-detail-title">Boxes</h2>
         {record.boxes.map((box, index) => {

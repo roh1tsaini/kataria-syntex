@@ -79,6 +79,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 3      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
 | 3      | Packing and challan record    | implicit | `operation_records.deleted_at`                                                                                     | live, binned, restored                                                            |
+| 3      | Job Work Challan close        | implicit | `job_work_send` record `closedManually`                                                                            | open, closed                                                                      |
 | 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 3      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
 | 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items` (`deleted_at`)                                         | live, edited, binned, restored                                                    |
@@ -374,7 +375,7 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 | any order with at least one `completed` or `cancelled` line | target `open`, the reopen action | every `completed` and `cancelled` line reopens; `in_progress` lines stay unchanged                                                        | status becomes `open` when no `in_progress` line remains, otherwise it stays `in_progress`                                              |
 | one identified line                                         | line-level status action         | that line alone changes; it may not already have the target status                                                                        | a completed line cannot be cancelled by a line-level action; use order-level cancellation with a scope                                  |
 
-An order-level action with no eligible line rejects with `invalid_order_transition`. Every status action locks the order, checks its revision and derives `orders.status` through `deriveOrderStatus`; none trusts a client-supplied overall status. Completion and cancellation reasons are optional.
+An order-level action with no eligible line rejects with `invalid_order_transition`. Every status action locks the order, checks its revision and derives `orders.status` through `deriveOrderStatus`; none trusts a client-supplied overall status. Completion and cancellation reasons are optional. Manual actions on Orders stay allowed with pending weight remaining; completing or cancelling with pending weight asks for UI confirmation showing the pending weight, while reopening moves the order back to Open directly without a pending-weight confirmation. Closing or reopening a Job Work Challan with pending weight asks for UI confirmation showing the pending weight. No pending-weight guard blocks an order status transition ([spec.md](spec.md#orders-packing-job-work-and-challans)).
 
 ```mermaid
 stateDiagram-v2
@@ -400,7 +401,7 @@ stateDiagram-v2
 
 ### Packing and challan records
 
-Packing and challan records share `operation_records` with a `kind` of `packing` or `challan`.
+Packing, challan, Job Work Challan and Job Work Receive records share `operation_records` with kinds `packing`, `challan`, `job_work_send` and `job_work_receive`. A Job Work Challan is stored as `job_work_send`. A challan record is `delivery` (`DC1`) or `custom` (`CH1` or a user-added custom series); there is no `return` challan type or `RT1` series.
 
 | From   | To     | Trigger                         | Guard                                                                |
 | ------ | ------ | ------------------------------- | -------------------------------------------------------------------- |
@@ -408,19 +409,35 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 | binned | live   | Recycle bin restore             | signed-in account, active firm, row locked and 30-day cutoff checked |
 | live   | edited | save, with a reason when issued | revision matches and active firm checked                             |
 
+- Delivery Challans may link an Order and allocate packed boxes, which takes them out of stock and counts toward Order dispatched; Custom Challans write no stock allocations, box links, Order links or Job Work links ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+- Reject boxes stay in-app information only and never enter printed challan rows or packed totals ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+
+### Job Work Challan close
+
+A Job Work Challan is the `job_work_send` record owned by the Job Work tab; incoming yarn is recorded as a linked Job Work Receive (`JWR`). Manual close and reopen set `closedManually` and stay allowed with pending weight remaining; the UI confirmation warns with the pending weight, and no pending-weight guard blocks either transition ([spec.md](spec.md#orders-packing-job-work-and-challans)). Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` stays allowed when weight remains pending after that receive; the form shows an inline warning and asks for confirmation before saving, while saving without closing stays unaffected ([spec.md](spec.md#orders-packing-job-work-and-challans)). A linked Job Work Receive may credit more than the pending sent weight; the record saves and the over-receipt flag surfaces as `Received more than sent` ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+
+| From   | To     | Trigger                              | Guard                                                                                                        |
+| ------ | ------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| open   | closed | manual close                         | active firm, live row, revision matches; idempotent repeat                                                   |
+| closed | open   | manual reopen                        | active firm, live row, revision matches; idempotent repeat                                                   |
+| open   | closed | Receive save with `closeLinkedSends` | active firm, live row, revision matches; UI warns and confirms when pending weight remains after the receive |
+
 ### Challan series numbering
 
+- Series are `DC1`, `JW1`, `CH1`, `JWR` and user-added custom series; `RT1` is not a series and its settings row is deleted by migration.
 - `operation_series_settings.reset_on_financial_year` decides whether a series restarts each financial year.
+- `operation_series_settings` stores nullable `prefix` and `suffix` values beside each series. `formatOperationNumber` in [packing-challan-core.ts](../../packages/shared/src/packing-challan-core.ts) formats the printed number from the prefix, running number and suffix; blank prefix prints plain numbers and null defaults to the series code ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+- Issued numbers stay stored on the record; editing series settings applies to later numbers.
 - `operation_sequences` is keyed by scope, series and financial year. `financialYearKey` produces the bucket, and an empty bucket is used when the series does not reset.
 - The bucket is mirrored on both sides: the settings row says whether to reset, the sequence row says which bucket it belongs to. Both are written from the same key, so they cannot disagree.
 
 ### Packed box stock and allocations
 
-| From      | To        | Trigger                          | Guard                                                                                 |
-| --------- | --------- | -------------------------------- | ------------------------------------------------------------------------------------- |
-| free      | allocated | a challan row references the box | `operation_batch_allocations` written with the record; box belongs to the active firm |
-| allocated | free      | the record is binned             | allocations removed in the same transaction                                           |
-| free      | packed    | packing save creates the box     | `packing_box_links` unique per batch; `BOX-<n>` number unique in the firm             |
+| From      | To        | Trigger                                              | Guard                                                                                 |
+| --------- | --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| free      | allocated | a Delivery Challan or Job Work Challan references it | `operation_batch_allocations` written with the record; box belongs to the active firm |
+| allocated | free      | the record is binned                                 | allocations removed in the same transaction                                           |
+| free      | packed    | packing save creates the box                         | `packing_box_links` unique per batch; `BOX-<n>` number unique in the firm             |
 
 - `nextBoxSequence` in [operation-records.ts](src/server/modules/operation-records.ts) reads `operation_sequences` with `scope = company`, `series = "BOX"` and `financial_year = ""`, and seeds from the highest `BOX-<n>` already linked in that firm.
 - `applyOperationStock` in [operation-stock.ts](src/server/modules/operation-stock.ts) rejects a `BOX-<n>` already used by another live record of the same firm; another firm may use the same number.

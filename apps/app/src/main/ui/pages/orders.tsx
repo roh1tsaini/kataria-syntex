@@ -38,6 +38,8 @@ import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import { useMasters } from "@/store/masters";
 import {
   orderLineSummary,
+  orderPendingKg,
+  orderPendingWarning,
   orderStatusBadgeVariant,
 } from "@/ui/lib/order-status";
 import { useConfirm } from "@/ui/components/confirm-dialog";
@@ -770,15 +772,25 @@ export function OrdersPage() {
         toastError(unsupportedOrderDropReason(target));
         return;
       }
-      if (
-        target === "in_progress" ||
-        target === "open" ||
-        target === "completed"
-      ) {
+      const orderNo = formatOrderNumber(order.number);
+      const pendingKg = orderPendingKg(order);
+      if (target === "in_progress" || target === "open") {
         void applyOrderStatus(order, target).catch(() => undefined);
         return;
       }
-      const orderNo = formatOrderNumber(order.number);
+      if (target === "completed") {
+        if (pendingKg > 0) {
+          void confirm({
+            title: `Complete ${orderNo}?`,
+            description: orderPendingWarning(pendingKg, "complete"),
+            confirmLabel: "Complete order",
+            onConfirm: () => applyOrderStatus(order, target),
+          });
+          return;
+        }
+        void applyOrderStatus(order, target).catch(() => undefined);
+        return;
+      }
       const hasCompleted = order.lines.some(
         (line) => line.status === "completed",
       );
@@ -789,11 +801,15 @@ export function OrdersPage() {
         setCancelScopeOrder(order);
         return;
       }
+      const description = hasCompleted
+        ? `All lines for ${order.partyName}, including completed lines, will be cancelled.`
+        : `All active lines for ${order.partyName} will be cancelled.`;
       void confirm({
         title: `Cancel ${orderNo}?`,
-        description: hasCompleted
-          ? `All lines for ${order.partyName}, including completed lines, will be cancelled.`
-          : `All active lines for ${order.partyName} will be cancelled.`,
+        description:
+          pendingKg > 0
+            ? `${description} ${orderPendingWarning(pendingKg, "cancel")}`
+            : description,
         confirmLabel: "Cancel order",
         destructive: true,
         onConfirm: () => applyOrderStatus(order, "cancelled", "all"),
@@ -1342,6 +1358,9 @@ export function OrdersPage() {
                   Some lines are already completed. Cancel only the remaining
                   active lines (keeping completed lines), or cancel the entire
                   order.
+                  {cancelScopeOrder && orderPendingKg(cancelScopeOrder) > 0
+                    ? ` ${orderPendingWarning(orderPendingKg(cancelScopeOrder), "cancel")}`
+                    : ""}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

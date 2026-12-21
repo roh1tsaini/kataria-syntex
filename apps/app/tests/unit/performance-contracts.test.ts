@@ -328,6 +328,42 @@ test("Home and Packing keep named summary details and stable inline copy", () =>
   expect(packing).toContain("companyId && !summary");
   expect(packing).toContain("summary?.rejectBoxes ?? 0");
   expect(packing).not.toContain("summary.rejectBoxes > 0");
+  expect(packing).toContain("packingTotals(");
+  expect(packing).not.toContain("RT1");
+  expect(packing).not.toContain("Return challan");
+
+  const packingForm = stripJsComments(
+    readApp("src/main/ui/components/packing-form.tsx"),
+  );
+  // Draft rows can hold blank or half-typed text, so the form totals valid
+  // drafts through packingDraftTotals instead of the record-only packingTotals.
+  expect(packingForm).toContain("packingDraftTotals(");
+  expect(packingForm).toContain("draft-totals-note");
+  expect(packingForm).toContain("parseNumberField(");
+  expect(packingForm).toContain("roundKg3(");
+
+  const packingDetails = stripJsComments(
+    readApp("src/main/ui/components/packing-details.tsx"),
+  );
+  expect(packingDetails).toContain("packingTotals(");
+  expect(packingDetails).toContain("Job Work Challan");
+
+  const challanForm = stripJsComments(
+    readApp("src/main/ui/components/challan-form.tsx"),
+  );
+  expect(challanForm).not.toContain('"return"');
+  // RT1 stays reserved against reuse, never offered as a challan type.
+  expect(challanForm).toContain('"RT1"');
+  expect(challanForm.match(/"RT1"/g) ?? []).toHaveLength(1);
+  expect(challanForm).toContain('challanType !== "custom"');
+
+  const seriesDialog = stripJsComments(
+    readApp("src/main/ui/components/challan-series-dialog.tsx"),
+  );
+  expect(seriesDialog).toContain("formatOperationNumber(");
+  expect(seriesDialog).not.toContain('"return"');
+  expect(seriesDialog).toContain('"RT1"');
+  expect(seriesDialog.match(/"RT1"/g) ?? []).toHaveLength(1);
 
   const overview = stripJsComments(
     readApp("src/main/ui/components/process-overview.tsx"),

@@ -30,6 +30,10 @@ import {
 import { orders, orderLines } from "../db/orders";
 import type { Database } from "../lib/db";
 import { hydrateJobWorkSends } from "./job-work";
+import {
+  packingGoodBoxCountSql,
+  packingRejectBoxCountSql,
+} from "./packing-totals";
 
 const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   open: "Open",
@@ -63,7 +67,6 @@ function parseBoxNos(raw: string | null): string[] {
 
 const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   delivery: "Delivery",
-  return: "Return",
   custom: "Custom",
 };
 
@@ -179,12 +182,12 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                 colorLabel: sql<
                   string | null
                 >`json_unquote(json_extract(${operationRecords.data}, '$.colorLabel'))`,
-                rejectBoxes: sql<
-                  number | null
-                >`cast(json_extract(${operationRecords.data}, '$.rejectBoxes') as signed)`,
-                totalBoxes: sql<
-                  number | null
-                >`cast(json_extract(${operationRecords.data}, '$.totalBoxes') as signed)`,
+                rejectBoxes: packingRejectBoxCountSql()
+                  .mapWith(Number)
+                  .as("rejectBoxes"),
+                totalBoxes: packingGoodBoxCountSql()
+                  .mapWith(Number)
+                  .as("totalBoxes"),
                 boxNos: sql<
                   string | null
                 >`cast(json_extract(${operationRecords.data}, '$.boxes[*].boxNo') as char)`,

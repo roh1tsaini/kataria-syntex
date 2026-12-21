@@ -26,14 +26,41 @@ type RegisterValues = Record<string, string | number | null>;
 
 /** The column names a select asked for, in order, so rows can be built by name. */
 function selectedNames(query: string): string[] {
-  const list = /^select (.+?) from /i.exec(query)?.[1];
-  if (!list) return [];
-  const parts: string[] = [];
+  if (!/^select /i.test(query)) return [];
   let depth = 0;
+  let inQuote = false;
+  let end = query.length;
+  for (let index = 7; index < query.length; index++) {
+    const character = query[index] ?? "";
+    if (inQuote) {
+      if (character === "'") inQuote = false;
+      continue;
+    }
+    if (character === "'") inQuote = true;
+    else if (character === "(") depth++;
+    else if (character === ")") depth--;
+    else if (
+      depth === 0 &&
+      query.slice(index, index + 6).toLowerCase() === " from "
+    ) {
+      end = index;
+      break;
+    }
+  }
+  const list = query.slice(7, end);
+  const parts: string[] = [];
+  depth = 0;
+  inQuote = false;
   let start = 0;
   for (let index = 0; index < list.length; index++) {
-    if (list[index] === "(") depth++;
-    else if (list[index] === ")") depth--;
+    const character = list[index] ?? "";
+    if (inQuote) {
+      if (character === "'") inQuote = false;
+      continue;
+    }
+    if (character === "'") inQuote = true;
+    else if (character === "(") depth++;
+    else if (character === ")") depth--;
     else if (depth === 0 && list.startsWith(", ", index)) {
       parts.push(list.slice(start, index));
       start = index + 2;
@@ -42,11 +69,11 @@ function selectedNames(query: string): string[] {
   }
   parts.push(list.slice(start));
   return parts.map((part) => {
+    const alias = / as `([^`]+)`$/i.exec(part)?.[1];
+    if (alias) return alias;
     // JSON-extracted scalars answer by their document path.
     const path = /'\$\.[^']+'/.exec(part)?.[0].slice(1, -1);
     if (path) return path;
-    const alias = / as `([^`]+)`$/i.exec(part)?.[1];
-    if (alias) return alias;
     return [...part.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? part;
   });
 }
@@ -64,7 +91,12 @@ function rowReply(query: string, values: RegisterValues) {
 }
 
 /** Serves one packing, challan and job work row to the search queries. */
-function mockRegisterRows() {
+function mockRegisterRows(
+  packingCounts: { rejectBoxes: number; totalBoxes: number } = {
+    rejectBoxes: 0,
+    totalBoxes: 2,
+  },
+) {
   const timestamp = "2026-11-26T00:00:00.000Z";
   const send = jobWorkSendRecordSchema.parse({
     companyId: "company",
@@ -139,7 +171,7 @@ function mockRegisterRows() {
     totalLessKg: 0,
     totalNetKg: 10,
   });
-  spyOn(globalThis, "fetch")
+  return spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(session())
     .mockImplementation((async (
       _url: string | URL | Request,
@@ -167,8 +199,8 @@ function mockRegisterRows() {
             "$.lotNo": "YELLOW-LOT",
             "$.denier": "150D/48",
             "$.colorLabel": "",
-            "$.rejectBoxes": 0,
-            "$.totalBoxes": 2,
+            rejectBoxes: packingCounts.rejectBoxes,
+            totalBoxes: packingCounts.totalBoxes,
             "$.boxes[*].boxNo": JSON.stringify(["KS-BOX-1", "KS-BOX-2"]),
           });
         if (query.includes("$.sendNo"))
@@ -283,6 +315,27 @@ describe("workspace search", () => {
       }),
     ]);
     expect(body.challans[0]?.subtitle).toContain("Yellow Traders");
+  });
+  test("packing badge reads good-only box counts instead of stored totals", async () => {
+    const transport = mockRegisterRows({ rejectBoxes: 1, totalBoxes: 1 });
+    const response = await app.request(
+      "/api/search?q=yellow&company=company",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as SearchResponse;
+    expect(body.packing[0]?.badge).toBe("1 reject");
+    const queries = transport.mock.calls
+      .slice(1)
+      .map((call) => call[1]?.body?.toString() ?? "");
+    const packingQuery = queries.find((query) =>
+      query.includes("$.boxes[*].boxNo"),
+    );
+    expect(packingQuery).toBeDefined();
+    expect(packingQuery).toContain("isReject");
+    expect(packingQuery).not.toContain("$.totalBoxes");
+    expect(packingQuery).not.toContain("$.rejectBoxes");
   });
   test("returns every register hit for any signed-in user", async () => {
     mockRegisterRows();

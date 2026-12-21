@@ -55,6 +55,8 @@ export const operationSeriesSettings = mysqlTable(
     resetOnFinancialYear: int("reset_on_financial_year").notNull().default(0),
     label: varchar("label", { length: 80 }),
     challanType: varchar("challan_type", { length: 24 }),
+    prefix: varchar("prefix", { length: 24 }),
+    suffix: varchar("suffix", { length: 24 }),
     terms: text("terms"),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },

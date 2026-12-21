@@ -51,6 +51,7 @@ import {
   registerWords,
 } from "../lib/register-read";
 import { operationBinItem } from "./operation-records";
+import { packingGoodNetKgSql } from "./packing-totals";
 
 const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -247,7 +248,8 @@ export async function listRecycleBinPage(
     when ${operationRecords.kind} = 'job_work_receive' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
   end`;
   const opTitleLower = sql<string>`lower(${opTitleExpr})`;
-  const opDescExpr = sql<string>`concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.date')), ''), ' ', coalesce(date_format(json_unquote(json_extract(${operationRecords.data}, '$.date')), '%e %b %Y'), ''), ' · ', coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), ''), ' kg')`;
+  const opNetKgExpr = sql`case when ${operationRecords.kind} = 'packing' then ${packingGoodNetKgSql()} else json_extract(${operationRecords.data}, '$.totalNetKg') end`;
+  const opDescExpr = sql<string>`concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.date')), ''), ' ', coalesce(date_format(json_unquote(json_extract(${operationRecords.data}, '$.date')), '%e %b %Y'), ''), ' · ', coalesce(${opNetKgExpr}, ''), ' kg')`;
   const opsBase = and(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),

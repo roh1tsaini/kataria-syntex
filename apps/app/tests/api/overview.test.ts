@@ -51,6 +51,22 @@ function fullAccessTransport(overrides: { packingCount?: number } = {}) {
     if (q.includes("from `job_workers`")) {
       return tidbResponse(["party_id", "alert_days"], []);
     }
+    if (q.includes("WITH RECURSIVE box_indexes")) {
+      const count = overrides.packingCount ?? 0;
+      return tidbResponse(
+        [
+          "record_count",
+          "total_boxes",
+          "total_gross_kg",
+          "total_less_kg",
+          "total_net_kg",
+          "total_cones",
+          "reject_boxes",
+          "reject_net_kg",
+        ],
+        [[count, count * 2, count * 10, 0, count * 10, 0, 0, 0]],
+      );
+    }
     if (
       q.includes("from `operation_records`") &&
       q.includes("inner join `packing_box_links`") &&
@@ -122,9 +138,22 @@ describe("overview HTTP route", () => {
     expect(parsed.packing?.records).toEqual([]);
     expect(parsed.challans?.records).toEqual([]);
     expect(queries.some((q) => q.includes("from `orders`"))).toBe(true);
-    expect(
-      queries.some((q) => q.includes("`operation_records`.`kind` = 'challan'")),
-    ).toBe(true);
+    const challanQueries = queries.filter((q) =>
+      q.includes("`operation_records`.`kind` = 'challan'"),
+    );
+    expect(challanQueries.length).toBeGreaterThan(0);
+    expect(challanQueries.every((q) => q.includes("= 'delivery'"))).toBe(true);
+    const packingSummary = queries.find((q) =>
+      q.includes("WITH RECURSIVE box_indexes"),
+    );
+    expect(packingSummary).toContain("$.boxes[");
+    expect(packingSummary).not.toContain("$.totalBoxes");
+    expect(packingSummary).not.toContain("$.totalNetKg");
+    const allocationQueries = queries.filter((q) => q.includes("alloc_record"));
+    expect(allocationQueries.length).toBeGreaterThan(0);
+    expect(allocationQueries.every((q) => q.includes("<> 'custom'"))).toBe(
+      true,
+    );
   });
 
   test("lane queries are open for every signed-in user", async () => {

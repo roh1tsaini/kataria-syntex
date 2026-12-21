@@ -9,6 +9,7 @@ import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import { changeOrderStatus, fetchOrder } from "@/lib/business-api";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { orderPendingKg, orderPendingWarning } from "@/ui/lib/order-status";
 import { LoadingButton } from "./loading-button";
 import { Skeleton } from "./motion";
 import { ScreenNotice } from "./screen-notice";
@@ -206,6 +207,13 @@ export function OrderStatusSheet({
 
   const choices = order ? statusChoices(order) : [];
   const copy = order && choice ? confirmation(order, choice) : null;
+  const pendingKg = order ? orderPendingKg(order) : 0;
+  const pendingAction =
+    choice?.status === "completed"
+      ? "complete"
+      : choice?.status === "cancelled"
+        ? "cancel"
+        : null;
   return (
     <Dialog
       open
@@ -290,6 +298,11 @@ export function OrderStatusSheet({
             <>
               {phone && (
                 <DialogDescription>{copy.description}</DialogDescription>
+              )}
+              {pendingAction && pendingKg > 0 && (
+                <ScreenNotice tone="warning">
+                  {orderPendingWarning(pendingKg, pendingAction)}
+                </ScreenNotice>
               )}
               <Field>
                 <FieldLabel htmlFor={reasonId}>Reason</FieldLabel>

@@ -7,19 +7,56 @@ import type {
 
 export const CHALLAN_SERIES = {
   delivery: "DC1",
-  return: "RT1",
   custom: "CH1",
 } as const;
 export type ChallanType = keyof typeof CHALLAN_SERIES;
 
-/** Series owned by the Job Work screen, never by a sales challan. */
+/**
+ * Series owned by the Job Work screen, never by a sales challan. The send
+ * series keeps the internal kind `job_work_send` and prints as Job Work
+ * Challan.
+ */
 export const JOB_WORK_SERIES = { send: "JW1", receive: "JWR" } as const;
+export const JOB_WORK_SERIES_LABELS: Record<
+  keyof typeof JOB_WORK_SERIES,
+  string
+> = {
+  send: "Job Work Challan",
+  receive: "Job Work Receive",
+};
 
 export const CHALLAN_SERIES_LABELS: Record<ChallanType, string> = {
   delivery: "Delivery challan",
-  return: "Return challan",
   custom: "Custom challan",
 };
+
+export const MAX_SERIES_PREFIX_LENGTH = 24;
+export const MAX_SERIES_SUFFIX_LENGTH = 24;
+/**
+ * Longest formatted operation number a record schema accepts: 24-character
+ * prefix, one separator, a 16-digit safe-integer sequence, and a 24-character
+ * suffix. The stored server sequence fits in fewer digits, leaving headroom.
+ */
+export const MAX_OPERATION_NUMBER_LENGTH = 80;
+
+/**
+ * Formats an automatic operation number: the optional prefix, the plain
+ * running number, then the optional trimmed suffix. A blank prefix prints the
+ * bare number (`1`, `1/26`). A prefix without a trailing separator gets the
+ * existing hyphen, so `DC1`, `1`, `""` and `DC1-`, `1`, `""` both print
+ * `DC1-1`; a prefix ending in `-` or `/` appends the number directly
+ * (`KS/1`), and suffix text prints directly after the number (`DC1-1A`,
+ * `DC1-1/26`).
+ */
+export function formatOperationNumber(
+  prefix: string,
+  sequence: number,
+  suffix = "",
+): string {
+  const head = prefix.trim();
+  const separator = head && !/[-/]$/.test(head) ? "-" : "";
+  return `${head}${separator}${sequence}${suffix.trim()}`;
+}
 
 export type ChallanSeriesSetting = {
   series: string;
@@ -27,6 +64,13 @@ export type ChallanSeriesSetting = {
   label: string;
   /** Per-series print terms; blank omits the terms block. */
   terms: string;
+  /**
+   * Printed before the running number; null defaults to the series code and
+   * blank prints plain numbers.
+   */
+  prefix: string | null;
+  /** Printed after the running number; blank adds nothing. */
+  suffix: string;
   /** True for a user-created series code, false for a built-in one. */
   isCustom: boolean;
   resetOnFinancialYear: boolean;
@@ -69,6 +113,7 @@ export type PackingSummary = {
   count: number;
   totalBoxes: number;
   rejectBoxes: number;
+  rejectNetKg?: number;
   totalNetKg: number;
 };
 
@@ -163,6 +208,57 @@ export function packingBoxWeights(
       : tareLessGrams(cones, tubeGrams, boxGrams) / 1000,
   );
   return { grossKg, lessKg, cones, netKg: roundKg3(grossKg - lessKg) };
+}
+
+export type PackingTotals = {
+  totalBoxes: number;
+  totalCones: number;
+  totalGrossKg: number;
+  totalLessKg: number;
+  totalNetKg: number;
+  rejectBoxes: number;
+  rejectNetKg: number;
+};
+
+/**
+ * Packing totals for the boxes that count as packed stock. Reject boxes stay
+ * in-app information only: their count and net weight are reported
+ * separately, never added to the packed totals.
+ */
+export function packingTotals(
+  boxes: readonly PackingFields["boxes"][number][],
+  tubeGrams: number,
+  boxGrams: number,
+): PackingTotals {
+  let totalBoxes = 0;
+  let totalCones = 0;
+  let totalGrossKg = 0;
+  let totalLessKg = 0;
+  let totalNetKg = 0;
+  let rejectBoxes = 0;
+  let rejectNetKg = 0;
+  for (const box of boxes) {
+    const weights = packingBoxWeights(box, tubeGrams, boxGrams);
+    if (box.isReject) {
+      rejectBoxes += 1;
+      rejectNetKg += weights.netKg;
+      continue;
+    }
+    totalBoxes += 1;
+    totalCones += weights.cones;
+    totalGrossKg += weights.grossKg;
+    totalLessKg += weights.lessKg;
+    totalNetKg += weights.netKg;
+  }
+  return {
+    totalBoxes,
+    totalCones,
+    totalGrossKg: roundKg3(totalGrossKg),
+    totalLessKg: roundKg3(totalLessKg),
+    totalNetKg: roundKg3(totalNetKg),
+    rejectBoxes,
+    rejectNetKg: roundKg3(rejectNetKg),
+  };
 }
 
 export type TareHeader = {

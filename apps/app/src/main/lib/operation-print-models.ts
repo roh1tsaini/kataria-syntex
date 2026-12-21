@@ -103,19 +103,21 @@ export function dispatchReportView(
       challanNo: record.challanNo,
       partyName: record.partyName,
       remarks: record.remarks,
-      rows: record.rows.map((row) => {
-        const weights = challanRowWeights(row, record);
-        return {
-          boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
-          bags: row.bags ? Number(row.bags) : null,
-          lotNo: row.lotNo,
-          grossKg: weights.grossKg,
-          lessKg: weights.lessKg,
-          netKg: weights.netKg,
-          denier: row.denier,
-          color: shadeText(row.colorId, row.colorLabel, sources.colors),
-        };
-      }),
+      rows: record.rows
+        .filter((row) => !("isReject" in row && row.isReject === true))
+        .map((row) => {
+          const weights = challanRowWeights(row, record);
+          return {
+            boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
+            bags: row.bags ? Number(row.bags) : null,
+            lotNo: row.lotNo,
+            grossKg: weights.grossKg,
+            lessKg: weights.lessKg,
+            netKg: weights.netKg,
+            denier: row.denier,
+            color: shadeText(row.colorId, row.colorLabel, sources.colors),
+          };
+        }),
     })),
   };
 }

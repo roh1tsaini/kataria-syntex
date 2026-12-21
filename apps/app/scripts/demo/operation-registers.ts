@@ -4,6 +4,7 @@ import {
   CHALLAN_SERIES,
   CHALLAN_SERIES_LABELS,
   JOB_WORK_SERIES,
+  JOB_WORK_SERIES_LABELS,
   challanRegisterCriteriaSchema,
   challanRowWeights,
   challanSaveSchema,
@@ -13,6 +14,7 @@ import {
   financialYearLabel,
   fmtDay,
   fmtKg,
+  formatOperationNumber,
   jobWorkReceiveRegisterCriteriaSchema,
   jobWorkReceiveRecordSchema,
   jobWorkReceiveSaveSchema,
@@ -25,6 +27,7 @@ import {
   packingBoxWeights,
   packingRegisterCriteriaSchema,
   packingSaveSchema,
+  packingTotals,
   roundKg3,
   stockOperationReferenceSchema,
   type ChallanRecord,
@@ -55,8 +58,10 @@ import {
   registerWords,
 } from "../../src/server/lib/register-read.ts";
 import {
+  assertCustomChallanStandalone,
   buildChallanRecord,
   buildPackingRecord,
+  normalizePackingRecord,
   RegisterError,
   restoreOperationSnapshot,
   stockAllocation,
@@ -116,6 +121,13 @@ type DemoColorRecipe = ColorRecipeRecord & { deletedAt: string | null };
 /** Pending weight below this reads as nothing left to receive. */
 const PENDING_KG_EPSILON = 0.0005;
 
+/** Reserved series codes that can never be created or configured. */
+const RESERVED_SERIES_CODES = new Set<string>(["RT1"]);
+
+function isReservedSeriesCode(series: string): boolean {
+  return RESERVED_SERIES_CODES.has(series.toUpperCase());
+}
+
 type DemoSendCredit = {
   receivedGoodKg: number;
   receivedRejectKg: number;
@@ -129,9 +141,10 @@ function emptyCredit(): DemoSendCredit {
 /**
  * Splits each receive across the sends it names, in link order, so a shared
  * receive is never credited whole to every linked send. A send takes at most
- * what it still has pending; whatever is left of that receive lands on its
- * last linked send. Receives are read oldest first, so the split is stable.
- * Same sequential FIFO split as the server's allocateReceiveCredits.
+ * what it still has pending; weight no linked send can still hold stays
+ * uncredited instead of overfilling the last send. Receives are read oldest
+ * first, so the split is stable. Same sequential FIFO split as the server's
+ * allocateReceiveCredits.
  */
 export function allocateReceiveCredits(
   sends: readonly JobWorkSendRecord[],
@@ -153,23 +166,18 @@ export function allocateReceiveCredits(
     let good = receive.totalGoodKg;
     let reject = receive.totalRejectKg;
     let cones = receive.totalCones;
-    links.forEach((send, index) => {
+    for (const send of links) {
       const credit = credits.get(send.id);
-      if (!credit) return;
-      const last = index === links.length - 1;
-      const kgCapacity = last
-        ? Number.POSITIVE_INFINITY
-        : Math.max(
-            0,
-            roundKg3(
-              send.totalNetKg - credit.receivedGoodKg - credit.receivedRejectKg,
-            ),
-          );
+      if (!credit) continue;
+      const kgCapacity = Math.max(
+        0,
+        roundKg3(
+          send.totalNetKg - credit.receivedGoodKg - credit.receivedRejectKg,
+        ),
+      );
       const goodShare = Math.min(good, kgCapacity);
       const rejectShare = Math.min(reject, Math.max(0, kgCapacity - goodShare));
-      const coneCapacity = last
-        ? Number.POSITIVE_INFINITY
-        : Math.max(0, send.totalCones - credit.receivedCones);
+      const coneCapacity = Math.max(0, send.totalCones - credit.receivedCones);
       const coneShare = Math.min(cones, coneCapacity);
       credit.receivedGoodKg = roundKg3(credit.receivedGoodKg + goodShare);
       credit.receivedRejectKg = roundKg3(credit.receivedRejectKg + rejectShare);
@@ -177,7 +185,7 @@ export function allocateReceiveCredits(
       good = roundKg3(good - goodShare);
       reject = roundKg3(reject - rejectShare);
       cones = roundKg3(cones - coneShare);
-    });
+    }
   }
   return credits;
 }
@@ -267,6 +275,9 @@ function isPacking(record: Entry | null): record is PackingRecord {
 function isChallan(record: Entry | null): record is ChallanRecord {
   return Boolean(record && "challanNo" in record);
 }
+function isCustomChallan(record: Entry | null): record is ChallanRecord {
+  return isChallan(record) && record.challanType === "custom";
+}
 function isSend(record: Entry | null): record is JobWorkSendRecord {
   return Boolean(record && "sendNo" in record);
 }
@@ -324,6 +335,8 @@ export function demoOperationRegisters(
       label: string;
       challanType: string;
       terms: string;
+      prefix: string | null;
+      suffix: string | null;
     }
   >();
   const boxSequences = new Map<string, number>();
@@ -350,11 +363,45 @@ export function demoOperationRegisters(
     return seriesSettings.get(`${company}:${series}`);
   }
 
+  function seriesFormat(company: string, series: string) {
+    const saved = getSeriesSetting(company, series);
+    return {
+      prefix: saved?.prefix ?? series,
+      suffix: saved?.suffix ?? "",
+    };
+  }
+
+  function parseSeriesNumber(
+    documentNo: string,
+    series: string,
+    format: { prefix: string; suffix: string },
+  ): number | null {
+    const parse = (prefix: string, suffix: string) => {
+      const head = prefix.trim();
+      const separator = head && !/[-/]$/.test(head) ? "-" : "";
+      const start = `${head}${separator}`;
+      const tail = suffix.trim();
+      if (!documentNo.startsWith(start) || !documentNo.endsWith(tail))
+        return null;
+      if (documentNo.length < start.length + tail.length) return null;
+      const middle = documentNo.slice(
+        start.length,
+        tail ? documentNo.length - tail.length : documentNo.length,
+      );
+      if (!/^\d+$/.test(middle)) return null;
+      const value = Number(middle);
+      return Number.isSafeInteger(value) && value > 0 ? value : null;
+    };
+    return parse(format.prefix, format.suffix) ?? parse(series, "");
+  }
+
   function rememberNumber(company: string, series: string, number: string) {
-    const prefix = `${series}-`;
-    if (!number.startsWith(prefix)) return;
-    const value = Number(number.slice(prefix.length));
-    if (!Number.isSafeInteger(value) || value < 1) return;
+    const value = parseSeriesNumber(
+      number,
+      series,
+      seriesFormat(company, series),
+    );
+    if (value === null) return;
     const key = `${company}:${series}`;
     numbers.set(key, Math.max(numbers.get(key) ?? 1, value + 1));
   }
@@ -369,7 +416,7 @@ export function demoOperationRegisters(
     if (existingSeq !== undefined) return { keys, sequence: existingSeq };
     if (!reset) return { keys, sequence: 1 };
     const year = financialYearLabel(date);
-    const prefix = `${series}-`;
+    const format = seriesFormat(company, series);
     let maxSeq = 0;
     for (const entry of records.values()) {
       const record = entry.record;
@@ -384,13 +431,12 @@ export function demoOperationRegisters(
       if (
         !number ||
         (("financialYear" in record ? record.financialYear : "") ||
-          financialYearLabel(record.date)) !== year ||
-        !number.startsWith(prefix)
+          financialYearLabel(record.date)) !== year
       ) {
         continue;
       }
-      const n = Number(number.slice(prefix.length));
-      if (Number.isSafeInteger(n) && n > maxSeq) maxSeq = n;
+      const n = parseSeriesNumber(number, series, format);
+      if (n !== null && n > maxSeq) maxSeq = n;
     }
     return { keys, sequence: maxSeq + 1 };
   }
@@ -401,7 +447,6 @@ export function demoOperationRegisters(
   ): ChallanSeriesSetting[] {
     const BUILT_IN_TYPES: ReadonlyMap<string, ChallanType> = new Map([
       [CHALLAN_SERIES.delivery, "delivery"],
-      [CHALLAN_SERIES.return, "return"],
       [CHALLAN_SERIES.custom, "custom"],
       [JOB_WORK_SERIES.send, "custom"],
       [JOB_WORK_SERIES.receive, "custom"],
@@ -419,14 +464,6 @@ export function demoOperationRegisters(
         },
       ],
       [
-        CHALLAN_SERIES.return,
-        {
-          challanType: "return",
-          label: CHALLAN_SERIES_LABELS.return,
-          isCustom: false,
-        },
-      ],
-      [
         CHALLAN_SERIES.custom,
         {
           challanType: "custom",
@@ -436,17 +473,25 @@ export function demoOperationRegisters(
       ],
       [
         JOB_WORK_SERIES.send,
-        { challanType: "custom", label: "Job Work Send", isCustom: false },
+        {
+          challanType: "custom",
+          label: JOB_WORK_SERIES_LABELS.send,
+          isCustom: false,
+        },
       ],
       [
         JOB_WORK_SERIES.receive,
-        { challanType: "custom", label: "Job Work Receive", isCustom: false },
+        {
+          challanType: "custom",
+          label: JOB_WORK_SERIES_LABELS.receive,
+          isCustom: false,
+        },
       ],
     ]);
     for (const entry of records.values()) {
       if (entry.deletedAt || entry.record.companyId !== company) continue;
       const series = recordSeries(entry.record);
-      if (!series || meta.has(series)) continue;
+      if (!series || meta.has(series) || isReservedSeriesCode(series)) continue;
       const label =
         isChallan(entry.record) && entry.record.customHeading
           ? entry.record.customHeading
@@ -463,14 +508,16 @@ export function demoOperationRegisters(
     for (const key of seriesSettings.keys()) {
       if (!key.startsWith(prefix)) continue;
       const series = key.slice(prefix.length);
-      if (!meta.has(series) && challanSeriesSchema.safeParse(series).success) {
+      if (
+        !meta.has(series) &&
+        !isReservedSeriesCode(series) &&
+        challanSeriesSchema.safeParse(series).success
+      ) {
         const saved = getSeriesSetting(company, series);
         const savedType = saved?.challanType;
         meta.set(series, {
           challanType:
-            savedType === "delivery" ||
-            savedType === "return" ||
-            savedType === "custom"
+            savedType === "delivery" || savedType === "custom"
               ? savedType
               : null,
           label: saved?.label || series,
@@ -485,11 +532,7 @@ export function demoOperationRegisters(
       const saved = getSeriesSetting(company, series);
       if (!saved) continue;
       if (saved.label) info.label = saved.label;
-      if (
-        saved.challanType === "delivery" ||
-        saved.challanType === "return" ||
-        saved.challanType === "custom"
-      ) {
+      if (saved.challanType === "delivery" || saved.challanType === "custom") {
         info.challanType = saved.challanType;
       }
     }
@@ -498,6 +541,8 @@ export function demoOperationRegisters(
       const resetOnFinancialYear = isSeriesReset(company, series);
       const { sequence } = nextDemoNumber(company, series, date);
       const saved = getSeriesSetting(company, series);
+      const prefix = saved?.prefix ?? series;
+      const suffix = saved?.suffix ?? "";
       return {
         series,
         challanType: info.isCustom
@@ -505,10 +550,12 @@ export function demoOperationRegisters(
           : (BUILT_IN_TYPES.get(series) ?? null),
         label: info.label,
         terms: saved?.terms ?? "",
+        prefix,
+        suffix,
         isCustom: info.isCustom,
         resetOnFinancialYear,
         financialYear,
-        nextNumber: `${series}-${sequence}`,
+        nextNumber: formatOperationNumber(prefix, sequence, suffix),
       };
     });
   }
@@ -517,6 +564,7 @@ export function demoOperationRegisters(
     allowDeletedParty?: boolean;
     allowDeletedColors?: boolean;
     allowedDeletedColorIds?: ReadonlySet<string>;
+    previousSeriesCode?: string;
   };
 
   function findDemoParty(id: string) {
@@ -612,6 +660,13 @@ export function demoOperationRegisters(
     fields: ChallanRecord | z.infer<typeof challanSaveSchema>["fields"],
     options: DemoReferenceOptions = {},
   ) {
+    if (
+      isReservedSeriesCode(fields.seriesCode) &&
+      options.previousSeriesCode !== fields.seriesCode
+    ) {
+      throw new RegisterError("invalid_request", 400);
+    }
+    assertCustomChallanStandalone(fields);
     const { party, master } = findDemoParty(fields.partyId);
     const fallback =
       !party && options.allowDeletedParty
@@ -637,7 +692,10 @@ export function demoOperationRegisters(
     return {
       partyName,
       deliveryLocationLabel: location?.address ?? "",
-      orderNo: resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
+      orderNo:
+        fields.challanType === "custom"
+          ? ""
+          : resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
     };
   }
 
@@ -674,6 +732,7 @@ export function demoOperationRegisters(
   function recordNeeds(record: Entry | null): Map<string, number> {
     const needs = new Map<string, number>();
     if (!record || isPacking(record) || isReceive(record)) return needs;
+    if (isCustomChallan(record)) return needs;
     const tare = isChallan(record) ? record : undefined;
     for (const row of record.rows) {
       if (!row.sourceBatchId) continue;
@@ -836,7 +895,12 @@ export function demoOperationRegisters(
       },
     );
 
-    if (after && !isPacking(after) && !isReceive(after)) {
+    if (
+      after &&
+      !isPacking(after) &&
+      !isReceive(after) &&
+      !isCustomChallan(after)
+    ) {
       const seen = new Set<string>();
       for (const item of after.rows) {
         if (!item.sourceBatchId) continue;
@@ -1235,7 +1299,11 @@ export function demoOperationRegisters(
         entry.record.sourceReceiveId !== record.id
       )
         continue;
-      packedKg += entry.record.totalNetKg;
+      packedKg += packingTotals(
+        entry.record.boxes,
+        entry.record.tubeGrams,
+        entry.record.boxGrams,
+      ).totalNetKg;
     }
     // Cartons that arrived already packed count as packed from the start.
     const effectivePackedKg = record.alreadyPacked
@@ -1249,13 +1317,39 @@ export function demoOperationRegisters(
     };
   }
 
+  /**
+   * Total sent weight of the sends a receive names and the cumulative weight
+   * of every live receive linked to any of those sends, matching the server's
+   * receiveLinkedSendTotals. Sums whole receives uncapped so over-receipt
+   * stays visible instead of being clipped to the send total by FIFO credits.
+   */
+  function linkedSendTotals(receive: JobWorkReceiveRecord) {
+    const linkedIds = new Set(receive.sendLinks.map((link) => link.sendId));
+    let sentKg = 0;
+    let cumulativeReceivedKg = 0;
+    for (const send of liveSends()) {
+      if (send.companyId !== receive.companyId || !linkedIds.has(send.id))
+        continue;
+      sentKg += send.totalNetKg;
+    }
+    for (const row of liveReceives()) {
+      if (row.companyId !== receive.companyId) continue;
+      if (!row.sendLinks.some((link) => linkedIds.has(link.sendId))) continue;
+      cumulativeReceivedKg += row.totalNetKg;
+    }
+    return {
+      linkedSendCumulativeReceivedKg: roundKg3(cumulativeReceivedKg),
+      linkedSendSentKg: roundKg3(sentKg),
+    };
+  }
+
   function viewRecord<K extends OperationKind>(
     kind: K,
     record: OperationRecords[K],
     sendProgress?: Map<string, DemoSendProgress>,
   ): OperationRecords[K] {
     if (kind === "packing") {
-      const packing = record as PackingRecord;
+      const packing = normalizePackingRecord(record as PackingRecord);
       return {
         ...packing,
         ...packingAvailability(packing),
@@ -1516,7 +1610,12 @@ export function demoOperationRegisters(
   }
 
   function sortValue(record: Entry, sort: string): string | number | null {
-    if (sort === "netKg") return record.totalNetKg;
+    if (sort === "netKg") {
+      if (isPacking(record))
+        return packingTotals(record.boxes, record.tubeGrams, record.boxGrams)
+          .totalNetKg;
+      return record.totalNetKg;
+    }
     if (sort === "lotNo" && isPacking(record))
       return record.lotNo.toLowerCase() || null;
     if (sort === "challanNo" && isChallan(record))
@@ -1533,24 +1632,40 @@ export function demoOperationRegisters(
   }
 
   function summaryFor(kind: OperationKind, all: Entry[], matching: Entry[]) {
-    const totalNetKg = roundKg3(
-      matching.reduce((sum, row) => sum + row.totalNetKg, 0),
-    );
     if (kind === "packing") {
+      let totalBoxes = 0;
+      let rejectBoxes = 0;
+      let rejectNetKg = 0;
+      let totalGrossKg = 0;
+      let totalLessKg = 0;
+      let totalNetKg = 0;
+      let totalCones = 0;
+      for (const row of matching) {
+        if (!isPacking(row)) continue;
+        const totals = packingTotals(row.boxes, row.tubeGrams, row.boxGrams);
+        totalBoxes += row.boxes.filter((box) => !box.isReject).length;
+        rejectBoxes += totals.rejectBoxes;
+        rejectNetKg += totals.rejectNetKg;
+        totalGrossKg += totals.totalGrossKg;
+        totalLessKg += totals.totalLessKg;
+        totalNetKg += totals.totalNetKg;
+        totalCones += totals.totalCones;
+      }
       return {
         total: all.length,
         count: matching.length,
-        totalBoxes: matching.reduce(
-          (sum, row) => sum + (row as PackingRecord).totalBoxes,
-          0,
-        ),
-        rejectBoxes: matching.reduce(
-          (sum, row) => sum + (row as PackingRecord).rejectBoxes,
-          0,
-        ),
-        totalNetKg,
+        totalBoxes,
+        rejectBoxes,
+        rejectNetKg: roundKg3(rejectNetKg),
+        totalGrossKg: roundKg3(totalGrossKg),
+        totalLessKg: roundKg3(totalLessKg),
+        totalNetKg: roundKg3(totalNetKg),
+        totalCones,
       };
     }
+    const totalNetKg = roundKg3(
+      matching.reduce((sum, row) => sum + row.totalNetKg, 0),
+    );
     if (kind === "challan") {
       return {
         total: all.length,
@@ -1951,11 +2066,19 @@ export function demoOperationRegisters(
           .date()
           .optional()
           .safeParse(c.req.query("date"));
-        if (!company || !code.success || !dateQuery.success) {
+        if (
+          !company ||
+          !code.success ||
+          isReservedSeriesCode(code.data) ||
+          !dateQuery.success
+        ) {
           return c.json({ error: "invalid_request" }, 400);
         }
+        const format = seriesFormat(company, code.data);
         const { sequence } = nextDemoNumber(company, code.data, dateQuery.data);
-        return c.json({ number: `${code.data}-${sequence}` });
+        return c.json({
+          number: formatOperationNumber(format.prefix, sequence, format.suffix),
+        });
       });
       app.get(`${path}/series-settings`, (c) => {
         const company = c.req.query("company");
@@ -1974,15 +2097,27 @@ export function demoOperationRegisters(
         const raw = await c.req.json<unknown>().catch(() => null);
         const parsed = challanSeriesSettingsSaveSchema.safeParse(raw);
         if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+        if (
+          parsed.data.settings.some((item) => isReservedSeriesCode(item.series))
+        ) {
+          return c.json({ error: "invalid_request" }, 400);
+        }
         if (!data.companies.some((co) => co.id === parsed.data.companyId)) {
           return c.json({ error: "not_found" }, 404);
         }
         for (const item of parsed.data.settings) {
-          seriesSettings.set(`${parsed.data.companyId}:${item.series}`, {
+          const key = `${parsed.data.companyId}:${item.series}`;
+          const existing = seriesSettings.get(key);
+          seriesSettings.set(key, {
             resetOnFinancialYear: item.resetOnFinancialYear,
             label: item.label,
             challanType: item.challanType ?? "",
             terms: item.terms,
+            prefix:
+              item.prefix === undefined
+                ? (existing?.prefix ?? null)
+                : item.prefix,
+            suffix: item.suffix || null,
           });
         }
         return c.json({
@@ -2002,12 +2137,15 @@ export function demoOperationRegisters(
           return c.json({ error: "invalid_request" }, 400);
         if (!data.companies.some((co) => co.id === company))
           return c.json({ error: "not_found" }, 404);
+        const format = seriesFormat(company, JOB_WORK_SERIES.send);
         const { sequence } = nextDemoNumber(
           company,
           JOB_WORK_SERIES.send,
           dateQuery.data,
         );
-        return c.json({ number: `${JOB_WORK_SERIES.send}-${sequence}` });
+        return c.json({
+          number: formatOperationNumber(format.prefix, sequence, format.suffix),
+        });
       });
       app.post(`${path}/:id/close`, async (c) => {
         const parsed = jobWorkSendCloseSchema.safeParse(
@@ -2022,6 +2160,9 @@ export function demoOperationRegisters(
           return c.json({ error: "not_found" }, 404);
         if (row.record.revision !== parsed.data.revision)
           throw new RegisterError("operation_revision_changed");
+        if (row.record.closedManually === parsed.data.closed) {
+          return c.json({ id: row.record.id });
+        }
         const before = row.record;
         const record: JobWorkSendRecord = {
           ...before,
@@ -2107,6 +2248,9 @@ export function demoOperationRegisters(
           ...resolveDemoChallanRefs(restored, {
             allowDeletedParty: true,
             allowDeletedColors: true,
+            previousSeriesCode: isChallan(row.record)
+              ? row.record.seriesCode
+              : undefined,
           }),
         };
       } else if (isPacking(restored)) {
@@ -2160,9 +2304,11 @@ export function demoOperationRegisters(
         });
       }
       if (kind === "job_work_receive") {
+        const receive = row.record as JobWorkReceiveRecord;
         return c.json({
           record,
-          lockedBoxIds: lockedReceiveBoxIds(row.record as JobWorkReceiveRecord),
+          lockedBoxIds: lockedReceiveBoxIds(receive),
+          ...linkedSendTotals(receive),
         });
       }
       return c.json({ record });
@@ -2247,7 +2393,11 @@ export function demoOperationRegisters(
               const source = records.get(fields.sourceReceiveId);
               if (!source || !isReceive(source.record))
                 throw new RegisterError("invalid_request", 400);
-              let packedKg = record.totalNetKg;
+              let packedKg = packingTotals(
+                record.boxes,
+                record.tubeGrams,
+                record.boxGrams,
+              ).totalNetKg;
               for (const entry of records.values()) {
                 if (
                   !entry.deletedAt &&
@@ -2256,7 +2406,11 @@ export function demoOperationRegisters(
                   entry.record.id !== id &&
                   entry.record.sourceReceiveId === fields.sourceReceiveId
                 )
-                  packedKg += entry.record.totalNetKg;
+                  packedKg += packingTotals(
+                    entry.record.boxes,
+                    entry.record.tubeGrams,
+                    entry.record.boxGrams,
+                  ).totalNetKg;
               }
               if (packedKg > source.record.totalGoodKg + 0.0005)
                 throw new RegisterError("operation_stock_unavailable");
@@ -2273,6 +2427,7 @@ export function demoOperationRegisters(
                     ),
                   )
                 : new Set(),
+              previousSeriesCode: previous?.seriesCode,
             });
             const { keys, sequence } = nextDemoNumber(
               fields.companyId,
@@ -2280,6 +2435,7 @@ export function demoOperationRegisters(
               fields.date,
             );
             if (!previous) nextSeries = { keys, sequence: sequence + 1 };
+            const format = seriesFormat(fields.companyId, fields.seriesCode);
             record = buildChallanRecord(
               {
                 ...(input as z.infer<typeof challanSaveSchema>),
@@ -2288,7 +2444,8 @@ export function demoOperationRegisters(
               previous,
               id,
               now,
-              previous?.challanNo ?? `${fields.seriesCode}-${sequence}`,
+              previous?.challanNo ??
+                formatOperationNumber(format.prefix, sequence, format.suffix),
             );
           } else if (kind === "job_work_send") {
             const save = input as z.infer<typeof jobWorkSendSaveSchema>;
@@ -2316,12 +2473,14 @@ export function demoOperationRegisters(
               fields.date,
             );
             if (!previous) nextSeries = { keys, sequence: sequence + 1 };
+            const format = seriesFormat(fields.companyId, JOB_WORK_SERIES.send);
             record = buildSendRecord(
               save,
               previous,
               id,
               now,
-              previous?.sendNo ?? `${JOB_WORK_SERIES.send}-${sequence}`,
+              previous?.sendNo ??
+                formatOperationNumber(format.prefix, sequence, format.suffix),
             );
             if (previous) {
               assertSendEditSafe(previous, record as JobWorkSendRecord);
@@ -2358,6 +2517,10 @@ export function demoOperationRegisters(
               fields.date,
             );
             if (!previous) nextSeries = { keys, sequence: sequence + 1 };
+            const format = seriesFormat(
+              fields.companyId,
+              JOB_WORK_SERIES.receive,
+            );
             record = buildReceiveRecord(
               {
                 ...save,
@@ -2372,7 +2535,8 @@ export function demoOperationRegisters(
               previous,
               id,
               now,
-              previous?.receiveNo ?? `${JOB_WORK_SERIES.receive}-${sequence}`,
+              previous?.receiveNo ??
+                formatOperationNumber(format.prefix, sequence, format.suffix),
               (boxCount) => {
                 advanceBoxes = boxCount;
                 return nextBoxSequence(fields.companyId);
@@ -2474,6 +2638,9 @@ export function demoOperationRegisters(
         revision: row.record.revision + 1,
         updatedAt: new Date().toISOString(),
       };
+      if (kind === "challan" && isChallan(record)) {
+        assertCustomChallanStandalone(record);
+      }
       if (kind === "job_work_receive" && isReceive(record)) {
         // Restoring keeps the links the binned receive already had, but they
         // must still name live sends of the same worker and firm.
@@ -2660,7 +2827,12 @@ export function demoOperationRegisters(
             : isSend(record)
               ? `${record.sendNo} · ${record.jobWorkerName}`
               : `${(record as JobWorkReceiveRecord).receiveNo} · ${(record as JobWorkReceiveRecord).jobWorkerName}`,
-        description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
+        description: `${fmtDay(record.date)} · ${fmtKg(
+          isPacking(record)
+            ? packingTotals(record.boxes, record.tubeGrams, record.boxGrams)
+                .totalNetKg
+            : record.totalNetKg,
+        )} kg`,
         companyName:
           data.companies.find((company) => company.id === record.companyId)
             ?.name ?? null,

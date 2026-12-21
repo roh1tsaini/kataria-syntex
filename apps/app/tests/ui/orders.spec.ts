@@ -293,9 +293,20 @@ test("partially completed order retains both cancellation choices", async ({
   await expect(orderActionItem(page, "Cancel remaining lines")).toBeVisible();
   await expect(orderActionItem(page, "Cancel entire order")).toBeVisible();
   await orderActionItem(page, "Cancel remaining lines").click();
+  const cancelConfirm = page.getByRole("alertdialog");
+  await expect(cancelConfirm).toContainText(
+    /kg is still pending on this order\. You can still cancel it\./,
+  );
+  await cancelConfirm
+    .getByRole("button", { name: "Cancel remaining lines", exact: true })
+    .click();
+  await expect(cancelConfirm).toHaveCount(0);
   const cancelRegion = detail.getByRole("region", {
     name: "Cancel remaining lines",
   });
+  await expect(cancelRegion).toContainText(
+    /kg is still pending on this order\. You can still cancel it\./,
+  );
   await cancelRegion
     .getByLabel("Reason", { exact: true })
     .fill("Party cancelled remaining");
@@ -727,6 +738,9 @@ test("Home Change status confirms an order status change", async ({
     .click();
   const confirm = statusSheet("Cancel ORD-2?");
   await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText(
+    /kg is still pending on this order\. You can still cancel it\./,
+  );
   await confirm
     .getByLabel("Reason", { exact: true })
     .fill("Delivered 97 kg, party closed");
@@ -781,7 +795,7 @@ test("Home Change status confirms an order status change", async ({
   await expect(card("ORD-1")).toContainText("In progress");
 });
 
-test("Orders board drag-and-drop applies direct transitions including completion, and rejects invalid drops", async ({
+test("Orders board drag-and-drop confirms completion with pending weight and rejects invalid drops", async ({
   page,
   demoApi,
   isMobile,
@@ -808,13 +822,21 @@ test("Orders board drag-and-drop applies direct transitions including completion
   // Open -> In progress applies directly without confirmation.
   await dragCard(page, ord1, progressCol.getByRole("heading"));
   await expect(progressCol).toContainText("ORD-1");
-  // In progress -> Completed applies directly without confirmation and offers Undo / Add reason.
+  // In progress -> Completed warns about pending weight, then offers Undo / Add reason.
   const moved = progressCol
     .locator("[data-pointer-draggable]")
     .filter({ hasText: "ORD-1" })
     .first();
   await dragCard(page, moved, completedCol.getByRole("heading"));
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  const completeConfirm = page.getByRole("alertdialog");
+  await expect(completeConfirm).toBeVisible();
+  await expect(completeConfirm).toContainText(
+    /kg is still pending on this order\. You can still complete it\./,
+  );
+  await completeConfirm
+    .getByRole("button", { name: "Complete order", exact: true })
+    .click();
+  await expect(completeConfirm).toHaveCount(0);
   await expect(completedCol).toContainText("ORD-1");
   await expect(
     page.getByRole("button", { name: "Undo", exact: true }),
@@ -1165,7 +1187,7 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
   });
 });
 
-test("orders support direct completion with Undo and Add reason, while cancel confirms", async ({
+test("orders confirm completion and cancellation with pending weight, while Undo and Add reason work", async ({
   page,
   demoApi,
   isMobile,
@@ -1237,6 +1259,17 @@ test("orders support direct completion with Undo and Add reason, while cancel co
     await openRowMenu();
     await rowAction(name).first().click();
   };
+  const confirmComplete = async () => {
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText(
+      /kg is still pending on this order\. You can still complete it\./,
+    );
+    await confirm
+      .getByRole("button", { name: "Complete order", exact: true })
+      .click();
+    await expect(confirm).toHaveCount(0);
+  };
 
   // No stray inline action button renders beside the three-dot trigger, and
   // the menu holds the row's actions instead. Phone offers Complete only once
@@ -1260,7 +1293,7 @@ test("orders support direct completion with Undo and Add reason, while cancel co
   await closeRowMenu();
 
   await chooseRowAction(`Complete ${num}`);
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await confirmComplete();
   await openRowMenu();
   await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
   await expect(rowAction(`Reopen ${num}`)).toBeVisible();
@@ -1275,6 +1308,7 @@ test("orders support direct completion with Undo and Add reason, while cancel co
 
   // Complete again and attach a reason from the toast.
   await chooseRowAction(`Complete ${num}`);
+  await confirmComplete();
   await page.getByRole("button", { name: "Add reason", exact: true }).click();
   const detail = page.locator('[data-work-page="order-details"]');
   await expect(detail).toBeVisible();
@@ -1292,12 +1326,12 @@ test("orders support direct completion with Undo and Add reason, while cancel co
     "Delivered 48 kg, closed short",
   );
 
-  // Reopen on detail page and test Complete order without confirmation.
+  // Reopen on detail page and confirm Complete order with pending weight.
   await detail
     .getByRole("button", { name: "Reopen order", exact: true })
     .click();
   await openOrderAction(page, detail, "Complete order");
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await confirmComplete();
   await expect(detail.getByLabel("Order summary")).toContainText("Completed");
   await expect(
     page.getByRole("button", { name: "Undo", exact: true }),
@@ -1314,10 +1348,14 @@ test("orders support direct completion with Undo and Add reason, while cancel co
   await expect(rowAction(`Change status for ${num}`)).toBeVisible();
   await rowAction(`Change status for ${num}`).first().click();
   await page.getByRole("button", { name: "Cancel order", exact: true }).click();
-  await page
-    .getByRole("alertdialog")
+  const cancelConfirm = page.getByRole("alertdialog");
+  await expect(cancelConfirm).toContainText(
+    /kg is still pending on this order\. You can still cancel it\./,
+  );
+  await cancelConfirm
     .getByRole("button", { name: "Cancel order", exact: true })
     .click();
+  await expect(cancelConfirm).toHaveCount(0);
   await openRowMenu();
   await expect(rowAction(`Change status for ${num}`)).toHaveCount(0);
   await expect(rowAction(`Reopen ${num}`)).toBeVisible();

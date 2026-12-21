@@ -27,7 +27,10 @@ import {
   emptyOrderProgress,
   type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
-import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
+import {
+  packingTotals,
+  roundKg3,
+} from "@kataria-syntex/shared/packing-challan-core";
 import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
@@ -228,7 +231,8 @@ function decodeLinkedOperation(
   }
   if (kind === "challan") {
     const record = challanRecordSchema.safeParse(parsed);
-    return record.success ? { kind, record: record.data } : null;
+    if (!record.success || record.data.challanType === "custom") return null;
+    return { kind, record: record.data };
   }
   if (kind === "job_work_send") {
     const record = jobWorkSendRecordSchema.safeParse(parsed);
@@ -244,7 +248,9 @@ function decodeLinkedOperation(
 /** Packed boxes a record consumed, or the batches a document produced. */
 function linkedBatchIds(item: LinkedOperation): string[] {
   if (item.kind === "packing")
-    return item.record.boxes.map((box) => box.batchId);
+    return item.record.boxes
+      .filter((box) => !box.isReject)
+      .map((box) => box.batchId);
   if (item.kind === "job_work_receive")
     return item.record.rows.flatMap((row) =>
       row.batchId ? [row.batchId] : [],
@@ -503,10 +509,15 @@ function progressOf(
       progress.receivedKg += item.record.totalGoodKg ?? item.record.totalNetKg;
       progress.receivedCones += item.record.totalCones;
     } else if (item.kind === "packing") {
-      progress.packedKg += item.record.totalNetKg;
-      progress.packedCones += item.record.totalCones;
+      const packed = packingTotals(
+        item.record.boxes,
+        item.record.tubeGrams,
+        item.record.boxGrams,
+      );
+      progress.packedKg += packed.totalNetKg;
+      progress.packedCones += packed.totalCones;
     } else if (item.record.challanType === "delivery") {
-      // Return and custom challans stay in linkedRecords, never in Dispatched.
+      // Custom challans are standalone and never count as dispatched.
       progress.dispatchedKg += item.record.totalNetKg;
       progress.dispatchedCones += item.record.totalCones;
     }
@@ -549,15 +560,22 @@ function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
     date: item.record.date,
     cones: Math.max(0, Math.round(item.record.totalCones)),
   };
-  if (item.kind === "packing")
+  if (item.kind === "packing") {
+    const packed = packingTotals(
+      item.record.boxes,
+      item.record.tubeGrams,
+      item.record.boxGrams,
+    );
     return {
       ...base,
+      cones: Math.max(0, Math.round(packed.totalCones)),
       kind: "packing",
       number: item.record.lotNo || "Packing entry",
       partyName: item.record.customerName || "",
-      netKg: roundKg3(Math.max(0, item.record.totalNetKg)),
+      netKg: roundKg3(Math.max(0, packed.totalNetKg)),
       status: null,
     };
+  }
   if (item.kind === "job_work_send")
     return {
       ...base,

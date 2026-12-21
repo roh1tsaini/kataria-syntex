@@ -125,11 +125,15 @@ import { fmtInt } from "@kataria-syntex/shared/format";
 
 const NONE_LOCATION = "__none__";
 const SERIES_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
+/** Retired return series that stays reserved for new records but remains
+ *  editable on legacy records that already store it. */
+const LEGACY_RETURN_SERIES = "RT1";
 const RESERVED_SERIES_CODES = new Set<string>([
   CHALLAN_SERIES.delivery,
-  CHALLAN_SERIES.return,
   JOB_WORK_SERIES.send,
   JOB_WORK_SERIES.receive,
+  LEGACY_RETURN_SERIES,
+  "BOX",
 ]);
 
 export const CHALLAN_TYPE_ITEMS: {
@@ -141,11 +145,6 @@ export const CHALLAN_TYPE_ITEMS: {
     value: "delivery",
     label: "Delivery challan (DC1)",
     series: CHALLAN_SERIES.delivery,
-  },
-  {
-    value: "return",
-    label: "Return challan (RT1)",
-    series: CHALLAN_SERIES.return,
   },
   { value: "custom", label: "Custom challan", series: CHALLAN_SERIES.custom },
 ];
@@ -671,7 +670,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
             value={row.boxNo}
             enterKeyHint="next"
             maxLength={32}
-            placeholder="Blank for loose lot"
+            placeholder="Optional"
             className="tabular-nums"
             onChange={(event) => patch({ boxNo: event.target.value })}
           />
@@ -715,7 +714,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
             hideLabel
             value={row.denier || null}
             options={qualityOptions}
-            placeholder="Choose denier"
+            placeholder="Choose"
             error={errors.denier}
             required
             onChange={(denier) => patch({ denier: denier ?? "" })}
@@ -1229,21 +1228,24 @@ export function ChallanForm({
   const [challanType, setChallanType] = useState<ChallanType>(
     initialDraft?.challanType ?? "delivery",
   );
-  /** Set when staff picked a settings-defined series; null for the built-in
+  /** Set when staff picked a settings-defined series, or when editing a legacy
+   *  record that keeps its stored series (such as RT1); null for the built-in
    *  types and the ad-hoc Custom challan option. */
   const [pickedSeries, setPickedSeries] = useState<string | null>(() => {
     if (!initialDraft) return null;
     const code = initialDraft.seriesCode;
+    // A legacy RT1 record keeps its stored series on edit, matching the
+    // server's previous-series exception. New records cannot pick it.
+    if (code === LEGACY_RETURN_SERIES) return code;
     return code && !RESERVED_SERIES_CODES.has(code) ? code : null;
   });
-  // Every challan type can send a packed box: delivery, return and custom all
-  // read the same unified pool, while loose weight rows stay allowed too.
-  // Editing reads the stock against this challan, so its own boxes stay
+  // Delivery challans can send packed boxes; Custom challans keep loose rows
+  // only. Editing reads the stock against this challan, so its own boxes stay
   // visible to the rows that already send them.
   const stockQuery = useOperationStock(
     "challan",
     companyId,
-    true,
+    challanType !== "custom",
     initialDraft?.id,
   );
   const stock = stockQuery.data?.stock;
@@ -1332,7 +1334,7 @@ export function ChallanForm({
       sort: "date",
       direction: "desc",
     }),
-    enabled: Boolean(account && companyId),
+    enabled: Boolean(account && companyId && challanType !== "custom"),
   });
   const orderRecords = useMemo(
     () => ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [],
@@ -1441,10 +1443,15 @@ export function ChallanForm({
     return used;
   }, [packedBatchKey]);
   // Packed boxes this challan does not already send, ready to add in one go.
+  // Custom challans never offer packed boxes.
   const unusedPackedBoxes = useMemo(
     () =>
-      (stock ?? []).filter((item) => item.box && !packedBatchIds.has(item.id)),
-    [stock, packedBatchIds],
+      challanType === "custom"
+        ? []
+        : (stock ?? []).filter(
+            (item) => item.box && !packedBatchIds.has(item.id),
+          ),
+    [stock, packedBatchIds, challanType],
   );
 
   const selectedPartyRecord = useMemo(
@@ -1539,6 +1546,21 @@ export function ChallanForm({
     applyOrderFields(order);
   };
 
+  // Custom challans are standalone: drop any Order link and packed-box rows,
+  // keeping the loose weight rows staff typed.
+  const clearCustomLinks = useCallback(() => {
+    setOrderId(null);
+    setOrderNo("");
+    setRows((current) => {
+      const loose = current.filter((row) => !row.sourceBatchId);
+      if (loose.length === current.length) return current;
+      return loose.length ? loose : [createItemRow()];
+    });
+    setRowSheet(null);
+    setRowErrors({});
+    setRowsError(null);
+  }, []);
+
   // A deep-linked order fills its blanks once its detail arrives. Orders
   // already listed fill in pickOrder, so this only waits for a link.
   const linkedOrderRef = useRef<string | null>(null);
@@ -1559,23 +1581,27 @@ export function ChallanForm({
     const linkedOrderId = prefill.orderId;
     const linkedPackingId = prefill.packingId;
     const linkedReceiveId = prefill.receiveId;
+    const custom = challanType === "custom";
     const orderSettled =
-      !linkedOrderId || orderDetail.isSuccess || orderDetail.isError;
+      custom || !linkedOrderId || orderDetail.isSuccess || orderDetail.isError;
     const packingSettled =
+      custom ||
       !linkedPackingId ||
       packingPrefillQuery.isSuccess ||
       packingPrefillQuery.isError;
     const receiveSettled =
+      custom ||
       !linkedReceiveId ||
       receivePrefillQuery.isSuccess ||
       receivePrefillQuery.isError;
     const stockSettled =
+      custom ||
       (!linkedPackingId && !linkedReceiveId) ||
       stockQuery.isSuccess ||
       stockQuery.isError;
     if (!orderSettled || !packingSettled || !receiveSettled || !stockSettled)
       return;
-    const packing = packingPrefillQuery.data?.record;
+    const packing = custom ? undefined : packingPrefillQuery.data?.record;
     if (packing) {
       setOrderId((current) => current ?? packing.orderId);
       setOrderNo((current) => current || packing.orderNo);
@@ -1611,7 +1637,7 @@ export function ChallanForm({
         });
       }
     }
-    const receive = receivePrefillQuery.data?.record;
+    const receive = custom ? undefined : receivePrefillQuery.data?.record;
     if (receive) {
       setOrderId((current) => current ?? receive.orderId);
       setOrderNo((current) => current || receive.orderNo);
@@ -1646,6 +1672,7 @@ export function ChallanForm({
   }, [
     prefillDone,
     prefill,
+    challanType,
     orderDetail.isSuccess,
     orderDetail.isError,
     packingPrefillQuery.isSuccess,
@@ -1922,10 +1949,13 @@ export function ChallanForm({
       // Custom challan option needs the pattern and reserved-code checks.
       if (!pickedSeries) {
         const normalizedSeries = customSeries.trim().toUpperCase();
+        const legacyRt1 =
+          normalizedSeries === LEGACY_RETURN_SERIES &&
+          initialDraft?.seriesCode === LEGACY_RETURN_SERIES;
         if (!SERIES_PATTERN.test(normalizedSeries)) {
           nextHeader.customSeries =
             "Use 1 to 16 letters, digits, slash or hyphen.";
-        } else if (RESERVED_SERIES_CODES.has(normalizedSeries)) {
+        } else if (RESERVED_SERIES_CODES.has(normalizedSeries) && !legacyRt1) {
           nextHeader.customSeries =
             "This series code is reserved. Choose a custom code.";
         }
@@ -1963,8 +1993,8 @@ export function ChallanForm({
       date,
       partyId,
       partyName,
-      orderId,
-      orderNo: orderId ? orderNo : "",
+      orderId: challanType === "custom" ? null : orderId,
+      orderNo: challanType === "custom" ? "" : orderId ? orderNo : "",
       deliveryLocationId:
         activeLocationId === NONE_LOCATION ? null : activeLocationId,
       deliveryLocationLabel:
@@ -1982,7 +2012,7 @@ export function ChallanForm({
             : row.lessKg.trim() === ""
               ? ""
               : String(typedKg(row.lessKg, unit) ?? 0),
-        sourceBatchId: row.sourceBatchId,
+        sourceBatchId: challanType === "custom" ? null : row.sourceBatchId,
         colorLabel: row.colorId
           ? (colorNameById.get(row.colorId) ?? row.colorLabel)
           : "",
@@ -2045,15 +2075,17 @@ export function ChallanForm({
             <>
               {/* Wide leads with the packed-box launcher; phones keep it
                     beside Add item and the pinned bar holds saves only. */}
-              {wide && unusedPackedBoxes.length > 0 && (
-                <PackedBoxPicker
-                  boxes={unusedPackedBoxes}
-                  colorNameById={colorNameById}
-                  onPick={addPackedBoxRows}
-                  disabled={locked}
-                  wide
-                />
-              )}
+              {wide &&
+                challanType !== "custom" &&
+                unusedPackedBoxes.length > 0 && (
+                  <PackedBoxPicker
+                    boxes={unusedPackedBoxes}
+                    colorNameById={colorNameById}
+                    onPick={addPackedBoxRows}
+                    disabled={locked}
+                    wide
+                  />
+                )}
               <Button
                 type="button"
                 variant="outline"
@@ -2122,17 +2154,16 @@ export function ChallanForm({
                     (row) => row.series === code,
                   );
                   if (!setting) return;
+                  const nextType = setting.challanType ?? "custom";
                   setPickedSeries(code);
-                  setChallanType(setting.challanType ?? "custom");
+                  setChallanType(nextType);
                   setCustomSeries(code);
                   setCustomHeading(setting.label);
-                } else if (
-                  value === "delivery" ||
-                  value === "return" ||
-                  value === "custom"
-                ) {
+                  if (nextType === "custom") clearCustomLinks();
+                } else if (value === "delivery" || value === "custom") {
                   setPickedSeries(null);
                   setChallanType(value);
+                  if (value === "custom") clearCustomLinks();
                 }
                 setHeaderErrors((current) => ({
                   ...current,
@@ -2184,20 +2215,22 @@ export function ChallanForm({
               if (id !== partyId) setDeliveryLocationId(NONE_LOCATION);
             }}
           />
-          <PickerField
-            label="Order"
-            value={orderId}
-            options={orderOptions}
-            placeholder="Choose order"
-            description="Fills a blank Party and links its order number."
-            optional
-            clearLabel="None"
-            onChange={pickOrder}
-            hasMore={Boolean(ordersQuery.hasNextPage)}
-            loadingMore={ordersQuery.isFetchingNextPage}
-            onLoadMore={() => void ordersQuery.fetchNextPage()}
-            onSearchChange={setOrderSearch}
-          />
+          {challanType !== "custom" && (
+            <PickerField
+              label="Order"
+              value={orderId}
+              options={orderOptions}
+              placeholder="Choose order"
+              description="Fills a blank Party and links its order number."
+              optional
+              clearLabel="None"
+              onChange={pickOrder}
+              hasMore={Boolean(ordersQuery.hasNextPage)}
+              loadingMore={ordersQuery.isFetchingNextPage}
+              onLoadMore={() => void ordersQuery.fetchNextPage()}
+              onSearchChange={setOrderSearch}
+            />
+          )}
         </div>
 
         {challanType === "custom" && (
@@ -2459,7 +2492,7 @@ export function ChallanForm({
             <>
               <div className="entry-table-wrap">
                 <table
-                  className="entry-table"
+                  className="entry-table challan-entry-table"
                   aria-label="Challan items"
                   data-actions={rows.length > 1 ? undefined : "none"}
                 >
@@ -2542,13 +2575,15 @@ export function ChallanForm({
                 </Button>
                 {/* Phones keep the launcher beside Add item; wide shows it on
                     the page's top action row instead. */}
-                {!wide && unusedPackedBoxes.length > 0 && (
-                  <PackedBoxPicker
-                    boxes={unusedPackedBoxes}
-                    colorNameById={colorNameById}
-                    onPick={addPackedBoxRows}
-                  />
-                )}
+                {!wide &&
+                  challanType !== "custom" &&
+                  unusedPackedBoxes.length > 0 && (
+                    <PackedBoxPicker
+                      boxes={unusedPackedBoxes}
+                      colorNameById={colorNameById}
+                      onPick={addPackedBoxRows}
+                    />
+                  )}
               </div>
             </>
           )}
@@ -2569,7 +2604,7 @@ export function ChallanForm({
                 <Plus aria-hidden />
                 Add item
               </Button>
-              {unusedPackedBoxes.length > 0 && (
+              {challanType !== "custom" && unusedPackedBoxes.length > 0 && (
                 <PackedBoxPicker
                   boxes={unusedPackedBoxes}
                   colorNameById={colorNameById}

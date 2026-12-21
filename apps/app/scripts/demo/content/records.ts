@@ -17,6 +17,7 @@ import type {
 import {
   challanRowWeights,
   packingBoxWeights,
+  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
@@ -363,9 +364,7 @@ export function createDemoRecords() {
     const tubeGrams = 25;
     const boxGrams = 1860;
     const boxes = input.boxes.map(packingBox);
-    const weights = boxes.map((box) =>
-      packingBoxWeights(box, tubeGrams, boxGrams),
-    );
+    const packedTotals = packingTotals(boxes, tubeGrams, boxGrams);
     return {
       companyId: "demo-company",
       date: input.date,
@@ -391,14 +390,13 @@ export function createDemoRecords() {
       revision: 1,
       updatedAt: at(input.date),
       financialYear: financialYearLabel(input.date),
-      totalBoxes: boxes.length,
-      rejectBoxes: boxes.filter((box) => box.isReject).length,
-      totalCones: weights.reduce((sum, row) => sum + row.cones, 0),
-      totalGrossKg: roundKg3(
-        weights.reduce((sum, row) => sum + row.grossKg, 0),
-      ),
-      totalLessKg: roundKg3(weights.reduce((sum, row) => sum + row.lessKg, 0)),
-      totalNetKg: roundKg3(weights.reduce((sum, row) => sum + row.netKg, 0)),
+      totalBoxes: packedTotals.totalBoxes,
+      rejectBoxes: packedTotals.rejectBoxes,
+      rejectNetKg: packedTotals.rejectNetKg,
+      totalCones: packedTotals.totalCones,
+      totalGrossKg: packedTotals.totalGrossKg,
+      totalLessKg: packedTotals.totalLessKg,
+      totalNetKg: packedTotals.totalNetKg,
     };
   };
   const importRow = (
@@ -895,28 +893,6 @@ export function createDemoRecords() {
     orderNo: "ORD-2",
     rows: [boxRow(packingSale, "c1000000-0000-4000-8000-000000000011")],
   });
-  const challanReturn = buildChallan({
-    id: "a2000000-0000-4000-8000-000000000002",
-    challanNo: "RT1-1",
-    challanType: "return",
-    seriesCode: "RT1",
-    date: isoDay(-2),
-    partyId: "demo-worker",
-    partyName: "Surat Dye Works",
-    remarks: "Returned packed carton.",
-    rows: [
-      importRow("f2000000-0000-4000-8000-000000000011", {
-        boxNo: "BOX-401",
-        lotNo: "KS-JW-300",
-        denier: "300/96",
-        colorId: null,
-        colorLabel: "",
-        cones: 15,
-        grossKg: 13,
-        lessKg: 0.4,
-      }),
-    ],
-  });
   const challanCustom = buildChallan({
     id: "a2000000-0000-4000-8000-000000000003",
     challanNo: "CH1-1",
@@ -926,18 +902,17 @@ export function createDemoRecords() {
     date: isoDay(-1),
     partyId: "demo-owner",
     partyName: "Shah Textiles",
-    orderId: orderSeeds[0]?.id ?? null,
-    orderNo: "ORD-1",
+    remarks: "Standalone gate pass.",
     rows: [
-      importRow("f2000000-0000-4000-8000-000000000012", {
-        boxNo: "BOX-402",
+      looseRow({
+        key: "a2000000-0000-4000-8000-000000000103",
         lotNo: "KS-JW-300",
         denier: "300/96",
         colorId: null,
         colorLabel: "",
-        cones: 14,
-        grossKg: 12.5,
-        lessKg: 0.4,
+        cones: "14",
+        grossKg: "12.5",
+        lessKg: "0.4",
       }),
     ],
   });
@@ -965,7 +940,6 @@ export function createDemoRecords() {
     { kind: "job_work_receive", record: receivePacked },
     { kind: "packing", record: packingReceived },
     { kind: "challan", record: challanSale },
-    { kind: "challan", record: challanReturn },
     { kind: "challan", record: challanCustom },
     { kind: "challan", record: challanToday },
   ];

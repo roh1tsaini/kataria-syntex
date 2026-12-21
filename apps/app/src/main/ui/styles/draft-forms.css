@@ -80,6 +80,26 @@
   padding: 0.15lh;
 }
 
+/* Reject boxes are in-app information only, kept out of the packed totals. */
+.draft-totals-note {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  color: var(--foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.draft-totals-note > svg {
+  flex-shrink: 0;
+  inline-size: 1lh;
+  block-size: 1lh;
+  padding: 0.15lh;
+  color: var(--warning);
+}
+
 .draft-field-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -375,5 +395,110 @@
     > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
     padding-inline: var(--space-inline);
     gap: var(--space-stack);
+  }
+}
+
+/* The challan items table carries ten data columns plus the row actions. On a
+   1280px wide window the form column is about 59.5rem, so the shared entry
+   table minimums overflowed the frame and clipped the Tare and Net cells.
+   These scoped minimums and tighter insets keep every column inside the frame
+   at that width while the shared entry table stays unchanged for other forms.
+   The minimums scale with the text-size setting. */
+@media (width >= 768px) {
+  .challan-entry-table thead th,
+  .challan-entry-table tbody tr > td {
+    padding-inline: 3px;
+  }
+  .challan-entry-table thead th:first-child,
+  .challan-entry-table tbody tr > td:first-child {
+    padding-inline-start: 5px;
+  }
+  .challan-entry-table thead th:last-child,
+  .challan-entry-table tbody tr > td:last-child {
+    padding-inline-end: 5px;
+  }
+  .challan-entry-table thead th {
+    padding-block: 6px;
+    white-space: normal;
+    line-height: 1.2;
+    vertical-align: bottom;
+  }
+  /* Keep the required asterisk attached to the last word when a header wraps. */
+  .challan-entry-table thead th.entry-th-required::after {
+    content: "\00a0*";
+  }
+  .challan-entry-table td .ui-input {
+    padding-left: 6px;
+    padding-right: 4px;
+    font-size: var(--text-dense);
+  }
+  .challan-entry-table td [data-slot="input-group-control"] {
+    padding-left: 4px;
+    padding-right: 2px;
+    font-size: var(--text-dense);
+  }
+  .challan-entry-table td [data-slot="input-group-addon"] {
+    padding-right: 0;
+    font-size: var(--text-meta);
+  }
+  .challan-entry-table td .ui-input-group-button {
+    margin-inline-end: 0;
+  }
+  .challan-entry-table .entry-cell-derived {
+    padding-inline: 2px;
+    gap: 2px;
+    font-size: var(--text-dense);
+  }
+  .challan-entry-table td .tare-input-wrap {
+    gap: 2px;
+  }
+  /* A packed row stacks its badge under the row number so the index column
+     stays compact instead of pushing the weight columns out of the frame. */
+  .challan-entry-table .entry-row-index {
+    justify-content: center;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    white-space: normal;
+  }
+  .challan-entry-table .entry-row-index [data-slot="badge"] {
+    min-height: 16px;
+    padding: 0 2px;
+    font-size: var(--text-xs);
+    line-height: 1.2;
+  }
+  .challan-entry-table thead th.entry-th-actions,
+  .challan-entry-table tbody tr > td.entry-cell-actions {
+    padding-inline: 2px 4px;
+  }
+  .challan-entry-table th:nth-child(1) {
+    min-width: calc(30px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(2) {
+    min-width: calc(73px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(3) {
+    min-width: calc(99px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(4) {
+    min-width: calc(94px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(5) {
+    min-width: calc(133px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(6) {
+    min-width: calc(88px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(7) {
+    min-width: calc(114px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(8) {
+    min-width: calc(90px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(9) {
+    min-width: calc(76px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(10) {
+    min-width: calc(85px * var(--text-scale));
   }
 }

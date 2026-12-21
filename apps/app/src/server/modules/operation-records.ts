@@ -8,6 +8,7 @@ import {
   inArray,
   isNull,
   lte,
+  ne,
   or,
   sql,
   type SQL,
@@ -23,6 +24,9 @@ import {
   CHALLAN_SERIES,
   CHALLAN_SERIES_LABELS,
   JOB_WORK_SERIES,
+  JOB_WORK_SERIES_LABELS,
+  formatOperationNumber,
+  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
@@ -89,6 +93,7 @@ import {
   closeSends,
   hydrateJobWorkReceives,
   hydrateJobWorkSends,
+  receiveLinkedSendTotals,
   validateJobWorker,
   validateOrderReference,
   validateSendLinks,
@@ -102,14 +107,19 @@ import {
 } from "./operation-stock";
 import type { PackingRecordWithStatus } from "./operation-stock";
 import {
+  assertCustomChallanStandalone,
+  assertSeriesCodeAvailable,
   buildChallanRecord,
   buildJobWorkReceiveRecord,
   buildJobWorkSendRecord,
   buildPackingRecord,
+  normalizePackingRecord,
   RegisterError,
   restoreOperationSnapshot,
 } from "./operation-register-rules";
 import type { OperationRecord } from "./operation-register-rules";
+import { packingGoodNetKgSql, readPackingGoodSummary } from "./packing-totals";
+import type { PackingGoodSummary } from "./packing-totals";
 
 type Row = typeof operationRecords.$inferSelect;
 
@@ -127,7 +137,10 @@ function decode<K extends OperationKind>(
 function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
   const schema = recordSchemas[kind];
   try {
-    return schema.parse(JSON.parse(row.data)) as OperationRecord;
+    const parsed = schema.parse(JSON.parse(row.data)) as OperationRecord;
+    return kind === "packing"
+      ? normalizePackingRecord(parsed as PackingRecord)
+      : parsed;
   } catch {
     // Stored record JSON is written only from validated records, so a row
     // that no longer parses is corruption, not a client error.
@@ -341,7 +354,9 @@ export async function listOperationRecords<K extends OperationKind>(
       : undefined,
     ...registerWords(criteria.q).map((word) => operationSearchWord(kind, word)),
   );
-  const netKgExpr = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`;
+  const storedNetKgExpr = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`;
+  const netKgExpr =
+    kind === "packing" ? packingGoodNetKgSql() : storedNetKgExpr;
   const sortField =
     criteria.sort === "netKg"
       ? netKgExpr
@@ -408,24 +423,7 @@ export async function listOperationRecords<K extends OperationKind>(
       .limit(REGISTER_BATCH + 1),
     db.select({ total: count() }).from(operationRecords).where(base),
     kind === "packing"
-      ? db
-          .select({
-            count: count(),
-            totalBoxes:
-              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalBoxes'), 0) as signed)), 0)`.mapWith(
-                Number,
-              ),
-            rejectBoxes:
-              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.rejectBoxes'), 0) as signed)), 0)`.mapWith(
-                Number,
-              ),
-            totalNetKg:
-              sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
-                Number,
-              ),
-          })
-          .from(operationRecords)
-          .where(matching)
+      ? readPackingGoodSummary(db, matching)
       : kind === "challan"
         ? db
             .select({
@@ -482,41 +480,61 @@ export async function listOperationRecords<K extends OperationKind>(
 
   const page = rows.slice(0, REGISTER_BATCH);
   const last = page.at(-1);
+  type MatchedAggregate = {
+    count: number;
+    totalRows?: number;
+    totalNetKg?: number;
+    totalGoodKg?: number;
+    totalRejectKg?: number;
+  };
+  const total = totals[0]?.total ?? 0;
   let summary: OperationSummary[K];
-  if (totals[0] && matched[0]) {
+  if (kind === "packing") {
+    const good = matched as unknown as PackingGoodSummary;
+    summary = {
+      total,
+      count: good.count,
+      totalBoxes: good.totalBoxes,
+      totalGrossKg: good.totalGrossKg,
+      totalLessKg: good.totalLessKg,
+      totalCones: good.totalCones,
+      rejectBoxes: good.rejectBoxes,
+      rejectNetKg: good.rejectNetKg,
+      totalNetKg: good.totalNetKg,
+    } as unknown as OperationSummary[K];
+  } else if (totals[0] && (matched as MatchedAggregate[])[0]) {
+    const row = (matched as MatchedAggregate[])[0];
     summary = (
       kind === "job_work_send"
         ? {
-            total: totals[0].total,
-            ...matched[0],
+            total,
+            ...row,
             pendingKg: pendingPass
               ? pendingPass.pendingKg
               : await pendingSendKg(db, matching),
           }
-        : { total: totals[0].total, ...matched[0] }
+        : { total, ...row }
     ) as OperationSummary[K];
   } else {
     summary = (
-      kind === "packing"
-        ? { total: 0, count: 0, totalBoxes: 0, rejectBoxes: 0, totalNetKg: 0 }
-        : kind === "challan"
-          ? { total: 0, count: 0, totalRows: 0, totalNetKg: 0 }
-          : kind === "job_work_send"
-            ? {
-                total: 0,
-                count: 0,
-                totalRows: 0,
-                totalNetKg: 0,
-                pendingKg: 0,
-              }
-            : {
-                total: 0,
-                count: 0,
-                totalRows: 0,
-                totalNetKg: 0,
-                totalGoodKg: 0,
-                totalRejectKg: 0,
-              }
+      kind === "challan"
+        ? { total: 0, count: 0, totalRows: 0, totalNetKg: 0 }
+        : kind === "job_work_send"
+          ? {
+              total: 0,
+              count: 0,
+              totalRows: 0,
+              totalNetKg: 0,
+              pendingKg: 0,
+            }
+          : {
+              total: 0,
+              count: 0,
+              totalRows: 0,
+              totalNetKg: 0,
+              totalGoodKg: 0,
+              totalRejectKg: 0,
+            }
     ) as OperationSummary[K];
   }
 
@@ -645,6 +663,12 @@ export async function getOperationRecordDetail<K extends OperationKind>(
 ) {
   let record: OperationRecord = await getOperationRecord(db, kind, company, id);
   let lockedBoxIds: string[] | undefined;
+  let cumulative:
+    | {
+        linkedSendSentKg: number;
+        linkedSendCumulativeReceivedKg: number;
+      }
+    | undefined;
   if (kind === "packing") {
     const packing = record as PackingRecord;
     lockedBoxIds = await lockedPackingBoxes(db, packing);
@@ -658,6 +682,11 @@ export async function getOperationRecordDetail<K extends OperationKind>(
       receive.rows.flatMap((row) => (row.batchId ? [row.batchId] : [])),
     );
     record = (await hydrateJobWorkReceives(db, [receive]))[0] ?? receive;
+    cumulative = await receiveLinkedSendTotals(
+      db,
+      company,
+      receive.sendLinks.map((link) => link.sendId),
+    );
   } else if (kind === "job_work_send") {
     record =
       (await hydrateJobWorkSends(db, [record as JobWorkSendRecord]))[0] ??
@@ -666,6 +695,7 @@ export async function getOperationRecordDetail<K extends OperationKind>(
   return {
     record: record as OperationRecords[K],
     ...(lockedBoxIds !== undefined ? { lockedBoxIds } : {}),
+    ...(cumulative ?? {}),
   };
 }
 
@@ -720,11 +750,36 @@ type StoredSeriesNumber = {
   date: string;
 };
 
+type SeriesFormat = { prefix: string; suffix: string };
+
+/** Extracts the running number from a document number in one series format. */
+function parseSeriesNumber(
+  documentNo: string,
+  format: SeriesFormat,
+): number | null {
+  const head = format.prefix.trim();
+  const separator = head && !/[-/]$/.test(head) ? "-" : "";
+  const start = `${head}${separator}`;
+  const tail = format.suffix.trim();
+  if (!documentNo.startsWith(start) || !documentNo.endsWith(tail)) return null;
+  if (documentNo.length < start.length + tail.length) return null;
+  const middle = documentNo.slice(
+    start.length,
+    tail ? documentNo.length - tail.length : documentNo.length,
+  );
+  if (!/^\d+$/.test(middle)) return null;
+  const number = Number(middle);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
 /**
  * Reads one stored document's series and running number for recovery. A
  * corrupt legacy row is skipped instead of failing every later save or read.
  */
-function readStoredSeriesNumber(data: string): StoredSeriesNumber | null {
+function readStoredSeriesNumber(
+  data: string,
+  formatFor: (series: string) => SeriesFormat,
+): StoredSeriesNumber | null {
   try {
     const value = JSON.parse(data) as Record<string, unknown>;
     const challanNo =
@@ -741,10 +796,11 @@ function readStoredSeriesNumber(data: string): StoredSeriesNumber | null {
             ? JOB_WORK_SERIES.receive
             : "";
     const documentNo = challanNo || sendNo || receiveNo;
-    const prefix = `${series}-`;
-    if (!series || !documentNo.startsWith(prefix)) return null;
-    const number = Number(documentNo.slice(prefix.length));
-    if (!Number.isSafeInteger(number) || number <= 0) return null;
+    if (!series || !documentNo) return null;
+    const number =
+      parseSeriesNumber(documentNo, formatFor(series)) ??
+      parseSeriesNumber(documentNo, { prefix: series, suffix: "" });
+    if (number === null) return null;
     return {
       series,
       number,
@@ -757,14 +813,20 @@ function readStoredSeriesNumber(data: string): StoredSeriesNumber | null {
   }
 }
 
-async function seriesResetEnabled(
+type SeriesConfig = SeriesFormat & { reset: boolean };
+
+async function seriesConfig(
   db: Db,
   company: string,
   series: string,
   lock = false,
-): Promise<boolean> {
+): Promise<SeriesConfig> {
   const query = db
-    .select({ reset: operationSeriesSettings.resetOnFinancialYear })
+    .select({
+      reset: operationSeriesSettings.resetOnFinancialYear,
+      prefix: operationSeriesSettings.prefix,
+      suffix: operationSeriesSettings.suffix,
+    })
     .from(operationSeriesSettings)
     .where(
       and(
@@ -774,7 +836,11 @@ async function seriesResetEnabled(
     )
     .limit(1);
   const [row] = await (lock ? query.for("update") : query);
-  return Boolean(row?.reset);
+  return {
+    reset: Boolean(row?.reset),
+    prefix: row?.prefix ?? series,
+    suffix: row?.suffix ?? "",
+  };
 }
 
 async function nextSequenceForSeries(
@@ -783,6 +849,7 @@ async function nextSequenceForSeries(
   series: string,
   resetOnFinancialYear: boolean,
   date: string,
+  format: SeriesFormat,
   lock = false,
 ): Promise<number> {
   const fyBucket = resetOnFinancialYear ? financialYearKey(date) : "";
@@ -835,7 +902,9 @@ async function nextSequenceForSeries(
   const existing = await (lock ? issued.for("update") : issued);
   let maxSeq = 0;
   for (const item of existing) {
-    const parsed = readStoredSeriesNumber(item.data);
+    const parsed = readStoredSeriesNumber(item.data, (issuedSeries) =>
+      issuedSeries === series ? format : { prefix: issuedSeries, suffix: "" },
+    );
     if (!parsed || parsed.series !== series) continue;
     if (parsed.number > maxSeq) maxSeq = parsed.number;
   }
@@ -890,21 +959,36 @@ export async function nextOperationNumber(
   series: string,
   date = todayIstIso(),
 ) {
-  const reset = await seriesResetEnabled(db, company, series);
-  const next = await nextSequenceForSeries(db, company, series, reset, date);
-  return `${series}-${next}`;
+  assertSeriesCodeAvailable(series);
+  const config = await seriesConfig(db, company, series);
+  const next = await nextSequenceForSeries(
+    db,
+    company,
+    series,
+    config.reset,
+    date,
+    config,
+  );
+  return formatOperationNumber(config.prefix, next, config.suffix);
 }
 
-/** Preview the next Job Work Send number (`JW1-<n>`) for a date. */
+/** Preview the next Job Work Challan number for a date. */
 export async function previewNextJobWorkSendNumber(
   db: Db,
   company: string,
   date = todayIstIso(),
 ) {
   const series = JOB_WORK_SERIES.send;
-  const reset = await seriesResetEnabled(db, company, series);
-  const next = await nextSequenceForSeries(db, company, series, reset, date);
-  return `${series}-${next}`;
+  const config = await seriesConfig(db, company, series);
+  const next = await nextSequenceForSeries(
+    db,
+    company,
+    series,
+    config.reset,
+    date,
+    config,
+  );
+  return formatOperationNumber(config.prefix, next, config.suffix);
 }
 
 export async function listChallanSeriesSettings(
@@ -912,10 +996,17 @@ export async function listChallanSeriesSettings(
   company: string,
   date = todayIstIso(),
 ): Promise<ChallanSeriesSetting[]> {
-  const settingRows = await db
-    .select()
-    .from(operationSeriesSettings)
-    .where(eq(operationSeriesSettings.companyId, company));
+  const settingRows = (
+    await db
+      .select()
+      .from(operationSeriesSettings)
+      .where(
+        and(
+          eq(operationSeriesSettings.companyId, company),
+          ne(operationSeriesSettings.series, "RT1"),
+        ),
+      )
+  ).filter((row) => row.series !== "RT1");
   const seriesCodeExpr = sql<string>`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode'))`;
   const issuedSeriesRows = await db
     .select({
@@ -954,12 +1045,13 @@ export async function listChallanSeriesSettings(
         label: row.label ?? "",
         challanType: row.challanType ?? "",
         terms: row.terms ?? "",
+        prefix: row.prefix,
+        suffix: row.suffix,
       },
     ]),
   );
   const BUILT_IN_TYPES: ReadonlyMap<string, ChallanType> = new Map([
     [CHALLAN_SERIES.delivery, "delivery"],
-    [CHALLAN_SERIES.return, "return"],
     [CHALLAN_SERIES.custom, "custom"],
     [JOB_WORK_SERIES.send, "custom"],
     [JOB_WORK_SERIES.receive, "custom"],
@@ -977,14 +1069,6 @@ export async function listChallanSeriesSettings(
       },
     ],
     [
-      CHALLAN_SERIES.return,
-      {
-        challanType: "return",
-        label: CHALLAN_SERIES_LABELS.return,
-        isCustom: false,
-      },
-    ],
-    [
       CHALLAN_SERIES.custom,
       {
         challanType: "custom",
@@ -994,25 +1078,32 @@ export async function listChallanSeriesSettings(
     ],
     [
       JOB_WORK_SERIES.send,
-      { challanType: "custom", label: "Job work send", isCustom: false },
+      {
+        challanType: "custom",
+        label: JOB_WORK_SERIES_LABELS.send,
+        isCustom: false,
+      },
     ],
     [
       JOB_WORK_SERIES.receive,
-      { challanType: "custom", label: "Job work receive", isCustom: false },
+      {
+        challanType: "custom",
+        label: JOB_WORK_SERIES_LABELS.receive,
+        isCustom: false,
+      },
     ],
   ]);
 
   for (const row of issuedSeriesRows) {
     if (
       row.seriesCode &&
+      row.seriesCode !== "RT1" &&
       !meta.has(row.seriesCode) &&
       challanSeriesSchema.safeParse(row.seriesCode).success
     ) {
       meta.set(row.seriesCode, {
         challanType:
-          row.challanType === "delivery" ||
-          row.challanType === "return" ||
-          row.challanType === "custom"
+          row.challanType === "delivery" || row.challanType === "custom"
             ? row.challanType
             : "custom",
         label: row.customHeading || row.seriesCode,
@@ -1022,17 +1113,14 @@ export async function listChallanSeriesSettings(
   }
   for (const row of settingRows) {
     if (
+      row.series !== "RT1" &&
       !meta.has(row.series) &&
       challanSeriesSchema.safeParse(row.series).success
     ) {
       const savedType = stored.get(row.series)?.challanType;
       meta.set(row.series, {
         challanType:
-          savedType === "delivery" ||
-          savedType === "return" ||
-          savedType === "custom"
-            ? savedType
-            : null,
+          savedType === "delivery" || savedType === "custom" ? savedType : null,
         label: stored.get(row.series)?.label || row.series,
         isCustom: true,
       });
@@ -1041,6 +1129,7 @@ export async function listChallanSeriesSettings(
   for (const row of sequenceRows) {
     if (
       row.series !== "BOX" &&
+      row.series !== "RT1" &&
       !meta.has(row.series) &&
       challanSeriesSchema.safeParse(row.series).success
     ) {
@@ -1059,11 +1148,7 @@ export async function listChallanSeriesSettings(
     if (!saved) continue;
     if (info.isCustom) {
       if (saved.label) info.label = saved.label;
-      if (
-        saved.challanType === "delivery" ||
-        saved.challanType === "return" ||
-        saved.challanType === "custom"
-      ) {
+      if (saved.challanType === "delivery" || saved.challanType === "custom") {
         info.challanType = saved.challanType;
       }
     }
@@ -1085,9 +1170,16 @@ export async function listChallanSeriesSettings(
     (series) => nextBySeries.get(series) === undefined,
   );
   const maxIssued = new Map<string, number>();
+  const formatOf = (series: string): SeriesFormat => {
+    const saved = stored.get(series);
+    return {
+      prefix: saved?.prefix ?? series,
+      suffix: saved?.suffix ?? "",
+    };
+  };
   const readIssued = (rows: { data: string }[]) => {
     for (const item of rows) {
-      const parsed = readStoredSeriesNumber(item.data);
+      const parsed = readStoredSeriesNumber(item.data, formatOf);
       if (!parsed || !scannedSeries.includes(parsed.series)) continue;
       if (
         (resets.get(parsed.series) ?? false) &&
@@ -1143,6 +1235,7 @@ export async function listChallanSeriesSettings(
   for (const [series, info] of meta) {
     const resetOnFinancialYear = resets.get(series) ?? false;
     const next = nextBySeries.get(series) ?? (maxIssued.get(series) ?? 0) + 1;
+    const format = formatOf(series);
     results.push({
       series,
       challanType: info.isCustom
@@ -1150,10 +1243,12 @@ export async function listChallanSeriesSettings(
         : (BUILT_IN_TYPES.get(series) ?? null),
       label: info.label,
       terms: stored.get(series)?.terms ?? "",
+      prefix: format.prefix,
+      suffix: format.suffix,
       isCustom: info.isCustom,
       resetOnFinancialYear,
       financialYear,
-      nextNumber: `${series}-${next}`,
+      nextNumber: formatOperationNumber(format.prefix, next, format.suffix),
     });
   }
   return results;
@@ -1165,6 +1260,9 @@ export function saveChallanSeriesSettings(
   input: ChallanSeriesSettingsSave,
 ): Promise<ChallanSeriesSetting[]> {
   return businessTransaction(db, auth, async (tx) => {
+    if (input.settings.some((item) => item.series === "RT1")) {
+      throw new RegisterError("invalid_request", 400);
+    }
     await lockOperationCompany(tx, input.companyId);
     const now = new Date().toISOString();
     if (input.settings.length) {
@@ -1178,6 +1276,8 @@ export function saveChallanSeriesSettings(
             label: item.label || null,
             challanType: item.challanType ?? null,
             terms: item.terms || null,
+            prefix: item.prefix === undefined ? null : item.prefix,
+            suffix: item.suffix || null,
             updatedAt: now,
           })),
         )
@@ -1187,6 +1287,8 @@ export function saveChallanSeriesSettings(
             label: sql`values(${sql.identifier(operationSeriesSettings.label.name)})`,
             challanType: sql`values(${sql.identifier(operationSeriesSettings.challanType.name)})`,
             terms: sql`values(${sql.identifier(operationSeriesSettings.terms.name)})`,
+            prefix: sql`case when values(${sql.identifier(operationSeriesSettings.prefix.name)}) is null then ${sql.identifier(operationSeriesSettings.prefix.name)} else values(${sql.identifier(operationSeriesSettings.prefix.name)}) end`,
+            suffix: sql`values(${sql.identifier(operationSeriesSettings.suffix.name)})`,
             updatedAt: now,
           },
         });
@@ -1534,6 +1636,8 @@ export function saveOperationRecord(
         } else if (save.kind === "challan") {
           const old = previous && "challanNo" in previous ? previous : null;
           const fields = save.input.fields;
+          assertCustomChallanStandalone(fields);
+          assertSeriesCodeAvailable(fields.seriesCode, old?.seriesCode);
           const resolved = await validateChallanReferences(tx, fields, {
             allowDeletedParty: old?.partyId === fields.partyId,
             allowedDeletedColorIds: old
@@ -1542,17 +1646,21 @@ export function saveOperationRecord(
                 )
               : new Set(),
           });
-          const orderNo = fields.orderId
-            ? await validateOrderReference(tx, company, fields.orderId)
-            : "";
+          const orderNo =
+            fields.challanType === "custom"
+              ? ""
+              : fields.orderId
+                ? await validateOrderReference(tx, company, fields.orderId)
+                : "";
           let number = old?.challanNo;
           if (!number) {
-            const reset = await seriesResetEnabled(
+            const config = await seriesConfig(
               tx,
               company,
               fields.seriesCode,
               true,
             );
+            const reset = config.reset;
             const year = financialYearKey(fields.date);
             const fyBucket = reset ? year : "";
             const initialNext = await nextSequenceForSeries(
@@ -1561,6 +1669,7 @@ export function saveOperationRecord(
               fields.seriesCode,
               reset,
               fields.date,
+              config,
               true,
             );
             const assigned = await allocate(
@@ -1578,7 +1687,11 @@ export function saveOperationRecord(
               reset ? "" : year,
               assigned,
             );
-            number = `${fields.seriesCode}-${assigned}`;
+            number = formatOperationNumber(
+              config.prefix,
+              assigned,
+              config.suffix,
+            );
           }
           record = buildChallanRecord(
             {
@@ -1608,7 +1721,8 @@ export function saveOperationRecord(
           let number = old?.sendNo;
           if (!number) {
             const series = JOB_WORK_SERIES.send;
-            const reset = await seriesResetEnabled(tx, company, series, true);
+            const config = await seriesConfig(tx, company, series, true);
+            const reset = config.reset;
             const year = financialYearKey(fields.date);
             const fyBucket = reset ? year : "";
             const initialNext = await nextSequenceForSeries(
@@ -1617,6 +1731,7 @@ export function saveOperationRecord(
               series,
               reset,
               fields.date,
+              config,
               true,
             );
             const assigned = await allocate(
@@ -1634,7 +1749,11 @@ export function saveOperationRecord(
               reset ? "" : year,
               assigned,
             );
-            number = `${series}-${assigned}`;
+            number = formatOperationNumber(
+              config.prefix,
+              assigned,
+              config.suffix,
+            );
           }
           record = buildJobWorkSendRecord(
             {
@@ -1677,7 +1796,8 @@ export function saveOperationRecord(
           let number = old?.receiveNo;
           if (!number) {
             const series = JOB_WORK_SERIES.receive;
-            const reset = await seriesResetEnabled(tx, company, series, true);
+            const config = await seriesConfig(tx, company, series, true);
+            const reset = config.reset;
             const year = financialYearKey(fields.date);
             const fyBucket = reset ? year : "";
             const initialNext = await nextSequenceForSeries(
@@ -1686,6 +1806,7 @@ export function saveOperationRecord(
               series,
               reset,
               fields.date,
+              config,
               true,
             );
             const assigned = await allocate(
@@ -1703,7 +1824,11 @@ export function saveOperationRecord(
               reset ? "" : year,
               assigned,
             );
-            number = `${series}-${assigned}`;
+            number = formatOperationNumber(
+              config.prefix,
+              assigned,
+              config.suffix,
+            );
           }
           record = await buildJobWorkReceiveRecord(
             {
@@ -1837,6 +1962,7 @@ export function changeOperationDeletion(
         updatedAt: now,
       };
     } else if ("challanNo" in previous) {
+      assertCustomChallanStandalone(previous);
       const resolved = await validateChallanReferences(tx, previous, {
         allowDeletedParty: true,
         allowDeletedColors: true,
@@ -2031,6 +2157,11 @@ export function operationBinItem(
     // A corrupt legacy row never blocks the recycle bin list.
     return null;
   }
+  const netKg =
+    "boxes" in record
+      ? packingTotals(record.boxes, record.tubeGrams, record.boxGrams)
+          .totalNetKg
+      : record.totalNetKg;
   return {
     entity: row.kind,
     id: row.id,
@@ -2038,7 +2169,7 @@ export function operationBinItem(
       "boxes" in record
         ? record.lotNo || "Packing entry"
         : `${record.challanNo} · ${record.partyName}`,
-    description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
+    description: `${fmtDay(record.date)} · ${fmtKg(netKg)} kg`,
     companyName: row.companyName,
     deletedAt: row.deletedAt,
     purgeAt: new Date(

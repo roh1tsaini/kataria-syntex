@@ -223,7 +223,7 @@ function HomeSkeleton() {
           },
           {
             label: "With job workers",
-            singular: "Job work send",
+            singular: "Job Work Challan",
             value: undefined,
           },
           {
@@ -737,7 +737,8 @@ function JobWorkSkeleton() {
     <PageLayout role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
-        action={{ icon: Plus, label: "Send to job worker" }}
+        more="More job work actions"
+        action={{ icon: Plus, label: "New Job Work Challan" }}
       />
       {/* The two section chips are the loaded page's own tabs, disabled: the
        * register below is the sent one, the tab the route opens on. */}
@@ -758,15 +759,15 @@ function JobWorkSkeleton() {
         <PendingRegisterToolbar
           title="Sent to job workers"
           srOnlyTitle
-          searchLabel="Search job work sends"
-          placeholder="Search send no, worker, lot or box"
+          searchLabel="Search job work challans"
+          placeholder="Search challan no, worker, lot or box"
           sortLabel="Sent: Date: newest first"
         />
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="challan"
             rows={3}
-            label="Loading job work sends…"
+            label="Loading Job Work Challans…"
           />
         </RegisterCard>
       </section>

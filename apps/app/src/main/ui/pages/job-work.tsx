@@ -1,6 +1,7 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -10,15 +11,18 @@ import {
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  ArrowLeftRight,
   Building2,
+  CheckCircle2,
   FileSpreadsheet,
   PackageCheck,
   Plus,
   Printer,
   Repeat,
+  RotateCcw,
   RotateCcwClock,
+  Settings,
   Trash,
-  ArrowLeftRight,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
@@ -47,13 +51,18 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { Party } from "@kataria-syntex/shared/business";
 import {
   invalidateOperations,
+  useCloseJobWorkSend,
+  useOperationRecord,
   useOperationRegister,
 } from "@/lib/operation-queries";
+import { lazyRoute } from "@/lib/lazy-route";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { MoreMenu } from "@/ui/components/more-menu";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
@@ -120,8 +129,18 @@ import {
 import {
   JobWorkSendDetails,
   jobWorkSendPendingKg,
+  jobWorkSendPendingWarning,
   sendStatus,
 } from "@/ui/components/job-work-send-details";
+
+const loadChallanSeriesDialog = () =>
+  import("@/ui/components/challan-series-dialog").then((module) => ({
+    default: module.ChallanSeriesDialog,
+  }));
+const ChallanSeriesDialog = lazyRoute(loadChallanSeriesDialog);
+const prefetchChallanSeriesDialog = () => {
+  void ChallanSeriesDialog.preload().catch(() => {});
+};
 
 type JobWorkTab = "sent" | "received";
 
@@ -184,11 +203,11 @@ const SEND_SORT_OPTIONS: RegisterSortOption<JobWorkSendSortKey>[] = [
     sort: { key: "date", direction: "asc" },
   },
   {
-    label: "Send no: A to Z",
+    label: "Challan no: A to Z",
     sort: { key: "sendNo", direction: "asc" },
   },
   {
-    label: "Send no: Z to A",
+    label: "Challan no: Z to A",
     sort: { key: "sendNo", direction: "desc" },
   },
   {
@@ -413,7 +432,7 @@ const SendTableList = memo(function SendTableList({
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   return (
     <RegisterTable
-      label="Job work send records"
+      label="Job Work Challan records"
       criteriaKey={windowKey}
       footer={footer}
     >
@@ -425,7 +444,7 @@ const SendTableList = memo(function SendTableList({
               sort={sort}
               onSortChange={onSortChange}
             >
-              Send / Job worker
+              Challan / Job worker
             </SortableHeading>
             {/* The status badge sits beside the record name, not at the
                 trailing edge: at a narrow container the table scrolls under
@@ -899,6 +918,8 @@ export function JobWorkPage() {
   const phone = useFormFactor();
   const navigate = useNavigate();
   const { confirm, dialog } = useConfirm();
+  const closeSend = useCloseJobWorkSend(companyId ?? "");
+  const [seriesDialogOpen, setSeriesDialogOpen] = useState(false);
   const [params, setParams] = useLiveSearchParams();
   const tab = tabFromParams(params);
   const layers = useMemo(
@@ -980,6 +1001,14 @@ export function JobWorkPage() {
     "job_work_receive",
     tab === "received" ? companyId : null,
     receiveCriteria,
+  );
+  const topLayer = layers[layers.length - 1];
+  const activeReceiveViewId =
+    tab === "received" && topLayer?.kind === "view" ? topLayer.id : null;
+  const receiveDetailQuery = useOperationRecord(
+    "job_work_receive",
+    activeReceiveViewId ? companyId : null,
+    activeReceiveViewId,
   );
 
   const sendPages = useMemo(
@@ -1210,6 +1239,43 @@ export function JobWorkPage() {
     [companyId, confirm, recoverRowFocus, closeLayers],
   );
 
+  const setSendClosed = async (row: JobWorkSendRecord, closing: boolean) => {
+    try {
+      await closeSend.mutateAsync({
+        id: row.id,
+        input: { revision: row.revision, closed: closing },
+      });
+      toast.success(
+        closing ? "Job Work Challan closed" : "Job Work Challan reopened",
+        {
+          description: closing
+            ? "It stops asking for pending returns."
+            : "It asks for pending returns again.",
+        },
+      );
+    } catch (error) {
+      toast.error("Could not update the Job Work Challan", {
+        description: friendlyError(error),
+      });
+      throw error;
+    }
+  };
+  const toggleSendClosed = (row: JobWorkSendRecord) => {
+    const closing = !row.closedManually;
+    const pendingKg = jobWorkSendPendingKg(row);
+    if (pendingKg <= 0) {
+      void setSendClosed(row, closing).catch(() => undefined);
+      return;
+    }
+    void confirm({
+      title: `${closing ? "Close" : "Reopen"} ${row.sendNo}?`,
+      description: jobWorkSendPendingWarning(pendingKg, closing),
+      confirmLabel: closing
+        ? "Close Job Work Challan"
+        : "Reopen Job Work Challan",
+      onConfirm: () => setSendClosed(row, closing),
+    });
+  };
   const sendActions = (row: JobWorkSendRecord): RegisterAction[] => [
     {
       label: "Receive back",
@@ -1219,10 +1285,19 @@ export function JobWorkPage() {
     },
     {
       label: "Print",
-      name: `Print slip for ${row.sendNo}`,
+      name: `Print Job Work Challan for ${row.sendNo}`,
       icon: Printer,
-      title: "Print the job work slip",
+      title: "Print the Job Work Challan",
       onSelect: () => printSend(row),
+    },
+    {
+      label: row.closedManually
+        ? "Reopen Job Work Challan"
+        : "Close Job Work Challan",
+      name: `${row.closedManually ? "Reopen" : "Close"} Job Work Challan ${row.sendNo}`,
+      icon: row.closedManually ? RotateCcw : CheckCircle2,
+      disabled: closeSend.isPending,
+      onSelect: () => toggleSendClosed(row),
     },
     {
       label: "History",
@@ -1366,16 +1441,35 @@ export function JobWorkPage() {
           <PageHeader
             title="Job work"
             action={
-              <PagePrimaryAction
-                disabled={!companyId}
-                onClick={newLayer}
-                icon={<Plus aria-hidden />}
-                label={
-                  tab === "sent"
-                    ? "Send to job worker"
-                    : "Receive from job worker"
-                }
-              />
+              <>
+                <span
+                  className="contents"
+                  onPointerEnter={prefetchChallanSeriesDialog}
+                >
+                  <MoreMenu
+                    label="More job work actions"
+                    items={[
+                      {
+                        id: "series-settings",
+                        label: "Series settings",
+                        icon: Settings,
+                        disabled: !companyId,
+                        onSelect: () => setSeriesDialogOpen(true),
+                      },
+                    ]}
+                  />
+                </span>
+                <PagePrimaryAction
+                  disabled={!companyId}
+                  onClick={newLayer}
+                  icon={<Plus aria-hidden />}
+                  label={
+                    tab === "sent"
+                      ? "New Job Work Challan"
+                      : "Receive from job worker"
+                  }
+                />
+              </>
             }
           />
 
@@ -1455,8 +1549,8 @@ export function JobWorkPage() {
                   }
                   search={sendSearch}
                   onSearchChange={setSendSearch}
-                  searchLabel="Search job work sends"
-                  placeholder="Search send no, worker or lot"
+                  searchLabel="Search job work challans"
+                  placeholder="Search challan no, worker or lot"
                   sort={sendSort}
                   sortOptions={SEND_SORT_OPTIONS}
                   onSortChange={setSendSort}
@@ -1520,7 +1614,7 @@ export function JobWorkPage() {
                       <RegisterRowsSkeleton
                         kind="challan"
                         rows={3}
-                        label="Loading job work sends…"
+                        label="Loading Job Work Challans…"
                       />
                     </DelayedSkeleton>
                   ) : !companyId || totalSaved === 0 ? (
@@ -1537,7 +1631,7 @@ export function JobWorkPage() {
                           {noCompany
                             ? "Add a company first"
                             : companyId
-                              ? "No job work sends yet"
+                              ? "No Job Work Challans yet"
                               : "Choose a company first"}
                         </EmptyTitle>
                         {(!companyId || noCompany) && (
@@ -1869,6 +1963,10 @@ export function JobWorkPage() {
                   <JobWorkReceiveDetails
                     record={record}
                     lockedBoxIds={lockedBoxIds}
+                    linkedSendSentKg={receiveDetailQuery.data?.linkedSendSentKg}
+                    linkedSendCumulativeReceivedKg={
+                      receiveDetailQuery.data?.linkedSendCumulativeReceivedKg
+                    }
                     onBack={back}
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
                     onHistory={() =>
@@ -1908,6 +2006,42 @@ export function JobWorkPage() {
           </div>
         );
       })}
+      {seriesDialogOpen && companyId && (
+        <LazyLoadBoundary
+          fallback={
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSeriesDialogOpen(false)}
+                >
+                  Close
+                </Button>
+              }
+            >
+              This dialog could not load. Close it and try again.
+            </ScreenNotice>
+          }
+        >
+          <Suspense
+            fallback={
+              <p
+                role="status"
+                className="p-(--space-4) text-(length:--text-meta) text-muted-foreground"
+              >
+                Loading dialog...
+              </p>
+            }
+          >
+            <ChallanSeriesDialog
+              companyId={companyId}
+              onClose={() => setSeriesDialogOpen(false)}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
+      )}
     </>
   );
 }

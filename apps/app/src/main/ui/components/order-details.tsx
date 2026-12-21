@@ -33,7 +33,11 @@ import {
 import { changeOrderStatus, deleteOrder, fetchOrder } from "@/lib/business-api";
 import { orderEnvelopeQuery } from "@/lib/orders-queries";
 import { registerAccountKey } from "@/lib/query";
-import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
+import {
+  orderPendingKg,
+  orderPendingWarning,
+  orderStatusBadgeVariant,
+} from "@/ui/lib/order-status";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
@@ -350,6 +354,7 @@ export function OrderDetailsPage({
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [reason, setReason] = useState("");
   const { confirm, dialog } = useConfirm();
+  const pendingKg = orderPendingKg(order);
   const user = useAuth((state) => state.user);
   // The envelope's linked movements refresh with the order's revision, so a
   // status change or reload re-reads them instead of keeping a stale list.
@@ -467,6 +472,14 @@ export function OrderDetailsPage({
   };
   const completeOrderNow = async () => {
     if (busyRef.current || conflict) return;
+    if (pendingKg > 0) {
+      const approved = await confirm({
+        title: `Complete ${formatOrderNumber(order.number)}?`,
+        description: orderPendingWarning(pendingKg, "complete"),
+        confirmLabel: "Complete order",
+      });
+      if (!approved || busyRef.current) return;
+    }
     const previousOrder = order;
     busyRef.current = true;
     setBusy(true);
@@ -512,6 +525,29 @@ export function OrderDetailsPage({
     }
   };
   const start = (action: PendingAction) => {
+    const warnsPending =
+      action.target === "order" &&
+      (action.status === "cancelled" || action.status === "completed") &&
+      pendingKg > 0;
+    if (warnsPending) {
+      void confirm({
+        title:
+          action.status === "cancelled"
+            ? `Cancel ${formatOrderNumber(order.number)}?`
+            : `Complete ${formatOrderNumber(order.number)}?`,
+        description: orderPendingWarning(
+          pendingKg,
+          action.status === "cancelled" ? "cancel" : "complete",
+        ),
+        confirmLabel: action.label,
+        destructive: action.status === "cancelled",
+      }).then((approved) => {
+        if (!approved) return;
+        setReason("");
+        setPending(action);
+      });
+      return;
+    }
     setReason("");
     setPending(action);
   };
@@ -677,7 +713,7 @@ export function OrderDetailsPage({
       icon: PackageCheck,
     },
     {
-      label: "Send to job worker",
+      label: "Job Work Challan",
       to: `/job-work?tab=sent&task=new&orderId=${orderParam}`,
       icon: Send,
     },
@@ -1051,6 +1087,17 @@ export function OrderDetailsPage({
           aria-label={pending.label}
         >
           <h2 className="job-detail-title">{pending.label}</h2>
+          {pending.target === "order" &&
+            (pending.status === "cancelled" ||
+              pending.status === "completed") &&
+            pendingKg > 0 && (
+              <ScreenNotice tone="warning">
+                {orderPendingWarning(
+                  pendingKg,
+                  pending.status === "cancelled" ? "cancel" : "complete",
+                )}
+              </ScreenNotice>
+            )}
           <Field>
             <FieldLabel htmlFor="order-status-reason">Reason</FieldLabel>
             <Textarea

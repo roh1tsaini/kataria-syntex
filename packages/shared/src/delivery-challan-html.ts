@@ -77,11 +77,21 @@ export type DeliveryChallanTotals = {
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000 + 0;
 
+type PrintableChallanRow = DeliveryChallanRow & { isReject?: boolean };
+
+/** Reject rows are in-app information only and never reach the paper. */
+function printableRows(
+  rows: readonly PrintableChallanRow[],
+): DeliveryChallanRow[] {
+  return rows.filter((row) => row.isReject !== true);
+}
+
 /** A box row is one package; a loose row counts its bags. */
 export function challanTotals(
-  rows: readonly DeliveryChallanRow[],
+  rows: readonly PrintableChallanRow[],
 ): DeliveryChallanTotals {
-  const weights = rows.reduce(
+  const printable = printableRows(rows);
+  const weights = printable.reduce(
     (sum, row) => ({
       cheese: sum.cheese + (row.cheese ?? 0),
       grossKg: round3(sum.grossKg + row.grossKg),
@@ -90,7 +100,7 @@ export function challanTotals(
     }),
     { cheese: 0, grossKg: 0, lessKg: 0, netKg: 0 },
   );
-  return { boxes: packageCount(rows), ...weights };
+  return { boxes: packageCount(printable), ...weights };
 }
 
 /**
@@ -436,9 +446,10 @@ function firmHeading(name: string) {
  * and number; the totals stack always shows the whole challan.
  */
 export function deliveryChallanHtml(view: DeliveryChallanView): string {
-  const totals = challanTotals(view.rows);
+  const rows = printableRows(view.rows);
+  const totals = challanTotals(rows);
   const { compact, pages: details } = additionalDetails(view);
-  const pages = paginateChallanRows(view.rows, challanRowSpaceMm(compact));
+  const pages = paginateChallanRows(rows, challanRowSpaceMm(compact));
   const pageCount = pages.length + details.length;
   const paired = view.copies.filter((copy) => copy !== "Triplicate");
   const extra = view.copies.includes("Triplicate");

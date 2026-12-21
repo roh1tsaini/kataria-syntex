@@ -230,7 +230,7 @@ test("job work search offers its quick actions and finds sent and received recor
   }
   // The filter's own quick actions come before anything is typed.
   await expect(
-    page.getByRole("option", { name: /New job work send/ }),
+    page.getByRole("option", { name: /New Job Work Challan/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("option", { name: /Receive from job worker/ }),

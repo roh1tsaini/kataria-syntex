@@ -10,7 +10,10 @@ import type {
   ChallanRecord,
   JobWorkSendRecord,
 } from "./packing-challan";
-import { challanRowWeights } from "./packing-challan-core";
+import {
+  JOB_WORK_SERIES_LABELS,
+  challanRowWeights,
+} from "./packing-challan-core";
 import type { TareHeader } from "./packing-challan-core";
 import { financialYearLabel, printBoxNo } from "./print-format";
 
@@ -75,26 +78,28 @@ export function colorMap(
 
 /** Printed table rows shared by sales challans and job-work slips. */
 function challanViewRows(
-  rows: readonly ChallanFields["rows"][number][],
+  rows: readonly (ChallanFields["rows"][number] & { isReject?: boolean })[],
   colors: ReadonlyMap<string, ColorMaster>,
   tare?: TareHeader,
 ): DeliveryChallanView["rows"] {
-  return rows.map((row) => {
-    const weights = challanRowWeights(row, tare);
-    const bags = row.bags ? Number(row.bags) : null;
-    const cones = row.cones ? Number(row.cones) : null;
-    return {
-      boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
-      bags,
-      cheese: cones,
-      grossKg: weights.grossKg,
-      lessKg: weights.lessKg,
-      netKg: weights.netKg,
-      denier: row.denier,
-      color: shadeText(row.colorId, row.colorLabel, colors),
-      lotNo: row.lotNo,
-    };
-  });
+  return rows
+    .filter((row) => row.isReject !== true)
+    .map((row) => {
+      const weights = challanRowWeights(row, tare);
+      const bags = row.bags ? Number(row.bags) : null;
+      const cones = row.cones ? Number(row.cones) : null;
+      return {
+        boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
+        bags,
+        cheese: cones,
+        grossKg: weights.grossKg,
+        lessKg: weights.lessKg,
+        netKg: weights.netKg,
+        denier: row.denier,
+        color: shadeText(row.colorId, row.colorLabel, colors),
+        lotNo: row.lotNo,
+      };
+    });
 }
 
 /** Masthead title by challan type; a custom challan prints its own heading. */
@@ -102,8 +107,6 @@ export function challanTitle(record: ChallanRecord): string {
   switch (record.challanType) {
     case "delivery":
       return "Delivery Challan";
-    case "return":
-      return "Return Challan";
     case "custom":
       return record.customHeading || "Challan";
   }
@@ -184,7 +187,7 @@ export function jobWorkSendView(
   const firm = firmFromMaster(sources.company, sources.companyName);
   firm.terms = sources.seriesTerms?.trim() ?? "";
   return {
-    title: "Job Work Challan",
+    title: JOB_WORK_SERIES_LABELS.send,
     number: record.sendNo,
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),

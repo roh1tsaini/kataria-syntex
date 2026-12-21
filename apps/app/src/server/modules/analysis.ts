@@ -13,6 +13,7 @@ import {
 import {
   challanRowWeights,
   packingBoxWeights,
+  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
@@ -77,6 +78,10 @@ function daysBetween(from: string, to: string): number {
   return Math.max(0, Math.floor((end - start) / 86_400_000));
 }
 
+function packingGoodTotals(record: PackingRecord) {
+  return packingTotals(record.boxes, record.tubeGrams, record.boxGrams);
+}
+
 function haystack(values: readonly (string | number | null | undefined)[]) {
   return values.filter(Boolean).join(" ").toLowerCase();
 }
@@ -106,7 +111,9 @@ function decodeRows(rows: readonly { kind: string; data: string }[]): Decoded {
       if (record.success) decoded.packing.push(record.data);
     } else if (row.kind === "challan") {
       const record = challanRecordSchema.safeParse(parsed);
-      if (record.success) decoded.challans.push(record.data);
+      // Custom challans are standalone numbering records, never dispatch.
+      if (record.success && record.data.challanType !== "custom")
+        decoded.challans.push(record.data);
     } else if (row.kind === "job_work_send") {
       const record = jobWorkSendRecordSchema.safeParse(parsed);
       if (record.success) decoded.sends.push(record.data);
@@ -453,7 +460,7 @@ function godownRows(
       packing.denier,
       packing.colorId,
       packing.colorLabel,
-    ).packedKg += packing.totalNetKg;
+    ).packedKg += packingGoodTotals(packing).totalNetKg;
   for (const challan of decoded.challans)
     for (const row of challan.rows)
       entry(row.lotNo, row.denier, row.colorId, row.colorLabel).dispatchedKg +=
@@ -508,7 +515,7 @@ async function alerts(
       refId: packing.id,
       refNo,
       message: `Packing ${refNo} has no order or receive link.`,
-      netKg: roundKg3(packing.totalNetKg),
+      netKg: roundKg3(packingGoodTotals(packing).totalNetKg),
     });
   }
   for (const challan of decoded.challans) {
@@ -597,7 +604,7 @@ function totals(decoded: Decoded) {
     0,
   );
   const packedKg = decoded.packing.reduce(
-    (sum, record) => sum + record.totalNetKg,
+    (sum, record) => sum + packingGoodTotals(record).totalNetKg,
     0,
   );
   const dispatchedKg = decoded.challans.reduce(

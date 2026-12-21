@@ -59,10 +59,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
   - **Adjacent non-yarn records found in folders:** older Rajlaxmi **Servani fabrics** price list (sold by metre `"Metter"` with design codes `D.No-501..711` / `RC-5001`, shed numbers, `GST 5%`, deduction, and party price) and **staff daily-wage attendance & payroll** (`1` / `0.5` / `2` day grid, daily rate, `CASH`, `BANK`, `ADVANCE`, `NET`); decide whether fabric trading and payroll stay permanently outside this yarn app.
 - **Long-term storage capacity:** verify the 10 to 20 year storage horizon under the $0 provider baseline ([AGENTS.md](../../AGENTS.md) Section 4.2, [old-spec.md](old-spec.md#11-infra-facts)).
 
-**Block 3 pending discussion**
-
-- **Challan types (Rohit's plan, pending confirmation):** two built-in types (**Job Work Challan** linked with Job work, **Delivery Challan** linked with Orders) plus standalone **Custom Challans** (numbering and printing only, zero effect on other data), with automatic `1, 2, 3...` numbering and customizable prefix and suffix. Open questions: (a) remove the `RT1` Return challan type or keep it; (b) merge Job Work Send into Job Work Challan or keep them separate; (c) allow manual close or cancel with pending weight, or block it.
-
 **Assumptions awaiting owner confirmation**
 
 - Edit, cancellation and restore behavior for packing boxes, job-work sends and challans when linked stock has already moved onward.
@@ -78,11 +74,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Attach reliability:** attaching depends on WhatsApp Web's page structure, which WhatsApp changes without notice; when it breaks, users use **Show file** and drag the file in by hand until the probes in `apps/app/electron/whatsapp/whatsapp-dom.ts` are updated.
 
 ## Planned implementation
-
-**Block 3 implementation pending**
-
-- **Reject boxes:** in-app information only; never printed on challans and excluded from packed totals and Order progress ([spec.md](spec.md#orders-packing-job-work-and-challans)).
-- **Job worker over-receipt:** receiving more yarn than sent is allowed with a warning and flagged in Match & Analysis ([spec.md](spec.md#orders-packing-job-work-and-challans)).
 
 **Orders, packing and challans**
 
@@ -109,7 +100,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
 - **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, packing and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production ([old-spec.md](old-spec.md#6-database)).
-- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes`, `20261221172618_drop_company_terms`, `20261221203156_cleanup_auth_management` and `20261221211652_blue_kronos`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
+- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes`, `20261221172618_drop_company_terms`, `20261221203156_cleanup_auth_management`, `20261221211652_blue_kronos` and `20261221214945_spotty_prowler`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify live locks, revocation, persistent sessions and a 50-user shared-office burst against the current 30 starts per IP per 15 minutes limit.
 - **Telegram control:** verify `/setup`, `/users`, `/add_user`, `/edit_user`, `/disable_user`, `/enable_user`, `/reset_user`, `/devices`, `/revoke_device`, `/codes`, `/code`, `/events`, `/logs`, `/status`, `/whoami`, `/help` and `/start`, single-use 5-minute confirmation buttons, event audit, webhook and replay guards, and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.

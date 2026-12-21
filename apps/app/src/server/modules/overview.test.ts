@@ -5,6 +5,7 @@ import { overviewCriteriaSchema } from "@kataria-syntex/shared/overview";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
+  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import { readOverview } from "./overview";
 
@@ -43,22 +44,37 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
         }
       }
       fieldList.push(rawSelect.slice(start));
+      const isPackingSummary = queryText.includes("WITH RECURSIVE box_indexes");
       const isOpSummary =
+        !isPackingSummary &&
         queryText.includes("from `operation_records`") &&
         queryText.includes("count(*)");
       const isAvailableSummary =
         isOpSummary && queryText.includes("inner join `packing_box_links`");
-      const isSimpleCount = queryText.includes("count(*)") && !isOpSummary;
-      const fields = isAvailableSummary
-        ? ["available_boxes", "available_kg"]
-        : isOpSummary
-          ? ["count", "boxesCount", "netKg"]
-          : isSimpleCount
-            ? ["count"]
-            : fieldList.map(
-                (field) =>
-                  [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field.trim(),
-              );
+      const isSimpleCount =
+        queryText.includes("count(*)") && !isOpSummary && !isPackingSummary;
+      const fields = isPackingSummary
+        ? [
+            "record_count",
+            "total_boxes",
+            "total_gross_kg",
+            "total_less_kg",
+            "total_net_kg",
+            "total_cones",
+            "reject_boxes",
+            "reject_net_kg",
+          ]
+        : isAvailableSummary
+          ? ["available_boxes", "available_kg"]
+          : isOpSummary
+            ? ["count", "boxesCount", "netKg"]
+            : isSimpleCount
+              ? ["count"]
+              : fieldList.map(
+                  (field) =>
+                    [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ??
+                    field.trim(),
+                );
       return Response.json(
         {
           rows: rows.map((row) =>
@@ -237,6 +253,19 @@ describe("readOverview", () => {
     const { db, queries } = makeMockDb((query) => {
       if (query.includes("from `orders`")) return [];
       if (query.includes("from `job_workers`")) return [];
+      if (query.includes("WITH RECURSIVE box_indexes"))
+        return [
+          {
+            record_count: 0,
+            total_boxes: 0,
+            total_gross_kg: 0,
+            total_less_kg: 0,
+            total_net_kg: 0,
+            total_cones: 0,
+            reject_boxes: 0,
+            reject_net_kg: 0,
+          },
+        ];
       if (
         query.includes("from `operation_records`") &&
         query.includes("count(*)")
@@ -260,9 +289,11 @@ describe("readOverview", () => {
     expect("orders" in result && result.orders).not.toBeNull();
     expect("challans" in result && result.challans).not.toBeNull();
     expect(queries.some((q) => q.includes("from `orders`"))).toBe(true);
-    expect(
-      queries.some((q) => q.includes("`operation_records`.`kind` = 'challan'")),
-    ).toBe(true);
+    const challanQueries = queries.filter((q) =>
+      q.includes("`operation_records`.`kind` = 'challan'"),
+    );
+    expect(challanQueries.length).toBeGreaterThan(0);
+    expect(challanQueries.every((q) => q.includes("= 'delivery'"))).toBe(true);
     expect(queries.some((q) => q.includes("limit 21"))).toBe(true);
 
     const lane = await readOverview(
@@ -343,11 +374,22 @@ describe("readOverview", () => {
     const { db } = makeMockDb(
       jobWorkLaneHandler(sends, receives, (query) => {
         if (query.includes("from `orders`")) return [];
+        if (query.includes("WITH RECURSIVE box_indexes"))
+          return [
+            {
+              record_count: 2,
+              total_boxes: 5,
+              total_gross_kg: 42.5,
+              total_less_kg: 0,
+              total_net_kg: 42.5,
+              total_cones: 0,
+              reject_boxes: 0,
+              reject_net_kg: 0,
+            },
+          ];
         if (query.includes("count(*)")) {
           if (query.includes("inner join `packing_box_links`"))
             return [{ availableBoxes: 4, availableKg: 30.5 }];
-          if (query.includes("`operation_records`.`kind` = 'packing'"))
-            return [{ count: 2, boxesCount: 5, netKg: 42.5 }];
           if (query.includes("`operation_records`.`kind` = 'challan'"))
             return [{ count: 1, boxesCount: 0, netKg: 18.25 }];
         }
@@ -385,6 +427,279 @@ describe("readOverview", () => {
         packingAvailableNetKg: 30.5,
         challansCount: 1,
         challansNetKg: 18.25,
+      },
+    });
+  });
+
+  test("packing availability excludes custom challans and reads box rows for totals", async () => {
+    const scope = "s".repeat(43);
+    const { db, queries } = makeMockDb((query) => {
+      if (query.includes("WITH RECURSIVE box_indexes"))
+        return [
+          {
+            record_count: 0,
+            total_boxes: 0,
+            total_gross_kg: 0,
+            total_less_kg: 0,
+            total_net_kg: 0,
+            total_cones: 0,
+            reject_boxes: 0,
+            reject_net_kg: 0,
+          },
+        ];
+      if (
+        query.includes("inner join `packing_box_links`") &&
+        query.includes("count(*)")
+      )
+        return [{ availableBoxes: 0, availableKg: 0 }];
+      if (query.includes("from `operation_records`")) return [];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "packing" }),
+      scope,
+    );
+    expect(result).toMatchObject({ lane: "packing", count: 0 });
+    const summaryQuery = queries.find((query) =>
+      query.includes("WITH RECURSIVE box_indexes"),
+    );
+    expect(summaryQuery).toBeDefined();
+    expect(summaryQuery).toContain("$.boxes[");
+    expect(summaryQuery).toContain("isReject");
+    expect(summaryQuery).not.toContain("$.totalBoxes");
+    expect(summaryQuery).not.toContain("$.totalNetKg");
+    const boxQueries = queries.filter((query) =>
+      query.includes("alloc_record"),
+    );
+    expect(boxQueries.length).toBeGreaterThan(0);
+    expect(boxQueries.every((query) => query.includes("<> 'custom'"))).toBe(
+      true,
+    );
+  });
+
+  test("packing lane returns good-only totals from box rows over stale stored totals", async () => {
+    const scope = "s".repeat(43);
+    const stored = packingRecordSchema.parse({
+      companyId: "c1",
+      date: "2026-12-01",
+      lotNo: "L1",
+      colorId: null,
+      colorLabel: "",
+      denier: "100D",
+      tubeTareId: null,
+      tubeTareLabel: "None (0 g)",
+      tubeGrams: 0,
+      boxTareId: null,
+      boxTareLabel: "None (0 g)",
+      boxGrams: 0,
+      remarks: "",
+      boxes: [
+        {
+          key: "box-1",
+          boxNo: "B-1",
+          unit: "kg",
+          gross: "20",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "batch-1",
+        },
+        {
+          key: "box-2",
+          boxNo: "B-2",
+          unit: "kg",
+          gross: "5",
+          cones: "2",
+          manualLess: false,
+          less: "",
+          isReject: true,
+          rejectNote: "Off shade",
+          batchId: "batch-2",
+        },
+      ],
+      id: "pack-1",
+      revision: 1,
+      updatedAt: timestamp,
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      totalCones: 12,
+      totalGrossKg: 25,
+      totalLessKg: 0,
+      totalNetKg: 25,
+    });
+    const summary = {
+      record_count: 1,
+      total_boxes: 1,
+      total_gross_kg: 20,
+      total_less_kg: 0,
+      total_net_kg: 20,
+      total_cones: 10,
+      reject_boxes: 1,
+      reject_net_kg: 5,
+    };
+    const { db } = makeMockDb((query) => {
+      if (query.includes("WITH RECURSIVE box_indexes")) return [summary];
+      if (
+        query.includes("inner join `packing_box_links`") &&
+        query.includes("count(*)")
+      )
+        return [{ availableBoxes: 0, availableKg: 0 }];
+      if (query.includes("from `operation_records`"))
+        return [
+          {
+            id: stored.id,
+            kind: "packing",
+            company_id: "c1",
+            date: stored.date,
+            data: JSON.stringify(stored),
+            updated_at: timestamp,
+            deleted_at: null,
+          },
+        ];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "packing" }),
+      scope,
+    );
+    expect(result).toMatchObject({
+      lane: "packing",
+      count: 1,
+      packing: {
+        records: [
+          expect.objectContaining({
+            id: "pack-1",
+            totalBoxes: 1,
+            rejectBoxes: 1,
+            rejectNetKg: 5,
+            totalCones: 10,
+            totalGrossKg: 20,
+            totalLessKg: 0,
+            totalNetKg: 20,
+          }),
+        ],
+      },
+    });
+  });
+
+  test("orders lane carries live progress with dispatched weight", async () => {
+    const scope = "s".repeat(43);
+    const orderRow = {
+      id: "order-1",
+      companyId: "c1",
+      number: 1,
+      date: "2026-12-01",
+      dueDate: null,
+      partyId: "party-1",
+      partyName: "Customer",
+      deliveryLocationId: null,
+      deliveryLocationName: null,
+      deliveryLocationAddress: null,
+      notes: null,
+      status: "open",
+      statusReason: null,
+      statusChangedAt: null,
+      revision: 1,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const lineRow = {
+      id: "line-1",
+      orderId: "order-1",
+      position: 0,
+      denier: "100D",
+      colorId: null,
+      colorName: null,
+      targetKg: 100,
+      targetCones: 10,
+      notes: null,
+      status: "open",
+      statusReason: null,
+      statusChangedAt: null,
+    };
+    const challan = {
+      companyId: "c1",
+      challanType: "delivery",
+      seriesCode: "DC1",
+      customHeading: "",
+      date: "2026-12-02",
+      partyId: "party-1",
+      partyName: "Customer",
+      orderId: "order-1",
+      orderNo: "ORD-1",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      rows: [
+        {
+          key: "row-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "L1",
+          denier: "100D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          grossKg: "30",
+          lessKg: "0",
+        },
+      ],
+      id: "challan-1",
+      revision: 1,
+      updatedAt: timestamp,
+      challanNo: "DC1-1",
+      financialYear: "FY 2026-27",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 5,
+      totalGrossKg: 30,
+      totalLessKg: 0,
+      totalNetKg: 30,
+    };
+    const { db } = makeMockDb((query) => {
+      if (query.includes("from `orders`")) {
+        if (query.includes("count(*)")) return [{ count: 1 }];
+        return [orderRow];
+      }
+      if (query.includes("from `order_lines`")) return [lineRow];
+      if (query.includes("from `operation_records`")) {
+        return [
+          {
+            id: "challan-1",
+            kind: "challan",
+            orderId: "order-1",
+            data: JSON.stringify(challan),
+          },
+        ];
+      }
+      throw new Error(`Unexpected query: ${query}`);
+    });
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "orders" }),
+      scope,
+    );
+    expect(result).toMatchObject({
+      lane: "orders",
+      count: 1,
+      orders: {
+        items: [
+          expect.objectContaining({
+            id: "order-1",
+            progress: expect.objectContaining({
+              orderedKg: 100,
+              orderedCones: 10,
+              dispatchedKg: 30,
+              dispatchedCones: 5,
+            }),
+          }),
+        ],
       },
     });
   });

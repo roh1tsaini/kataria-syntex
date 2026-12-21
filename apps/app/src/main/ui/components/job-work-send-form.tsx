@@ -316,7 +316,7 @@ export async function printJobWorkSendSlip(
   });
   await printDocument(
     deliveryChallanHtml(view),
-    `Job work slip ${record.sendNo}`,
+    `Job Work Challan ${record.sendNo}`,
     "a5-landscape",
   );
 }
@@ -1521,15 +1521,19 @@ export function JobWorkSendForm({
         const savedId = createdIdRef.current;
         onSaved();
         void invalidateOperations(companyId).catch(() => undefined);
-        toast.success(initialDraft ? "Send updated" : "Send saved", {
-          description: `${jobWorkerName || "Job worker"} · ${fmtKg(totals.totalNetKg)} kg net`,
-        });
+        toast.success(
+          initialDraft ? "Job Work Challan updated" : "Job Work Challan saved",
+          {
+            description: `${jobWorkerName || "Job worker"} · ${fmtKg(totals.totalNetKg)} kg net`,
+          },
+        );
         if (print && savedId) {
           void readOperationRecord("job_work_send", companyId, savedId)
             .then(({ record }) => printJobWorkSendSlip(record))
             .catch(() => {
-              toast.error("Could not print the slip", {
-                description: "Open the send and print it from there.",
+              toast.error("Could not print the Job Work Challan", {
+                description:
+                  "Open the Job Work Challan and print it from there.",
               });
             });
         }
@@ -1544,7 +1548,9 @@ export function JobWorkSendForm({
       id="job-work-send-form"
       width="wide"
       title={
-        initialDraft ? `Edit send ${initialDraft.sendNo}` : "Send to job worker"
+        initialDraft
+          ? `Edit Job Work Challan ${initialDraft.sendNo}`
+          : "New Job Work Challan"
       }
       onBack={requestBack}
       backDisabled={locked}
@@ -1575,7 +1581,7 @@ export function JobWorkSendForm({
                 }}
               >
                 <Printer aria-hidden />
-                Save &amp; print slip
+                Save &amp; print challan
               </Button>
               <LoadingButton
                 type="submit"
@@ -1586,7 +1592,7 @@ export function JobWorkSendForm({
                   printAfterSave.current = false;
                 }}
               >
-                {initialDraft ? "Save changes" : "Save send"}
+                {initialDraft ? "Save changes" : "Save Job Work Challan"}
               </LoadingButton>
             </>
           )}

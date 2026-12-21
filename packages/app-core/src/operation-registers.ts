@@ -63,6 +63,10 @@ export type OperationPage<K extends OperationKind> = {
 export type OperationRecordDetail<K extends OperationKind> = {
   record: OperationRecords[K];
   lockedBoxIds?: string[];
+  /** Job Work Receive detail: total sent weight of its linked sends. */
+  linkedSendSentKg?: number;
+  /** Job Work Receive detail: cumulative received weight on those sends. */
+  linkedSendCumulativeReceivedKg?: number;
 };
 
 /** API path of each operation register; `api()` adds the `/api` prefix. */
@@ -174,7 +178,7 @@ export function readNextChallanNumber(
   );
 }
 
-/** Next Job Work Send number for a date; the server owns the series. */
+/** Next Job Work Challan (`job_work_send`) number for a date; the server owns the series. */
 export function readNextJobWorkSendNumber(companyId: string, date: string) {
   const params = new URLSearchParams({ company: companyId, date });
   return api<{ number: string }>(

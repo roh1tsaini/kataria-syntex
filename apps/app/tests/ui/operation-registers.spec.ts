@@ -215,6 +215,9 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
 
     const totalsBar = packingForm.getByLabel("Packing totals", { exact: true });
     await expect(totalsBar).toBeVisible();
+    await expect(totalsBar).toContainText(
+      "0 rejects. In-app only, not in packed totals.",
+    );
     expect(
       await totalsBar.evaluate(
         (element) => getComputedStyle(element).borderTopWidth,
@@ -241,9 +244,13 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     const rows = packingForm.locator("tr.entry-row");
     await rows.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
     await rows.nth(0).getByLabel("Cones", { exact: true }).fill("10");
-    await expect(
-      packingForm.getByLabel("Packing totals", { exact: true }),
-    ).toBeVisible();
+    const totalsBar = packingForm.getByLabel("Packing totals", {
+      exact: true,
+    });
+    await expect(totalsBar).toBeVisible();
+    await expect(totalsBar).toContainText(
+      "0 rejects. In-app only, not in packed totals.",
+    );
     await packingForm
       .getByRole("button", { name: "Add box", exact: true })
       .click();
@@ -258,6 +265,18 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       .getByLabel("Reject note", { exact: true })
       .fill("Oil stain");
   }
+
+  // Packed totals count only the good box; the reject box stays a separate
+  // in-app note.
+  const packingTotalsBar = packingForm.getByLabel("Packing totals", {
+    exact: true,
+  });
+  await expect(packingTotalsBar.locator('[data-total="net"]')).toContainText(
+    "10 kg",
+  );
+  await expect(packingTotalsBar).toContainText(
+    /Reject: 1\s+box \(12 kg\)\. In-app only, not in packed totals\./,
+  );
 
   await page.getByRole("button", { name: "Save packing", exact: true }).click();
   await expect(packingForm).toBeHidden();
@@ -401,6 +420,21 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await expect(
     boxCards.nth(1).getByText("Reject", { exact: true }),
   ).toBeVisible();
+  await expect(
+    boxCards.nth(1).getByText("Oil stain", { exact: true }),
+  ).toBeVisible();
+  const packingSummary = page.getByLabel("Packing summary", { exact: true });
+  await expect(packingSummary.locator(".job-summary-value")).toContainText(
+    "10 kg",
+  );
+  await expect(packingSummary.locator(".job-summary-tail")).toContainText(
+    /1\s+box/,
+  );
+  await expect(
+    page.locator('[data-work-page="packing-detail"] .screen-notice'),
+  ).toContainText(
+    /Reject: 1\s+box \(12 kg\)\. In-app only, not in packed totals or print\./,
+  );
   await expect(page.getByText("Used in challan")).toHaveCount(0);
   await page.getByRole("button", { name: "Edit packing", exact: true }).click();
   await expect(page.locator('[data-work-page="packing-form"]')).toBeVisible();
@@ -493,6 +527,9 @@ test("packing details names each box's stock status instead of a bare used lock"
   await expect(
     boxCards.nth(2).getByText("Available", { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.locator('[data-work-page="packing-detail"] .screen-notice'),
+  ).toContainText("0 rejects. In-app only, not in packed totals or print.");
   await page.getByRole("button", { name: "Back", exact: true }).click();
 
   await open("KS-SALE-75");
@@ -860,6 +897,41 @@ test("series settings holds per-series terms and adds a custom numbering series"
   const seriesDialog = page.getByRole("dialog");
   await expect(seriesDialog).toBeVisible();
 
+  // Every series row carries Prefix and Suffix inputs with a live preview.
+  const dcPrefix = seriesDialog.getByLabel("Prefix for DC1", { exact: true });
+  const dcSuffix = seriesDialog.getByLabel("Suffix for DC1", { exact: true });
+  await expect(dcPrefix).toHaveValue("DC1");
+  await expect(dcSuffix).toHaveValue("");
+  await expect(
+    seriesDialog.getByText("Preview: DC1-3", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    seriesDialog.getByLabel("Prefix for CH1", { exact: true }),
+  ).toHaveValue("CH1");
+  await expect(
+    seriesDialog.getByLabel("Suffix for CH1", { exact: true }),
+  ).toHaveValue("");
+  await expect(
+    seriesDialog.getByText("Preview: CH1-2", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    seriesDialog.getByText("Job Work Challan (JW1)", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    seriesDialog.getByLabel("Prefix for JW1", { exact: true }),
+  ).toHaveValue("JW1");
+  await expect(
+    seriesDialog.getByLabel("Suffix for JW1", { exact: true }),
+  ).toHaveValue("");
+  await expect(
+    seriesDialog.getByText("Preview: JW1-4", { exact: true }),
+  ).toBeVisible();
+  await dcPrefix.fill("KS/");
+  await dcSuffix.fill("/26");
+  await expect(
+    seriesDialog.getByText("Preview: KS/3/26", { exact: true }),
+  ).toBeVisible();
+
   // Every series row offers a Terms toggle that expands a textarea.
   const dcTermsToggle = seriesDialog
     .getByRole("button", {
@@ -879,7 +951,7 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(dcTerms).toBeVisible();
   await dcTerms.fill("1. Check material on receipt.\n2. Surat jurisdiction.");
 
-  // Add a custom numbering series with its own terms.
+  // Add a custom numbering series with its own prefix, suffix and terms.
   await seriesDialog
     .getByRole("button", { name: "Add custom series", exact: true })
     .click();
@@ -887,6 +959,11 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await seriesDialog
     .getByLabel("Name / heading", { exact: true })
     .fill("Export challan");
+  await seriesDialog.getByLabel("Prefix", { exact: true }).last().fill("EXP/");
+  await seriesDialog.getByLabel("Suffix", { exact: true }).last().fill("/26");
+  await expect(
+    seriesDialog.getByText("Preview: EXP/1/26", { exact: true }),
+  ).toBeVisible();
   await seriesDialog
     .getByLabel("Terms", { exact: true })
     .last()
@@ -895,10 +972,13 @@ test("series settings holds per-series terms and adds a custom numbering series"
     .getByRole("button", { name: "Add series", exact: true })
     .click();
 
-  // The new series appears as a pending row badged New.
+  // The new series appears as a pending row badged New with its preview.
   await expect(seriesDialog.getByText("EXP", { exact: true })).toBeVisible();
   await expect(
     seriesDialog.getByText("Export challan", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    seriesDialog.getByText("Preview: EXP/1/26", { exact: true }),
   ).toBeVisible();
   await expect(seriesDialog.getByText("New", { exact: true })).toBeVisible();
 
@@ -907,13 +987,28 @@ test("series settings holds per-series terms and adds a custom numbering series"
     .click();
   await expect(seriesDialog).toBeHidden();
 
-  // Reopening shows the saved terms and the custom series persisted.
+  // Reopening shows the saved numbering and the custom series persisted.
   await openChallanAction(page, "Series settings");
   const reopened = page.getByRole("dialog");
   await expect(reopened).toBeVisible();
+  await expect(
+    reopened.getByLabel("Prefix for DC1", { exact: true }),
+  ).toHaveValue("KS/");
+  await expect(
+    reopened.getByLabel("Suffix for DC1", { exact: true }),
+  ).toHaveValue("/26");
   await expect(reopened.getByText("EXP", { exact: true })).toBeVisible();
   await expect(
     reopened.getByText("Export challan", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    reopened.getByLabel("Prefix for EXP", { exact: true }),
+  ).toHaveValue("EXP/");
+  await expect(
+    reopened.getByLabel("Suffix for EXP", { exact: true }),
+  ).toHaveValue("/26");
+  await expect(
+    reopened.getByText("Preview: EXP/1/26", { exact: true }),
   ).toBeVisible();
 });
 
@@ -1154,26 +1249,54 @@ test("a delivery challan takes several packed boxes in one pick", async ({
   await expect(
     challanForm.getByRole("button", { name: "Add item", exact: true }),
   ).toBeVisible();
-  // Every challan type draws from the same packed pool, so a return or custom
-  // challan offers the same one-shot pick as a delivery challan.
+  // Delivery challans offer the packed-box pick and Order link; Custom
+  // challans are standalone and hide both.
   const typeField = challanForm.getByRole("combobox", {
     name: "Challan type",
     exact: true,
   });
-  for (const type of [
-    "Return challan (RT1)",
-    "Custom challan",
-    "Delivery challan (DC1)",
-  ]) {
+  const chooseType = async (type: string) => {
     await typeField.click();
     await page.getByRole("option", { name: type, exact: true }).click();
-    await expect(
-      challanForm.getByRole("button", {
-        name: "Pick packed boxes",
-        exact: true,
-      }),
-    ).toBeVisible();
-  }
+  };
+  await expect(
+    challanForm.getByRole("combobox", { name: "Order", exact: true }),
+  ).toBeVisible();
+  await expect(
+    challanForm.getByRole("button", {
+      name: "Pick packed boxes",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await chooseType("Custom challan");
+  await expect(
+    challanForm.getByRole("combobox", { name: "Order", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    challanForm.getByRole("button", {
+      name: "Pick packed boxes",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    challanForm.getByLabel("Custom heading", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    challanForm.getByLabel("Series code", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    challanForm.getByRole("button", { name: "Add item", exact: true }),
+  ).toBeVisible();
+  await chooseType("Delivery challan (DC1)");
+  await expect(
+    challanForm.getByRole("combobox", { name: "Order", exact: true }),
+  ).toBeVisible();
+  await expect(
+    challanForm.getByRole("button", {
+      name: "Pick packed boxes",
+      exact: true,
+    }),
+  ).toBeVisible();
 
   // The sample workspace already holds free packed boxes, so the checklist is
   // read from the same stock the form sees, and only this entry's boxes are

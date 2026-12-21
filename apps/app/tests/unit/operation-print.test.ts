@@ -267,14 +267,21 @@ describe("delivery challan", () => {
   });
 
   test("titles follow the challan type", () => {
-    expect(challanTitle(challan({ challanType: "return" }))).toBe(
-      "Return Challan",
-    );
+    expect(challanTitle(challan())).toBe("Delivery Challan");
     expect(
       challanTitle(
         challan({ challanType: "custom", customHeading: "Sample challan" }),
       ),
     ).toBe("Sample challan");
+    expect(
+      challanTitle(
+        challan({
+          challanType: "custom",
+          seriesCode: "CH1",
+          customHeading: "",
+        }),
+      ),
+    ).toBe("Challan");
   });
 
   test("always prints the party name and GSTIN on the challan", () => {
@@ -613,6 +620,8 @@ describe("printing with soft-deleted masters", () => {
       const stickerHtml = printed.at(-1)?.html ?? "";
       expect(stickerHtml).toContain("SAVED STICKER PARTY");
       expect(stickerHtml).not.toContain('class="write-in"');
+      // Reject box BOX-1039 never prints a sticker.
+      expect(stickerHtml).not.toContain("1039");
     } finally {
       appQueryClient.removeQueries({ queryKey: ["master-list", account] });
       appQueryClient.removeQueries({ queryKey: ["operations", account] });
@@ -638,7 +647,13 @@ describe("sales challan report", () => {
     challan({ id: "a", challanNo: "DC1-10", date: "2026-08-09" }),
     challan({ id: "b", challanNo: "DC1-9", date: "2026-08-09" }),
     challan({ id: "c", challanNo: "DC1-2", date: "2026-08-01" }),
-    challan({ id: "d", challanNo: "RT1-1", challanType: "return" }),
+    challan({
+      id: "d",
+      challanNo: "CH1-1",
+      challanType: "custom",
+      seriesCode: "CH1",
+      customHeading: "Gate Pass",
+    }),
   ];
 
   test("covers delivery challans in date and number order", () => {

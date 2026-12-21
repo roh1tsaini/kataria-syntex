@@ -831,11 +831,7 @@ export function ChallansPage() {
                   setFilters((current) => ({
                     ...current,
                     challanType:
-                      value === "delivery" ||
-                      value === "return" ||
-                      value === "custom"
-                        ? value
-                        : "",
+                      value === "delivery" || value === "custom" ? value : "",
                   }))
                 }
               />

@@ -12,6 +12,7 @@ import {
   orderRegisterCursorValue,
   orderRegisterQuerySchema,
   orderRecordSchema,
+  packingTotals,
   roundKg3,
   type ChallanRecord,
   type JobWorkReceiveRecord,
@@ -236,7 +237,10 @@ export function demoOrdersApi(
     const packings = registers.listActiveRecords("packing", company);
     const sends = registers.listActiveRecords("job_work_send", company);
     const receives = registers.listActiveRecords("job_work_receive", company);
-    const challans = registers.listActiveRecords("challan", company);
+    // Only delivery challans dispatch stock; custom challans are standalone.
+    const challans = registers
+      .listActiveRecords("challan", company)
+      .filter((row) => row.challanType === "delivery");
     const sendById = new Map(sends.map((row) => [row.id, row]));
     const receiveById = new Map(receives.map((row) => [row.id, row]));
     const batchOrders = new Map<string, Set<string>>();
@@ -260,7 +264,10 @@ export function demoOrdersApi(
         packing.orderId,
         ...receiveOrderIds(packing.sourceReceiveId),
       ];
-      for (const box of packing.boxes) add(box.batchId, ids);
+      for (const box of packing.boxes) {
+        if (box.isReject) continue;
+        add(box.batchId, ids);
+      }
     }
     for (const receive of receives) {
       const ids = [
@@ -357,11 +364,16 @@ export function demoOrdersApi(
       receivedCones += receive.totalCones;
     }
     for (const packing of packings) {
-      packedKg += packing.totalNetKg;
-      packedCones += packing.totalCones;
+      const packed = packingTotals(
+        packing.boxes,
+        packing.tubeGrams,
+        packing.boxGrams,
+      );
+      packedKg += packed.totalNetKg;
+      packedCones += packed.totalCones;
     }
     for (const challan of challans) {
-      // Return and custom challans stay in linkedRecords, never in Dispatched.
+      // Custom challans are standalone and never count as dispatched.
       if (challan.challanType !== "delivery") continue;
       dispatchedKg += challan.totalNetKg;
       dispatchedCones += challan.totalCones;
@@ -398,16 +410,19 @@ export function demoOrdersApi(
         ).has(order.id),
       );
     const out: OrderLinkedRecord[] = [
-      ...linked(index.packings).map((row) => ({
-        kind: "packing" as const,
-        id: row.id,
-        number: row.lotNo || "Packing entry",
-        date: row.date,
-        partyName: row.customerName,
-        netKg: row.totalNetKg,
-        cones: row.totalCones,
-        status: null,
-      })),
+      ...linked(index.packings).map((row) => {
+        const packed = packingTotals(row.boxes, row.tubeGrams, row.boxGrams);
+        return {
+          kind: "packing" as const,
+          id: row.id,
+          number: row.lotNo || "Packing entry",
+          date: row.date,
+          partyName: row.customerName,
+          netKg: packed.totalNetKg,
+          cones: packed.totalCones,
+          status: null,
+        };
+      }),
       ...linked(index.sends).map((row) => ({
         kind: "job_work_send" as const,
         id: row.id,
@@ -899,6 +914,6 @@ export function demoOrdersApi(
     listActiveOrders: (companyId: string) =>
       orders
         .filter((row) => !row.deletedAt && row.order.companyId === companyId)
-        .map((row) => structuredClone(row.order)),
+        .map((row) => orderView(structuredClone(row.order))),
   };
 }

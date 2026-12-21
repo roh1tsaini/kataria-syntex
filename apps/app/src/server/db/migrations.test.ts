@@ -572,6 +572,64 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
     }
   });
 
+  test("spotty prowler migration cleans RT1 and legacy return/custom challan stock", () => {
+    const folders = readdirSync(DRIZZLE_FOLDER, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    const latest = folders.at(-1);
+    expect(latest).toBe("20261221214945_spotty_prowler");
+    const sqlText = readFileSync(
+      join(DRIZZLE_FOLDER, latest ?? "", "migration.sql"),
+      "utf8",
+    );
+    expect(sqlText).toContain(
+      "DELETE FROM `operation_series_settings` WHERE `series` = 'RT1'",
+    );
+    expect(sqlText).toContain(
+      "DELETE FROM `operation_sequences` WHERE `series` = 'RT1'",
+    );
+    expect(sqlText).not.toContain("operation_series_sequences");
+    expect(sqlText).not.toContain("operation_stock_allocations");
+    expect(sqlText).toContain("DELETE FROM `operation_batch_allocations`");
+    expect(sqlText).toContain("DELETE FROM `packing_box_links`");
+    expect(sqlText).toContain(
+      "JSON_UNQUOTE(JSON_EXTRACT(`data`, '$.challanType')) IN ('return', 'custom')",
+    );
+    expect(sqlText.match(/UPDATE `history`/g)).toHaveLength(2);
+    expect(sqlText).toContain("SET `data` = REGEXP_REPLACE(");
+    expect(sqlText).toContain("SET `before_data` = REGEXP_REPLACE(");
+    expect(sqlText.match(/WHERE `entity` = 'challan'/g)).toHaveLength(2);
+    expect(sqlText).toContain(
+      "AND JSON_VALID(`data`)\n  AND JSON_UNQUOTE(JSON_EXTRACT(`data`, '$.challanType')) IN ('return', 'custom')",
+    );
+    expect(sqlText).toContain(
+      "AND JSON_VALID(`before_data`)\n  AND JSON_UNQUOTE(JSON_EXTRACT(`before_data`, '$.challanType')) IN ('return', 'custom')",
+    );
+    expect(sqlText.match(/'UNSIGNED INTEGER'/g)).toHaveLength(2);
+    expect(sqlText).toContain("'$.challanType', 'custom'");
+    expect(sqlText).toContain("'$.orderId', NULL");
+    expect(sqlText).toContain("'$.orderLink'");
+    expect(sqlText).toContain('"sourceBatchId":null');
+    expect(sqlText).toContain(
+      "`batches`.`allocated_kg` = COALESCE(`live_totals`.`net_kg`, 0)",
+    );
+    expect(sqlText).toContain(
+      "WHERE `batches`.`allocated_kg` <> COALESCE(`live_totals`.`net_kg`, 0)",
+    );
+    expect(sqlText).toContain("`rec`.`kind` = 'job_work_send'");
+    expect(sqlText).toContain(
+      "JSON_UNQUOTE(JSON_EXTRACT(`rec`.`data`, '$.challanType')) = 'delivery'",
+    );
+    expect(sqlText).toContain(
+      "ALTER TABLE `operation_series_settings` ADD `prefix` varchar(24)",
+    );
+    expect(sqlText).toContain(
+      "ALTER TABLE `operation_series_settings` ADD `suffix` varchar(24)",
+    );
+    expect(sqlText).not.toContain("operation_records.data");
+  });
+
   test("snapshot chain is linear, unbroken, and ends at the latest migration matching the replayed schema", () => {
     const folders = readdirSync(DRIZZLE_FOLDER, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())

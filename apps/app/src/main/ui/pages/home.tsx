@@ -374,7 +374,7 @@ export function HomePage() {
         ? [
             {
               label: "With job workers",
-              singular: "Job work send",
+              singular: "Job Work Challan",
               value: summary ? fmtInt(summary.jobWorkCount ?? 0) : undefined,
               detail: summary
                 ? [

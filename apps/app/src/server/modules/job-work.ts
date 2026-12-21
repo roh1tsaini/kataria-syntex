@@ -427,6 +427,56 @@ async function liveSendsByIds(
   });
 }
 
+export type ReceiveLinkedSendTotals = {
+  linkedSendSentKg: number;
+  linkedSendCumulativeReceivedKg: number;
+};
+
+/**
+ * Total sent weight of the sends a receive names and the cumulative weight of
+ * every live receive linked to any of those sends. The detail banner compares
+ * these totals so 60 + 50 received against a 100 kg send still warns.
+ */
+export async function receiveLinkedSendTotals(
+  db: Db,
+  company: string,
+  sendIds: readonly string[],
+): Promise<ReceiveLinkedSendTotals> {
+  const ids = [...new Set(sendIds)].filter(Boolean);
+  if (!ids.length) {
+    return { linkedSendSentKg: 0, linkedSendCumulativeReceivedKg: 0 };
+  }
+  const sendRows = await db
+    .select({ data: operationRecords.data })
+    .from(operationRecords)
+    .where(
+      and(
+        inArray(operationRecords.id, ids),
+        eq(operationRecords.kind, "job_work_send"),
+        eq(operationRecords.companyId, company),
+        isNull(operationRecords.deletedAt),
+      ),
+    );
+  let sentKg = 0;
+  for (const row of sendRows) {
+    try {
+      const parsed = jobWorkSendRecordSchema.safeParse(JSON.parse(row.data));
+      if (parsed.success) sentKg += parsed.data.totalNetKg;
+    } catch {
+      // A corrupt legacy send reads as absent from the total.
+    }
+  }
+  const receives = await receivesForSends(db, company, ids);
+  const receivedKg = receives.reduce(
+    (total, receive) => total + receive.totalNetKg,
+    0,
+  );
+  return {
+    linkedSendSentKg: roundKg3(sentKg),
+    linkedSendCumulativeReceivedKg: roundKg3(receivedKg),
+  };
+}
+
 /** Fill each send's received figures and pending badge from live receives. */
 export async function hydrateJobWorkSends(
   db: Db,

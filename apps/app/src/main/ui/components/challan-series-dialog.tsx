@@ -11,6 +11,10 @@ import {
   CHALLAN_SERIES,
   CHALLAN_SERIES_LABELS,
   JOB_WORK_SERIES,
+  JOB_WORK_SERIES_LABELS,
+  MAX_SERIES_PREFIX_LENGTH,
+  MAX_SERIES_SUFFIX_LENGTH,
+  formatOperationNumber,
   type ChallanSeriesSetting,
   type ChallanType,
 } from "@kataria-syntex/shared/packing-challan-core";
@@ -51,21 +55,24 @@ import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 /** The job-work series offered beside the challan series even before the
  *  server has issued them, so their annual reset is configurable too. */
 const JOB_WORK_SERIES_ROWS = [
-  { series: JOB_WORK_SERIES.send, label: "Job work send" },
-  { series: JOB_WORK_SERIES.receive, label: "Job work receive" },
+  { series: JOB_WORK_SERIES.send, label: JOB_WORK_SERIES_LABELS.send },
+  { series: JOB_WORK_SERIES.receive, label: JOB_WORK_SERIES_LABELS.receive },
 ] as const;
 const JOB_WORK_SERIES_CODES: readonly string[] = JOB_WORK_SERIES_ROWS.map(
   (row) => row.series,
+);
+const JOB_WORK_LABEL_BY_CODE: ReadonlyMap<string, string> = new Map(
+  JOB_WORK_SERIES_ROWS.map((row) => [row.series, row.label]),
 );
 
 /** Built-in series codes that cannot be reused for a custom numbering. */
 const RESERVED_SERIES_CODES: ReadonlySet<string> = new Set([
   CHALLAN_SERIES.delivery,
-  CHALLAN_SERIES.return,
   CHALLAN_SERIES.custom,
   JOB_WORK_SERIES.send,
   JOB_WORK_SERIES.receive,
   "BOX",
+  "RT1",
 ]);
 
 /** Series code shape: 1 to 16 uppercase letters, digits, slash or hyphen. */
@@ -76,7 +83,6 @@ const TERMS_HINT =
 
 const TYPE_OPTIONS: { value: ChallanType; label: string }[] = [
   { value: "delivery", label: "Delivery" },
-  { value: "return", label: "Return" },
   { value: "custom", label: "Custom" },
 ];
 
@@ -87,6 +93,8 @@ type NewSeriesDraft = {
   challanType: ChallanType;
   resetOnFinancialYear: boolean;
   terms: string;
+  prefix: string;
+  suffix: string;
 };
 
 const EMPTY_DRAFT: NewSeriesDraft = {
@@ -95,7 +103,32 @@ const EMPTY_DRAFT: NewSeriesDraft = {
   challanType: "custom",
   resetOnFinancialYear: false,
   terms: "",
+  prefix: "",
+  suffix: "",
 };
+
+/**
+ * Reads the running number out of a server-formatted next number so the live
+ * preview keeps the same sequence while staff edit the prefix and suffix.
+ */
+function sequenceFromNextNumber(
+  nextNumber: string,
+  prefix: string,
+  suffix: string,
+  series: string,
+): number {
+  let middle = nextNumber.trim();
+  const head = (prefix ?? series).trim();
+  if (head) {
+    const separator = /[-/]$/.test(head) ? "" : "-";
+    const leading = `${head}${separator}`;
+    if (middle.startsWith(leading)) middle = middle.slice(leading.length);
+  }
+  const tail = suffix.trim();
+  if (tail && middle.endsWith(tail)) middle = middle.slice(0, -tail.length);
+  const sequence = Number(middle);
+  return Number.isInteger(sequence) && sequence > 0 ? sequence : 1;
+}
 
 /**
  * A dialog meta line joins its facts with the register-card clipped-dot
@@ -158,6 +191,12 @@ export function ChallanSeriesDialog({
   const [termsOverrides, setTermsOverrides] = useState<Record<string, string>>(
     {},
   );
+  const [prefixOverrides, setPrefixOverrides] = useState<
+    Record<string, string>
+  >({});
+  const [suffixOverrides, setSuffixOverrides] = useState<
+    Record<string, string>
+  >({});
   const [expandedTerms, setExpandedTerms] = useState<ReadonlySet<string>>(
     new Set(),
   );
@@ -180,6 +219,8 @@ export function ChallanSeriesDialog({
           challanType: "custom",
           label: jobWork.label,
           terms: "",
+          prefix: jobWork.series,
+          suffix: "",
           isCustom: false,
           resetOnFinancialYear: false,
           financialYear: settings[0]?.financialYear ?? "",
@@ -194,6 +235,10 @@ export function ChallanSeriesDialog({
     series in resetOverrides ? resetOverrides[series] : current;
   const termsValue = (series: string, current: string) =>
     series in termsOverrides ? termsOverrides[series] : current;
+  const prefixValue = (series: string, current: string) =>
+    series in prefixOverrides ? prefixOverrides[series] : current;
+  const suffixValue = (series: string, current: string) =>
+    series in suffixOverrides ? suffixOverrides[series] : current;
 
   const toggleTerms = (series: string) =>
     setExpandedTerms((current) => {
@@ -232,7 +277,13 @@ export function ChallanSeriesDialog({
     }
     setPendingSeries((current) => [
       ...current,
-      { ...addDraft, code, label: addDraft.label.trim() },
+      {
+        ...addDraft,
+        code,
+        label: addDraft.label.trim(),
+        prefix: addDraft.prefix.trim(),
+        suffix: addDraft.suffix.trim(),
+      },
     ]);
     setAddDraft(EMPTY_DRAFT);
     setAddError(null);
@@ -247,6 +298,8 @@ export function ChallanSeriesDialog({
   const hasChanges =
     Object.keys(resetOverrides).length > 0 ||
     Object.keys(termsOverrides).length > 0 ||
+    Object.keys(prefixOverrides).length > 0 ||
+    Object.keys(suffixOverrides).length > 0 ||
     pendingSeries.length > 0;
 
   const save = async () => {
@@ -261,25 +314,43 @@ export function ChallanSeriesDialog({
           resetValue(row.series, row.resetOnFinancialYear) !==
           row.resetOnFinancialYear;
         const termsChanged = termsValue(row.series, row.terms) !== row.terms;
-        return resetChanged || termsChanged;
+        const prefixChanged =
+          prefixValue(row.series, row.prefix ?? row.series) !==
+          (row.prefix ?? row.series);
+        const suffixChanged =
+          suffixValue(row.series, row.suffix ?? "") !== (row.suffix ?? "");
+        return resetChanged || termsChanged || prefixChanged || suffixChanged;
       })
-      .map((row) => ({
-        series: row.series,
-        resetOnFinancialYear: resetValue(row.series, row.resetOnFinancialYear),
-        // Built-in series keep their own label, so the label goes as blank;
-        // a custom series keeps the label and type it already has.
-        label: row.isCustom ? row.label : "",
-        ...(row.isCustom && row.challanType
-          ? { challanType: row.challanType }
-          : {}),
-        terms: termsValue(row.series, row.terms),
-      }));
+      .map((row) => {
+        const originalPrefix = row.prefix ?? row.series;
+        const prefix = prefixValue(row.series, originalPrefix);
+        return {
+          series: row.series,
+          resetOnFinancialYear: resetValue(
+            row.series,
+            row.resetOnFinancialYear,
+          ),
+          // Built-in series keep their own label, so the label goes as blank;
+          // a custom series keeps the label and type it already has.
+          label: row.isCustom ? row.label : "",
+          ...(row.isCustom && row.challanType
+            ? { challanType: row.challanType }
+            : {}),
+          terms: termsValue(row.series, row.terms),
+          // Leave an untouched default null so it keeps following the series
+          // code; a typed value, including blank, is sent as the new prefix.
+          ...(prefix !== originalPrefix ? { prefix: prefix.trim() } : {}),
+          suffix: suffixValue(row.series, row.suffix ?? "").trim(),
+        };
+      });
     const added = pendingSeries.map((draft) => ({
       series: draft.code,
       resetOnFinancialYear: draft.resetOnFinancialYear,
       label: draft.label,
       challanType: draft.challanType,
       terms: draft.terms,
+      prefix: draft.prefix.trim(),
+      suffix: draft.suffix.trim(),
     }));
     const payload = [...changed, ...added];
     if (!payload.length) {
@@ -321,6 +392,7 @@ export function ChallanSeriesDialog({
       <DialogContent
         presentation="form"
         className="ui-compact-dialog"
+        style={phone ? undefined : { overflowY: "hidden" }}
         showCloseButton={!phone}
         initialFocus={phone ? titleRef : undefined}
       >
@@ -349,358 +421,482 @@ export function ChallanSeriesDialog({
             {description}
           </p>
         )}
-        {settingsQuery.isError && (
-          <ScreenNotice
-            tone="error"
-            action={
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={settingsQuery.isFetching}
-                onClick={() => void settingsQuery.refetch()}
-              >
-                Try again
-              </Button>
-            }
-          >
-            Could not load series settings. Check your connection.
-          </ScreenNotice>
-        )}
-        {saveError && <ScreenNotice tone="error">{saveError}</ScreenNotice>}
-        {settingsQuery.isPending ? (
-          <DelayedSkeleton>
-            <div
-              role="status"
-              aria-label="Loading series…"
-              className="flex flex-col gap-(--space-2-5)"
+        <div
+          data-slot={phone ? undefined : "dialog-body"}
+          className={phone ? "contents" : "ui-dialog-body flex-1"}
+        >
+          {settingsQuery.isError && (
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={settingsQuery.isFetching}
+                  onClick={() => void settingsQuery.refetch()}
+                >
+                  Try again
+                </Button>
+              }
             >
-              {Array.from({ length: 3 }, (_, row) => (
-                <div
-                  key={row}
-                  aria-hidden
-                  className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
-                >
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-4 w-40 max-w-full" />
-                    <Skeleton className="h-3 w-56 max-w-full" />
-                  </div>
-                  <Skeleton className="size-5 rounded-(--shape-sm)" />
-                </div>
-              ))}
-            </div>
-          </DelayedSkeleton>
-        ) : (
-          <div className="flex flex-col gap-(--space-2-5)">
-            {rows.map((row) => {
-              const checked = resetValue(row.series, row.resetOnFinancialYear);
-              const terms = termsValue(row.series, row.terms);
-              const termsOpen =
-                expandedTerms.has(row.series) || terms.trim().length > 0;
-              const isJobWork = JOB_WORK_SERIES_CODES.includes(row.series);
-              return (
-                <div
-                  key={row.series}
-                  className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
-                >
-                  <div className="challan-series-head flex items-start justify-between gap-(--space-3)">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {isJobWork ? (
-                          <span className="text-(length:--text-body) font-semibold text-foreground">
-                            {row.label} ({row.series})
-                          </span>
-                        ) : (
-                          <>
-                            <span className="text-(length:--text-body) font-semibold text-foreground tabular-nums">
-                              {row.series}
-                            </span>
-                            <span className="text-(length:--text-body) text-foreground">
-                              {row.label}
-                            </span>
-                          </>
-                        )}
-                        {row.isCustom && (
-                          <Badge variant="secondary">Custom</Badge>
-                        )}
-                      </div>
-                      <SeriesMetaFacts
-                        facts={
-                          checked
-                            ? [
-                                `Resets to 1 on 1 April (${financialYearDisplay(row.financialYear)})`,
-                              ]
-                            : [
-                                "Continuous numbering",
-                                `Next: ${row.nextNumber} (${financialYearDisplay(row.financialYear)})`,
-                              ]
-                        }
-                      />
+              Could not load series settings. Check your connection.
+            </ScreenNotice>
+          )}
+          {saveError && <ScreenNotice tone="error">{saveError}</ScreenNotice>}
+          {settingsQuery.isPending ? (
+            <DelayedSkeleton>
+              <div
+                role="status"
+                aria-label="Loading series…"
+                className="flex flex-col gap-(--space-2-5)"
+              >
+                {Array.from({ length: 3 }, (_, row) => (
+                  <div
+                    key={row}
+                    aria-hidden
+                    className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
+                  >
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-4 w-40 max-w-full" />
+                      <Skeleton className="h-3 w-56 max-w-full" />
                     </div>
-                    <div className="challan-series-actions flex shrink-0 items-center gap-(--space-3)">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-expanded={termsOpen}
-                        onClick={() => toggleTerms(row.series)}
-                      >
-                        {termsOpen ? "Hide terms" : "Terms"}
-                        <ChevronDown
-                          aria-hidden
-                          className="ui-trigger-chevron"
+                    <Skeleton className="size-5 rounded-(--shape-sm)" />
+                  </div>
+                ))}
+              </div>
+            </DelayedSkeleton>
+          ) : (
+            <div className="flex flex-col gap-(--space-2-5)">
+              {rows.map((row) => {
+                const checked = resetValue(
+                  row.series,
+                  row.resetOnFinancialYear,
+                );
+                const terms = termsValue(row.series, row.terms);
+                const termsOpen =
+                  expandedTerms.has(row.series) || terms.trim().length > 0;
+                const isJobWork = JOB_WORK_SERIES_CODES.includes(row.series);
+                const displayLabel =
+                  JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
+                const currentPrefix = row.prefix ?? row.series;
+                const currentSuffix = row.suffix ?? "";
+                const prefix = prefixValue(row.series, currentPrefix);
+                const suffix = suffixValue(row.series, currentSuffix);
+                const sequence = sequenceFromNextNumber(
+                  row.nextNumber,
+                  currentPrefix,
+                  currentSuffix,
+                  row.series,
+                );
+                const preview = formatOperationNumber(prefix, sequence, suffix);
+                return (
+                  <div
+                    key={row.series}
+                    className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
+                  >
+                    <div className="challan-series-head flex items-start justify-between gap-(--space-3)">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {isJobWork ? (
+                            <span className="text-(length:--text-body) font-semibold text-foreground">
+                              {displayLabel} ({row.series})
+                            </span>
+                          ) : (
+                            <>
+                              <span className="text-(length:--text-body) font-semibold text-foreground tabular-nums">
+                                {row.series}
+                              </span>
+                              <span className="text-(length:--text-body) text-foreground">
+                                {displayLabel}
+                              </span>
+                            </>
+                          )}
+                          {row.isCustom && (
+                            <Badge variant="secondary">Custom</Badge>
+                          )}
+                        </div>
+                        <SeriesMetaFacts
+                          facts={
+                            checked
+                              ? [
+                                  `Resets to 1 on 1 April (${financialYearDisplay(row.financialYear)})`,
+                                ]
+                              : [
+                                  "Continuous numbering",
+                                  `Next: ${row.nextNumber} (${financialYearDisplay(row.financialYear)})`,
+                                ]
+                          }
                         />
-                      </Button>
-                      {/* A bare checkbox hides its purpose from sighted
+                      </div>
+                      <div className="challan-series-actions flex shrink-0 items-center gap-(--space-3)">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-expanded={termsOpen}
+                          onClick={() => toggleTerms(row.series)}
+                        >
+                          {termsOpen ? "Hide terms" : "Terms"}
+                          <ChevronDown
+                            aria-hidden
+                            className="ui-trigger-chevron"
+                          />
+                        </Button>
+                        {/* A bare checkbox hides its purpose from sighted
                           users; the visible label names it while the
                           aria-label keeps the full sentence for screen
                           readers. */}
-                      <label
-                        htmlFor={`series-reset-${row.series}`}
-                        className="flex cursor-pointer items-center gap-(--space-2)"
-                      >
-                        <Checkbox
-                          id={`series-reset-${row.series}`}
-                          checked={checked}
+                        <label
+                          htmlFor={`series-reset-${row.series}`}
+                          className="flex cursor-pointer items-center gap-(--space-2)"
+                        >
+                          <Checkbox
+                            id={`series-reset-${row.series}`}
+                            checked={checked}
+                            disabled={saving}
+                            aria-label={`Reset ${row.series} every 1 April`}
+                            onChange={(event) =>
+                              setResetOverrides((current) => ({
+                                ...current,
+                                [row.series]: event.target.checked,
+                              }))
+                            }
+                          />
+                          <span className="whitespace-nowrap text-(length:--text-meta) text-muted-foreground">
+                            1 Apr reset
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                    <div className="mt-(--space-2) grid gap-(--space-1)">
+                      <div className="draft-pair-grid">
+                        <Field>
+                          <FieldLabel htmlFor={`series-prefix-${row.series}`}>
+                            Prefix
+                          </FieldLabel>
+                          <Input
+                            id={`series-prefix-${row.series}`}
+                            value={prefix}
+                            maxLength={MAX_SERIES_PREFIX_LENGTH}
+                            disabled={saving}
+                            aria-label={`Prefix for ${row.series}`}
+                            placeholder="e.g. KS/"
+                            className="tabular-nums"
+                            onChange={(event) =>
+                              setPrefixOverrides((current) => ({
+                                ...current,
+                                [row.series]: event.target.value,
+                              }))
+                            }
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor={`series-suffix-${row.series}`}>
+                            Suffix
+                          </FieldLabel>
+                          <Input
+                            id={`series-suffix-${row.series}`}
+                            value={suffix}
+                            maxLength={MAX_SERIES_SUFFIX_LENGTH}
+                            disabled={saving}
+                            aria-label={`Suffix for ${row.series}`}
+                            placeholder="e.g. /26"
+                            className="tabular-nums"
+                            onChange={(event) =>
+                              setSuffixOverrides((current) => ({
+                                ...current,
+                                [row.series]: event.target.value,
+                              }))
+                            }
+                          />
+                        </Field>
+                      </div>
+                      <p className="text-(length:--text-meta) text-muted-foreground">
+                        Preview:{" "}
+                        <span className="tabular-nums text-foreground">
+                          {preview}
+                        </span>
+                      </p>
+                      <FieldDescription>
+                        Blank prefix prints plain numbers.
+                      </FieldDescription>
+                    </div>
+                    {termsOpen && (
+                      <div className="mt-(--space-2) grid gap-(--space-1)">
+                        <Textarea
+                          value={terms}
+                          rows={3}
+                          maxLength={4000}
                           disabled={saving}
-                          aria-label={`Reset ${row.series} every 1 April`}
+                          aria-label={`Terms for ${row.series}`}
                           onChange={(event) =>
-                            setResetOverrides((current) => ({
+                            setTermsOverrides((current) => ({
                               ...current,
-                              [row.series]: event.target.checked,
+                              [row.series]: event.target.value,
                             }))
                           }
                         />
-                        <span className="whitespace-nowrap text-(length:--text-meta) text-muted-foreground">
-                          1 Apr reset
-                        </span>
-                      </label>
-                    </div>
+                        <FieldDescription>{TERMS_HINT}</FieldDescription>
+                      </div>
+                    )}
                   </div>
-                  {termsOpen && (
-                    <div className="mt-(--space-2) grid gap-(--space-1)">
+                );
+              })}
+
+              {pendingSeries.map((draft) => (
+                <div
+                  key={draft.code}
+                  className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
+                >
+                  <div className="flex items-start justify-between gap-(--space-3)">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-(length:--text-body) font-semibold text-foreground tabular-nums">
+                          {draft.code}
+                        </span>
+                        <span className="text-(length:--text-body) text-foreground">
+                          {draft.label}
+                        </span>
+                        <Badge variant="secondary">New</Badge>
+                        <Badge variant="outline">
+                          {CHALLAN_SERIES_LABELS[draft.challanType]}
+                        </Badge>
+                      </div>
+                      <SeriesMetaFacts
+                        facts={[
+                          draft.resetOnFinancialYear
+                            ? "Resets to 1 on 1 April"
+                            : "Continuous numbering",
+                          `Preview: ${formatOperationNumber(draft.prefix, 1, draft.suffix)}`,
+                          ...(draft.terms.trim() ? ["Own terms"] : []),
+                        ]}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() => removePending(draft.code)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ))}
+
+              {showAddPanel ? (
+                <div
+                  id={addPanelId}
+                  className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
+                >
+                  <div className="grid gap-(--space-3)">
+                    <div className="grid gap-(--space-3) sm:grid-cols-2">
+                      <Field data-invalid={Boolean(addError) || undefined}>
+                        <FieldLabel htmlFor={`${addPanelId}-code`} required>
+                          Series code
+                        </FieldLabel>
+                        <Input
+                          id={`${addPanelId}-code`}
+                          value={addDraft.code}
+                          maxLength={16}
+                          autoCapitalize="characters"
+                          spellCheck={false}
+                          placeholder="e.g. EXP"
+                          className="tabular-nums"
+                          aria-invalid={Boolean(addError) || undefined}
+                          onChange={(event) => {
+                            setAddDraft((current) => ({
+                              ...current,
+                              code: event.target.value.toUpperCase(),
+                            }));
+                            setAddError(null);
+                          }}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`${addPanelId}-label`} required>
+                          Name / heading
+                        </FieldLabel>
+                        <Input
+                          id={`${addPanelId}-label`}
+                          value={addDraft.label}
+                          maxLength={80}
+                          placeholder="e.g. Export challan"
+                          onChange={(event) => {
+                            setAddDraft((current) => ({
+                              ...current,
+                              label: event.target.value,
+                            }));
+                            setAddError(null);
+                          }}
+                        />
+                      </Field>
+                    </div>
+                    <div className="grid gap-(--space-3) sm:grid-cols-2">
+                      <Field>
+                        <FieldLabel id={`${addPanelId}-type-label`}>
+                          Type
+                        </FieldLabel>
+                        <Select
+                          items={TYPE_OPTIONS}
+                          value={addDraft.challanType}
+                          onValueChange={(value) => {
+                            if (value === "delivery" || value === "custom") {
+                              setAddDraft((current) => ({
+                                ...current,
+                                challanType: value,
+                              }));
+                            }
+                          }}
+                          sheetTitle="Series type"
+                        >
+                          <SelectTrigger
+                            aria-labelledby={`${addPanelId}-type-label`}
+                            layout="field"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {TYPE_OPTIONS.map((item) => (
+                              <SelectItem key={item.value} value={item.value}>
+                                {item.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <div className="flex items-end">
+                        <label
+                          htmlFor={`${addPanelId}-reset`}
+                          className="flex cursor-pointer items-center gap-(--space-2)"
+                        >
+                          <Checkbox
+                            id={`${addPanelId}-reset`}
+                            checked={addDraft.resetOnFinancialYear}
+                            onChange={(event) =>
+                              setAddDraft((current) => ({
+                                ...current,
+                                resetOnFinancialYear: event.target.checked,
+                              }))
+                            }
+                          />
+                          <span className="text-(length:--text-body)">
+                            Reset on 1 April
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                    <div className="grid gap-(--space-1)">
+                      <div className="draft-pair-grid">
+                        <Field>
+                          <FieldLabel htmlFor={`${addPanelId}-prefix`}>
+                            Prefix
+                          </FieldLabel>
+                          <Input
+                            id={`${addPanelId}-prefix`}
+                            value={addDraft.prefix}
+                            maxLength={MAX_SERIES_PREFIX_LENGTH}
+                            placeholder="e.g. KS/"
+                            className="tabular-nums"
+                            onChange={(event) =>
+                              setAddDraft((current) => ({
+                                ...current,
+                                prefix: event.target.value,
+                              }))
+                            }
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor={`${addPanelId}-suffix`}>
+                            Suffix
+                          </FieldLabel>
+                          <Input
+                            id={`${addPanelId}-suffix`}
+                            value={addDraft.suffix}
+                            maxLength={MAX_SERIES_SUFFIX_LENGTH}
+                            placeholder="e.g. /26"
+                            className="tabular-nums"
+                            onChange={(event) =>
+                              setAddDraft((current) => ({
+                                ...current,
+                                suffix: event.target.value,
+                              }))
+                            }
+                          />
+                        </Field>
+                      </div>
+                      <p className="text-(length:--text-meta) text-muted-foreground">
+                        Preview:{" "}
+                        <span className="tabular-nums text-foreground">
+                          {formatOperationNumber(
+                            addDraft.prefix,
+                            1,
+                            addDraft.suffix,
+                          )}
+                        </span>
+                      </p>
+                      <FieldDescription>
+                        Blank prefix prints plain numbers.
+                      </FieldDescription>
+                    </div>
+                    <Field>
+                      <FieldLabel htmlFor={`${addPanelId}-terms`}>
+                        Terms
+                      </FieldLabel>
                       <Textarea
-                        value={terms}
+                        id={`${addPanelId}-terms`}
+                        value={addDraft.terms}
                         rows={3}
                         maxLength={4000}
-                        disabled={saving}
-                        aria-label={`Terms for ${row.series}`}
                         onChange={(event) =>
-                          setTermsOverrides((current) => ({
+                          setAddDraft((current) => ({
                             ...current,
-                            [row.series]: event.target.value,
+                            terms: event.target.value,
                           }))
                         }
                       />
                       <FieldDescription>{TERMS_HINT}</FieldDescription>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {pendingSeries.map((draft) => (
-              <div
-                key={draft.code}
-                className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
-              >
-                <div className="flex items-start justify-between gap-(--space-3)">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-(length:--text-body) font-semibold text-foreground tabular-nums">
-                        {draft.code}
-                      </span>
-                      <span className="text-(length:--text-body) text-foreground">
-                        {draft.label}
-                      </span>
-                      <Badge variant="secondary">New</Badge>
-                      <Badge variant="outline">
-                        {CHALLAN_SERIES_LABELS[draft.challanType]}
-                      </Badge>
-                    </div>
-                    <SeriesMetaFacts
-                      facts={[
-                        draft.resetOnFinancialYear
-                          ? "Resets to 1 on 1 April"
-                          : "Continuous numbering",
-                        ...(draft.terms.trim() ? ["Own terms"] : []),
-                      ]}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() => removePending(draft.code)}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            ))}
-
-            {showAddPanel ? (
-              <div
-                id={addPanelId}
-                className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
-              >
-                <div className="grid gap-(--space-3)">
-                  <div className="grid gap-(--space-3) sm:grid-cols-2">
-                    <Field data-invalid={Boolean(addError) || undefined}>
-                      <FieldLabel htmlFor={`${addPanelId}-code`} required>
-                        Series code
-                      </FieldLabel>
-                      <Input
-                        id={`${addPanelId}-code`}
-                        value={addDraft.code}
-                        maxLength={16}
-                        autoCapitalize="characters"
-                        spellCheck={false}
-                        placeholder="e.g. EXP"
-                        className="tabular-nums"
-                        aria-invalid={Boolean(addError) || undefined}
-                        onChange={(event) => {
-                          setAddDraft((current) => ({
-                            ...current,
-                            code: event.target.value.toUpperCase(),
-                          }));
+                    </Field>
+                    {addError && <FieldError>{addError}</FieldError>}
+                    <div className="flex flex-wrap gap-(--space-2)">
+                      <Button type="button" size="sm" onClick={addSeries}>
+                        <Plus aria-hidden />
+                        Add series
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setShowAddPanel(false);
+                          setAddDraft(EMPTY_DRAFT);
                           setAddError(null);
                         }}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor={`${addPanelId}-label`} required>
-                        Name / heading
-                      </FieldLabel>
-                      <Input
-                        id={`${addPanelId}-label`}
-                        value={addDraft.label}
-                        maxLength={80}
-                        placeholder="e.g. Export challan"
-                        onChange={(event) => {
-                          setAddDraft((current) => ({
-                            ...current,
-                            label: event.target.value,
-                          }));
-                          setAddError(null);
-                        }}
-                      />
-                    </Field>
-                  </div>
-                  <div className="grid gap-(--space-3) sm:grid-cols-2">
-                    <Field>
-                      <FieldLabel id={`${addPanelId}-type-label`}>
-                        Type
-                      </FieldLabel>
-                      <Select
-                        items={TYPE_OPTIONS}
-                        value={addDraft.challanType}
-                        onValueChange={(value) => {
-                          if (
-                            value === "delivery" ||
-                            value === "return" ||
-                            value === "custom"
-                          ) {
-                            setAddDraft((current) => ({
-                              ...current,
-                              challanType: value,
-                            }));
-                          }
-                        }}
-                        sheetTitle="Series type"
                       >
-                        <SelectTrigger
-                          aria-labelledby={`${addPanelId}-type-label`}
-                          layout="field"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {TYPE_OPTIONS.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <div className="flex items-end">
-                      <label
-                        htmlFor={`${addPanelId}-reset`}
-                        className="flex cursor-pointer items-center gap-(--space-2)"
-                      >
-                        <Checkbox
-                          id={`${addPanelId}-reset`}
-                          checked={addDraft.resetOnFinancialYear}
-                          onChange={(event) =>
-                            setAddDraft((current) => ({
-                              ...current,
-                              resetOnFinancialYear: event.target.checked,
-                            }))
-                          }
-                        />
-                        <span className="text-(length:--text-body)">
-                          Reset on 1 April
-                        </span>
-                      </label>
+                        Cancel
+                      </Button>
                     </div>
                   </div>
-                  <Field>
-                    <FieldLabel htmlFor={`${addPanelId}-terms`}>
-                      Terms
-                    </FieldLabel>
-                    <Textarea
-                      id={`${addPanelId}-terms`}
-                      value={addDraft.terms}
-                      rows={3}
-                      maxLength={4000}
-                      onChange={(event) =>
-                        setAddDraft((current) => ({
-                          ...current,
-                          terms: event.target.value,
-                        }))
-                      }
-                    />
-                    <FieldDescription>{TERMS_HINT}</FieldDescription>
-                  </Field>
-                  {addError && <FieldError>{addError}</FieldError>}
-                  <div className="flex flex-wrap gap-(--space-2)">
-                    <Button type="button" size="sm" onClick={addSeries}>
-                      <Plus aria-hidden />
-                      Add series
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setShowAddPanel(false);
-                        setAddDraft(EMPTY_DRAFT);
-                        setAddError(null);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
                 </div>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={saving}
-                aria-expanded={showAddPanel}
-                aria-controls={addPanelId}
-                onClick={() => setShowAddPanel(true)}
-              >
-                <Plus aria-hidden />
-                Add custom series
-              </Button>
-            )}
-          </div>
-        )}
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  disabled={saving}
+                  aria-expanded={showAddPanel}
+                  aria-controls={addPanelId}
+                  onClick={() => setShowAddPanel(true)}
+                >
+                  <Plus aria-hidden />
+                  Add custom series
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
         {!phone && (
           <DialogFooter>
             <Button variant="outline" disabled={saving} onClick={onClose}>

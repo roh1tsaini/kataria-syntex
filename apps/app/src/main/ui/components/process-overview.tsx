@@ -106,7 +106,7 @@ const COLUMNS: readonly LaneColumn[] = [
     id: "job_work",
     label: "With job workers",
     seeAllTo: "/job-work",
-    seeAllLabel: "See all job work sends",
+    seeAllLabel: "See all Job Work Challans",
   },
   {
     id: "packing",
@@ -233,10 +233,12 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
   }
   if (row.kind === "job_work") {
     const record = row.record;
-    // Good kilograms received so far reduce the send; rejects stay out, as
-    // on the server's pending figure.
+    // Everything received back, good or reject, reduces the send, matching
+    // the server's pending figure.
     const pendingKg = Math.max(
-      record.totalNetKg - (record.receivedGoodKg ?? 0),
+      record.totalNetKg -
+        (record.receivedGoodKg ?? 0) -
+        (record.receivedRejectKg ?? 0),
       0,
     );
     const pendingCones = Math.max(
@@ -819,8 +821,8 @@ export function ProcessOverview({
               ),
           },
           {
-            label: "Send to job worker",
-            name: `Send ${name} to a job worker`,
+            label: "Job Work Challan",
+            name: `Make a Job Work Challan for ${name}`,
             icon: Send,
             onSelect: () =>
               onOpenTask(
@@ -858,8 +860,8 @@ export function ProcessOverview({
       if (row.kind === "packing")
         return [
           {
-            label: "Send to job worker",
-            name: `Send ${name} to a job worker`,
+            label: "Job Work Challan",
+            name: `Make a Job Work Challan for ${name}`,
             icon: Send,
             onSelect: () =>
               onOpenTask(

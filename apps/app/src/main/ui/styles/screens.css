@@ -2701,12 +2701,13 @@ button.receipt-title {
        touch, wheel and keyboard scrolling stay intact. */
     scrollbar-width: none;
     scroll-snap-type: x proximity;
-    /* A page-level strip keeps one surface padding of air around its chips:
-       this start margin plus the row's own focus-room padding lifts the first
-       chip off the page header, and the end margin cancels the page stack's
-       section gap so the last chip keeps the same air above the content
-       below. The chip boxes, not the row's focus room, sit on the rhythm. */
-    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
+    /* A page-level strip keeps one surface padding of air around its chips.
+       The page header already contributes that padding through its own bottom
+       margin, so the row's start margin only offsets its focus-room padding;
+       the end margin cancels the page stack's section gap so the last chip
+       keeps the same air above the content below. The chip boxes, not the
+       row's focus room, sit on the rhythm. */
+    margin-block-start: calc(-1 * var(--focus-room));
     margin-block-end: calc(
       var(--surface-padding) - var(--focus-room) - var(--space-section)
     );
@@ -2714,6 +2715,11 @@ button.receipt-title {
     padding-block: var(--focus-room);
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
+  }
+  /* Masters' phone header leaves the page flow when it carries no header
+     control, so its strip supplies the full surface padding above itself. */
+  .section-chips.master-list-nav {
+    margin-block-start: calc(var(--surface-padding) - var(--focus-room));
   }
   /* Every section chip row now sits ABOVE the register card at page level,
      like the Job work and Masters strips, never inside `.ui-register`: the

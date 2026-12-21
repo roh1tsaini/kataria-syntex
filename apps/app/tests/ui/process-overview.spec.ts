@@ -72,7 +72,7 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
     orderMenu.getByRole("menuitem", { name: /^Pack for / }),
   ).toBeVisible();
   await expect(
-    orderMenu.getByRole("menuitem", { name: /^Send .* to a job worker$/ }),
+    orderMenu.getByRole("menuitem", { name: /^Make a Job Work Challan for / }),
   ).toBeVisible();
   await expect(
     orderMenu.getByRole("menuitem", { name: /^Make a challan for / }),
@@ -99,7 +99,7 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
   await page.keyboard.press("Escape");
   const packing = await openColumn(page, isMobile, "Available packed stock");
   await expect(
-    packing.getByRole("button", { name: /^Send .* to a job worker$/ }),
+    packing.getByRole("button", { name: /^Make a Job Work Challan for / }),
   ).toHaveCount(0);
   await packing
     .locator(".register-board-card")
@@ -109,7 +109,7 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
   await expect(
     page
       .locator(".register-menu-popover")
-      .getByRole("menuitem", { name: /^Send .* to a job worker$/ })
+      .getByRole("menuitem", { name: /^Make a Job Work Challan for / })
       .first(),
   ).toBeVisible();
   await page.keyboard.press("Escape");

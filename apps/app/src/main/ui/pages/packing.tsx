@@ -23,9 +23,10 @@ import {
   financialYearLabel,
 } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import type {
-  BoxAllocationStatus,
-  PackingSortKey,
+import {
+  packingTotals,
+  type BoxAllocationStatus,
+  type PackingSortKey,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
@@ -222,6 +223,7 @@ const PackingCardList = memo(function PackingCardList({
       >
         {cardsItems.map((virtualRow) => {
           const row = records[virtualRow.index];
+          const totals = packingTotals(row.boxes, row.tubeGrams, row.boxGrams);
           return (
             <li
               key={row.id}
@@ -238,11 +240,11 @@ const PackingCardList = memo(function PackingCardList({
                 quantity={
                   <div className="receipt-weight">
                     <span className="receipt-weight-value">
-                      {fmtKg(row.totalNetKg)}
+                      {fmtKg(totals.totalNetKg)}
                       <span className="receipt-weight-unit">kg</span>
                     </span>
                     <p className="receipt-weight-stock">
-                      {fmtCount(row.totalBoxes, "box", "boxes")}
+                      {fmtCount(totals.totalBoxes, "box", "boxes")}
                     </p>
                   </div>
                 }
@@ -270,17 +272,17 @@ const PackingCardList = memo(function PackingCardList({
                   row.customerName || null,
                   row.colorLabel || "Undyed\u00a0/\u00a0Raw",
                   row.denier || null,
-                  fmtCount(row.totalCones, "cone", "cones"),
+                  fmtCount(totals.totalCones, "cone", "cones"),
                   ...availableFacts(row),
                 ]}
               />
               <RegisterCardActions
                 status={
-                  row.rejectBoxes > 0 ? (
+                  totals.rejectBoxes > 0 ? (
                     <div className="register-badges">
                       <Badge variant="warning" className="status-badge">
-                        {row.rejectBoxes}{" "}
-                        {row.rejectBoxes === 1 ? "reject" : "rejects"}
+                        Reject: {fmtCount(totals.rejectBoxes, "box", "boxes")} (
+                        {fmtKg(totals.rejectNetKg)} kg)
                       </Badge>
                     </div>
                   ) : undefined
@@ -372,6 +374,11 @@ const PackingTableList = memo(function PackingTableList({
             colSpan={5}
             renderRow={(virtualRow) => {
               const row = records[virtualRow.index];
+              const totals = packingTotals(
+                row.boxes,
+                row.tubeGrams,
+                row.boxGrams,
+              );
               return (
                 <tr
                   key={row.id}
@@ -418,15 +425,15 @@ const PackingTableList = memo(function PackingTableList({
                   <td className="tabular-nums">
                     <RegisterCardFacts
                       facts={[
-                        fmtCount(row.totalBoxes, "box", "boxes"),
-                        fmtCount(row.totalCones, "cone", "cones"),
+                        fmtCount(totals.totalBoxes, "box", "boxes"),
+                        fmtCount(totals.totalCones, "cone", "cones"),
                       ]}
                     />
-                    {row.rejectBoxes > 0 && (
+                    {totals.rejectBoxes > 0 && (
                       <div className="register-badges mt-1">
                         <Badge variant="warning" className="status-badge">
-                          {row.rejectBoxes}{" "}
-                          {row.rejectBoxes === 1 ? "reject" : "rejects"}
+                          Reject: {fmtCount(totals.rejectBoxes, "box", "boxes")}{" "}
+                          ({fmtKg(totals.rejectNetKg)} kg)
                         </Badge>
                       </div>
                     )}
@@ -435,10 +442,10 @@ const PackingTableList = memo(function PackingTableList({
                     )}
                   </td>
                   <td className="text-right font-semibold tabular-nums text-foreground">
-                    {fmtKg(row.totalNetKg)}
+                    {fmtKg(totals.totalNetKg)}
                     <div className="table-secondary font-normal">
-                      Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
-                      {fmtKg(row.totalLessKg)}
+                      Gross {fmtKg(totals.totalGrossKg)} · Tare{" "}
+                      {fmtKg(totals.totalLessKg)}
                     </div>
                   </td>
                   <td className="register-col-actions" data-actions="">
@@ -821,9 +828,11 @@ export function PackingPage() {
                 detail:
                   companyId && !summary
                     ? undefined
-                    : `${fmtInt(summary?.rejectBoxes ?? 0)}\u00a0${
-                        (summary?.rejectBoxes ?? 0) === 1 ? "reject" : "rejects"
-                      }`,
+                    : (summary?.rejectBoxes ?? 0) === 0
+                      ? `${fmtInt(summary?.rejectBoxes ?? 0)}\u00a0rejects`
+                      : summary?.rejectNetKg !== undefined
+                        ? `Reject: ${fmtCount(summary?.rejectBoxes ?? 0, "box", "boxes")} (${fmtKg(summary.rejectNetKg)} kg)`
+                        : `Reject: ${fmtCount(summary?.rejectBoxes ?? 0, "box", "boxes")}`,
               },
             ]}
           />

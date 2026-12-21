@@ -582,6 +582,117 @@ describe("readAnalysis", () => {
     fixture.done();
   });
 
+  test("ignores custom challans and excludes reject boxes from packed totals", async () => {
+    const packing = packingRow({
+      boxes: [
+        {
+          key: "box-1",
+          boxNo: "B-1",
+          unit: "kg",
+          gross: "20",
+          cones: "10",
+          manualLess: false,
+          less: "",
+          isReject: false,
+          rejectNote: "",
+          batchId: "batch-1",
+        },
+        {
+          key: "box-2",
+          boxNo: "B-2",
+          unit: "kg",
+          gross: "5",
+          cones: "2",
+          manualLess: false,
+          less: "",
+          isReject: true,
+          rejectNote: "Off shade",
+          batchId: "batch-2",
+        },
+      ],
+      totalBoxes: 2,
+      rejectBoxes: 1,
+      rejectNetKg: 5,
+      // Stale stored totals that still include the reject box: Analysis must
+      // read the good boxes only.
+      totalCones: 12,
+      totalGrossKg: 25,
+      totalLessKg: 0,
+      totalNetKg: 25,
+    });
+    const customChallan = challanRecordSchema.parse({
+      companyId: "company",
+      challanType: "custom",
+      seriesCode: "CH1",
+      customHeading: "Gate pass",
+      date: "2026-12-17",
+      partyId: "party-1",
+      partyName: "Customer",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      rows: [
+        {
+          key: "row-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "L1",
+          denier: "100D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          grossKg: "50",
+          lessKg: "0",
+        },
+      ],
+      id: "challan-custom",
+      revision: 1,
+      updatedAt: timestamp,
+      challanNo: "CH1-1",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 5,
+      totalGrossKg: 50,
+      totalLessKg: 0,
+      totalNetKg: 50,
+    });
+    const fixture = database([
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          operationRecord("pack-1", "packing", packing),
+          operationRecord("challan-custom", "challan", customChallan),
+        ],
+      },
+      { query: /^select .* from `batches`/, rows: [] },
+    ]);
+    const result = await readAnalysis(fixture.db, "company", {
+      tab: "packing_godown",
+    });
+    expect(result.totals.packedKg).toBe(20);
+    expect(result.totals.dispatchedKg).toBe(0);
+    expect(result.packingRows).toEqual([
+      {
+        key: "L1|100D|",
+        lotNo: "L1",
+        denier: "100D",
+        colorId: null,
+        colorLabel: "",
+        receivedKg: 0,
+        packedKg: 20,
+        dispatchedKg: 0,
+        readyBoxes: 0,
+        readyKg: 0,
+      },
+    ]);
+    expect(
+      result.alerts.some((alert) => alert.kind === "unmatched_challan"),
+    ).toBe(false);
+    fixture.done();
+  });
+
   test("matches received, packed, dispatched and ready boxes per stock group", async () => {
     const fixture = database([
       {

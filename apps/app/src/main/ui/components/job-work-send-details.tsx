@@ -11,8 +11,10 @@ import { Link } from "react-router-dom";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
 import type { JobWorkSendRecord } from "@kataria-syntex/shared/packing-challan";
 import { useCloseJobWorkSend } from "@/lib/operation-queries";
+import { useConfirm } from "./confirm-dialog";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { KgValue, MutedValue } from "./detail-values";
@@ -36,11 +38,20 @@ export function sendStatus(record: JobWorkSendRecord): {
 }
 
 export function jobWorkSendPendingKg(record: JobWorkSendRecord): number {
-  return Math.max(
-    0,
-    record.totalNetKg -
-      ((record.receivedGoodKg ?? 0) + (record.receivedRejectKg ?? 0)),
+  return roundKg3(
+    Math.max(
+      0,
+      record.totalNetKg -
+        ((record.receivedGoodKg ?? 0) + (record.receivedRejectKg ?? 0)),
+    ),
   );
+}
+
+export function jobWorkSendPendingWarning(
+  pendingKg: number,
+  closing: boolean,
+): string {
+  return `${fmtKg(pendingKg)} kg is still pending. You can still ${closing ? "close" : "reopen"} this Job Work Challan.`;
 }
 
 export function JobWorkSendDetails({
@@ -57,6 +68,7 @@ export function JobWorkSendDetails({
   onDelete: (record: JobWorkSendRecord) => void;
 }) {
   const closeSend = useCloseJobWorkSend(record.companyId);
+  const { confirm, dialog } = useConfirm();
   const status = sendStatus(record);
   const financialYear = record.financialYear || financialYearLabel(record.date);
   const receivedGood = record.receivedGoodKg ?? 0;
@@ -65,36 +77,63 @@ export function JobWorkSendDetails({
 
   const print = () => {
     void printJobWorkSendSlip(record).catch((error: unknown) =>
-      toast.error("Could not print the slip", {
+      toast.error("Could not print the Job Work Challan", {
         description: friendlyError(error),
       }),
     );
   };
 
-  const toggleClosed = () => {
-    const closing = !record.closedManually;
-    closeSend.mutate(
-      { id: record.id, input: { revision: record.revision, closed: closing } },
-      {
-        onSuccess: () =>
-          toast.success(closing ? "Send closed" : "Send reopened", {
+  const applyClosed = (closing: boolean) =>
+    closeSend
+      .mutateAsync({
+        id: record.id,
+        input: { revision: record.revision, closed: closing },
+      })
+      .then(() => {
+        toast.success(
+          closing ? "Job Work Challan closed" : "Job Work Challan reopened",
+          {
             description: closing
               ? "It stops asking for pending returns."
               : "It asks for pending returns again.",
-          }),
-        onError: (error) =>
-          toast.error("Could not update the send", {
-            description: friendlyError(error),
-          }),
-      },
-    );
+          },
+        );
+      })
+      .catch((error: unknown) => {
+        toast.error("Could not update the Job Work Challan", {
+          description: friendlyError(error),
+        });
+        throw error;
+      });
+
+  const toggleClosed = () => {
+    const closing = !record.closedManually;
+    if (pendingKg <= 0) {
+      void applyClosed(closing).catch(() => undefined);
+      return;
+    }
+    void confirm({
+      title: `${closing ? "Close" : "Reopen"} ${record.sendNo}?`,
+      description: jobWorkSendPendingWarning(pendingKg, closing),
+      confirmLabel: closing
+        ? "Close Job Work Challan"
+        : "Reopen Job Work Challan",
+      onConfirm: () => applyClosed(closing),
+    });
   };
 
   const moreItems: MoreMenuItem[] = [
-    { id: "print", label: "Print slip", icon: Printer, onSelect: print },
+    {
+      id: "print",
+      label: "Print Job Work Challan",
+      icon: Printer,
+      onSelect: print,
+    },
     {
       id: "close",
-      label: record.closedManually ? "Reopen send" : "Close send",
+      label: record.closedManually
+        ? "Reopen Job Work Challan"
+        : "Close Job Work Challan",
       icon: record.closedManually ? RotateCcw : CheckCircle2,
       onSelect: toggleClosed,
       disabled: closeSend.isPending,
@@ -109,7 +148,7 @@ export function JobWorkSendDetails({
   const primary = (
     <Button onClick={onEdit}>
       <PencilLine aria-hidden="true" />
-      Edit send
+      Edit Job Work Challan
     </Button>
   );
   const actions = (
@@ -124,7 +163,7 @@ export function JobWorkSendDetails({
         <ArrowLeftRight aria-hidden="true" />
         Receive back
       </Button>
-      <MoreMenu items={moreItems} label="More send actions" />
+      <MoreMenu items={moreItems} label="More Job Work Challan actions" />
       {primary}
     </>
   );
@@ -304,9 +343,10 @@ export function JobWorkSendDetails({
       <div className="job-detail-danger">
         <Button variant="destructive-outline" onClick={() => onDelete(record)}>
           <Trash aria-hidden="true" />
-          Delete send
+          Delete Job Work Challan
         </Button>
       </div>
+      {dialog}
     </WorkPage>
   );
 }

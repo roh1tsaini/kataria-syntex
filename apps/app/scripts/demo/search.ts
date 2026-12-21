@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   formatOrderNumber,
+  packingTotals,
   searchQuerySchema,
   searchResponseSchema,
   type ChallanRecord,
@@ -13,7 +14,6 @@ import type { demoOperationRegisters } from "./operation-registers.ts";
 
 const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   delivery: "Delivery",
-  return: "Return",
   custom: "Custom",
 };
 
@@ -110,6 +110,7 @@ export function demoSearchApi({
             boxes.length > 1
               ? `${boxes[0]}–${boxes[boxes.length - 1]}`
               : (boxes[0] ?? "");
+          const totals = packingTotals(r.boxes, r.tubeGrams, r.boxGrams);
           return {
             id: r.id,
             category: "packing",
@@ -123,9 +124,9 @@ export function demoSearchApi({
                 .filter(Boolean)
                 .join(" · ") || undefined,
             badge:
-              r.rejectBoxes > 0
-                ? `${r.rejectBoxes} ${r.rejectBoxes === 1 ? "reject" : "rejects"}`
-                : `${r.totalBoxes} ${r.totalBoxes === 1 ? "box" : "boxes"}`,
+              totals.rejectBoxes > 0
+                ? `${totals.rejectBoxes} ${totals.rejectBoxes === 1 ? "reject" : "rejects"}`
+                : `${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"}`,
             href: `/packing?task=view:${r.id}`,
           };
         });
