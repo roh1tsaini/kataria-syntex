@@ -75,7 +75,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -1063,23 +1062,8 @@ export function SortableHeading<Key extends string>({
   );
 }
 
-const NO_MATCH_FILTERED =
-  "Try another search or remove a filter to see more records.";
-
-/** Zero-match wording for a register that has search but no filter fields. */
-export const REGISTER_NO_MATCH_SEARCH =
-  "Try a different search to see more records.";
-
-/** One zero-match state for every register. The description names only the
- * criteria the register has, so a register without filters never tells someone
- * to remove a filter. */
-export function RegisterNoMatches({
-  onClear,
-  description = NO_MATCH_FILTERED,
-}: {
-  onClear: () => void;
-  description?: string;
-}) {
+/** One zero-match state for every register. */
+export function RegisterNoMatches({ onClear }: { onClear: () => void }) {
   return (
     <Empty className="register-empty">
       <EmptyHeader>
@@ -1087,7 +1071,6 @@ export function RegisterNoMatches({
           <SearchX aria-hidden />
         </EmptyMedia>
         <EmptyTitle>No matching records</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" onClick={onClear}>

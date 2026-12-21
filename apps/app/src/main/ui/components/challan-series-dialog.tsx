@@ -307,7 +307,7 @@ export function ChallanSeriesDialog({
   };
 
   const description =
-    "Numbering, reset schedule, and printed terms per series. Continuous numbering is the default; financial year is always stored and printed beside every challan number.";
+    "Continuous numbering is the default; financial year is always stored and printed beside every challan number.";
 
   const addPanelId = useId();
 
@@ -484,7 +484,6 @@ export function ChallanSeriesDialog({
                         maxLength={4000}
                         disabled={saving}
                         aria-label={`Terms for ${row.series}`}
-                        placeholder="Terms printed on challans; leave blank for no terms"
                         onChange={(event) =>
                           setTermsOverrides((current) => ({
                             ...current,
@@ -655,7 +654,6 @@ export function ChallanSeriesDialog({
                       value={addDraft.terms}
                       rows={3}
                       maxLength={4000}
-                      placeholder="Terms printed on challans; leave blank for no terms"
                       onChange={(event) =>
                         setAddDraft((current) => ({
                           ...current,

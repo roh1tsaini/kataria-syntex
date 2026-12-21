@@ -95,14 +95,14 @@ One bundle, one route tree and one component set serve both form factors. Only C
 | Search launcher | `--palette-w`            | 680px  | Wide command palette         |
 
 - **The phone drawer is full-bleed.** Use `inset-block: 0` with no top or bottom gap; the panel keeps `width: min(320px, 100vw - 56px)`.
-- **Drawer header.** Pin it above a `--sidebar-border` hairline with `12px` bottom padding. The opaque `--card` Close circle locks to `(18, 12)` beside the `threads.` wordmark in `.shell-drawer-brand`, using `--font-brand` at `--text-brand` (`24px`). Weave the letters on the drawer's open beat and paint them instantly under reduced motion.
+- **Drawer header.** Pin it on the seamless `--sidebar` drawer canvas with no bottom hairline and `12px` bottom padding. The opaque `--card` Close circle locks to `(18, 12)` beside the `threads.` wordmark in `.shell-drawer-brand`, using `--font-brand` at `--text-brand` (`24px`). Weave the letters on the drawer's open beat and paint them instantly under reduced motion.
 - **Drawer scrolling and rails.** `.shell-drawer-scroll` scrolls the navigation groups and pinned footer together on one shared `18px` (`--gutter`) horizontal rail. Navigation rows are `44px` with `--radius-control` (`14px`) corners and a `20px` section gap. Every outer edge and every `30px` inner icon and section-label axis stays aligned down to 360 by 740 without clipping.
 - **Drawer footer.** Use one horizontal row with no `border-top`, pinned by `margin-top: auto` in `.shell-drawer-content`'s `min-height: 100%` column. Put the `--control-h` Settings circle (`.mobile-drawer-settings`, glyph only, `aria-label="Settings"`, opaque `--card` and `--sidebar-border`) on the left rail. Place the company switcher beside it as a `--radius-full` capsule with a concentric brand mark, matching the circle's fill, hairline and `44px` height, ending on the `18px` right rail.
 - **Wide Settings footer.** Keep the full-width Settings row unchanged.
 
-- The page travels under the swipe on `--drawer-swipe-progress`, dims with a light flat scrim, and rounds its opened corner at 40px. The drawer clips rather than squashes. The company switcher tightens below 290px and drops its mark below 16em.
+- The page travels under the swipe on `--drawer-swipe-progress` and dims with a light flat scrim clipped to the same card shape. While open or swiping open, the page is one floating rounded `--background` card inset `--shell-frame-inset` on the seamless `--sidebar` canvas with `--radius-overlay` corners and no header hairline or seam. The drawer clips rather than squashes. The company switcher tightens below 290px and drops its mark below 16em.
 - **Wide outer frame.** Use `--sidebar` for both the sidebar and `.shell-topbar`, with no bottom border on the top bar. Place the direct work area container (`.app-shell-col > .shell-workspace` when tabbed, or `.app-shell-col > .shell-scroll` when non-tabbed) below it as an inset panel with 20px `--radius-surface` corners, a crisp `--border` hairline, and 8px right and bottom outer insets. Start its top at the top bar's bottom edge, or the shared wordmark row's bottom edge without a top bar, so it aligns with the rounded sidebar panel at every wide size. Its rounded top edge separates work tabs from the page.
-- **Phone page column.** Keep the full-height sliding column and 40px drawer corner caps. Put the header on the outer `--sidebar` chrome, followed directly by `.app-shell-col > .shell-scroll` as a full-width `--background` sheet with `--radius-overlay` top corners, square bottom corners and a crisp `--border` top hairline. Keep the header in column flow so scrolling never paints a divider behind it.
+- **Phone page column.** Keep the full-height sliding column and the corner caps. Closed, put the header on the outer `--sidebar` chrome, followed directly by `.app-shell-col > .shell-scroll` as a full-width `--background` sheet with `--radius-overlay` top corners, square bottom corners and a crisp `--border` top hairline. While the drawer is open or swiping open, clip the header and scroll into one inset `--background` card on the `--sidebar` canvas (`--shell-frame-inset`, `--radius-overlay` corners) with no header hairline or seam, and clip the flat dim overlay to the same card shape. Keep the header in column flow so scrolling never paints a divider behind it.
 - **The wide sidebar is a matching rounded panel.** Keep the wordmark and open or close toggle on the outer `--sidebar` frame above it. One `.shell-sidebar-content` panel wraps Company, Search, navigation, Calculator, Settings and the compact rail company mark. Align its top below the wordmark row and its bottom with the adjacent work area panel in both the 252px open layout and compact rail.
 - **Sidebar panel geometry.** Use a `1px` `--border` edge, 20px `--radius-surface` corners, an opaque `--background` fill matching the work area, an 8px left inset, an 8px work-area gap and an 8px bottom inset. Use no shadow, blur or gradient between panels. Preserve icon positions during collapse and keep navigation scrolling and right-side tooltips working.
 - **Sidebar keyboard order.** Keep Company, toggle, Search while painting the toggle on the outer frame above the panel.
@@ -255,10 +255,15 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 
 **Announced, not shouted.** `FieldError` and a sheet's own dynamic hint, such as **Tap again to discard** or **Saving…**, carry `role="status"`, so a reader hears the change without a focus jump.
 
+**Micro-copy.** Keep labels, helper text and empty states to what a person cannot infer.
+
+- **Do:** keep labels and empty-state titles short; show helper text only when it states a real non-obvious rule, consequence, dynamic value, permission warning or validation error.
+- **Do Not:** repeat a field label, explain how a plain input, calendar, picker, button or search works, add an **Optional** mark or an **Optional note** placeholder, or add an **appear here once added** filler line.
+
 **Search launcher.** Follow these rules:
 
 - **Wide field:** put the magnifier, Clear and Esc keycap in one shared field with the shared resting edge and one balanced single-tone focus border, without a halo.
-- **Chips and results:** keep one scrollable chip row beneath it with a thin visible rail when narrow. Group Quick actions, Navigate and records with a tonal selection step, a crisp leading accent bar and an Enter keycap. Clip a partially exposed end row as a whole instead of slicing text. Use the themed thin scrollbar tokens for the results pane.
+- **Chips and results:** keep one scrollable chip row beneath it with hidden scrollbars on `.search-chips` and `.search-results-pane`. Group Quick actions, Navigate and records with a tonal selection step, a crisp leading accent bar and an Enter keycap. Clip a partially exposed end row as a whole instead of slicing text.
 - **Launcher footer:** put the outcome on the left, including result count, Searching…, No matches or Search unavailable, beside navigation, Open and Close hints.
 - **Phone search:** wrap compact chips over at most two rows at 390px without clipping or orphaning a label. Keep each `.phone-search-results` row on one horizontal line (`flex-wrap: nowrap`), with a wrapping title at left and a consistently right-aligned status badge beside the trailing arrow. Use plain idle text with no orphan bullet dot.
 
@@ -314,13 +319,13 @@ Glyphs come from `lucide-react` under their current names, never a legacy alias.
 
 Five skins, each with a light and a dark palette, selected by a skin attribute; a dark class selects the dark palette. A nested preview reuses the same tokens, so the appearance sample is the real UI at a smaller size.
 
-| Value        | Label      | Description     |
-| ------------ | ---------- | --------------- |
-| `tokyo`      | Tokyo      | Quiet indigo    |
-| `solar-blue` | Solar Blue | Clear and crisp |
-| `matcha`     | Matcha     | Natural green   |
-| `nord`       | Nord       | Cool slate      |
-| `graphite`   | Graphite   | Pure essentials |
+| Value        | Label      |
+| ------------ | ---------- |
+| `tokyo`      | Tokyo      |
+| `solar-blue` | Solar Blue |
+| `matcha`     | Matcha     |
+| `nord`       | Nord       |
+| `graphite`   | Graphite   |
 
 Status inks are deepened so each reads on its own soft fill: destructive, success, warning, info and update. Each soft fill mixes its own ink into the card. In light mode all five mix 8 percent of their ink, and warning mixes 9. In dark mode at Standard and High contrast, destructive and warning mix 15 percent and success 14, while info and update keep the light mix of 8 percent. A badge therefore reads as tinted rather than as a pale smudge, and a soft badge keeps a 28 percent hairline of its own ink. The dark Maximum step uses a 6 percent soft fill for all five statuses and lifts destructive and update toward white, so each ink stays readable on its fill.
 
@@ -329,7 +334,7 @@ Three setting groups and one switch drive contrast and touch feedback, all owned
 - **App contrast**: standard, high (deeper canvas, stronger secondary and muted text, full-strength dividers, stronger status edges, resting outlines on) and maximum (card and popover aligned, strongest status edges, the focus ring set to the foreground ink and a 2.5px outline on non-field controls, while fields keep their shared plain focus edge).
 - **Border contrast**: subtle, standard, strong and bold, which also thickens the border to 1.5px. An explicit choice overrides the app-contrast edge lift.
 - **Contrast color**: default, neutral, theme, blue, green, amber and rose. It tints the border and input inks and sets the focus ring.
-- **Haptic feedback**: one switch in Controls, on by default. It turns vibration for taps, scans, copies and notices on or off on every device that can vibrate: Android through the native haptics plugin, and web and desktop through the browser's vibration API wherever the host exposes it, whatever the pointer type. Hosts without vibration support show a disabled **Unavailable** switch with the hint "Not available in this browser or device." When supported and reduced motion is active, the hint explains that light taps pause while alerts still vibrate. Behavior is owned by [spec.md](spec.md#haptic-feedback).
+- **Haptic feedback**: one switch in Controls, on by default. It turns vibration for taps, scans, copies and notices on or off. Hosts without vibration support show a disabled **Unavailable** switch with the hint "Not available in this browser or device." When supported and reduced motion is active, the hint explains that light taps pause while alerts still vibrate. Behavior is owned by [spec.md](spec.md#haptic-feedback).
 
 OS preferences win last. `prefers-contrast: more` keeps a foreground edge floor across all five skins in both modes and skips the animated mode switch. Reduced motion drops the travel it owns. Forced colors repaints every surface, divider, badge, board drop cue and focus outline with system colors; a focused field's border and outline both use system `Highlight`.
 
@@ -423,6 +428,8 @@ Each shortcut declines while a popup, an overlay or a work page already owns the
 
 Scroll containers clip cleanly at their edges: lists, tables, chip rows and popups paint no gradient vignette or fade mask over cut content, and a pinned table column or header marks a cut edge with a crisp hairline border instead. The phone page sheet clips its scrolled content at its curved top corners and marks the top edge with a crisp `--border` hairline. Its header backdrop (`.mobile-shell-header-backdrop`) stays transparent at every scroll offset, with no fill, bottom divider, blur, mask or fade. Every container keeps its own padding and scroll padding where a focused control needs room.
 
+**Scrollbars.** Hide scrollbar rails with `scrollbar-width: none` and `::-webkit-scrollbar { display: none }` on horizontal chip strips, tab bars, board scroll strips, menus, popovers, search results and expanded toasts. Guard vertical-only popups, menus, dialogs and sheets with `overflow-x: hidden` (or `clip`) so a stray horizontal scrollbar never appears. Keep subtle thin rails only on long scrolling pages, wide sidebar navigation, wide overflowing data tables and wide entry tables.
+
 ### 3.3 Notifications
 
 - **Where it starts.** On wide layouts (`768px` and up), notifications sit at the **top right**, starting below the work tab row and the work-area border (`safe-area` or traffic-light inset plus `--app-bar-h`, the border and `8px`), inset from the right edge by `--gutter`, so they clear the rounded work-area frame and the native window buttons. On phones (below `768px`), notifications sit at the **top middle**, centered horizontally and starting cleanly below the floating header circles (`--shell-header-padding-top` plus `--control-h` and `8px`), staying clear of the top header controls, the bottom floating pair, the sticky save bar and the soft keyboard.
@@ -491,7 +498,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - The boot skeleton mirrors the real chrome while auth resolves, and the shell keeps the floating action's bottom clearance, so the scroll extent never jumps when the real rows land.
 - **No totals and no paging.** A zero-height anchor holds the end so a virtualized list keeps its measurement and its load trigger. There is no bottom count footer, page-size selector, page numbers, previous and next, or routine load-more button.
 - The end band spans the full card width on a phone, mounts only while a batch loads or has failed, and keeps clearance for the floating action.
-- On an empty register the create action stays in the page header and is never repeated in the empty state. Empty copy says what the list will hold at a 46-character measure, and **Clear all** appears once, in the empty state.
+- On an empty register the create action stays in the page header and is never repeated in the empty state. Empty copy leads with a concise title, adds one optional sentence only for a real rule or consequence, and holds text at a 46-character measure. **Clear all** appears once, in the empty state.
 - Appending or failing a batch preserves rows, scroll anchor and keyboard focus, and a failed batch offers inline **Try again** without clearing the list or the draft.
 
 [register-chrome.tsx](src/main/ui/components/register-chrome.tsx) and [public-skeletons.tsx](src/main/ui/components/public-skeletons.tsx).
@@ -581,7 +588,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 - Masters, orders, packing, job work, and challans all use the **Change history** heading.
 - Each shows a record description and the shared version cards with the author, change badges and relative time, with the exact time on hover, long press and keyboard activation.
-- The newest version opens by default and older ones open on demand. A record with no saved change shows the shared empty state with one description line and no action.
+- The newest version opens by default and older ones open on demand. A record with no saved change shows the shared empty state with no action.
 - Each changed field gets one row: label, the muted struck-through old value, an arrow, and the new value, wrapping when space is tight.
 - A creation instead reads one column of new values in the success tint, each pill sized to its own text (`fit-content`) and never wider than its column.
 - A blank value reads **Not recorded**, an unweighed weight reads **Weight unknown**, and a checkbox reads **Yes** or **No**.
@@ -589,7 +596,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Masters
 
 - One route with shared chip tabs: companies, parties, color book, denier and quality, and tare items. The active list lives in the URL, and the tabs wrap wide and scroll in one row on a phone.
-- Standard page width and the shared `RegisterToolbar`. On a phone the shared floating Filter / Sort circle sits beside Search, never on the heading row. These lists currently sort only, so its glyph and accessible name are **Sort**; a future filter field uses **Filter and sort** instead. The list's scope line sits under its title and count, and shared lists are company-independent.
+- Standard page width and the shared `RegisterToolbar`. On a phone the shared floating Filter / Sort circle sits beside Search, never on the heading row. These lists currently sort only, so its glyph and accessible name are **Sort**; a future filter field uses **Filter and sort** instead. Shared lists are company-independent.
 - A record with no facts shows a stand-in sentence (**Company details not filled in**) in the muted italic note style, on the wide details cell and the phone card alike, so a sentence never reads as recorded data.
 - One **Add** action per list. Add, edit and view forms and Change history open as popup dialogs (`DialogContent presentation="form"`) over the visible register: a centered form dialog at form width on wide layouts and a floating bottom sheet island on a phone, with the register staying mounted and visible behind the dialog. A name-only create uses the `/masters` route.
 - Related fields pair wide and stack on a phone, long text starts at two rows and resizes only with a pointer, and a failed save shows one error notice above the fields.
@@ -628,7 +635,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Devices and approval
 
 - QR and typed-code approval share one outcome, one inline checking line, and the same pending and error states. QR quiet zones stay opaque and high-contrast in every skin.
-- **Signed-in sessions** live inside Settings under Access & Safety as the **Connected devices** section (`/settings?section=devices`), whose pane is headed **Signed-in devices** with a short hint. The list keeps the shared section list pattern on the shared colors and dividers with matching loading rows: no search, filters, sort or paging, current session first, and one quiet line when no device is listed.
+- **Signed-in sessions** live inside Settings under Access & Safety as the **Connected devices** section (`/settings?section=devices`), whose pane is headed **Signed-in devices**. The list keeps the shared section list pattern on the shared colors and dividers with matching loading rows: no search, filters, sort or paging, current session first, and one quiet line when no device is listed.
 - Each row pairs the device name (carrying the **This device** badge on the current session) and a meta line reading the platform label and last active time with one three-dot menu button holding **Details** and **Revoke**; Revoke appears only on non-current rows. The **Sign in device** action sits in the section header and opens the QR approval dialog over the Settings window. Each signed-in user approves only their own new device, and the configured owner can also approve a staff member's named QR request (rules in [spec.md](spec.md#staying-signed-in-and-staff-access)).
 - **Details** opens the device popup; the list itself carries no inline diagnostics.
 - The popup is a responsive dialog capped at 480px, with a 48px platform tile in its header and a body listing the last active time with a tabular exact stamp and the device's own user agent. Its footer puts destructive revoke before an outline **Done**.
@@ -653,7 +660,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - The skin and contrast tile grids step from five columns to three at a 34rem pane container, on the pane's own width rather than the viewport.
 - **Work roles** take a role name, then all-work-permissions above groups named for the work they unlock. The staff-management flow and authority boundary live in [spec.md](spec.md#staff-accounts-and-work-permissions).
 - Every checkbox uses plain words, with a muted **N of M selected** count beside the legend, and account and security administration never appears.
-- A section list keeps one pattern: a short heading and hint, an optional section action, then one rounded list surface with fine dividers. An empty list keeps the surface with one quiet line.
+- A section list keeps one pattern: a short heading, a hint only for a real rule, consequence or permission warning, an optional section action, then one rounded list surface with fine dividers. An empty list keeps the surface with one quiet line.
 - On security, **Sign out** sits alone below a fine divider directly under the account row. Connected devices opens as its own section inside Settings under Access & Safety; the recycle bin opens from the sidebar's Manage group, not from Settings.
 
 ### Android permissions
@@ -676,7 +683,6 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - **One login screen for everyone.** Owner and staff sign in on the same screen with no Owner versus Staff split: one single-box login that accepts a username, email or phone number, then one code step. Sign-in rules and copy: [spec.md](spec.md#authentication---staff-otps).
 - **Phone (below 768 pixels):** the single-box login is primary, with a **Log in via QR** button that reveals the QR code on click.
 - **Wide (768 pixels and up, web and Electron):** a split screen shows the QR code already visible beside the single-box login.
-- Each step carries one line of context under its heading. Staff read **Use the account your owner set up for you**.
 - The code prompt uses neutral copy: **Enter code** and **Code**. User-facing sign-in, code and proof prompts never name Telegram or any delivery service.
 - A rejected code stays visible for correction, and the prompt states **It works once and stops working after 5 minutes**.
 - The QR wait keeps **Waiting for approval. Keep this page open** visible, and the login code reads at section size in the code font so it can be read aloud.

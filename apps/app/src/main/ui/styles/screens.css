@@ -450,7 +450,13 @@
   flex-direction: column;
   gap: var(--space-unit);
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.register-menu::-webkit-scrollbar {
+  display: none;
 }
 
 .register-menu-item {
@@ -1046,6 +1052,13 @@
 
 .register-filter-menu.ui-menu {
   inline-size: min(20rem, var(--popup-available-inline-size));
+}
+
+/* The filter viewport runs edge to edge inside the popup so its dividers
+   span the whole surface without widening the scrollport. */
+.register-filter-menu-scroll {
+  margin-inline: calc(-1 * var(--menu-padding));
+  padding-inline: var(--menu-padding);
 }
 
 .register-filter-submenu.ui-menu {
@@ -2609,6 +2622,9 @@ button.receipt-title {
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
+  .register-summary .metric-strip-notes::-webkit-scrollbar {
+    display: none;
+  }
   /* A summary whose figures carry no note still reserves the same strip, so
      the toolbar under it starts at one fixed height whether notes arrive
      with the data or not. The placeholder is invisible and aria-hidden. */
@@ -2624,12 +2640,9 @@ button.receipt-title {
     flex-wrap: nowrap;
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    /* A chip row that overflows keeps a thin visible rail, so a chip cut at
-       the row's edge (such as "With job" on Home) still shows a scroll cue.
-       The rail is the affordance: no translucent fade masks the cut text. */
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--foreground) 24%, transparent)
-      transparent;
+    /* A chip row that overflows scrolls sideways with no scrollbar rail;
+       touch, wheel and keyboard scrolling stay intact. */
+    scrollbar-width: none;
     scroll-snap-type: x proximity;
     /* A page-level strip keeps one surface padding of air around its chips:
        this start margin plus the row's own focus-room padding lifts the first
@@ -2671,16 +2684,10 @@ button.receipt-title {
     padding-inline: var(--focus-room) var(--space-grid);
     scroll-padding-inline: var(--focus-room) var(--space-grid);
     overflow-x: auto;
+    scrollbar-width: none;
   }
   .section-chips::-webkit-scrollbar {
-    height: 8px;
-  }
-  .section-chips::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  .section-chips::-webkit-scrollbar-thumb {
-    border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--foreground) 24%, transparent);
+    display: none;
   }
   .section-chips > * {
     flex: 0 0 auto;

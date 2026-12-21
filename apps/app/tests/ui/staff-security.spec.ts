@@ -39,8 +39,8 @@ async function expectProofDialog(page: Page) {
   const text = await proof.evaluate(
     (element) => (element as HTMLElement).innerText,
   );
-  expect(text).toContain("Enter the 8-digit code to continue.");
   expect(text).not.toMatch(/telegram|authenticator/i);
+  await expect(proof.getByLabel("Code", { exact: true })).toBeVisible();
   return proof;
 }
 

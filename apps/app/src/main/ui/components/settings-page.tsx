@@ -59,7 +59,6 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { noDragStyle } from "@/ui/components/title-bar";
-import { useTooltip } from "@/ui/components/ui/tooltip";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
@@ -265,9 +264,8 @@ function SkinOption({
   checked: boolean;
   onSelect: (value: Skin) => void;
 }) {
-  const tooltip = useTooltip(option.description);
   return (
-    <label className="skin-option" {...tooltip}>
+    <label className="skin-option">
       <input
         type="radio"
         name="appearance-skin"
@@ -275,7 +273,6 @@ function SkinOption({
         checked={checked}
         onChange={() => onSelect(option.value)}
         className="sr-only"
-        aria-label={`${option.label}: ${option.description}`}
       />
       <span className="skin-preview" data-skin={option.value} aria-hidden>
         <span className="skin-preview-sidebar">
@@ -316,9 +313,6 @@ function AppearancePane() {
     <div className="settings-appearance">
       <fieldset id="setting-color-mode" className="appearance-section">
         <legend className="appearance-legend">Color mode</legend>
-        <p className="appearance-hint">
-          Follows this device, or stays light or dark.
-        </p>
         <div className="mode-options">
           {THEME_OPTIONS.map((option) => (
             <label key={option.value} className="mode-option">
@@ -348,9 +342,6 @@ function AppearancePane() {
       </fieldset>
       <fieldset id="setting-theme" className="appearance-section">
         <legend className="appearance-legend">Theme</legend>
-        <p className="appearance-hint">
-          Every theme includes light and dark colors.
-        </p>
         <div className="skin-options">
           {SKINS.map((option) => (
             <SkinOption

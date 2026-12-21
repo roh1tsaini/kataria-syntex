@@ -9,35 +9,30 @@ export const MASTER_LISTS = [
     label: "Companies",
     singular: "company",
     emptyTitle: "No companies yet",
-    description: "Your company details.",
   },
   {
     kind: "party",
     label: "Parties",
     singular: "party",
     emptyTitle: "No parties yet",
-    description: "Parties shared across companies.",
   },
   {
     kind: "color",
     label: "Color book",
     singular: "color",
     emptyTitle: "No colors yet",
-    description: "Color names, shared across companies.",
   },
   {
     kind: "quality",
     label: "Denier / quality",
     singular: "denier / quality",
     emptyTitle: "No denier or quality names yet",
-    description: "The shared names picked in material entries.",
   },
   {
     kind: "tare_item",
     label: "Tare items",
     singular: "tare item",
     emptyTitle: "No tare items yet",
-    description: "Tare item weights, shared across companies.",
   },
 ] as const;
 

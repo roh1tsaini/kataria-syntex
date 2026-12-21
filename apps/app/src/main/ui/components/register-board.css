@@ -82,42 +82,14 @@
   overscroll-behavior-inline: contain;
   contain: layout style;
   border-radius: var(--radius-surface);
+  scrollbar-width: none;
 }
 
-/* A board wider than its panel scrolls sideways, and the overflow stays
-   discoverable at rest: a thin rail in the shared scrollbar tokens, the
-   same pair the job-work tables wear, so a cut column reads as reachable
-   rather than lost. A fitted board clips instead and paints no rail.
-   Chromium ignores ::-webkit-scrollbar on an element whose computed
-   scrollbar-color or scrollbar-width is not auto, and the root sets
-   scrollbar-color globally (the property inherits), so engines with the
-   webkit pseudo reset both to auto and paint the explicit rail below;
-   engines without it (Firefox) take the standard pair instead. */
-@supports selector(::-webkit-scrollbar) {
-  .register-board-scroll {
-    scrollbar-color: auto;
-    scrollbar-width: auto;
-  }
-}
-
-@supports not selector(::-webkit-scrollbar) {
-  .register-board-scroll {
-    scrollbar-width: thin;
-    scrollbar-color: var(--muted-foreground) var(--muted);
-  }
-}
-
+/* A board wider than its panel scrolls sideways without painting a scrollbar
+   rail; touch, wheel and keyboard scrolling still reach every column. A
+   fitted board clips instead and paints no rail. */
 .register-board-scroll::-webkit-scrollbar {
-  height: 6px;
-}
-
-.register-board-scroll::-webkit-scrollbar-track {
-  background: var(--muted);
-}
-
-.register-board-scroll::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-full);
-  background: var(--muted-foreground);
+  display: none;
 }
 
 .register-board-scroll[data-phone] {
@@ -138,8 +110,8 @@
 }
 
 /* A wide board that overflows sideways keeps one flat, opaque cue above its
- * inline end until the board reaches that end. The rail paints at the board's
- * bottom edge, which can sit below the fold, so the cut column needs an
+ * inline end until the board reaches that end. The scrollbar rail is hidden,
+ * and sideways travel can sit below the fold, so the cut column needs an
  * above-the-fold affordance of its own. The cue is the scroller's next
  * sibling, so the scroller's measured attributes answer its visibility with
  * a sibling combinator, never a :has() walk. Phone boards show one column
@@ -208,8 +180,7 @@
   /* 14.25rem (228px) lets four lanes plus their three 8px gaps fit the
      962px a 1280px laptop gives the board with the sidebar open
      (4 x 228 + 3 x 8 = 936px), so no lane is cut off at the standard
-     laptop width; a narrower panel still scrolls sideways on the rail
-     above. */
+     laptop width; a narrower panel still scrolls sideways. */
   min-width: 14.25rem;
   padding: var(--board-column-padding);
   border-radius: var(--radius-surface);

@@ -419,11 +419,12 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
               >
                 {allowed ? "You’re all set" : "Setup complete"}
               </h1>
-              <p className="perm-setup-summary">
-                {allowed
-                  ? "Threads has everything it needs on this device."
-                  : "Allow anything you skipped later in Settings, or when a feature needs it."}
-              </p>
+              {!allowed && (
+                <p className="perm-setup-summary">
+                  Allow anything you skipped later in Settings, or when a
+                  feature needs it.
+                </p>
+              )}
               <ul className="perm-summary" aria-label="Permissions">
                 {DEVICE_PERMISSIONS.map((item) => {
                   const itemStatus = statuses?.[item.key] ?? null;

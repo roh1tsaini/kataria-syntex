@@ -314,9 +314,9 @@ function HomeSkeleton() {
             <CountPillSkeleton />
           </div>
           {/* A work role that reads none of the four sources gets no search
-           * or note on the loaded screen; here the controls are the real
-           * thing, disabled while the records resolve. Phone draws neither:
-           * its section chips replace the switch. */}
+           * on the loaded screen; here the controls are the real thing,
+           * disabled while the records resolve. Phone draws no toolbar: its
+           * section chips replace the switch. */}
           {boardColumns > 0 && !phone && (
             <div className="register-toolbar process-toolbar">
               <InputGroup className="register-search" role="search">
@@ -367,28 +367,6 @@ function HomeSkeleton() {
             </div>
           )}
         </div>
-        {boardColumns > 0 && (
-          <div className="register-note" role="note">
-            <Info aria-hidden />
-            <div className="process-note-line">
-              <span>Only records that still need action appear </span>
-              <span className="process-why-unit">
-                {[
-                  "here.\u00A0",
-                  <button
-                    key="why"
-                    type="button"
-                    className="process-why-trigger"
-                    data-variant="link"
-                    disabled
-                  >
-                    Why?
-                  </button>,
-                ]}
-              </span>
-            </div>
-          </div>
-        )}
         {boardColumns > 0 && phone && (
           <div className="contents" inert>
             <RegisterSectionChips
@@ -1008,9 +986,8 @@ function ColorRecipesSkeleton() {
 function MastersSkeleton() {
   const canManage = useActionAllowed("masters.manage");
   const [params] = useSearchParams();
-  // The list the address points at owns the toolbar's scope line; an absent
-  // or unknown list opens Companies, exactly as the loaded page resolves it,
-  // so a deep link's description wraps to the loaded list's own lines.
+  // An absent or unknown list opens Companies, exactly as the loaded page
+  // resolves it.
   const list =
     MASTER_LISTS.find((item) => item.kind === params.get("list")) ??
     MASTER_LISTS[0];
@@ -1041,7 +1018,6 @@ function MastersSkeleton() {
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           showFilters={false}
-          description={list.description}
           title={list.label}
           searchLabel={MASTER_SEARCH[list.kind]}
           placeholder={MASTER_SEARCH[list.kind]}

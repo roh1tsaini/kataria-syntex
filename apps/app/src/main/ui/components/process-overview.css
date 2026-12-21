@@ -2,66 +2,6 @@
   min-width: 0;
 }
 
-/* The note reads as one inline sentence. Its final word and the Why? trigger
-   form one unbreakable inline unit, so the trigger never wraps onto a line of
-   its own on a narrow phone. */
-.process-note-line {
-  display: block;
-  min-width: 0;
-}
-
-.process-why-unit {
-  white-space: nowrap;
-}
-
-.process-why-trigger {
-  position: relative;
-  /* Keeps the sentence's word space next to the non-breaking space that
-     binds the trigger to the last word; a margin opens no break opportunity,
-     so the pair still wraps as one unit. */
-  margin-inline-start: var(--space-1);
-  padding: 0;
-  border: var(--border-w) solid transparent;
-  border-radius: var(--shape-sm);
-  background: transparent;
-  color: var(--primary);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  line-height: inherit;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
-}
-
-/* The why trigger reads as a quiet inline word but keeps a full touch target
-   around itself, so a thumb reaches it on a phone or any coarse pointer. */
-.process-why-trigger::after {
-  position: absolute;
-  inset: min(0px, calc((1lh - var(--touch-min)) / 2)) calc(-1 * var(--space-2));
-  content: "";
-}
-
-@media (hover: hover) {
-  .process-why-trigger:hover {
-    text-decoration: underline;
-  }
-}
-
-.process-why-trigger:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-
-.process-why-popover.ui-popover {
-  max-width: min(22rem, calc(100vw - var(--space-6)));
-  padding: var(--space-grid);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-  color: var(--muted-foreground);
-}
-
 .process-overview .data-table td {
   white-space: normal;
   overflow-wrap: anywhere;

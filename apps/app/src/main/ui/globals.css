@@ -438,7 +438,6 @@
       .draft-pick-row,
       .record-link,
       button.receipt-title,
-      .process-why-trigger,
       .history-time-trigger,
       .data-table tbody td,
       .master-list-nav a,
@@ -1114,6 +1113,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: clip;
   }
   [data-shell="desktop"] .app-shell-root,
   [data-shell="desktop"] .app-shell-col {
@@ -1124,6 +1124,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: clip;
   }
   /* The shell owns its drag surfaces; the global strip would cover them. */
   :root[data-shell-mounted] .chrome-drag-strip {
@@ -1162,13 +1163,6 @@
   [data-slot="select-item"],
   [data-slot="combobox-item"] {
     min-height: var(--row-h-menu);
-  }
-  [data-slot="select-content"],
-  [data-slot="combobox-list"],
-  [data-slot="combobox-content"],
-  [data-slot="popover-content"],
-  .ui-field-sheet-scroll {
-    scrollbar-width: thin;
   }
   table {
     font-variant-numeric: tabular-nums;

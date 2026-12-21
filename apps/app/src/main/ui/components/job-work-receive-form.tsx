@@ -1643,7 +1643,6 @@ export function JobWorkReceiveForm({
               value={workerChallanNo}
               enterKeyHint="next"
               maxLength={60}
-              placeholder="The worker's own challan number"
               onChange={(event) => setWorkerChallanNo(event.target.value)}
             />
           </Field>
@@ -1652,7 +1651,7 @@ export function JobWorkReceiveForm({
             value={orderId}
             options={orderOptions}
             placeholder="Link an order"
-            description="Optional. An order never blocks a receive."
+            description="An order never blocks a receive."
             optional
             clearLabel="None"
             onChange={(id) => {

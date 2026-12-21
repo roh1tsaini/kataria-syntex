@@ -1557,13 +1557,13 @@ export function JobWorkPage() {
                               ? "No job work sends yet"
                               : "Choose a company first"}
                         </EmptyTitle>
-                        <EmptyDescription>
-                          {noCompany
-                            ? "Job work records and their numbers belong to one company."
-                            : companyId
-                              ? "Sends to job workers, with their boxes or loose rows, appear here."
+                        {(!companyId || noCompany) && (
+                          <EmptyDescription>
+                            {noCompany
+                              ? "Job work records and their numbers belong to one company."
                               : "Job work records and their numbers belong to one company. Choose it from the company switcher."}
-                        </EmptyDescription>
+                          </EmptyDescription>
+                        )}
                       </EmptyHeader>
                       {noCompany && canAddCompany && (
                         <EmptyContent>
@@ -1735,13 +1735,13 @@ export function JobWorkPage() {
                               ? "No job work receives yet"
                               : "Choose a company first"}
                         </EmptyTitle>
-                        <EmptyDescription>
-                          {noCompany
-                            ? "Job work records and their numbers belong to one company."
-                            : companyId
-                              ? "Yarn received back from job workers, with good and reject weights, appears here."
+                        {(!companyId || noCompany) && (
+                          <EmptyDescription>
+                            {noCompany
+                              ? "Job work records and their numbers belong to one company."
                               : "Job work records and their numbers belong to one company. Choose it from the company switcher."}
-                        </EmptyDescription>
+                          </EmptyDescription>
+                        )}
                       </EmptyHeader>
                       {noCompany && canAddCompany && (
                         <EmptyContent>

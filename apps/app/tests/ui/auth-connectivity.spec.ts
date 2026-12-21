@@ -86,9 +86,7 @@ test("code sign-in preserves a rejected code without creating another request", 
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   // The challenge answer and the code step stay neutral: no ticket, no
   // delivery channel, no authenticator named anywhere on the screen.
-  await expect(
-    page.getByText("Enter the 8-digit code to continue.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
   const screen = await page.evaluate(
     () => document.querySelector("main")?.innerText ?? "",
   );

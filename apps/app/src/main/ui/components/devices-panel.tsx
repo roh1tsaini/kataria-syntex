@@ -242,10 +242,6 @@ export function DevicesPanel({
             >
               Signed-in devices
             </h2>
-            <p className="settings-section-hint">
-              Review signed-in sessions and revoke access for devices you do not
-              use.
-            </p>
           </div>
           {onSignInDevice && (
             <span id="setting-sign-in-device">

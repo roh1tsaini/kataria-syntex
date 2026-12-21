@@ -187,8 +187,14 @@
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   list-style: none;
+}
+
+.draft-pick-list::-webkit-scrollbar {
+  display: none;
 }
 
 .draft-pick-row {

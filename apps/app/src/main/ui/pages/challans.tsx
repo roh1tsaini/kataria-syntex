@@ -910,13 +910,13 @@ export function ChallansPage() {
                           ? "No challans yet"
                           : "Choose a company first"}
                     </EmptyTitle>
-                    <EmptyDescription>
-                      {noCompany
-                        ? "Challan records and their numbers belong to one company."
-                        : companyId
-                          ? "Saved challans with their party, item rows and reference details appear here."
+                    {(!companyId || noCompany) && (
+                      <EmptyDescription>
+                        {noCompany
+                          ? "Challan records and their numbers belong to one company."
                           : "Challan records and their numbers belong to one company. Choose it from the company switcher."}
-                    </EmptyDescription>
+                      </EmptyDescription>
+                    )}
                   </EmptyHeader>
                   {noCompany && canAddCompany && (
                     <EmptyContent>

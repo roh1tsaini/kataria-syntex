@@ -214,7 +214,6 @@ test("the same Telegram administrator add resumes once after the owner code proo
   const proofText = await proof.evaluate(
     (element) => (element as HTMLElement).innerText,
   );
-  expect(proofText).toContain("Enter the 8-digit code to continue.");
   expect(proofText).not.toMatch(/telegram|authenticator/i);
   await expect(idField).toHaveValue("745671239");
   await proof.getByLabel("Code", { exact: true }).fill(DEMO_CODE);

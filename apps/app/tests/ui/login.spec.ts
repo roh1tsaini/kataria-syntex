@@ -80,11 +80,6 @@ for (const mode of ["light", "dark"] as const) {
     await expect(
       page.getByRole("heading", { name: "Sign in", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByText("Use your username, email or phone to continue.", {
-        exact: true,
-      }),
-    ).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: /^(Owner|Staff)$/ }),
@@ -105,9 +100,6 @@ for (const mode of ["light", "dark"] as const) {
     await identifier.fill("operator");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     // The code step keeps the copy neutral and focuses the code field.
-    await expect(
-      page.getByText("Enter the 8-digit code to continue.", { exact: true }),
-    ).toBeVisible();
     const code = page.getByLabel("Code", { exact: true });
     await expect(code).toBeVisible();
     await expect(code).toBeFocused();

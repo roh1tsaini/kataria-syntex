@@ -47,7 +47,6 @@ import {
   RegisterCardFacts,
 } from "@/ui/components/register-chrome";
 import {
-  REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -70,7 +69,6 @@ import {
 } from "@/ui/components/ui/dialog";
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -571,7 +569,6 @@ function ColorRecipeFormDialog({
                   rows={3}
                   maxLength={1000}
                   value={note}
-                  placeholder="Optional note"
                   aria-invalid={Boolean(fieldErrors.note) || undefined}
                   aria-describedby={
                     fieldErrors.note ? `${noteId}-error` : undefined
@@ -836,16 +833,10 @@ export function ColorRecipesPage() {
                       <FlaskConical aria-hidden />
                     </EmptyMedia>
                     <EmptyTitle>No color recipes yet</EmptyTitle>
-                    <EmptyDescription>
-                      Color recipes appear here once added.
-                    </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : filtered.length === 0 ? (
-                <RegisterNoMatches
-                  description={REGISTER_NO_MATCH_SEARCH}
-                  onClear={() => setSearch("")}
-                />
+                <RegisterNoMatches onClear={() => setSearch("")} />
               ) : phone ? (
                 <ColorRecipeCardList
                   rows={reveal.rows}

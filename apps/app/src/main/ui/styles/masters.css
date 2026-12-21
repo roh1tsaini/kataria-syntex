@@ -47,9 +47,14 @@
   flex-direction: column;
   gap: var(--space-group);
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   padding: var(--overlay-padding);
+}
+
+.master-dialog-body::-webkit-scrollbar {
+  display: none;
 }
 
 /* The form body answers its own inline size, so field grids reflow on the

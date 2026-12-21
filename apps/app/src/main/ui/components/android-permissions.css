@@ -483,8 +483,14 @@
   flex-direction: column;
   gap: var(--space-3);
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: var(--space-grid) var(--overlay-padding) var(--overlay-padding);
+}
+
+.perm-sheet-body::-webkit-scrollbar {
+  display: none;
 }
 
 /* Cards inside the 28px island keep concentric corners. */
@@ -513,6 +519,12 @@
 @media (max-height: 640px) {
   .ui-form-dialog.perm-sheet {
     overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+  }
+
+  .ui-form-dialog.perm-sheet::-webkit-scrollbar {
+    display: none;
   }
 }
 

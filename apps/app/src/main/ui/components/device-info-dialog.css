@@ -70,8 +70,14 @@
   flex-direction: column;
   gap: var(--space-grid);
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: var(--overlay-padding);
+}
+
+.device-popup-body::-webkit-scrollbar {
+  display: none;
 }
 
 /* Never shrink inside the scrolling body: long device details must stay

@@ -335,15 +335,15 @@ test("Home and Packing keep named summary details and stable inline copy", () =>
   const skeletons = stripJsComments(
     readApp("src/main/ui/components/page-skeletons.tsx"),
   );
-  expect(overview).toContain('className="process-why-unit"');
-  expect(overview).toMatch(/"here\.\\u00A0",\s*<Popover key="why">/);
-  expect(skeletons).toContain('className="process-why-unit"');
-  expect(skeletons).toMatch(/"here\.\\u00A0",\s*<button\s+key="why"/);
+  expect(overview).not.toContain("process-why-unit");
+  expect(overview).not.toContain("Only records that still need action");
+  expect(skeletons).not.toContain("process-why-unit");
+  expect(skeletons).not.toContain("Only records that still need action");
   expect(
     cssRules(readApp("src/main/ui/components/process-overview.css")).find(
       (rule) => rule.selector === ".process-why-unit",
-    )?.body,
-  ).toBe("white-space: nowrap;");
+    ),
+  ).toBeUndefined();
 
   expect(overview).toContain(
     'record.challanType === "custom" ? record.customHeading : null',

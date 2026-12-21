@@ -500,9 +500,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "open-masters": BookOpen,
 };
 
-const ALL_SEARCH_HINT =
-  "Search by order, challan, lot, box, party, shade, or setting.";
-
 export type SearchFilterId =
   | "all"
   | "orders"
@@ -1301,21 +1298,8 @@ function RouteSearchList({
       })}
     </div>
   );
-  // Before anything is typed, a chip either shows local rows it introduces
-  // (phone quick actions, settings links are complete without a query) or
-  // nothing at all, in which case the prompt keeps the panel from reading as
-  // a blank area.
-  const prompt =
-    !trimmed && (rows.length === 0 || (phone && filter.id === "all"));
   const statuses = (
     <>
-      {prompt && (
-        <p className="search-status search-feedback">
-          {filter.id === "all"
-            ? ALL_SEARCH_HINT
-            : `Type to search ${foldSearch(filter.label)}.`}
-        </p>
-      )}
       {trimmed && (loading || pending) && (
         <p className="search-status search-feedback" role="status">
           Searching…
@@ -1336,7 +1320,6 @@ function RouteSearchList({
       {settled && rows.length === 0 && (
         <p className="search-status search-feedback search-empty" role="status">
           <span className="search-empty-title">No results found.</span>
-          <span>Try a different code, party, or setting.</span>
         </p>
       )}
     </>
@@ -1437,7 +1420,7 @@ function RouteSearchList({
           ? "No matches"
           : !trimmed && filter.id !== "all"
             ? `Search ${foldSearch(filter.label)}`
-            : ALL_SEARCH_HINT;
+            : "";
   return (
     <>
       <div className="command-palette-header">

@@ -35,8 +35,20 @@ async function edgeOf(locator: Locator): Promise<EdgeState> {
 test("a cut-off filter submenu scrolls inside the popup with no fade or shadow", async ({
   page,
   isMobile,
+  demoApi,
 }) => {
   test.skip(Boolean(isMobile), "Phone opens the option sheet instead");
+  // The demo ships 7 parties plus All parties (8 options), under the 9-option
+  // search threshold; seed two more so the submenu is searchable and its list
+  // overflows the short viewport.
+  for (const name of ["Extra Party One", "Extra Party Two"]) {
+    const created = await demoApi.request("http://demo.test/api/parties", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    expect(created.status).toBe(201);
+  }
   // A short window leaves the long option list taller than the viewport.
   await page.setViewportSize({ width: 1440, height: 360 });
   await page.goto("/orders");
@@ -115,6 +127,12 @@ test("the compact filter menu scrolls its rows with no fade or shadow", async ({
   await expect(popover).toBeVisible();
   const viewport = popover.locator(".ui-popup-scroll");
   await expect(viewport).toBeVisible();
+  await expect(viewport).toHaveCSS("overflow-x", "hidden");
+  await expect(viewport).toHaveCSS("scrollbar-width", "none");
+  expect(
+    await viewport.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    "the compact filter menu never grows a horizontal scrollbar",
+  ).toBe(true);
 
   // The compact menu has no separate heading or footer surface.
   await expect(
@@ -197,7 +215,7 @@ test("the calendar popover keeps its grid scrolling with no fade or shadow", asy
   await expect(popover).toHaveCSS("mask-image", "none");
   await expect(popover).toHaveCSS("box-shadow", "none");
   await expect(popover).toHaveCSS("backdrop-filter", "none");
-  await expect(viewport).toHaveCSS("scrollbar-width", "thin");
+  await expect(viewport).toHaveCSS("scrollbar-width", "none");
 
   await expect
     .poll(async () => (await edgeOf(viewport)).overflow)

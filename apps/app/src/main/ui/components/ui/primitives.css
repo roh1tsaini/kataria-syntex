@@ -534,13 +534,19 @@
    stays `display: flex; flex-direction: column; overflow: hidden` around it, so
    the list ends exactly at the popup's padded edge. `min-height` lets the
    viewport give way to the popup's `max-height` and scroll what no longer
-   fits. */
+   fits. It hides its scrollbar rail and never scrolls sideways. */
 .ui-popup-scroll {
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   contain: layout style;
+  scrollbar-width: none;
+}
+
+.ui-popup-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .ui-select-menu {
@@ -784,8 +790,14 @@
    the scroller from below: lower options always stay reachable by
    scrolling, and focus scrolling lands clear of the keys. */
 .ui-field-sheet-scroll {
+  overflow-x: hidden;
+  scrollbar-width: none;
   padding-bottom: var(--sheet-keyboard-pad, 0px);
   scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
+}
+
+.ui-field-sheet-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .ui-popover {
@@ -869,7 +881,13 @@
   flex-direction: column;
   gap: var(--overlay-padding);
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.ui-dialog-body::-webkit-scrollbar {
+  display: none;
 }
 
 /* A dialog that renders a Close circle reserves its corner in the header. The
@@ -1012,6 +1030,11 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.ui-compact-dialog::-webkit-scrollbar {
+  display: none;
 }
 
 .ui-compact-dialog-sm {
@@ -1057,15 +1080,21 @@
 .ui-form-sheet-choice-scroll {
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   contain: layout style;
-  /* Scroll edge to edge so focus outlines and the scrollbar are never cut. */
+  scrollbar-width: none;
+  /* Scroll edge to edge so focus outlines are never cut. */
   margin-inline: calc(-1 * var(--overlay-padding));
   padding-inline: var(--overlay-padding);
   /* Keyboard scroll room, set by the sheet controller while the keyboard
      covers part of the island, so focus scrolling clears the keys. */
   padding-bottom: var(--sheet-keyboard-pad, 0px);
   scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
+}
+
+.ui-form-sheet-choice-scroll::-webkit-scrollbar {
+  display: none;
 }
 /* The island's own padding already closes the bottom edge. */
 .ui-form-sheet-choice .ui-field-sheet-body {
@@ -1098,10 +1127,10 @@
   padding: var(--calendar-padding);
 }
 
-/* The calendar keeps its thin scrollbar on the viewport that scrolls it, so
+/* The calendar hides its scrollbar rail on the viewport that scrolls it, so
    the popover's own edge never moves. */
 .date-picker-popover > .ui-popup-scroll {
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .date-picker {
@@ -1205,7 +1234,11 @@
   .ui-field-sheet .ui-calendar {
     overflow-x: auto;
     overscroll-behavior-inline: contain;
-    scrollbar-width: thin;
+    scrollbar-width: none;
+  }
+
+  .ui-field-sheet .ui-calendar::-webkit-scrollbar {
+    display: none;
   }
 
   .ui-field-sheet .calendar-grid {
@@ -1696,9 +1729,11 @@
   contain: layout style;
   flex: 1 1 auto;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
-  /* Scroll edge to edge so focus outlines and the scrollbar are never cut,
-     and so the fields run to the island's bottom edge. */
+  scrollbar-width: none;
+  /* Scroll edge to edge so focus outlines are never cut, and so the fields
+     run to the island's bottom edge. */
   margin-inline: calc(-1 * var(--row-sheet-scroll-room));
   margin-block-end: calc(-1 * var(--overlay-padding));
   padding-block: var(--space-grid);
@@ -1713,10 +1748,20 @@
   );
 }
 
+.row-sheet-body::-webkit-scrollbar {
+  display: none;
+}
+
 @media (max-height: 640px) {
   .ui-form-dialog.row-sheet {
     overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .ui-form-dialog.row-sheet::-webkit-scrollbar {
+    display: none;
   }
 }
 

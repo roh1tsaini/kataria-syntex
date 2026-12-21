@@ -250,7 +250,7 @@ export function FieldActionSheet({
             }
           />
           <SheetHostContext.Provider value={context}>
-            <div className="ui-field-sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="ui-field-sheet-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
               <div className="ui-field-sheet-primary" hidden={Boolean(choice)}>
                 {body}
               </div>

@@ -542,12 +542,6 @@ legend.contrast-group-title {
 legend.contrast-group-title + * {
   clear: both;
 }
-.contrast-group-hint {
-  margin-top: var(--space-2);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: 1.5;
-}
 .contrast-choices {
   display: grid;
   grid-template-columns: repeat(var(--contrast-columns, 3), minmax(0, 1fr));
@@ -772,9 +766,6 @@ legend.contrast-group-title + * {
 }
 .contrast-switch-row .contrast-group-title {
   margin-bottom: 0;
-}
-.contrast-switch-row .contrast-group-hint {
-  margin-top: var(--space-unit);
 }
 /* The button is the touch target; the visible track sits inside it. */
 .appearance-switch {

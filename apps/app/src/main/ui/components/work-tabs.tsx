@@ -980,7 +980,7 @@ export function WorkTabBar({
             <Menu.Popup
               aria-label="New work tab pages"
               data-slot="menu-content"
-              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none"
+              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {SECTIONS.map((section) => {
                 const items = section.items.filter(

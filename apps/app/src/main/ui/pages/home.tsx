@@ -44,7 +44,6 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -520,10 +519,6 @@ export function HomePage() {
                     <Building2 aria-hidden />
                   </EmptyMedia>
                   <EmptyTitle>Add a company first</EmptyTitle>
-                  <EmptyDescription>
-                    Add your company to start recording orders, packing and
-                    challans.
-                  </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             </RegisterCard>
@@ -588,7 +583,6 @@ export function HomePage() {
                 onView={setView}
                 onOrderStatus={openOrderStatus}
                 onOpenTask={openTask}
-                moreActive={hasNextPage}
                 sentinelRef={sentinelRef}
                 revealStart={revealStart}
                 revealEnd={revealEnd}

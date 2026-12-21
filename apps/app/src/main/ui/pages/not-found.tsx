@@ -3,7 +3,6 @@ import { FileQuestionMark } from "lucide-react";
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -41,10 +40,6 @@ export function NotFoundPage() {
           >
             Page not found
           </EmptyTitle>
-          {/* Concise copy keeps "the app." from orphaning onto its own line
-              on a narrow phone; the empty state deliberately avoids
-              text-balance. */}
-          <EmptyDescription>No page lives at this address.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button render={<Link to="/" />} nativeButton={false}>

@@ -114,15 +114,6 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Why? states what the board holds and that quantities stay per source.
-  await page.getByRole("button", { name: "Why?", exact: true }).click();
-  await expect(
-    page.getByText(
-      /sends still out with a job worker, packing with a free box, and recent challans/,
-    ),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
@@ -176,12 +167,6 @@ test("Home names its queue, states the count and swaps in one no-match state", a
   // "No records here" beside a second message saying the search found nothing.
   await expect(
     page.getByText("No matching records", { exact: true }),
-  ).toBeVisible();
-  // Home has no filter fields, so the wording never offers to remove a filter.
-  await expect(
-    page.getByText("Try a different search to see more records.", {
-      exact: true,
-    }),
   ).toBeVisible();
   await expect(board).toHaveCount(0);
   await page.getByRole("button", { name: "Clear all", exact: true }).click();
@@ -239,11 +224,6 @@ test("phone Home starts on All and its chips filter one section at a time", asyn
   await expect(chip("Challans")).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByText("Nothing in this section", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Pick All or another section to see more records.", {
-      exact: true,
-    }),
   ).toBeVisible();
 
   await chip("Available packed stock").click();

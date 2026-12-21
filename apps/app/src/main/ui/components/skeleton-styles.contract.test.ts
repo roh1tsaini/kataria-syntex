@@ -2490,6 +2490,12 @@ test("vignette fades and shade strips are gone from every surface", () => {
   expect(viewport, "the popup viewport owns the scroll").toContain(
     "overflow-y:auto;",
   );
+  expect(viewport, "the popup viewport guards horizontal overflow").toContain(
+    "overflow-x:hidden;",
+  );
+  expect(viewport, "the popup viewport hides its scrollbar rail").toContain(
+    "scrollbar-width:none;",
+  );
   expect(viewport, "the popup viewport gives way to the popup's cap").toContain(
     "min-height:0;",
   );

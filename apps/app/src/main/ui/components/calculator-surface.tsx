@@ -503,9 +503,7 @@ function CalculatorTape({
       data-empty={history.length === 0 ? "" : undefined}
       inert={hidden || undefined}
     >
-      {history.length === 0 ? (
-        <p className="calculator-tape-hint">Past calculations appear here</p>
-      ) : (
+      {history.length > 0 && (
         <ol
           ref={tape}
           className="calculator-tape"
@@ -592,7 +590,6 @@ export function CalculatorHistoryPanel({
           <span className="calculator-history-empty-mark" aria-hidden="true">
             <History />
           </span>
-          <p>Past calculations appear here</p>
         </div>
       ) : (
         <ol className="calculator-history-list" aria-label="Past calculations">

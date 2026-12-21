@@ -18,8 +18,7 @@ export function HistoryComparison({
   if (!created && before == null) {
     return (
       <p className="history-diff-note">
-        Earlier values are unavailable for this change. Comparison is
-        unavailable.
+        Earlier values are unavailable for this change.
       </p>
     );
   }

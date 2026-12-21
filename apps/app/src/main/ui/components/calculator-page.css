@@ -90,6 +90,7 @@
   /* A last-resort fallback for a window too short to hold the instrument at
      all; the tape gives up its room before this ever scrolls. */
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: none;
 }

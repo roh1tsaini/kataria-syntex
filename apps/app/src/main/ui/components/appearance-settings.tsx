@@ -46,7 +46,6 @@ export function TextSizeControl() {
   const id = useId();
   const titleId = `${id}-title`;
   const rangeId = `${id}-range`;
-  const hintId = `${id}-hint`;
   const captionId = `${id}-caption`;
   const isDefault = textSize === DEFAULT_TEXT_SIZE;
   const readoutTooltip = useTooltip("Double-click to go back to 100%");
@@ -68,9 +67,6 @@ export function TextSizeControl() {
       <h3 id={titleId} className="appearance-legend">
         Text size
       </h3>
-      <p id={hintId} className="appearance-hint">
-        Drag the slider or tap a quick size.
-      </p>
       <div
         className="text-size-control"
         style={{ "--text-fraction": textFraction(textSize) } as CSSProperties}
@@ -129,7 +125,7 @@ export function TextSizeControl() {
               value={textSize}
               aria-label="Text size"
               aria-valuetext={`${textSize} percent`}
-              aria-describedby={`${captionId} ${hintId}`}
+              aria-describedby={captionId}
               onChange={(event) => setTextSize(Number(event.target.value))}
               onPointerDown={(event) => {
                 if (event.button !== 0) {
@@ -281,9 +277,6 @@ export function AppearancePreview() {
       <h3 id={titleId} className="appearance-legend">
         Preview
       </h3>
-      <p className="appearance-hint">
-        Changes with text size, theme and contrast.
-      </p>
       <div
         className="appearance-preview"
         role="img"
@@ -332,7 +325,6 @@ export function AppearancePreview() {
 type ChoiceOption<T extends string> = {
   value: T;
   label: string;
-  description: string;
 };
 
 function ContrastChoices<T extends string>({
@@ -350,10 +342,8 @@ function ContrastChoices<T extends string>({
   onChange: (value: T) => void;
   sample: "text" | "border";
 }) {
-  const id = useId();
-  const selected = options.find((option) => option.value === value);
   return (
-    <fieldset className="contrast-group" aria-describedby={`${id}-hint`}>
+    <fieldset className="contrast-group">
       <legend className="contrast-group-title">{title}</legend>
       <div className="contrast-choices" data-count={options.length}>
         {options.map((option) => (
@@ -365,7 +355,6 @@ function ContrastChoices<T extends string>({
               checked={value === option.value}
               onChange={() => onChange(option.value)}
               className="sr-only"
-              aria-describedby={`${id}-${option.value}`}
             />
             <span
               className="contrast-sample"
@@ -389,14 +378,6 @@ function ContrastChoices<T extends string>({
           </label>
         ))}
       </div>
-      {options.map((option) => (
-        <span key={option.value} id={`${id}-${option.value}`} hidden>
-          {option.description}
-        </span>
-      ))}
-      <p id={`${id}-hint`} className="contrast-group-hint">
-        {selected?.description}
-      </p>
     </fieldset>
   );
 }
@@ -404,17 +385,14 @@ function ContrastChoices<T extends string>({
 function ContrastColorOption({
   option,
   checked,
-  describedBy,
   onSelect,
 }: {
   option: (typeof CONTRAST_COLORS)[number];
   checked: boolean;
-  describedBy: string;
   onSelect: (value: (typeof CONTRAST_COLORS)[number]["value"]) => void;
 }) {
-  const tooltip = useTooltip(option.description);
   return (
-    <label className="contrast-color-option" {...tooltip}>
+    <label className="contrast-color-option">
       <input
         type="radio"
         name="appearance-contrast-color"
@@ -422,7 +400,6 @@ function ContrastColorOption({
         checked={checked}
         onChange={() => onSelect(option.value)}
         className="sr-only"
-        aria-describedby={describedBy}
       />
       <span
         className="contrast-swatch"
@@ -450,9 +427,6 @@ export function ContrastSettings() {
     contrast !== DEFAULT_CONTRAST ||
     borderContrast !== DEFAULT_BORDER_CONTRAST ||
     contrastColor !== DEFAULT_CONTRAST_COLOR;
-  const selectedColor = CONTRAST_COLORS.find(
-    (option) => option.value === contrastColor,
-  );
   return (
     <section
       id="setting-contrast"
@@ -475,10 +449,7 @@ export function ContrastSettings() {
           Reset contrast
         </Button>
       </div>
-      <p className="appearance-hint">
-        Make text, lines and surfaces easier to tell apart. Saved on this
-        device.
-      </p>
+      <p className="appearance-hint">Saved on this device.</p>
       <div className="contrast-panel">
         <ContrastChoices
           title="App contrast"
@@ -496,10 +467,7 @@ export function ContrastSettings() {
           onChange={setBorderContrast}
           sample="border"
         />
-        <fieldset
-          className="contrast-group"
-          aria-describedby={`${id}-color-hint`}
-        >
+        <fieldset className="contrast-group">
           <legend className="contrast-group-title">Contrast color</legend>
           <div className="contrast-colors">
             {CONTRAST_COLORS.map((option) => (
@@ -507,19 +475,10 @@ export function ContrastSettings() {
                 key={option.value}
                 option={option}
                 checked={contrastColor === option.value}
-                describedBy={`${id}-color-${option.value}`}
                 onSelect={setContrastColor}
               />
             ))}
           </div>
-          {CONTRAST_COLORS.map((option) => (
-            <span key={option.value} id={`${id}-color-${option.value}`} hidden>
-              {option.description}
-            </span>
-          ))}
-          <p id={`${id}-color-hint`} className="contrast-group-hint">
-            {selectedColor?.description}
-          </p>
         </fieldset>
       </div>
     </section>
@@ -545,13 +504,18 @@ export function HapticSettings() {
       <h3 id={`${id}-title`} className="appearance-legend">
         Haptic feedback
       </h3>
-      <p className="appearance-hint">
-        {supported
-          ? reducedMotion
-            ? "Light vibration on taps, scans, and alerts. Light taps pause while the device asks for reduced motion; alerts still vibrate."
-            : "Light vibration on taps, scans, and alerts when supported by this device."
-          : "Not available in this browser or device."}
-      </p>
+      {supported ? (
+        reducedMotion ? (
+          <p className="appearance-hint">
+            Light taps pause while the device asks for reduced motion; alerts
+            still vibrate.
+          </p>
+        ) : null
+      ) : (
+        <p className="appearance-hint">
+          Not available in this browser or device.
+        </p>
+      )}
       <div className="contrast-panel">
         <div className="contrast-group contrast-switch-row">
           <p id={`${id}-state`} className="contrast-group-title min-w-0 flex-1">

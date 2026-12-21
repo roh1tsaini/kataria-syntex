@@ -107,7 +107,7 @@ function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
     <ComboboxPrimitive.List
       data-slot="combobox-list"
       className={cn(
-        "flex max-h-[min(20rem,calc(var(--available-height)-1rem))] flex-col gap-1 overflow-y-auto overscroll-contain scroll-py-1 data-empty:p-0",
+        "flex max-h-[min(20rem,calc(var(--available-height)-1rem))] flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain scroll-py-1 data-empty:p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         className,
       )}
       {...props}

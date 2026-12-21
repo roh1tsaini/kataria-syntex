@@ -900,12 +900,9 @@ test("public pages and the Android permission list keep their chrome real", () =
     "the sign-in frame paints its real heading copy, never a bar",
   ).not.toContain("<Skeleton");
   // One sign-in screen for every role: the frame and the loaded card state
-  // the same title and description, so the handoff swaps like for like.
+  // the same title, so the handoff swaps like for like.
   const loadedAuth = readSource("..", "pages", "auth.tsx");
-  for (const copy of [
-    "Sign in",
-    "Use your username, email or phone to continue.",
-  ]) {
+  for (const copy of ["Sign in"]) {
     expect(auth, `the sign-in frame paints "${copy}"`).toContain(copy);
     expect(loadedAuth, `the loaded sign-in page paints "${copy}"`).toContain(
       copy,

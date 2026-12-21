@@ -17,13 +17,12 @@ const DEFAULT_SKIN: Skin = "tokyo";
 export const SKINS: readonly {
   value: Skin;
   label: string;
-  description: string;
 }[] = [
-  { value: "tokyo", label: "Tokyo", description: "Quiet indigo" },
-  { value: "solar-blue", label: "Solar Blue", description: "Clear and crisp" },
-  { value: "matcha", label: "Matcha", description: "Natural green" },
-  { value: "nord", label: "Nord", description: "Cool slate" },
-  { value: "graphite", label: "Graphite", description: "Pure essentials" },
+  { value: "tokyo", label: "Tokyo" },
+  { value: "solar-blue", label: "Solar Blue" },
+  { value: "matcha", label: "Matcha" },
+  { value: "nord", label: "Nord" },
+  { value: "graphite", label: "Graphite" },
 ];
 
 export const MIN_TEXT_SIZE = 90;
@@ -51,78 +50,29 @@ export const APPEARANCE_KEYS = {
 type Option<T extends string> = {
   value: T;
   label: string;
-  description: string;
 };
 
 export const CONTRASTS: readonly Option<Contrast>[] = [
-  {
-    value: "standard",
-    label: "Standard",
-    description: "Balanced colors for everyday work.",
-  },
-  {
-    value: "high",
-    label: "High",
-    description: "Stronger text, clearer edges and solid bars.",
-  },
-  {
-    value: "max",
-    label: "Maximum",
-    description: "Strongest text and edges for bright screens or tired eyes.",
-  },
+  { value: "standard", label: "Standard" },
+  { value: "high", label: "High" },
+  { value: "max", label: "Maximum" },
 ];
 
 export const BORDER_CONTRASTS: readonly Option<BorderContrast>[] = [
-  {
-    value: "subtle",
-    label: "Subtle",
-    description: "Softer, quieter lines between items.",
-  },
-  {
-    value: "standard",
-    label: "Standard",
-    description: "The theme's own lines.",
-  },
-  {
-    value: "strong",
-    label: "Strong",
-    description: "Clear lines around cards, fields, tables and rows.",
-  },
-  {
-    value: "bold",
-    label: "Bold",
-    description: "Strongest and slightly thicker lines.",
-  },
+  { value: "subtle", label: "Subtle" },
+  { value: "standard", label: "Standard" },
+  { value: "strong", label: "Strong" },
+  { value: "bold", label: "Bold" },
 ];
 
 export const CONTRAST_COLORS: readonly Option<ContrastColor>[] = [
-  {
-    value: "default",
-    label: "Default",
-    description: "The theme's own edges and focus ring.",
-  },
-  {
-    value: "neutral",
-    label: "Neutral",
-    description: "Plain neutral edges and focus ring.",
-  },
-  {
-    value: "primary",
-    label: "Theme",
-    description: "Edges in the theme's main color.",
-  },
-  { value: "blue", label: "Blue", description: "Blue edges and focus ring." },
-  {
-    value: "green",
-    label: "Green",
-    description: "Green edges and focus ring.",
-  },
-  {
-    value: "amber",
-    label: "Amber",
-    description: "Amber edges and focus ring.",
-  },
-  { value: "rose", label: "Rose", description: "Rose edges and focus ring." },
+  { value: "default", label: "Default" },
+  { value: "neutral", label: "Neutral" },
+  { value: "primary", label: "Theme" },
+  { value: "blue", label: "Blue" },
+  { value: "green", label: "Green" },
+  { value: "amber", label: "Amber" },
+  { value: "rose", label: "Rose" },
 ];
 
 function pick<T extends string>(

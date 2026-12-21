@@ -37,7 +37,6 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -742,6 +741,7 @@ export function SecurityPanel({
           presentation="form"
           className="ui-compact-dialog"
           showCloseButton={!phone}
+          aria-describedby={undefined}
           // The code is the only field, so start there and never on the
           // bar's Cancel.
           initialFocus={proofInputRef}
@@ -763,9 +763,6 @@ export function SecurityPanel({
           ) : (
             <DialogHeader>
               <DialogTitle>Enter code</DialogTitle>
-              <DialogDescription>
-                Enter the 8-digit code to continue.
-              </DialogDescription>
             </DialogHeader>
           )}
           <form
@@ -773,11 +770,6 @@ export function SecurityPanel({
             onSubmit={(event) => void prove(event)}
             className="flex flex-col gap-3"
           >
-            {phone && (
-              <DialogDescription>
-                Enter the 8-digit code to continue.
-              </DialogDescription>
-            )}
             <Field>
               <FieldLabel htmlFor="owner-proof">Code</FieldLabel>
               <CodeInput

@@ -57,9 +57,14 @@
 .toast-stack[data-expanded="true"] {
   max-height: calc(100dvh - var(--toast-top) - var(--space-2));
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   pointer-events: auto;
+}
+
+.toast-stack[data-expanded="true"]::-webkit-scrollbar {
+  display: none;
 }
 
 @media (width < 768px) {

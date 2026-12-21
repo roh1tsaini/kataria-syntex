@@ -490,7 +490,7 @@ test("the History pill opens the view, and Clear empties the tape", async ({
   await expect(historyRow(scope, "1 + 1 = 2. Use this result")).toHaveCount(0);
   await expect(
     historyCard(scope).locator(".calculator-history-empty"),
-  ).toContainText("Past calculations appear here");
+  ).toBeVisible();
   await expect(toggle, "an empty tape offers no way in").toHaveCount(0);
 
   // The card keeps the focus it was handed, and its own way back is the keypad.

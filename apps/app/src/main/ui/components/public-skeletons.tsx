@@ -74,9 +74,6 @@ export function AuthSkeleton() {
               <CardTitle className="auth-title" role="heading" aria-level={1}>
                 Sign in
               </CardTitle>
-              <CardDescription>
-                Use your username, email or phone to continue.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-4">
@@ -154,7 +151,7 @@ export function ScanApproveSkeleton() {
                 Sign in another device?
               </CardTitle>
               <CardDescription>
-                Check the owner device, then type the code from its screen.
+                Check the other device, then type the code from its screen.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">

@@ -400,13 +400,6 @@ test("Home leads with orders and opens order details", async ({
   ).json()) as { orders: { id: string; number: number }[] };
   expect(result.orders.length).toBeGreaterThan(0);
   await page.goto("/");
-  await page.getByRole("button", { name: "Why?", exact: true }).click();
-  await expect(
-    page.getByText(
-      /sends still out with a job worker, packing with a free box/,
-    ),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
   if (isMobile) {
     // Phone swaps the board for section chips over one list; orders lead it.
     const chips = page.getByRole("group", { name: "Overview sections" });

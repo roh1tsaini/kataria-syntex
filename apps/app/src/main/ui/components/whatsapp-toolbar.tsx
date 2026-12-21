@@ -34,7 +34,6 @@ import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -506,6 +505,7 @@ function RenameAccountDialog({
         presentation="form"
         initialFocus={inputRef}
         className="ui-compact-dialog ui-compact-dialog-sm"
+        aria-describedby={undefined}
       >
         <form
           className="grid gap-(--overlay-padding)"
@@ -513,10 +513,6 @@ function RenameAccountDialog({
         >
           <DialogHeader>
             <DialogTitle className="wrap-anywhere">Rename {label}</DialogTitle>
-            <DialogDescription>
-              A name for this WhatsApp account on this PC, such as the phone it
-              belongs to.
-            </DialogDescription>
           </DialogHeader>
           <Field>
             <FieldLabel htmlFor={inputId}>Account name</FieldLabel>

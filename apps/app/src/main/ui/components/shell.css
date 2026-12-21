@@ -508,7 +508,8 @@
 .shell-scroll {
   min-height: 0;
   flex: 1;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: clip;
   overscroll-behavior: contain;
   contain: style;
   scrollbar-width: thin;
@@ -1238,7 +1239,10 @@
     padding: var(--focus-room);
     border: 0;
     background: transparent;
-    scrollbar-width: thin;
+    scrollbar-width: none;
+  }
+  .work-page-actions[data-placement="header"]::-webkit-scrollbar {
+    display: none;
   }
   .work-page-actions[data-placement="header"] > [data-slot="button"] {
     flex-shrink: 0;
@@ -1391,10 +1395,16 @@
 .settings-dialog-pane {
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: clip;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   padding: var(--overlay-padding);
+}
+
+.settings-dialog-navigation::-webkit-scrollbar,
+.settings-dialog-pane::-webkit-scrollbar {
+  display: none;
 }
 /* The pane answers its own inline size, because the Theme tiles and the text
    size controls have to fit the panel and not the window. */
@@ -2649,7 +2659,10 @@
     content: "";
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--duration-navigation) var(--ease-drawer);
+    clip-path: inset(0 round 0);
+    transition:
+      opacity var(--duration-navigation) var(--ease-drawer),
+      clip-path var(--duration-navigation) var(--ease-drawer);
   }
   .dark .app-shell-col::after {
     background: color-mix(in srgb, black 44%, transparent);
@@ -2730,6 +2743,12 @@
   /* The dimming layer fades on the compositor. */
   .app-shell-col[data-active]::after {
     opacity: 1;
+  }
+  /* The flat dim clips to the floating page card so the `--sidebar` gutter
+     around the card stays the drawer's own clean canvas. */
+  .app-shell-root:is([data-drawer-open="true"], [data-drawer-swiping="opening"])
+    .app-shell-col::after {
+    clip-path: inset(var(--shell-frame-inset) round var(--radius-overlay));
   }
   .app-shell-col[data-active] {
     transform: translate3d(
@@ -2830,6 +2849,8 @@
         max(var(--safe-area-inset-top), var(--chrome-top-inset))
     );
     grid-template-columns: var(--control-h) minmax(0, 1fr) var(--control-h);
+    clip-path: inset(0 round 0);
+    transition: clip-path var(--duration-navigation) var(--ease-drawer);
     align-items: start;
     gap: var(--space-2-5);
     padding: var(--shell-header-padding-top)
@@ -2973,6 +2994,8 @@
       var(--radius-none) var(--radius-none);
     background: var(--background);
     padding-top: 0;
+    clip-path: inset(0 round 0);
+    transition: clip-path var(--duration-navigation) var(--ease-drawer);
     scrollbar-gutter: auto;
     scroll-padding-top: var(--space-inline);
   }
@@ -2980,6 +3003,30 @@
     .shell-scroll {
       border-top-color: CanvasText;
     }
+  }
+  /* While the drawer is open or swiping open, the page column paints one
+     floating rounded card on the shared `--sidebar` canvas: the header and
+     scroll clip to a single inset `--background` shape with `--radius-overlay`
+     corners and no seam between them. */
+  .app-shell-root:is([data-drawer-open="true"], [data-drawer-swiping="opening"])
+    .mobile-shell-header {
+    background: var(--background);
+    clip-path: inset(
+      var(--shell-frame-inset) var(--shell-frame-inset) 0
+        var(--shell-frame-inset) round var(--radius-overlay)
+        var(--radius-overlay) 0 0
+    );
+  }
+  .app-shell-root:is([data-drawer-open="true"], [data-drawer-swiping="opening"])
+    .shell-scroll {
+    border-top-color: transparent;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    clip-path: inset(
+      0 var(--shell-frame-inset) var(--shell-frame-inset)
+        var(--shell-frame-inset) round 0 0 var(--radius-overlay)
+        var(--radius-overlay)
+    );
   }
   .app-shell-col[data-work-actions="true"] > .shell-scroll {
     scroll-padding-bottom: calc(
@@ -3078,10 +3125,21 @@
   .page-title {
     font-size: var(--text-page);
   }
-  /* The list starts one short step below the header divider, so its first
-     label never touches the Close circle, and it keeps the header's own
-     `--gutter` rails: the Close circle's start edge, every row's start edge
-     and the company pill's end edge share one column. */
+  /* The drawer and its pushed page share one flat `--sidebar` canvas: the
+     drawer, header and footer paint the same tone and the header drops its
+     hairline, so the rounded page card floats on one continuous surface. */
+  .shell-nav-drawer,
+  .shell-drawer-header,
+  .shell-nav-drawer .shell-sidebar-footer {
+    background: var(--sidebar);
+  }
+  .shell-drawer-header {
+    border-bottom: 0;
+  }
+  /* The list starts one short step below the header, so its first label never
+     touches the Close circle, and it keeps the header's own `--gutter` rails:
+     the Close circle's start edge, every row's start edge and the company
+     pill's end edge share one column. */
   .shell-nav-drawer .shell-navigation {
     gap: var(--space-5);
     padding: calc(var(--space-3) + var(--space-0-5)) var(--gutter)
@@ -3428,6 +3486,10 @@
   .app-shell-col::after,
   .shell-drawer-scrim {
     will-change: auto;
+  }
+  .mobile-shell-header,
+  .shell-scroll {
+    transition: none;
   }
 }
 @media print {
@@ -3953,6 +4015,7 @@
       max(var(--gutter), var(--safe-area-inset-right)) var(--space-grid)
       max(var(--gutter), var(--safe-area-inset-left));
     overflow-y: auto;
+    overflow-x: clip;
     overscroll-behavior: contain;
     scrollbar-width: none;
     pointer-events: auto;

@@ -177,7 +177,6 @@ export function DateField({
   const labelId = useId();
   const inputId = `${labelId}-input`;
   const noteId = `${labelId}-note`;
-  const descriptionId = `${labelId}-description`;
   const errorId = `${labelId}-error`;
   const smallScreen = useSmallScreen();
   const selected = parseIso(value);
@@ -187,7 +186,6 @@ export function DateField({
   const [draft, setDraft] = useState(() => (selected ? fmtDay(value) : ""));
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
-  const showHint = !smallScreen && focused && !effectiveInvalid;
   const groupRef = useRef<HTMLDivElement>(null);
   const pointerOutsideRef = useRef(false);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -404,11 +402,7 @@ export function DateField({
             aria-haspopup={smallScreen ? "dialog" : undefined}
             aria-expanded={smallScreen ? open : undefined}
             aria-describedby={
-              [
-                description && noteId,
-                showHint && descriptionId,
-                effectiveInvalid && errorId,
-              ]
+              [description && noteId, effectiveInvalid && errorId]
                 .filter(Boolean)
                 .join(" ") || undefined
             }
@@ -447,11 +441,6 @@ export function DateField({
         </InputGroup>
         {description && (
           <FieldDescription id={noteId}>{description}</FieldDescription>
-        )}
-        {showHint && (
-          <FieldDescription id={descriptionId}>
-            Enter a date or choose one from the calendar.
-          </FieldDescription>
         )}
         {effectiveInvalid && (
           <FieldError id={errorId}>

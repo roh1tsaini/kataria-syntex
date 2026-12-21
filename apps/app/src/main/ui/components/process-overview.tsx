@@ -13,7 +13,6 @@ import {
   ArrowRightLeft,
   CircleCheck,
   FileText,
-  Info,
   LockKeyhole,
   PackagePlus,
   Search,
@@ -62,7 +61,6 @@ import {
 import { RegisterRowsSkeleton } from "./register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
-  REGISTER_NO_MATCH_SEARCH,
   RegisterHeading,
   RegisterNoMatches,
   RegisterVirtualSpacer,
@@ -75,12 +73,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "./ui/input-group";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "./ui/popover";
 import {
   Empty,
   EmptyDescription,
@@ -682,7 +674,6 @@ export function ProcessOverview({
   onView,
   onOrderStatus,
   onOpenTask,
-  moreActive,
   sentinelRef,
   revealStart,
   revealEnd,
@@ -716,7 +707,6 @@ export function ProcessOverview({
   onOrderStatus: (order: OrderRecord) => void;
   /** Opens a prefilled form for a card's next step. */
   onOpenTask: (to: string) => void;
-  moreActive: boolean;
   sentinelRef: RefObject<HTMLDivElement | null>;
   revealStart?: ReactNode;
   revealEnd?: ReactNode;
@@ -1016,54 +1006,6 @@ export function ProcessOverview({
           </div>
         )}
       </div>
-      {!noneAllowed && (
-        <div className="register-note" role="note">
-          <Info aria-hidden />
-          <div className="process-note-line">
-            {/* The last word and its trigger wrap as one unit, with a real
-                non-breaking space between them and no JSX text in between. */}
-            <span>Only records that still need action appear </span>
-            <span className="process-why-unit">
-              {[
-                "here.\u00A0",
-                <Popover key="why">
-                  <PopoverTrigger
-                    render={
-                      // An inline link: its ::after keeps the touch target, so the
-                      // global coarse-pointer height must not push the line down.
-                      <button
-                        type="button"
-                        className="process-why-trigger"
-                        data-variant="link"
-                      >
-                        Why?
-                      </button>
-                    }
-                  />
-                  <PopoverContent
-                    align="start"
-                    collisionPadding={12}
-                    className="process-why-popover"
-                  >
-                    <PopoverTitle>What appears here</PopoverTitle>
-                    <p>
-                      Open and in-progress orders, sends still out with a job
-                      worker, packing with a free box, and recent challans.
-                      Finished records stay in their registers under See all.
-                    </p>
-                    <p className="mt-2" role="status">
-                      Counts include all matching active records
-                      {moreActive ? "; more items load as you scroll" : ""}.
-                      Quantities refer to each source, not a combined stock
-                      total.
-                    </p>
-                  </PopoverContent>
-                </Popover>,
-              ]}
-            </span>
-          </div>
-        </div>
-      )}
       {/* On phone the section strip sits above the card, never inside
        * it, and only where the card would list records. */}
       {phone &&
@@ -1095,10 +1037,7 @@ export function ProcessOverview({
               </EmptyHeader>
             </Empty>
           ) : noMatches ? (
-            <RegisterNoMatches
-              description={REGISTER_NO_MATCH_SEARCH}
-              onClear={() => onSearch("")}
-            />
+            <RegisterNoMatches onClear={() => onSearch("")} />
           ) : (
             <RegisterViewPanel view={phone ? "list" : view}>
               {!phone && view === "board" ? (
@@ -1139,9 +1078,6 @@ export function ProcessOverview({
                   <Empty className="register-empty">
                     <EmptyHeader>
                       <EmptyTitle>Nothing in this section</EmptyTitle>
-                      <EmptyDescription>
-                        Pick All or another section to see more records.
-                      </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : (

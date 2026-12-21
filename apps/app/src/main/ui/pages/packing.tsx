@@ -930,13 +930,13 @@ export function PackingPage() {
                           ? "No packing entries yet"
                           : "Choose a company first"}
                     </EmptyTitle>
-                    <EmptyDescription>
-                      {noCompany
-                        ? "Packing entries belong to one company."
-                        : companyId
-                          ? "Saved packing entries with lot, tare weights and packed boxes appear here."
+                    {(!companyId || noCompany) && (
+                      <EmptyDescription>
+                        {noCompany
+                          ? "Packing entries belong to one company."
                           : "Packing entries belong to one company. Choose it from the company switcher."}
-                    </EmptyDescription>
+                      </EmptyDescription>
+                    )}
                   </EmptyHeader>
                   {noCompany && canAddCompany && (
                     <EmptyContent>

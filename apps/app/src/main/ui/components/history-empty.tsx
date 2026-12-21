@@ -1,7 +1,6 @@
 import { RotateCcwClock } from "lucide-react";
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -19,9 +18,6 @@ export function HistoryEmpty() {
           <RotateCcwClock aria-hidden />
         </EmptyMedia>
         <EmptyTitle>No saved changes yet</EmptyTitle>
-        <EmptyDescription>
-          Changes to this record appear here as they are saved.
-        </EmptyDescription>
       </EmptyHeader>
     </Empty>
   );

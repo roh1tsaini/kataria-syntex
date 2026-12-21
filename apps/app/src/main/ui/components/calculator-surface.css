@@ -252,6 +252,7 @@
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   /* A hidden scrollbar keeps the figures on the right edge the display and
      the keys share. */
@@ -273,21 +274,6 @@
 .calculator-history-list > li {
   flex: none;
   min-inline-size: 0;
-}
-
-/* The empty band on the panel: one quiet line, start aligned and centred in the
-   band, never a boxed placeholder. */
-.calculator-tape-hint {
-  display: flex;
-  min-block-size: 0;
-  align-items: center;
-  padding-inline: var(--space-2);
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* One finished line: the expression in muted ink, the result at medium weight
@@ -931,11 +917,6 @@
   padding-block: var(--space-4);
   color: var(--muted-foreground);
   text-align: center;
-}
-
-.calculator-history-empty > p {
-  font-size: var(--text-dense);
-  line-height: var(--leading-body);
 }
 
 .calculator-history-empty-mark {

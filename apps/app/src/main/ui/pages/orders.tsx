@@ -1276,10 +1276,6 @@ export function OrdersPage() {
                             <ClipboardList aria-hidden />
                           </EmptyMedia>
                           <EmptyTitle>No orders yet</EmptyTitle>
-                          <EmptyDescription>
-                            Party orders with denier, color and targets appear
-                            here.
-                          </EmptyDescription>
                         </EmptyHeader>
                       </Empty>
                     )

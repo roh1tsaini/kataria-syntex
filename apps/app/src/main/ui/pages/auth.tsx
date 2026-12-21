@@ -98,13 +98,6 @@ export function AuthPage() {
         <CardTitle className="auth-title" role="heading" aria-level={1}>
           Sign in
         </CardTitle>
-        {/* Phone QR mode replaces the form and paints its own scan
-            instruction, so the identifier subtitle steps aside meanwhile. */}
-        {(!showQr || isWide) && (
-          <CardDescription>
-            Use your username, email or phone to continue.
-          </CardDescription>
-        )}
       </CardHeader>
       <CardContent>
         <div className="flex flex-col gap-4">

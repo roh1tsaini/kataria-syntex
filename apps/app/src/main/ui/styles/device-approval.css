@@ -37,8 +37,14 @@
 .device-approval-body {
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: var(--overlay-padding);
+}
+
+.device-approval-body::-webkit-scrollbar {
+  display: none;
 }
 
 .device-approval-choices,

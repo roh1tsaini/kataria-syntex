@@ -106,9 +106,6 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
         className="flex flex-col gap-4"
         onSubmit={(event) => void submit(event)}
       >
-        <p className="text-(length:--text-body) text-muted-foreground">
-          Enter the {LOGIN_OTP_LENGTH}-digit code to continue.
-        </p>
         <Field data-invalid={Boolean(error)} data-disabled={busy}>
           <FieldLabel htmlFor="login-code">Code</FieldLabel>
           <CodeInput

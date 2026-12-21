@@ -966,7 +966,7 @@ export function OrderForm({
                 addExtraField={
                   canAddMasters
                     ? {
-                        label: "Delivery address (optional)",
+                        label: "Delivery address",
                         value: quickAddAddress,
                         onChange: setQuickAddAddress,
                         maxLength: 1000,

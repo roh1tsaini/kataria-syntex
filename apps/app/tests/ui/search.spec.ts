@@ -1060,39 +1060,11 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   expect(activeBg).not.toBe("rgba(0, 0, 0, 0)");
   expect(activeBg).not.toBe(idleBg);
 
-  // The results pane keeps a themed thin rail instead of the default browser
-  // gray bar, matching the register boards and job-work tables. Engines with
-  // ::-webkit-scrollbar (Chromium, WebKit) paint the explicit 6px rail, which
-  // requires a computed scrollbar-color of auto there; engines without it
-  // (Firefox) take the standard themed scrollbar-color pair instead.
-  const paneRail = await palette
-    .locator(".search-results-pane")
-    .evaluate((element) => {
-      const standard = getComputedStyle(element).scrollbarColor !== "auto";
-      // The themed rail rules live inside @supports blocks, so walk the
-      // CSSOM recursively. Cross-origin sheets throw on cssRules; skip them.
-      const walk = (rules: CSSRuleList): boolean =>
-        [...rules].some((rule) => {
-          const styleRule = rule as { selectorText?: unknown };
-          if (typeof styleRule.selectorText === "string") {
-            return (
-              styleRule.selectorText.includes(".search-results-pane") &&
-              styleRule.selectorText.includes("::-webkit-scrollbar-thumb")
-            );
-          }
-          const groupRule = rule as { cssRules?: CSSRuleList };
-          return groupRule.cssRules ? walk(groupRule.cssRules) : false;
-        });
-      const webkitRule = [...document.styleSheets].some((sheet) => {
-        try {
-          return walk(sheet.cssRules);
-        } catch {
-          return false;
-        }
-      });
-      return { standard, webkitRule };
-    });
-  expect(paneRail.standard || paneRail.webkitRule).toBe(true);
+  // The results pane scrolls vertically with no visible scrollbar rail.
+  await expect(palette.locator(".search-results-pane")).toHaveCSS(
+    "scrollbar-width",
+    "none",
+  );
 
   // If the viewport ends inside a row, the whole row is clipped instead of
   // leaving a sliced line of text above the footer.

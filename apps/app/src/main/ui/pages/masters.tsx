@@ -67,7 +67,6 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -92,7 +91,6 @@ import {
 } from "@/ui/components/ui/dialog";
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -111,15 +109,6 @@ const SEARCH_PLACEHOLDERS: Record<MasterKind, string> = {
   color: "Search colors",
   quality: "Search denier or quality",
   tare_item: "Search tare items",
-};
-
-/** What each empty list will hold, shown to every reader of the list. */
-const EMPTY_DESCRIPTIONS: Record<MasterKind, string> = {
-  company: "Company details appear here once added.",
-  party: "Suppliers, customers and job workers appear here once added.",
-  color: "Saved shades appear here once added.",
-  quality: "Denier and quality names appear here once added.",
-  tare_item: "Tare items and their weights appear here once added.",
 };
 
 type MasterLayer =
@@ -895,9 +884,6 @@ export function MastersPage() {
             >
               <RegisterToolbar
                 title={list.label}
-                // The list's scope belongs with its title and count, not in
-                // a separate block under the list chips.
-                description={list.description}
                 loading={records === null}
                 count={firstPage?.count}
                 total={firstPage?.total}
@@ -933,16 +919,10 @@ export function MastersPage() {
                         <BookOpen aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>{list.emptyTitle}</EmptyTitle>
-                      <EmptyDescription>
-                        {EMPTY_DESCRIPTIONS[kind]}
-                      </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : filtered.length === 0 ? (
-                  <RegisterNoMatches
-                    description={REGISTER_NO_MATCH_SEARCH}
-                    onClear={() => setSearch("")}
-                  />
+                  <RegisterNoMatches onClear={() => setSearch("")} />
                 ) : (
                   <>
                     {revealStart}

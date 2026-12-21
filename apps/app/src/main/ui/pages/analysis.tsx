@@ -82,7 +82,6 @@ import {
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -162,7 +161,6 @@ const TAB_META: Record<
     icon: LucideIcon;
     title: string;
     emptyTitle: string;
-    emptyNote: string;
     tableColumns: number;
     cardEstimate: number;
   }
@@ -172,8 +170,6 @@ const TAB_META: Record<
     icon: Scale,
     title: "Job worker balances",
     emptyTitle: "No job worker balances yet",
-    emptyNote:
-      "Yarn sent to a job worker and the good yarn received back appear here.",
     tableColumns: 9,
     cardEstimate: 176,
   },
@@ -182,8 +178,6 @@ const TAB_META: Record<
     icon: Route,
     title: "Order flow",
     emptyTitle: "No order activity yet",
-    emptyNote:
-      "Orders with yarn sent, received, packed or dispatched appear here.",
     tableColumns: 5,
     cardEstimate: 244,
   },
@@ -192,8 +186,6 @@ const TAB_META: Record<
     icon: Warehouse,
     title: "Packing and godown",
     emptyTitle: "No packed or dispatched stock yet",
-    emptyNote:
-      "Packed boxes, challan dispatches and received yarn appear here.",
     tableColumns: 7,
     cardEstimate: 212,
   },
@@ -1252,9 +1244,6 @@ export function AnalysisPage() {
                 <Scale aria-hidden />
               </EmptyMedia>
               <EmptyTitle>Add a company first</EmptyTitle>
-              <EmptyDescription>
-                Match and analysis reads one company&apos;s stock.
-              </EmptyDescription>
             </EmptyHeader>
             {canAddCompany && (
               <EmptyContent>
@@ -1400,9 +1389,6 @@ export function AnalysisPage() {
                         <ActiveIcon aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>{activeMeta.emptyTitle}</EmptyTitle>
-                      <EmptyDescription>
-                        {activeMeta.emptyNote}
-                      </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 )

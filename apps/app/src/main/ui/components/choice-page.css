@@ -5,7 +5,13 @@
   gap: var(--space-unit);
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.choice-options::-webkit-scrollbar {
+  display: none;
 }
 
 .choice-option {
@@ -268,8 +274,13 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   translate: -50% 0;
   transform-origin: top center;
+}
+
+.page-launcher.ui-dialog::-webkit-scrollbar {
+  display: none;
 }
 
 /* One field owns the whole search band: its leading glyph and trailing
@@ -384,9 +395,8 @@
 
 /* Wide categories share one line. Standard desktop widths fit every label;
    enlarged text or a narrow window scrolls the strip with snap points and
-   padding that let each capsule land whole at either edge. A narrow window
-   keeps a thin visible rail, so sideways travel stays discoverable at rest
-   instead of hiding the overflow. */
+   padding that let each capsule land whole at either edge. The strip hides
+   its scrollbar rail; touch, wheel and keyboard scrolling stay intact. */
 .page-launcher .search-chips {
   flex-wrap: nowrap;
   gap: var(--space-1);
@@ -395,18 +405,10 @@
   overscroll-behavior-x: contain;
   scroll-padding-inline: var(--palette-inline);
   scroll-snap-type: inline proximity;
-  scrollbar-color: var(--muted-foreground) transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .page-launcher .search-chips::-webkit-scrollbar {
-  height: 6px;
-}
-.page-launcher .search-chips::-webkit-scrollbar-track {
-  background: transparent;
-}
-.page-launcher .search-chips::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-full);
-  background: var(--muted-foreground);
+  display: none;
 }
 .page-launcher .search-chips > button {
   flex: none;
@@ -421,46 +423,21 @@
   font-weight: 600;
 }
 
-/* The results pane owns vertical scrolling. A partially exposed end row is
-   clipped as one complete box by the layout effect in choice-page.tsx, so the
-   footer never cuts through a glyph. */
+/* The results pane owns vertical scrolling with no scrollbar rail and never
+   scrolls sideways. A partially exposed end row is clipped as one complete
+   box by the layout effect in choice-page.tsx, so the footer never cuts
+   through a glyph. */
 .page-launcher .search-results-pane {
   flex: 1 1 auto;
   min-height: min(calc(var(--row-h-data) * 3), 36dvh);
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-/* The results pane keeps a thin visible rail so a cut row reads as
-   reachable. Chromium ignores ::-webkit-scrollbar on an element whose
-   computed scrollbar-color or scrollbar-width is not auto, and the root sets
-   scrollbar-color globally (the property inherits), so engines with the
-   webkit pseudo reset both to auto and paint the explicit rail below;
-   engines without it (Firefox) take the standard pair instead. */
-@supports selector(::-webkit-scrollbar) {
-  .page-launcher .search-results-pane {
-    scrollbar-color: auto;
-    scrollbar-width: auto;
-  }
-}
-
-@supports not selector(::-webkit-scrollbar) {
-  .page-launcher .search-results-pane {
-    scrollbar-color: var(--muted-foreground) var(--muted);
-    scrollbar-width: thin;
-  }
+  scrollbar-width: none;
 }
 
 .page-launcher .search-results-pane::-webkit-scrollbar {
-  width: 6px;
-}
-.page-launcher .search-results-pane::-webkit-scrollbar-track {
-  background: var(--muted);
-}
-.page-launcher .search-results-pane::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-full);
-  background: var(--muted-foreground);
+  display: none;
 }
 
 .page-launcher .choice-options {

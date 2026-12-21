@@ -643,7 +643,6 @@ export function StaffDevicesPage({
       id="staff-devices"
       width="compact"
       title={person ? `${person.name}'s devices` : "Staff devices"}
-      description="Revoke a device to sign this person out on it."
       onBack={onBack}
       backDisabled={busy}
     >
