@@ -191,7 +191,6 @@ export const companies = mysqlTable(
     phones: text("phones"),
     email: varchar("email", { length: 254 }),
     website: varchar("website", { length: 254 }),
-    terms: text("terms"),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),

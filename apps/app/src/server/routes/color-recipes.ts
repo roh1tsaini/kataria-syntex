@@ -9,6 +9,7 @@ import { readJson } from "../lib/validate";
 import {
   ColorRecipeError,
   createColorRecipe,
+  deleteColorRecipe,
   listColorRecipes,
   updateColorRecipe,
 } from "../modules/color-recipes";
@@ -22,7 +23,7 @@ colorRecipesRoute.use("*", requireAuth);
 colorRecipesRoute.use("*", requireWorkPermission("masters.manage"));
 colorRecipesRoute.onError((error, c) => {
   if (error instanceof ColorRecipeError)
-    return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
+    return apiError(c, error.code, error.status);
   throw error;
 });
 
@@ -52,4 +53,11 @@ colorRecipesRoute.put("/:id", async (c) => {
       body,
     ),
   });
+});
+
+colorRecipesRoute.delete("/:id", async (c) => {
+  const params = idParamsSchema.safeParse(c.req.param());
+  if (!params.success) return apiError(c, "invalid_request", 400);
+  await deleteColorRecipe(getDb(c.env), c.get("auth"), params.data.id);
+  return c.body(null, 204);
 });

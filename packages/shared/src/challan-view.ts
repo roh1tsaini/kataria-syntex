@@ -113,10 +113,8 @@ export type ChallanPrintSources = {
   companyName: string;
   party: MasterRecord | null | undefined;
   colors: ReadonlyMap<string, ColorMaster>;
-  /** Per-series print terms; blank falls back to the company terms. */
+  /** Per-series print terms; blank omits the terms block. */
   seriesTerms?: string | null;
-  /** The company master's stored terms, kept as the fallback. */
-  companyTerms?: string | null;
 };
 
 function resolveDeliveryAt(
@@ -143,9 +141,7 @@ export function deliveryChallanView(
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
   const firm = firmFromMaster(sources.company, sources.companyName);
-  const seriesTerms = sources.seriesTerms?.trim() ?? "";
-  const companyTerms = sources.companyTerms?.trim() ?? "";
-  firm.terms = seriesTerms || companyTerms;
+  firm.terms = sources.seriesTerms?.trim() ?? "";
   return {
     title: challanTitle(record),
     number: record.challanNo,
@@ -165,10 +161,8 @@ export type JobWorkSendPrintSources = {
   companyName: string;
   jobWorker: MasterRecord | null | undefined;
   colors: ReadonlyMap<string, ColorMaster>;
-  /** Per-series print terms; blank falls back to the company terms. */
+  /** Per-series print terms; blank omits the terms block. */
   seriesTerms?: string | null;
-  /** The company master's stored terms, kept as the fallback. */
-  companyTerms?: string | null;
 };
 
 /**
@@ -187,9 +181,7 @@ export function jobWorkSendView(
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
   const firm = firmFromMaster(sources.company, sources.companyName);
-  const seriesTerms = sources.seriesTerms?.trim() ?? "";
-  const companyTerms = sources.companyTerms?.trim() ?? "";
-  firm.terms = seriesTerms || companyTerms;
+  firm.terms = sources.seriesTerms?.trim() ?? "";
   return {
     title: "Job Work Challan",
     number: record.sendNo,

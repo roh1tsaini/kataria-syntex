@@ -46,6 +46,8 @@ const SERVER_MESSAGES = {
     "The earlier save can no longer be confirmed. Check the saved entry before saving again.",
   master_name_taken:
     "This name is already in the list. Open that record or use another name.",
+  color_recipe_taken:
+    "A recipe already uses this denier and color. Open it or choose another color.",
   invalid_request: "Check the form fields and try again.",
   invalid_identifier: "Enter a valid username, mobile number or email address.",
   not_found:

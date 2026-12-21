@@ -215,7 +215,6 @@ describe("saveMaster no-change guard", () => {
       phones: null,
       email: null,
       website: null,
-      terms: "Check yarn",
       deleted_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
@@ -326,7 +325,6 @@ describe("saveMaster no-change guard", () => {
       phones: null,
       email: null,
       website: null,
-      terms: "",
       deleted_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
@@ -779,7 +777,6 @@ describe("company master details persistence and history", () => {
     phones: JSON.stringify(["+91 98765 43210", "+91 90000 00000"]),
     email: "office@kataria.example",
     website: "https://kataria.example",
-    terms: "Check yarn",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     deleted_at: null,
@@ -851,7 +848,6 @@ describe("company master details persistence and history", () => {
         mobile: "+91 11111 11111",
         email: " office@kataria.example ",
         website: " https://kataria.example ",
-        terms: "Check yarn",
       }),
       businessAuth,
     );
@@ -866,6 +862,7 @@ describe("company master details persistence and history", () => {
       query.startsWith("insert into `companies`"),
     );
     expect(insert).toContain("`phones`");
+    expect(insert).not.toContain("`terms`");
     const storedPhones = JSON.stringify([
       "+91 98765 43210",
       "+91 90000 00000",
@@ -886,7 +883,6 @@ describe("company master details persistence and history", () => {
       gstin: "",
       pan: "",
       mobile: "9876543210",
-      terms: "",
     });
     const { db, done } = scriptedDatabase([
       {
@@ -924,7 +920,6 @@ describe("company master details persistence and history", () => {
       gstin: "",
       pan: "",
       mobile: "9876543210",
-      terms: "",
     });
     const { db, queries } = recordingDatabase((query) => {
       const write = writeSteps().find((step) => step.query.test(query));
@@ -979,6 +974,7 @@ describe("company master details persistence and history", () => {
     );
     expect(update).toContain("`email`");
     expect(update).toContain("`website`");
+    expect(update).not.toContain("`terms`");
   });
 });
 

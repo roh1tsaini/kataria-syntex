@@ -98,13 +98,19 @@ function historyAllocation(version = 0): Step[] {
 }
 
 describe("TiDB master writes", () => {
+  test("companies has no terms column", () => {
+    expect(
+      Object.values(getColumns(companies)).map((column) => column.name),
+    ).not.toContain("terms");
+  });
+
   test("a company and its full detail snapshot commit together", async () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
       {
         query:
-          /^insert into `companies`.*`address`.*`gstin`.*`pan`.*`mobile`.*`terms`/,
+          /^insert into `companies`(?!.*`terms`).*`address`.*`gstin`.*`pan`.*`mobile`.*`phones`/,
         changed: 1,
       },
       ...historyAllocation(),
@@ -115,7 +121,6 @@ describe("TiDB master writes", () => {
       kind: "company",
       name: "Test company",
       address: "Surat",
-      terms: "Receive in good condition",
     });
     expect(await saveMaster(db, input, businessAuth)).toMatchObject(input);
     done();

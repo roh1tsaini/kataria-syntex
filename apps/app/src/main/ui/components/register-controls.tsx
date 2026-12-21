@@ -944,7 +944,7 @@ function RegisterFilterChip({
   };
   return (
     <Button
-      variant="secondary"
+      variant="outline"
       size="sm"
       shape="capsule"
       className="register-filter-chip"

@@ -98,13 +98,13 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
   await expect(
     page.getByRole("button", { name: "New recipe", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Add color", exact: true }).click();
+  await page.getByRole("button", { name: "Add recipe", exact: true }).click();
   const dialog = page.locator('[data-work-page="color-recipe-form"]');
   await expect(dialog).toBeVisible();
   // The popup is a dialog over the page, not a work page of its own.
   await expect(page).toHaveURL(/\/color-recipes$/);
   await expect(
-    dialog.getByRole("heading", { name: "Add color", exact: true }),
+    dialog.getByRole("heading", { name: "Add recipe", exact: true }),
   ).toBeVisible();
   const denier = dialog.getByRole("combobox", {
     name: "Denier",
@@ -127,7 +127,7 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
   await page.getByRole("option", { name: "RED", exact: true }).click();
   await note.fill("Reactive dye recipe");
   await fits(page);
-  await dialog.getByRole("button", { name: "Add color", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add recipe", exact: true }).click();
   await expect(dialog).toBeHidden();
   const createdRow = registerRows(page).filter({
     hasText: "Reactive dye recipe",
@@ -169,7 +169,7 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
     .getByRole("button", { name: /^Edit /, exact: false })
     .click();
   await expect(
-    dialog.getByRole("heading", { name: "Edit color", exact: true }),
+    dialog.getByRole("heading", { name: "Edit recipe", exact: true }),
   ).toBeVisible();
   if (isMobile) {
     await expect(denier).toHaveText("150/48");
@@ -297,8 +297,8 @@ test("company details validate, survive a failed save, update the switcher and r
   await expect(form.getByText("Enter a 15-character GSTIN.")).toBeVisible();
   await form.getByLabel("GST number", { exact: true }).fill("24ABCDE1234F1Z5");
   await form.getByLabel("PAN number", { exact: true }).fill("ABCDE1234F");
-  // Challan terms moved out of the Company form into per-series terms in
-  // Challan settings; the Company form must not offer the field.
+  // Challan terms live on each numbering series in Series settings; the
+  // Company form offers no terms field.
   await expect(
     form.getByLabel("Challan terms", { exact: true }),
   ).not.toBeVisible();

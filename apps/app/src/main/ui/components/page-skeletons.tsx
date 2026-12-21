@@ -982,7 +982,7 @@ function ColorRecipesSkeleton() {
     <PageLayout role="status" aria-label="Loading color recipes…">
       <StaticPageHeader
         title="Color recipes"
-        action={canSave ? { icon: Plus, label: "Add color" } : undefined}
+        action={canSave ? { icon: Plus, label: "Add recipe" } : undefined}
       />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar

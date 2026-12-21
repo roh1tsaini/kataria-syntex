@@ -21,6 +21,7 @@ import { changeOperationDeletion } from "../modules/operation-records";
 import { RegisterError } from "../modules/operation-register-rules";
 import { hydrateOrders } from "../modules/orders";
 import { listRecycleBinPage } from "../modules/recycle-bin";
+import { ColorRecipeError, restoreColorRecipe } from "../modules/color-recipes";
 import type { AuthEnv } from "./auth-shared";
 
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -35,6 +36,8 @@ recycleBinRoute.onError((error, c) => {
   if (error instanceof HistoryError)
     return c.json({ error: error.code }, error.status);
   if (error instanceof RegisterError)
+    return apiError(c, error.code, error.status);
+  if (error instanceof ColorRecipeError)
     return apiError(c, error.code, error.status);
   throw error;
 });
@@ -59,6 +62,7 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
   const id = c.req.param("id").trim();
   if (
     (entity !== "order" &&
+      entity !== "color_recipe" &&
       entity !== "packing" &&
       entity !== "challan" &&
       entity !== "job_work_send" &&
@@ -69,10 +73,18 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
     return apiError(c, "not_found", 404);
   }
   const permission =
-    entity === "order" ? "orders.manage" : operationPermissions[entity];
+    entity === "order"
+      ? "orders.manage"
+      : entity === "color_recipe"
+        ? "masters.manage"
+        : operationPermissions[entity];
   if (!canWork(c.get("profile"), permission))
     return apiError(c, "forbidden", 403);
   const db = getDb(c.env);
+  if (entity === "color_recipe") {
+    await restoreColorRecipe(db, c.get("auth"), id);
+    return c.json({ status: "restored" });
+  }
   if (
     entity === "packing" ||
     entity === "challan" ||

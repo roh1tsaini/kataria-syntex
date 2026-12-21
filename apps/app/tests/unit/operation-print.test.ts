@@ -199,7 +199,7 @@ describe("delivery challan", () => {
     companyName: "Fallback",
     party,
     colors,
-    // Print terms come from the series settings now, not the company master.
+    // Print terms come only from the series settings.
     seriesTerms: "",
   };
 
@@ -230,28 +230,32 @@ describe("delivery challan", () => {
     expect(view.rows[1].color).toBe("OFF WHITE -8012");
   });
 
-  test("series terms override company terms, and blank both print the standard lines", () => {
-    const both = deliveryChallanView(challan(), {
+  test("prints trimmed series terms and omits the terms block when blank", () => {
+    const custom = deliveryChallanView(challan(), {
       ...sources,
-      seriesTerms: "Series terms line.",
-      companyTerms: "Company terms line.",
+      seriesTerms: "  Series terms line.  ",
     });
-    expect(both.firm.terms).toBe("Series terms line.");
-    const companyOnly = deliveryChallanView(challan(), {
-      ...sources,
-      seriesTerms: "  ",
-      companyTerms: "Company terms line.",
-    });
-    expect(companyOnly.firm.terms).toBe("Company terms line.");
-    const neither = deliveryChallanView(challan(), {
-      ...sources,
-      seriesTerms: "",
-      companyTerms: "",
-    });
-    expect(neither.firm.terms).toBe("");
-    const html = deliveryChallanHtml(neither);
-    expect(html).toContain("1. Please do not mix different lots.");
-    expect(html).toContain("2. Subject to Surat jurisdiction.");
+    expect(custom.firm.terms).toBe("Series terms line.");
+    const customHtml = deliveryChallanHtml(custom);
+    expect(customHtml).toContain("<b>Terms &amp; Conditions:</b>");
+    expect(customHtml).toContain("Series terms line.");
+    expect(customHtml).not.toContain("Please do not mix");
+    expect(customHtml).not.toContain("Subject to Surat");
+
+    for (const seriesTerms of ["", "   ", null, undefined]) {
+      const blank = deliveryChallanView(challan(), {
+        ...sources,
+        seriesTerms,
+      });
+      expect(blank.firm.terms).toBe("");
+      const html = deliveryChallanHtml(blank);
+      expect(html).not.toContain("Terms &amp; Conditions");
+      expect(html).not.toContain('class="terms"');
+      expect(html).not.toContain("Please do not mix");
+      expect(html).not.toContain("Subject to Surat");
+      expect(html).not.toContain('class="signs has-terms"');
+      expect(html).toContain('<div class="signs"><div class="receiver">');
+    }
   });
 
   test("titles follow the challan type", () => {
@@ -288,9 +292,17 @@ describe("delivery challan", () => {
       sources,
     );
     expect(none.deliveryAt).toBeNull();
+    const blankLabel = deliveryChallanView(
+      challan({ deliveryLocationId: null, deliveryLocationLabel: "   " }),
+      sources,
+    );
+    const blankHtml = deliveryChallanHtml(blankLabel);
+    expect(blankHtml).not.toContain("Delivery At");
+    expect(blankHtml).not.toContain('class="delivery-at"');
+    expect(blankHtml).not.toContain("> -<");
   });
 
-  test("prints the real column words, totals stack and terms", () => {
+  test("prints the real column words and totals stack", () => {
     const html = deliveryChallanHtml(deliveryChallanView(challan(), sources));
     for (const word of [
       "Sr.",
@@ -307,8 +319,6 @@ describe("delivery challan", () => {
       "Total Gross Wt.",
       "Total Tare Wt.",
       "Total Net Wt.",
-      "1. Please do not mix different lots.",
-      "2. Subject to Surat jurisdiction.",
       "GSTIN : 24ABCDE1234F1Z5",
       "PAN No. : ABCDE1234F",
       "Receiver's Sign.",
@@ -325,6 +335,8 @@ describe("delivery challan", () => {
     expect(html.match(/data-copy="Duplicate"/g)).toHaveLength(1);
     expect(html).not.toContain("Triplicate");
     expect(html).toContain('<b class="strong">75.000</b>');
+    expect(html).not.toContain("Terms &amp; Conditions");
+    expect(html).not.toContain("Please do not mix");
     expect(html).not.toContain("<script");
   });
 
@@ -427,7 +439,7 @@ describe("delivery challan", () => {
     expect(html).toContain(">30<");
   });
 
-  test("prints long addresses, terms and remarks on each copy's continuation", () => {
+  test("prints long custom terms, addresses and remarks on each copy's continuation", () => {
     const view = deliveryChallanView(challan(), sources, { triplicate: true });
     const html = deliveryChallanHtml({
       ...view,
@@ -439,9 +451,19 @@ describe("delivery challan", () => {
       remarks: "Keep packages dry. ".repeat(25) + "Remarks-end",
     });
     expect(html).toContain("See continuation pages.");
+    expect(html).toContain("Terms &amp; Conditions");
     for (const end of ["Address-end", "Terms-end", "Remarks-end"])
       expect(html.split(end)).toHaveLength(4);
     expect(html).toContain('class="copy appendix" data-copy="Triplicate"');
+    expect(html).not.toContain("Please do not mix");
+  });
+
+  test("omits terms and the continuation page when terms are blank", () => {
+    const html = deliveryChallanHtml(
+      deliveryChallanView(challan(), { ...sources, seriesTerms: "" }),
+    );
+    expect(html).not.toContain("Terms &amp; Conditions");
+    expect(html).not.toContain("See continuation pages.");
   });
 });
 

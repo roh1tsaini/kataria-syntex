@@ -72,7 +72,7 @@ const RESERVED_SERIES_CODES: ReadonlySet<string> = new Set([
 const SERIES_CODE_PATTERN = /^[A-Z0-9/-]{1,16}$/;
 
 const TERMS_HINT =
-  "Printed on challans using this numbering. Leave blank for the two standard Surat lines.";
+  "Printed on challans using this numbering. Leave blank to print no terms on this series.";
 
 const TYPE_OPTIONS: { value: ChallanType; label: string }[] = [
   { value: "delivery", label: "Delivery" },
@@ -484,7 +484,7 @@ export function ChallanSeriesDialog({
                         maxLength={4000}
                         disabled={saving}
                         aria-label={`Terms for ${row.series}`}
-                        placeholder="Terms printed on challans using this numbering"
+                        placeholder="Terms printed on challans; leave blank for no terms"
                         onChange={(event) =>
                           setTermsOverrides((current) => ({
                             ...current,
@@ -655,7 +655,7 @@ export function ChallanSeriesDialog({
                       value={addDraft.terms}
                       rows={3}
                       maxLength={4000}
-                      placeholder="Optional terms printed on challans using this numbering"
+                      placeholder="Terms printed on challans; leave blank for no terms"
                       onChange={(event) =>
                         setAddDraft((current) => ({
                           ...current,

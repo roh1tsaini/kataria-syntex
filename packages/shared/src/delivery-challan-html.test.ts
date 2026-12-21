@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  challanRowSpaceMm,
   deliveryChallanHtml,
   type DeliveryChallanView,
 } from "./delivery-challan-html";
@@ -72,7 +73,7 @@ describe("delivery challan document", () => {
     expect(html).toContain("Ring Road &amp; Lane 2<br>Surat &lt;Gujarat&gt;");
   });
 
-  test("prints a dash instead of an empty value", () => {
+  test("leaves empty values blank instead of printing undefined or null", () => {
     const html = deliveryChallanHtml({
       ...view,
       remarks: "",
@@ -80,6 +81,72 @@ describe("delivery challan document", () => {
     });
     expect(html).not.toContain("undefined");
     expect(html).not.toContain("null");
+  });
+
+  test("omits the entire terms block when terms are blank", () => {
+    const html = deliveryChallanHtml({
+      ...view,
+      firm: { ...view.firm, address: "Ring Road", terms: "   \n  " },
+    });
+    expect(html).not.toContain("Terms &amp; Conditions");
+    expect(html).not.toContain('class="terms"');
+    expect(html).not.toContain("Surat");
+    expect(html).not.toContain("Please do not mix");
+    expect(html).not.toContain('class="signs has-terms"');
+    expect(html).toContain('<div class="signs"><div class="receiver">');
+    expect(html).toContain(
+      ".signs{display:grid;grid-template-columns:1fr 31mm",
+    );
+    expect(html).toContain(
+      ".signs.has-terms{grid-template-columns:1fr 17mm 31mm}",
+    );
+  });
+
+  test("prints nonblank series terms cleanly with the three-column signs row", () => {
+    const html = deliveryChallanHtml({
+      ...view,
+      firm: {
+        ...view.firm,
+        address: "Ring Road",
+        terms: "1. Keep lots separate.\n2. Subject to test <jurisdiction>.",
+      },
+    });
+    expect(html).toContain('<div class="signs has-terms">');
+    expect(html).toContain("<b>Terms &amp; Conditions:</b>");
+    expect(html).toContain(
+      "1. Keep lots separate.<br>2. Subject to test &lt;jurisdiction&gt;.",
+    );
+    expect(html).not.toContain("Please do not mix");
+    expect(html).not.toContain("Surat");
+  });
+
+  test("paginates long custom terms onto continuation pages", () => {
+    const html = deliveryChallanHtml({
+      ...view,
+      firm: {
+        ...view.firm,
+        terms: "Keep lots separate. ".repeat(30) + "Terms-end",
+      },
+    });
+    expect(html).toContain("See continuation pages.");
+    expect(html).toContain("Terms &amp; Conditions");
+    expect(html.split("Terms-end")).toHaveLength(3);
+  });
+
+  test("omits Delivery At without a dash when its address is blank", () => {
+    const html = deliveryChallanHtml({
+      ...view,
+      deliveryAt: { address: "   " },
+    });
+    expect(html).not.toContain("Delivery At");
+    expect(html).not.toContain('class="delivery-at"');
+    expect(html).not.toContain("> -<");
+    expect(
+      challanRowSpaceMm({
+        ...view,
+        deliveryAt: { address: "   " },
+      }),
+    ).toBe(challanRowSpaceMm({ ...view, deliveryAt: null }));
   });
 
   test("removes old reference fields from Delivery Challan output", () => {

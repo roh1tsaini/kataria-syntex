@@ -46,11 +46,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - Yarn cone style: Canvas winding selected. Tune fullness, thread density and thread thickness in [yarn-cone-compare.html](../../design-compare/yarn-cone-compare.html).
 - **Yarn texture presentation:** review [sol.html](../web/design-compare/sol.html) before any app or website integration; confirm unresolved trade labels against physical samples or supplier specifications before changing stock masters.
-- **Filter secondary button:** decide whether the shared Filter trigger stays `outline` or adopts `secondary`. Current shared code and the toolbar rule use `outline`. Keep design and code aligned after the decision.
-
-**UI choices**
-
-- **Phone floating action button:** decide whether the floating action button shrinks while the page scrolls or keeps its full size at every scroll offset.
 
 **Business rules and fields still to decide**
 
@@ -58,9 +53,8 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports and stickers:** decide party report remarks meaning and relation to delivery address.
-- **Masters and Recycle bin:** decide master deletion behavior (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows.
+- **Masters deletion and Recycle bin:** decide whether master records get Delete and Recycle bin support (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows. Color recipes use the Recycle bin; master deletion stays a separate decision.
 - **Duplicate master names:** `quality` rejects duplicate names after case and whitespace normalization. Decide duplicate-name and normalization rules for `company`, `party`, `color` and `tare_item`; do not invent matching rules for the other masters.
-- **Color recipes:** decide whether to block duplicate Denier + Color pairs, delete and restore behavior versus permanent delete, and whether records are shared across companies or separately scoped ([spec.md](spec.md#packing-challans-and-color-recipes)). The `color_recipes` table has no delete action and no duplicate-pair check.
 - **Mixed-lot packed boxes (unreviewed):** confirm whether two source lots may share one box number across two rows and how partial boxes affect tare allocations before treating that inventory behavior as approved.
 - **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
 - **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
@@ -77,7 +71,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 **Deferred database cleanup**
 
 - **Pre-change order-history snapshots:** dev database history rows still holding the removed `colorCode`, `colorPartyId` and `colorPartyName` keys need a reset or cleanup before old order history is read again, because order snapshots are strict-parsed with no legacy parser (pre-change party snapshots stay readable; `masterInputSchema` strips unknown keys).
-- **Legacy company terms:** `companies.terms` is written by no production code and read only as a fallback for old challans whose series has no own terms ([challan-view.ts](../../packages/shared/src/challan-view.ts) sets `firm.terms = seriesTerms || companyTerms`). Schedule the DROP only once old challan terms are no longer needed.
 
 **Desktop WhatsApp sharing** ([WhatsApp sharing](spec.md#desktop-whatsapp-sharing))
 
@@ -94,7 +87,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **UI and shell follow-ups**
 
-- **Home board drag-and-drop:** implement drag and phone or keyboard **Move** so each action opens the relevant prefilled form. Do not write stock or status directly from a Home board move. Keep Orders board status behavior separate ([spec.md](spec.md#kanban-lists-and-orders)).
+- **Home board drag-and-drop (deferred for later discussion):** implement drag and phone or keyboard **Move** so each action opens the relevant prefilled form. Do not write stock or status directly from a Home board move. Keep Orders board status behavior separate ([spec.md](spec.md#kanban-lists-and-orders)).
 - **Staff work permissions:** establish future action grants alongside each confirmed workflow and verify the reusable-role boundary and Settings staff management in packaged shells.
 
 **Data access and recovery**
@@ -113,7 +106,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
 - **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, packing and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production (`spec.md` Section 6).
-- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migration on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
+- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes` and `20261221172618_drop_company_terms`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in, roles and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify role changes retire in-flight permissions and cached data; verify live locks, revocation and a 50-staff shared-office burst against the current 30 starts per IP per 15 minutes limit.
 - **Telegram administration:** verify slash commands, confirmation buttons, real-actor audit, webhook and replay guards, allowlist removal and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.

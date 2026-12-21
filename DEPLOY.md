@@ -173,7 +173,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 - MySQL DDL commits statement by statement. After a failed migration, inspect and repair the partial schema before retrying; the script never resets or drops the database.
 - App deployments apply TiDB migrations before publishing the Worker.
 - Website deployments apply D1 migrations before deploying the Worker so `wrangler.jsonc` carries the real DB ID.
-- The linear migration history in `apps/app/drizzle/` carries the schema cleanup: applying it drops the `owner_authenticators` table, drops the legacy `parties` columns `booking_station`, `godown_address` and `distance_km`, and replaces the `color_recipes` schema with its denier, color and note fields. Take and verify a backup before running any migration against a live database.
+- The linear migration history in `apps/app/drizzle/` carries the schema cleanup: applying it drops the `owner_authenticators` table, drops the legacy `parties` columns `booking_station`, `godown_address` and `distance_km`, drops `companies.terms`, and replaces the `color_recipes` schema with its denier, color and note fields. Take and verify a backup before running any migration against a live database.
 
 ## Backups
 

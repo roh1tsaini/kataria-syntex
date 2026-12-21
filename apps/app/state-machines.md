@@ -87,7 +87,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 3      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
 | 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
-| 3      | Color recipe record           | explicit | `color_recipes` (denier, linked color, optional note)                                                              | live, edited                                                                      |
+| 3      | Color recipe record           | explicit | `color_recipes` (denier, linked color, optional note, `deleted_at`)                                                | live, edited, binned, restored                                                    |
 | 3      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
 | 4      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
 | 4      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
@@ -332,11 +332,12 @@ States: unseeded, seeded, backfilled, stored on `history_version_counters` with 
 
 One cross-company bin over `deleted_at`. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
 
-| Entity    | Table                      | Protected when |
-| --------- | -------------------------- | -------------- |
-| `order`   | `orders` and `order_lines` | never          |
-| `packing` | `operation_records`        | never          |
-| `challan` | `operation_records`        | never          |
+| Entity         | Table                      | Protected when |
+| -------------- | -------------------------- | -------------- |
+| `order`        | `orders` and `order_lines` | never          |
+| `packing`      | `operation_records`        | never          |
+| `challan`      | `operation_records`        | never          |
+| `color_recipe` | `color_recipes`            | never          |
 
 | From      | To        | Trigger                              | Guard                                        |
 | --------- | --------- | ------------------------------------ | -------------------------------------------- |
@@ -419,7 +420,7 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 
 ### Masters
 
-[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`. Color recipes (`color_recipes`) is a standalone table linking a required denier, a required color and an optional note, with live and edited records, outside the masters module.
+[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`.
 
 | From | To        | Trigger                            | Guard                                                                                                                              |
 | ---- | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -429,6 +430,21 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 | live | binned    | delete                             | **Open:** not implemented, because no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
 
 Only `quality` has a duplicate-name rule. The missing rules for the other master kinds stay in [backlog.md](backlog.md#open-decisions).
+
+### Color recipes
+
+`color_recipes` is a standalone table linking a required denier, a required color and an optional note, shared across all companies and outside the masters module. `colorRecipeDenierKey` in [color-recipes.ts](../../packages/shared/src/color-recipes.ts) trims and lowercases the denier for duplicate checks.
+
+| From   | To        | Trigger                 | Guard                                                                                                                                                                |
+| ------ | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none   | live      | create                  | `masters.manage`, active Denier and Color, `lock:color_recipe:save`, no active duplicate Denier + Color pair (`409 color_recipe_taken`)                              |
+| live   | live      | edit with a real change | row locked, `lock:color_recipe:save`, active Denier and Color, no active duplicate pair                                                                              |
+| live   | binned    | delete                  | `masters.manage`, sets `deleted_at` for the cross-company Recycle bin; no history version entry                                                                      |
+| binned | live      | restore                 | `masters.manage` + `history.restore`, within 30-day retention, active Denier and Color, `lock:color_recipe:save`, no active duplicate pair; no history version entry |
+| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                                                  |
+
+- `lockColorRecipeSave` in [color-recipes.ts](src/server/modules/color-recipes.ts) serializes saves behind the `app_settings` row `lock:color_recipe:save` (insert then `for update`), so two concurrent saves cannot both pass the duplicate scan.
+- Recipes keep no change history versions: create, edit, delete and restore write no history entry.
 
 ### D1 diagnostics alerting
 
@@ -735,6 +751,7 @@ These guards describe current source behavior. Live-load, provider and device ac
 | Bin purge cannot drop protected rows                    | `purgeExpiredBin`                                                                                          | the entry and its evidence are re-locked and expiry is rechecked per row                      |
 | History counters cannot replay a version                | `allocateRecordVersion`                                                                                    | the counter is locked before the read, then updated in the same transaction                   |
 | Quality creates queue behind one row                    | `lockQualitySave`                                                                                          | insert-then-`for update` on `lock:master:quality`                                             |
+| Color recipe saves queue behind one row                 | `lockColorRecipeSave`                                                                                      | insert-then-`for update` on `lock:color_recipe:save`                                          |
 | Desktop state writes cannot interleave                  | `saveDesktopState`                                                                                         | one promise chain, `.tmp` then rename                                                         |
 | Android plugin work is single-flight per call           | `InstallerPlugin.claimOp`                                                                                  | a `@Synchronized` slot, released on destroy                                                   |
 | Android token reads never block the UI thread           | `SecureTokenPlugin`                                                                                        | disk and crypto work stay off the main thread                                                 |

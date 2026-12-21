@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { jobWorkSendView } from "./challan-view";
-import type { JobWorkSendRecord } from "./packing-challan";
+import { deliveryChallanView, jobWorkSendView } from "./challan-view";
+import {
+  challanRecordSchema,
+  type ChallanRecord,
+  type JobWorkSendRecord,
+} from "./packing-challan";
 
 const record: JobWorkSendRecord = {
   id: "send-1",
@@ -75,5 +79,81 @@ describe("job work send print view", () => {
     expect(
       jobWorkSendView(record, sources, { triplicate: true }).copies,
     ).toEqual(["Original", "Duplicate", "Triplicate"]);
+  });
+
+  test("prints only trimmed series terms and leaves blank terms empty", () => {
+    expect(
+      jobWorkSendView(record, {
+        ...sources,
+        seriesTerms: "  Line one\nLine two  ",
+      }).firm.terms,
+    ).toBe("Line one\nLine two");
+    expect(
+      jobWorkSendView(record, { ...sources, seriesTerms: "   " }).firm.terms,
+    ).toBe("");
+    expect(jobWorkSendView(record, sources).firm.terms).toBe("");
+  });
+});
+
+const challanRecord: ChallanRecord = challanRecordSchema.parse({
+  id: "challan-1",
+  revision: 1,
+  updatedAt: "2026-01-02T00:00:00.000Z",
+  companyId: "company",
+  challanType: "delivery",
+  seriesCode: "DC1",
+  customHeading: "",
+  date: "2026-01-02",
+  partyId: "party-1",
+  partyName: "Shree Textiles",
+  deliveryLocationId: null,
+  deliveryLocationLabel: "",
+  remarks: "",
+  rows: [
+    {
+      key: "row1",
+      sourceBatchId: "batch1",
+      boxNo: "BOX-1596",
+      lotNo: "L1",
+      denier: "30",
+      colorId: null,
+      colorLabel: "Coffee",
+      bags: "1",
+      cones: "5",
+      grossKg: "10",
+      lessKg: "0.5",
+    },
+  ],
+  challanNo: "DC1-5",
+  financialYear: "FY 2026-27",
+  reason: "",
+  totalRows: 1,
+  totalBags: 1,
+  totalCones: 5,
+  totalGrossKg: 10,
+  totalLessKg: 0.5,
+  totalNetKg: 9.5,
+});
+
+describe("delivery challan print view", () => {
+  test("prints only trimmed series terms and leaves blank terms empty", () => {
+    expect(
+      deliveryChallanView(challanRecord, {
+        ...sources,
+        party: null,
+        seriesTerms: "  Series terms  ",
+      }).firm.terms,
+    ).toBe("Series terms");
+    expect(
+      deliveryChallanView(challanRecord, {
+        ...sources,
+        party: null,
+        seriesTerms: "   ",
+      }).firm.terms,
+    ).toBe("");
+    expect(
+      deliveryChallanView(challanRecord, { ...sources, party: null }).firm
+        .terms,
+    ).toBe("");
   });
 });

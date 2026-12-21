@@ -22,7 +22,7 @@ export type PrintFirm = {
   mobile: string;
   gstin: string;
   pan: string;
-  /** The firm's own terms; blank prints the two standard lines. */
+  /** The series' own terms; blank omits the terms block. */
   terms: string;
 };
 
@@ -165,7 +165,7 @@ export function challanRowSpaceMm(view: DeliveryChallanView): number {
     (party.address.trim() ? lines(party.address, 48) * 2.5 : 0) +
     (party.mobile || party.gstin ? 2.5 : 0);
   const partyBlock = Math.max(14.2, 3 + partyLines);
-  const deliveryAt = view.deliveryAt
+  const deliveryAt = view.deliveryAt?.address.trim()
     ? 2 + lines(view.deliveryAt.address, 58) * 2.5
     : 0;
   const extraLines = challanExtras(view).map(({ label, value }) =>
@@ -206,11 +206,6 @@ export function paginateChallanRows(
   if (page.length || pages.length === 0) pages.push(page);
   return pages;
 }
-
-const DEFAULT_TERMS = [
-  "1. Please do not mix different lots.",
-  "2. Subject to Surat jurisdiction.",
-];
 
 const COLUMNS: { label: string; width: number; className?: string }[] = [
   { label: "Sr.", width: 4 },
@@ -258,7 +253,7 @@ function copyPage(
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter(Boolean)
-    : DEFAULT_TERMS;
+    : [];
   const registration = joinFilled(
     [
       firm.gstin && `GSTIN : ${escapeHtml(firm.gstin)}`,
@@ -291,18 +286,19 @@ function copyPage(
       ? ` · This page: ${pageTotals.boxes} boxes · Net ${printKg(pageTotals.netKg)} kg`
       : "";
   const contact = firm.mobile ? `Contact No.: ${escapeHtml(firm.mobile)}` : "";
-  const deliveryHeading = view.deliveryAt?.address
-    ? escapeHtml(view.deliveryAt.address.replace(/\s*\n\s*/g, ", "))
+  const deliveryAddress = view.deliveryAt?.address.trim() ?? "";
+  const deliveryHeading = deliveryAddress
+    ? escapeHtml(deliveryAddress.replace(/\s*\n\s*/g, ", "))
     : "";
   return `<section class="copy" data-copy="${copy}">
 <header class="mast"><div class="doc-title">${escapeHtml(view.title)}</div><div class="copy-mark">${copy.toUpperCase()}</div>${firmHeading(firm.name)}${firm.address || contact ? `<p class="firm-address">${joinFilled([multiline(firm.address), contact], "<br>")}</p>` : ""}</header>
 <div class="frame">
 <div class="party-row">${partyBlock(view)}<div class="number"><span>Challan No.</span><b>${escapeHtml(view.number)}</b><span>Date</span><b>${escapeHtml(printShortDate(view.date))}</b><span class="fy">${escapeHtml(view.financialYear)}</span></div></div>
-${view.deliveryAt ? `<div class="delivery-at"><span>Delivery At:</span> ${deliveryHeading || "-"}</div>` : ""}
+${deliveryHeading ? `<div class="delivery-at"><span>Delivery At:</span> ${deliveryHeading}</div>` : ""}
 ${extras.length ? `<dl class="extras">${extras.map((extra) => `<div><dt>${escapeHtml(extra.label)}:</dt><dd>${escapeHtml(extra.value)}</dd></div>`).join("")}</dl>` : ""}
 <div class="table-zone"><div class="guides" aria-hidden="true">${guides}</div><table class="lines"><colgroup>${COLUMNS.map((column) => `<col style="width:${column.width}%">`).join("")}</colgroup><thead><tr>${COLUMNS.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
 <div class="bottom"><div class="bottom-left">${registration ? `<p class="registration">${registration}</p>` : ""}<p class="remarks"><b>Remarks:</b> ${multiline(view.remarks)}</p></div><div class="totals"><p class="totals-caption">${pageCount > 1 ? "Challan totals · all pages" : "Challan totals"} · kg</p>${totalsRows.map(([label, value, strong]) => `<span${strong ? ' class="strong"' : ""}>${label}</span><b${strong ? ' class="strong"' : ""}>${value}</b>`).join("")}</div></div>
-<div class="signs"><div class="terms"><b>Terms &amp; Conditions:</b><br>${terms.map(escapeHtml).join("<br>")}</div><div class="receiver">Receiver's Sign.</div><div class="authorised"><strong>For ${escapeHtml(firm.name)}</strong><span>AUTHORISED SIGNATORY</span></div></div>
+<div class="signs${terms.length ? " has-terms" : ""}">${terms.length ? `<div class="terms"><b>Terms &amp; Conditions:</b><br>${terms.map(escapeHtml).join("<br>")}</div>` : ""}<div class="receiver">Receiver's Sign.</div><div class="authorised"><strong>For ${escapeHtml(firm.name)}</strong><span>AUTHORISED SIGNATORY</span></div></div>
 </div>
 <footer class="page-foot"><span>Challan No. ${escapeHtml(view.number)} · ${copy}${pageNote}</span><span>Page ${pageIndex + 1} of ${pageCount}</span></footer>
 </section>`;
@@ -349,7 +345,8 @@ const CSS = `@page{size:A5 landscape;margin:0}
 .totals-caption{grid-column:1/-1;font-size:5.5pt;font-weight:700}
 .totals b{text-align:right;font-weight:400}
 .totals .strong{font-weight:700}
-.signs{display:grid;grid-template-columns:1fr 17mm 31mm;gap:1.5mm;border-top:0.25mm solid CanvasText;padding:0.8mm 1.5mm;min-height:12mm;font-size:5.8pt;line-height:1.3;flex-shrink:0}
+.signs{display:grid;grid-template-columns:1fr 31mm;gap:1.5mm;border-top:0.25mm solid CanvasText;padding:0.8mm 1.5mm;min-height:12mm;font-size:5.8pt;line-height:1.3;flex-shrink:0}
+.signs.has-terms{grid-template-columns:1fr 17mm 31mm}
 .receiver{align-self:end;text-align:center}
 .authorised{display:flex;flex-direction:column;justify-content:space-between;text-align:right}
 .authorised strong{font:700 7pt/1.15 Georgia,"Times New Roman",serif;overflow-wrap:anywhere}
@@ -373,21 +370,28 @@ function additionalDetails(view: DeliveryChallanView) {
     notes.push(label, ...wrapText(text, 46), "");
     return continuation;
   };
+  const deliveryAt = view.deliveryAt;
+  const deliveryAddress = deliveryAt?.address.trim() ?? "";
   const compact = {
     ...view,
     firm: {
       ...view.firm,
       address: take("Firm address", view.firm.address, 48, 5),
-      terms: take("Terms & Conditions", view.firm.terms, 30, 4),
+      terms: view.firm.terms.trim()
+        ? take("Terms & Conditions", view.firm.terms, 30, 4)
+        : "",
     },
     party: {
       ...view.party,
       address: take("Party address", view.party.address, 45, 5),
     },
-    deliveryAt: view.deliveryAt && {
-      ...view.deliveryAt,
-      address: take("Delivery address", view.deliveryAt.address, 58, 5),
-    },
+    deliveryAt:
+      deliveryAt && deliveryAddress
+        ? {
+            ...deliveryAt,
+            address: take("Delivery address", deliveryAt.address, 58, 5),
+          }
+        : null,
     remarks: take("Remarks", view.remarks, 40, 6),
   };
   const pages: string[] = [];

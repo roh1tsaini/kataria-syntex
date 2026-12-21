@@ -218,6 +218,159 @@ describe("recycle-bin restore entity validation", () => {
   });
 });
 
+describe("recycle-bin color recipe restore gates and flow", () => {
+  test.each([
+    [["history.restore"], "history.restore only"],
+    [["masters.manage"], "masters.manage only"],
+    [["stock.view", "history.restore"], "stock.view with history.restore"],
+    [[], "no permissions"],
+  ])(
+    "color_recipe restore denies a role holding %j (%s)",
+    async (permissions) => {
+      const transport = authorized(permissions);
+      const response = await app.request(
+        `/api/recycle-bin/color_recipe/rec-1/restore`,
+        { method: "POST", headers },
+        databaseEnv,
+      );
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "forbidden" });
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  function restoreFetch(
+    options: {
+      duplicate?: boolean;
+      expired?: boolean;
+      missingColor?: boolean;
+    } = {},
+  ) {
+    const authority = writeAuthority("staff");
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const deletedAt = options.expired
+      ? new Date(Date.now() - 31 * 86_400_000).toISOString()
+      : recent;
+    const transport = spyOn(globalThis, "fetch");
+    transport.mockClear();
+    return transport.mockImplementation((async (
+      _url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { query?: string };
+      const query = body.query ?? "";
+      if (/^(begin|commit|rollback)$/i.test(query)) return emptyReply();
+      if (query.includes("from `sessions`") && !/for update/i.test(query))
+        return session(
+          "staff",
+          true,
+          JSON.stringify(["masters.manage", "history.restore"]),
+        );
+      for (const entry of authority) {
+        if (entry.query.test(query)) return rowReply(entry.row);
+      }
+      if (query.includes("insert into `app_settings`")) return emptyReply();
+      if (query.includes("from `app_settings`") && /for update/i.test(query))
+        return rowReply({ key: "lock:color_recipe:save" });
+      if (query.includes("from `color_recipes`") && /for update/i.test(query))
+        return rowReply({
+          id: "rec-1",
+          denier: "300 lichi",
+          color_id: "color-2",
+          note: "Restored trial",
+          created_at: "2026-11-26T09:00:00.000Z",
+          updated_at: deletedAt,
+          deleted_at: deletedAt,
+        });
+      if (query.includes("from `qualities`"))
+        return rowReply({ name: "300 LICHI" });
+      if (query.includes("from `colors`"))
+        return options.missingColor
+          ? emptyReply()
+          : rowReply({ id: "color-2", name: "Royal Blue" });
+      if (query.includes("select `id`, `denier` from `color_recipes`"))
+        return options.duplicate
+          ? rowReply({ id: "rec-2", denier: "300 LICHI" })
+          : emptyReply();
+      if (query.includes("update `color_recipes`")) return emptyReply();
+      throw new Error(`Unexpected query: ${query}`);
+    }) as typeof fetch);
+  }
+
+  test("color_recipe restore succeeds with both permissions", async () => {
+    const transport = restoreFetch();
+    const response = await app.request(
+      "/api/recycle-bin/color_recipe/rec-1/restore",
+      { method: "POST", headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "restored" });
+    const queries = transport.mock.calls.map((call) =>
+      String(
+        (JSON.parse(String(call[1]?.body ?? "{}")) as { query?: string })
+          .query ?? "",
+      ),
+    );
+    expect(queries.some((q) => q.includes("lock:color_recipe:save"))).toBe(
+      true,
+    );
+    const update = queries.find((q) => q.includes("update `color_recipes`"));
+    expect(update).toContain("`deleted_at` = null");
+  });
+
+  test("color_recipe restore maps duplicate, expired and binned-color failures", async () => {
+    const duplicate = restoreFetch({ duplicate: true });
+    const duplicateResponse = await app.request(
+      "/api/recycle-bin/color_recipe/rec-1/restore",
+      { method: "POST", headers },
+      databaseEnv,
+    );
+    expect(duplicateResponse.status).toBe(409);
+    expect(await duplicateResponse.json()).toEqual({
+      error: "color_recipe_taken",
+    });
+    const duplicateQueries = duplicate.mock.calls.map((call) =>
+      String(call[1]?.body ?? ""),
+    );
+    expect(duplicateQueries.some((q) => q.includes("ROLLBACK"))).toBe(true);
+    expect(
+      duplicateQueries.some((q) => q.includes("update `color_recipes`")),
+    ).toBe(false);
+
+    const expired = restoreFetch({ expired: true });
+    const expiredResponse = await app.request(
+      "/api/recycle-bin/color_recipe/rec-1/restore",
+      { method: "POST", headers },
+      databaseEnv,
+    );
+    expect(expiredResponse.status).toBe(404);
+    expect(await expiredResponse.json()).toEqual({ error: "not_found" });
+    const expiredQueries = expired.mock.calls.map((call) =>
+      String(call[1]?.body ?? ""),
+    );
+    expect(expiredQueries.some((q) => q.includes("ROLLBACK"))).toBe(true);
+    expect(
+      expiredQueries.some((q) => q.includes("lock:color_recipe:save")),
+    ).toBe(false);
+
+    const missingColor = restoreFetch({ missingColor: true });
+    const missingColorResponse = await app.request(
+      "/api/recycle-bin/color_recipe/rec-1/restore",
+      { method: "POST", headers },
+      databaseEnv,
+    );
+    expect(missingColorResponse.status).toBe(400);
+    expect(await missingColorResponse.json()).toEqual({
+      error: "invalid_request",
+    });
+    const missingColorQueries = missingColor.mock.calls.map((call) =>
+      String(call[1]?.body ?? ""),
+    );
+    expect(missingColorQueries.some((q) => q.includes("ROLLBACK"))).toBe(true);
+  });
+});
+
 describe("recycle-bin job work restore flow", () => {
   test.each([
     ["job_work_send", SEND_ID],

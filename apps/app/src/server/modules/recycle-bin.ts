@@ -27,6 +27,8 @@ import type {
   RecycleBinPage,
 } from "@kataria-syntex/shared/recycle-bin";
 import {
+  colorRecipes,
+  colors,
   companies,
   operationRecords,
   orderLines,
@@ -90,8 +92,11 @@ function tableOrder(
   direction: RecycleBinCriteria["direction"],
   reverse: boolean,
   titleField: SQL<string>,
-  deletedAtCol: typeof orders.deletedAt | typeof operationRecords.deletedAt,
-  idCol: typeof orders.id | typeof operationRecords.id,
+  deletedAtCol:
+    | typeof orders.deletedAt
+    | typeof operationRecords.deletedAt
+    | typeof colorRecipes.deletedAt,
+  idCol: typeof orders.id | typeof operationRecords.id | typeof colorRecipes.id,
 ) {
   if (sort === "title") {
     return reverse
@@ -119,8 +124,11 @@ function tableCursorCondition(
   direction: RecycleBinCriteria["direction"],
   cursor: RecycleBinCursor | undefined,
   titleField: SQL<string>,
-  deletedAtCol: typeof orders.deletedAt | typeof operationRecords.deletedAt,
-  idCol: typeof orders.id | typeof operationRecords.id,
+  deletedAtCol:
+    | typeof orders.deletedAt
+    | typeof operationRecords.deletedAt
+    | typeof colorRecipes.deletedAt,
+  idCol: typeof orders.id | typeof operationRecords.id | typeof colorRecipes.id,
 ): SQL | undefined {
   if (!cursor) return undefined;
   const reverse = cursor.edge === "prev";
@@ -282,80 +290,143 @@ export async function listRecycleBinPage(
     operationRecords.id,
   );
 
-  const [orderRows, orderCounts, opRows, opCounts] = await Promise.all([
-    db
-      .select({
-        id: orders.id,
-        number: orders.number,
-        partyName: parties.name,
-        date: orders.date,
-        deletedAt: orders.deletedAt,
-        lineCount: orderLineCountExpr.mapWith(Number),
-        companyName: companies.name,
-      })
-      .from(orders)
-      .innerJoin(parties, eq(parties.id, orders.partyId))
-      .leftJoin(companies, eq(companies.id, orders.companyId))
-      .where(and(ordersBase, ordersCriteria, ordersCursor))
-      .orderBy(
-        ...tableOrder(
-          criteria.sort,
-          criteria.direction,
-          reverse,
-          orderTitleLower,
-          orders.deletedAt,
-          orders.id,
-        ),
-      )
-      .limit(REGISTER_BATCH + 1),
-    db
-      .select({
-        total: count(),
-        count: ordersCriteria
-          ? sql<number>`count(case when ${ordersCriteria} then 1 end)`.mapWith(
-              Number,
-            )
-          : count(),
-      })
-      .from(orders)
-      .innerJoin(parties, eq(parties.id, orders.partyId))
-      .where(ordersBase),
-    // The bin only renders a title and a removal date, so the register
-    // payload and the timestamps it does not read stay in the table.
-    db
-      .select({
-        id: operationRecords.id,
-        kind: operationRecords.kind,
-        data: operationRecords.data,
-        deletedAt: operationRecords.deletedAt,
-        companyName: companies.name,
-      })
-      .from(operationRecords)
-      .leftJoin(companies, eq(companies.id, operationRecords.companyId))
-      .where(and(opsBase, opsCriteria, opsCursor))
-      .orderBy(
-        ...tableOrder(
-          criteria.sort,
-          criteria.direction,
-          reverse,
-          opTitleLower,
-          operationRecords.deletedAt,
-          operationRecords.id,
-        ),
-      )
-      .limit(REGISTER_BATCH + 1),
-    db
-      .select({
-        total: count(),
-        count: opsCriteria
-          ? sql<number>`count(case when ${opsCriteria} then 1 end)`.mapWith(
-              Number,
-            )
-          : count(),
-      })
-      .from(operationRecords)
-      .where(opsBase),
-  ]);
+  const recipeTitleExpr = sql<string>`concat(${colorRecipes.denier}, ' · ', coalesce(${colors.name}, ''))`;
+  const recipeTitleLower = sql<string>`lower(${recipeTitleExpr})`;
+  const recipeDescExpr = sql<string>`coalesce(nullif(${colorRecipes.note}, ''), 'No note')`;
+  const recipesBase = and(
+    isNotNull(colorRecipes.deletedAt),
+    gt(colorRecipes.deletedAt, cutoffIso),
+  );
+  const recipesCriteria = and(
+    criteria.deletedAfter
+      ? gte(colorRecipes.deletedAt, criteria.deletedAfter)
+      : undefined,
+    criteria.deletedBefore
+      ? lte(colorRecipes.deletedAt, criteria.deletedBefore)
+      : undefined,
+    criteria.deadline === "week"
+      ? lte(colorRecipes.deletedAt, weekUpperIso)
+      : undefined,
+    ...words.map((word) => containsWord(word, recipeTitleExpr, recipeDescExpr)),
+  );
+  const recipesCursor = tableCursorCondition(
+    criteria.sort,
+    criteria.direction,
+    cursor,
+    recipeTitleLower,
+    colorRecipes.deletedAt,
+    colorRecipes.id,
+  );
+
+  const [orderRows, orderCounts, opRows, opCounts, recipeRows, recipeCounts] =
+    await Promise.all([
+      db
+        .select({
+          id: orders.id,
+          number: orders.number,
+          partyName: parties.name,
+          date: orders.date,
+          deletedAt: orders.deletedAt,
+          lineCount: orderLineCountExpr.mapWith(Number),
+          companyName: companies.name,
+        })
+        .from(orders)
+        .innerJoin(parties, eq(parties.id, orders.partyId))
+        .leftJoin(companies, eq(companies.id, orders.companyId))
+        .where(and(ordersBase, ordersCriteria, ordersCursor))
+        .orderBy(
+          ...tableOrder(
+            criteria.sort,
+            criteria.direction,
+            reverse,
+            orderTitleLower,
+            orders.deletedAt,
+            orders.id,
+          ),
+        )
+        .limit(REGISTER_BATCH + 1),
+      db
+        .select({
+          total: count(),
+          count: ordersCriteria
+            ? sql<number>`count(case when ${ordersCriteria} then 1 end)`.mapWith(
+                Number,
+              )
+            : count(),
+        })
+        .from(orders)
+        .innerJoin(parties, eq(parties.id, orders.partyId))
+        .where(ordersBase),
+      // The bin only renders a title and a removal date, so the register
+      // payload and the timestamps it does not read stay in the table.
+      db
+        .select({
+          id: operationRecords.id,
+          kind: operationRecords.kind,
+          data: operationRecords.data,
+          deletedAt: operationRecords.deletedAt,
+          companyName: companies.name,
+        })
+        .from(operationRecords)
+        .leftJoin(companies, eq(companies.id, operationRecords.companyId))
+        .where(and(opsBase, opsCriteria, opsCursor))
+        .orderBy(
+          ...tableOrder(
+            criteria.sort,
+            criteria.direction,
+            reverse,
+            opTitleLower,
+            operationRecords.deletedAt,
+            operationRecords.id,
+          ),
+        )
+        .limit(REGISTER_BATCH + 1),
+      db
+        .select({
+          total: count(),
+          count: opsCriteria
+            ? sql<number>`count(case when ${opsCriteria} then 1 end)`.mapWith(
+                Number,
+              )
+            : count(),
+        })
+        .from(operationRecords)
+        .where(opsBase),
+      db
+        .select({
+          id: colorRecipes.id,
+          denier: colorRecipes.denier,
+          colorName: colors.name,
+          note: colorRecipes.note,
+          deletedAt: colorRecipes.deletedAt,
+        })
+        .from(colorRecipes)
+        .leftJoin(colors, eq(colors.id, colorRecipes.colorId))
+        .where(and(recipesBase, recipesCriteria, recipesCursor))
+        .orderBy(
+          ...tableOrder(
+            criteria.sort,
+            criteria.direction,
+            reverse,
+            recipeTitleLower,
+            colorRecipes.deletedAt,
+            colorRecipes.id,
+          ),
+        )
+        .limit(REGISTER_BATCH + 1),
+      db
+        .select({
+          total: count(),
+          count: recipesCriteria
+            ? sql<number>`count(case when ${recipesCriteria} then 1 end)`.mapWith(
+                Number,
+              )
+            : count(),
+        })
+        .from(colorRecipes)
+        .leftJoin(colors, eq(colors.id, colorRecipes.colorId))
+        .where(recipesBase),
+    ]);
 
   const candidates: RecycleItem[] = [];
   for (const row of orderRows) {
@@ -378,6 +449,20 @@ export async function listRecycleBinPage(
         ? jobWorkBinItem(row)
         : operationBinItem(row);
     if (item) candidates.push(item);
+  }
+  for (const row of recipeRows) {
+    if (!row.deletedAt) continue;
+    candidates.push({
+      entity: "color_recipe",
+      id: row.id,
+      title: `${row.denier} · ${row.colorName ?? ""}`,
+      description: row.note || "No note",
+      companyName: null,
+      deletedAt: row.deletedAt,
+      purgeAt: toIso(
+        new Date(Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS),
+      ),
+    });
   }
 
   candidates.sort((a, b) =>
@@ -403,7 +488,9 @@ export async function listRecycleBinPage(
     ...(edge ? { edge } : {}),
   });
   const sum = (key: "count" | "total") =>
-    (orderCounts[0]?.[key] ?? 0) + (opCounts[0]?.[key] ?? 0);
+    (orderCounts[0]?.[key] ?? 0) +
+    (opCounts[0]?.[key] ?? 0) +
+    (recipeCounts[0]?.[key] ?? 0);
 
   return {
     items,

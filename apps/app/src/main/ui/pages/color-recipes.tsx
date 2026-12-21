@@ -9,12 +9,16 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, queryOptions } from "@tanstack/react-query";
-import { Eye, FlaskConical, PencilLine, Plus } from "lucide-react";
+import { Eye, FlaskConical, PencilLine, Plus, Trash } from "lucide-react";
 import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { toastSuccess, toastUpdate } from "@kataria-syntex/app-core/toast";
+import {
+  toastError,
+  toastSuccess,
+  toastUpdate,
+} from "@kataria-syntex/app-core/toast";
 import {
   colorRecipeInputSchema,
   type ColorRecipeInput,
@@ -26,6 +30,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { CloseButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { PageHeader } from "@/ui/components/page-header";
@@ -101,6 +106,12 @@ function updateColorRecipe(id: string, input: ColorRecipeInput) {
     `/color-recipes/${encodeURIComponent(id)}`,
     { method: "PUT", body: input },
   );
+}
+
+function deleteColorRecipe(id: string) {
+  return api<void>(`/color-recipes/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 /**
@@ -412,7 +423,7 @@ function ColorRecipeFormDialog({
     canManage && JSON.stringify([denier, colorId, note]) !== baseline,
     onClose,
   );
-  const title = `${canManage ? (record ? "Edit" : "Add") : "View"} color`;
+  const title = `${canManage ? (record ? "Edit" : "Add") : "View"} recipe`;
 
   // Both pickers list the active masters, the same stores the Orders and
   // Packing forms read; a reopened record keeps its saved denier and color
@@ -594,7 +605,7 @@ function ColorRecipeFormDialog({
               loading={saving}
               disabled={saving}
             >
-              {record ? "Save changes" : "Add color"}
+              {record ? "Save changes" : "Add recipe"}
             </LoadingButton>
           )}
         </div>
@@ -669,6 +680,40 @@ export function ColorRecipesPage() {
   const openRecord = useCallback((record: ColorRecipeRecord) => {
     setDialog({ record });
   }, []);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const deleteRecipe = useCallback(
+    (record: ColorRecipeRecord) => {
+      void confirm({
+        title: "Delete this recipe?",
+        description: "The recipe moves to the Recycle bin for 30 days.",
+        confirmLabel: "Delete",
+        destructive: true,
+        onConfirm: async () => {
+          try {
+            await deleteColorRecipe(record.id);
+            const current = registerAccountKey(useAuth.getState().user);
+            if (current === account) {
+              appQueryClient.setQueryData<ColorRecipeRecord[]>(
+                colorRecipesKey(account),
+                (existing) =>
+                  existing === undefined
+                    ? existing
+                    : existing.filter((row) => row.id !== record.id),
+              );
+            }
+            await appQueryClient.invalidateQueries({
+              queryKey: ["recycle-bin"],
+            });
+            toastSuccess("Moved to the Recycle bin");
+          } catch (error) {
+            toastError("Could not delete the recipe", friendlyError(error));
+            throw error;
+          }
+        },
+      });
+    },
+    [account, confirm],
+  );
   const actionsFor = useCallback(
     (record: ColorRecipeRecord): RegisterAction[] => [
       {
@@ -677,8 +722,19 @@ export function ColorRecipesPage() {
         icon: canManage ? PencilLine : Eye,
         onSelect: () => openRecord(record),
       },
+      ...(canManage
+        ? [
+            {
+              label: "Delete",
+              name: `Delete ${recipeLabel(record)}`,
+              icon: Trash,
+              destructive: true,
+              onSelect: () => deleteRecipe(record),
+            },
+          ]
+        : []),
     ],
-    [canManage, openRecord],
+    [canManage, deleteRecipe, openRecord],
   );
 
   // A save lands in the cache of the account that opened the dialog; an
@@ -717,7 +773,7 @@ export function ColorRecipesPage() {
                 <PagePrimaryAction
                   onClick={openCreate}
                   icon={<Plus aria-hidden />}
-                  label="Add color"
+                  label="Add recipe"
                 />
               )
             }
@@ -825,6 +881,7 @@ export function ColorRecipesPage() {
           onSaved={handleSaved}
         />
       )}
+      {confirmDialog}
     </>
   );
 }

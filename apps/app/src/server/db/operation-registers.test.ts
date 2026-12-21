@@ -9,7 +9,9 @@ import {
 import { OperationError } from "../lib/stock-operation";
 import {
   createColorRecipe,
+  deleteColorRecipe,
   listColorRecipes,
+  restoreColorRecipe,
   updateColorRecipe,
 } from "../modules/color-recipes";
 import {
@@ -1143,6 +1145,15 @@ describe("TiDB operation register transactions", () => {
         query: /^select `id`, `name` from `colors`/,
         row: { id: "color-2", name: "Royal Blue" },
       },
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      {
+        query: /^select `id`, `denier` from `color_recipes`/,
+        inspect: (q) => {
+          expect(q).toContain("`color_recipes`.`deleted_at` is null");
+          expect(q).toContain("color-2");
+        },
+      },
       {
         query: /^insert into `color_recipes`/,
         inspect: (q) => {
@@ -1188,6 +1199,9 @@ describe("TiDB operation register transactions", () => {
         query: /^select `id`, `name` from `colors`/,
         row: { id: "color-2", name: "Royal Blue" },
       },
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      { query: /^select `id`, `denier` from `color_recipes`/ },
       {
         query: /^update `color_recipes`/,
         inspect: (q) => {
@@ -1260,5 +1274,245 @@ describe("TiDB operation register transactions", () => {
       }),
     ).rejects.toMatchObject({ code: "invalid_request" });
     badColorDb.done();
+  });
+
+  test("color recipe create and update reject duplicate denier and color pairs", async () => {
+    const duplicateCreateDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      {
+        query: /^select `id`, `name` from `colors`/,
+        row: { id: "color-2", name: "Royal Blue" },
+      },
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      {
+        query: /^select `id`, `denier` from `color_recipes`/,
+        rows: [{ id: "rec-2", denier: "300 lichi" }],
+      },
+      rollback,
+    ]);
+    await expect(
+      createColorRecipe(duplicateCreateDb.db, auth, {
+        denier: " 300 LICHI ",
+        colorId: "color-2",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
+    duplicateCreateDb.done();
+
+    const duplicateUpdateDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select .* from `color_recipes`.*for update$/,
+        row: {
+          id: "rec-1",
+          denier: "150/48",
+          color_id: "color-1",
+          note: "",
+          created_at: "2026-11-26T09:00:00.000Z",
+          updated_at: "2026-11-26T09:00:00.000Z",
+          deleted_at: null,
+        },
+      },
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      {
+        query: /^select `id`, `name` from `colors`/,
+        row: { id: "color-2", name: "Royal Blue" },
+      },
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      {
+        query: /^select `id`, `denier` from `color_recipes`/,
+        rows: [
+          { id: "rec-1", denier: "300 lichi" },
+          { id: "rec-2", denier: "300 LICHI" },
+        ],
+      },
+      rollback,
+    ]);
+    await expect(
+      updateColorRecipe(duplicateUpdateDb.db, auth, "rec-1", {
+        denier: "300 lichi",
+        colorId: "color-2",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
+    duplicateUpdateDb.done();
+  });
+
+  test("color recipe delete soft deletes an active row and refuses missing or binned rows", async () => {
+    const deleteDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select `id` from `color_recipes`.*for update$/,
+        row: { id: "rec-1" },
+        inspect: (q) => {
+          expect(q).toContain("`color_recipes`.`deleted_at` is null");
+        },
+      },
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      {
+        query: /^update `color_recipes`/,
+        inspect: (q) => {
+          expect(q).toContain("`deleted_at`");
+          expect(q).toContain("`updated_at`");
+        },
+      },
+      commit,
+    ]);
+    await expect(
+      deleteColorRecipe(deleteDb.db, auth, "rec-1"),
+    ).resolves.toBeUndefined();
+    deleteDb.done();
+
+    const missingDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select `id` from `color_recipes`.*for update$/,
+        inspect: (q) => {
+          expect(q).toContain("`color_recipes`.`deleted_at` is null");
+        },
+      },
+      rollback,
+    ]);
+    await expect(
+      deleteColorRecipe(missingDb.db, auth, "rec-9"),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    missingDb.done();
+  });
+
+  test("color recipe restore validates masters, duplicates and the 30-day window", async () => {
+    const recentDeletedAt = new Date(Date.now() - 86_400_000).toISOString();
+    const binnedRow: Row = {
+      id: "rec-1",
+      denier: "300 lichi",
+      color_id: "color-2",
+      note: "Restored trial",
+      created_at: "2026-11-26T09:00:00.000Z",
+      updated_at: recentDeletedAt,
+      deleted_at: recentDeletedAt,
+    };
+    const restoreDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select .* from `color_recipes`.*for update$/,
+        row: binnedRow,
+        inspect: (q) => {
+          expect(q).toContain("`color_recipes`.`deleted_at` is not null");
+        },
+      },
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      {
+        query: /^select `id`, `name` from `colors`/,
+        row: { id: "color-2", name: "Royal Blue" },
+      },
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      { query: /^select `id`, `denier` from `color_recipes`/ },
+      {
+        query: /^update `color_recipes`/,
+        inspect: (q) => {
+          expect(q).toContain("`deleted_at` = null");
+        },
+      },
+      commit,
+    ]);
+    await expect(
+      restoreColorRecipe(restoreDb.db, auth, "rec-1"),
+    ).resolves.toMatchObject({
+      id: "rec-1",
+      denier: "300 lichi",
+      colorId: "color-2",
+      colorName: "Royal Blue",
+      note: "Restored trial",
+    });
+    restoreDb.done();
+
+    const missingDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select .* from `color_recipes`.*for update$/,
+        inspect: (q) => {
+          expect(q).toContain("`color_recipes`.`deleted_at` is not null");
+        },
+      },
+      rollback,
+    ]);
+    await expect(
+      restoreColorRecipe(missingDb.db, auth, "rec-9"),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    missingDb.done();
+
+    const expiredDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select .* from `color_recipes`.*for update$/,
+        row: {
+          ...binnedRow,
+          deleted_at: new Date(Date.now() - 31 * 86_400_000).toISOString(),
+        },
+      },
+      rollback,
+    ]);
+    await expect(
+      restoreColorRecipe(expiredDb.db, auth, "rec-1"),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+    expiredDb.done();
+
+    const duplicateDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      { query: /^select .* from `color_recipes`.*for update$/, row: binnedRow },
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      {
+        query: /^select `id`, `name` from `colors`/,
+        row: { id: "color-2", name: "Royal Blue" },
+      },
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      {
+        query: /^select `id`, `denier` from `color_recipes`/,
+        rows: [{ id: "rec-2", denier: "300 LICHI" }],
+      },
+      rollback,
+    ]);
+    await expect(
+      restoreColorRecipe(duplicateDb.db, auth, "rec-1"),
+    ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
+    duplicateDb.done();
+
+    const binnedQualityDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      { query: /^select .* from `color_recipes`.*for update$/, row: binnedRow },
+      { query: /^select `name` from `qualities`/ },
+      rollback,
+    ]);
+    await expect(
+      restoreColorRecipe(binnedQualityDb.db, auth, "rec-1"),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    binnedQualityDb.done();
+
+    const binnedColorDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      { query: /^select .* from `color_recipes`.*for update$/, row: binnedRow },
+      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
+      { query: /^select `id`, `name` from `colors`/ },
+      rollback,
+    ]);
+    await expect(
+      restoreColorRecipe(binnedColorDb.db, auth, "rec-1"),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    binnedColorDb.done();
   });
 });

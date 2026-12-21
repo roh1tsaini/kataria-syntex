@@ -84,9 +84,11 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
   challan: "Challan",
   job_work_send: "Job work send",
   job_work_receive: "Job work receive",
+  color_recipe: "Color recipe",
 };
 function restorePermission(entity: RecycleItem["entity"]) {
   if (entity === "order") return "orders.manage";
+  if (entity === "color_recipe") return "masters.manage";
   return operationPermissions[entity];
 }
 /**
@@ -464,9 +466,16 @@ export function RecycleBinPage() {
       try {
         await restoreRecycleItem(item.id, item.entity);
         recoverRowFocus(item.id);
-        await appQueryClient.invalidateQueries({
-          queryKey: recycleBinKeys.all,
-        });
+        await Promise.all([
+          appQueryClient.invalidateQueries({ queryKey: recycleBinKeys.all }),
+          ...(item.entity === "color_recipe"
+            ? [
+                appQueryClient.invalidateQueries({
+                  queryKey: ["color-recipes"],
+                }),
+              ]
+            : []),
+        ]);
         if (
           item.entity === "packing" ||
           item.entity === "challan" ||

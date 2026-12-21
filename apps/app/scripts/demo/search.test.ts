@@ -344,6 +344,134 @@ test("color recipes use denier, color references and notes", async () => {
   );
 });
 
+test("color recipe duplicates block saves and deleted recipes restore from the recycle bin", async () => {
+  const api = createDemoApi();
+  const jsonHeaders = { "Content-Type": "application/json" };
+
+  const duplicate = await api.request("/api/color-recipes", {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({
+      denier: " 150/48 ",
+      colorId: "demo-color",
+      note: "",
+    }),
+  });
+  expect(duplicate.status).toBe(409);
+  expect(await duplicate.json()).toEqual({ error: "color_recipe_taken" });
+
+  const duplicateUpdate = await api.request(
+    "/api/color-recipes/demo-recipe-2",
+    {
+      method: "PUT",
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        denier: "150/48",
+        colorId: "demo-color",
+        note: "",
+      }),
+    },
+  );
+  expect(duplicateUpdate.status).toBe(409);
+  expect(await duplicateUpdate.json()).toEqual({ error: "color_recipe_taken" });
+
+  const createdResponse = await api.request("/api/color-recipes", {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({
+      denier: "300 LICHI",
+      colorId: "demo-color-red",
+      note: "",
+    }),
+  });
+  expect(createdResponse.status).toBe(201);
+  const created = (await createdResponse.json()) as { item: { id: string } };
+
+  const deleted = await api.request(`/api/color-recipes/${created.item.id}`, {
+    method: "DELETE",
+  });
+  expect(deleted.status).toBe(204);
+  expect(await deleted.text()).toBe("");
+
+  const listAfterDelete = (await (
+    await api.request("/api/color-recipes")
+  ).json()) as { items: { id: string }[] };
+  expect(listAfterDelete.items.some((row) => row.id === created.item.id)).toBe(
+    false,
+  );
+
+  const bin = (await (await api.request("/api/recycle-bin")).json()) as {
+    items: {
+      entity: string;
+      id: string;
+      title: string;
+      description: string;
+      companyName: string | null;
+      purgeAt: string | null;
+    }[];
+    summary: { count: number; total: number };
+  };
+  expect(bin.items).toContainEqual(
+    expect.objectContaining({
+      entity: "color_recipe",
+      id: created.item.id,
+      title: "300 LICHI · RED",
+      description: "No note",
+      companyName: null,
+      purgeAt: expect.any(String),
+    }),
+  );
+  expect(bin.summary.total).toBeGreaterThanOrEqual(1);
+
+  const replacementResponse = await api.request("/api/color-recipes", {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({
+      denier: "300 LICHI",
+      colorId: "demo-color-red",
+      note: "Replacement",
+    }),
+  });
+  expect(replacementResponse.status).toBe(201);
+  const replacement = (await replacementResponse.json()) as {
+    item: { id: string };
+  };
+
+  const blockedRestore = await api.request(
+    `/api/recycle-bin/color_recipe/${created.item.id}/restore`,
+    { method: "POST" },
+  );
+  expect(blockedRestore.status).toBe(409);
+  expect(await blockedRestore.json()).toEqual({ error: "color_recipe_taken" });
+
+  const deleteReplacement = await api.request(
+    `/api/color-recipes/${replacement.item.id}`,
+    { method: "DELETE" },
+  );
+  expect(deleteReplacement.status).toBe(204);
+
+  const restored = await api.request(
+    `/api/recycle-bin/color_recipe/${created.item.id}/restore`,
+    { method: "POST" },
+  );
+  expect(restored.status).toBe(200);
+  expect(await restored.json()).toEqual({ status: "restored" });
+
+  const listAfterRestore = (await (
+    await api.request("/api/color-recipes")
+  ).json()) as { items: { id: string }[] };
+  expect(listAfterRestore.items.some((row) => row.id === created.item.id)).toBe(
+    true,
+  );
+
+  const missing = await api.request(
+    "/api/recycle-bin/color_recipe/missing/restore",
+    { method: "POST" },
+  );
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toEqual({ error: "not_found" });
+});
+
 test("packing has no stock endpoint in the demo API", async () => {
   const api = createDemoApi();
   const response = await api.request("/api/packing/stock?company=demo-company");

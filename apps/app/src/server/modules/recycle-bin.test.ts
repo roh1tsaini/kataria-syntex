@@ -182,6 +182,9 @@ describe("listRecycleBinPage", () => {
         query.includes("from `operation_records`")
       )
         return [{ total: 30, count: 25 }];
+      if (query.includes("count(*)") && query.includes("from `color_recipes`"))
+        return [{ total: 0, count: 0 }];
+      if (query.includes("from `color_recipes`")) return [];
       throw new Error(`Unexpected query: ${query}`);
     });
 
@@ -271,6 +274,9 @@ describe("job work recycle items", () => {
             deletedAt: "2026-11-25T08:00:00.000Z",
           },
         ];
+      if (query.includes("from `color_recipes`") && query.includes("count(*)"))
+        return [{ total: 0, count: 0 }];
+      if (query.includes("from `color_recipes`")) return [];
       throw new Error(`Unexpected query: ${query}`);
     });
     const page = await listRecycleBinPage(
@@ -293,5 +299,111 @@ describe("job work recycle items", () => {
     );
     expect(opQuery).toContain("'job_work_send'");
     expect(opQuery).toContain("'job_work_receive'");
+  });
+});
+
+describe("color recipe recycle items", () => {
+  test("lists binned recipes with live color names, search, title sort, cursors and counts", async () => {
+    const scope = "s".repeat(43);
+    const now = new Date("2026-11-26T12:00:00.000Z");
+    const recipeRows: SqlRecord[] = [
+      {
+        id: "rec-1",
+        denier: "150/48",
+        name: "Maroon",
+        note: "",
+        deletedAt: "2026-11-25T10:00:00.000Z",
+      },
+      {
+        id: "rec-2",
+        denier: "300/96",
+        name: "SKY",
+        note: "Light sky shade",
+        deletedAt: "2026-11-24T10:00:00.000Z",
+      },
+    ];
+    const { db, queries } = makeMockDb((query) => {
+      if (query.includes("from `color_recipes`") && query.includes("count(*)"))
+        return [{ total: 2, count: 1 }];
+      if (query.includes("from `color_recipes`")) return recipeRows;
+      if (query.includes("count(*)")) return [{ total: 0, count: 0 }];
+      if (query.includes("from `orders`")) return [];
+      if (query.includes("from `operation_records`")) return [];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+
+    const page = await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({
+        q: "maroon",
+        sort: "title",
+        direction: "asc",
+      }),
+      scope,
+      undefined,
+      now,
+    );
+    expect(page.items).toEqual([
+      {
+        entity: "color_recipe",
+        id: "rec-1",
+        title: "150/48 · Maroon",
+        description: "No note",
+        companyName: null,
+        deletedAt: "2026-11-25T10:00:00.000Z",
+        purgeAt: "2026-12-25T10:00:00.000Z",
+      },
+      {
+        entity: "color_recipe",
+        id: "rec-2",
+        title: "300/96 · SKY",
+        description: "Light sky shade",
+        companyName: null,
+        deletedAt: "2026-11-24T10:00:00.000Z",
+        purgeAt: "2026-12-24T10:00:00.000Z",
+      },
+    ]);
+    expect(page.summary).toEqual({ count: 1, total: 2 });
+
+    const recipeQuery = queries.find(
+      (query) =>
+        query.includes("from `color_recipes`") && !query.includes("count(*)"),
+    );
+    expect(recipeQuery).toContain("left join `colors`");
+    expect(recipeQuery).toContain("`color_recipes`.`deleted_at` is not null");
+    expect(recipeQuery).toContain("maroon");
+    expect(recipeQuery).toContain("order by lower(concat(");
+    const recipeCount = queries.find(
+      (query) =>
+        query.includes("from `color_recipes`") && query.includes("count(*)"),
+    );
+    expect(recipeCount).toContain("left join `colors`");
+    expect(recipeCount).toContain("maroon");
+
+    const beforeCursorCount = queries.length;
+    await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({
+        q: "maroon",
+        sort: "title",
+        direction: "asc",
+      }),
+      scope,
+      {
+        scope,
+        entity: "color_recipe",
+        id: "rec-1",
+        deletedAt: "2026-11-25T10:00:00.000Z",
+        value: "150/48 · maroon",
+      },
+      now,
+    );
+    const cursorRecipeQuery = queries
+      .slice(beforeCursorCount)
+      .find(
+        (query) =>
+          query.includes("from `color_recipes`") && !query.includes("count(*)"),
+      );
+    expect(cursorRecipeQuery).toContain("150/48 · maroon");
   });
 });

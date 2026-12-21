@@ -513,16 +513,16 @@ test("color recipes add, search, sort and edit denier, color and note records on
     }),
   ).toBeVisible();
   // The page keeps one denier and color pair with an optional note: no dye
-  // suggestions and no delete to a recycle bin.
+  // suggestions.
   await expect(
     page.getByRole("button", { name: "New recipe", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Add color", exact: true }).click();
+  await page.getByRole("button", { name: "Add recipe", exact: true }).click();
   const form = page.locator('[data-work-page="color-recipe-form"]');
   await expect(form).toBeVisible();
   await expect(page).toHaveURL(/\/color-recipes$/);
   await expect(
-    form.getByRole("heading", { name: "Add color", exact: true }),
+    form.getByRole("heading", { name: "Add recipe", exact: true }),
   ).toBeVisible();
   const denier = form.getByRole("combobox", { name: "Denier", exact: true });
   const color = form.getByRole("combobox", { name: "Color", exact: true });
@@ -556,7 +556,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
     });
   };
   await page.route("**/api/color-recipes", failSave);
-  await form.getByRole("button", { name: "Add color", exact: true }).click();
+  await form.getByRole("button", { name: "Add recipe", exact: true }).click();
   await expect(
     form.getByText("Something went wrong on our side. Try again in a moment."),
   ).toBeVisible();
@@ -571,7 +571,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   }
   await expect(note).toHaveValue("Peacock blue dye cycle");
   await page.unroute("**/api/color-recipes", failSave);
-  await form.getByRole("button", { name: "Add color", exact: true }).click();
+  await form.getByRole("button", { name: "Add recipe", exact: true }).click();
   await expect(form).toBeHidden();
   const createdRow = registerRows(page).filter({
     hasText: "Peacock blue dye cycle",
@@ -582,6 +582,24 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(
     page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
   ).toBeVisible();
+
+  // A second recipe for the same denier and color is refused in the dialog.
+  await page.getByRole("button", { name: "Add recipe", exact: true }).click();
+  await expect(form).toBeVisible();
+  await pickOption(page, form, "Denier", "150/48", /^150\/48$/, isMobile);
+  await pickOption(page, form, "Color", "RED", /^RED$/, isMobile);
+  await form.getByRole("button", { name: "Add recipe", exact: true }).click();
+  await expect(form.getByRole("alert")).toContainText(
+    "A recipe already uses this denier and color. Open it or choose another color.",
+  );
+  await expect(form).toBeVisible();
+  await form.getByRole("button", { name: "Close", exact: true }).click();
+  const discard = page.getByRole("alertdialog", {
+    name: "Discard unsaved changes?",
+  });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(form).toBeHidden();
 
   // Search and the sort control live in the wide toolbar; a phone register
   // keeps every row and sorts from its floating Sort sheet instead.
@@ -614,7 +632,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
     .getByRole("button", { name: "Edit 150/48 · RED", exact: true })
     .click();
   await expect(
-    form.getByRole("heading", { name: "Edit color", exact: true }),
+    form.getByRole("heading", { name: "Edit recipe", exact: true }),
   ).toBeVisible();
   if (isMobile) {
     await expect(denier).toHaveText("150/48");
@@ -644,8 +662,47 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(
     page.getByText("Peacock blue revised cycle", { exact: true }),
   ).toHaveCount(0);
+
+  // Delete moves the recipe to the recycle bin, where it restores to the page.
+  await page.goto("/color-recipes");
+  await page
+    .getByRole("button", { name: "More actions for 150/48 · RED", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Delete 150/48 · RED", exact: true })
+    .or(page.getByRole("button", { name: "Delete 150/48 · RED", exact: true }))
+    .first()
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Delete this recipe?");
+  await expect(confirm).toContainText(
+    "The recipe moves to the Recycle bin for 30 days.",
+  );
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(updatedRow).toHaveCount(0);
+
   await page.goto("/recycle-bin");
-  await expect(page.getByText(/Peacock blue/)).toHaveCount(0);
+  const binRow = registerRows(page).filter({ hasText: "150/48 · RED" });
+  await expect(binRow).toHaveCount(1);
+  await expect(binRow).toContainText("Color recipe");
+  await expect(binRow).toContainText("Peacock blue revised cycle");
+  await page
+    .getByRole("button", { name: "More actions for 150/48 · RED", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Restore 150/48 · RED", exact: true })
+    .or(page.getByRole("button", { name: "Restore 150/48 · RED", exact: true }))
+    .first()
+    .click();
+  await expect(binRow).toHaveCount(0);
+
+  await page.goto("/color-recipes");
+  await expect(
+    page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
+  ).toBeVisible();
+  await expect(
+    registerRows(page).filter({ hasText: "Peacock blue revised cycle" }),
+  ).toHaveCount(1);
 });
 
 test("packing customer defaults stickers, challan saves without reference fields, and series FY reset toggles cleanly", async ({
@@ -805,6 +862,13 @@ test("series settings holds per-series terms and adds a custom numbering series"
     })
     .first();
   await dcTermsToggle.click();
+  const termsHint = seriesDialog.getByText(
+    "Printed on challans using this numbering. Leave blank to print no terms on this series.",
+    { exact: true },
+  );
+  await expect(termsHint).toBeVisible();
+  await expect(termsHint).not.toContainText("Surat");
+  await expect(seriesDialog.getByText(/Surat/)).toHaveCount(0);
   const dcTerms = seriesDialog.getByLabel("Terms for DC1", { exact: true });
   await expect(dcTerms).toBeVisible();
   await dcTerms.fill("1. Check material on receipt.\n2. Surat jurisdiction.");

@@ -57,7 +57,7 @@ async function firm(companyId: string) {
 
 /**
  * The printed terms for one series: the series' own terms when set, blank
- * otherwise so the company terms (then the two standard Surat lines) apply.
+ * otherwise so no terms section prints.
  * Returns blank when series settings have not loaded, so printing never
  * blocks on a settings request.
  */
@@ -108,8 +108,7 @@ export async function printChallanRecord(
       companyName: companyName(record.companyId),
       party: partyById.get(record.partyId),
       colors: colorMap(colors),
-      // A series with its own terms prints them; blank falls back to the
-      // company terms (server-side shared documents) then the standard lines.
+      // A series with its own terms prints them; blank prints no terms section.
       seriesTerms: terms || null,
     },
     { triplicate: options.triplicate },

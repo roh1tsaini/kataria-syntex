@@ -310,7 +310,7 @@ export async function printJobWorkSendSlip(
     companyName,
     jobWorker: parties.find((row) => row.id === record.jobWorkerId),
     colors: colorMap(colors),
-    // The JW1 series prints its own terms when set, else the standard lines.
+    // The JW1 series prints its own terms when set; blank prints no terms.
     seriesTerms: terms || null,
   });
   await printDocument(

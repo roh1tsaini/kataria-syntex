@@ -42,6 +42,7 @@ import {
   type StockChoice,
 } from "@kataria-syntex/shared";
 import {
+  colorRecipeDenierKey,
   colorRecipeInputSchema,
   type ColorRecipeInput,
   type ColorRecipeRecord,
@@ -109,6 +110,7 @@ type Version = {
   before: Entry | null;
   data: Entry;
 };
+type DemoColorRecipe = ColorRecipeRecord & { deletedAt: string | null };
 
 /** Pending weight below this reads as nothing left to receive. */
 const PENDING_KG_EPSILON = 0.0005;
@@ -300,8 +302,8 @@ export function demoOperationRegisters(
   >();
   const packed = new Map<string, DemoStock>();
   const receiveLots = new Map<string, ReceiveLot>();
-  const colorRecipes: ColorRecipeRecord[] = data.demoColorRecipes.map(
-    (recipe) => ({ ...recipe }),
+  const colorRecipes: DemoColorRecipe[] = data.demoColorRecipes.map(
+    (recipe) => ({ ...recipe, deletedAt: null }),
   );
   const requests = new Map<
     string,
@@ -2383,26 +2385,50 @@ export function demoOperationRegisters(
     };
   }
 
+  function activeColorRecipeDuplicate(
+    denier: string,
+    colorId: string,
+    excludeId?: string,
+  ) {
+    const denierKey = colorRecipeDenierKey(denier);
+    return colorRecipes.some(
+      (row) =>
+        !row.deletedAt &&
+        row.id !== excludeId &&
+        row.colorId === colorId &&
+        colorRecipeDenierKey(row.denier) === denierKey,
+    );
+  }
+
   // Recipes resolve the color name live from the Color book at read time,
   // matching the production join, so a renamed Color reflects at once.
-  function presentColorRecipe(recipe: ColorRecipeRecord): ColorRecipeRecord {
+  function presentColorRecipe(recipe: DemoColorRecipe): ColorRecipeRecord {
     const color = data.masters.find(
       (master) => master.kind === "color" && master.id === recipe.colorId,
     );
-    return color?.kind === "color"
-      ? { ...recipe, colorName: color.name }
-      : recipe;
+    return {
+      id: recipe.id,
+      denier: recipe.denier,
+      colorId: recipe.colorId,
+      colorName: color?.kind === "color" ? color.name : recipe.colorName,
+      note: recipe.note,
+      createdAt: recipe.createdAt,
+      updatedAt: recipe.updatedAt,
+    };
   }
 
   app.get("/color-recipes", (c) => {
-    const items = colorRecipes.map(presentColorRecipe).sort(
-      (a, b) =>
-        a.denier.localeCompare(b.denier, "en-IN", { sensitivity: "base" }) ||
-        a.colorName.localeCompare(b.colorName, "en-IN", {
-          sensitivity: "base",
-        }) ||
-        a.id.localeCompare(b.id),
-    );
+    const items = colorRecipes
+      .filter((recipe) => !recipe.deletedAt)
+      .map(presentColorRecipe)
+      .sort(
+        (a, b) =>
+          a.denier.localeCompare(b.denier, "en-IN", { sensitivity: "base" }) ||
+          a.colorName.localeCompare(b.colorName, "en-IN", {
+            sensitivity: "base",
+          }) ||
+          a.id.localeCompare(b.id),
+      );
     return c.json({ items });
   });
   app.post("/color-recipes", async (c) => {
@@ -2412,18 +2438,24 @@ export function demoOperationRegisters(
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const fields = colorRecipeFields(parsed.data);
     if (!fields) return c.json({ error: "invalid_request" }, 400);
+    if (activeColorRecipeDuplicate(fields.denier, fields.colorId)) {
+      return c.json({ error: "color_recipe_taken" }, 409);
+    }
     const now = new Date().toISOString();
-    const item: ColorRecipeRecord = {
+    const item: DemoColorRecipe = {
       id: crypto.randomUUID(),
       ...fields,
       createdAt: now,
       updatedAt: now,
+      deletedAt: null,
     };
     colorRecipes.push(item);
     return c.json({ item: presentColorRecipe(item) }, 201);
   });
   app.put("/color-recipes/:id", async (c) => {
-    const index = colorRecipes.findIndex((row) => row.id === c.req.param("id"));
+    const index = colorRecipes.findIndex(
+      (row) => row.id === c.req.param("id") && !row.deletedAt,
+    );
     if (index < 0) return c.json({ error: "not_found" }, 404);
     const parsed = colorRecipeInputSchema.safeParse(
       await c.req.json<unknown>().catch(() => null),
@@ -2433,13 +2465,46 @@ export function demoOperationRegisters(
     if (!existing) return c.json({ error: "not_found" }, 404);
     const fields = colorRecipeFields(parsed.data);
     if (!fields) return c.json({ error: "invalid_request" }, 400);
-    const item: ColorRecipeRecord = {
+    if (
+      activeColorRecipeDuplicate(fields.denier, fields.colorId, existing.id)
+    ) {
+      return c.json({ error: "color_recipe_taken" }, 409);
+    }
+    const item: DemoColorRecipe = {
       ...existing,
       ...fields,
       updatedAt: new Date().toISOString(),
     };
     colorRecipes.splice(index, 1, item);
     return c.json({ item: presentColorRecipe(item) });
+  });
+  app.delete("/color-recipes/:id", (c) => {
+    const row = colorRecipes.find(
+      (recipe) => recipe.id === c.req.param("id") && !recipe.deletedAt,
+    );
+    if (!row) return c.json({ error: "not_found" }, 404);
+    const now = new Date().toISOString();
+    row.deletedAt = now;
+    row.updatedAt = now;
+    return c.body(null, 204);
+  });
+  app.post("/recycle-bin/color_recipe/:id/restore", (c) => {
+    const row = colorRecipes.find((recipe) => recipe.id === c.req.param("id"));
+    if (!row || !row.deletedAt || row.deletedAt <= historyCutoff()) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    const fields = colorRecipeFields({
+      denier: row.denier,
+      colorId: row.colorId,
+      note: row.note,
+    });
+    if (!fields) return c.json({ error: "invalid_request" }, 400);
+    if (activeColorRecipeDuplicate(row.denier, row.colorId, row.id)) {
+      return c.json({ error: "color_recipe_taken" }, 409);
+    }
+    row.deletedAt = null;
+    row.updatedAt = new Date().toISOString();
+    return c.json({ status: "restored" });
   });
 
   const deadline = (at: string) =>
@@ -2468,6 +2533,19 @@ export function demoOperationRegisters(
         companyName:
           data.companies.find((company) => company.id === record.companyId)
             ?.name ?? null,
+      });
+    }
+    for (const row of colorRecipes) {
+      if (!row.deletedAt || row.deletedAt <= historyCutoff()) continue;
+      const live = presentColorRecipe(row);
+      items.push({
+        entity: "color_recipe",
+        id: row.id,
+        deletedAt: row.deletedAt,
+        purgeAt: deadline(row.deletedAt),
+        title: `${row.denier} · ${live.colorName}`,
+        description: row.note || "No note",
+        companyName: null,
       });
     }
     return items;

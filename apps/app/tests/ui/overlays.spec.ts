@@ -157,9 +157,15 @@ test("discard confirmation opens as a bottom action sheet on phone and stays cen
   isMobile,
 }) => {
   await page.goto("/color-recipes");
-  await page.getByRole("button", { name: "Add color" }).click();
+  await page.getByRole("button", { name: "Add recipe", exact: true }).click();
   const form = page.locator('[data-work-page="color-recipe-form"]');
-  await form.getByLabel("Color name").fill("Navy 42");
+  await expect(
+    form.getByRole("combobox", { name: "Denier", exact: true }),
+  ).toBeVisible();
+  await expect(
+    form.getByRole("combobox", { name: "Color", exact: true }),
+  ).toBeVisible();
+  await form.getByLabel("Note", { exact: true }).fill("Navy 42");
   await form.getByRole("button", { name: "Close", exact: true }).click();
 
   const sheet = page.getByRole("alertdialog", {

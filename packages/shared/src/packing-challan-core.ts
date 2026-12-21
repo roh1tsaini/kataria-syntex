@@ -21,7 +21,7 @@ export type ChallanSeriesSetting = {
   series: string;
   challanType: ChallanType | null;
   label: string;
-  /** Per-series print terms; blank falls back to the company terms. */
+  /** Per-series print terms; blank omits the terms block. */
   terms: string;
   /** True for a user-created series code, false for a built-in one. */
   isCustom: boolean;

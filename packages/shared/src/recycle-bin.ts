@@ -17,6 +17,7 @@ export const recycleBinEntitySchema = zEnum([
   "challan",
   "job_work_send",
   "job_work_receive",
+  "color_recipe",
 ]);
 
 export const recycleBinItemSchema = object({

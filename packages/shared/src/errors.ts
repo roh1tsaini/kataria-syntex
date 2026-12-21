@@ -26,6 +26,7 @@ const API_CODES = [
   "operation_conflict",
   "operation_expired",
   "master_name_taken",
+  "color_recipe_taken",
   // auth / identity
   "invalid_identifier",
   "invalid_code",
