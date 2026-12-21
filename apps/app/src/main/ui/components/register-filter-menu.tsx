@@ -65,6 +65,7 @@ export function RegisterFilterMenu({
                 <Menu.Separator className="register-filter-menu-divider" />
                 <Menu.Item
                   disabled={activeCount === 0}
+                  closeOnClick={false}
                   className={cn(MENU_ITEM_CLASS, "register-filter-clear")}
                   onClick={onClearFilters}
                 >
@@ -180,26 +181,22 @@ export function RegisterFilterMenuField<Value extends string>({
                 value={value}
                 onValueChange={(next) => onChange(next as Value)}
               >
-                {visibleOptions.map((option) => {
-                  const customOption =
-                    period && registerPeriodParts(option.value) !== null;
-                  return (
-                    <Menu.RadioItem
-                      key={option.value}
-                      value={option.value}
-                      data-selected={value === option.value ? "" : undefined}
-                      closeOnClick={!customOption}
-                      className={cn(MENU_ITEM_CLASS)}
-                    >
-                      <span className="register-filter-option-label">
-                        {option.label}
-                      </span>
-                      <Menu.RadioItemIndicator className="register-filter-option-check">
-                        <Check aria-hidden />
-                      </Menu.RadioItemIndicator>
-                    </Menu.RadioItem>
-                  );
-                })}
+                {visibleOptions.map((option) => (
+                  <Menu.RadioItem
+                    key={option.value}
+                    value={option.value}
+                    data-selected={value === option.value ? "" : undefined}
+                    closeOnClick={false}
+                    className={cn(MENU_ITEM_CLASS)}
+                  >
+                    <span className="register-filter-option-label">
+                      {option.label}
+                    </span>
+                    <Menu.RadioItemIndicator className="register-filter-option-check">
+                      <Check aria-hidden />
+                    </Menu.RadioItemIndicator>
+                  </Menu.RadioItem>
+                ))}
               </Menu.RadioGroup>
             </Menu.List>
             {custom && (

@@ -1427,6 +1427,7 @@
   container: register-table / inline-size;
   contain: layout style;
   overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-inline: contain;
   overflow-anchor: none;
   view-timeline: --register-table block;
@@ -1469,6 +1470,7 @@
    reads as reachable rather than lost. */
 .register-table-scroll::-webkit-scrollbar {
   height: 6px;
+  width: 6px;
 }
 
 .register-table-scroll::-webkit-scrollbar-track {

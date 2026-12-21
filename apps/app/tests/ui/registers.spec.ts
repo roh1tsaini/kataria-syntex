@@ -169,9 +169,62 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await parent.hover();
   await expect(selected).toBeVisible();
   await choose(page, "Packing status", "Has reject boxes");
-  await filterTrigger(page, 1).click();
-  await filters.getByRole("menuitem", { name: "Clear filters" }).click();
+  await expect(filters).toBeVisible();
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  const clearFilters = filters.getByRole("menuitem", {
+    name: "Clear filters",
+    exact: true,
+  });
+  await expect(clearFilters).toBeEnabled();
+  await clearFilters.click();
+  await expect(filters).toBeVisible();
+  await expect(clearFilters).toHaveAttribute("data-disabled");
   await expect(filterTrigger(page)).toBeVisible();
+  await closeFilters(page);
+});
+
+test("wide filters stay open while choosing several options in one visit", async ({
+  page,
+}) => {
+  test.skip(isPhoneViewport(page), "Wide menu presentation");
+  await page.goto("/orders");
+  await expect(visibleRows(page)).toHaveCount(4);
+  await filterTrigger(page).click();
+  const filters = filterSurface(page);
+  await expect(filters).toBeVisible();
+  await choose(page, "Status", "Open");
+  await expect(filters).toBeVisible();
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(
+    page.getByRole("button", {
+      name: "Remove Status: Open filter",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await choose(page, "Party", "Shah Textiles");
+  await expect(filters).toBeVisible();
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(
+    page.getByRole("button", {
+      name: "Remove Party: Shah Textiles filter",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await choose(page, "Denier", "150/48");
+  await expect(filters).toBeVisible();
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(
+    page.getByRole("button", {
+      name: "Remove Denier: 150/48 filter",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(filterTrigger(page, 3)).toBeVisible();
+  await expect(visibleRows(page)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
+  await expect(filters).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(filterSurface(page)).toHaveCount(0);
 });
 
@@ -274,14 +327,23 @@ test("wide date submenus apply and clear inclusive custom ranges", async ({
     }),
   ).toBeVisible();
   await filterTrigger(page, 1).click();
-  await filterSurface(page)
-    .getByRole("menuitem", { name: "Clear filters", exact: true })
-    .click();
+  const filters = filterSurface(page);
+  await expect(filters).toBeVisible();
+  const clearFilters = filters.getByRole("menuitem", {
+    name: "Clear filters",
+    exact: true,
+  });
+  await clearFilters.click();
+  await expect(filters).toBeVisible();
+  await expect(clearFilters).toHaveAttribute("data-disabled");
   await expect(filterTrigger(page)).toBeVisible();
-  await filterTrigger(page).click();
   await choose(page, "Packed date", "Custom range…");
+  await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
   await choose(page, "Packed date", "Any date");
+  await expect(filters).toBeVisible();
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
   await expect(filterTrigger(page)).toBeVisible();
+  await closeFilters(page);
 });
 
 test("every filter-bearing register opens the shared cascading menu", async ({

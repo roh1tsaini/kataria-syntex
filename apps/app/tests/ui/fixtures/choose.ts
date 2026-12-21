@@ -19,9 +19,9 @@ async function parkPointer(page: Page) {
  * and the second click that followed toggled the popover shut. The row then
  * opens by its own key command with the pointer parked away from it, because a
  * pointer resting on a row hovers it open and a click on a hover-open row
- * closes it again. A register that re-renders while its data arrives can close
- * the menu mid-flow, so the whole sequence is retried on a bounded budget
- * instead of leaving a half-open surface behind.
+ * closes it again. The bounded retry still covers a menu that is toggled or
+ * unmounted mid-flow, so a failed open attempt never leaves a half-open
+ * surface behind.
  */
 export async function openRegisterFilterChoice(
   page: Page,

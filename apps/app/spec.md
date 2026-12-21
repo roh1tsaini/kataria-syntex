@@ -57,6 +57,7 @@
 ## Controls and sign-in
 
 - Filter chips use `outline` style.
+- PC Filters menu stays open after picking an option or clicking **Clear filters**; it closes on Escape, an outside click, or clicking **Filters** again.
 - Browser sign-in uses paired Cloudflare Turnstile settings for the app hostname, separate from the website. It fails closed while unset.
 
 ## Reference
