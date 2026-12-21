@@ -83,6 +83,30 @@ describe("delivery challan document", () => {
     expect(html).not.toContain("null");
   });
 
+  test("omits blank firm and party GSTIN, PAN and contact labels", () => {
+    const html = deliveryChallanHtml({
+      ...view,
+      firm: { ...view.firm, gstin: "", pan: "", mobile: "" },
+      party: { ...view.party, gstin: "", mobile: "" },
+    });
+    expect(html).not.toContain("GSTIN");
+    expect(html).not.toContain("PAN No.");
+    expect(html).not.toContain("Contact No.");
+    expect(html).not.toContain("Mobile:");
+    expect(html).not.toContain('class="registration"');
+    expect(html).not.toContain('class="party-contact"');
+
+    const whitespace = deliveryChallanHtml({
+      ...view,
+      firm: { ...view.firm, gstin: "   ", pan: "   ", mobile: "   " },
+      party: { ...view.party, gstin: "   ", mobile: "   " },
+    });
+    expect(whitespace).not.toContain("GSTIN");
+    expect(whitespace).not.toContain("PAN No.");
+    expect(whitespace).not.toContain("Contact No.");
+    expect(whitespace).not.toContain("Mobile:");
+  });
+
   test("omits the entire terms block when terms are blank", () => {
     const html = deliveryChallanHtml({
       ...view,

@@ -156,14 +156,15 @@ function challanExtras(view: DeliveryChallanView): Extra[] {
 export function challanRowSpaceMm(view: DeliveryChallanView): number {
   const { firm, party } = view;
   const firmLines =
-    (firm.address.trim() ? lines(firm.address, 48) : 0) + (firm.mobile ? 1 : 0);
+    (firm.address.trim() ? lines(firm.address, 48) : 0) +
+    (firm.mobile.trim() ? 1 : 0);
   const longFirm = firm.name.length > 40;
   const nameLines = lines(firm.name, longFirm ? 29 : 18);
   const mast = 7.4 + (nameLines - 1) * (longFirm ? 3.8 : 5.6) + firmLines * 2.5;
   const partyLines =
     lines(party.name, 30) * 3.3 +
     (party.address.trim() ? lines(party.address, 48) * 2.5 : 0) +
-    (party.mobile || party.gstin ? 2.5 : 0);
+    (party.mobile.trim() || party.gstin.trim() ? 2.5 : 0);
   const partyBlock = Math.max(14.2, 3 + partyLines);
   const deliveryAt = view.deliveryAt?.address.trim()
     ? 2 + lines(view.deliveryAt.address, 58) * 2.5
@@ -225,11 +226,10 @@ function multiline(text: string) {
 
 function partyBlock(view: DeliveryChallanView) {
   const { party } = view;
+  const mobile = party.mobile.trim();
+  const gstin = party.gstin.trim();
   const contact = joinFilled(
-    [
-      party.mobile && `Mobile: ${party.mobile}`,
-      party.gstin && `GSTIN: ${party.gstin}`,
-    ],
+    [mobile && `Mobile: ${mobile}`, gstin && `GSTIN: ${gstin}`],
     " · ",
   );
   return `<div class="party"><span class="ms">M/s,</span><strong class="party-name">${escapeHtml(party.name)}</strong>${party.address ? `<p class="party-address">${multiline(party.address)}</p>` : ""}${contact ? `<p class="party-contact">${escapeHtml(contact)}</p>` : ""}</div>`;
@@ -254,10 +254,12 @@ function copyPage(
         .map((line) => line.trim())
         .filter(Boolean)
     : [];
+  const firmGstin = firm.gstin.trim();
+  const firmPan = firm.pan.trim();
   const registration = joinFilled(
     [
-      firm.gstin && `GSTIN : ${escapeHtml(firm.gstin)}`,
-      firm.pan && `PAN No. : ${escapeHtml(firm.pan)}`,
+      firmGstin && `GSTIN : ${escapeHtml(firmGstin)}`,
+      firmPan && `PAN No. : ${escapeHtml(firmPan)}`,
     ],
     "<br>",
   );
@@ -285,7 +287,8 @@ function copyPage(
     pageCount > 1
       ? ` · This page: ${pageTotals.boxes} boxes · Net ${printKg(pageTotals.netKg)} kg`
       : "";
-  const contact = firm.mobile ? `Contact No.: ${escapeHtml(firm.mobile)}` : "";
+  const firmMobile = firm.mobile.trim();
+  const contact = firmMobile ? `Contact No.: ${escapeHtml(firmMobile)}` : "";
   const deliveryAddress = view.deliveryAt?.address.trim() ?? "";
   const deliveryHeading = deliveryAddress
     ? escapeHtml(deliveryAddress.replace(/\s*\n\s*/g, ", "))

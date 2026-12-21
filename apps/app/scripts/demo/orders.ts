@@ -24,6 +24,7 @@ import {
   type PackingRecord,
   type RecycleItem,
 } from "@kataria-syntex/shared";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { createDemoRecords } from "./content/records.ts";
 import {
   allocateReceiveCredits,
@@ -37,9 +38,21 @@ type DemoOrder = {
 };
 type Data = ReturnType<typeof createDemoRecords>;
 type Operations = ReturnType<typeof demoOperationRegisters>;
+type MasterLookup = {
+  findMaster: (id: string) => MasterRecord | null;
+  allMasters: () => MasterRecord[];
+};
 const day = 86_400_000;
 
-export function demoOrdersApi(data: Data, registers: Operations) {
+export function demoOrdersApi(
+  data: Data,
+  registers: Operations,
+  masters?: MasterLookup,
+) {
+  const findMaster =
+    masters?.findMaster ??
+    ((id: string) => data.masters.find((master) => master.id === id) ?? null);
+  const allMasters = masters?.allMasters ?? (() => data.masters);
   const app = new Hono();
   const orders: DemoOrder[] = [];
   const counters = new Map<string, number>();
@@ -74,46 +87,81 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     OrderRecord,
     "partyName" | "deliveryLocationName" | "deliveryLocationAddress" | "lines"
   > | null {
-    const party = data.parties.find((p) => p.id === input.partyId);
-    const master = data.masters.find(
+    const activeParty = data.parties.find((p) => p.id === input.partyId);
+    const activeMaster = data.masters.find(
       (p) => p.kind === "party" && p.id === input.partyId,
     );
-    if (!party || !master || master.kind !== "party") return null;
+    const unchangedParty = old !== undefined && input.partyId === old.partyId;
+    const storedParty =
+      activeMaster?.kind === "party"
+        ? activeMaster
+        : unchangedParty
+          ? (() => {
+              const found = findMaster(input.partyId);
+              return found?.kind === "party" ? found : null;
+            })()
+          : null;
+    if (!unchangedParty && (!activeParty || !activeMaster)) return null;
+    const partyName =
+      activeParty?.name ??
+      storedParty?.name ??
+      (unchangedParty ? old?.partyName : null);
+    if (!partyName) return null;
     const location = input.deliveryLocationId
-      ? master.locations.find((l) => l.id === input.deliveryLocationId)
+      ? (storedParty?.locations.find(
+          (l) => l.id === input.deliveryLocationId,
+        ) ?? null)
       : null;
-    if (input.deliveryLocationId && !location) return null;
+    const sameLocation =
+      old !== undefined &&
+      input.deliveryLocationId !== null &&
+      input.deliveryLocationId === old.deliveryLocationId;
+    if (input.deliveryLocationId && !location && !sameLocation) return null;
     const lines: OrderRecord["lines"] = [];
     for (const [position, line] of input.lines.entries()) {
+      const previous = line.id
+        ? old?.lines.find((l) => l.id === line.id)
+        : undefined;
+      if (line.id && !previous) return null;
+      const denierUnchanged =
+        previous !== undefined &&
+        previous.denier.trim().toLowerCase() ===
+          line.denier.trim().toLowerCase();
       if (
+        !denierUnchanged &&
         !data.qualities.some(
           (q) => q.name.toLowerCase() === line.denier.toLowerCase(),
         )
       )
         return null;
-      const color = line.colorId
-        ? data.masters.find((c) => c.kind === "color" && c.id === line.colorId)
-        : null;
-      if (line.colorId && (!color || color.kind !== "color")) return null;
-      const shade = color?.kind === "color" ? color : null;
-      const previous = line.id
-        ? old?.lines.find((l) => l.id === line.id)
-        : undefined;
-      if (line.id && !previous) return null;
+      let colorName: string | null = null;
+      if (line.colorId) {
+        const activeColor = data.masters.find(
+          (c) => c.kind === "color" && c.id === line.colorId,
+        );
+        if (activeColor?.kind === "color") colorName = activeColor.name;
+        else if (previous && previous.colorId === line.colorId) {
+          const stored = findMaster(line.colorId);
+          colorName =
+            stored?.kind === "color" ? stored.name : previous.colorName;
+        } else return null;
+      }
       lines.push({
         ...line,
         id: previous?.id ?? crypto.randomUUID(),
         position,
-        colorName: shade?.name ?? null,
+        colorName,
         status: previous?.status ?? "open",
         statusReason: previous?.statusReason ?? null,
         statusChangedAt: previous?.statusChangedAt ?? null,
       });
     }
     return {
-      partyName: party.name,
+      partyName,
       deliveryLocationName: null,
-      deliveryLocationAddress: location?.address ?? null,
+      deliveryLocationAddress:
+        location?.address ??
+        (sameLocation ? (old?.deliveryLocationAddress ?? null) : null),
       lines,
     };
   }
@@ -599,19 +647,26 @@ export function demoOrdersApi(data: Data, registers: Operations) {
     if (!company.success) return c.json({ error: "invalid_request" }, 400);
     const row = findInCompany(c.req.param("id"), company.data);
     if (!row) return c.json({ error: "not_found" }, 404);
+    const all = allMasters();
+    const partyNames: Record<string, string> = Object.fromEntries(
+      data.parties.map((p) => [p.id, p.name]),
+    );
+    const colorNames: Record<string, string> = {};
+    const locationNames: Record<string, string> = {};
+    for (const master of all) {
+      if (master.kind === "party") {
+        partyNames[master.id] = master.name;
+        for (const location of master.locations)
+          locationNames[location.id] = location.address;
+      } else if (master.kind === "color") {
+        colorNames[master.id] = master.name;
+      }
+    }
     return c.json({
       versions: row.versions,
-      partyNames: Object.fromEntries(data.parties.map((p) => [p.id, p.name])),
-      colorNames: Object.fromEntries(
-        data.masters
-          .filter((m) => m.kind === "color")
-          .map((m) => [m.id, m.name]),
-      ),
-      locationNames: Object.fromEntries(
-        data.masters.flatMap((m) =>
-          m.kind === "party" ? m.locations.map((l) => [l.id, l.address]) : [],
-        ),
-      ),
+      partyNames,
+      colorNames,
+      locationNames,
     });
   });
   app.get("/:id", (c) => {

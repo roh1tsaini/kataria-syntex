@@ -847,10 +847,19 @@ export function PackingForm({
     enabled: Boolean(account),
   });
 
-  const colorOptions = useMemo<PickerOption[]>(
-    () => colorPickerOptions(colorsQuery.data?.records),
-    [colorsQuery.data],
-  );
+  const colorOptions = useMemo<PickerOption[]>(() => {
+    const options = colorPickerOptions(colorsQuery.data?.records);
+    if (
+      initialDraft?.colorId &&
+      !options.some((option) => option.id === initialDraft.colorId)
+    ) {
+      options.unshift({
+        id: initialDraft.colorId,
+        name: initialDraft.colorLabel || "Selected shade",
+      });
+    }
+    return options;
+  }, [colorsQuery.data, initialDraft?.colorId, initialDraft?.colorLabel]);
 
   const qualityOptions = useMemo<PickerOption[]>(
     () => qualityPickerOptions(qualities),
@@ -864,9 +873,7 @@ export function PackingForm({
     for (const record of records) {
       if (record.kind !== "tare_item") continue;
       const grams = record.grams ?? 0;
-      const label = record.grams
-        ? `${record.name} · ${record.grams} g`
-        : `${record.name} · weight not set`;
+      const label = `${record.name} · ${grams} g`;
       choices.push({ id: record.id, label, grams });
     }
     return { tubeTares: choices, boxTares: choices };
@@ -1444,13 +1451,21 @@ export function PackingForm({
 
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
-  const customerOptions = useMemo<PickerOption[]>(
-    () =>
-      [...parties]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((party) => ({ id: party.id, name: party.name })),
-    [parties],
-  );
+  const customerOptions = useMemo<PickerOption[]>(() => {
+    const options = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((party) => ({ id: party.id, name: party.name }));
+    if (
+      initialDraft?.customerId &&
+      !options.some((option) => option.id === initialDraft.customerId)
+    ) {
+      options.unshift({
+        id: initialDraft.customerId,
+        name: initialDraft.customerName || "Customer",
+      });
+    }
+    return options;
+  }, [parties, initialDraft?.customerId, initialDraft?.customerName]);
   const orderOptions = useMemo<PickerOption[]>(() => {
     const options = orderRecords.map((order) => ({
       id: order.id,

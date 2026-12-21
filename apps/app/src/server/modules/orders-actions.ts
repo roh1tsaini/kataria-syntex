@@ -34,19 +34,50 @@ import type { Database, Transaction } from "../lib/db";
 import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { executeStockOperation } from "../lib/stock-operation";
 import { generateId } from "../lib/token";
-import { validateColorsExist } from "../lib/validate-colors";
 import { getOrder, hydrateOrders, OrderError } from "./orders";
 
 type Input = OrderCreateInput | OrderUpdateInput;
 async function validateColors(
   tx: Transaction,
   lines: readonly { colorId: string | null }[],
+  allowedDeleted: ReadonlySet<string> = new Set(),
 ) {
-  await validateColorsExist(
-    tx,
-    lines.flatMap((line) => (line.colorId === null ? [] : [line.colorId])),
-    { missing: () => new OrderError("invalid_request", 400, "lines") },
-  );
+  const ids = [
+    ...new Set(
+      lines.flatMap((line) => (line.colorId === null ? [] : [line.colorId])),
+    ),
+  ];
+  if (!ids.length) return;
+  const rows = await tx
+    .select({ id: colors.id, deletedAt: colors.deletedAt })
+    .from(colors)
+    .where(inArray(colors.id, ids));
+  const deletedAtById = new Map(rows.map((row) => [row.id, row.deletedAt]));
+  if (
+    ids.some((id) => {
+      if (!deletedAtById.has(id)) return true;
+      const deletedAt = deletedAtById.get(id);
+      return deletedAt != null && !allowedDeleted.has(id);
+    })
+  ) {
+    throw new OrderError("invalid_request", 400, "lines");
+  }
+}
+async function validateParty(
+  tx: Transaction,
+  partyId: string,
+  allowDeleted: boolean,
+) {
+  const [party] = await tx
+    .select({ id: parties.id })
+    .from(parties)
+    .where(
+      allowDeleted
+        ? eq(parties.id, partyId)
+        : and(eq(parties.id, partyId), isNull(parties.deletedAt)),
+    )
+    .for("update");
+  if (!party) throw new OrderError("invalid_request", 400, "partyId");
 }
 async function validateDeniers(
   tx: Transaction,
@@ -68,13 +99,19 @@ async function validateDeniers(
   if ([...wanted].some((name) => !active.has(name)))
     throw new OrderError("invalid_request", 400, "lines");
 }
-async function validateInput(tx: Transaction, input: Input) {
-  const [party] = await tx
-    .select({ id: parties.id })
-    .from(parties)
-    .where(and(eq(parties.id, input.partyId), isNull(parties.deletedAt)))
-    .for("update");
-  if (!party) throw new OrderError("invalid_request", 400, "partyId");
+async function validateInput(
+  tx: Transaction,
+  input: Input,
+  options: {
+    allowedPartyId?: string;
+    allowedDeletedColorIds?: ReadonlySet<string>;
+  } = {},
+) {
+  await validateParty(
+    tx,
+    input.partyId,
+    options.allowedPartyId === input.partyId,
+  );
   let deliveryLocationAddress: string | null = null;
   if (input.deliveryLocationId !== null) {
     const [location] = await tx
@@ -90,7 +127,7 @@ async function validateInput(tx: Transaction, input: Input) {
       throw new OrderError("invalid_request", 400, "deliveryLocationId");
     deliveryLocationAddress = location.address;
   }
-  await validateColors(tx, input.lines);
+  await validateColors(tx, input.lines, options.allowedDeletedColorIds);
   return {
     date: input.date,
     dueDate: input.dueDate,
@@ -259,8 +296,20 @@ export async function updateOrder(
     )
       throw new OrderError("invalid_order_transition", 409);
     await validateDeniers(tx, input.lines, existing);
-    const fields = await validateInput(tx, input);
     const byId = new Map(existing.map((line) => [line.id, line]));
+    // A line that keeps its id and color may still point at a color binned
+    // after the order was placed; any new or recolored line needs a live one.
+    const allowedDeletedColorIds = new Set(
+      input.lines.flatMap((line) => {
+        if (!line.id || !line.colorId) return [];
+        const old = byId.get(line.id);
+        return old && old.colorId === line.colorId ? [line.colorId] : [];
+      }),
+    );
+    const fields = await validateInput(tx, input, {
+      allowedPartyId: row.partyId,
+      allowedDeletedColorIds,
+    });
     const now = new Date().toISOString();
     const nextLines = input.lines.map((line, position) => {
       const old = line.id ? byId.get(line.id) : undefined;
@@ -535,12 +584,20 @@ export async function restoreOrderVersion(
     const stored = await retainedVersion(tx, "order", id, version);
     if (!stored) throw new OrderError("not_found", 404);
     const snapshot = orderSnapshotSchema.parse(JSON.parse(stored.data));
+    // A version restore keeps the masters the order already referenced, even
+    // when one was binned since that version was saved.
     const [party] = await tx
-      .select()
+      .select({ id: parties.id })
       .from(parties)
-      .where(and(eq(parties.id, snapshot.partyId), isNull(parties.deletedAt)));
+      .where(eq(parties.id, snapshot.partyId));
     if (!party) throw new OrderError("invalid_request", 400, "partyId");
-    await validateColors(tx, snapshot.lines);
+    await validateColors(
+      tx,
+      snapshot.lines,
+      new Set(
+        snapshot.lines.flatMap((line) => (line.colorId ? [line.colorId] : [])),
+      ),
+    );
     const before = await hydrated(tx, row);
     await validateDeniers(tx, snapshot.lines, before.lines);
     const [location] =

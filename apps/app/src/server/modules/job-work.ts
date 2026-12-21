@@ -28,15 +28,23 @@ import { bulkRowBytes, chunkBounded } from "../lib/history-counters";
 import { containsWord, registerWords } from "../lib/register-read";
 import { RegisterError } from "./operation-register-rules";
 
-/** A job-work party must be a live party record. */
+/**
+ * A job-work party must exist; a new choice must be live, while edits and
+ * restores may keep a party binned after the record was saved.
+ */
 export async function validateJobWorker(
   tx: Transaction,
   id: string,
+  options: { allowDeleted?: boolean } = {},
 ): Promise<string> {
   const [party] = await tx
     .select({ id: parties.id, name: parties.name })
     .from(parties)
-    .where(and(eq(parties.id, id), isNull(parties.deletedAt)))
+    .where(
+      options.allowDeleted
+        ? eq(parties.id, id)
+        : and(eq(parties.id, id), isNull(parties.deletedAt)),
+    )
     .limit(1)
     .for("update");
   if (!party) throw new RegisterError("invalid_request", 400);

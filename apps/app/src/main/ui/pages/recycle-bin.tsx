@@ -84,14 +84,35 @@ const entityLabels: Record<RecycleItem["entity"], string> = {
   job_work_send: "Job work send",
   job_work_receive: "Job work receive",
   color_recipe: "Color recipe",
+  company: "Company",
+  party: "Party",
+  quality: "Denier",
+  color: "Color",
+  tare_item: "Tare item",
 };
-/**
- * Deleted orders and operations are scoped to the active company; shared
- * color recipes leave the company out.
- */
+/** Masters and color recipes are shared across firms, so they carry no firm. */
+const SHARED_ENTITIES: ReadonlySet<RecycleItem["entity"]> = new Set([
+  "color_recipe",
+  "company",
+  "party",
+  "quality",
+  "color",
+  "tare_item",
+]);
+const MASTER_ENTITIES: ReadonlySet<RecycleItem["entity"]> = new Set([
+  "company",
+  "party",
+  "quality",
+  "color",
+  "tare_item",
+]);
+function firmName(item: RecycleItem) {
+  return SHARED_ENTITIES.has(item.entity) ? null : item.companyName;
+}
 function rowMeta(item: RecycleItem) {
-  return item.companyName
-    ? `${entityLabels[item.entity]} · ${item.companyName} · ${item.description}`
+  const firm = firmName(item);
+  return firm
+    ? `${entityLabels[item.entity]} · ${firm} · ${item.description}`
     : `${entityLabels[item.entity]} · ${item.description}`;
 }
 
@@ -177,7 +198,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
             // for, and the two-line clamp then never cuts it.
             deletedFact(deletedLabel),
             entityLabels[item.entity],
-            item.companyName,
+            firmName(item),
             item.description,
           ]}
         />
@@ -453,10 +474,15 @@ export function RecycleBinPage() {
 
   const onRestore = useCallback(
     async (item: RecycleItem) => {
-      if (!companyId) return;
+      const shared = SHARED_ENTITIES.has(item.entity);
+      if (!shared && !companyId) return;
       setRestoringId(item.id);
       try {
-        await restoreRecycleItem(companyId, item.id, item.entity);
+        await restoreRecycleItem(
+          item.id,
+          item.entity,
+          shared ? undefined : companyId,
+        );
         recoverRowFocus(item.id);
         await Promise.all([
           appQueryClient.invalidateQueries({ queryKey: recycleBinKeys.all }),
@@ -467,7 +493,23 @@ export function RecycleBinPage() {
                 }),
               ]
             : []),
+          ...(MASTER_ENTITIES.has(item.entity)
+            ? [
+                appQueryClient.invalidateQueries({
+                  queryKey: ["master-list", account],
+                }),
+                appQueryClient.invalidateQueries({
+                  queryKey: ["master-register", account],
+                }),
+              ]
+            : []),
         ]);
+        if (MASTER_ENTITIES.has(item.entity)) {
+          void useMasters
+            .getState()
+            .load(true)
+            .catch(() => undefined);
+        }
         if (
           item.entity === "packing" ||
           item.entity === "challan" ||
@@ -489,7 +531,7 @@ export function RecycleBinPage() {
         setRestoringId(null);
       }
     },
-    [companyId, recoverRowFocus],
+    [account, companyId, recoverRowFocus],
   );
 
   const viewKey = useMemo(

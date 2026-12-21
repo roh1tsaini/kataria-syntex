@@ -31,6 +31,7 @@ import {
   type OverviewResponse,
 } from "@kataria-syntex/shared/overview";
 import {
+  OPERATIONAL_RECYCLE_BIN_ENTITIES,
   recycleBinPageSchema,
   type RecycleBinCriteria,
   type RecycleBinCursor,
@@ -42,6 +43,7 @@ import type { ServerSearchCategory } from "@kataria-syntex/shared/search-core";
 export {
   listMasterRecords,
   saveMasterRecord,
+  deleteMasterRecord,
   fetchMasterHistory,
   restoreMasterVersion,
   listCompanies,
@@ -78,13 +80,21 @@ export function listRecycleBin(
   }).then((data) => recycleBinPageSchema.parse(data));
 }
 
+const operationalRecycleEntities: ReadonlySet<string> = new Set(
+  OPERATIONAL_RECYCLE_BIN_ENTITIES,
+);
+
 export function restoreRecycleItem(
-  companyId: string,
   id: string,
   entity: RecycleItem["entity"] = "order",
+  companyId?: string | null,
 ) {
+  const query =
+    companyId && operationalRecycleEntities.has(entity)
+      ? `?company=${encodeURIComponent(companyId)}`
+      : "";
   return api<{ status: string }>(
-    `/recycle-bin/${encodeURIComponent(entity)}/${encodeURIComponent(id)}/restore?company=${encodeURIComponent(companyId)}`,
+    `/recycle-bin/${encodeURIComponent(entity)}/${encodeURIComponent(id)}/restore${query}`,
     { method: "POST" },
   );
 }

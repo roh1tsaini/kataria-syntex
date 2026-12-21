@@ -17,6 +17,7 @@ import { readJson } from "../lib/validate";
 import { masterRegister } from "../modules/master-register";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import {
+  deleteMaster,
   listMasters,
   listPartyMasters,
   masterHistory,
@@ -35,7 +36,7 @@ mastersRoute.onError((error, c) => {
   if (error instanceof HistoryError)
     return c.json({ error: error.code }, error.status);
   if (error instanceof MasterError)
-    return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
+    return apiError(c, error.code, error.status);
   throw error;
 });
 mastersRoute.get("/:kind", async (c) => {
@@ -100,6 +101,17 @@ mastersRoute.put("/:kind/:id", async (c) => {
   return c.json({
     record: await saveMaster(getDb(c.env), body, c.get("auth"), params.data.id),
   });
+});
+mastersRoute.delete("/:kind/:id", async (c) => {
+  const params = paramsSchema.safeParse(c.req.param());
+  if (!params.success) return apiError(c, "invalid_request");
+  await deleteMaster(
+    getDb(c.env),
+    c.get("auth"),
+    params.data.kind,
+    params.data.id,
+  );
+  return c.body(null, 204);
 });
 mastersRoute.get("/:kind/:id/history", async (c) => {
   const params = paramsSchema.safeParse(c.req.param());

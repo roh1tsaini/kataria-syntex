@@ -4,13 +4,15 @@ import {
   masterInputSchema,
   masterSearchText,
   newMaster,
+  normalizeMasterNameKey,
   quickAddPartyInput,
   quickAddPartySchema,
 } from "./masters";
 import { firmFromMaster } from "./challan-view";
+import type { MasterRecord } from "./masters";
 
 describe("company master details", () => {
-  test("normalizes multiple phones and syncs mobile to the first number", () => {
+  test("normalizes multiple phones and has no separate mobile field", () => {
     const company = companySchema.parse({
       kind: "company",
       name: "Kataria Syntex",
@@ -26,19 +28,19 @@ describe("company master details", () => {
       website: " https://katariastex.example ",
     });
     expect(company.phones).toEqual(["+91 98765 43210", "+91 90000 00000"]);
-    expect(company.mobile).toBe("+91 98765 43210");
+    expect("mobile" in company).toBe(false);
     expect(company.email).toBe("info@katariastex.example");
     expect(company.website).toBe("https://katariastex.example");
   });
 
-  test("keeps legacy mobile data as the first phone", () => {
+  test("keeps phones optional and ignores legacy mobile data", () => {
     const legacy = companySchema.parse({
       kind: "company",
       name: "Legacy firm",
       mobile: "9876543210",
     });
-    expect(legacy.phones).toEqual(["9876543210"]);
-    expect(legacy.mobile).toBe("9876543210");
+    expect(legacy.phones).toEqual([]);
+    expect("mobile" in legacy).toBe(false);
     expect(legacy.email).toBe("");
     expect(legacy.website).toBe("");
 
@@ -48,7 +50,6 @@ describe("company master details", () => {
       phones: ["", "  "],
     });
     expect(empty.phones).toEqual([]);
-    expect(empty.mobile).toBe("");
   });
 
   test("validates optional email and caps phone count", () => {
@@ -109,10 +110,10 @@ describe("company master details", () => {
       kind: "company",
       name: "Untitled",
       phones: [],
-      mobile: "",
       email: "",
       website: "",
     });
+    expect("mobile" in fresh).toBe(false);
 
     const company = masterInputSchema.parse({
       kind: "company",
@@ -129,7 +130,7 @@ describe("company master details", () => {
     expect(text).toContain("katariastex.example");
   });
 
-  test("firmFromMaster prints every company phone on challans", () => {
+  test("firmFromMaster prints every company phone and has no mobile fallback", () => {
     const company = masterInputSchema.parse({
       kind: "company",
       name: "Kataria Syntex",
@@ -140,16 +141,91 @@ describe("company master details", () => {
       firmFromMaster({ ...company, id: "company-1" }, "Fallback").mobile,
     ).toBe("+91 98765 43210, +91 90000 00000");
     expect(
-      firmFromMaster(
-        {
-          ...company,
-          id: "company-1",
-          phones: [],
-          mobile: "+91 90000 00000",
-        },
-        "Fallback",
-      ).mobile,
-    ).toBe("+91 90000 00000");
+      firmFromMaster({ ...company, id: "company-1", phones: [] }, "Fallback")
+        .mobile,
+    ).toBe("");
+    const legacy = {
+      ...company,
+      id: "company-1",
+      phones: [],
+      mobile: "+91 90000 00000",
+    } as unknown as MasterRecord;
+    expect(firmFromMaster(legacy, "Fallback").mobile).toBe("");
+  });
+});
+
+describe("master name duplicate key", () => {
+  test("trims, lowercases and collapses internal whitespace", () => {
+    expect(normalizeMasterNameKey("  2/40   SPUN ")).toBe("2/40 spun");
+    expect(normalizeMasterNameKey("2/40 SPUN")).toBe("2/40 spun");
+    expect(normalizeMasterNameKey("300D\tLichi\n")).toBe("300d lichi");
+  });
+});
+
+describe("job worker details", () => {
+  test("keeps alertDays and drops the removed capacityCones field", () => {
+    const party = masterInputSchema.parse({
+      kind: "party",
+      name: "Shree Dyers",
+      jobWorker: { alertDays: 5, capacityCones: 80 },
+    });
+    if (party.kind !== "party") throw new Error("Expected party");
+    expect(party.jobWorker).toEqual({ alertDays: 5 });
+    expect(party.jobWorker && "capacityCones" in party.jobWorker).toBe(false);
+
+    const blank = masterInputSchema.parse({
+      kind: "party",
+      name: "Plain party",
+    });
+    if (blank.kind !== "party") throw new Error("Expected party");
+    expect(blank.jobWorker).toBeNull();
+  });
+});
+
+describe("tare item weights", () => {
+  test("accepts a blank or zero weight and keeps a valid weight", () => {
+    const omitted = masterInputSchema.parse({
+      kind: "tare_item",
+      name: "Paper tube",
+    });
+    if (omitted.kind !== "tare_item") throw new Error("Expected tare item");
+    expect(omitted.grams).toBeNull();
+    expect(masterSearchText({ ...omitted, id: "tare-1" })).toEqual([
+      "Paper tube",
+      "0 g",
+    ]);
+
+    const blank = masterInputSchema.parse({
+      kind: "tare_item",
+      name: "Blank tube",
+      grams: null,
+    });
+    if (blank.kind !== "tare_item") throw new Error("Expected tare item");
+    expect(blank.grams).toBeNull();
+
+    const zero = masterInputSchema.parse({
+      kind: "tare_item",
+      name: "Zero tube",
+      grams: 0,
+    });
+    if (zero.kind !== "tare_item") throw new Error("Expected tare item");
+    expect(zero.grams).toBe(0);
+
+    const weighted = masterInputSchema.parse({
+      kind: "tare_item",
+      name: "Weighted tube",
+      grams: 42,
+    });
+    if (weighted.kind !== "tare_item") throw new Error("Expected tare item");
+    expect(weighted.grams).toBe(42);
+
+    expect(
+      masterInputSchema.safeParse({
+        kind: "tare_item",
+        name: "Negative tube",
+        grams: -1,
+      }).success,
+    ).toBe(false);
   });
 });
 

@@ -90,6 +90,29 @@ export async function seriesTerms(
   }
 }
 
+/** A saved party snapshot for reprinting records after the master is deleted. */
+export function savedPartyMaster(
+  id: string,
+  name: string,
+  delivery?: { id: string; label: string } | null,
+): MasterRecord {
+  return {
+    kind: "party",
+    id,
+    name,
+    address: "",
+    gstin: "",
+    mobile: "",
+    locations:
+      delivery?.id && delivery.label
+        ? [{ id: delivery.id, address: delivery.label }]
+        : [],
+    jobWorker: null,
+    city: "",
+    state: "",
+  };
+}
+
 export async function printChallanRecord(
   record: ChallanRecord,
   options: { triplicate?: boolean } = {},
@@ -101,12 +124,18 @@ export async function printChallanRecord(
     seriesTerms(record.companyId, record.seriesCode, record.date),
   ]);
   const partyById = new Map(parties.map((row) => [row.id, row]));
+  const party =
+    partyById.get(record.partyId) ??
+    savedPartyMaster(record.partyId, record.partyName, {
+      id: record.deliveryLocationId ?? "",
+      label: record.deliveryLocationLabel,
+    });
   const view = deliveryChallanView(
     record,
     {
       company: companies.find((row) => row.id === record.companyId),
       companyName: companyName(record.companyId),
-      party: partyById.get(record.partyId),
+      party,
       colors: colorMap(colors),
       // A series with its own terms prints them; blank prints no terms section.
       seriesTerms: terms || null,
@@ -120,14 +149,16 @@ export async function printChallanRecord(
   );
 }
 
-/** The party whose name the stickers print. */
+/** The party whose name the stickers print, with the saved name as fallback. */
 export async function stickerParty(
   partyId: string | null,
+  savedName = "",
 ): Promise<{ name: string } | null> {
   if (!partyId) return null;
   const record = (await masters("party")).find((row) => row.id === partyId);
-  if (!record) return null;
-  return { name: record.name };
+  if (record) return { name: record.name };
+  const fallback = savedName.trim();
+  return fallback ? { name: fallback } : null;
 }
 
 export async function printPackingStickers(
@@ -136,7 +167,7 @@ export async function printPackingStickers(
 ): Promise<void> {
   const [firmDetails, party, colors] = await Promise.all([
     firm(record.companyId),
-    stickerParty(partyId),
+    stickerParty(partyId, record.customerName),
     masters("color"),
   ]);
   const stickers = cartonStickerViews(record, {

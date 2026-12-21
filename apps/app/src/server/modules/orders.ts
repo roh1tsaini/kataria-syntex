@@ -554,7 +554,7 @@ function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
       ...base,
       kind: "packing",
       number: item.record.lotNo || "Packing entry",
-      partyName: item.record.customerName || "In-house",
+      partyName: item.record.customerName || "",
       netKg: roundKg3(Math.max(0, item.record.totalNetKg)),
       status: null,
     };

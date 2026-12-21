@@ -152,16 +152,23 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
     ).toBeVisible();
     await page.getByRole("button", { name: "Clear all", exact: true }).click();
 
-    // The sort control flips the same list between A to Z and Z to A.
+    // The sort control flips Denier A to Z and Z to A; within one Denier,
+    // Color orders A to Z.
     const firstRowName = async () =>
       (await registerRows(page).first().textContent())?.trim() ?? "";
-    await expect.poll(firstRowName).toContain("Maroon");
+    const denierRows = () => registerRows(page).filter({ hasText: "150/48" });
+    await expect(
+      page.getByRole("combobox", { name: "Sort records" }),
+    ).toContainText("Denier: A to Z");
+    await expect.poll(firstRowName).toContain("75/36");
+    await expect(denierRows().nth(0)).toContainText("Maroon");
+    await expect(denierRows().nth(1)).toContainText("RED");
     await page.getByRole("combobox", { name: "Sort records" }).click();
-    await page.getByRole("option", { name: "Name: Z to A" }).click();
-    await expect.poll(firstRowName).toContain("SKY");
+    await page.getByRole("option", { name: "Denier: Z to A" }).click();
+    await expect.poll(firstRowName).toContain("300/96");
     await page.getByRole("combobox", { name: "Sort records" }).click();
-    await page.getByRole("option", { name: "Name: A to Z" }).click();
-    await expect.poll(firstRowName).toContain("Maroon");
+    await page.getByRole("option", { name: "Denier: A to Z" }).click();
+    await expect.poll(firstRowName).toContain("75/36");
   }
 
   // Edit keeps the denier and color picks and updates the note.
@@ -270,6 +277,10 @@ test("company details validate, survive a failed save, update the switcher and r
     .getByRole("button", { name: "Edit Kataria Syntex", exact: true })
     .click();
   const form = page.locator('[data-work-page="master-form"]');
+  // A company keeps its phone list only: there is no separate mobile field.
+  await expect(form.getByLabel("Mobile number", { exact: true })).toHaveCount(
+    0,
+  );
   // Save stays enabled on every edit, like the other work forms.
   await expect(
     form.getByRole("button", { name: "Save changes" }),
@@ -416,10 +427,11 @@ test("party form drops short code, roles, tags and print name; delivery addresse
       form.getByRole("button", { name: role, exact: true }),
     ).toHaveCount(0);
   }
-  // Job worker settings are always visible: no role switch reveals them.
-  await form
-    .getByRole("spinbutton", { name: "Dye batch capacity (cones)" })
-    .fill("80");
+  // Job worker settings are always visible: no role switch reveals them, and
+  // pending alert days is the only job worker field.
+  await expect(
+    form.getByRole("spinbutton", { name: "Dye batch capacity (cones)" }),
+  ).toHaveCount(0);
   await form
     .getByRole("spinbutton", { name: "Pending alert after (days)" })
     .fill("7");
@@ -461,7 +473,7 @@ test("party form drops short code, roles, tags and print name; delivery addresse
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
     edit.getByRole("spinbutton", { name: "Dye batch capacity (cones)" }),
-  ).toHaveValue("80");
+  ).toHaveCount(0);
   await expect(
     edit.getByRole("spinbutton", { name: "Pending alert after (days)" }),
   ).toHaveValue("7");
@@ -572,7 +584,7 @@ test("the color book form keeps only a name and saves and renames a color", asyn
   ).toBeVisible();
 });
 
-test("tare weight converts between kg and grams and saves the entered value", async ({
+test("tare weight converts between kg and grams, saves the entered value and reads blank as 0 g", async ({
   page,
 }) => {
   await page.goto("/masters?list=tare_item");
@@ -626,6 +638,20 @@ test("tare weight converts between kg and grams and saves the entered value", as
   await expect(
     edit.getByRole("textbox", { name: "Weight per piece (kg)" }),
   ).toHaveValue("0.025");
+  await edit.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(edit).toBeHidden();
+
+  // A blank weight saves and reads as 0 g.
+  await page
+    .getByRole("button", { name: "Add tare item", exact: true })
+    .click();
+  const blankForm = page.locator('[data-work-page="master-form"]');
+  await blankForm.getByLabel("Name", { exact: true }).fill("Blank tube");
+  await blankForm.getByRole("button", { name: "Add tare item" }).click();
+  await expect(blankForm).not.toBeVisible();
+  const blankRow = registerRows(page).filter({ hasText: "Blank tube" });
+  await expect(blankRow).toHaveCount(1);
+  await expect(blankRow).toContainText("0 g");
 });
 
 test("denier creation updates entry pickers and master searches show an empty result", async ({
@@ -1101,13 +1127,146 @@ test("a quality saves by name alone and a case and whitespace variant is refused
   await duplicate.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(
     duplicate.getByText(
-      "This name is already in the list. Open that record or use another name.",
+      "This name already exists in the master lists. Open that record or use another name.",
     ),
   ).toBeVisible();
   await expect(duplicate.getByLabel("Name", { exact: true })).toHaveAttribute(
     "aria-invalid",
     "true",
   );
+});
+
+test("a deleted master waits in the shared Recycle bin without a firm label and restores", async ({
+  page,
+}) => {
+  await page.goto("/masters?list=color");
+  await page.getByRole("button", { name: "Add color", exact: true }).click();
+  const form = page.locator('[data-work-page="master-form"]');
+  await form.getByLabel("Name", { exact: true }).fill("Bin test color");
+  await form.getByRole("button", { name: "Add color", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  await page
+    .getByRole("button", {
+      name: "More actions for Bin test color",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Delete Bin test color", exact: true })
+    .or(
+      page.getByRole("button", {
+        name: "Delete Bin test color",
+        exact: true,
+      }),
+    )
+    .first()
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Move to Recycle bin for 30 days?");
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Edit Bin test color", exact: true }),
+  ).toHaveCount(0);
+
+  await page.goto("/recycle-bin");
+  const binRow = registerRows(page).filter({ hasText: "Bin test color" });
+  await expect(binRow).toHaveCount(1);
+  await expect(binRow).toContainText("Color");
+  await expect(binRow).toContainText("Master record");
+  // Masters are shared across firms, so the row carries no firm label.
+  await expect(binRow).not.toContainText("Kataria Syntex");
+  await expect(binRow).not.toContainText("Second demo company");
+
+  await binRow
+    .getByRole("button", {
+      name: "More actions for Bin test color",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Restore Bin test color", exact: true })
+    .or(
+      page.getByRole("button", {
+        name: "Restore Bin test color",
+        exact: true,
+      }),
+    )
+    .first()
+    .click();
+  await expect(binRow).toHaveCount(0);
+
+  await page.goto("/masters?list=color");
+  await expect(
+    page.getByRole("button", { name: "Edit Bin test color", exact: true }),
+  ).toBeVisible();
+});
+
+test("deleting the last active firm is blocked with a clear message", async ({
+  page,
+}) => {
+  await page.goto("/masters?list=company");
+  await page
+    .getByRole("button", {
+      name: "More actions for Second demo company",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Delete Second demo company", exact: true })
+    .or(
+      page.getByRole("button", {
+        name: "Delete Second demo company",
+        exact: true,
+      }),
+    )
+    .first()
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Move to Recycle bin for 30 days?");
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Edit Second demo company", exact: true }),
+  ).toHaveCount(0);
+
+  await page
+    .getByRole("button", {
+      name: "More actions for Kataria Syntex",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Delete Kataria Syntex", exact: true })
+    .or(
+      page.getByRole("button", {
+        name: "Delete Kataria Syntex",
+        exact: true,
+      }),
+    )
+    .first()
+    .click();
+  const lastConfirm = page.getByRole("alertdialog");
+  await expect(lastConfirm).toContainText("Move to Recycle bin for 30 days?");
+  await lastConfirm
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(
+    page.locator(".toast-slot", {
+      hasText:
+        "Keep at least one active firm. Add another firm before deleting this one.",
+    }),
+  ).toBeVisible();
+  // The firm stays and the confirm dialog stays open to retry or cancel.
+  await expect(lastConfirm).toBeVisible();
+  await lastConfirm
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await expect(lastConfirm).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Edit Kataria Syntex", exact: true }),
+  ).toBeVisible();
 });
 
 test("the color book searches by name alone, and the party form drops role chips", async ({
@@ -1148,26 +1307,18 @@ test("the color book searches by name alone, and the party form drops role chips
 
   await page.goto("/masters?list=party");
 
-  // The built-in In-house worker keeps its name fixed; no role chips exist.
-  // Wide narrows the list to it first; phone taps the card it already shows.
-  if (!isMobile) await page.getByRole("searchbox").fill("In-house");
-  await page
-    .getByRole("button", { name: "Edit In-house", exact: true })
-    .click();
-  const inHouse = page.locator('[data-work-page="master-form"]');
-  const inHouseName = inHouse.getByLabel("Name", { exact: true });
-  await expect(inHouseName).toHaveValue("In-house");
-  await expect(inHouseName).toHaveAttribute("readonly", "");
-  await expect(inHouseName).toHaveAttribute("data-readonly", /.*/);
-  // No role chips: the form has no supplier/customer/broker/job-worker buttons.
-  for (const role of ["supplier", "customer", "broker", "job worker"]) {
+  // There is no built-in In-house party: every party is added by the user.
+  await expect(
+    page.getByRole("button", { name: "Edit In-house", exact: true }),
+  ).toHaveCount(0);
+  if (!isMobile) {
+    const search = page.getByRole("searchbox");
+    await search.fill("In-house");
     await expect(
-      inHouse.getByRole("button", { name: role, exact: true }),
-    ).toHaveCount(0);
+      page.getByText("No matching records", { exact: true }),
+    ).toBeVisible();
+    await search.fill("");
   }
-  await page.goBack();
-  // Clear the wide search so the new party appears in the unfiltered list.
-  if (!isMobile) await page.getByRole("searchbox").fill("");
 
   await page.getByRole("button", { name: "Add party", exact: true }).click();
   const party = page.locator('[data-work-page="master-form"]');

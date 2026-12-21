@@ -37,7 +37,7 @@ import {
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { seriesTerms } from "@/lib/operation-print";
+import { savedPartyMaster, seriesTerms } from "@/lib/operation-print";
 import {
   invalidateOperations,
   useNextJobWorkSendNumber,
@@ -307,7 +307,9 @@ export async function printJobWorkSendSlip(
   const view = jobWorkSendView(record, {
     company: companies.find((row) => row.id === record.companyId),
     companyName,
-    jobWorker: parties.find((row) => row.id === record.jobWorkerId),
+    jobWorker:
+      parties.find((row) => row.id === record.jobWorkerId) ??
+      savedPartyMaster(record.jobWorkerId, record.jobWorkerName),
     colors: colorMap(colors),
     // The JW1 series prints its own terms when set; blank prints no terms.
     seriesTerms: terms || null,
@@ -1086,21 +1088,38 @@ export function JobWorkSendForm({
     [stockQuery.data?.stock],
   );
 
-  const jobWorkerOptions = useMemo<PickerOption[]>(
-    () =>
-      [...parties]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((party) => ({ id: party.id, name: party.name })),
-    [parties],
-  );
+  const jobWorkerOptions = useMemo<PickerOption[]>(() => {
+    const options = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((party) => ({ id: party.id, name: party.name }));
+    if (
+      initialDraft?.jobWorkerId &&
+      !options.some((option) => option.id === initialDraft.jobWorkerId)
+    ) {
+      options.unshift({
+        id: initialDraft.jobWorkerId,
+        name: initialDraft.jobWorkerName || "Job worker",
+      });
+    }
+    return options;
+  }, [parties, initialDraft?.jobWorkerId, initialDraft?.jobWorkerName]);
   const qualityOptions = useMemo<PickerOption[]>(
     () => qualityPickerOptions(qualities),
     [qualities],
   );
-  const colorOptions = useMemo<PickerOption[]>(
-    () => colorPickerOptions(colorsQuery.data?.records),
-    [colorsQuery.data],
-  );
+  const colorOptions = useMemo<PickerOption[]>(() => {
+    const options = colorPickerOptions(colorsQuery.data?.records);
+    for (const row of initialDraft?.rows ?? []) {
+      if (
+        row.colorId &&
+        row.colorLabel &&
+        !options.some((option) => option.id === row.colorId)
+      ) {
+        options.unshift({ id: row.colorId, name: row.colorLabel });
+      }
+    }
+    return options;
+  }, [colorsQuery.data, initialDraft?.rows]);
   const colorNameById = useMemo(
     () => new Map(colorOptions.map((option) => [option.id, option.name])),
     [colorOptions],

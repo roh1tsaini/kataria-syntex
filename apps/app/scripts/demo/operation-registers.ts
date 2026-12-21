@@ -42,11 +42,12 @@ import {
   type StockChoice,
 } from "@kataria-syntex/shared";
 import {
-  colorRecipeDenierKey,
   colorRecipeInputSchema,
+  sortColorRecipes,
   type ColorRecipeInput,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import {
   REGISTER_BATCH,
   readScopedCursor,
@@ -289,6 +290,7 @@ function recordSeries(record: Entry): string | null {
 export function demoOperationRegisters(
   data: ReturnType<typeof createDemoRecords>,
   findOrder?: (id: string) => { companyId: string; orderNo: string } | null,
+  findMaster: (id: string) => MasterRecord | null = () => null,
 ) {
   const app = new Hono();
   const records = new Map<
@@ -511,6 +513,12 @@ export function demoOperationRegisters(
     });
   }
 
+  type DemoReferenceOptions = {
+    allowDeletedParty?: boolean;
+    allowDeletedColors?: boolean;
+    allowedDeletedColorIds?: ReadonlySet<string>;
+  };
+
   function findDemoParty(id: string) {
     const party = data.parties.find((p) => p.id === id);
     const master = data.masters.find(
@@ -520,6 +528,29 @@ export function demoOperationRegisters(
       party,
       master: master?.kind === "party" ? master : null,
     };
+  }
+
+  function deletedOrActiveMaster(
+    id: string,
+    kind: "party" | "color" | "quality",
+  ) {
+    const active = data.masters.find(
+      (master) => master.kind === kind && master.id === id,
+    );
+    if (active) return active;
+    const stored = findMaster(id);
+    return stored?.kind === kind ? stored : null;
+  }
+
+  function resolveDemoPartyName(id: string, allowDeleted: boolean) {
+    const { party, master } = findDemoParty(id);
+    if (party) return party.name;
+    if (master) return master.name;
+    if (allowDeleted) {
+      const stored = deletedOrActiveMaster(id, "party");
+      if (stored?.kind === "party") return stored.name;
+    }
+    throw new RegisterError("invalid_request", 400);
   }
 
   function resolveOrderNo(
@@ -536,13 +567,21 @@ export function demoOperationRegisters(
 
   function resolveDemoPackingRefs(
     fields: PackingRecord | z.infer<typeof packingSaveSchema>["fields"],
+    options: DemoReferenceOptions = {},
   ) {
-    validateColors([fields.colorId]);
+    validateColors([fields.colorId], options);
     let customerName = "";
     if (fields.customerId) {
       const { party } = findDemoParty(fields.customerId);
-      if (!party) throw new RegisterError("invalid_request", 400);
-      customerName = party.name;
+      if (party) customerName = party.name;
+      else if (options.allowDeletedParty) {
+        const stored = deletedOrActiveMaster(fields.customerId, "party");
+        if (stored?.kind !== "party")
+          throw new RegisterError("invalid_request", 400);
+        customerName = stored.name;
+      } else {
+        throw new RegisterError("invalid_request", 400);
+      }
     }
     let sourceReceiveNo = "";
     if (fields.sourceReceiveId) {
@@ -571,30 +610,53 @@ export function demoOperationRegisters(
 
   function resolveDemoChallanRefs(
     fields: ChallanRecord | z.infer<typeof challanSaveSchema>["fields"],
+    options: DemoReferenceOptions = {},
   ) {
     const { party, master } = findDemoParty(fields.partyId);
-    const location =
-      fields.deliveryLocationId && master
-        ? master.locations.find((loc) => loc.id === fields.deliveryLocationId)
+    const fallback =
+      !party && options.allowDeletedParty
+        ? deletedOrActiveMaster(fields.partyId, "party")
         : null;
-    if (!party || (fields.deliveryLocationId && !location)) {
+    const partyMaster =
+      master ?? (fallback?.kind === "party" ? fallback : null);
+    const partyName = party?.name ?? partyMaster?.name;
+    const location =
+      fields.deliveryLocationId && partyMaster
+        ? partyMaster.locations.find(
+            (loc) => loc.id === fields.deliveryLocationId,
+          )
+        : null;
+    if (!partyName || (fields.deliveryLocationId && !location)) {
       throw new RegisterError("invalid_request", 400);
     }
 
-    validateColors(fields.rows.map((r) => r.colorId));
+    validateColors(
+      fields.rows.map((r) => r.colorId),
+      options,
+    );
     return {
-      partyName: party.name,
+      partyName,
       deliveryLocationLabel: location?.address ?? "",
       orderNo: resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
     };
   }
 
-  function validateColors(ids: readonly (string | null)[]) {
+  function validateColors(
+    ids: readonly (string | null)[],
+    options: {
+      allowDeletedColors?: boolean;
+      allowedDeletedColorIds?: ReadonlySet<string>;
+    } = {},
+  ) {
     for (const colorId of ids) {
       if (!colorId) continue;
-      if (!data.masters.some((m) => m.kind === "color" && m.id === colorId)) {
+      if (data.masters.some((m) => m.kind === "color" && m.id === colorId))
+        continue;
+      const stored = deletedOrActiveMaster(colorId, "color");
+      if (!stored) throw new RegisterError("invalid_request", 400);
+      if (options.allowDeletedColors) continue;
+      if (!options.allowedDeletedColorIds?.has(colorId))
         throw new RegisterError("invalid_request", 400);
-      }
     }
   }
 
@@ -2042,12 +2104,18 @@ export function demoOperationRegisters(
       if (isChallan(restored)) {
         restored = {
           ...restored,
-          ...resolveDemoChallanRefs(restored),
+          ...resolveDemoChallanRefs(restored, {
+            allowDeletedParty: true,
+            allowDeletedColors: true,
+          }),
         };
       } else if (isPacking(restored)) {
         restored = {
           ...restored,
-          ...resolveDemoPackingRefs(restored),
+          ...resolveDemoPackingRefs(restored, {
+            allowDeletedParty: true,
+            allowDeletedColors: true,
+          }),
         };
       } else if (isSend(restored) && isSend(row.record)) {
         // A restored send keeps its worker and rows while receives link it.
@@ -2152,13 +2220,22 @@ export function demoOperationRegisters(
           let record: Entry;
           if (kind === "packing") {
             const fields = (input as z.infer<typeof packingSaveSchema>).fields;
-            const resolved = resolveDemoPackingRefs(fields);
+            const previous = isPacking(old) ? old : null;
+            const resolved = resolveDemoPackingRefs(fields, {
+              allowDeletedParty: previous?.customerId === fields.customerId,
+              allowedDeletedColorIds:
+                previous &&
+                fields.colorId &&
+                previous.colorId === fields.colorId
+                  ? new Set([fields.colorId])
+                  : new Set(),
+            });
             record = await buildPackingRecord(
               {
                 ...(input as z.infer<typeof packingSaveSchema>),
                 fields: { ...fields, ...resolved },
               },
-              isPacking(old) ? old : null,
+              previous,
               id,
               now,
               (boxCount) => {
@@ -2186,8 +2263,17 @@ export function demoOperationRegisters(
             }
           } else if (kind === "challan") {
             const fields = (input as z.infer<typeof challanSaveSchema>).fields;
-            const resolved = resolveDemoChallanRefs(fields);
             const previous = isChallan(old) ? old : null;
+            const resolved = resolveDemoChallanRefs(fields, {
+              allowDeletedParty: previous?.partyId === fields.partyId,
+              allowedDeletedColorIds: previous
+                ? new Set(
+                    previous.rows.flatMap((row) =>
+                      row.colorId ? [row.colorId] : [],
+                    ),
+                  )
+                : new Set(),
+            });
             const { keys, sequence } = nextDemoNumber(
               fields.companyId,
               fields.seriesCode,
@@ -2207,10 +2293,23 @@ export function demoOperationRegisters(
           } else if (kind === "job_work_send") {
             const save = input as z.infer<typeof jobWorkSendSaveSchema>;
             const fields = save.fields;
-            if (!findDemoParty(fields.jobWorkerId).party)
-              throw new RegisterError("invalid_request", 400);
-            validateColors(fields.rows.map((row) => row.colorId));
             const previous = isSend(old) ? old : null;
+            resolveDemoPartyName(
+              fields.jobWorkerId,
+              previous?.jobWorkerId === fields.jobWorkerId,
+            );
+            validateColors(
+              fields.rows.map((row) => row.colorId),
+              {
+                allowedDeletedColorIds: previous
+                  ? new Set(
+                      previous.rows.flatMap((row) =>
+                        row.colorId ? [row.colorId] : [],
+                      ),
+                    )
+                  : new Set(),
+              },
+            );
             const { keys, sequence } = nextDemoNumber(
               fields.companyId,
               JOB_WORK_SERIES.send,
@@ -2230,10 +2329,23 @@ export function demoOperationRegisters(
           } else {
             const save = input as z.infer<typeof jobWorkReceiveSaveSchema>;
             const fields = save.fields;
-            if (!findDemoParty(fields.jobWorkerId).party)
-              throw new RegisterError("invalid_request", 400);
-            validateColors(fields.rows.map((row) => row.colorId));
             const previous = isReceive(old) ? old : null;
+            resolveDemoPartyName(
+              fields.jobWorkerId,
+              previous?.jobWorkerId === fields.jobWorkerId,
+            );
+            validateColors(
+              fields.rows.map((row) => row.colorId),
+              {
+                allowedDeletedColorIds: previous
+                  ? new Set(
+                      previous.rows.flatMap((row) =>
+                        row.colorId ? [row.colorId] : [],
+                      ),
+                    )
+                  : new Set(),
+              },
+            );
             const linkedSends = validateSendLinks(
               fields.companyId,
               fields.jobWorkerId,
@@ -2382,19 +2494,28 @@ export function demoOperationRegisters(
     });
   }
 
-  function colorRecipeFields(input: ColorRecipeInput) {
-    const denier = input.denier.trim().toLowerCase();
-    const qualityExists = data.masters.some(
-      (master) =>
-        master.kind === "quality" &&
-        master.name.trim().toLowerCase() === denier,
-    );
-    const color = data.masters.find(
-      (master) => master.kind === "color" && master.id === input.colorId,
-    );
-    if (!qualityExists || color?.kind !== "color") return null;
+  function colorRecipeFields(
+    input: ColorRecipeInput,
+    existing?: DemoColorRecipe,
+  ) {
+    const quality =
+      data.masters.find(
+        (master) => master.kind === "quality" && master.id === input.qualityId,
+      ) ??
+      (existing && input.qualityId === existing.qualityId
+        ? deletedOrActiveMaster(input.qualityId, "quality")
+        : null);
+    const color =
+      data.masters.find(
+        (master) => master.kind === "color" && master.id === input.colorId,
+      ) ??
+      (existing && input.colorId === existing.colorId
+        ? deletedOrActiveMaster(input.colorId, "color")
+        : null);
+    if (quality?.kind !== "quality" || color?.kind !== "color") return null;
     return {
-      denier: input.denier,
+      qualityId: quality.id,
+      denier: quality.name,
       colorId: color.id,
       colorName: color.name,
       note: input.note,
@@ -2402,29 +2523,28 @@ export function demoOperationRegisters(
   }
 
   function activeColorRecipeDuplicate(
-    denier: string,
+    qualityId: string,
     colorId: string,
     excludeId?: string,
   ) {
-    const denierKey = colorRecipeDenierKey(denier);
     return colorRecipes.some(
       (row) =>
         !row.deletedAt &&
         row.id !== excludeId &&
-        row.colorId === colorId &&
-        colorRecipeDenierKey(row.denier) === denierKey,
+        row.qualityId === qualityId &&
+        row.colorId === colorId,
     );
   }
 
-  // Recipes resolve the color name live from the Color book at read time,
-  // matching the production join, so a renamed Color reflects at once.
+  // Recipes resolve the quality and color names live from the masters at read
+  // time, including binned masters, matching the production join.
   function presentColorRecipe(recipe: DemoColorRecipe): ColorRecipeRecord {
-    const color = data.masters.find(
-      (master) => master.kind === "color" && master.id === recipe.colorId,
-    );
+    const quality = deletedOrActiveMaster(recipe.qualityId, "quality");
+    const color = deletedOrActiveMaster(recipe.colorId, "color");
     return {
       id: recipe.id,
-      denier: recipe.denier,
+      qualityId: recipe.qualityId,
+      denier: quality?.kind === "quality" ? quality.name : recipe.denier,
       colorId: recipe.colorId,
       colorName: color?.kind === "color" ? color.name : recipe.colorName,
       note: recipe.note,
@@ -2434,17 +2554,11 @@ export function demoOperationRegisters(
   }
 
   app.get("/color-recipes", (c) => {
-    const items = colorRecipes
-      .filter((recipe) => !recipe.deletedAt)
-      .map(presentColorRecipe)
-      .sort(
-        (a, b) =>
-          a.denier.localeCompare(b.denier, "en-IN", { sensitivity: "base" }) ||
-          a.colorName.localeCompare(b.colorName, "en-IN", {
-            sensitivity: "base",
-          }) ||
-          a.id.localeCompare(b.id),
-      );
+    const items = sortColorRecipes(
+      colorRecipes
+        .filter((recipe) => !recipe.deletedAt)
+        .map(presentColorRecipe),
+    );
     return c.json({ items });
   });
   app.post("/color-recipes", async (c) => {
@@ -2454,7 +2568,7 @@ export function demoOperationRegisters(
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const fields = colorRecipeFields(parsed.data);
     if (!fields) return c.json({ error: "invalid_request" }, 400);
-    if (activeColorRecipeDuplicate(fields.denier, fields.colorId)) {
+    if (activeColorRecipeDuplicate(fields.qualityId, fields.colorId)) {
       return c.json({ error: "color_recipe_taken" }, 409);
     }
     const now = new Date().toISOString();
@@ -2479,10 +2593,10 @@ export function demoOperationRegisters(
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const existing = colorRecipes[index];
     if (!existing) return c.json({ error: "not_found" }, 404);
-    const fields = colorRecipeFields(parsed.data);
+    const fields = colorRecipeFields(parsed.data, existing);
     if (!fields) return c.json({ error: "invalid_request" }, 400);
     if (
-      activeColorRecipeDuplicate(fields.denier, fields.colorId, existing.id)
+      activeColorRecipeDuplicate(fields.qualityId, fields.colorId, existing.id)
     ) {
       return c.json({ error: "color_recipe_taken" }, 409);
     }
@@ -2510,12 +2624,12 @@ export function demoOperationRegisters(
       return c.json({ error: "not_found" }, 404);
     }
     const fields = colorRecipeFields({
-      denier: row.denier,
+      qualityId: row.qualityId,
       colorId: row.colorId,
       note: row.note,
     });
     if (!fields) return c.json({ error: "invalid_request" }, 400);
-    if (activeColorRecipeDuplicate(row.denier, row.colorId, row.id)) {
+    if (activeColorRecipeDuplicate(row.qualityId, row.colorId, row.id)) {
       return c.json({ error: "color_recipe_taken" }, 409);
     }
     row.deletedAt = null;
@@ -2560,7 +2674,7 @@ export function demoOperationRegisters(
         id: row.id,
         deletedAt: row.deletedAt,
         purgeAt: deadline(row.deletedAt),
-        title: `${row.denier} · ${live.colorName}`,
+        title: `${live.denier} · ${live.colorName}`,
         description: row.note || "No note",
         companyName: null,
       });

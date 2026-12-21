@@ -611,20 +611,24 @@ test("color recipes add, search, sort and edit denier, color and note records on
       page.getByRole("button", { name: "Edit 150/48 · Maroon", exact: true }),
     ).toHaveCount(0);
     await search.fill("");
+    const rows = page.locator(
+      ".data-table tbody tr:not(.register-virtual-spacer):visible",
+    );
     const firstRowName = async () =>
-      (
-        await page
-          .locator(".data-table tbody tr:not(.register-virtual-spacer):visible")
-          .first()
-          .textContent()
-      )?.trim() ?? "";
-    await expect.poll(firstRowName).toContain("Maroon");
+      (await rows.first().textContent())?.trim() ?? "";
+    const denierRows = () => rows.filter({ hasText: "150/48" });
+    await expect(
+      page.getByRole("combobox", { name: "Sort records" }),
+    ).toContainText("Denier: A to Z");
+    await expect.poll(firstRowName).toContain("75/36");
+    await expect(denierRows().nth(0)).toContainText("Maroon");
+    await expect(denierRows().nth(1)).toContainText("RED");
     await page.getByRole("combobox", { name: "Sort records" }).click();
-    await page.getByRole("option", { name: "Name: Z to A" }).click();
-    await expect.poll(firstRowName).toContain("SKY");
+    await page.getByRole("option", { name: "Denier: Z to A" }).click();
+    await expect.poll(firstRowName).toContain("300/96");
     await page.getByRole("combobox", { name: "Sort records" }).click();
-    await page.getByRole("option", { name: "Name: A to Z" }).click();
-    await expect.poll(firstRowName).toContain("Maroon");
+    await page.getByRole("option", { name: "Denier: A to Z" }).click();
+    await expect.poll(firstRowName).toContain("75/36");
   }
 
   // Edit keeps the denier and color picks and updates the note.
@@ -686,6 +690,8 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(binRow).toHaveCount(1);
   await expect(binRow).toContainText("Color recipe");
   await expect(binRow).toContainText("Peacock blue revised cycle");
+  // Color recipes are shared across firms, so the row carries no firm label.
+  await expect(binRow).not.toContainText("Kataria Syntex");
   await page
     .getByRole("button", { name: "More actions for 150/48 · RED", exact: true })
     .click();

@@ -21,13 +21,15 @@ import {
 } from "@kataria-syntex/app-core/toast";
 import {
   colorRecipeInputSchema,
+  colorRecipeLabel,
+  sortColorRecipes,
   type ColorRecipeInput,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
 import { foldSearch, fmtDay } from "@kataria-syntex/shared/format";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
-import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
+import { colorPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { CloseButton } from "@/ui/components/icon-button";
@@ -125,21 +127,11 @@ export function colorRecipesQueryOptions(account: string | null) {
 }
 
 const SORTS: RegisterSortOption<"name">[] = [
-  { label: "Name: A to Z", sort: { key: "name", direction: "asc" } },
-  { label: "Name: Z to A", sort: { key: "name", direction: "desc" } },
+  { label: "Denier: A to Z", sort: { key: "name", direction: "asc" } },
+  { label: "Denier: Z to A", sort: { key: "name", direction: "desc" } },
 ];
 
 const DEFAULT_SORT: RegisterSort<"name"> = SORTS[0].sort;
-
-const nameOrder = new Intl.Collator("en-IN", {
-  numeric: true,
-  sensitivity: "base",
-});
-
-/** The one-line name a recipe answers to in labels and menus. */
-function recipeLabel(record: ColorRecipeRecord) {
-  return `${record.denier} · ${record.colorName}`;
-}
 
 type ColorRecipeRowProps = {
   record: ColorRecipeRecord;
@@ -164,7 +156,7 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
 }: ColorRecipeRowProps) {
   // The denier and color open the record itself; the menu carries the same
   // action, the way every register row works.
-  const label = recipeLabel(record);
+  const label = colorRecipeLabel(record);
   const openLabel = `Edit ${label}`;
   const actions = actionsFor(record);
   if (start !== undefined) {
@@ -313,14 +305,14 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
       <table className="data-table">
         <thead>
           <tr>
-            <th scope="col">Denier</th>
             <SortableHeading
               column="name"
               sort={sort}
               onSortChange={onSortChange}
             >
-              Color
+              Denier
             </SortableHeading>
+            <th scope="col">Color</th>
             <th scope="col">Note</th>
             <th scope="col" className="register-col-actions text-right">
               Actions
@@ -354,15 +346,15 @@ const ColorRecipeTableList = memo(function ColorRecipeTableList({
 });
 
 type RecipeFieldErrors = {
-  denier?: string;
+  qualityId?: string;
   colorId?: string;
   note?: string;
 };
 
 /**
- * The recipe popup: add a denier and color pair with an optional note, edit
- * one, or view one read-only. Opens over the register, which stays mounted
- * and visible behind it, the same dialog pattern the Masters forms use.
+ * The recipe popup: add a denier and color pair with an optional note, or
+ * edit one. Opens over the register, which stays mounted and visible behind
+ * it, the same dialog pattern the Masters forms use.
  */
 function ColorRecipeFormDialog({
   record,
@@ -370,13 +362,15 @@ function ColorRecipeFormDialog({
   onClose,
   onSaved,
 }: {
-  /** Null opens the create form; a record opens edit or read-only view. */
+  /** Null opens the create form; a record opens the edit form. */
   record: ColorRecipeRecord | null;
   account: string | null;
   onClose: () => void;
   onSaved: (item: ColorRecipeRecord, editing: boolean) => void;
 }) {
-  const [denier, setDenier] = useState<string | null>(record?.denier ?? null);
+  const [qualityId, setQualityId] = useState<string | null>(
+    record?.qualityId ?? null,
+  );
   const [colorId, setColorId] = useState<string | null>(
     record?.colorId ?? null,
   );
@@ -391,7 +385,7 @@ function ColorRecipeFormDialog({
   // changing nothing never asks to discard nothing.
   const [baseline] = useState(() =>
     JSON.stringify([
-      record?.denier ?? null,
+      record?.qualityId ?? null,
       record?.colorId ?? null,
       record?.note ?? "",
     ]),
@@ -407,7 +401,7 @@ function ColorRecipeFormDialog({
   // A pending save holds the browser-history trap and blocks navigation.
   usePendingSaveGuard(saving);
   const { requestBack, dialog } = useDiscardGuard(
-    JSON.stringify([denier, colorId, note]) !== baseline,
+    JSON.stringify([qualityId, colorId, note]) !== baseline,
     onClose,
   );
   const title = `${record ? "Edit" : "Add"} recipe`;
@@ -416,10 +410,18 @@ function ColorRecipeFormDialog({
   // Packing forms read; a reopened record keeps its saved denier and color
   // selectable even when a master was deleted since it was saved.
   const qualities = useMasters((state) => state.qualities);
+  const mastersLoaded = useMasters((state) => state.loaded);
   const qualityOptions = useMemo<PickerOption[]>(() => {
-    const options = qualityPickerOptions(qualities);
-    if (record && !options.some((option) => option.id === record.denier)) {
-      options.unshift({ id: record.denier, name: record.denier });
+    const options = [...qualities]
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, "en-IN", {
+          numeric: true,
+          sensitivity: "base",
+        }),
+      )
+      .map((quality) => ({ id: quality.id, name: quality.name }));
+    if (record && !options.some((option) => option.id === record.qualityId)) {
+      options.unshift({ id: record.qualityId, name: record.denier });
     }
     return options;
   }, [qualities, record]);
@@ -446,23 +448,44 @@ function ColorRecipeFormDialog({
   async function submit() {
     if (pending.current) return;
     const parsed = colorRecipeInputSchema.safeParse({
-      denier: denier ?? "",
+      qualityId: qualityId ?? "",
       colorId: colorId ?? "",
       note,
     });
+    const errors: RecipeFieldErrors = {};
     if (!parsed.success) {
-      const errors: RecipeFieldErrors = {};
-      if (!denier) errors.denier = "Choose a denier.";
+      if (!qualityId) errors.qualityId = "Choose a denier.";
       if (!colorId) errors.colorId = "Choose a color.";
       for (const issue of parsed.error.issues) {
         const field = issue.path[0];
-        if (field === "denier")
-          errors.denier ??= "Choose a denier from the list.";
+        if (field === "qualityId")
+          errors.qualityId ??= "Choose a denier from the list.";
         else if (field === "colorId")
           errors.colorId ??= "Choose a color from the list.";
         else if (field === "note")
           errors.note ??= "Note must be 1,000 characters or fewer.";
       }
+    } else {
+      if (
+        mastersLoaded &&
+        qualityId &&
+        !qualities.some((quality) => quality.id === qualityId)
+      ) {
+        errors.qualityId =
+          "This denier is no longer active. Choose another denier.";
+      }
+      if (
+        colorsQuery.isSuccess &&
+        colorId &&
+        !(colorsQuery.data?.records ?? []).some(
+          (record) => record.kind === "color" && record.id === colorId,
+        )
+      ) {
+        errors.colorId =
+          "This color is no longer active. Choose another color.";
+      }
+    }
+    if (!parsed.success || Object.keys(errors).length) {
       setFieldErrors(errors);
       setNotice(
         Object.keys(errors).length
@@ -526,13 +549,13 @@ function ColorRecipeFormDialog({
               <PickerField
                 label="Denier"
                 required
-                value={denier}
+                value={qualityId}
                 options={qualityOptions}
                 placeholder="Choose denier"
-                error={fieldErrors.denier}
+                error={fieldErrors.qualityId}
                 onChange={(next) => {
-                  setDenier(next);
-                  clearError("denier");
+                  setQualityId(next);
+                  clearError("qualityId");
                 }}
               />
               <PickerField
@@ -638,10 +661,7 @@ export function ColorRecipesPage() {
       const haystack = haystacks.get(record.id) ?? "";
       return words.every((word) => haystack.includes(word));
     });
-    const direction = sort.direction === "asc" ? 1 : -1;
-    return [...list].sort(
-      (a, b) => nameOrder.compare(a.colorName, b.colorName) * direction,
-    );
+    return sortColorRecipes(list, sort.direction);
   }, [items, deferredSearch, haystacks, sort]);
 
   const viewKey = useMemo(
@@ -696,13 +716,13 @@ export function ColorRecipesPage() {
     (record: ColorRecipeRecord): RegisterAction[] => [
       {
         label: "Edit",
-        name: `Edit ${recipeLabel(record)}`,
+        name: `Edit ${colorRecipeLabel(record)}`,
         icon: PencilLine,
         onSelect: () => openRecord(record),
       },
       {
         label: "Delete",
-        name: `Delete ${recipeLabel(record)}`,
+        name: `Delete ${colorRecipeLabel(record)}`,
         icon: Trash,
         destructive: true,
         onSelect: () => deleteRecipe(record),

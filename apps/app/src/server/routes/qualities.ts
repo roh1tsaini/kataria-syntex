@@ -20,7 +20,7 @@ export const qualitiesRoute = new Hono<AuthEnv>();
 qualitiesRoute.use("*", requireAuth);
 qualitiesRoute.onError((error, c) => {
   if (error instanceof MasterError)
-    return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
+    return apiError(c, error.code, error.status);
   throw error;
 });
 /** The denier/quality list, alphabetical: every operation form's quality picker. */

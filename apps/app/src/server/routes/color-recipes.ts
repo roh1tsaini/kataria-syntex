@@ -24,7 +24,7 @@ colorRecipesRoute.onError((error, c) => {
   throw error;
 });
 
-/** Recipes sort by denier, then the joined color name and id. */
+/** Recipes sort by live Denier, then Color, then id. */
 colorRecipesRoute.get("/", async (c) => {
   return c.json({ items: await listColorRecipes(getDb(c.env)) });
 });

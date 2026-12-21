@@ -3,6 +3,7 @@ import {
   asc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   sql,
   type SQLWrapper,
@@ -10,12 +11,10 @@ import {
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
-import { masterNameKey } from "@kataria-syntex/shared/master-normalize";
 import {
-  IN_HOUSE_PARTY_ID,
-  IN_HOUSE_PARTY_NAME,
-} from "@kataria-syntex/shared/master-kinds";
-import { masterInputSchema } from "@kataria-syntex/shared/masters";
+  masterInputSchema,
+  normalizeMasterNameKey,
+} from "@kataria-syntex/shared/masters";
 import type {
   MasterInput,
   MasterRecord,
@@ -42,9 +41,23 @@ export { masterInputsEqual };
 
 export class MasterError extends Error {
   constructor(
-    public code: "not_found" | "invalid_request" | "master_name_taken",
+    public code:
+      | "not_found"
+      | "invalid_request"
+      | "master_name_taken"
+      | "last_company_delete",
   ) {
     super(code);
+  }
+
+  get status(): 400 | 404 | 409 {
+    if (this.code === "not_found") return 404;
+    if (
+      this.code === "master_name_taken" ||
+      this.code === "last_company_delete"
+    )
+      return 409;
+    return 400;
   }
 }
 
@@ -152,7 +165,6 @@ export async function listMasters(
           address: row.address ?? "",
           gstin: row.gstin ?? "",
           pan: row.pan ?? "",
-          mobile: row.mobile ?? "",
           phones: parseTags(row.phones ?? "[]"),
           email: row.email ?? "",
           website: row.website ?? "",
@@ -233,50 +245,54 @@ export async function masterHistory(
   }));
 }
 
-/** One settings row serializes every quality write; nothing else locks it. */
-const QUALITY_SAVE_LOCK_KEY = "lock:master:quality";
+const MASTER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Quality names are unique by the trade's spelling, which the database cannot
- * index, so two staff saving the same name at the same moment both pass the
- * scan and one of them inserts a duplicate. The settings row with the
- * insert-then-`for update` pattern from owner enrollment gives one deterministic
- * queue without locking a master row and without a second lock table.
+ * One settings row per master kind serializes saves, deletes and restores, so
+ * two staff writing the same normalized name at the same moment cannot both
+ * pass the active-name scan. The insert-then-`for update` pattern gives one
+ * deterministic queue without locking every master row or adding a lock table.
  */
-async function lockQualitySave(tx: Transaction, now: string): Promise<void> {
+async function lockMasterSave(
+  tx: Transaction,
+  kind: MasterKind,
+  now: string,
+): Promise<void> {
+  const key = `lock:master:${kind}`;
   await tx
     .insert(appSettings)
-    .values({ key: QUALITY_SAVE_LOCK_KEY, value: "1", updatedAt: now })
+    .values({ key, value: "1", updatedAt: now })
     .onDuplicateKeyUpdate({ set: { key: sql`${appSettings.key}` } });
   await tx
     .select({ key: appSettings.key })
     .from(appSettings)
-    .where(eq(appSettings.key, QUALITY_SAVE_LOCK_KEY))
+    .where(eq(appSettings.key, key))
     .for("update");
 }
 
 /**
- * Quality names are unique once trimmed, case-folded and spaces collapsed,
- * which the database cannot index.
+ * Every master list rejects an active duplicate name after trimming, ignoring
+ * case and collapsing repeated spaces, which the database cannot index.
  */
-async function checkMasterLinks(
+async function assertMasterNameAvailable(
   tx: Transaction,
-  input: MasterInput,
-  recordId: string,
+  kind: MasterKind,
+  name: string,
+  excludeId?: string,
 ): Promise<void> {
-  if (input.kind === "quality") {
-    const key = masterNameKey(input.name);
-    // The list is a few dozen names; compare in code so folded spellings
-    // count as the same name.
-    const rows = await tx
-      .select({ id: qualities.id, name: qualities.name })
-      .from(qualities)
-      .where(isNull(qualities.deletedAt));
-    if (
-      rows.some((row) => row.id !== recordId && masterNameKey(row.name) === key)
+  const table = tableFor(kind);
+  const key = normalizeMasterNameKey(name);
+  const rows = await tx
+    .select({ id: table.id, name: table.name })
+    .from(table)
+    .where(isNull(table.deletedAt))
+    .for("update");
+  if (
+    rows.some(
+      (row) => row.id !== excludeId && normalizeMasterNameKey(row.name) === key,
     )
-      throw new MasterError("master_name_taken");
-  }
+  )
+    throw new MasterError("master_name_taken");
 }
 
 export async function saveMaster(
@@ -290,6 +306,10 @@ export async function saveMaster(
   const recordId = id ?? generateId();
   const table = tableFor(input.kind);
   return businessTransaction(db, auth, async (tx) => {
+    const now = toIso(new Date());
+    // Take the per-kind save lock before locking any master row, so every
+    // save, delete and restore acquires locks in the same order.
+    await lockMasterSave(tx, input.kind, now);
     // Serialize detail writes before reading the old state or changing children.
     if (id) {
       const locked = await tx
@@ -315,17 +335,7 @@ export async function saveMaster(
         return current;
       }
     }
-    const now = toIso(new Date());
-    // Held before the duplicate-name scan and the write, so a concurrent save
-    // of the same spelling waits here instead of inserting a second row.
-    if (input.kind === "quality") await lockQualitySave(tx, now);
-    await checkMasterLinks(tx, input, recordId);
-    if (
-      input.kind === "party" &&
-      recordId === IN_HOUSE_PARTY_ID &&
-      (input.name !== IN_HOUSE_PARTY_NAME || !input.jobWorker)
-    )
-      throw new MasterError("invalid_request");
+    await assertMasterNameAvailable(tx, input.kind, input.name, id);
     const common = { name: input.name, updatedAt: now };
     switch (input.kind) {
       case "company": {
@@ -334,7 +344,6 @@ export async function saveMaster(
           address: input.address,
           gstin: input.gstin,
           pan: input.pan,
-          mobile: input.mobile,
           phones: JSON.stringify(input.phones),
           email: input.email,
           website: input.website,
@@ -432,5 +441,151 @@ export async function saveMaster(
       userId,
     });
     return { ...input, id: recordId };
+  });
+}
+
+/** Soft delete moves any master to the shared 30-day Recycle bin. */
+export async function deleteMaster(
+  db: Database,
+  auth: AuthContext,
+  kind: MasterKind,
+  id: string,
+): Promise<void> {
+  const table = tableFor(kind);
+  return businessTransaction(db, auth, async (tx) => {
+    const now = toIso(new Date());
+    // Take the per-kind save lock before locking the target row, matching
+    // saveMaster and restoreMaster.
+    await lockMasterSave(tx, kind, now);
+    const locked = await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(and(eq(table.id, id), isNull(table.deletedAt)))
+      .limit(1)
+      .for("update");
+    if (!locked[0]) throw new MasterError("not_found");
+    if (kind === "company") {
+      // Lock every active company row so two deletes cannot both see two
+      // active companies and leave none behind.
+      const active = await tx
+        .select({ id: companies.id })
+        .from(companies)
+        .where(isNull(companies.deletedAt))
+        .for("update");
+      if (active.length <= 1) throw new MasterError("last_company_delete");
+    }
+    const current = (await listMasters(tx, kind, id))[0];
+    if (!current) throw new MasterError("not_found");
+    switch (kind) {
+      case "company":
+        await tx
+          .update(companies)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(companies.id, id));
+        break;
+      case "party":
+        await tx
+          .update(parties)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(parties.id, id));
+        break;
+      case "quality":
+        await tx
+          .update(qualities)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(qualities.id, id));
+        break;
+      case "color":
+        await tx
+          .update(colors)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(colors.id, id));
+        break;
+      case "tare_item":
+        await tx
+          .update(tareItems)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(eq(tareItems.id, id));
+        break;
+    }
+    await appendVersion(tx, {
+      entity: kind,
+      recordId: id,
+      kind: "delete",
+      data: masterInputSchema.parse(current),
+      before: masterInputSchema.parse(current),
+      userId: auth.userId,
+    });
+  });
+}
+
+/** Restore a master deleted within the last 30 days when its name is free. */
+export async function restoreMaster(
+  db: Database,
+  auth: AuthContext,
+  kind: MasterKind,
+  id: string,
+): Promise<MasterRecord> {
+  const table = tableFor(kind);
+  return businessTransaction(db, auth, async (tx) => {
+    const now = toIso(new Date());
+    // Take the per-kind save lock before locking the target row, matching
+    // saveMaster and deleteMaster.
+    await lockMasterSave(tx, kind, now);
+    const [locked] = await tx
+      .select({ id: table.id, name: table.name, deletedAt: table.deletedAt })
+      .from(table)
+      .where(and(eq(table.id, id), isNotNull(table.deletedAt)))
+      .limit(1)
+      .for("update");
+    if (
+      !locked?.deletedAt ||
+      Date.parse(locked.deletedAt) + MASTER_RETENTION_MS <= Date.now()
+    )
+      throw new MasterError("not_found");
+    await assertMasterNameAvailable(tx, kind, locked.name, id);
+    switch (kind) {
+      case "company":
+        await tx
+          .update(companies)
+          .set({ deletedAt: null, updatedAt: now })
+          .where(eq(companies.id, id));
+        break;
+      case "party":
+        await tx
+          .update(parties)
+          .set({ deletedAt: null, updatedAt: now })
+          .where(eq(parties.id, id));
+        break;
+      case "quality":
+        await tx
+          .update(qualities)
+          .set({ deletedAt: null, updatedAt: now })
+          .where(eq(qualities.id, id));
+        break;
+      case "color":
+        await tx
+          .update(colors)
+          .set({ deletedAt: null, updatedAt: now })
+          .where(eq(colors.id, id));
+        break;
+      case "tare_item":
+        await tx
+          .update(tareItems)
+          .set({ deletedAt: null, updatedAt: now })
+          .where(eq(tareItems.id, id));
+        break;
+    }
+    const restored = (await listMasters(tx, kind, id))[0];
+    if (!restored) throw new MasterError("not_found");
+    await appendVersion(tx, {
+      entity: kind,
+      recordId: id,
+      kind: "restore",
+      data: masterInputSchema.parse(restored),
+      before: null,
+      userId: auth.userId,
+    });
+    return restored;
   });
 }

@@ -20,7 +20,6 @@ import type {
 import {
   colors,
   companies,
-  jobWorkers,
   locations,
   parties,
   qualities,
@@ -55,7 +54,6 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
         companies.address,
         companies.gstin,
         companies.pan,
-        companies.mobile,
         companies.phones,
         companies.email,
         companies.website,
@@ -84,20 +82,6 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
               ),
             ),
         ),
-        exists(
-          db
-            .select({ id: jobWorkers.partyId })
-            .from(jobWorkers)
-            .where(
-              and(
-                eq(jobWorkers.partyId, parties.id),
-                containsWord(
-                  word,
-                  sql`concat(${jobWorkers.capacityCones}, ' cones per dye batch')`,
-                ),
-              ),
-            ),
-        ),
       );
     case "color":
       return containsWord(word, colors.name);
@@ -105,7 +89,7 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
       return containsWord(
         word,
         tareItems.name,
-        sql`coalesce(concat(${tareItems.grams} / 1000, ' kg per piece'), 'weight not filled in')`,
+        sql`concat(coalesce(${tareItems.grams}, 0), ' g')`,
       );
   }
 }

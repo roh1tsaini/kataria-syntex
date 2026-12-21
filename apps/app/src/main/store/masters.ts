@@ -38,6 +38,7 @@ type MastersState = {
    *  failure, and the next call retries. */
   load: (refresh?: boolean) => Promise<void>;
   acceptRecord: (record: MasterRecord) => void;
+  removeRecord: (kind: MasterKind, id: string) => void;
   setActiveCompany: (id: string) => void;
   addParty: (
     name: string,
@@ -217,6 +218,35 @@ export const useMasters = create<MastersState>()((set, get) => ({
       set((state) => ({ parties: replace(state.parties, record) }));
     } else if (record.kind === "quality") {
       set((state) => ({ qualities: replace(state.qualities, record) }));
+    }
+  },
+
+  removeRecord: (kind, id) => {
+    refreshMasterList(kind);
+    const account = registerAccountKey(useAuth.getState().user);
+    if (account) {
+      appQueryClient.removeQueries({
+        queryKey: ["master-detail", account, kind, id],
+      });
+    }
+    if (kind === "company") {
+      const { companies: current, activeCompanyId } = get();
+      const companies = current.filter((row) => row.id !== id);
+      let nextActive = activeCompanyId;
+      if (activeCompanyId === id) {
+        nextActive = companies[0]?.id ?? null;
+        const uid = accountId();
+        if (uid) writeActive(uid, nextActive);
+      }
+      set({ companies, activeCompanyId: nextActive });
+    } else if (kind === "party") {
+      set((state) => ({
+        parties: state.parties.filter((row) => row.id !== id),
+      }));
+    } else if (kind === "quality") {
+      set((state) => ({
+        qualities: state.qualities.filter((row) => row.id !== id),
+      }));
     }
   },
 

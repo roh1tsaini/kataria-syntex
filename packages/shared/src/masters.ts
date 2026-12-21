@@ -13,16 +13,13 @@ import type { MasterKind } from "./master-kinds";
 import { MASTER_NAME_MAX_LENGTH } from "./master-normalize";
 
 /**
- * The in-house worker identity and the list metadata live in the Zod-free
- * `master-kinds` module. They stay re-exported here for the demo API scripts
- * that read every master symbol from this module.
+ * The list metadata lives in the Zod-free `master-kinds` module. It stays
+ * re-exported here for the demo API scripts that read every master symbol from
+ * this module.
  */
-export {
-  IN_HOUSE_PARTY_ID,
-  IN_HOUSE_PARTY_NAME,
-  MASTER_LISTS,
-  type MasterKind,
-} from "./master-kinds";
+export { MASTER_LISTS, type MasterKind } from "./master-kinds";
+
+export { normalizeMasterNameKey } from "./master-normalize";
 
 export const masterKindSchema = zEnum([
   "company",
@@ -48,7 +45,7 @@ const email = optionalText(254).refine(
   (s) => !s || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s),
   "Enter a valid email address",
 );
-/** One phone rule for the mobile field and every entry of the phone list. */
+/** One phone rule for party mobile and every entry of the company phone list. */
 const phonePattern = /^\+?[\d ()-]{7,24}$/;
 const validPhone = (s: string) => !s || phonePattern.test(s);
 const phones = array(
@@ -91,18 +88,6 @@ export const companySchema = object({
       (s) => !s || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(s),
       "Enter a 10-character PAN.",
     ),
-  mobile,
-}).transform((value) => {
-  const cleanPhones = value.phones.length
-    ? value.phones
-    : value.mobile
-      ? [value.mobile]
-      : [];
-  return {
-    ...value,
-    phones: cleanPhones,
-    mobile: cleanPhones[0] ?? "",
-  };
 });
 const partySchema = object({
   kind: literal("party"),
@@ -123,7 +108,6 @@ const partySchema = object({
       "Each location must be separate.",
     ),
   jobWorker: object({
-    capacityCones: positiveCount,
     alertDays: positiveCount,
   })
     .nullable()
@@ -142,8 +126,9 @@ const qualitySchema = object({
 const tareSchema = object({
   kind: literal("tare_item"),
   name,
+  // Blank is allowed and reads as 0 g; zero is a valid weight too.
   grams: number()
-    .positive("Enter a weight above zero.")
+    .nonnegative("Enter a weight of zero or more.")
     .max(100_000_000)
     .nullable()
     .default(null),
@@ -219,7 +204,6 @@ export function masterSearchText(record: MasterRecord): string[] {
         record.address,
         record.gstin,
         record.pan,
-        record.mobile,
         ...record.phones,
         record.email,
         record.website,
@@ -237,7 +221,7 @@ export function masterSearchText(record: MasterRecord): string[] {
     case "color":
       return [record.name];
     case "tare_item":
-      return [record.name, record.grams === null ? "" : `${record.grams} g`];
+      return [record.name, `${record.grams ?? 0} g`];
     case "quality":
       return [record.name];
   }

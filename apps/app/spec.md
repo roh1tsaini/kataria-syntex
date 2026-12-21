@@ -92,7 +92,9 @@ flowchart LR
 - Two or more active own firms are allowed at the same time.
 - Operational data stays strictly separate per firm: Orders, Packing, Job work, Challans, Match & Analysis, per-firm BOX carton numbering, the per-firm Recycle bin for orders and operations, and firm-checked order mutations.
 - Only Masters data is shared across firms: Parties, Deniers / qualities, Colors, Tare items and Color recipes.
-- Deleted Color recipes in the Recycle bin are shared across firms; deleted orders and operations stay in their own firm's Recycle bin.
+- Deleted masters and Color recipes in the Recycle bin are shared across firms; deleted Orders, Packing, Job work and Challans stay in their own firm's Recycle bin.
+- Deleting the very last active firm is blocked (`409 last_company_delete`).
+- Restoring a firm brings back its linked operational records.
 - Zero money, price, rate, GST amount or invoicing appears anywhere in the app.
 
 ```mermaid
@@ -102,6 +104,9 @@ flowchart TB
   Firms --> FirmB["Firm B: separate operations, BOX numbering and Recycle bin"]
   FirmA --> Shared
   FirmB --> Shared
+  Shared -->|"Delete"| SharedBin["Shared Recycle bin: deleted masters and Color recipes"]
+  FirmA -->|"Delete"| FirmBin["Firm A Recycle bin: deleted orders and operations"]
+  FirmB -->|"Delete"| FirmBinB["Firm B Recycle bin: deleted orders and operations"]
 ```
 
 ## Navigation and screen memory
@@ -115,16 +120,46 @@ flowchart TB
 
 ## Masters and Color recipes
 
-- Single **Tare items** master: name and grams, with no tube or box category.
-- **Color recipes** need Denier and Color, with an optional Note of up to 1000 characters.
-- An active duplicate with the same Denier and Color is rejected (`409`).
+- There are no built-in masters: no built-in `In-house` party or any other seeded master record. Users add every record.
+- **Companies** keep optional `GSTIN` and `PAN`; **Parties** keep optional `GSTIN`. Both are identity text for printed challans; blank values are omitted when printing.
+- **Companies** keep one `phones` list only; there is no separate `mobile` field or column.
+- **Parties** form one list where any party can act as a customer, a job worker, or both. Job worker details keep `Pending alert after (days)` only; there is no `Dye batch capacity (cones)` field.
+- Every master list (Companies, Parties, Deniers / qualities, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
+- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared 30-day **Recycle bin**, with restore.
+- Single **Tare items** master: name and optional grams, with no tube or box category. A blank weight stays optional and reads as `0 g` everywhere.
+- **Color recipes** link a required Denier (`quality_id` -> `qualities.id`), a required Color and an optional Note of up to 1000 characters. Renaming a Denier updates its recipes live. The register sorts by Denier, then Color.
+- An active duplicate Denier and Color pair (same `qualityId` and `colorId`) is rejected (`409 color_recipe_taken`). Restoring a recipe requires an active Denier and Color and no active duplicate pair.
 - Labels: `Add recipe` and `Edit recipe`.
-- Soft delete moves a recipe to the shared 30-day **Recycle bin**, with restore. There is no permanent delete and no version history.
+- Color recipes have no manual permanent delete and no version history.
 - Quick-add Party on **Orders** includes an optional Delivery address.
+
+```mermaid
+flowchart LR
+  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: 30 days"]
+  Recipes["Color recipes"] -->|"Delete"| Bin
+  Bin -->|"Restore"| Masters
+  Bin -->|"Restore"| Recipes
+```
+
+## Orders, Packing, Job work and Challans
+
+- Linking Orders to Packing, Job work or Challans stays optional.
+- Reject boxes are for in-app information only: never printed on challans, and excluded from packed totals and Order progress.
+- Receiving more yarn than sent from a job worker is allowed with a warning and flagged in Match & Analysis.
+
+```mermaid
+flowchart LR
+  Order["Order"] -.->|"optional link"| Packing["Packing"]
+  Order -.->|"optional link"| JobWork["Job work"]
+  Order -.->|"optional link"| Challans["Challans"]
+  Packing --> Rejects["Reject boxes: in-app only, not printed, excluded from packed totals and Order progress"]
+  JobWork --> Over["Receive more than sent: warning and Match & Analysis flag"]
+```
 
 ## Weights and Tare
 
 - Field order everywhere: Gross -> Tare -> Net (read-only).
+- **Net** stays auto-calculated and locked.
 - Blank or `0` Tare gives `Net = Gross`.
 - **Packing** has no `Grade` field.
 - Read-only **Net** weight and locked read-only packed-box fields sit in a distinct muted box with a thin softer border, not plain text on a line.
@@ -140,6 +175,7 @@ flowchart TB
 - No company-level terms and no default Surat lines.
 - Blank series terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.
+- Blank `GSTIN`, `PAN`, contact phone and mobile values are omitted when printing.
 
 ## Controls
 

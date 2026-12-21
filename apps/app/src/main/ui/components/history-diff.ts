@@ -249,16 +249,11 @@ export function masterFields(data: MasterInput): DiffField[] {
       );
     });
     if (data.jobWorker) {
-      add(
-        "capacity",
-        "Job worker · Capacity (cones)",
-        data.jobWorker.capacityCones,
-      );
       add("alert", "Job worker · Alert days", data.jobWorker.alertDays);
     }
   }
   if (data.kind === "tare_item") {
-    add("grams", "Weight (g)", data.grams);
+    add("grams", "Weight (g)", data.grams ?? 0);
   }
   return fields;
 }

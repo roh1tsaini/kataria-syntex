@@ -20,6 +20,12 @@ export function saveMasterRecord(input: MasterInput, id?: string) {
   );
 }
 
+export function deleteMasterRecord(kind: MasterKind, id: string) {
+  return api<void>(`/masters/${kind}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
 export function fetchMasterHistory(record: MasterRecord) {
   return api<{ versions: MasterVersion[] }>(
     `/masters/${record.kind}/${encodeURIComponent(record.id)}/history`,

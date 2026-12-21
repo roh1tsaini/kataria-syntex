@@ -1,8 +1,6 @@
 import type { Device } from "@kataria-syntex/app-core";
 import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import {
-  IN_HOUSE_PARTY_ID,
-  IN_HOUSE_PARTY_NAME,
   masterInputSchema,
   newMaster,
   type MasterInput,
@@ -75,7 +73,6 @@ export function createDemoRecords() {
     { id: "demo-supplier-2", name: "Arihant Textiles" },
     { id: "demo-supplier-3", name: "Mahavir Polyester and Yarn Trading" },
     { id: "demo-owner", name: "Shah Textiles" },
-    { id: IN_HOUSE_PARTY_ID, name: IN_HOUSE_PARTY_NAME },
     { id: "demo-worker", name: "Surat Dye Works" },
     { id: "demo-quiet-buyer", name: "Om Lace Works" },
   ];
@@ -167,13 +164,7 @@ export function createDemoRecords() {
         kind: "party",
         name: row.name,
         ...partyDetails[row.id],
-        jobWorker:
-          row.id === IN_HOUSE_PARTY_ID || row.id === "demo-worker"
-            ? {
-                capacityCones: row.id === "demo-worker" ? 80 : null,
-                alertDays: row.id === "demo-worker" ? 3 : null,
-              }
-            : null,
+        jobWorker: row.id === "demo-worker" ? { alertDays: 3 } : null,
       }),
     ),
     ...qualities.map((row) =>
@@ -197,6 +188,7 @@ export function createDemoRecords() {
   const demoColorRecipes: ColorRecipeRecord[] = [
     {
       id: "demo-recipe-1",
+      qualityId: "demo-quality-1",
       denier: "150/48",
       colorId: "demo-color",
       colorName: "Maroon",
@@ -206,6 +198,7 @@ export function createDemoRecords() {
     },
     {
       id: "demo-recipe-2",
+      qualityId: "demo-quality-3",
       denier: "300/96",
       colorId: "demo-color-sky",
       colorName: "SKY",
@@ -215,6 +208,7 @@ export function createDemoRecords() {
     },
     {
       id: "demo-recipe-3",
+      qualityId: "demo-quality-2",
       denier: "75/36",
       colorId: "demo-color-offwhite",
       colorName: "OFF WHITE",
@@ -702,7 +696,7 @@ export function createDemoRecords() {
       },
     ],
   });
-  const packingInHouse = buildPacking({
+  const packingFinished = buildPacking({
     id: "b1000000-0000-4000-8000-000000000003",
     date: isoDay(-6),
     lotNo: "KS-JW-300",
@@ -775,19 +769,19 @@ export function createDemoRecords() {
       }),
     ],
   });
-  const sendInHouse = buildSend({
+  const sendFinished = buildSend({
     id: "d1000000-0000-4000-8000-000000000003",
     sendNo: "JW1-3",
     date: isoDay(-5),
     dueDate: null,
-    jobWorkerId: IN_HOUSE_PARTY_ID,
-    jobWorkerName: IN_HOUSE_PARTY_NAME,
+    jobWorkerId: "demo-worker",
+    jobWorkerName: "Surat Dye Works",
     orderId: orderSeeds[1]?.id ?? null,
     orderNo: "ORD-2",
     closedManually: true,
     rows: [
-      boxRow(packingInHouse, "c1000000-0000-4000-8000-000000000021"),
-      boxRow(packingInHouse, "c1000000-0000-4000-8000-000000000022"),
+      boxRow(packingFinished, "c1000000-0000-4000-8000-000000000021"),
+      boxRow(packingFinished, "c1000000-0000-4000-8000-000000000022"),
     ],
   });
 
@@ -832,11 +826,11 @@ export function createDemoRecords() {
     id: "e1000000-0000-4000-8000-000000000002",
     receiveNo: "JWR-2",
     date: isoDay(-2),
-    jobWorkerId: IN_HOUSE_PARTY_ID,
-    jobWorkerName: IN_HOUSE_PARTY_NAME,
+    jobWorkerId: "demo-worker",
+    jobWorkerName: "Surat Dye Works",
     orderId: orderSeeds[1]?.id ?? null,
     orderNo: "ORD-2",
-    sendLinks: [{ sendId: sendInHouse.id, sendNo: sendInHouse.sendNo }],
+    sendLinks: [{ sendId: sendFinished.id, sendNo: sendFinished.sendNo }],
     closeLinkedSends: true,
     alreadyPacked: true,
     remarks: "Returned finished cartons.",
@@ -963,10 +957,10 @@ export function createDemoRecords() {
   const operationSeeds: DemoOperationSeed[] = [
     { kind: "packing", record: packingJw },
     { kind: "packing", record: packingSale },
-    { kind: "packing", record: packingInHouse },
+    { kind: "packing", record: packingFinished },
     { kind: "job_work_send", record: sendOverdue },
     { kind: "job_work_send", record: sendPartial },
-    { kind: "job_work_send", record: sendInHouse },
+    { kind: "job_work_send", record: sendFinished },
     { kind: "job_work_receive", record: receivePartial },
     { kind: "job_work_receive", record: receivePacked },
     { kind: "packing", record: packingReceived },

@@ -45,9 +45,11 @@ const SERVER_MESSAGES = {
   operation_expired:
     "The earlier save can no longer be confirmed. Check the saved entry before saving again.",
   master_name_taken:
-    "This name is already in the list. Open that record or use another name.",
+    "This name already exists in the master lists. Open that record or use another name.",
   color_recipe_taken:
     "A recipe already uses this denier and color. Open it or choose another color.",
+  last_company_delete:
+    "Keep at least one active firm. Add another firm before deleting this one.",
   invalid_request: "Check the form fields and try again.",
   invalid_identifier: "Enter a valid mobile number or email address.",
   not_found:

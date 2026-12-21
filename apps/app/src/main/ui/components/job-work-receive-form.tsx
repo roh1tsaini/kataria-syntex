@@ -901,21 +901,38 @@ export function JobWorkReceiveForm({
   const orderPicker = useOrderOptions(companyId);
   const orderOptions = orderPicker.options;
 
-  const jobWorkerOptions = useMemo<PickerOption[]>(
-    () =>
-      [...parties]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((party) => ({ id: party.id, name: party.name })),
-    [parties],
-  );
+  const jobWorkerOptions = useMemo<PickerOption[]>(() => {
+    const options = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((party) => ({ id: party.id, name: party.name }));
+    if (
+      initialDraft?.jobWorkerId &&
+      !options.some((option) => option.id === initialDraft.jobWorkerId)
+    ) {
+      options.unshift({
+        id: initialDraft.jobWorkerId,
+        name: initialDraft.jobWorkerName || "Job worker",
+      });
+    }
+    return options;
+  }, [parties, initialDraft?.jobWorkerId, initialDraft?.jobWorkerName]);
   const qualityOptions = useMemo<PickerOption[]>(
     () => qualityPickerOptions(qualities),
     [qualities],
   );
-  const colorOptions = useMemo<PickerOption[]>(
-    () => colorPickerOptions(colorsQuery.data?.records),
-    [colorsQuery.data],
-  );
+  const colorOptions = useMemo<PickerOption[]>(() => {
+    const options = colorPickerOptions(colorsQuery.data?.records);
+    for (const row of initialDraft?.rows ?? []) {
+      if (
+        row.colorId &&
+        row.colorLabel &&
+        !options.some((option) => option.id === row.colorId)
+      ) {
+        options.unshift({ id: row.colorId, name: row.colorLabel });
+      }
+    }
+    return options;
+  }, [colorsQuery.data, initialDraft?.rows]);
 
   const { tubeTares, boxTares } = useMemo(() => {
     // Both pickers list every tare item; the choice names how it is used.
@@ -924,9 +941,7 @@ export function JobWorkReceiveForm({
     for (const record of records) {
       if (record.kind !== "tare_item") continue;
       const grams = record.grams ?? 0;
-      const label = record.grams
-        ? `${record.name} · ${record.grams} g`
-        : `${record.name} · weight not set`;
+      const label = `${record.name} · ${grams} g`;
       choices.push({ id: record.id, label, grams });
     }
     return { tubeTares: choices, boxTares: choices };

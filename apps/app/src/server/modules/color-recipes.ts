@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import {
-  colorRecipeDenierKey,
+  sortColorRecipes,
   type ColorRecipeInput,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
@@ -27,7 +27,10 @@ export class ColorRecipeError extends Error {
 }
 
 type StoredColorRecipeRow = typeof colorRecipes.$inferSelect;
-type JoinedColorRecipeRow = StoredColorRecipeRow & { colorName: string };
+type JoinedColorRecipeRow = StoredColorRecipeRow & {
+  denier: string;
+  colorName: string;
+};
 
 const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const COLOR_RECIPE_SAVE_LOCK_KEY = "lock:color_recipe:save";
@@ -35,6 +38,7 @@ const COLOR_RECIPE_SAVE_LOCK_KEY = "lock:color_recipe:save";
 function record(row: JoinedColorRecipeRow): ColorRecipeRecord {
   return {
     id: row.id,
+    qualityId: row.qualityId,
     denier: row.denier,
     colorId: row.colorId,
     colorName: row.colorName,
@@ -45,7 +49,7 @@ function record(row: JoinedColorRecipeRow): ColorRecipeRecord {
 }
 
 /**
- * One settings row serializes recipe saves so two staff saving the same denier
+ * One settings row serializes recipe saves so two staff saving the same quality
  * and color at the same moment cannot both pass the duplicate scan.
  */
 async function lockColorRecipeSave(
@@ -63,56 +67,65 @@ async function lockColorRecipeSave(
     .for("update");
 }
 
-async function validateInput(tx: Transaction, input: ColorRecipeInput) {
-  const denierKey = colorRecipeDenierKey(input.denier);
-  const denierRows = await tx
-    .select({ name: qualities.name })
+async function validateInput(
+  tx: Transaction,
+  input: ColorRecipeInput,
+  options: { allowDeletedQuality?: boolean; allowDeletedColor?: boolean } = {},
+) {
+  const [quality] = await tx
+    .select({ id: qualities.id, name: qualities.name })
     .from(qualities)
-    .where(isNull(qualities.deletedAt));
-  const activeDeniers = new Set(
-    denierRows.map((row) => colorRecipeDenierKey(row.name)),
-  );
-  if (!activeDeniers.has(denierKey))
-    throw new ColorRecipeError("invalid_request");
+    .where(
+      options.allowDeletedQuality
+        ? eq(qualities.id, input.qualityId)
+        : and(eq(qualities.id, input.qualityId), isNull(qualities.deletedAt)),
+    )
+    .limit(1)
+    .for("update");
+  if (!quality) throw new ColorRecipeError("invalid_request");
 
   const [color] = await tx
     .select({ id: colors.id, name: colors.name })
     .from(colors)
-    .where(and(eq(colors.id, input.colorId), isNull(colors.deletedAt)))
-    .limit(1);
+    .where(
+      options.allowDeletedColor
+        ? eq(colors.id, input.colorId)
+        : and(eq(colors.id, input.colorId), isNull(colors.deletedAt)),
+    )
+    .limit(1)
+    .for("update");
   if (!color) throw new ColorRecipeError("invalid_request");
-  return { colorName: color.name, denierKey };
+  return { denier: quality.name, colorName: color.name };
 }
 
 async function assertUniqueColorRecipePair(
   tx: Transaction,
-  denierKey: string,
+  qualityId: string,
   colorId: string,
   excludeId?: string,
 ): Promise<void> {
-  // Active rows are a short list per color; compare folded spellings in code
-  // because the database cannot index the normalized denier.
   const rows = await tx
-    .select({ id: colorRecipes.id, denier: colorRecipes.denier })
+    .select({ id: colorRecipes.id })
     .from(colorRecipes)
     .where(
-      and(isNull(colorRecipes.deletedAt), eq(colorRecipes.colorId, colorId)),
-    );
-  if (
-    rows.some(
-      (row) =>
-        row.id !== excludeId && colorRecipeDenierKey(row.denier) === denierKey,
+      and(
+        isNull(colorRecipes.deletedAt),
+        eq(colorRecipes.qualityId, qualityId),
+        eq(colorRecipes.colorId, colorId),
+      ),
     )
-  )
+    .for("update");
+  if (rows.some((row) => row.id !== excludeId))
     throw new ColorRecipeError("color_recipe_taken");
 }
 
-/** Recipes join the color name at read time and keep no history rows. */
+/** Recipes join the live quality and color names and keep no history rows. */
 export async function listColorRecipes(db: Db): Promise<ColorRecipeRecord[]> {
   const rows = await db
     .select({
       id: colorRecipes.id,
-      denier: colorRecipes.denier,
+      qualityId: colorRecipes.qualityId,
+      denier: qualities.name,
       colorId: colorRecipes.colorId,
       colorName: colors.name,
       note: colorRecipes.note,
@@ -121,10 +134,11 @@ export async function listColorRecipes(db: Db): Promise<ColorRecipeRecord[]> {
       deletedAt: colorRecipes.deletedAt,
     })
     .from(colorRecipes)
+    .innerJoin(qualities, eq(qualities.id, colorRecipes.qualityId))
     .innerJoin(colors, eq(colors.id, colorRecipes.colorId))
     .where(isNull(colorRecipes.deletedAt))
-    .orderBy(asc(colorRecipes.denier), asc(colors.name), asc(colorRecipes.id));
-  return rows.map(record);
+    .orderBy(asc(colorRecipes.id));
+  return sortColorRecipes(rows.map(record));
 }
 
 export function createColorRecipe(
@@ -133,22 +147,30 @@ export function createColorRecipe(
   input: ColorRecipeInput,
 ): Promise<ColorRecipeRecord> {
   return businessTransaction(db, auth, async (tx) => {
-    const { colorName, denierKey } = await validateInput(tx, input);
     const now = toIso(new Date());
     await lockColorRecipeSave(tx, now);
-    await assertUniqueColorRecipePair(tx, denierKey, input.colorId);
-    const row: JoinedColorRecipeRow = {
-      id: generateId(),
-      denier: input.denier,
+    const { denier, colorName } = await validateInput(tx, input);
+    await assertUniqueColorRecipePair(tx, input.qualityId, input.colorId);
+    const id = generateId();
+    await tx.insert(colorRecipes).values({
+      id,
+      qualityId: input.qualityId,
+      colorId: input.colorId,
+      note: input.note,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return record({
+      id,
+      qualityId: input.qualityId,
+      denier,
       colorId: input.colorId,
       colorName,
       note: input.note,
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
-    };
-    await tx.insert(colorRecipes).values(row);
-    return record(row);
+    });
   });
 }
 
@@ -159,6 +181,8 @@ export function updateColorRecipe(
   input: ColorRecipeInput,
 ): Promise<ColorRecipeRecord> {
   return businessTransaction(db, auth, async (tx) => {
+    const now = toIso(new Date());
+    await lockColorRecipeSave(tx, now);
     const [current] = await tx
       .select()
       .from(colorRecipes)
@@ -166,14 +190,17 @@ export function updateColorRecipe(
       .limit(1)
       .for("update");
     if (!current) throw new ColorRecipeError("not_found");
-    const { colorName, denierKey } = await validateInput(tx, input);
-    const now = toIso(new Date());
-    await lockColorRecipeSave(tx, now);
-    await assertUniqueColorRecipePair(tx, denierKey, input.colorId, id);
+    // Editing the note keeps existing references even after their masters
+    // were binned; choosing a different quality or color still needs a live one.
+    const { denier, colorName } = await validateInput(tx, input, {
+      allowDeletedQuality: input.qualityId === current.qualityId,
+      allowDeletedColor: input.colorId === current.colorId,
+    });
+    await assertUniqueColorRecipePair(tx, input.qualityId, input.colorId, id);
     await tx
       .update(colorRecipes)
       .set({
-        denier: input.denier,
+        qualityId: input.qualityId,
         colorId: input.colorId,
         note: input.note,
         updatedAt: now,
@@ -181,7 +208,8 @@ export function updateColorRecipe(
       .where(eq(colorRecipes.id, id));
     return record({
       ...current,
-      denier: input.denier,
+      qualityId: input.qualityId,
+      denier,
       colorId: input.colorId,
       colorName,
       note: input.note,
@@ -196,6 +224,8 @@ export function deleteColorRecipe(
   id: string,
 ): Promise<void> {
   return businessTransaction(db, auth, async (tx) => {
+    const now = toIso(new Date());
+    await lockColorRecipeSave(tx, now);
     const [current] = await tx
       .select({ id: colorRecipes.id })
       .from(colorRecipes)
@@ -203,8 +233,6 @@ export function deleteColorRecipe(
       .limit(1)
       .for("update");
     if (!current) throw new ColorRecipeError("not_found");
-    const now = toIso(new Date());
-    await lockColorRecipeSave(tx, now);
     await tx
       .update(colorRecipes)
       .set({ deletedAt: now, updatedAt: now })
@@ -218,6 +246,8 @@ export function restoreColorRecipe(
   id: string,
 ): Promise<ColorRecipeRecord> {
   return businessTransaction(db, auth, async (tx) => {
+    const now = toIso(new Date());
+    await lockColorRecipeSave(tx, now);
     const [current] = await tx
       .select()
       .from(colorRecipes)
@@ -229,20 +259,24 @@ export function restoreColorRecipe(
       Date.parse(current.deletedAt) + RECYCLE_RETENTION_MS <= Date.now()
     )
       throw new ColorRecipeError("not_found");
-    const { colorName, denierKey } = await validateInput(tx, {
-      denier: current.denier,
+    const { denier, colorName } = await validateInput(tx, {
+      qualityId: current.qualityId,
       colorId: current.colorId,
       note: current.note,
     });
-    const now = toIso(new Date());
-    await lockColorRecipeSave(tx, now);
-    await assertUniqueColorRecipePair(tx, denierKey, current.colorId, id);
+    await assertUniqueColorRecipePair(
+      tx,
+      current.qualityId,
+      current.colorId,
+      id,
+    );
     await tx
       .update(colorRecipes)
       .set({ deletedAt: null, updatedAt: now })
       .where(eq(colorRecipes.id, id));
     return record({
       ...current,
+      denier,
       colorName,
       deletedAt: null,
       updatedAt: now,

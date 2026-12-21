@@ -144,10 +144,12 @@ describe("recycle-bin color recipe restore flow", () => {
       if (query.includes("insert into `app_settings`")) return emptyReply();
       if (query.includes("from `app_settings`") && /for update/i.test(query))
         return rowReply({ key: "lock:color_recipe:save" });
+      if (query.includes("select `id` from `color_recipes`"))
+        return options.duplicate ? rowReply({ id: "rec-2" }) : emptyReply();
       if (query.includes("from `color_recipes`") && /for update/i.test(query))
         return rowReply({
           id: "rec-1",
-          denier: "300 lichi",
+          quality_id: "quality-2",
           color_id: "color-2",
           note: "Restored trial",
           created_at: "2026-11-26T09:00:00.000Z",
@@ -155,15 +157,11 @@ describe("recycle-bin color recipe restore flow", () => {
           deleted_at: deletedAt,
         });
       if (query.includes("from `qualities`"))
-        return rowReply({ name: "300 LICHI" });
+        return rowReply({ id: "quality-2", name: "300 LICHI" });
       if (query.includes("from `colors`"))
         return options.missingColor
           ? emptyReply()
           : rowReply({ id: "color-2", name: "Royal Blue" });
-      if (query.includes("select `id`, `denier` from `color_recipes`"))
-        return options.duplicate
-          ? rowReply({ id: "rec-2", denier: "300 LICHI" })
-          : emptyReply();
       if (query.includes("update `color_recipes`")) return emptyReply();
       throw new Error(`Unexpected query: ${query}`);
     }) as unknown as typeof fetch);
@@ -224,7 +222,14 @@ describe("recycle-bin color recipe restore flow", () => {
     expect(expiredQueries.some((q) => q.includes("ROLLBACK"))).toBe(true);
     expect(
       expiredQueries.some((q) => q.includes("lock:color_recipe:save")),
-    ).toBe(false);
+    ).toBe(true);
+    expect(
+      expiredQueries.findIndex((q) => q.includes("lock:color_recipe:save")),
+    ).toBeLessThan(
+      expiredQueries.findIndex(
+        (q) => q.includes("from `color_recipes`") && /for update/i.test(q),
+      ),
+    );
 
     const missingColor = restoreFetch({ missingColor: true });
     const missingColorResponse = await app.request(
@@ -307,6 +312,8 @@ describe("recycle-bin firm scoping", () => {
       bodies.push(String(init?.body ?? ""));
       if (query.includes("from `sessions`")) return sessionReply({ userId });
       if (query.includes("count(*)")) return rowReply({ total: 0, count: 0 });
+      if (/from `(companies|parties|qualities|colors|tare_items)`/.test(query))
+        return emptyReply();
       if (query.includes("from `orders`")) return emptyReply();
       if (query.includes("from `operation_records`")) return emptyReply();
       if (query.includes("from `color_recipes`")) return emptyReply();
@@ -335,5 +342,20 @@ describe("recycle-bin firm scoping", () => {
     );
     expect(recipeQuery).toBeDefined();
     expect(recipeQuery).not.toContain("firm-a");
+    for (const table of [
+      "companies",
+      "parties",
+      "qualities",
+      "colors",
+      "tare_items",
+    ]) {
+      const masterQuery = bodies.find(
+        (body) =>
+          body.includes(`from \`${table}\``) && body.includes("limit 51"),
+      );
+      expect(masterQuery).toBeDefined();
+      expect(masterQuery).not.toContain("company_id");
+      expect(masterQuery).not.toContain("firm-a");
+    }
   });
 });

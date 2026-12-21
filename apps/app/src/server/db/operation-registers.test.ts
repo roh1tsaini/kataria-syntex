@@ -163,6 +163,238 @@ const commit: Step = { query: /^COMMIT$/ };
 const rollback: Step = { query: /^ROLLBACK$/ };
 
 const auth = fixtureAuth("staff-1");
+
+type ProjectionField = {
+  table?: string;
+  column: string;
+  alias?: string;
+};
+
+function selectProjection(query: string): ProjectionField[] {
+  const start = /^select /i.exec(query)?.[0].length ?? 0;
+  let depth = 0;
+  let inQuote = false;
+  let end = query.length;
+  for (let index = start; index < query.length; index++) {
+    const character = query[index] ?? "";
+    if (inQuote) {
+      if (character === "'") inQuote = false;
+      continue;
+    }
+    if (character === "'") {
+      inQuote = true;
+      continue;
+    }
+    if (character === "(") depth++;
+    else if (character === ")") depth--;
+    else if (
+      depth === 0 &&
+      query.slice(index, index + 6).toLowerCase() === " from "
+    ) {
+      end = index;
+      break;
+    }
+  }
+  const fields: string[] = [];
+  let field = "";
+  depth = 0;
+  inQuote = false;
+  for (let index = start; index < end; index++) {
+    const character = query[index] ?? "";
+    if (inQuote) {
+      field += character;
+      if (character === "'") inQuote = false;
+      continue;
+    }
+    if (character === "'") {
+      inQuote = true;
+      field += character;
+      continue;
+    }
+    if (character === "(") depth++;
+    else if (character === ")") depth--;
+    if (depth === 0 && character === ",") {
+      fields.push(field.trim());
+      field = "";
+      continue;
+    }
+    field += character;
+  }
+  if (field.trim()) fields.push(field.trim());
+  return fields.map((expression) => {
+    const aliasMatch = /\s+as\s+`([^`]+)`$/i.exec(expression);
+    const alias = aliasMatch?.[1];
+    const base = aliasMatch
+      ? expression.slice(0, aliasMatch.index)
+      : expression;
+    const qualified = /^`([^`]+)`\.`([^`]+)`$/.exec(base.trim());
+    if (qualified) return { table: qualified[1], column: qualified[2], alias };
+    const bare = /^`([^`]+)`$/.exec(base.trim());
+    if (bare) return { column: bare[1], alias };
+    return { column: base.trim(), alias };
+  });
+}
+
+function camelCase(value: string): string {
+  return value.replace(/_([a-z])/g, (_, letter: string) =>
+    letter.toUpperCase(),
+  );
+}
+
+function projectionValue(row: Row, field: ProjectionField): Row[string] {
+  const keys: string[] = [];
+  if (field.alias) keys.push(field.alias, camelCase(field.alias));
+  if (field.table === "qualities" && field.column === "name")
+    keys.push("quality_name", "qualityName", "denier");
+  if (field.table === "colors" && field.column === "name")
+    keys.push("color_name", "colorName");
+  if (field.table) {
+    const singular = field.table.endsWith("ies")
+      ? `${field.table.slice(0, -3)}y`
+      : field.table.endsWith("s")
+        ? field.table.slice(0, -1)
+        : field.table;
+    keys.push(`${singular}_${field.column}`, `${field.table}_${field.column}`);
+  }
+  keys.push(field.column, camelCase(field.column));
+  for (const key of keys) {
+    if (row[key] !== undefined) return row[key] ?? null;
+  }
+  return null;
+}
+
+function colorRecipeMockDatabase(options: {
+  listRows?: Row[];
+  currentRow?: Row;
+  duplicateRows?: Row[];
+  quality?: Row;
+  color?: Row;
+}) {
+  const queries: string[] = [];
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      )
+        throw new Error("invalid_test_request");
+      const query = body.query;
+      queries.push(query);
+      if (queries[0] === "BEGIN" && queries.length > 1) {
+        expect(init?.headers?.["TiDB-Session"]).toBe("ops-test-session");
+      }
+      let rows: Row[] = [];
+      if (query === "BEGIN" || query === "COMMIT" || query === "ROLLBACK") {
+        rows = [];
+      } else if (/^select .* from `users`/.test(query)) {
+        rows = [
+          {
+            id: auth.userId,
+            name: "Test user",
+            phone: "+910000000001",
+            email: "test@example.com",
+            status: "active",
+            auth_version: 1,
+          },
+        ];
+      } else if (/^select .* from `devices`/.test(query)) {
+        rows = [
+          {
+            id: "test-device",
+            revoked_at: null,
+            last_seen_at: "2026-01-01T00:00:00.000Z",
+          },
+        ];
+      } else if (/^select .* from `sessions`/.test(query)) {
+        rows = [
+          {
+            id: "test-session",
+            revoked_at: null,
+            expires_at: "2099-01-01T00:00:00.000Z",
+          },
+        ];
+      } else if (query.startsWith("insert into `app_settings`")) {
+        rows = [];
+      } else if (/^select .* from `app_settings`/.test(query)) {
+        rows = [{ key: "lock:color_recipe:save" }];
+      } else if (/^select .* from `qualities`/.test(query)) {
+        const quality = options.quality;
+        rows =
+          quality &&
+          !(
+            quality.deleted_at != null &&
+            query.includes("`qualities`.`deleted_at` is null")
+          )
+            ? [quality]
+            : [];
+      } else if (/^select .* from `colors`/.test(query)) {
+        const color = options.color;
+        rows =
+          color &&
+          !(
+            color.deleted_at != null &&
+            query.includes("`colors`.`deleted_at` is null")
+          )
+            ? [color]
+            : [];
+      } else if (query.startsWith("insert into `color_recipes`")) {
+        rows = [];
+      } else if (query.startsWith("update `color_recipes`")) {
+        rows = [];
+      } else if (
+        /^select .* from `color_recipes`/.test(query) &&
+        query.includes("for update") &&
+        /`id` = /.test(query)
+      ) {
+        rows = options.currentRow ? [options.currentRow] : [];
+      } else if (
+        /^select .* from `color_recipes`/.test(query) &&
+        query.includes(" join ")
+      ) {
+        rows = options.listRows ?? [];
+      } else if (/^select .* from `color_recipes`/.test(query)) {
+        rows = options.duplicateRows ?? [];
+      } else {
+        throw new Error(`Unexpected query: ${query}`);
+      }
+      const fields = /^select /i.test(query) ? selectProjection(query) : [];
+      const types = fields.map((field) => {
+        const sample = rows[0] ? projectionValue(rows[0], field) : null;
+        return {
+          name: field.alias ?? field.column,
+          type: typeof sample === "number" ? "DOUBLE" : "VARCHAR",
+        };
+      });
+      return Response.json(
+        {
+          rows: rows.map((row) =>
+            fields.map((field) => {
+              const value = projectionValue(row, field);
+              return value === null || value === undefined
+                ? null
+                : String(value);
+            }),
+          ),
+          types,
+          rowsAffected: 1,
+        },
+        {
+          status: 200,
+          headers: { "TiDB-Session": "ops-test-session" },
+        },
+      );
+    },
+  });
+  return { db: drizzle({ client }), queries };
+}
+
 const companyId = "comp-1";
 const sourceBatchRow: Row = {
   id: "batch-source-1",
@@ -1099,46 +1331,37 @@ describe("TiDB operation register transactions", () => {
     done();
   });
 
-  test("color recipes join names, validate references and save denier and note", async () => {
-    const listDb = database([
-      {
-        query: /^select .* from `color_recipes` inner join `colors`.*order by/,
-        rows: [
-          {
-            id: "rec-2",
-            denier: "150/48",
-            color_id: "color-2",
-            name: "Royal Blue",
-            note: "Second trial",
-            created_at: "2026-11-26T09:00:00.000Z",
-            updated_at: "2026-11-26T09:00:00.000Z",
-            deleted_at: null,
-          },
-          {
-            id: "rec-1",
-            denier: "75/36",
-            color_id: "color-1",
-            name: "Maroon",
-            note: "",
-            created_at: "2026-11-26T09:00:00.000Z",
-            updated_at: "2026-11-26T09:00:00.000Z",
-            deleted_at: null,
-          },
-        ],
-      },
-    ]);
+  test("color recipes join quality and color names, validate references and save quality, color and note", async () => {
+    const listDb = colorRecipeMockDatabase({
+      listRows: [
+        {
+          id: "rec-2",
+          quality_id: "quality-2",
+          quality_name: "150/48",
+          color_id: "color-2",
+          color_name: "Royal Blue",
+          note: "Second trial",
+          created_at: "2026-11-26T09:00:00.000Z",
+          updated_at: "2026-11-26T09:00:00.000Z",
+          deleted_at: null,
+        },
+        {
+          id: "rec-1",
+          quality_id: "quality-1",
+          quality_name: "75/36",
+          color_id: "color-1",
+          color_name: "Maroon",
+          note: "",
+          created_at: "2026-11-26T09:00:00.000Z",
+          updated_at: "2026-11-26T09:00:00.000Z",
+          deleted_at: null,
+        },
+      ],
+    });
     await expect(listColorRecipes(listDb.db)).resolves.toEqual([
       {
-        id: "rec-2",
-        denier: "150/48",
-        colorId: "color-2",
-        colorName: "Royal Blue",
-        note: "Second trial",
-        createdAt: "2026-11-26T09:00:00.000Z",
-        updatedAt: "2026-11-26T09:00:00.000Z",
-      },
-      {
         id: "rec-1",
+        qualityId: "quality-1",
         denier: "75/36",
         colorId: "color-1",
         colorName: "Maroon",
@@ -1146,386 +1369,776 @@ describe("TiDB operation register transactions", () => {
         createdAt: "2026-11-26T09:00:00.000Z",
         updatedAt: "2026-11-26T09:00:00.000Z",
       },
+      {
+        id: "rec-2",
+        qualityId: "quality-2",
+        denier: "150/48",
+        colorId: "color-2",
+        colorName: "Royal Blue",
+        note: "Second trial",
+        createdAt: "2026-11-26T09:00:00.000Z",
+        updatedAt: "2026-11-26T09:00:00.000Z",
+      },
     ]);
-    expect(listDb.queries[0]).toContain("order by `color_recipes`.`denier`");
-    listDb.done();
+    expect(listDb.queries[0]).toContain("`qualities`");
+    expect(listDb.queries[0]).toContain("`colors`");
+    expect(listDb.queries[0]).toContain("order by");
 
-    const createDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      {
-        query: /^select `id`, `name` from `colors`/,
-        row: { id: "color-2", name: "Royal Blue" },
-      },
-      { query: /^insert into `app_settings`/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      {
-        query: /^select `id`, `denier` from `color_recipes`/,
-        inspect: (q) => {
-          expect(q).toContain("`color_recipes`.`deleted_at` is null");
-          expect(q).toContain("color-2");
-        },
-      },
-      {
-        query: /^insert into `color_recipes`/,
-        inspect: (q) => {
-          expect(q).toContain("300 lichi");
-          expect(q).toContain("color-2");
-          expect(q).toContain("First trial");
-          expect(q).not.toContain("Royal Blue");
-        },
-      },
-      commit,
-    ]);
+    const createDb = colorRecipeMockDatabase({
+      quality: { id: "quality-2", name: "300 LICHI" },
+      color: { id: "color-2", name: "Royal Blue" },
+    });
     const created = await createColorRecipe(createDb.db, auth, {
-      denier: "300 lichi",
+      qualityId: "quality-2",
       colorId: "color-2",
       note: "First trial",
     });
     expect(created).toMatchObject({
-      denier: "300 lichi",
+      qualityId: "quality-2",
+      denier: "300 LICHI",
       colorId: "color-2",
       colorName: "Royal Blue",
       note: "First trial",
     });
     expect(typeof created.id).toBe("string");
-    createDb.done();
+    const createInsert =
+      createDb.queries.find((query) =>
+        query.startsWith("insert into `color_recipes`"),
+      ) ?? "";
+    expect(createInsert).toContain("quality-2");
+    expect(createInsert).toContain("color-2");
+    expect(createInsert).toContain("First trial");
+    expect(createInsert).not.toContain("Royal Blue");
+    const createLock = createDb.queries.findIndex((query) =>
+      query.includes("lock:color_recipe:save"),
+    );
+    const createQuality = createDb.queries.findIndex((query) =>
+      query.includes("from `qualities`"),
+    );
+    expect(createLock).toBeGreaterThan(-1);
+    expect(createLock).toBeLessThan(createQuality);
+    expect(
+      createDb.queries.find((query) => query.includes("from `qualities`")),
+    ).toContain("for update");
+    expect(
+      createDb.queries.find((query) => query.includes("from `colors`")),
+    ).toContain("for update");
+    expect(
+      createDb.queries.find((query) =>
+        query.includes("`color_recipes`.`deleted_at` is null"),
+      ),
+    ).toContain("for update");
 
-    const updateDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select .* from `color_recipes`.*for update$/,
-        row: {
-          id: "rec-1",
-          denier: "150/48",
-          color_id: "color-1",
-          note: "",
-          created_at: "2026-11-26T09:00:00.000Z",
-          updated_at: "2026-11-26T09:00:00.000Z",
-          deleted_at: null,
-        },
+    const updateDb = colorRecipeMockDatabase({
+      currentRow: {
+        id: "rec-1",
+        quality_id: "quality-1",
+        color_id: "color-1",
+        note: "",
+        created_at: "2026-11-26T09:00:00.000Z",
+        updated_at: "2026-11-26T09:00:00.000Z",
+        deleted_at: null,
       },
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      {
-        query: /^select `id`, `name` from `colors`/,
-        row: { id: "color-2", name: "Royal Blue" },
-      },
-      { query: /^insert into `app_settings`/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      { query: /^select `id`, `denier` from `color_recipes`/ },
-      {
-        query: /^update `color_recipes`/,
-        inspect: (q) => {
-          expect(q).toContain("300 lichi");
-          expect(q).toContain("color-2");
-          expect(q).toContain("Updated trial");
-        },
-      },
-      commit,
-    ]);
+      quality: { id: "quality-2", name: "300 LICHI" },
+      color: { id: "color-2", name: "Royal Blue" },
+    });
     await expect(
       updateColorRecipe(updateDb.db, auth, "rec-1", {
-        denier: "300 lichi",
+        qualityId: "quality-2",
         colorId: "color-2",
         note: "Updated trial",
       }),
     ).resolves.toMatchObject({
       id: "rec-1",
-      denier: "300 lichi",
+      qualityId: "quality-2",
+      denier: "300 LICHI",
       colorId: "color-2",
       colorName: "Royal Blue",
       note: "Updated trial",
     });
-    updateDb.done();
+    const updateQuery =
+      updateDb.queries.find((query) =>
+        query.startsWith("update `color_recipes`"),
+      ) ?? "";
+    expect(updateQuery).toContain("quality-2");
+    expect(updateQuery).toContain("color-2");
+    expect(updateQuery).toContain("Updated trial");
+    const updateLock = updateDb.queries.findIndex((query) =>
+      query.includes("lock:color_recipe:save"),
+    );
+    const updateCurrent = updateDb.queries.findIndex(
+      (query) =>
+        query.includes("from `color_recipes`") &&
+        query.includes("for update") &&
+        query.includes("`id` = 'rec-1'"),
+    );
+    expect(updateLock).toBeGreaterThan(-1);
+    expect(updateLock).toBeLessThan(updateCurrent);
+    expect(
+      updateDb.queries.find((query) => query.includes("from `qualities`")),
+    ).toContain("for update");
 
-    const missingDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select .* from `color_recipes`.*for update$/ },
-      rollback,
-    ]);
+    const missingDb = colorRecipeMockDatabase({});
     await expect(
       updateColorRecipe(missingDb.db, auth, "rec-9", {
-        denier: "300 lichi",
+        qualityId: "quality-2",
         colorId: "color-2",
         note: "Updated trial",
       }),
     ).rejects.toMatchObject({ code: "not_found" });
-    missingDb.done();
   });
 
-  test("color recipe writes reject an unknown denier or color before writing", async () => {
-    const badDenierDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      rollback,
-    ]);
-    await expect(
-      createColorRecipe(badDenierDb.db, auth, {
-        denier: "Unknown denier",
-        colorId: "color-2",
-        note: "",
-      }),
-    ).rejects.toMatchObject({ code: "invalid_request" });
-    badDenierDb.done();
-
-    const badColorDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      { query: /^select `id`, `name` from `colors`/ },
-      rollback,
-    ]);
-    await expect(
-      createColorRecipe(badColorDb.db, auth, {
-        denier: "300 lichi",
-        colorId: "color-missing",
-        note: "",
-      }),
-    ).rejects.toMatchObject({ code: "invalid_request" });
-    badColorDb.done();
-  });
-
-  test("color recipe create and update reject duplicate denier and color pairs", async () => {
-    const duplicateCreateDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      {
-        query: /^select `id`, `name` from `colors`/,
-        row: { id: "color-2", name: "Royal Blue" },
-      },
-      { query: /^insert into `app_settings`/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      {
-        query: /^select `id`, `denier` from `color_recipes`/,
-        rows: [{ id: "rec-2", denier: "300 lichi" }],
-      },
-      rollback,
-    ]);
-    await expect(
-      createColorRecipe(duplicateCreateDb.db, auth, {
-        denier: " 300 LICHI ",
-        colorId: "color-2",
-        note: "",
-      }),
-    ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
-    duplicateCreateDb.done();
-
-    const duplicateUpdateDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select .* from `color_recipes`.*for update$/,
-        row: {
-          id: "rec-1",
-          denier: "150/48",
-          color_id: "color-1",
+  test("color recipes sort by Denier then Color and reflect live quality renames", async () => {
+    const listDb = colorRecipeMockDatabase({
+      listRows: [
+        {
+          id: "rec-a",
+          quality_id: "quality-1",
+          quality_name: "150/48 RENAMED",
+          color_id: "color-2",
+          color_name: "Royal Blue",
           note: "",
           created_at: "2026-11-26T09:00:00.000Z",
           updated_at: "2026-11-26T09:00:00.000Z",
           deleted_at: null,
         },
-      },
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      {
-        query: /^select `id`, `name` from `colors`/,
-        row: { id: "color-2", name: "Royal Blue" },
-      },
-      { query: /^insert into `app_settings`/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      {
-        query: /^select `id`, `denier` from `color_recipes`/,
-        rows: [
-          { id: "rec-1", denier: "300 lichi" },
-          { id: "rec-2", denier: "300 LICHI" },
-        ],
-      },
-      rollback,
+        {
+          id: "rec-b",
+          quality_id: "quality-2",
+          quality_name: "75/36",
+          color_id: "color-1",
+          color_name: "Maroon",
+          note: "",
+          created_at: "2026-11-26T09:00:00.000Z",
+          updated_at: "2026-11-26T09:00:00.000Z",
+          deleted_at: null,
+        },
+        {
+          id: "rec-c",
+          quality_id: "quality-1",
+          quality_name: "150/48 RENAMED",
+          color_id: "color-3",
+          color_name: "Amber",
+          note: "",
+          created_at: "2026-11-26T09:00:00.000Z",
+          updated_at: "2026-11-26T09:00:00.000Z",
+          deleted_at: null,
+        },
+      ],
+    });
+    const items = await listColorRecipes(listDb.db);
+    expect(items.map((item) => item.id)).toEqual(["rec-b", "rec-c", "rec-a"]);
+    expect(items.map((item) => item.denier)).toEqual([
+      "75/36",
+      "150/48 RENAMED",
+      "150/48 RENAMED",
     ]);
+    expect(items.map((item) => item.colorName)).toEqual([
+      "Maroon",
+      "Amber",
+      "Royal Blue",
+    ]);
+  });
+
+  test("color recipe writes reject an unknown quality or color before writing", async () => {
+    const badQualityDb = colorRecipeMockDatabase({});
     await expect(
-      updateColorRecipe(duplicateUpdateDb.db, auth, "rec-1", {
-        denier: "300 lichi",
+      createColorRecipe(badQualityDb.db, auth, {
+        qualityId: "quality-missing",
+        colorId: "color-2",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    expect(
+      badQualityDb.queries.some((query) =>
+        query.startsWith("insert into `color_recipes`"),
+      ),
+    ).toBe(false);
+
+    const badColorDb = colorRecipeMockDatabase({
+      quality: { id: "quality-2", name: "300 LICHI" },
+    });
+    await expect(
+      createColorRecipe(badColorDb.db, auth, {
+        qualityId: "quality-2",
+        colorId: "color-missing",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    expect(
+      badColorDb.queries.some((query) =>
+        query.startsWith("insert into `color_recipes`"),
+      ),
+    ).toBe(false);
+  });
+
+  test("color recipe create and update reject duplicate quality and color pairs", async () => {
+    const duplicateCreateDb = colorRecipeMockDatabase({
+      quality: { id: "quality-2", name: "300 LICHI" },
+      color: { id: "color-2", name: "Royal Blue" },
+      duplicateRows: [
+        { id: "rec-2", quality_id: "quality-2", color_id: "color-2" },
+      ],
+    });
+    await expect(
+      createColorRecipe(duplicateCreateDb.db, auth, {
+        qualityId: "quality-2",
         colorId: "color-2",
         note: "",
       }),
     ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
-    duplicateUpdateDb.done();
+
+    const duplicateUpdateDb = colorRecipeMockDatabase({
+      currentRow: {
+        id: "rec-1",
+        quality_id: "quality-1",
+        color_id: "color-1",
+        note: "",
+        created_at: "2026-11-26T09:00:00.000Z",
+        updated_at: "2026-11-26T09:00:00.000Z",
+        deleted_at: null,
+      },
+      quality: { id: "quality-2", name: "300 LICHI" },
+      color: { id: "color-2", name: "Royal Blue" },
+      duplicateRows: [
+        { id: "rec-2", quality_id: "quality-2", color_id: "color-2" },
+      ],
+    });
+    await expect(
+      updateColorRecipe(duplicateUpdateDb.db, auth, "rec-1", {
+        qualityId: "quality-2",
+        colorId: "color-2",
+        note: "",
+      }),
+    ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
   });
 
   test("color recipe delete soft deletes an active row and refuses missing or binned rows", async () => {
-    const deleteDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select `id` from `color_recipes`.*for update$/,
-        row: { id: "rec-1" },
-        inspect: (q) => {
-          expect(q).toContain("`color_recipes`.`deleted_at` is null");
-        },
-      },
-      { query: /^insert into `app_settings`/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      {
-        query: /^update `color_recipes`/,
-        inspect: (q) => {
-          expect(q).toContain("`deleted_at`");
-          expect(q).toContain("`updated_at`");
-        },
-      },
-      commit,
-    ]);
+    const deleteDb = colorRecipeMockDatabase({
+      currentRow: { id: "rec-1" },
+    });
     await expect(
       deleteColorRecipe(deleteDb.db, auth, "rec-1"),
     ).resolves.toBeUndefined();
-    deleteDb.done();
+    const currentQuery =
+      deleteDb.queries.find(
+        (query) =>
+          query.includes("from `color_recipes`") &&
+          query.includes("for update"),
+      ) ?? "";
+    expect(currentQuery).toContain("`color_recipes`.`deleted_at` is null");
+    const updateQuery =
+      deleteDb.queries.find((query) =>
+        query.startsWith("update `color_recipes`"),
+      ) ?? "";
+    expect(updateQuery).toContain("`deleted_at`");
+    expect(updateQuery).toContain("`updated_at`");
 
-    const missingDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select `id` from `color_recipes`.*for update$/,
-        inspect: (q) => {
-          expect(q).toContain("`color_recipes`.`deleted_at` is null");
-        },
-      },
-      rollback,
-    ]);
+    const missingDb = colorRecipeMockDatabase({});
     await expect(
       deleteColorRecipe(missingDb.db, auth, "rec-9"),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
-    missingDb.done();
   });
 
   test("color recipe restore validates masters, duplicates and the 30-day window", async () => {
     const recentDeletedAt = new Date(Date.now() - 86_400_000).toISOString();
     const binnedRow: Row = {
       id: "rec-1",
-      denier: "300 lichi",
+      quality_id: "quality-2",
       color_id: "color-2",
       note: "Restored trial",
       created_at: "2026-11-26T09:00:00.000Z",
       updated_at: recentDeletedAt,
       deleted_at: recentDeletedAt,
     };
-    const restoreDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select .* from `color_recipes`.*for update$/,
-        row: binnedRow,
-        inspect: (q) => {
-          expect(q).toContain("`color_recipes`.`deleted_at` is not null");
-        },
-      },
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      {
-        query: /^select `id`, `name` from `colors`/,
-        row: { id: "color-2", name: "Royal Blue" },
-      },
-      { query: /^insert into `app_settings`/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      { query: /^select `id`, `denier` from `color_recipes`/ },
-      {
-        query: /^update `color_recipes`/,
-        inspect: (q) => {
-          expect(q).toContain("`deleted_at` = null");
-        },
-      },
-      commit,
-    ]);
+    const restoreDb = colorRecipeMockDatabase({
+      currentRow: binnedRow,
+      quality: { id: "quality-2", name: "300 LICHI" },
+      color: { id: "color-2", name: "Royal Blue" },
+    });
     await expect(
       restoreColorRecipe(restoreDb.db, auth, "rec-1"),
     ).resolves.toMatchObject({
       id: "rec-1",
-      denier: "300 lichi",
+      qualityId: "quality-2",
+      denier: "300 LICHI",
       colorId: "color-2",
       colorName: "Royal Blue",
       note: "Restored trial",
     });
-    restoreDb.done();
+    const currentQuery =
+      restoreDb.queries.find(
+        (query) =>
+          query.includes("from `color_recipes`") &&
+          query.includes("for update"),
+      ) ?? "";
+    expect(currentQuery).toContain("`color_recipes`.`deleted_at` is not null");
+    const restoreUpdate =
+      restoreDb.queries.find((query) =>
+        query.startsWith("update `color_recipes`"),
+      ) ?? "";
+    expect(restoreUpdate).toContain("`deleted_at` = null");
+    const restoreLock = restoreDb.queries.findIndex((query) =>
+      query.includes("lock:color_recipe:save"),
+    );
+    const restoreCurrent = restoreDb.queries.findIndex(
+      (query) =>
+        query.includes("from `color_recipes`") && query.includes("for update"),
+    );
+    expect(restoreLock).toBeGreaterThan(-1);
+    expect(restoreLock).toBeLessThan(restoreCurrent);
+    expect(
+      restoreDb.queries.find((query) => query.includes("from `qualities`")),
+    ).toContain("for update");
+    expect(
+      restoreDb.queries.find((query) => query.includes("from `colors`")),
+    ).toContain("for update");
 
-    const missingDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select .* from `color_recipes`.*for update$/,
-        inspect: (q) => {
-          expect(q).toContain("`color_recipes`.`deleted_at` is not null");
-        },
-      },
-      rollback,
-    ]);
+    const missingDb = colorRecipeMockDatabase({});
     await expect(
       restoreColorRecipe(missingDb.db, auth, "rec-9"),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
-    missingDb.done();
 
-    const expiredDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select .* from `color_recipes`.*for update$/,
-        row: {
-          ...binnedRow,
-          deleted_at: new Date(Date.now() - 31 * 86_400_000).toISOString(),
-        },
+    const expiredDb = colorRecipeMockDatabase({
+      currentRow: {
+        ...binnedRow,
+        deleted_at: new Date(Date.now() - 31 * 86_400_000).toISOString(),
       },
-      rollback,
-    ]);
+    });
     await expect(
       restoreColorRecipe(expiredDb.db, auth, "rec-1"),
     ).rejects.toMatchObject({ code: "not_found", status: 404 });
-    expiredDb.done();
 
-    const duplicateDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select .* from `color_recipes`.*for update$/, row: binnedRow },
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      {
-        query: /^select `id`, `name` from `colors`/,
-        row: { id: "color-2", name: "Royal Blue" },
-      },
-      { query: /^insert into `app_settings`/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      {
-        query: /^select `id`, `denier` from `color_recipes`/,
-        rows: [{ id: "rec-2", denier: "300 LICHI" }],
-      },
-      rollback,
-    ]);
+    const duplicateDb = colorRecipeMockDatabase({
+      currentRow: binnedRow,
+      quality: { id: "quality-2", name: "300 LICHI" },
+      color: { id: "color-2", name: "Royal Blue" },
+      duplicateRows: [
+        { id: "rec-2", quality_id: "quality-2", color_id: "color-2" },
+      ],
+    });
     await expect(
       restoreColorRecipe(duplicateDb.db, auth, "rec-1"),
     ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
-    duplicateDb.done();
 
-    const binnedQualityDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select .* from `color_recipes`.*for update$/, row: binnedRow },
-      { query: /^select `name` from `qualities`/ },
-      rollback,
-    ]);
+    const binnedQualityDb = colorRecipeMockDatabase({
+      currentRow: binnedRow,
+    });
     await expect(
       restoreColorRecipe(binnedQualityDb.db, auth, "rec-1"),
     ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
-    binnedQualityDb.done();
 
-    const binnedColorDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      { query: /^select .* from `color_recipes`.*for update$/, row: binnedRow },
-      { query: /^select `name` from `qualities`/, row: { name: "300 LICHI" } },
-      { query: /^select `id`, `name` from `colors`/ },
-      rollback,
-    ]);
+    const binnedColorDb = colorRecipeMockDatabase({
+      currentRow: binnedRow,
+      quality: { id: "quality-2", name: "300 LICHI" },
+    });
     await expect(
       restoreColorRecipe(binnedColorDb.db, auth, "rec-1"),
     ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
-    binnedColorDb.done();
+  });
+
+  test("color recipe update keeps unchanged binned masters but rejects switching to another binned master", async () => {
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const currentRow: Row = {
+      id: "rec-1",
+      quality_id: "quality-1",
+      color_id: "color-1",
+      note: "Old note",
+      created_at: "2026-11-26T09:00:00.000Z",
+      updated_at: "2026-11-26T09:00:00.000Z",
+      deleted_at: null,
+    };
+    const unchanged = colorRecipeMockDatabase({
+      currentRow,
+      quality: { id: "quality-1", name: "150/48", deleted_at: recent },
+      color: { id: "color-1", name: "Maroon", deleted_at: recent },
+    });
+    await expect(
+      updateColorRecipe(unchanged.db, auth, "rec-1", {
+        qualityId: "quality-1",
+        colorId: "color-1",
+        note: "New note",
+      }),
+    ).resolves.toMatchObject({
+      id: "rec-1",
+      denier: "150/48",
+      colorName: "Maroon",
+      note: "New note",
+    });
+    const qualityQuery =
+      unchanged.queries.find((query) => query.includes("from `qualities`")) ??
+      "";
+    expect(qualityQuery).toContain("for update");
+    expect(qualityQuery).not.toContain("deleted_at");
+    const colorQuery =
+      unchanged.queries.find((query) => query.includes("from `colors`")) ?? "";
+    expect(colorQuery).toContain("for update");
+    expect(colorQuery).not.toContain("deleted_at");
+    const lock = unchanged.queries.findIndex((query) =>
+      query.includes("lock:color_recipe:save"),
+    );
+    const firstMaster = unchanged.queries.findIndex((query) =>
+      query.includes("from `qualities`"),
+    );
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(firstMaster);
+
+    const changedQuality = colorRecipeMockDatabase({
+      currentRow,
+      quality: { id: "quality-2", name: "300 LICHI", deleted_at: recent },
+      color: { id: "color-1", name: "Maroon", deleted_at: recent },
+    });
+    await expect(
+      updateColorRecipe(changedQuality.db, auth, "rec-1", {
+        qualityId: "quality-2",
+        colorId: "color-1",
+        note: "Changed",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    expect(
+      changedQuality.queries.some((query) =>
+        query.startsWith("update `color_recipes`"),
+      ),
+    ).toBe(false);
+    expect(
+      changedQuality.queries.find((query) =>
+        query.includes("from `qualities`"),
+      ),
+    ).toContain("deleted_at");
+
+    const changedColor = colorRecipeMockDatabase({
+      currentRow,
+      quality: { id: "quality-1", name: "150/48", deleted_at: recent },
+      color: { id: "color-2", name: "Royal Blue", deleted_at: recent },
+    });
+    await expect(
+      updateColorRecipe(changedColor.db, auth, "rec-1", {
+        qualityId: "quality-1",
+        colorId: "color-2",
+        note: "Changed",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    expect(
+      changedColor.queries.some((query) =>
+        query.startsWith("update `color_recipes`"),
+      ),
+    ).toBe(false);
+
+    const restoreBinned = colorRecipeMockDatabase({
+      currentRow: { ...currentRow, deleted_at: recent, updated_at: recent },
+      quality: { id: "quality-1", name: "150/48", deleted_at: recent },
+      color: { id: "color-1", name: "Maroon", deleted_at: recent },
+    });
+    await expect(
+      restoreColorRecipe(restoreBinned.db, auth, "rec-1"),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+  });
+});
+
+describe("operation reference validation after master deletion", () => {
+  const recent = new Date(Date.now() - 86_400_000).toISOString();
+  const pbox1: Row = {
+    ...sourceBatchRow,
+    id: "pbox-1",
+    stage: "packed",
+    kg: 10,
+    allocated_kg: 10,
+    cones: 10,
+    stock_revision: 2,
+  };
+  const pbox2: Row = {
+    ...sourceBatchRow,
+    id: "pbox-2",
+    stage: "packed",
+    kg: 5,
+    allocated_kg: 0,
+    cones: 5,
+    stock_revision: 1,
+  };
+  const existingPacking = packingRecordSchema.parse({
+    ...packingInput.fields,
+    colorId: "color-1",
+    colorLabel: "Maroon",
+    customerId: "cust-1",
+    customerName: "Customer One",
+    id: "pack-1",
+    updatedAt: "2026-11-26T10:00:00.000Z",
+    revision: 1,
+    totalBoxes: 2,
+    rejectBoxes: 0,
+    totalCones: 15,
+    totalGrossKg: 15,
+    totalLessKg: 0,
+    totalNetKg: 15,
+    boxes: [
+      { ...packingInput.fields.boxes[0]!, boxNo: "BOX-1", batchId: "pbox-1" },
+      { ...packingInput.fields.boxes[1]!, boxNo: "BOX-2", batchId: "pbox-2" },
+    ],
+  });
+  const editInput = packingSaveSchema.parse({
+    revision: 1,
+    reason: "",
+    fields: {
+      ...packingInput.fields,
+      colorId: "color-1",
+      customerId: "cust-1",
+      customerName: "Forged",
+      boxes: [
+        packingInput.fields.boxes[0]!,
+        { ...packingInput.fields.boxes[1]!, gross: "7", cones: "7" },
+      ],
+    },
+  });
+  const existingRow = {
+    id: "pack-1",
+    kind: "packing",
+    company_id: companyId,
+    date: "2026-11-26",
+    data: JSON.stringify(existingPacking),
+    updated_at: "2026-11-26T10:00:00.000Z",
+    deleted_at: null,
+  };
+
+  test("editing a packing keeps an unchanged binned customer and color", async () => {
+    const db = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      ...stockOpPending("packing.save", opRef.id),
+      {
+        query: /^select `id` from `companies`.*for update$/,
+        row: { id: companyId },
+      },
+      {
+        query: /^select .* from `operation_records`.*for update$/,
+        row: existingRow,
+      },
+      {
+        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
+        row: { id: "color-1", deleted_at: recent },
+        inspect: (query) => expect(query).not.toContain("is null"),
+      },
+      {
+        query: /^select `name` from `parties`.*for update$/,
+        row: { name: "Customer One" },
+        inspect: (query) => expect(query).not.toContain("is null"),
+      },
+      {
+        query: /^select .* from `batches`.*for update$/,
+        rows: [pbox1, pbox2, { ...sourceBatchRow, allocated_kg: 20 }],
+      },
+      {
+        query: /^select `batch_id` from `operation_batch_allocations`/,
+        row: { batch_id: "pbox-1" },
+      },
+      {
+        query: /^update `batches`.*`kg`/,
+        inspect: (q) => {
+          expect(q).toContain("pbox-2");
+          expect(q).not.toContain("pbox-1");
+        },
+      },
+      {
+        query:
+          /^select .* from `packing_box_links` inner join `operation_records`/,
+      },
+      { query: /^delete from `packing_box_links`/ },
+      { query: /^insert into `packing_box_links`/ },
+      { query: /^update `operation_records`/ },
+      ...historySteps(1),
+      { query: /^update `stock_operations`/ },
+      commit,
+    ]);
+    await expect(
+      saveOperationRecord(
+        db.db,
+        auth,
+        { kind: "packing", input: editInput },
+        "pack-1",
+        opRef,
+      ),
+    ).resolves.toEqual({ id: "pack-1" });
+    db.done();
+  });
+
+  test("editing a packing rejects switching to a different binned color or customer", async () => {
+    const changedColorDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      ...stockOpPending("packing.save", opRef.id),
+      {
+        query: /^select `id` from `companies`.*for update$/,
+        row: { id: companyId },
+      },
+      {
+        query: /^select .* from `operation_records`.*for update$/,
+        row: existingRow,
+      },
+      {
+        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
+        row: { id: "color-2", deleted_at: recent },
+      },
+      rollback,
+    ]);
+    await expect(
+      saveOperationRecord(
+        changedColorDb.db,
+        auth,
+        {
+          kind: "packing",
+          input: {
+            ...editInput,
+            fields: {
+              ...editInput.fields,
+              colorId: "color-2",
+              customerId: null,
+            },
+          },
+        },
+        "pack-1",
+        opRef,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    changedColorDb.done();
+
+    const changedCustomerDb = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      ...stockOpPending("packing.save", opRef.id),
+      {
+        query: /^select `id` from `companies`.*for update$/,
+        row: { id: companyId },
+      },
+      {
+        query: /^select .* from `operation_records`.*for update$/,
+        row: existingRow,
+      },
+      {
+        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
+        row: { id: "color-1", deleted_at: recent },
+      },
+      {
+        query: /^select `name` from `parties`.*for update$/,
+        inspect: (query) => expect(query).toContain("is null"),
+      },
+      rollback,
+    ]);
+    await expect(
+      saveOperationRecord(
+        changedCustomerDb.db,
+        auth,
+        {
+          kind: "packing",
+          input: {
+            ...editInput,
+            fields: { ...editInput.fields, customerId: "cust-2" },
+          },
+        },
+        "pack-1",
+        opRef,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    changedCustomerDb.done();
+  });
+
+  test("version restore keeps a challan whose party and color are binned", async () => {
+    const liveChallan = {
+      companyId,
+      challanType: "custom" as const,
+      seriesCode: "SMP",
+      customHeading: "Sample Gate Pass",
+      date: "2026-11-26",
+      partyId: "party-1",
+      partyName: "Shree Textiles",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      rows: [
+        {
+          key: "r-1",
+          sourceBatchId: null,
+          boxNo: "S-1",
+          lotNo: "KS-1",
+          denier: "150D",
+          colorId: "color-1",
+          colorLabel: "Blue",
+          bags: "1",
+          cones: "10",
+          grossKg: "10",
+          lessKg: "0",
+        },
+      ],
+      id: "ch-1",
+      updatedAt: "2026-11-26T10:05:00.000Z",
+      revision: 2,
+      reason: "Corrected lorry",
+      challanNo: "SMP-1",
+      totalRows: 1,
+      totalBags: 1,
+      totalCones: 10,
+      totalGrossKg: 10,
+      totalLessKg: 0,
+      totalNetKg: 10,
+    };
+    const version1 = {
+      ...liveChallan,
+      revision: 1,
+      remarks: "Old gate note",
+      reason: "",
+    };
+    const db = database([
+      begin,
+      ...writeAuthority(auth.userId),
+      {
+        query: /^select `id` from `companies`.*for update$/,
+        row: { id: companyId },
+      },
+      {
+        query: /^select .* from `operation_records`.*for update$/,
+        row: {
+          id: "ch-1",
+          kind: "challan",
+          company_id: companyId,
+          date: "2026-11-26",
+          data: JSON.stringify(liveChallan),
+          updated_at: "2026-11-26T10:05:00.000Z",
+          deleted_at: null,
+        },
+      },
+      {
+        query: /^select .* from `history`/,
+        row: {
+          id: "h-1",
+          entity: "challan",
+          entity_id: "ch-1",
+          version: 1,
+          kind: "create",
+          before_data: null,
+          data: JSON.stringify(version1),
+          at: "2026-11-26T10:00:00.000Z",
+          by_user_id: auth.userId,
+          by_name: "Owner",
+        },
+      },
+      {
+        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
+        row: { id: "color-1", deleted_at: recent },
+        inspect: (query) => expect(query).not.toContain("is null"),
+      },
+      {
+        query: /^select `id`, `name` from `parties`.*for update$/,
+        row: { id: "party-1", name: "Shree Textiles" },
+        inspect: (query) => expect(query).not.toContain("is null"),
+      },
+      {
+        query: /^update `operation_records`/,
+        inspect: (query) => expect(query).toContain("Old gate note"),
+      },
+      ...historySteps(2),
+      commit,
+    ]);
+    await expect(
+      restoreOperationVersion(db.db, auth, "challan", companyId, "ch-1", 1),
+    ).resolves.toEqual({ id: "ch-1" });
+    db.done();
   });
 });

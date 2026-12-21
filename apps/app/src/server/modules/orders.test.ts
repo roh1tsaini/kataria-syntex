@@ -1355,6 +1355,179 @@ test("restore clears a missing location while retaining its historical details",
   fixture.done();
 });
 
+test("editing an order keeps an unchanged binned party and color", async () => {
+  const recent = new Date(Date.now() - 86_400_000).toISOString();
+  const oldLine = {
+    ...lineRow("line", "order", 0, "open"),
+    color_id: "color",
+  };
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    { query: /^select .* from `order_lines`/, rows: [oldLine] },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: [oldLine] },
+    {
+      query: /^select `id` from `parties`.*for update$/,
+      rows: [{ id: "party" }],
+      inspect: (query) => expect(query).not.toContain("deleted_at"),
+    },
+    {
+      query: /^select `id`, `deleted_at` from `colors`/,
+      rows: [{ id: "color", deleted_at: recent }],
+    },
+    { query: /^update `orders`/ },
+    { query: /^delete from `order_lines`/ },
+    { query: /^insert into `order_lines`/ },
+    {
+      query: /^select .* from `orders`/,
+      rows: [{ ...orderRow("order", 1), revision: 2 }],
+    },
+    { query: /^select .* from `order_lines`/, rows: [oldLine] },
+    partyRead,
+    ...historyWrite("edit"),
+    { query: /^COMMIT$/ },
+  ]);
+  const result = await updateOrder(fixture.db, auth, "company", "order", {
+    ...input,
+    revision: 1,
+    partyId: "party",
+    lines: [{ ...input.lines[0], id: "line", colorId: "color" }],
+  });
+  expect(result.order).toMatchObject({
+    partyId: "party",
+    revision: 2,
+    lines: [{ id: "line", colorId: "color" }],
+  });
+  fixture.done();
+});
+
+test("editing an order rejects switching to a different binned party or color", async () => {
+  const recent = new Date(Date.now() - 86_400_000).toISOString();
+  const oldLine = lineRow("line", "order", 0, "open");
+  const changedParty = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    { query: /^select .* from `order_lines`/, rows: [oldLine] },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: [oldLine] },
+    {
+      query: /^select `id` from `parties`.*for update$/,
+      inspect: (query) => expect(query).toContain("deleted_at"),
+    },
+    rollback,
+  ]);
+  await expect(
+    updateOrder(changedParty.db, auth, "company", "order", {
+      ...input,
+      revision: 1,
+      partyId: "deleted-party",
+      lines: [{ ...input.lines[0], id: "line" }],
+    }),
+  ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+  changedParty.done();
+
+  const coloredLine = { ...oldLine, color_id: "color" };
+  const changedColor = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    { query: /^select .* from `order_lines`/, rows: [coloredLine] },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: [coloredLine] },
+    {
+      query: /^select `id` from `parties`.*for update$/,
+      rows: [{ id: "party" }],
+    },
+    {
+      query: /^select `id`, `deleted_at` from `colors`/,
+      rows: [{ id: "other-color", deleted_at: recent }],
+    },
+    rollback,
+  ]);
+  await expect(
+    updateOrder(changedColor.db, auth, "company", "order", {
+      ...input,
+      revision: 1,
+      lines: [{ ...input.lines[0], id: "line", colorId: "other-color" }],
+    }),
+  ).rejects.toMatchObject({
+    code: "invalid_request",
+    status: 400,
+    field: "lines",
+  });
+  changedColor.done();
+});
+
+test("restoring an order version keeps a binned party and color", async () => {
+  const recent = new Date(Date.now() - 86_400_000).toISOString();
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    {
+      query: /^select .* from `history`.*for update$/,
+      rows: [{ data: JSON.stringify(snapshot), at: timestamp }],
+    },
+    {
+      query: /^select `id` from `parties`/,
+      rows: [{ id: "party" }],
+      inspect: (query) => expect(query).not.toContain("deleted_at"),
+    },
+    {
+      query: /^select `id`, `deleted_at` from `colors`/,
+      rows: [{ id: "color", deleted_at: recent }],
+      inspect: (query) => expect(query).not.toContain("is null"),
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [lineRow("line", "order", 0, "open")],
+    },
+    partyRead,
+    { query: /^select .* from `locations`/ },
+    { query: /^update `orders`/ },
+    { query: /^delete from `order_lines`/ },
+    { query: /^insert into `order_lines`/ },
+    {
+      query: /^select .* from `orders`/,
+      rows: [
+        {
+          ...orderRow("order", 1),
+          revision: 2,
+          delivery_location_name: null,
+          delivery_location_address: "Old address",
+        },
+      ],
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [lineRow("line", "order", 0, "open")],
+    },
+    partyRead,
+    ...historyWrite("restore"),
+    { query: /^COMMIT$/ },
+  ]);
+  const { order } = await restoreOrderVersion(
+    fixture.db,
+    auth,
+    "company",
+    "order",
+    1,
+  );
+  expect(order).toMatchObject({ number: 1, revision: 2, partyId: "party" });
+  fixture.done();
+});
+
 import { getOrder } from "./orders";
 import {
   challanRecordSchema,

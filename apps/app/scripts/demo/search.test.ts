@@ -241,6 +241,7 @@ test("color recipes use denier, color references and notes", async () => {
   const api = createDemoApi();
   type Recipe = {
     id: string;
+    qualityId: string;
     denier: string;
     colorId: string;
     colorName: string;
@@ -253,21 +254,21 @@ test("color recipes use denier, color references and notes", async () => {
     items: Recipe[];
   };
   expect(list.items.map((row) => row.id)).toEqual([
+    "demo-recipe-3",
     "demo-recipe-1",
     "demo-recipe-2",
-    "demo-recipe-3",
   ]);
   expect(list.items.map((row) => row.denier)).toEqual([
+    "75/36",
     "150/48",
     "300/96",
-    "75/36",
   ]);
 
   const created = await api.request("/api/color-recipes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      denier: " 150/48 ",
+      qualityId: "demo-quality-1",
       colorId: "demo-color-coffee",
       note: " First coffee recipe. ",
     }),
@@ -275,6 +276,7 @@ test("color recipes use denier, color references and notes", async () => {
   expect(created.status).toBe(201);
   const createdBody = (await created.json()) as { item: Recipe };
   expect(createdBody.item).toMatchObject({
+    qualityId: "demo-quality-1",
     denier: "150/48",
     colorId: "demo-color-coffee",
     colorName: "COFFEE",
@@ -288,7 +290,7 @@ test("color recipes use denier, color references and notes", async () => {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        denier: "300/96",
+        qualityId: "demo-quality-3",
         colorId: "demo-color-red",
         note: "Adjusted red recipe.",
       }),
@@ -298,6 +300,7 @@ test("color recipes use denier, color references and notes", async () => {
   const updatedBody = (await updated.json()) as { item: Recipe };
   expect(updatedBody.item).toMatchObject({
     id: createdBody.item.id,
+    qualityId: "demo-quality-3",
     denier: "300/96",
     colorId: "demo-color-red",
     colorName: "RED",
@@ -308,7 +311,7 @@ test("color recipes use denier, color references and notes", async () => {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      denier: "150/48",
+      qualityId: "demo-quality-1",
       colorId: "demo-color",
       note: "No change",
     }),
@@ -317,9 +320,9 @@ test("color recipes use denier, color references and notes", async () => {
   expect(await missing.json()).toEqual({ error: "not_found" });
 
   for (const body of [
-    { denier: "Unknown denier", colorId: "demo-color", note: "" },
-    { denier: "150/48", colorId: "missing-color", note: "" },
-    { denier: "", colorId: "demo-color", note: "" },
+    { qualityId: "missing-quality", colorId: "demo-color", note: "" },
+    { qualityId: "demo-quality-1", colorId: "missing-color", note: "" },
+    { qualityId: "", colorId: "demo-color", note: "" },
   ]) {
     const invalid = await api.request("/api/color-recipes", {
       method: "POST",
@@ -336,6 +339,7 @@ test("color recipes use denier, color references and notes", async () => {
   expect(afterList.items).toContainEqual(
     expect.objectContaining({
       id: createdBody.item.id,
+      qualityId: "demo-quality-3",
       denier: "300/96",
       colorId: "demo-color-red",
       colorName: "RED",
@@ -352,7 +356,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
     method: "POST",
     headers: jsonHeaders,
     body: JSON.stringify({
-      denier: " 150/48 ",
+      qualityId: "demo-quality-1",
       colorId: "demo-color",
       note: "",
     }),
@@ -366,7 +370,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
       method: "PUT",
       headers: jsonHeaders,
       body: JSON.stringify({
-        denier: "150/48",
+        qualityId: "demo-quality-1",
         colorId: "demo-color",
         note: "",
       }),
@@ -379,7 +383,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
     method: "POST",
     headers: jsonHeaders,
     body: JSON.stringify({
-      denier: "300 LICHI",
+      qualityId: "demo-quality-4",
       colorId: "demo-color-red",
       note: "",
     }),
@@ -429,7 +433,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
     method: "POST",
     headers: jsonHeaders,
     body: JSON.stringify({
-      denier: "300 LICHI",
+      qualityId: "demo-quality-4",
       colorId: "demo-color-red",
       note: "Replacement",
     }),

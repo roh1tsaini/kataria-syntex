@@ -11,21 +11,27 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { BookOpen, PencilLine, Plus, RotateCcwClock } from "lucide-react";
+import {
+  BookOpen,
+  PencilLine,
+  Plus,
+  RotateCcwClock,
+  Trash,
+} from "lucide-react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { toastError } from "@kataria-syntex/app-core/toast";
+import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import {
   MASTER_LISTS,
   type MasterKind,
 } from "@kataria-syntex/shared/master-kinds";
-import { fmtKg } from "@kataria-syntex/shared/format";
 import {
   masterKindSchema,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
+import { deleteMasterRecord } from "@/lib/business-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { lazyRoute } from "@/lib/lazy-route";
 import {
@@ -79,6 +85,7 @@ import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { CloseButton } from "@/ui/components/icon-button";
 import { Skeleton } from "@/ui/components/motion";
@@ -154,14 +161,7 @@ function details(record: MasterRecord): MasterDetail | undefined {
   switch (record.kind) {
     case "company":
       return facts(
-        [
-          (record.phones ?? []).length
-            ? record.phones.join(", ")
-            : record.mobile,
-          record.email,
-          record.gstin,
-          record.address,
-        ],
+        [record.phones.join(", "), record.email, record.gstin, record.address],
         "Company details not filled in",
       );
     case "party":
@@ -171,9 +171,6 @@ function details(record: MasterRecord): MasterDetail | undefined {
           record.mobile,
           record.locations.length
             ? `${record.locations.length} delivery address${record.locations.length === 1 ? "" : "es"}`
-            : "",
-          record.jobWorker?.capacityCones
-            ? `${record.jobWorker.capacityCones} cones per dye batch`
             : "",
         ],
         "Party details not filled in",
@@ -185,9 +182,10 @@ function details(record: MasterRecord): MasterDetail | undefined {
       // A quality holds only its name, so its row carries no details line.
       return undefined;
     case "tare_item":
-      return record.grams === null
-        ? { text: "Weight not filled in", missing: true }
-        : { text: `${fmtKg(record.grams / 1000)} kg`, missing: false };
+      return {
+        text: `${record.grams ?? 0} g`,
+        missing: false,
+      };
   }
 }
 
@@ -200,6 +198,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   info,
   startForm,
   history,
+  onDelete,
 }: {
   record: MasterRecord;
   index: number;
@@ -209,9 +208,10 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   info: MasterDetail | undefined;
   startForm: (record: MasterRecord) => void;
   history: (record: MasterRecord) => void;
+  onDelete: (record: MasterRecord) => void;
 }) {
   // The name button opens the record itself; the menu carries the row's
-  // other actions, Edit beside History.
+  // other actions, Edit, History and Delete.
   const actions: RegisterAction[] = [
     {
       label: "Edit",
@@ -225,6 +225,13 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       icon: RotateCcwClock,
       title: "Change history",
       onSelect: () => history(record),
+    },
+    {
+      label: "Delete",
+      name: `Delete ${record.name}`,
+      icon: Trash,
+      destructive: true,
+      onSelect: () => onDelete(record),
     },
   ];
   // One mapping owns how this list paints its rows, so the card, the wide
@@ -311,12 +318,14 @@ const MasterCardList = memo(function MasterCardList({
   detailsById,
   startForm,
   history,
+  onDelete,
 }: {
   records: readonly MasterRecord[];
   windowKey: string;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: (record: MasterRecord | null) => void;
   history: (record: MasterRecord) => void;
+  onDelete: (record: MasterRecord) => void;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const cardsWindow = useRegisterWindow(records, listRef, 112, {
@@ -345,6 +354,7 @@ const MasterCardList = memo(function MasterCardList({
             info={detailsById.get(record.id)}
             startForm={startForm}
             history={history}
+            onDelete={onDelete}
           />
         );
       })}
@@ -363,6 +373,7 @@ const MasterTableList = memo(function MasterTableList({
   detailsById,
   startForm,
   history,
+  onDelete,
   footer,
 }: {
   records: readonly MasterRecord[];
@@ -375,6 +386,7 @@ const MasterTableList = memo(function MasterTableList({
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: (record: MasterRecord | null) => void;
   history: (record: MasterRecord) => void;
+  onDelete: (record: MasterRecord) => void;
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLTableSectionElement | null>(null);
@@ -426,6 +438,7 @@ const MasterTableList = memo(function MasterTableList({
                   info={detailsById.get(record.id)}
                   startForm={startForm}
                   history={history}
+                  onDelete={onDelete}
                 />
               );
             }}
@@ -581,7 +594,9 @@ export function MastersPage() {
   // loading skeleton alike.
   const rowLayout = masterListRowLayout(kind);
   const acceptRecord = useMasters((s) => s.acceptRecord);
+  const removeRecord = useMasters((s) => s.removeRecord);
   const setActiveCompany = useMasters((s) => s.setActiveCompany);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
   // open pages, and a reload restores them.
@@ -725,6 +740,38 @@ export function MastersPage() {
       appendLayer({ kind: "history", id: record.id });
     },
     [appendLayer],
+  );
+  const deleteRecord = useCallback(
+    (record: MasterRecord) => {
+      void confirm({
+        title: "Move to Recycle bin for 30 days?",
+        confirmLabel: "Delete",
+        destructive: true,
+        onConfirm: async () => {
+          try {
+            await deleteMasterRecord(record.kind, record.id);
+            const current = registerAccountKey(useAuth.getState().user);
+            if (current === account) {
+              removeRecord(record.kind, record.id);
+              if (record.kind === "company") {
+                void useMasters
+                  .getState()
+                  .load(true)
+                  .catch(() => undefined);
+              }
+            }
+            await appQueryClient.invalidateQueries({
+              queryKey: ["recycle-bin"],
+            });
+            toastSuccess("Moved to the Recycle bin");
+          } catch (error) {
+            toastError("Could not delete", friendlyError(error));
+            throw error;
+          }
+        },
+      });
+    },
+    [account, confirm, removeRecord],
   );
   const renderLayer = (layer: MasterLayer, index: number) => {
     // Only the top layer renders; each layer is a popup Dialog over the
@@ -922,6 +969,7 @@ export function MastersPage() {
                         detailsById={detailsById}
                         startForm={startForm}
                         history={history}
+                        onDelete={deleteRecord}
                         footer={revealEnd}
                       />
                     ) : (
@@ -931,6 +979,7 @@ export function MastersPage() {
                         detailsById={detailsById}
                         startForm={startForm}
                         history={history}
+                        onDelete={deleteRecord}
                       />
                     )}
                     {phone && revealEnd}
@@ -942,6 +991,7 @@ export function MastersPage() {
         </PageLayout>
       </div>
       {layers.map(renderLayer)}
+      {confirmDialog}
     </>
   );
 }

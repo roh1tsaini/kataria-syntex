@@ -54,11 +54,24 @@ function writeReplies(writes: Response[]) {
   ];
 }
 
+/** Matches the list select order: id, quality_id, denier, color_id, color_name, note, timestamps, deleted_at. */
 const storedRow = {
   id: "rec-1",
+  quality_id: "quality-1",
   denier: "150/48",
   color_id: "color-1",
   color_name: "Maroon",
+  note: "Standard maroon trial",
+  created_at: "2026-11-26T09:00:00.000Z",
+  updated_at: "2026-11-26T09:00:00.000Z",
+  deleted_at: null,
+};
+
+/** Matches the table select order: id, quality_id, color_id, note, timestamps, deleted_at. */
+const currentRow = {
+  id: "rec-1",
+  quality_id: "quality-1",
+  color_id: "color-1",
   note: "Standard maroon trial",
   created_at: "2026-11-26T09:00:00.000Z",
   updated_at: "2026-11-26T09:00:00.000Z",
@@ -97,7 +110,7 @@ describe("color recipe routes", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 
-  test("GET /api/color-recipes reads joined recipes for any signed-in user", async () => {
+  test("GET /api/color-recipes reads joined live quality and color names", async () => {
     const transport = spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(sessionReply())
       .mockResolvedValueOnce(reply(storedRow));
@@ -111,6 +124,7 @@ describe("color recipe routes", () => {
       items: [
         {
           id: "rec-1",
+          qualityId: "quality-1",
           denier: "150/48",
           colorId: "color-1",
           colorName: "Maroon",
@@ -123,17 +137,18 @@ describe("color recipe routes", () => {
     expect(transport).toHaveBeenCalledTimes(2);
     const listQuery = String(transport.mock.calls[1]?.[1]?.body ?? "");
     expect(listQuery).toContain("from `color_recipes`");
+    expect(listQuery).toContain("inner join `qualities`");
     expect(listQuery).toContain("inner join `colors`");
   });
 
   test.each([
     {},
-    { denier: "", colorId: "color-1" },
-    { denier: "150/48", colorId: "" },
-    { denier: "x".repeat(61), colorId: "color-1" },
-    { denier: "150/48", colorId: "x".repeat(37) },
+    { qualityId: "", colorId: "color-1" },
+    { qualityId: "quality-1", colorId: "" },
+    { qualityId: "x".repeat(37), colorId: "color-1" },
+    { qualityId: "quality-1", colorId: "x".repeat(37) },
     {
-      denier: "150/48",
+      qualityId: "quality-1",
       colorId: "color-1",
       note: "x".repeat(1001),
     },
@@ -153,23 +168,24 @@ describe("color recipe routes", () => {
   test("POST /api/color-recipes creates a recipe with a default empty note", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
-      reply({ name: "150/48" }),
+      reply(),
+      reply(),
+      reply({ id: "quality-1", name: "150/48" }),
       reply({ id: "color-1", name: "Maroon" }),
-      reply(),
-      reply(),
       reply(),
       reply(),
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
     const response = await post("/api/color-recipes", {
-      denier: " 150/48 ",
+      qualityId: " quality-1 ",
       colorId: " color-1 ",
     });
     expect(response.status).toBe(201);
     const body = (await response.json()) as {
       item: {
         id: string;
+        qualityId: string;
         denier: string;
         colorId: string;
         colorName: string;
@@ -179,6 +195,7 @@ describe("color recipe routes", () => {
       };
     };
     expect(body.item).toMatchObject({
+      qualityId: "quality-1",
       denier: "150/48",
       colorId: "color-1",
       colorName: "Maroon",
@@ -192,9 +209,11 @@ describe("color recipe routes", () => {
     const insert = bodies.find((body) =>
       body.includes("insert into `color_recipes`"),
     );
-    expect(insert).toContain("150/48");
+    expect(insert).toContain("quality-1");
     expect(insert).toContain("color-1");
     expect(insert).not.toContain("color_name");
+    expect(insert).not.toContain("Maroon");
+    expect(insert).not.toContain("150/48");
     expect(bodies.some((body) => body.includes("lock:color_recipe:save"))).toBe(
       true,
     );
@@ -203,24 +222,37 @@ describe("color recipe routes", () => {
         body.includes("from `color_recipes`") &&
         body.includes("`color_recipes`.`deleted_at` is null"),
     );
+    expect(duplicateScan).toContain("quality-1");
     expect(duplicateScan).toContain("color-1");
+    expect(duplicateScan).toContain("for update");
+    const lockIndex = bodies.findIndex((body) =>
+      body.includes("lock:color_recipe:save"),
+    );
+    const qualityIndex = bodies.findIndex((body) =>
+      body.includes("from `qualities`"),
+    );
+    expect(lockIndex).toBeGreaterThan(-1);
+    expect(lockIndex).toBeLessThan(qualityIndex);
+    expect(bodies.find((body) => body.includes("from `qualities`"))).toContain(
+      "for update",
+    );
   });
 
   test("PUT /api/color-recipes/:id updates all recipe fields", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
-      reply(storedRow),
-      reply({ name: "300/96" }),
+      reply(),
+      reply(),
+      reply(currentRow),
+      reply({ id: "quality-2", name: "300/96" }),
       reply({ id: "color-2", name: "Royal Blue" }),
-      reply(),
-      reply(),
       reply(),
       reply(),
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-1", {
-      denier: "300/96",
+      qualityId: "quality-2",
       colorId: "color-2",
       note: "Updated trial",
     });
@@ -228,6 +260,7 @@ describe("color recipe routes", () => {
     const body = (await response.json()) as {
       item: {
         id: string;
+        qualityId: string;
         denier: string;
         colorId: string;
         colorName: string;
@@ -236,6 +269,7 @@ describe("color recipe routes", () => {
     };
     expect(body.item).toMatchObject({
       id: "rec-1",
+      qualityId: "quality-2",
       denier: "300/96",
       colorId: "color-2",
       colorName: "Royal Blue",
@@ -245,17 +279,32 @@ describe("color recipe routes", () => {
     const update = transport.mock.calls
       .map((call) => String(call[1]?.body ?? ""))
       .find((body) => body.includes("update `color_recipes`"));
-    expect(update).toContain("300/96");
+    expect(update).toContain("quality-2");
     expect(update).toContain("color-2");
     expect(update).toContain("Updated trial");
+    const bodies = transport.mock.calls.map((call) =>
+      String(call[1]?.body ?? ""),
+    );
+    const lock = bodies.findIndex((body) =>
+      body.includes("lock:color_recipe:save"),
+    );
+    const current = bodies.findIndex(
+      (body) =>
+        body.includes("from `color_recipes`") && body.includes("for update"),
+    );
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(current);
+    expect(bodies.find((body) => body.includes("from `colors`"))).toContain(
+      "for update",
+    );
   });
 
   test("PUT /api/color-recipes/:id answers 404 for a missing item", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies([reply(), reply()]))
+    for (const item of writeReplies([reply(), reply(), reply(), reply()]))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-9", {
-      denier: "300/96",
+      qualityId: "quality-2",
       colorId: "color-2",
       note: "Updated trial",
     });
@@ -268,9 +317,9 @@ describe("color recipe routes", () => {
   test("DELETE /api/color-recipes/:id soft deletes an active recipe with 204", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
+      reply(),
+      reply(),
       reply({ id: "rec-1" }),
-      reply(),
-      reply(),
       reply(),
       reply(),
     ]))
@@ -293,11 +342,14 @@ describe("color recipe routes", () => {
     );
     expect(update).toContain("`deleted_at`");
     expect(update).toContain("`updated_at`");
+    expect(
+      bodies.findIndex((body) => body.includes("lock:color_recipe:save")),
+    ).toBeLessThan(bodies.indexOf(targetLock ?? ""));
   });
 
   test("DELETE /api/color-recipes/:id answers 404 for a missing or binned recipe", async () => {
     const transport = spyOn(globalThis, "fetch");
-    for (const item of writeReplies([reply(), reply()]))
+    for (const item of writeReplies([reply(), reply(), reply(), reply()]))
       transport.mockResolvedValueOnce(item);
     const response = await del("/api/color-recipes/rec-9");
     expect(response.status).toBe(404);
@@ -306,19 +358,19 @@ describe("color recipe routes", () => {
     expect(lastQuery).toContain("ROLLBACK");
   });
 
-  test("POST /api/color-recipes rejects a duplicate denier and color with 409", async () => {
+  test("POST /api/color-recipes rejects a duplicate quality and color with 409", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
-      reply({ name: "300 LICHI" }),
+      reply(),
+      reply(),
+      reply({ id: "quality-2", name: "300 LICHI" }),
       reply({ id: "color-2", name: "Royal Blue" }),
-      reply(),
-      reply(),
-      reply({ id: "rec-2", denier: "300 lichi" }),
+      reply({ id: "rec-2" }),
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
     const response = await post("/api/color-recipes", {
-      denier: " 300 LICHI ",
+      qualityId: "quality-2",
       colorId: "color-2",
       note: "",
     });
@@ -333,23 +385,20 @@ describe("color recipe routes", () => {
     expect(bodies.at(-1)).toContain("ROLLBACK");
   });
 
-  test("PUT /api/color-recipes/:id rejects a duplicate denier and color with 409", async () => {
+  test("PUT /api/color-recipes/:id rejects a duplicate quality and color with 409", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
-      reply(storedRow),
-      reply({ name: "300 LICHI" }),
+      reply(),
+      reply(),
+      reply(currentRow),
+      reply({ id: "quality-2", name: "300 LICHI" }),
       reply({ id: "color-2", name: "Royal Blue" }),
-      reply(),
-      reply(),
-      reply({
-        id: "rec-2",
-        denier: "300 LICHI",
-      }),
+      reply({ id: "rec-2" }),
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
     const response = await put("/api/color-recipes/rec-1", {
-      denier: "300 lichi",
+      qualityId: "quality-2",
       colorId: "color-2",
       note: "Updated trial",
     });

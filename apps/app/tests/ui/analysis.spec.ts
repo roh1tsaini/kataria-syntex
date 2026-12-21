@@ -322,8 +322,8 @@ test("each analysis tab sorts its rows by the chosen field", async ({
   } else {
     await choose(page, "Sort records", "Job worker: A to Z");
   }
-  // "In-house" sorts before "Surat Dye Works" alphabetically.
-  await expect(balanceRows.first()).toContainText("In-house");
+  // Surat Dye Works is the seeded job worker and leads the A to Z sort.
+  await expect(balanceRows.first()).toContainText("Surat Dye Works");
 
   // Order Flow Trace: switch to Order oldest first.
   await page

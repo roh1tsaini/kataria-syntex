@@ -18,7 +18,7 @@ export const partiesRoute = new Hono<AuthEnv>();
 partiesRoute.use("*", requireAuth);
 partiesRoute.onError((error, c) => {
   if (error instanceof MasterError)
-    return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
+    return apiError(c, error.code, error.status);
   throw error;
 });
 /** Active parties, alphabetical: every party picker's source. */

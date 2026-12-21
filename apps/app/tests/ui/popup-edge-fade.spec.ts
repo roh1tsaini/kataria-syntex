@@ -38,9 +38,9 @@ test("a cut-off filter submenu scrolls inside the popup with no fade or shadow",
   demoApi,
 }) => {
   test.skip(Boolean(isMobile), "Phone opens the option sheet instead");
-  // The demo ships 7 parties plus All parties (8 options), under the 9-option
-  // search threshold; seed two more so the submenu is searchable and its list
-  // overflows the short viewport.
+  // The demo ships 6 parties plus All parties (7 options); seed two more so
+  // the submenu passes the 9-option search threshold and its list overflows
+  // the short viewport.
   for (const name of ["Extra Party One", "Extra Party Two"]) {
     const created = await demoApi.request("http://demo.test/api/parties", {
       method: "POST",

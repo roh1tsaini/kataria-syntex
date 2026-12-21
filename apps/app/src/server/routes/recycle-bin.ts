@@ -4,6 +4,7 @@ import { object, string } from "zod";
 import {
   recycleBinCriteriaSchema,
   recycleBinCursorSchema,
+  recycleBinEntitySchema,
 } from "@kataria-syntex/shared/recycle-bin";
 import { orders } from "../db/schema";
 import { requireAuth } from "../auth/session";
@@ -18,6 +19,7 @@ import { RegisterError } from "../modules/operation-register-rules";
 import { hydrateOrders } from "../modules/orders";
 import { listRecycleBinPage } from "../modules/recycle-bin";
 import { ColorRecipeError, restoreColorRecipe } from "../modules/color-recipes";
+import { MasterError, restoreMaster } from "../modules/masters";
 import type { AuthEnv } from "./auth-shared";
 
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -31,6 +33,8 @@ recycleBinRoute.onError((error, c) => {
   if (error instanceof RegisterError)
     return apiError(c, error.code, error.status);
   if (error instanceof ColorRecipeError)
+    return apiError(c, error.code, error.status);
+  if (error instanceof MasterError)
     return apiError(c, error.code, error.status);
   throw error;
 });
@@ -51,37 +55,38 @@ recycleBinRoute.get("/", async (c) => {
 });
 
 recycleBinRoute.post("/:entity/:id/restore", async (c) => {
-  const entity = c.req.param("entity");
+  const entity = recycleBinEntitySchema.safeParse(c.req.param("entity"));
   const id = c.req.param("id").trim();
-  if (
-    (entity !== "order" &&
-      entity !== "color_recipe" &&
-      entity !== "packing" &&
-      entity !== "challan" &&
-      entity !== "job_work_send" &&
-      entity !== "job_work_receive") ||
-    id.length === 0 ||
-    id.length > 36
-  ) {
+  if (!entity.success || id.length === 0 || id.length > 36) {
     return apiError(c, "not_found", 404);
   }
   const db = getDb(c.env);
-  if (entity === "color_recipe") {
+  if (entity.data === "color_recipe") {
     await restoreColorRecipe(db, c.get("auth"), id);
+    return c.json({ status: "restored" });
+  }
+  if (
+    entity.data === "company" ||
+    entity.data === "party" ||
+    entity.data === "quality" ||
+    entity.data === "color" ||
+    entity.data === "tare_item"
+  ) {
+    await restoreMaster(db, c.get("auth"), entity.data, id);
     return c.json({ status: "restored" });
   }
   const company = companyQuerySchema.safeParse(c.req.query());
   if (!company.success) return apiError(c, "invalid_request", 400);
   if (
-    entity === "packing" ||
-    entity === "challan" ||
-    entity === "job_work_send" ||
-    entity === "job_work_receive"
+    entity.data === "packing" ||
+    entity.data === "challan" ||
+    entity.data === "job_work_send" ||
+    entity.data === "job_work_receive"
   ) {
     await changeOperationDeletion(
       db,
       c.get("auth"),
-      entity,
+      entity.data,
       id,
       null,
       company.data.company,

@@ -91,6 +91,9 @@ describe("master shortcut creation through the full app", () => {
       reply(),
       reply(),
       reply(),
+      reply(),
+      reply(),
+      reply(),
       ...versionReplies(),
       reply(),
     ]))
@@ -101,12 +104,15 @@ describe("master shortcut creation through the full app", () => {
     expect(body.party.name).toBe("Supplier Co");
     expect(typeof body.party.id).toBe("string");
     expect(body.party.locations).toEqual([]);
-    expect(transport).toHaveBeenCalledTimes(14);
+    expect(transport).toHaveBeenCalledTimes(17);
   });
 
   test("POST /api/parties stores a delivery address as the first location", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
+      reply(),
+      reply(),
+      reply(),
       reply(),
       reply(),
       reply(),
@@ -131,12 +137,15 @@ describe("master shortcut creation through the full app", () => {
         /insert into `locations`/.test(String(call[1]?.body ?? "")),
       ),
     ).toBe(true);
-    expect(transport).toHaveBeenCalledTimes(15);
+    expect(transport).toHaveBeenCalledTimes(18);
   });
 
   test("POST /api/parties treats a blank delivery address as no location", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
+      reply(),
+      reply(),
+      reply(),
       reply(),
       reply(),
       reply(),
@@ -151,7 +160,7 @@ describe("master shortcut creation through the full app", () => {
     expect(response.status).toBe(201);
     const body = partyResponseSchema.parse(await response.json());
     expect(body.party.locations).toEqual([]);
-    expect(transport).toHaveBeenCalledTimes(14);
+    expect(transport).toHaveBeenCalledTimes(17);
   });
 
   test("POST /api/qualities creates a quality from a name", async () => {
@@ -208,7 +217,7 @@ describe("master shortcut creation through the full app", () => {
     // The duplicate key trims, collapses spaces and folds case, so this
     // spelling collides with the stored "2/40 SPUN".
     const response = await post("/api/qualities", { name: " 2/40  spun " });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "master_name_taken" });
     const lastQuery = String(transport.mock.calls.at(-1)?.[1]?.body ?? "");
     expect(lastQuery).toContain("ROLLBACK");

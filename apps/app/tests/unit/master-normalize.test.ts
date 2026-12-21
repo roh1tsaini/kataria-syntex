@@ -64,12 +64,12 @@ describe("simplified master schemas", () => {
       masterInputSchema.parse({ kind: "tare_item", name: "Paper tube" }),
     ).toEqual({ kind: "tare_item", name: "Paper tube", grams: null });
     expect(
-      masterInputSchema.safeParse({
+      masterInputSchema.parse({
         kind: "tare_item",
-        name: "Bad tube",
+        name: "Zero tube",
         grams: 0,
-      }).success,
-    ).toBe(false);
+      }),
+    ).toEqual({ kind: "tare_item", name: "Zero tube", grams: 0 });
     expect(
       masterInputSchema.safeParse({
         kind: "tare_item",
@@ -158,7 +158,8 @@ describe("simplified master schemas", () => {
       expect(party.mobile).toBe("98140 00000");
       expect(party.city).toBe("Surat");
       expect(party.state).toBe("Gujarat");
-      expect(party.jobWorker).toEqual({ capacityCones: 500, alertDays: 7 });
+      expect(party.jobWorker).toEqual({ alertDays: 7 });
+      expect(party.jobWorker && "capacityCones" in party.jobWorker).toBe(false);
     }
   });
 

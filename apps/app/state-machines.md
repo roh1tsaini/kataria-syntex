@@ -74,15 +74,15 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 2      | Caller-visible save outcome   | derived  | [stock-operation.ts](src/server/lib/stock-operation.ts)                                                            | `unknown`, `not_saved`, `committed`, `conflict`, `expired`                        |
 | 2      | History version counter       | explicit | `history_version_counters`                                                                                         | unseeded, seeded, backfilled                                                      |
 | 2      | History backfill gate         | explicit | `app_settings.history-counters-v1`                                                                                 | preparing, complete                                                               |
-| 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at` (per firm for orders and operations; shared for Color recipes)                            | live, binned, protected, purgeable, purged                                        |
+| 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at` (per firm for orders and operations; shared for masters and Color recipes)                | live, binned, protected, purgeable, purged                                        |
 | 3      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
 | 3      | Packing and challan record    | implicit | `operation_records.deleted_at`                                                                                     | live, binned, restored                                                            |
 | 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 3      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
-| 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items`                                                        | live, edited, binned                                                              |
-| 3      | Color recipe record           | explicit | `color_recipes` (denier, linked color, optional note, `deleted_at`)                                                | live, edited, binned, restored                                                    |
+| 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items` (`deleted_at`)                                         | live, edited, binned, restored                                                    |
+| 3      | Color recipe record           | explicit | `color_recipes` (linked Denier `quality_id`, linked color, optional note, `deleted_at`)                            | live, edited, binned, restored                                                    |
 | 3      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
 | 4      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
 | 4      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
@@ -324,7 +324,7 @@ States: unseeded, seeded, backfilled, stored on `history_version_counters` with 
 
 ### Recycle bin per-entity lifecycle
 
-Orders and operation records use the active firm's Recycle bin over `deleted_at`; `recycleBinCriteriaSchema` requires the active firm `company` id in [recycle-bin.ts](../../packages/shared/src/recycle-bin.ts). Deleted Color recipes stay shared across firms. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
+Orders and operation records use the active firm's Recycle bin over `deleted_at`; `recycleBinCriteriaSchema` requires the active firm `company` id in [recycle-bin.ts](../../packages/shared/src/recycle-bin.ts). Deleted masters (`company`, `party`, `quality`, `color`, `tare_item`) and Color recipes stay shared across firms and list with `companyName: null`. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
 
 | Entity             | Table                      | Scope               | Protected when |
 | ------------------ | -------------------------- | ------------------- | -------------- |
@@ -333,14 +333,22 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 | `challan`          | `operation_records`        | active firm         | never          |
 | `job_work_send`    | `operation_records`        | active firm         | never          |
 | `job_work_receive` | `operation_records`        | active firm         | never          |
+| `company`          | `companies`                | shared across firms | never          |
+| `party`            | `parties`                  | shared across firms | never          |
+| `quality`          | `qualities`                | shared across firms | never          |
+| `color`            | `colors`                   | shared across firms | never          |
+| `tare_item`        | `tare_items`               | shared across firms | never          |
 | `color_recipe`     | `color_recipes`            | shared across firms | never          |
 
-| From      | To        | Trigger                              | Guard                                                                                          |
-| --------- | --------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| live      | binned    | delete                               | row and its stock move in one transaction                                                      |
-| binned    | live      | restore                              | signed-in account, active firm for orders and operations, row locked and 30-day cutoff checked |
-| binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                                                                            |
-| purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked                                                                |
+| From      | To        | Trigger                              | Guard                                                                                        |
+| --------- | --------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| live      | binned    | delete                               | row and its stock move in one transaction; master delete sets `deleted_at`                   |
+| binned    | live      | restore                              | signed-in account, row locked and 30-day cutoff checked; active firm for firm-scoped entries |
+| binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                                                                          |
+| purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked                                                              |
+
+- Deleting the last active company returns `409 last_company_delete`; restoring a company brings back its linked operational records.
+- Restoring a master rechecks active duplicate names (`409 master_name_taken`); restoring a color recipe rechecks an active Denier and Color and the duplicate pair (`409 color_recipe_taken`).
 
 ### Bin purge maintenance
 
@@ -419,28 +427,31 @@ Packing and challan records share `operation_records` with a `kind` of `packing`
 
 ### Masters
 
-[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`. Masters data is shared across firms.
+[masters.ts](src/server/modules/masters.ts) covers `company`, `party`, `quality`, `color` and `tare_item`. Masters data is shared across firms, with no built-in master records. One Parties list covers customers and job workers, and a party can be a customer, a job worker, or both.
 
-| From | To        | Trigger                            | Guard                                                                                                                              |
-| ---- | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| none | live      | create                             | signed-in account, normalized fields                                                                                               |
-| live | live      | edit with a real change            | record locked when editing, history appended                                                                                       |
-| live | unchanged | save with no normalized difference | write skipped, current record returned                                                                                             |
-| live | binned    | delete                             | **Open:** not implemented, because no master delete route exists; deletion behavior is still to decide in [backlog.md](backlog.md) |
+| From   | To        | Trigger                            | Guard                                                                                    |
+| ------ | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| none   | live      | create                             | signed-in account, normalized fields, no active duplicate name (`409 master_name_taken`) |
+| live   | live      | edit with a real change            | record locked when editing, no active duplicate name, history appended                   |
+| live   | unchanged | save with no normalized difference | write skipped, current record returned                                                   |
+| live   | binned    | delete                             | sets `deleted_at` for the shared 30-day Recycle bin                                      |
+| binned | live      | restore                            | signed-in account, within 30-day retention, row locked, no active duplicate name         |
 
-Only `quality` has a duplicate-name rule. The missing rules for the other master kinds stay in [backlog.md](backlog.md#open-decisions).
+- Active duplicate names are blocked across all five master kinds after trimming, case-folding and collapsing internal spaces; the server rejects with HTTP `409 master_name_taken`. Color recipes use their own duplicate pair rule below.
+- Companies keep the `phones` list only; Parties keep `alertDays` only on job-worker details. Tare item `grams` may be blank and reads as `0 g` everywhere.
+- Company delete and restore follow the last-active-firm guard and linked-record restore rule in Recycle bin per-entity lifecycle above.
 
 ### Color recipes
 
-`color_recipes` is a standalone table linking a required denier, a required color and an optional note, shared across all firms and outside the masters module. `colorRecipeDenierKey` in [color-recipes.ts](../../packages/shared/src/color-recipes.ts) trims and lowercases the denier for duplicate checks.
+`color_recipes` links a required Denier (`quality_id` referencing `qualities.id`), a required Color (`color_id` referencing `colors.id`) and an optional note, shared across all firms and outside the masters module. Reads join the live Denier and Color names, so renaming a Denier updates its recipes live; register order is Denier, then Color. An active duplicate `(quality_id, color_id)` pair is rejected with `409 color_recipe_taken`.
 
-| From   | To        | Trigger                 | Guard                                                                                                                                             |
-| ------ | --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none   | live      | create                  | signed-in account, active Denier and Color, `lock:color_recipe:save`, no active duplicate Denier + Color pair (`409 color_recipe_taken`)          |
-| live   | live      | edit with a real change | row locked, `lock:color_recipe:save`, active Denier and Color, no active duplicate pair                                                           |
-| live   | binned    | delete                  | signed-in account, sets `deleted_at` for the shared Recycle bin; no history version entry                                                         |
-| binned | live      | restore                 | signed-in account, within 30-day retention, active Denier and Color, `lock:color_recipe:save`, no active duplicate pair; no history version entry |
-| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                               |
+| From   | To        | Trigger                 | Guard                                                                                                                                          |
+| ------ | --------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| none   | live      | create                  | signed-in account, active Denier and Color, `lockColorRecipeSave`, no active duplicate Denier + Color pair (`409 color_recipe_taken`)          |
+| live   | live      | edit with a real change | row locked, `lockColorRecipeSave`, active Denier and Color, no active duplicate pair                                                           |
+| live   | binned    | delete                  | signed-in account, sets `deleted_at` for the shared Recycle bin; no history version entry                                                      |
+| binned | live      | restore                 | signed-in account, within 30-day retention, active Denier and Color, `lockColorRecipeSave`, no active duplicate pair; no history version entry |
+| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                            |
 
 - `lockColorRecipeSave` in [color-recipes.ts](src/server/modules/color-recipes.ts) serializes saves behind the `app_settings` row `lock:color_recipe:save` (insert then `for update`), so two concurrent saves cannot both pass the duplicate scan.
 - Recipes keep no change history versions: create, edit, delete and restore write no history entry.

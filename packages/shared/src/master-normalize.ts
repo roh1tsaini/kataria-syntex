@@ -12,11 +12,15 @@ export const MASTER_NAME_MAX_LENGTH = 120;
 
 /**
  * Duplicate key for a master name: trimmed, case-folded, spaces collapsed,
- * so `2/40  SPUN` and `2/40 spun` are one name.
+ * so `2/40  SPUN` and `2/40 spun` are one name. Every master kind uses this
+ * same key.
  */
-export function masterNameKey(name: string): string {
+export function normalizeMasterNameKey(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
+
+/** Alias for `normalizeMasterNameKey`. */
+export const masterNameKey = normalizeMasterNameKey;
 
 /**
  * Packing tare: `tare = (cones × per-cone weight) + cover weight`, in grams.

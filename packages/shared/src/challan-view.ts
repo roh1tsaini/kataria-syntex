@@ -27,9 +27,8 @@ export function firmFromMaster(
   return {
     name: record?.name || fallbackName,
     address: record?.address ?? "",
-    mobile: record?.phones?.length
-      ? record.phones.join(", ")
-      : (record?.mobile ?? ""),
+    // Company phones are the only source; there is no separate mobile field.
+    mobile: record?.phones?.join(", ") ?? "",
     gstin: record?.gstin ?? "",
     pan: record?.pan ?? "",
     terms: "",

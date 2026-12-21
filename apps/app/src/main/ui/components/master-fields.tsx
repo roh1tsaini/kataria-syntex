@@ -11,7 +11,6 @@ import {
   masterInputSchema,
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
-import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/master-kinds";
 import { Button } from "@/ui/components/ui/button";
 import {
   Field,
@@ -273,15 +272,6 @@ function RemovePartButton({
   );
 }
 
-/** The first phone with any text; legacy mobile stays in sync with it. */
-function firstNonEmptyPhone(phones: readonly string[]): string {
-  for (const phone of phones) {
-    const trimmed = phone.trim();
-    if (trimmed) return trimmed;
-  }
-  return "";
-}
-
 function PhoneListField({
   value,
   onChange,
@@ -305,14 +295,9 @@ function PhoneListField({
     focusAt.current = null;
     inputRefs.current[index]?.focus();
   }, [rowCount]);
-  const firstFilled = rows.findIndex((phone) => phone.trim().length > 0);
   const groupError = errors.phones;
-  const errorFor = (index: number) =>
-    errors[`phones.${index}`] ??
-    // The schema still validates the legacy mobile field, which mirrors the
-    // first non-empty phone, so show that message on the phone it came from.
-    (index === firstFilled ? errors.mobile : undefined);
-  const groupInvalid = Boolean(errors.mobile) || hasError(errors, "phones");
+  const errorFor = (index: number) => errors[`phones.${index}`];
+  const groupInvalid = hasError(errors, "phones");
   return (
     <Field data-invalid={groupInvalid}>
       <FieldLabel id={`${id}-label`}>Phone numbers</FieldLabel>
@@ -447,7 +432,7 @@ function TareWeightFields({
         onChange={(weight) =>
           onChange(weight === null ? null : weight * factor)
         }
-        hint={value === null ? "Leave blank until weighed." : undefined}
+        hint={value === null ? "Leave blank for 0 g." : undefined}
         error={error}
       />
     </section>
@@ -458,14 +443,11 @@ export function MasterFields({
   value,
   onChange,
   errors = NO_ERRORS,
-  recordId,
 }: {
   value: MasterInput;
   onChange: (value: MasterInput) => void;
   errors?: Errors;
-  recordId?: string;
 }) {
-  const inHouse = value.kind === "party" && recordId === IN_HOUSE_PARTY_ID;
   const phone = useFormFactor();
   const [locationSheet, setLocationSheet] = useState<RowSheet<Location> | null>(
     null,
@@ -546,17 +528,13 @@ export function MasterFields({
       label="Name"
       value={value.name}
       onChange={fieldHandler("name")}
-      readOnly={inHouse}
-      data-readonly={inHouse || undefined}
       maxLength={120}
       error={errors.name}
       required
       hint={
-        inHouse
-          ? "Built-in worker for your own dyeing."
-          : value.kind === "quality"
-            ? "The name staff pick, such as 300 LICHI or 2/40 SPUN."
-            : undefined
+        value.kind === "quality"
+          ? "The name staff pick, such as 300 LICHI or 2/40 SPUN."
+          : undefined
       }
     />
   );
@@ -582,13 +560,7 @@ export function MasterFields({
           />
           <PhoneListField
             value={value.phones}
-            onChange={(phones) =>
-              onChange({
-                ...value,
-                phones,
-                mobile: firstNonEmptyPhone(phones),
-              })
-            }
+            onChange={(phones) => onChange({ ...value, phones })}
             onRemove={(index) => shiftErrors("phones", index)}
             errors={rowErrors}
           />
@@ -646,30 +618,12 @@ export function MasterFields({
             </h3>
             <div className="master-field-grid">
               <NumberField
-                label="Dye batch capacity (cones)"
-                value={value.jobWorker?.capacityCones ?? null}
-                onChange={(capacityCones) =>
-                  onChange({
-                    ...value,
-                    jobWorker: {
-                      alertDays: value.jobWorker?.alertDays ?? null,
-                      capacityCones,
-                    },
-                  })
-                }
-                min={1}
-                error={errors["jobWorker.capacityCones"]}
-              />
-              <NumberField
                 label="Pending alert after (days)"
                 value={value.jobWorker?.alertDays ?? null}
                 onChange={(alertDays) =>
                   onChange({
                     ...value,
-                    jobWorker: {
-                      capacityCones: value.jobWorker?.capacityCones ?? null,
-                      alertDays,
-                    },
+                    jobWorker: { alertDays },
                   })
                 }
                 min={1}

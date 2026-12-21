@@ -5,9 +5,11 @@ import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { type Database } from "../lib/db";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import {
+  deleteMaster,
   listMasters,
   masterHistory,
   masterInputsEqual,
+  restoreMaster,
   saveMaster,
 } from "./masters";
 import { masterRegister } from "./master-register";
@@ -157,13 +159,13 @@ describe("masterInputsEqual", () => {
     const saved = masterInputSchema.parse({
       kind: "party",
       name: "Surat Dyeing",
-      jobWorker: { capacityCones: 80, alertDays: 5 },
+      jobWorker: { alertDays: 5 },
       locations: [{ id: "loc-1", address: "Ring road" }],
     });
     const submitted = masterInputSchema.parse({
       kind: "party",
       name: "  Surat Dyeing ",
-      jobWorker: { capacityCones: 80, alertDays: 5 },
+      jobWorker: { alertDays: 5 },
       locations: [{ id: "loc-1", address: " Ring road " }],
     });
     expect(masterInputsEqual(saved, submitted)).toBe(true);
@@ -172,7 +174,7 @@ describe("masterInputsEqual", () => {
         saved,
         masterInputSchema.parse({
           ...saved,
-          jobWorker: { capacityCones: 90, alertDays: 5 },
+          jobWorker: { alertDays: 7 },
         }),
       ),
     ).toBe(false);
@@ -211,8 +213,7 @@ describe("saveMaster no-change guard", () => {
       address: "Surat",
       gstin: "24ABCDE1234F1Z5",
       pan: "ABCDE1234F",
-      mobile: "+919876543210",
-      phones: null,
+      phones: JSON.stringify(["+919876543210"]),
       email: null,
       website: null,
       deleted_at: null,
@@ -222,6 +223,8 @@ describe("saveMaster no-change guard", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
       rowStep(/^select .*`companies`.*for update$/, { id: "comp-1" }),
       rowStep(/^select .*`companies`/, companyRow),
       commit,
@@ -232,7 +235,7 @@ describe("saveMaster no-change guard", () => {
       address: "Surat",
       gstin: "24abcde1234f1z5",
       pan: "abcde1234f",
-      mobile: "+919876543210",
+      phones: ["+919876543210"],
     });
     const result = await saveMaster(db, submitted, businessAuth, "comp-1");
     expect(result).toEqual({
@@ -242,7 +245,6 @@ describe("saveMaster no-change guard", () => {
       address: "Surat",
       gstin: "24ABCDE1234F1Z5",
       pan: "ABCDE1234F",
-      mobile: "+919876543210",
       phones: ["+919876543210"],
       email: "",
       website: "",
@@ -261,6 +263,8 @@ describe("saveMaster no-change guard", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
       rowStep(/^select .*`colors`.*for update$/, { id: "color-1" }),
       rowStep(/^select .*`colors`/, colorRow),
       commit,
@@ -321,7 +325,6 @@ describe("saveMaster no-change guard", () => {
       address: "Surat",
       gstin: "",
       pan: "",
-      mobile: "",
       phones: null,
       email: null,
       website: null,
@@ -332,8 +335,14 @@ describe("saveMaster no-change guard", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
       rowStep(/^select .*`companies`.*for update$/, { id: "comp-1" }),
       rowStep(/^select .*`companies`/, companyRow),
+      rowStep(/^select `id`, `name` from `companies`.*for update$/, {
+        id: "comp-1",
+        name: "Kataria Syntex",
+      }),
       { query: /^update `companies`/, changed: 1 },
       {
         query: /^select .*history_version_counters.*for update$/,
@@ -735,7 +744,8 @@ describe("master equality, normalization and register search", () => {
     const tareSql = seen.join("\n");
     expect(tareSql).toContain("'pvc'");
     expect(tareSql).toContain("`tare_items`.`name`");
-    expect(tareSql).toContain("kg per piece");
+    expect(tareSql).toContain("coalesce(`tare_items`.`grams`, 0)");
+    expect(tareSql).toContain("' g'");
     expect(tareSql).not.toContain("`tare_items`.`material`");
 
     seen.length = 0;
@@ -749,7 +759,8 @@ describe("master equality, normalization and register search", () => {
     expect(partySql).not.toContain("print_name_on_document");
     expect(partySql).toContain("from `locations`");
     expect(partySql).toContain("`locations`.`address`");
-    expect(partySql).toContain("from `job_workers`");
+    expect(partySql).not.toContain("from `job_workers`");
+    expect(partySql).not.toContain("capacity_cones");
 
     seen.length = 0;
     await masterRegister(
@@ -762,6 +773,7 @@ describe("master equality, normalization and register search", () => {
     expect(companySql).toContain("`companies`.`phones`");
     expect(companySql).toContain("`companies`.`email`");
     expect(companySql).toContain("`companies`.`website`");
+    expect(companySql).not.toContain("`companies`.`mobile`");
     expect(companySql).toContain("'9000000000'");
   });
 });
@@ -773,7 +785,6 @@ describe("company master details persistence and history", () => {
     address: "Surat",
     gstin: "",
     pan: "",
-    mobile: "+91 90000 00000",
     phones: JSON.stringify(["+91 98765 43210", "+91 90000 00000"]),
     email: "office@kataria.example",
     website: "https://kataria.example",
@@ -783,13 +794,12 @@ describe("company master details persistence and history", () => {
     ...overrides,
   });
 
-  test("reads company phones, email and website with legacy mobile fallback", async () => {
+  test("reads company phones, email and website", async () => {
     const rows = [
       storedCompanyRow({}),
       storedCompanyRow({
         id: "comp-2",
-        name: "Legacy firm",
-        mobile: "9876543210",
+        name: "Second firm",
         phones: null,
         email: null,
         website: null,
@@ -815,22 +825,21 @@ describe("company master details persistence and history", () => {
       id: "comp-1",
       kind: "company",
       phones: ["+91 98765 43210", "+91 90000 00000"],
-      mobile: "+91 98765 43210",
       email: "office@kataria.example",
       website: "https://kataria.example",
     });
     expect(records[1]).toMatchObject({
       id: "comp-2",
       kind: "company",
-      phones: ["9876543210"],
-      mobile: "9876543210",
+      phones: [],
       email: "",
       website: "",
     });
+    expect("mobile" in (records[0] ?? {})).toBe(false);
     done();
   });
 
-  test("saves company phones, email, website and keeps mobile synced", async () => {
+  test("saves company phones, email and website without a mobile column", async () => {
     const { db, queries } = recordingDatabase((query) => {
       const write = writeSteps().find((step) => step.query.test(query));
       if (write) return write;
@@ -845,7 +854,6 @@ describe("company master details persistence and history", () => {
         name: "Kataria Syntex",
         address: "Surat",
         phones: [" +91 98765 43210 ", "", "+91 98765 43210", "+91 90000 00000"],
-        mobile: "+91 11111 11111",
         email: " office@kataria.example ",
         website: " https://kataria.example ",
       }),
@@ -854,15 +862,16 @@ describe("company master details persistence and history", () => {
     expect(saved).toMatchObject({
       kind: "company",
       phones: ["+91 98765 43210", "+91 90000 00000"],
-      mobile: "+91 98765 43210",
       email: "office@kataria.example",
       website: "https://kataria.example",
     });
+    expect("mobile" in saved).toBe(false);
     const insert = queries.find((query) =>
       query.startsWith("insert into `companies`"),
     );
     expect(insert).toContain("`phones`");
     expect(insert).not.toContain("`terms`");
+    expect(insert).not.toContain("`mobile`");
     const storedPhones = JSON.stringify([
       "+91 98765 43210",
       "+91 90000 00000",
@@ -875,7 +884,7 @@ describe("company master details persistence and history", () => {
     ).toContain("office@kataria.example");
   });
 
-  test("history reads legacy company snapshots with mobile as phones", async () => {
+  test("history reads legacy company snapshots without the removed mobile field", async () => {
     const legacyData = JSON.stringify({
       kind: "company",
       name: "Kataria Syntex",
@@ -904,22 +913,22 @@ describe("company master details persistence and history", () => {
     expect(versions).toHaveLength(1);
     expect(versions[0]?.data).toMatchObject({
       kind: "company",
-      phones: ["9876543210"],
-      mobile: "9876543210",
+      phones: [],
       email: "",
       website: "",
     });
+    expect("mobile" in (versions[0]?.data ?? {})).toBe(false);
     done();
   });
 
-  test("restore writes legacy company history back with phones, email and website", async () => {
+  test("restore writes company history back with phones, email and website", async () => {
     const legacyData = JSON.stringify({
       kind: "company",
       name: "Kataria Syntex",
       address: "Old address",
       gstin: "",
       pan: "",
-      mobile: "9876543210",
+      phones: ["9876543210"],
     });
     const { db, queries } = recordingDatabase((query) => {
       const write = writeSteps().find((step) => step.query.test(query));
@@ -931,7 +940,6 @@ describe("company master details persistence and history", () => {
           /./,
           storedCompanyRow({
             phones: null,
-            mobile: "9876543210",
             email: null,
             website: null,
           }),
@@ -961,7 +969,6 @@ describe("company master details persistence and history", () => {
       kind: "company",
       address: "Old address",
       phones: ["9876543210"],
-      mobile: "9876543210",
       email: "",
       website: "",
     });
@@ -994,10 +1001,10 @@ describe("saveMaster quality concurrency lock", () => {
       if (write) return write;
       if (/^select .*`history_version_counters`.*for update$/.test(query))
         return rowStep(/./, { last_version: 1, legacy_max: 0 });
-      if (/^select .*`qualities`.*for update$/.test(query))
-        return rowStep(/./, { id: "qual-1" });
       // The duplicate-name scan is the read the lock has to queue behind.
       if (/^select `id`, `name` from `qualities`/.test(query)) return undefined;
+      if (/^select `id` from `qualities`.*for update$/.test(query))
+        return rowStep(/./, { id: "qual-1" });
       if (/^select .*from `qualities`/.test(query))
         return existingName === null
           ? undefined
@@ -1060,9 +1067,226 @@ describe("saveMaster quality concurrency lock", () => {
     );
     expect(lock).toBe(insert + 1);
     expect(scan).toBeGreaterThan(lock);
+    expect(queries[scan]).toContain("for update");
+    const targetLock = queries.findIndex((query) =>
+      /^select `id` from `qualities`.*for update$/.test(query),
+    );
+    expect(targetLock).toBeGreaterThan(lock);
+    expect(scan).toBeGreaterThan(targetLock);
     expect(
       queries.findIndex((query) => /^update `qualities`/.test(query)),
     ).toBeGreaterThan(scan);
     expect(queries.includes("COMMIT")).toBe(true);
+  });
+});
+
+describe("master duplicate names, delete and restore", () => {
+  const tables = {
+    company: "companies",
+    party: "parties",
+    quality: "qualities",
+    color: "colors",
+    tare_item: "tare_items",
+  } as const;
+
+  test.each([
+    ["company", "Kataria Syntex", "  kataria   syntex "],
+    ["party", "Shah Textiles", "shah   textiles"],
+    ["quality", "2/40 SPUN", " 2/40   spun "],
+    ["color", "Maroon", "  MAROON "],
+    ["tare_item", "Paper tube", " paper   TUBE "],
+  ] as const)(
+    "%s rejects an active duplicate name after case and space folding",
+    async (kind, existingName, submittedName) => {
+      const table = tables[kind];
+      const { db, queries } = recordingDatabase((query) => {
+        const write = writeSteps().find((step) => step.query.test(query));
+        if (write) return write;
+        if (query.startsWith(`select \`id\`, \`name\` from \`${table}\``))
+          return rowStep(/./, { id: "other-id", name: existingName });
+        return undefined;
+      });
+      const input = masterInputSchema.parse({ kind, name: submittedName });
+      await expect(saveMaster(db, input, businessAuth)).rejects.toMatchObject({
+        code: "master_name_taken",
+        status: 409,
+      });
+      const lock = queries.findIndex((query) =>
+        query.includes(`lock:master:${kind}`),
+      );
+      const scan = queries.findIndex((query) =>
+        query.startsWith(`select \`id\`, \`name\` from \`${table}\``),
+      );
+      expect(lock).toBeGreaterThan(-1);
+      expect(scan).toBeGreaterThan(lock);
+      expect(
+        queries.some((query) => query.startsWith(`insert into \`${table}\``)),
+      ).toBe(false);
+    },
+  );
+
+  test("blocks deleting the last active company", async () => {
+    const { db, queries } = recordingDatabase((query) => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (
+        /^select `id` from `companies`.*`id` = 'comp-1'.*for update$/.test(
+          query,
+        )
+      )
+        return rowStep(/./, { id: "comp-1" });
+      if (/^select `id` from `companies`.*for update$/.test(query))
+        return rowStep(/./, { id: "comp-1" });
+      return undefined;
+    });
+    await expect(
+      deleteMaster(db, businessAuth, "company", "comp-1"),
+    ).rejects.toMatchObject({ code: "last_company_delete", status: 409 });
+    expect(
+      queries.some((query) => query.startsWith("update `companies`")),
+    ).toBe(false);
+    expect(
+      queries.some((query) => query.startsWith("insert into `history`")),
+    ).toBe(false);
+    const lock = queries.findIndex((query) =>
+      /^select `key` from `app_settings`.*for update$/.test(query),
+    );
+    const target = queries.findIndex((query) =>
+      /^select `id` from `companies`.*`id` = 'comp-1'.*for update$/.test(query),
+    );
+    const scan = queries.findIndex(
+      (query) =>
+        /^select `id` from `companies`.*`deleted_at` is null.*for update$/.test(
+          query,
+        ) && !query.includes("`id` ="),
+    );
+    expect(lock).toBeGreaterThan(-1);
+    expect(target).toBeGreaterThan(lock);
+    expect(scan).toBeGreaterThan(target);
+  });
+
+  test("soft deletes an active master, records history and frees its name", async () => {
+    const row = {
+      id: "qual-1",
+      name: "300 LICHI",
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      deleted_at: null,
+    };
+    const { db, queries } = recordingDatabase((query) => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (/^select .*`qualities`.*for update$/.test(query))
+        return rowStep(/./, { id: "qual-1" });
+      if (/^select .*from `qualities`/.test(query)) return rowStep(/./, row);
+      if (/^select .*history_version_counters.*for update$/.test(query))
+        return rowStep(/./, { last_version: 1, legacy_max: 0 });
+      return undefined;
+    });
+    await expect(
+      deleteMaster(db, businessAuth, "quality", "qual-1"),
+    ).resolves.toBeUndefined();
+    const update = queries.find((query) =>
+      query.startsWith("update `qualities`"),
+    );
+    expect(update).toContain("`deleted_at`");
+    expect(update).toContain("`updated_at`");
+    const history = queries.find((query) =>
+      query.startsWith("insert into `history`"),
+    );
+    expect(history).toContain("delete");
+    expect(history).toContain("300 LICHI");
+  });
+
+  test("restore rejects expired, duplicate and missing deleted masters", async () => {
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const expired = new Date(Date.now() - 31 * 86_400_000).toISOString();
+    const restoreDb = (options: {
+      deletedAt?: string;
+      activeName?: string;
+      missing?: boolean;
+    }) =>
+      recordingDatabase((query) => {
+        const write = writeSteps().find((step) => step.query.test(query));
+        if (write) return write;
+        if (
+          /^select `id`, `name`, `deleted_at` from `qualities`.*for update$/.test(
+            query,
+          )
+        ) {
+          if (options.missing) return undefined;
+          return rowStep(/./, {
+            id: "qual-1",
+            name: "300 LICHI",
+            deleted_at: options.deletedAt ?? recent,
+          });
+        }
+        if (/^select `id`, `name` from `qualities`/.test(query))
+          return options.activeName
+            ? rowStep(/./, { id: "qual-2", name: options.activeName })
+            : undefined;
+        if (/^select .*from `qualities`/.test(query))
+          return rowStep(/./, {
+            id: "qual-1",
+            name: "300 LICHI",
+            created_at: "2026-01-01T00:00:00.000Z",
+            updated_at: recent,
+            deleted_at: null,
+          });
+        if (/^select .*history_version_counters.*for update$/.test(query))
+          return rowStep(/./, { last_version: 1, legacy_max: 0 });
+        return undefined;
+      });
+
+    const expiredDb = restoreDb({ deletedAt: expired });
+    await expect(
+      restoreMaster(expiredDb.db, businessAuth, "quality", "qual-1"),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+
+    const duplicateDb = restoreDb({ activeName: " 300  lichi " });
+    await expect(
+      restoreMaster(duplicateDb.db, businessAuth, "quality", "qual-1"),
+    ).rejects.toMatchObject({ code: "master_name_taken", status: 409 });
+    expect(
+      duplicateDb.queries.some((query) =>
+        query.startsWith("update `qualities`"),
+      ),
+    ).toBe(false);
+    const duplicateScan = duplicateDb.queries.find((query) =>
+      /^select `id`, `name` from `qualities`/.test(query),
+    );
+    expect(duplicateScan).toContain("for update");
+
+    const missingDb = restoreDb({ missing: true });
+    await expect(
+      restoreMaster(missingDb.db, businessAuth, "quality", "qual-1"),
+    ).rejects.toMatchObject({ code: "not_found", status: 404 });
+
+    const restoredDb = restoreDb({});
+    await expect(
+      restoreMaster(restoredDb.db, businessAuth, "quality", "qual-1"),
+    ).resolves.toMatchObject({ id: "qual-1", name: "300 LICHI" });
+    const restoreUpdate = restoredDb.queries.find((query) =>
+      query.startsWith("update `qualities`"),
+    );
+    expect(restoreUpdate).toContain("`deleted_at` = null");
+    const restoreHistory = restoredDb.queries.find((query) =>
+      query.startsWith("insert into `history`"),
+    );
+    expect(restoreHistory).toContain("restore");
+    const restoreLock = restoredDb.queries.findIndex((query) =>
+      /^select `key` from `app_settings`.*for update$/.test(query),
+    );
+    const restoreTarget = restoredDb.queries.findIndex((query) =>
+      /^select `id`, `name`, `deleted_at` from `qualities`.*for update$/.test(
+        query,
+      ),
+    );
+    const restoreScan = restoredDb.queries.findIndex((query) =>
+      /^select `id`, `name` from `qualities`.*for update$/.test(query),
+    );
+    expect(restoreLock).toBeGreaterThan(-1);
+    expect(restoreTarget).toBeGreaterThan(restoreLock);
+    expect(restoreScan).toBeGreaterThan(restoreTarget);
   });
 });

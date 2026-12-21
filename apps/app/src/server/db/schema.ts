@@ -147,8 +147,7 @@ export const companies = mysqlTable(
     address: text("address"),
     gstin: varchar("gstin", { length: 15 }),
     pan: varchar("pan", { length: 10 }),
-    mobile: varchar("mobile", { length: 24 }),
-    // JSON array of company phone numbers; legacy rows fall back to mobile.
+    // JSON array of company phone numbers.
     phones: text("phones"),
     email: varchar("email", { length: 254 }),
     website: varchar("website", { length: 254 }),
@@ -205,7 +204,6 @@ export const jobWorkers = mysqlTable("job_workers", {
   partyId: varchar("party_id", { length: 36 })
     .primaryKey()
     .references(() => parties.id),
-  capacityCones: int("capacity_cones"),
   alertDays: int("alert_days"),
 });
 

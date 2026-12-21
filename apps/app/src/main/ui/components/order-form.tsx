@@ -79,6 +79,7 @@ type Line = {
   id?: string;
   denier: string;
   colorId: string | null;
+  colorName: string | null;
   kg: string;
   cones: string;
   notes: string;
@@ -89,6 +90,7 @@ const newLine = (): Line => ({
   key: randomId(),
   denier: "",
   colorId: null,
+  colorName: null,
   kg: "",
   cones: "",
   notes: "",
@@ -245,7 +247,15 @@ function OrderLineInputs({
         placeholder="Undyed / Raw"
         optional
         clearLabel="Undyed / Raw"
-        onChange={(colorId) => onChange({ colorId })}
+        onChange={(colorId) =>
+          onChange({
+            colorId,
+            colorName: colorId
+              ? (colorOptions.find((option) => option.id === colorId)?.name ??
+                null)
+              : null,
+          })
+        }
         addLabel="Add color"
         onAdd={onAddColor}
       />
@@ -345,7 +355,15 @@ const OrderLineRow = memo(function OrderLineRow({
           placeholder="Undyed / Raw"
           optional
           clearLabel="Undyed / Raw"
-          onChange={(colorId) => patch(line.key, { colorId })}
+          onChange={(colorId) =>
+            patch(line.key, {
+              colorId,
+              colorName: colorId
+                ? (colorOptions.find((option) => option.id === colorId)?.name ??
+                  null)
+                : null,
+            })
+          }
           addLabel="Add color"
           onAdd={onAddColor}
         />
@@ -451,6 +469,7 @@ export function OrderForm({
         id: line.id,
         denier: line.denier,
         colorId: line.colorId,
+        colorName: line.colorName ?? null,
         kg: line.targetKg?.toString() ?? "",
         cones: line.targetCones?.toString() ?? "",
         notes: line.notes ?? "",
@@ -544,25 +563,67 @@ export function OrderForm({
   const selectedParty = records.find(
     (item) => item.kind === "party" && item.id === party,
   );
-  const locationOptions = useMemo<PickerOption[]>(
-    () =>
-      (selectedParty?.kind === "party" ? selectedParty.locations : []).map(
-        (item) => ({ id: item.id, name: item.address }),
-      ),
-    [selectedParty],
-  );
-  const partyOptions = useMemo<PickerOption[]>(
-    () =>
-      [...parties]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((item) => ({ id: item.id, name: item.name })),
-    [parties],
-  );
+  const savedOrder =
+    currentOrder?.partyId === party
+      ? currentOrder
+      : order?.partyId === party
+        ? order
+        : null;
+  const locationOptions = useMemo<PickerOption[]>(() => {
+    if (selectedParty?.kind === "party") {
+      return selectedParty.locations.map((item) => ({
+        id: item.id,
+        name: item.address,
+      }));
+    }
+    if (
+      savedOrder?.deliveryLocationId &&
+      (savedOrder.deliveryLocationAddress || savedOrder.deliveryLocationName)
+    ) {
+      return [
+        {
+          id: savedOrder.deliveryLocationId,
+          name:
+            savedOrder.deliveryLocationAddress ||
+            savedOrder.deliveryLocationName ||
+            "",
+        },
+      ];
+    }
+    return [];
+  }, [selectedParty, savedOrder]);
+  const partyOptions = useMemo<PickerOption[]>(() => {
+    const options = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((item) => ({ id: item.id, name: item.name }));
+    if (
+      savedOrder &&
+      !options.some((option) => option.id === savedOrder.partyId)
+    ) {
+      options.unshift({
+        id: savedOrder.partyId,
+        name: savedOrder.partyName || "Unknown party",
+      });
+    }
+    return options;
+  }, [parties, savedOrder]);
   const qualityOptions = useMemo(
     () => qualityPickerOptions(qualities),
     [qualities],
   );
-  const colorOptions = useMemo(() => colorPickerOptions(colors), [colors]);
+  const colorOptions = useMemo(() => {
+    const options = colorPickerOptions(colors);
+    for (const line of lines) {
+      if (
+        line.colorId &&
+        line.colorName &&
+        !options.some((option) => option.id === line.colorId)
+      ) {
+        options.unshift({ id: line.colorId, name: line.colorName });
+      }
+    }
+    return options;
+  }, [colors, lines]);
   const duplicates = useMemo(
     () => findDuplicateOrderMatches(lines, matches),
     [lines, matches],
@@ -859,6 +920,7 @@ export function OrderForm({
                             id: line.id,
                             denier: line.denier,
                             colorId: line.colorId,
+                            colorName: line.colorName ?? null,
                             kg: line.targetKg?.toString() ?? "",
                             cones: line.targetCones?.toString() ?? "",
                             notes: line.notes ?? "",
@@ -1018,7 +1080,9 @@ export function OrderForm({
                           : [
                               line.denier || "No denier",
                               line.colorId
-                                ? (colorNames.get(line.colorId) ?? "Color")
+                                ? (colorNames.get(line.colorId) ??
+                                  line.colorName ??
+                                  "Color")
                                 : "Undyed / Raw",
                               line.cones.trim() && `${line.cones.trim()} cones`,
                               line.notes.trim()

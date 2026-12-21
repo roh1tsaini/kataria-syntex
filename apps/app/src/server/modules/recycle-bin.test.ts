@@ -103,6 +103,12 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
   return { db: drizzle({ client }), queries };
 }
 
+function emptyMasterReply(query: string): SqlRecord[] | null {
+  if (!/from `(companies|parties|qualities|colors|tare_items)`/.test(query))
+    return null;
+  return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+}
+
 describe("listRecycleBinPage", () => {
   test("merges cross-table top batches for orders and operation records and emits bidirectional cursors", async () => {
     const scope = "s".repeat(43);
@@ -168,6 +174,8 @@ describe("listRecycleBinPage", () => {
     );
 
     const { db, queries } = makeMockDb((query) => {
+      const masterReply = emptyMasterReply(query);
+      if (masterReply) return masterReply;
       if (query.includes("limit 51") && query.includes("from `orders`"))
         return orderRows;
       if (query.includes("count(*)") && query.includes("from `orders`"))
@@ -264,6 +272,8 @@ describe("job work recycle items", () => {
       totalNetKg: 10,
     });
     const { db, queries } = makeMockDb((query) => {
+      const masterReply = emptyMasterReply(query);
+      if (masterReply) return masterReply;
       if (query.includes("from `orders`") && query.includes("count(*)"))
         return [{ total: 0, count: 0 }];
       if (query.includes("from `orders`")) return [];
@@ -318,19 +328,21 @@ describe("color recipe recycle items", () => {
       {
         id: "rec-1",
         denier: "150/48",
-        name: "Maroon",
+        colorName: "Maroon",
         note: "",
         deletedAt: "2026-11-25T10:00:00.000Z",
       },
       {
         id: "rec-2",
         denier: "300/96",
-        name: "SKY",
+        colorName: "SKY",
         note: "Light sky shade",
         deletedAt: "2026-11-24T10:00:00.000Z",
       },
     ];
     const { db, queries } = makeMockDb((query) => {
+      const masterReply = emptyMasterReply(query);
+      if (masterReply) return masterReply;
       if (query.includes("from `color_recipes`") && query.includes("count(*)"))
         return [{ total: 2, count: 1 }];
       if (query.includes("from `color_recipes`")) return recipeRows;
@@ -378,6 +390,7 @@ describe("color recipe recycle items", () => {
       (query) =>
         query.includes("from `color_recipes`") && !query.includes("count(*)"),
     );
+    expect(recipeQuery).toContain("left join `qualities`");
     expect(recipeQuery).toContain("left join `colors`");
     expect(recipeQuery).toContain("`color_recipes`.`deleted_at` is not null");
     expect(recipeQuery).toContain("maroon");
@@ -386,6 +399,7 @@ describe("color recipe recycle items", () => {
       (query) =>
         query.includes("from `color_recipes`") && query.includes("count(*)"),
     );
+    expect(recipeCount).toContain("left join `qualities`");
     expect(recipeCount).toContain("left join `colors`");
     expect(recipeCount).toContain("maroon");
 
@@ -479,11 +493,13 @@ describe("firm scoping in the recycle bin", () => {
     const recipeRow: SqlRecord = {
       id: "rec-shared",
       denier: "150/48",
-      name: "Maroon",
+      colorName: "Maroon",
       note: "Shared recipe",
       deletedAt: "2026-11-25T08:00:00.000Z",
     };
     const { db, queries } = makeMockDb((query) => {
+      const masterReply = emptyMasterReply(query);
+      if (masterReply) return masterReply;
       const firmA = query.includes("'firm-a'");
       if (query.includes("from `orders`")) {
         if (query.includes("limit 51")) return firmA ? [orderRow] : [];
@@ -535,5 +551,99 @@ describe("firm scoping in the recycle bin", () => {
     );
     expect(firmB.items.map((item) => item.id)).toEqual(["rec-shared"]);
     expect(firmB.summary).toEqual({ count: 1, total: 1 });
+  });
+});
+
+describe("master recycle items", () => {
+  test("lists all five binned master kinds as shared across firms", async () => {
+    const scope = "s".repeat(43);
+    const now = new Date("2026-11-26T12:00:00.000Z");
+    const rowsByTable: Record<string, SqlRecord[]> = {
+      companies: [
+        {
+          id: "comp-1",
+          name: "Deleted Co",
+          description: "Surat",
+          deletedAt: "2026-11-25T10:00:00.000Z",
+        },
+      ],
+      parties: [
+        {
+          id: "party-1",
+          name: "Deleted Party",
+          description: "Surat, Gujarat",
+          deletedAt: "2026-11-25T09:00:00.000Z",
+        },
+      ],
+      qualities: [
+        {
+          id: "quality-1",
+          name: "150/48",
+          description: "Master record",
+          deletedAt: "2026-11-25T08:00:00.000Z",
+        },
+      ],
+      colors: [
+        {
+          id: "color-1",
+          name: "Maroon",
+          description: "Master record",
+          deletedAt: "2026-11-25T07:00:00.000Z",
+        },
+      ],
+      tare_items: [
+        {
+          id: "tare-1",
+          name: "Paper tube",
+          description: "25 g",
+          deletedAt: "2026-11-25T06:00:00.000Z",
+        },
+      ],
+    };
+    const { db, queries } = makeMockDb((query) => {
+      if (query.includes("from `color_recipes`")) {
+        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+      }
+      if (query.includes("from `orders`")) {
+        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+      }
+      if (query.includes("from `operation_records`")) {
+        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+      }
+      for (const [table, rows] of Object.entries(rowsByTable)) {
+        if (query.includes(`from \`${table}\``)) {
+          return query.includes("count(*)") ? [{ total: 1, count: 1 }] : rows;
+        }
+      }
+      throw new Error(`Unexpected query: ${query}`);
+    });
+    const page = await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({ company: "firm-a" }),
+      scope,
+      undefined,
+      now,
+    );
+    expect(page.summary).toEqual({ count: 5, total: 5 });
+    expect(page.items.map((item) => item.entity).sort()).toEqual([
+      "color",
+      "company",
+      "party",
+      "quality",
+      "tare_item",
+    ]);
+    for (const item of page.items) {
+      expect(item.companyName).toBeNull();
+      expect(item.purgeAt).toBeTruthy();
+    }
+    for (const table of Object.keys(rowsByTable)) {
+      const batch = queries.find(
+        (query) =>
+          query.includes(`from \`${table}\``) && query.includes("limit 51"),
+      );
+      expect(batch).toBeDefined();
+      expect(batch).not.toContain("company_id");
+      expect(batch).not.toContain("firm-a");
+    }
   });
 });

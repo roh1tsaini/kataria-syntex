@@ -78,8 +78,9 @@ export function createDemoApi() {
   const operations = demoOperationRegisters(
     data,
     (id) => findOrder?.(id) ?? null,
+    masters.findMaster,
   );
-  const orders = demoOrdersApi(data, operations);
+  const orders = demoOrdersApi(data, operations, masters);
   findOrder = (id) => {
     const order = orders.findOrder(id);
     return order
@@ -297,7 +298,15 @@ export function createDemoApi() {
   });
 
   app.route("/api/search", demoSearchApi({ data, orders, operations }));
-  app.route("/api/analysis", demoAnalysisApi({ data, operations, orders }));
+  app.route(
+    "/api/analysis",
+    demoAnalysisApi({
+      data,
+      operations,
+      orders,
+      allMasters: masters.allMasters,
+    }),
+  );
   app.route("/api", masters.app);
   app.route("/api", operations.app);
   app.get("/api/recycle-bin", async (c) => {
@@ -322,6 +331,7 @@ export function createDemoApi() {
     const allItems: RecycleItem[] = [
       ...orders.recycleItems(criteria.company),
       ...operations.recycleItems(criteria.company),
+      ...masters.recycleItems(),
     ];
 
     const words = registerWords(criteria.q);

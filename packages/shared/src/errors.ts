@@ -27,6 +27,7 @@ const API_CODES = [
   "operation_expired",
   "master_name_taken",
   "color_recipe_taken",
+  "last_company_delete",
   // auth / identity
   "invalid_identifier",
   "invalid_code",

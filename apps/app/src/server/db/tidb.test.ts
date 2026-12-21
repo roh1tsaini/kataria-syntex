@@ -6,7 +6,7 @@ import { claimQrLogin } from "../auth/qr-login";
 import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { appendVersion } from "../lib/history";
 import { type Database } from "../lib/db";
-import { companies, operationRecords, qrLogins } from "./schema";
+import { companies, jobWorkers, operationRecords, qrLogins } from "./schema";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { saveMaster } from "../modules/masters";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
@@ -98,10 +98,20 @@ function historyAllocation(version = 0): Step[] {
 }
 
 describe("TiDB master writes", () => {
-  test("companies has no terms column", () => {
-    expect(
-      Object.values(getColumns(companies)).map((column) => column.name),
-    ).not.toContain("terms");
+  test("companies has no terms or mobile column", () => {
+    const columns = Object.values(getColumns(companies)).map(
+      (column) => column.name,
+    );
+    expect(columns).not.toContain("terms");
+    expect(columns).not.toContain("mobile");
+  });
+
+  test("job_workers has no capacity_cones column", () => {
+    const columns = Object.values(getColumns(jobWorkers)).map(
+      (column) => column.name,
+    );
+    expect(columns).not.toContain("capacity_cones");
+    expect(columns).toContain("alert_days");
   });
 
   test("operation_records requires a company_id", () => {
@@ -115,9 +125,12 @@ describe("TiDB master writes", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      { query: /^select `id`, `name` from `companies`/ },
       {
         query:
-          /^insert into `companies`(?!.*`terms`).*`address`.*`gstin`.*`pan`.*`mobile`.*`phones`/,
+          /^insert into `companies`(?!.*`terms`)(?!.*`mobile`).*`address`.*`gstin`.*`pan`.*`phones`/,
         changed: 1,
       },
       ...historyAllocation(),
@@ -164,6 +177,9 @@ describe("TiDB master writes", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
+      { query: /^select `id`, `name` from `parties`/ },
       { query: /^insert into `parties`/, changed: 1 },
       { query: /^delete from `locations`/ },
       {
@@ -191,6 +207,8 @@ describe("TiDB master writes", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      { query: /^insert into `app_settings`/ },
+      { query: /^select `key` from `app_settings`.*for update$/ },
       { query: /^select .*`companies`.*`deleted_at` is null.*for update$/ },
       { query: /^ROLLBACK$/ },
     ]);

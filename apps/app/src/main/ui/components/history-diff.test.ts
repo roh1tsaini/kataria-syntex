@@ -151,6 +151,55 @@ test("master diffs cover the simplified color, quality and tare fields", () => {
       (row) => row.key,
     ),
   ).toEqual(["grams"]);
+
+  const blankTare = masterInputSchema.parse({
+    kind: "tare_item",
+    name: "Paper tube",
+  });
+  if (blankTare.kind !== "tare_item") throw new Error("wrong kind");
+  const blankFields = masterFields(blankTare);
+  expect(blankFields.find((field) => field.key === "grams")).toMatchObject({
+    label: "Weight (g)",
+    value: "0",
+    blank: false,
+  });
+  expect(
+    compareFields(blankFields, masterFields({ ...blankTare, grams: 0 })),
+  ).toEqual([]);
+});
+
+test("company diffs cover phones and party diffs keep alert days only", () => {
+  const company = masterInputSchema.parse({
+    kind: "company",
+    name: "Kataria Syntex",
+    phones: ["+91 98765 43210"],
+  });
+  if (company.kind !== "company") throw new Error("wrong kind");
+  expect(masterFields(company).map((field) => field.key)).toEqual([
+    "name",
+    "address",
+    "phones",
+    "email",
+    "website",
+    "gstin",
+    "pan",
+  ]);
+  expect(
+    masterFields(company).find((field) => field.key === "phones")?.value,
+  ).toBe("+91 98765 43210");
+  expect(masterFields(company).map((field) => field.key)).not.toContain(
+    "mobile",
+  );
+
+  const party = masterInputSchema.parse({
+    kind: "party",
+    name: "Shree Dyers",
+    jobWorker: { alertDays: 7, capacityCones: 500 },
+  });
+  if (party.kind !== "party") throw new Error("wrong kind");
+  const keys = masterFields(party).map((field) => field.key);
+  expect(keys).toContain("alert");
+  expect(keys).not.toContain("capacity");
 });
 
 test("formats order dates, due date, weights and per-field item diffs", () => {

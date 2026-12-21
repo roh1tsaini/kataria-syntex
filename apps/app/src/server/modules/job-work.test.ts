@@ -39,8 +39,10 @@ import {
   validateSendLinks,
 } from "./job-work";
 import {
+  changeOperationDeletion,
   listChallanSeriesSettings,
   previewNextJobWorkSendNumber,
+  restoreOperationVersion,
   saveOperationRecord,
 } from "./operation-records";
 import { fixtureAuth } from "../db/auth-fixture";
@@ -108,6 +110,66 @@ function database(tables: Record<string, Row[]>) {
             fields.map((field) =>
               row[field] == null ? null : String(row[field]),
             ),
+          ),
+          types: fields.map((name) => ({
+            name,
+            type:
+              typeof selected[0]?.[name] === "number" ? "DOUBLE" : "VARCHAR",
+          })),
+          rowsAffected: 1,
+        },
+        { headers: { "TiDB-Session": "job-work-test-session" } },
+      );
+    },
+  });
+  return { db: drizzle({ client }), queries };
+}
+
+/**
+ * Answers reads from table fixtures like `database`, but applies the
+ * active-only deleted_at predicate and single-row id equality filters so a
+ * binned or unknown master can be told apart from a live one.
+ */
+function referenceDatabase(tables: Record<string, Row[]>) {
+  const queries: string[] = [];
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      )
+        throw new Error("bad_request");
+      const query = body.query;
+      queries.push(query);
+      const table = /\bfrom `([^`]+)`/i.exec(query)?.[1] ?? "";
+      const fields = selectedFields(query);
+      let selected = tables[table] ?? [];
+      if (table && query.includes(`\`${table}\`.\`deleted_at\` is null`)) {
+        selected = selected.filter((row) => row.deleted_at == null);
+      }
+      if (table) {
+        const idMatch = new RegExp(
+          `\`${table}\`\\.\`id\` = '((?:[^']|'')*)'`,
+        ).exec(query);
+        if (idMatch) {
+          const id = (idMatch[1] ?? "").replace(/''/g, "'");
+          selected = selected.filter((row) => row.id === id);
+        }
+      }
+      return Response.json(
+        {
+          rows: selected.map((row) =>
+            fields.map((field) => {
+              const value = row[field];
+              return value == null ? null : String(value);
+            }),
           ),
           types: fields.map((name) => ({
             name,
@@ -1411,6 +1473,179 @@ describe("job work saves", () => {
     );
     expect(linkInserts).toHaveLength(2);
     for (const insert of linkInserts) expect(insert).toContain("BOX-1");
+  });
+
+  test("editing a send keeps an unchanged binned job worker but rejects switching to another binned one", async () => {
+    const existing = send();
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const input = jobWorkSendSaveSchema.parse({
+      revision: 1,
+      reason: "",
+      fields: {
+        companyId: company,
+        date: existing.date,
+        jobWorkerId: existing.jobWorkerId,
+        jobWorkerName: existing.jobWorkerName,
+        rows: existing.rows.map((row) => ({
+          key: row.key,
+          sourceBatchId: row.sourceBatchId,
+          boxNo: row.boxNo,
+          lotNo: row.lotNo,
+          denier: row.denier,
+          colorId: row.colorId,
+          colorLabel: row.colorLabel,
+          bags: row.bags,
+          cones: row.cones,
+          grossKg: row.grossKg,
+          lessKg: row.lessKg,
+        })),
+      },
+    });
+    const existingRow = {
+      id: existing.id,
+      kind: "job_work_send",
+      company_id: company,
+      date: existing.date,
+      data: JSON.stringify(existing),
+      updated_at: at,
+      deleted_at: null,
+    };
+    const unchanged = referenceDatabase({
+      ...authority,
+      parties: [{ id: "worker-1", name: "Rainbow Dyeing", deleted_at: recent }],
+      operation_records: [existingRow],
+    });
+    await expect(
+      saveOperationRecord(
+        unchanged.db,
+        auth,
+        { kind: "job_work_send", input },
+        existing.id,
+        opRef,
+      ),
+    ).resolves.toEqual({ id: existing.id });
+    const unchangedParty =
+      unchanged.queries.find((query) => query.includes("from `parties`")) ?? "";
+    expect(unchangedParty).toContain("for update");
+    expect(unchangedParty).not.toContain("deleted_at");
+    expect(
+      unchanged.queries.some((query) =>
+        query.startsWith("update `operation_records`"),
+      ),
+    ).toBe(true);
+
+    const changedInput = jobWorkSendSaveSchema.parse({
+      revision: 1,
+      reason: "",
+      fields: {
+        ...input.fields,
+        jobWorkerId: "worker-2",
+        jobWorkerName: "Other Dyer",
+      },
+    });
+    const changed = referenceDatabase({
+      ...authority,
+      parties: [
+        { id: "worker-1", name: "Rainbow Dyeing", deleted_at: recent },
+        { id: "worker-2", name: "Other Dyer", deleted_at: recent },
+      ],
+      operation_records: [existingRow],
+    });
+    await expect(
+      saveOperationRecord(
+        changed.db,
+        auth,
+        { kind: "job_work_send", input: changedInput },
+        existing.id,
+        opRef,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    expect(
+      changed.queries.some((query) =>
+        query.startsWith("update `operation_records`"),
+      ),
+    ).toBe(false);
+  });
+
+  test("recycle bin restore keeps a send whose job worker is binned", async () => {
+    const existing = send();
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const data = referenceDatabase({
+      ...authority,
+      parties: [{ id: "worker-1", name: "Rainbow Dyeing", deleted_at: recent }],
+      operation_records: [
+        {
+          id: existing.id,
+          kind: "job_work_send",
+          company_id: company,
+          date: existing.date,
+          data: JSON.stringify(existing),
+          updated_at: at,
+          deleted_at: recent,
+        },
+      ],
+    });
+    await expect(
+      changeOperationDeletion(
+        data.db,
+        auth,
+        "job_work_send",
+        existing.id,
+        null,
+        company,
+      ),
+    ).resolves.toBeUndefined();
+    const partyQuery =
+      data.queries.find((query) => query.includes("from `parties`")) ?? "";
+    expect(partyQuery).toContain("for update");
+    expect(partyQuery).not.toContain("deleted_at");
+    expect(
+      data.queries.some(
+        (query) =>
+          query.startsWith("update `operation_records`") &&
+          query.includes("`deleted_at` = null"),
+      ),
+    ).toBe(true);
+  });
+
+  test("version restore keeps a send whose job worker is binned", async () => {
+    const live = send({ revision: 2, remarks: "Current" });
+    const snapshotSend = send({ remarks: "Old" });
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const data = referenceDatabase({
+      ...authority,
+      parties: [{ id: "worker-1", name: "Rainbow Dyeing", deleted_at: recent }],
+      operation_records: [
+        {
+          id: live.id,
+          kind: "job_work_send",
+          company_id: company,
+          date: live.date,
+          data: JSON.stringify(live),
+          updated_at: at,
+          deleted_at: null,
+        },
+      ],
+      history: [{ data: JSON.stringify(snapshotSend), before_data: null, at }],
+    });
+    await expect(
+      restoreOperationVersion(
+        data.db,
+        auth,
+        "job_work_send",
+        company,
+        live.id,
+        1,
+      ),
+    ).resolves.toEqual({ id: live.id });
+    const partyQuery =
+      data.queries.find((query) => query.includes("from `parties`")) ?? "";
+    expect(partyQuery).toContain("for update");
+    expect(partyQuery).not.toContain("deleted_at");
+    const update = data.queries.find((query) =>
+      query.startsWith("update `operation_records`"),
+    );
+    expect(update).toContain("Restored version 1");
   });
 });
 

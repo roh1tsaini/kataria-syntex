@@ -46,10 +46,12 @@ export function demoAnalysisApi({
   data,
   operations,
   orders,
+  allMasters = () => data.masters,
 }: {
   data: Data;
   operations: ReturnType<typeof demoOperationRegisters>;
   orders: ReturnType<typeof demoOrdersApi>;
+  allMasters?: () => ReturnType<typeof createDemoRecords>["masters"];
 }) {
   const app = new Hono();
 
@@ -68,7 +70,7 @@ export function demoAnalysisApi({
       (!criteria.last || date <= criteria.last);
     const today = todayIst();
     const alertDays = new Map<string, number>();
-    for (const master of data.masters) {
+    for (const master of allMasters()) {
       if (master.kind === "party" && master.jobWorker?.alertDays != null) {
         alertDays.set(master.id, master.jobWorker.alertDays);
       }
@@ -369,7 +371,7 @@ export function demoAnalysisApi({
       // Ready cartons come from the whole free pool, including receives that
       // arrived already packed; the server reads them unfiltered by words.
       const colorNameById = new Map(
-        data.masters
+        allMasters()
           .filter((master) => master.kind === "color")
           .map((master) => [master.id, master.name]),
       );

@@ -8,6 +8,14 @@ import type {
   MasterRecord,
   PackingRecord,
 } from "@kataria-syntex/shared";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { masterListQuery } from "../../src/main/lib/masters-api";
+import {
+  printChallanRecord,
+  printPackingStickers,
+} from "../../src/main/lib/operation-print";
+import { appQueryClient, registerAccountKey } from "../../src/main/lib/query";
+import { testAdapter } from "./adapter";
 import {
   cartonStickersHtml,
   DO_NOT_MIX_LINE,
@@ -44,7 +52,6 @@ const company: MasterRecord = {
   address: "Plot No. 115-116, Jai Jalaram Ind. Estate\nPandesara, Surat 394221",
   gstin: "24ABCDE1234F1Z5",
   pan: "ABCDE1234F",
-  mobile: "+91 93758 30760",
   phones: ["+91 93758 30760"],
   email: "",
   website: "",
@@ -126,7 +133,7 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
   });
 }
 
-function packing(): PackingRecord {
+function packing(overrides: Partial<PackingRecord> = {}): PackingRecord {
   return packingRecordSchema.parse({
     id: "pk1",
     revision: 1,
@@ -163,6 +170,7 @@ function packing(): PackingRecord {
       isReject: index === 7,
       rejectNote: "",
     })),
+    ...overrides,
   });
 }
 
@@ -539,6 +547,77 @@ describe("carton stickers", () => {
       expect(html).toContain(word);
     expect(html.indexOf("Gross Wt.")).toBeLessThan(html.indexOf("Tare Wt."));
     expect(html.indexOf("Tare Wt.")).toBeLessThan(html.indexOf("Net Wt."));
+  });
+});
+
+describe("printing with soft-deleted masters", () => {
+  test("reprinting a challan and stickers keeps the saved party name and address", async () => {
+    const printed: { html: string; title: string }[] = [];
+    testAdapter({
+      printDocument: async (html, title) => {
+        printed.push({ html, title });
+      },
+    });
+    const user = {
+      id: "print-test-account",
+      name: "Print test",
+      phone: "+919000000000",
+      email: null,
+      status: "active" as const,
+      authVersion: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    useAuth.setState({ status: "authed", user });
+    const account = registerAccountKey(user);
+    if (!account) throw new Error("Expected an account key");
+    const seed = (
+      kind: "company" | "party" | "color",
+      records: MasterRecord[],
+    ) =>
+      appQueryClient.setQueryData(masterListQuery(account, kind).queryKey, {
+        kind,
+        records,
+      });
+    seed("company", [company]);
+    seed("party", []);
+    seed("color", [color]);
+    const deletedChallan = challan({
+      partyId: "deleted-party",
+      partyName: "SAVED CHALLAN PARTY",
+      deliveryLocationId: "deleted-location",
+      deliveryLocationLabel: "Saved delivery address",
+    });
+    appQueryClient.setQueryData(
+      [
+        "operations",
+        account,
+        deletedChallan.companyId,
+        "challan",
+        "series-settings",
+        deletedChallan.date,
+      ],
+      { settings: [] },
+    );
+    try {
+      await printChallanRecord(deletedChallan);
+      const challanHtml = printed.at(-1)?.html ?? "";
+      expect(challanHtml).toContain("SAVED CHALLAN PARTY");
+      expect(challanHtml).toContain("Saved delivery address");
+      expect(challanHtml).toContain('class="party-name"');
+
+      const deletedPacking = packing({
+        customerId: "deleted-party",
+        customerName: "SAVED STICKER PARTY",
+      });
+      await printPackingStickers(deletedPacking, deletedPacking.customerId);
+      const stickerHtml = printed.at(-1)?.html ?? "";
+      expect(stickerHtml).toContain("SAVED STICKER PARTY");
+      expect(stickerHtml).not.toContain('class="write-in"');
+    } finally {
+      appQueryClient.removeQueries({ queryKey: ["master-list", account] });
+      appQueryClient.removeQueries({ queryKey: ["operations", account] });
+      useAuth.setState({ status: "loading", user: null });
+    }
   });
 });
 

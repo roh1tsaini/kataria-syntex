@@ -60,7 +60,12 @@ export type RecycleItem = {
     | "challan"
     | "job_work_send"
     | "job_work_receive"
-    | "color_recipe";
+    | "color_recipe"
+    | "company"
+    | "party"
+    | "quality"
+    | "color"
+    | "tare_item";
   id: string;
   title: string;
   description: string;

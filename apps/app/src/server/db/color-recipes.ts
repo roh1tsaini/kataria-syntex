@@ -1,11 +1,13 @@
 import { index, mysqlTable, varchar } from "drizzle-orm/mysql-core";
-import { colors } from "./schema";
+import { colors, qualities } from "./schema";
 
 export const colorRecipes = mysqlTable(
   "color_recipes",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    denier: varchar("denier", { length: 60 }).notNull(),
+    qualityId: varchar("quality_id", { length: 36 })
+      .notNull()
+      .references(() => qualities.id),
     colorId: varchar("color_id", { length: 36 })
       .notNull()
       .references(() => colors.id),
@@ -15,9 +17,9 @@ export const colorRecipes = mysqlTable(
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (table) => [
-    index("idx_color_recipes_deleted_denier_color").on(
+    index("idx_color_recipes_deleted_quality_color").on(
       table.deletedAt,
-      table.denier,
+      table.qualityId,
       table.colorId,
     ),
   ],

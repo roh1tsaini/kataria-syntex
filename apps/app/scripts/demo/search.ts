@@ -266,7 +266,6 @@ export function demoSearchApi({
                 master.name,
                 master.gstin,
                 master.pan,
-                master.mobile,
                 ...master.phones,
                 master.email,
                 master.website,
@@ -286,10 +285,7 @@ export function demoSearchApi({
             case "quality":
               return [master.name];
             case "tare_item":
-              return [
-                master.name,
-                master.grams === null ? "" : `${master.grams} g`,
-              ];
+              return [master.name, `${master.grams ?? 0} g`];
           }
         })()
           .filter(Boolean)

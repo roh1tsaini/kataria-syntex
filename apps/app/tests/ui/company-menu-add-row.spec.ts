@@ -130,6 +130,10 @@ for (const colorScheme of ["light", "dark"] as const) {
       ]) {
         await expect(form.getByLabel(label, { exact: true })).toBeVisible();
       }
+      // A company keeps its phone list only, with no separate mobile field.
+      await expect(
+        form.getByLabel("Mobile number", { exact: true }),
+      ).toHaveCount(0);
       await form.getByRole("button", { name: "Close", exact: true }).click();
       await expect(form).toBeHidden();
 

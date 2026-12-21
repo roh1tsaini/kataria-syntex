@@ -43,9 +43,7 @@ function comparableMaster(value: MasterInput): MasterInput {
     seen.add(key);
     phones.push(trimmed);
   }
-  const legacyMobile = value.mobile.trim();
-  if (phones.length === 0 && legacyMobile) phones.push(legacyMobile);
-  return { ...value, phones, mobile: phones[0] ?? "" };
+  return { ...value, phones };
 }
 
 export function MasterFormPage({
@@ -170,12 +168,7 @@ export function MasterFormPage({
                   <ScreenNotice tone="error">{error}</ScreenNotice>
                 </div>
               )}
-              <MasterFields
-                value={draft}
-                onChange={setDraft}
-                errors={errors}
-                recordId={editing?.id}
-              />
+              <MasterFields value={draft} onChange={setDraft} errors={errors} />
             </fieldset>
           </form>
         </div>

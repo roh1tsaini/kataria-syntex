@@ -41,7 +41,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Business rules and fields still to decide**
 
-- **Challans:** decide permitted fields on challan rows without a box; custom challan types (heading, series, direction, columns, stock effect, numbering); statutory challan fields and copy count (confirm with Rohit's adviser).
+- **Challans:** decide permitted fields on challan rows without a box; statutory challan fields and copy count (confirm with Rohit's adviser); remaining Custom Challan details such as heading and columns.
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
 - **Packing and Challan 3-part tare rework (deferred by Rohit, do not build yet):** Rohit wants to revisit the whole Packing and Challan tare model later before deciding. Current `0.81` Challan tare puts `Base tare` at the top of the Challan as a shared weight, which does **not** match his intended workflow:
   1. **Packing entry:** header holds only Date, Color and Denier; each box row records Cones, that box's own `Base tare` (different per box/carton), and Gross weight.
@@ -50,9 +50,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
   - Still open before building: whether Packing updates at the same time as Challan, whether `Tare items` and `Extra less` apply on top of imported packed boxes, whether `Extra less` toggles between `g` and `kg`, whether row final Tare allows direct override without any `Manual` checkbox, and when to migrate Packing, Job Work Receive and Job Work Send (removing legacy `tube*` / `box*` / `manualLess` fields).
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports and stickers:** decide party report remarks meaning and relation to delivery address.
-- **Masters deletion and Recycle bin:** decide whether master records get Delete and Recycle bin support (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows. Color recipes use the Recycle bin; master deletion stays a separate decision.
-- **Duplicate master names:** `quality` rejects duplicate names after case and whitespace normalization. Decide duplicate-name and normalization rules for `company`, `party`, `color` and `tare_item`; do not invent matching rules for the other masters.
-- **GSTIN and PAN ID fields:** decide whether the optional `GSTIN` and `PAN` ID text fields on Companies and Parties, and their printed lines on challans, stay or get removed. They are ID text only; zero money, price, rate, GST amount or invoicing appears in the app ([spec.md](spec.md#firms-and-money)).
 - **Mixed-lot packed boxes (unreviewed):** confirm whether two source lots may share one box number across two rows and how partial boxes affect tare allocations before treating that inventory behavior as approved.
 - **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
 - **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
@@ -61,6 +58,10 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
   - **Consumables and materials:** dye and chemical per-kg rates (`₹` per kg per batch).
   - **Adjacent non-yarn records found in folders:** older Rajlaxmi **Servani fabrics** price list (sold by metre `"Metter"` with design codes `D.No-501..711` / `RC-5001`, shed numbers, `GST 5%`, deduction, and party price) and **staff daily-wage attendance & payroll** (`1` / `0.5` / `2` day grid, daily rate, `CASH`, `BANK`, `ADVANCE`, `NET`); decide whether fabric trading and payroll stay permanently outside this yarn app.
 - **Long-term storage capacity:** verify the 10 to 20 year storage horizon under the $0 provider baseline ([AGENTS.md](../../AGENTS.md) Section 4.2, [old-spec.md](old-spec.md#11-infra-facts)).
+
+**Block 3 pending discussion**
+
+- **Challan types (Rohit's plan, pending confirmation):** two built-in types (**Job Work Challan** linked with Job work, **Delivery Challan** linked with Orders) plus standalone **Custom Challans** (numbering and printing only, zero effect on other data), with automatic `1, 2, 3...` numbering and customizable prefix and suffix. Open questions: (a) remove the `RT1` Return challan type or keep it; (b) merge Job Work Send into Job Work Challan or keep them separate; (c) allow manual close or cancel with pending weight, or block it.
 
 **Assumptions awaiting owner confirmation**
 
@@ -77,6 +78,11 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Attach reliability:** attaching depends on WhatsApp Web's page structure, which WhatsApp changes without notice; when it breaks, users use **Show file** and drag the file in by hand until the probes in `apps/app/electron/whatsapp/whatsapp-dom.ts` are updated.
 
 ## Planned implementation
+
+**Block 3 implementation pending**
+
+- **Reject boxes:** in-app information only; never printed on challans and excluded from packed totals and Order progress ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+- **Job worker over-receipt:** receiving more yarn than sent is allowed with a warning and flagged in Match & Analysis ([spec.md](spec.md#orders-packing-job-work-and-challans)).
 
 **Orders, packing and challans**
 
@@ -103,7 +109,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
 - **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, packing and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production ([old-spec.md](old-spec.md#6-database)).
-- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes`, `20261221172618_drop_company_terms` and `20261221203156_cleanup_auth_management`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
+- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes`, `20261221172618_drop_company_terms`, `20261221203156_cleanup_auth_management` and `20261221211652_blue_kronos`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify live locks, revocation, persistent sessions and a 50-user shared-office burst against the current 30 starts per IP per 15 minutes limit.
 - **Telegram control:** verify `/setup`, `/users`, `/add_user`, `/edit_user`, `/disable_user`, `/enable_user`, `/reset_user`, `/devices`, `/revoke_device`, `/codes`, `/code`, `/events`, `/logs`, `/status`, `/whoami`, `/help` and `/start`, single-use 5-minute confirmation buttons, event audit, webhook and replay guards, and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.

@@ -1150,21 +1150,38 @@ export function ChallanForm({
     enabled: Boolean(account),
   });
 
-  const partyOptions = useMemo<PickerOption[]>(
-    () =>
-      [...parties]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((item) => ({ id: item.id, name: item.name })),
-    [parties],
-  );
+  const partyOptions = useMemo<PickerOption[]>(() => {
+    const options = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((item) => ({ id: item.id, name: item.name }));
+    if (
+      initialDraft?.partyId &&
+      !options.some((option) => option.id === initialDraft.partyId)
+    ) {
+      options.unshift({
+        id: initialDraft.partyId,
+        name: initialDraft.partyName || "Party",
+      });
+    }
+    return options;
+  }, [parties, initialDraft?.partyId, initialDraft?.partyName]);
   const qualityOptions = useMemo<PickerOption[]>(
     () => qualityPickerOptions(qualities),
     [qualities],
   );
-  const colorOptions = useMemo<PickerOption[]>(
-    () => colorPickerOptions(colorsQuery.data?.records),
-    [colorsQuery.data],
-  );
+  const colorOptions = useMemo<PickerOption[]>(() => {
+    const options = colorPickerOptions(colorsQuery.data?.records);
+    for (const row of initialDraft?.rows ?? []) {
+      if (
+        row.colorId &&
+        row.colorLabel &&
+        !options.some((option) => option.id === row.colorId)
+      ) {
+        options.unshift({ id: row.colorId, name: row.colorLabel });
+      }
+    }
+    return options;
+  }, [colorsQuery.data, initialDraft?.rows]);
   const colorNameById = useMemo(
     () => new Map(colorOptions.map((option) => [option.id, option.name])),
     [colorOptions],
@@ -1437,13 +1454,25 @@ export function ChallanForm({
       ),
     [partyMastersQuery.data, partyId],
   );
-  const partyLocations = useMemo(
-    () =>
-      selectedPartyRecord?.kind === "party"
-        ? selectedPartyRecord.locations
-        : [],
-    [selectedPartyRecord],
-  );
+  const partyLocations = useMemo(() => {
+    if (selectedPartyRecord?.kind === "party")
+      return selectedPartyRecord.locations;
+    if (
+      initialDraft &&
+      initialDraft.deliveryLocationId &&
+      initialDraft.deliveryLocationLabel &&
+      partyId === initialDraft.partyId &&
+      deliveryLocationId === initialDraft.deliveryLocationId
+    ) {
+      return [
+        {
+          id: initialDraft.deliveryLocationId,
+          address: initialDraft.deliveryLocationLabel,
+        },
+      ];
+    }
+    return [];
+  }, [selectedPartyRecord, initialDraft, partyId, deliveryLocationId]);
   const locationSelectItems = useMemo(
     () => [
       { value: NONE_LOCATION, label: "Use party address" },
@@ -1921,7 +1950,11 @@ export function ChallanForm({
     }
 
     const partyName =
-      parties.find((item) => item.id === partyId)?.name ?? "Party";
+      parties.find((item) => item.id === partyId)?.name ??
+      (initialDraft?.partyId === partyId
+        ? initialDraft.partyName
+        : undefined) ??
+      "Party";
     const parsed = challanFieldsSchema.safeParse({
       companyId,
       challanType,
