@@ -270,6 +270,8 @@
   --scanner-corner-width: 4px;
   --scanner-feedback-space: 64px;
   --content-max-auth: 448px;
+  /* The wide sign-in card pairs the form and QR panes on one surface. */
+  --content-max-auth-wide: 880px;
   /* The downloads page: wider than a sign-in card, narrower than a register. */
   --content-max-download: 960px;
   --content-max-compact: 800px;

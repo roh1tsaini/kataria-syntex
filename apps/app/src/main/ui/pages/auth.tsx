@@ -26,8 +26,9 @@ import "@/ui/styles/signed-out.css";
 
 /**
  * One sign-in screen for everyone. Phone paints the single-box sign-in form;
- * wide layouts paint a split screen with the QR panel starting automatically
- * beside the form. No extra tabs, no setup links, no delivery-channel copy.
+ * wide layouts paint one unified card pairing the form with the QR companion
+ * panel, which starts automatically. No extra tabs, no setup links, no
+ * delivery-channel copy.
  */
 export function AuthPage() {
   const configLoader = useAuth((s) => s.loadAuthConfig);
@@ -87,6 +88,57 @@ export function AuthPage() {
   if (authLoading) return <AuthSkeleton />;
 
   const siteKey = config?.turnstileSiteKey ?? null;
+  const signInSubtitle = "Enter your email or phone to get a sign-in code.";
+
+  const signInFields = (
+    <div className="flex flex-col gap-4">
+      {sessionEnded && (
+        <p className="auth-session-notice" role="status">
+          Your session ended. Sign in again. Anything you had not saved was not
+          kept.
+        </p>
+      )}
+      {!config ? (
+        error ? (
+          <div className="flex flex-col gap-3">
+            <FieldError>{error}</FieldError>
+            <Button
+              variant="outline"
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <div
+            className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
+            role="status"
+          >
+            <Spinner aria-hidden />
+            <p className="text-(length:--text-body)">
+              Loading sign-in settings…
+            </p>
+          </div>
+        )
+      ) : (
+        <LoginForm siteKey={siteKey} />
+      )}
+      {config && <FieldError>{error}</FieldError>}
+      {/* Demo mode has no accounts to sign in with, so the sample workspace
+          button stays on every layout, like the skeleton. */}
+      {demo && (
+        <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <Button
+            variant="outline"
+            disabled={demoBusy}
+            onClick={() => void openSample()}
+          >
+            Open the sample workspace
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   const loginCard = (
     <Card className="auth-card">
@@ -94,56 +146,9 @@ export function AuthPage() {
         <CardTitle className="auth-title" role="heading" aria-level={1}>
           Sign in
         </CardTitle>
+        <CardDescription>{signInSubtitle}</CardDescription>
       </CardHeader>
-      <CardContent>
-        <div className="flex flex-col gap-4">
-          {sessionEnded && (
-            <p className="auth-session-notice" role="status">
-              Your session ended. Sign in again. Anything you had not saved was
-              not kept.
-            </p>
-          )}
-          {!config ? (
-            error ? (
-              <div className="flex flex-col gap-3">
-                <FieldError>{error}</FieldError>
-                <Button
-                  variant="outline"
-                  onClick={() => setAttempt((value) => value + 1)}
-                >
-                  Try again
-                </Button>
-              </div>
-            ) : (
-              <div
-                className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground"
-                role="status"
-              >
-                <Spinner aria-hidden />
-                <p className="text-(length:--text-body)">
-                  Loading sign-in settings…
-                </p>
-              </div>
-            )
-          ) : (
-            <LoginForm siteKey={siteKey} />
-          )}
-          {config && <FieldError>{error}</FieldError>}
-          {/* Demo mode has no accounts to sign in with, so the sample
-              workspace button stays on every layout, like the skeleton. */}
-          {demo && (
-            <div className="flex flex-col gap-2 border-t border-border pt-4">
-              <Button
-                variant="outline"
-                disabled={demoBusy}
-                onClick={() => void openSample()}
-              >
-                Open the sample workspace
-              </Button>
-            </div>
-          )}
-        </div>
-      </CardContent>
+      <CardContent>{signInFields}</CardContent>
     </Card>
   );
 
@@ -157,28 +162,43 @@ export function AuthPage() {
       </header>
       <div className="auth-body">
         {showSplit ? (
-          <div className="auth-split">
-            <div className="auth-split-qr">
-              <Card className="auth-card">
-                <CardHeader>
-                  <CardTitle
-                    className="auth-title auth-title-section"
-                    role="heading"
-                    aria-level={2}
-                  >
-                    Log in via QR
-                  </CardTitle>
-                  <CardDescription>
-                    Scan with a device that is already signed in.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+          <Card className="auth-card auth-card-wide">
+            <div className="auth-split">
+              <section
+                className="auth-split-form auth-pane"
+                aria-labelledby="auth-signin-title"
+              >
+                <div className="auth-pane-inner">
+                  <header className="auth-pane-head">
+                    <h1 id="auth-signin-title" className="auth-title">
+                      Sign in
+                    </h1>
+                    <p className="auth-subtitle">{signInSubtitle}</p>
+                  </header>
+                  {signInFields}
+                </div>
+              </section>
+              <aside
+                className="auth-split-qr auth-pane"
+                aria-labelledby="auth-qr-title"
+              >
+                <div className="auth-pane-inner">
+                  <header className="auth-pane-head">
+                    <h2
+                      id="auth-qr-title"
+                      className="auth-title auth-title-section"
+                    >
+                      Log in via QR
+                    </h2>
+                    <p className="auth-subtitle">
+                      Scan with a device that is already signed in.
+                    </p>
+                  </header>
                   <QrLoginPanel siteKey={siteKey} />
-                </CardContent>
-              </Card>
+                </div>
+              </aside>
             </div>
-            <div className="auth-split-form">{loginCard}</div>
-          </div>
+          </Card>
         ) : (
           <div className="auth-frame">{loginCard}</div>
         )}

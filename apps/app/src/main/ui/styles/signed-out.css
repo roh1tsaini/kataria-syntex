@@ -31,16 +31,16 @@
   margin: 0 auto;
 }
 
-/* The mark and the appearance control sit on the form's own edges, so the
-   brand never floats away from the panel it introduces on a wide screen. */
+/* The mark and the appearance control sit on the card's own edges, so the
+   brand never floats away from the surface it introduces. */
 .auth-page .public-page-header,
 .approval-page .public-page-header {
   max-width: var(--content-max-auth);
 }
 
-/* The wide split screen pairs two cards, so its header spans both. */
+/* The wide unified card carries both panes, so its header spans the card. */
 .auth-page[data-layout="split"] .public-page-header {
-  max-width: var(--content-max-download);
+  max-width: var(--content-max-auth-wide);
 }
 
 .auth-body {
@@ -57,21 +57,72 @@
   max-width: var(--content-max-auth);
 }
 
-/* Wide split screen: the QR panel and the identifier form sit side by side,
-   each in its own card, separated by a crisp hairline gap. Solid surfaces
-   only: opaque --card fills with --border hairlines, no blur, no translucency. */
+/* Wide unified sign-in card: the identifier form and QR companion share one
+   surface, separated by one crisp internal hairline. Solid surfaces only:
+   opaque --card and --muted fills with --border hairlines, no blur, no
+   translucency. */
+.auth-card-wide {
+  --card-spacing: 0px;
+  width: 100%;
+  max-width: var(--content-max-auth-wide);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 .auth-split {
   display: grid;
   width: 100%;
-  max-width: var(--content-max-download);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-6);
-  align-items: start;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: stretch;
 }
 
-.auth-split-qr,
-.auth-split-form {
+.auth-split-form,
+.auth-split-qr {
   min-width: 0;
+}
+
+.auth-pane {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.auth-split-form {
+  padding: var(--space-6);
+}
+
+.auth-split-qr {
+  padding: var(--space-6);
+  border-inline-start: var(--border-w) solid var(--border);
+  background: var(--muted);
+  text-align: center;
+}
+
+.auth-pane-inner {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.auth-pane-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.auth-subtitle {
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+@media (width >= 900px) {
+  .auth-split-form,
+  .auth-split-qr {
+    padding: var(--space-8);
+  }
 }
 
 /* A card is a surface, not an overlay: `--radius-surface` with the shared
@@ -80,6 +131,16 @@
 .auth-card {
   --card-spacing: var(--space-4);
   border-radius: var(--radius-surface);
+}
+
+/* The primary sign-in action states its disabled state with the quiet muted
+   surface instead of a faded primary fill, and keeps the primary fill while a
+   request is in flight. */
+.auth-primary-action:disabled:not([aria-busy="true"]) {
+  border-color: var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  opacity: 1;
 }
 
 /* The server ended the session, so the card says so before the form. It is a
@@ -102,8 +163,8 @@
   letter-spacing: var(--tracking-page);
 }
 
-/* The QR panel's heading on the wide split screen steps down one rung from
-   the page title, so the two cards read as peers rather than competitors. */
+/* The QR pane's heading on the wide card steps down one rung from the page
+   title, so the two panes read as peers rather than competitors. */
 .auth-title-section {
   font-size: var(--text-title);
   letter-spacing: var(--tracking-section);
@@ -137,20 +198,20 @@
 /* The waiting page keeps polling while the other device approves, so the
    wait stays visible instead of looking frozen. */
 .auth-waiting {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   color: var(--muted-foreground);
   font-size: var(--text-dense);
   line-height: var(--leading-body);
+  text-align: center;
 }
 
 .auth-waiting-dot {
+  display: inline-block;
   width: var(--space-2);
   height: var(--space-2);
-  flex: none;
+  margin-inline-end: var(--space-2);
   border-radius: var(--radius-full);
   background: var(--primary);
+  vertical-align: middle;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -174,7 +235,8 @@
 /* Windows High Contrast: the public page's panel keeps a system edge, and the
    waiting dot takes the system highlight so the wait still reads as alive. */
 @media (forced-colors: active) {
-  .auth-card {
+  .auth-card,
+  .auth-split-qr {
     border-color: CanvasText;
   }
 
@@ -257,15 +319,16 @@
 .qr-code-frame {
   position: relative;
   display: flex;
-  width: 200px;
+  width: 216px;
   max-width: 100%;
   aspect-ratio: 1;
   align-items: center;
   justify-content: center;
   margin-inline: auto;
-  padding: var(--space-grid);
+  padding: var(--space-5);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
+  background: var(--qr-canvas);
 }
 
 .qr-code-details {
@@ -283,7 +346,7 @@
   padding: var(--space-1-5) var(--space-grid);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--muted);
+  background: var(--card);
   color: var(--foreground);
   font-family: var(--font-code);
   font-size: var(--text-section);
@@ -346,10 +409,15 @@
     padding: var(--space-10) 0 var(--space-8);
   }
 
-  /* The split screen collapses to one column on phone; the QR panel is not
+  /* The unified card stays single-column on phone; the QR pane is not
      rendered there, so only the sign-in form paints. */
   .auth-split {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-split-qr {
+    border-inline-start: 0;
+    border-block-start: var(--border-w) solid var(--border);
   }
 
   .download-content {

@@ -74,6 +74,9 @@ export function AuthSkeleton() {
               <CardTitle className="auth-title" role="heading" aria-level={1}>
                 Sign in
               </CardTitle>
+              <CardDescription>
+                Enter your email or phone to get a sign-in code.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-4">

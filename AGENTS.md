@@ -36,6 +36,7 @@
 - Tag shell differences only: `Android:`, `Web:`, `Desktop:`. Phone and wide describe form factors, never shells.
 - One fact, one owning file: check Section 5 for the owner and link to it instead of copying. State each number or limit once, in its owning section, and state shared rules once and point to them.
 - Verify every named token, file path, command, environment binding, table, migration and value against the code before writing it.
+- Check that relative links and `#anchors` resolve before finishing docs.
 - Keep text and Mermaid maps in the same owning file as paired views: each map stays inside the topic it illustrates, and both update together when a rule changes. Generated previews are views of that file, never a separate requirements source.
 - Deliver business-app docs in the repo: `apps/app/spec.md` owns rules and Mermaid maps, written directly in Markdown. Never add a generated HTML copy; T3 previews or temporary files never replace the repo deliverable.
 - Merge small topics into the owning file, and list new docs in `README.md`.
@@ -83,8 +84,10 @@
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
 - Read `AI-MODELS.md` before starting work; it owns coordinator and sub-agent roles, model selection, sub-agent count, local compute and per-task thinking levels.
-- Divide work into small, independent assignments with self-contained briefs.
-- Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
+- One capable agent handles a cohesive task end-to-end by default (research, edits, self-check, build, tests, visual inspection); do not over-divide a task into many tiny agents for speed.
+- Split work into multiple agents only when the work is genuinely large and strictly independent, keeping each agent's scope whole rather than fragmented.
+- Honor explicit single-agent requests, skipping separate audit and final-check agents when Rohit asks for one agent.
+- Brief sub-agents to act with full agency and carry their whole scope to done, rather than asking the controller at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
 

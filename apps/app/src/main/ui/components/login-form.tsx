@@ -144,6 +144,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
         <LoadingButton
           type="submit"
           size="lg"
+          className="auth-primary-action"
           loading={busy}
           disabled={busy || code.trim().length !== LOGIN_OTP_LENGTH}
         >
@@ -201,6 +202,7 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
       <LoadingButton
         type="submit"
         size="lg"
+        className="auth-primary-action"
         loading={busy}
         disabled={busy || !identifier.trim() || (needsChallenge && !token)}
       >

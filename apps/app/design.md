@@ -83,16 +83,17 @@ One bundle, one route tree and one component set serve both form factors. Only C
 | `--text-page` | 28px                                                   | 30px                                                            |
 | Navigation    | Sliding drawer, floating circles, bottom sheet islands | Persistent sidebar track, work tab bar, sticky top page actions |
 
-| Content width   | Token                    | Value  | Used by                      |
-| --------------- | ------------------------ | ------ | ---------------------------- |
-| Auth card       | `--content-max-auth`     | 448px  | Sign-in, scan approval       |
-| Downloads       | `--content-max-download` | 960px  | Downloads page               |
-| Form page       | `--content-max-form`     | 720px  | Entry forms                  |
-| Compact page    | `--content-max-compact`  | 800px  | Narrow work pages            |
-| Standard page   | `--content-max`          | 1120px | Registers and detail pages   |
-| Wide page       | `--content-max-wide`     | 1480px | Board and multi-column pages |
-| Form dialog     | `--form-dialog-w`        | 780px  | Dialog-hosted forms          |
-| Search launcher | `--palette-w`            | 680px  | Wide command palette         |
+| Content width   | Token                     | Value  | Used by                      |
+| --------------- | ------------------------- | ------ | ---------------------------- |
+| Auth card       | `--content-max-auth`      | 448px  | Phone sign-in, scan approval |
+| Wide auth card  | `--content-max-auth-wide` | 880px  | Wide sign-in                 |
+| Downloads       | `--content-max-download`  | 960px  | Downloads page               |
+| Form page       | `--content-max-form`      | 720px  | Entry forms                  |
+| Compact page    | `--content-max-compact`   | 800px  | Narrow work pages            |
+| Standard page   | `--content-max`           | 1120px | Registers and detail pages   |
+| Wide page       | `--content-max-wide`      | 1480px | Board and multi-column pages |
+| Form dialog     | `--form-dialog-w`         | 780px  | Dialog-hosted forms          |
+| Search launcher | `--palette-w`             | 680px  | Wide command palette         |
 
 - **The phone drawer is full-bleed.** Use `inset-block: 0` with no top or bottom gap; the panel keeps `width: min(320px, 100vw - 56px)`.
 - **Drawer header.** Pin it on the seamless `--sidebar` drawer canvas with no bottom hairline and `12px` bottom padding. The opaque `--card` Close circle locks to `(18, 12)` beside the `threads.` wordmark in `.shell-drawer-brand`, using `--font-brand` at `--text-brand` (`24px`). Weave the letters on the drawer's open beat and paint them instantly under reduced motion.
@@ -692,10 +693,11 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 ### Sign-in and downloads
 
 - Signed-out pages share one product identity, one appearance control and restrained panels.
-- They lead with the `threads.` wordmark alone (the signed-out `BrandLockup`, set in `--font-brand`, with no icon box and no business name beside it), and the header shares the panel's 448px column.
+- They lead with the `threads.` wordmark alone (the signed-out `BrandLockup`, set in `--font-brand`, with no icon box and no business name beside it), and the header shares the panel's own column.
 - **One login screen for everyone.** One single-box login accepts an email or phone number, then one 8-digit code step. Sign-in rules and copy: [spec.md](spec.md#sign-in-otp-and-anti-abuse-security).
 - **Phone (below 768 pixels):** the single-box login is primary, with no QR requester button. A signed-in phone scans QR codes from Settings -> Connected devices -> **Sign in device** or the camera link `/login/scan/<id>`.
-- **Wide (768 pixels and up, web and Electron):** a split screen shows the QR code already visible beside the single-box login, starting automatically once the Turnstile token arrives.
+- **Wide (768 pixels and up, web and Electron):** one unified `--card` surface at `--radius-surface` pairs the single-box sign-in form on the left with a `--muted` QR companion panel on the right, separated by one crisp internal `--border` hairline. Both panes stretch to the card's full height with their contents vertically centered, and the QR starts automatically once the Turnstile token arrives. The QR quiet zone stays opaque white with dark ink in every skin and mode.
+- The primary sign-in action rests on a quiet `--muted` fill with `--muted-foreground` ink and a `--border` edge while disabled, and keeps its primary fill with the spinner while a request runs.
 - The code prompt uses neutral copy: **Enter code** and **Code**. User-facing sign-in and code prompts never name Telegram or any delivery service.
 - A rejected code stays visible for correction, and the prompt states **It works once and stops working after 5 minutes**.
 - The QR wait keeps **Waiting for approval. Keep this page open** visible, and the 16-character QR code reads at section size in the code font so it can be read aloud.
