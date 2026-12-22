@@ -10,6 +10,7 @@ import { Link } from "react-router-dom";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import {
+  packingBoxTareBreakdown,
   packingBoxWeights,
   packingTotals,
 } from "@kataria-syntex/shared/packing-challan-core";
@@ -18,6 +19,7 @@ import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { ScreenNotice } from "./screen-notice";
+import { TareBreakdownTrigger } from "./tare-controls";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
@@ -91,7 +93,7 @@ export function PackingDetailsPage({
   const title = record.lotNo || "Packing entry";
   const financialYear = record.financialYear || financialYearLabel(record.date);
   // Packed totals count good boxes only; rejects stay separate in-app info.
-  const totals = packingTotals(record.boxes, record.tubeGrams, record.boxGrams);
+  const totals = packingTotals(record.boxes, record.tareItems);
   // Stickers print per packed box, so an all-reject entry offers none.
   const printable = record.boxes.some((box) => !box.isReject);
   const statusFor = (
@@ -112,11 +114,7 @@ export function PackingDetailsPage({
   for (const box of record.boxes) {
     if (statusFor(box).status !== "available") continue;
     availableBoxes += 1;
-    availableNetKg += packingBoxWeights(
-      box,
-      record.tubeGrams,
-      record.boxGrams,
-    ).netKg;
+    availableNetKg += packingBoxWeights(box, record.tareItems).netKg;
   }
   const moreItems: MoreMenuItem[] = [
     ...(printable
@@ -260,20 +258,10 @@ export function PackingDetailsPage({
             </dd>
           </div>
           <div>
-            <dt>Tube tare</dt>
+            <dt>Tare items</dt>
             <dd>
-              {record.tubeTareLabel ? (
-                record.tubeTareLabel
-              ) : (
-                <MutedValue>None</MutedValue>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Box tare</dt>
-            <dd>
-              {record.boxTareLabel ? (
-                record.boxTareLabel
+              {record.tareItems.length > 0 ? (
+                record.tareItems.map((item) => item.label).join(", ")
               ) : (
                 <MutedValue>None</MutedValue>
               )}
@@ -301,11 +289,8 @@ export function PackingDetailsPage({
       <section className="job-section" aria-label="Boxes">
         <h2 className="job-detail-title">Boxes</h2>
         {record.boxes.map((box, index) => {
-          const weights = packingBoxWeights(
-            box,
-            record.tubeGrams,
-            record.boxGrams,
-          );
+          const weights = packingBoxWeights(box, record.tareItems);
+          const breakdown = packingBoxTareBreakdown(box, record.tareItems);
           const boxTitle = box.boxNo.trim() || `Box ${index + 1}`;
           const status = statusFor(box);
           return (
@@ -326,7 +311,12 @@ export function PackingDetailsPage({
                 <div>
                   <dt>Tare weight</dt>
                   <dd>
-                    <KgValue kg={weights.lessKg} />
+                    <TareBreakdownTrigger
+                      breakdown={breakdown}
+                      label={`Tare breakdown, ${boxTitle}`}
+                    >
+                      <KgValue kg={weights.lessKg} />
+                    </TareBreakdownTrigger>
                   </dd>
                 </div>
                 <div>

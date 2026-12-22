@@ -733,14 +733,14 @@ export function demoOperationRegisters(
     const needs = new Map<string, number>();
     if (!record || isPacking(record) || isReceive(record)) return needs;
     if (isCustomChallan(record)) return needs;
-    const tare = isChallan(record) ? record : undefined;
+    const tareItems = isChallan(record) ? record.tareItems : undefined;
     for (const row of record.rows) {
       if (!row.sourceBatchId) continue;
       needs.set(
         row.sourceBatchId,
         roundKg3(
           (needs.get(row.sourceBatchId) ?? 0) +
-            challanRowWeights(row, tare).netKg,
+            challanRowWeights(row, tareItems).netKg,
         ),
       );
     }
@@ -766,8 +766,8 @@ export function demoOperationRegisters(
     before: JobWorkReceiveRecord,
     after: JobWorkReceiveRecord,
   ): boolean {
-    const ow = packingBoxWeights(beforeRow, before.tubeGrams, before.boxGrams);
-    const nw = packingBoxWeights(afterRow, after.tubeGrams, after.boxGrams);
+    const ow = packingBoxWeights(beforeRow, before.tareItems);
+    const nw = packingBoxWeights(afterRow, after.tareItems);
     return (
       ow.grossKg === nw.grossKg &&
       ow.lessKg === nw.lessKg &&
@@ -820,12 +820,8 @@ export function demoOperationRegisters(
         ) {
           throw new RegisterError("operation_stock_in_use");
         }
-        const ow = packingBoxWeights(oldBox, before.tubeGrams, before.boxGrams);
-        const nw = packingBoxWeights(
-          nextBox,
-          nextPacking.tubeGrams,
-          nextPacking.boxGrams,
-        );
+        const ow = packingBoxWeights(oldBox, before.tareItems);
+        const nw = packingBoxWeights(nextBox, nextPacking.tareItems);
         if (
           ow.grossKg !== nw.grossKg ||
           ow.lessKg !== nw.lessKg ||
@@ -968,11 +964,7 @@ export function demoOperationRegisters(
         if (lockedIds.has(box.batchId)) continue;
         const existing = packed.get(box.batchId);
         if (existing && existing.allocatedKg > 0) continue;
-        const weights = packingBoxWeights(
-          box,
-          nextPacking.tubeGrams,
-          nextPacking.boxGrams,
-        );
+        const weights = packingBoxWeights(box, nextPacking.tareItems);
         packed.set(box.batchId, {
           id: box.batchId,
           company,
@@ -1030,11 +1022,7 @@ export function demoOperationRegisters(
             continue;
           }
           if (packed.has(row.batchId)) continue;
-          const weights = packingBoxWeights(
-            row,
-            after.tubeGrams,
-            after.boxGrams,
-          );
+          const weights = packingBoxWeights(row, after.tareItems);
           packed.set(row.batchId, {
             id: row.batchId,
             company,
@@ -1079,8 +1067,7 @@ export function demoOperationRegisters(
             colorId: row.colorId,
             colorLabel: row.colorLabel,
             boxNo: row.boxNo,
-            goodKg: packingBoxWeights(row, after.tubeGrams, after.boxGrams)
-              .netKg,
+            goodKg: packingBoxWeights(row, after.tareItems).netKg,
             cones: Number(row.cones) || 0,
           });
         }
@@ -1271,8 +1258,7 @@ export function demoOperationRegisters(
       if (status === "available") {
         availableBoxes++;
         availableNetKg +=
-          row?.kg ??
-          packingBoxWeights(box, record.tubeGrams, record.boxGrams).netKg;
+          row?.kg ?? packingBoxWeights(box, record.tareItems).netKg;
       }
       return {
         batchId: box.batchId,
@@ -1301,8 +1287,7 @@ export function demoOperationRegisters(
         continue;
       packedKg += packingTotals(
         entry.record.boxes,
-        entry.record.tubeGrams,
-        entry.record.boxGrams,
+        entry.record.tareItems,
       ).totalNetKg;
     }
     // Cartons that arrived already packed count as packed from the start.
@@ -1612,8 +1597,7 @@ export function demoOperationRegisters(
   function sortValue(record: Entry, sort: string): string | number | null {
     if (sort === "netKg") {
       if (isPacking(record))
-        return packingTotals(record.boxes, record.tubeGrams, record.boxGrams)
-          .totalNetKg;
+        return packingTotals(record.boxes, record.tareItems).totalNetKg;
       return record.totalNetKg;
     }
     if (sort === "lotNo" && isPacking(record))
@@ -1642,7 +1626,7 @@ export function demoOperationRegisters(
       let totalCones = 0;
       for (const row of matching) {
         if (!isPacking(row)) continue;
-        const totals = packingTotals(row.boxes, row.tubeGrams, row.boxGrams);
+        const totals = packingTotals(row.boxes, row.tareItems);
         totalBoxes += row.boxes.filter((box) => !box.isReject).length;
         rejectBoxes += totals.rejectBoxes;
         rejectNetKg += totals.rejectNetKg;
@@ -1912,9 +1896,7 @@ export function demoOperationRegisters(
         throw new RegisterError("invalid_request", 400);
       }
     }
-    const weights = rows.map((row) =>
-      packingBoxWeights(row, fields.tubeGrams, fields.boxGrams),
-    );
+    const weights = rows.map((row) => packingBoxWeights(row, fields.tareItems));
     const totalGoodKg = roundKg3(
       rows.reduce(
         (sum, row, index) =>
@@ -2395,8 +2377,7 @@ export function demoOperationRegisters(
                 throw new RegisterError("invalid_request", 400);
               let packedKg = packingTotals(
                 record.boxes,
-                record.tubeGrams,
-                record.boxGrams,
+                record.tareItems,
               ).totalNetKg;
               for (const entry of records.values()) {
                 if (
@@ -2408,8 +2389,7 @@ export function demoOperationRegisters(
                 )
                   packedKg += packingTotals(
                     entry.record.boxes,
-                    entry.record.tubeGrams,
-                    entry.record.boxGrams,
+                    entry.record.tareItems,
                   ).totalNetKg;
               }
               if (packedKg > source.record.totalGoodKg + 0.0005)
@@ -2829,8 +2809,7 @@ export function demoOperationRegisters(
               : `${(record as JobWorkReceiveRecord).receiveNo} · ${(record as JobWorkReceiveRecord).jobWorkerName}`,
         description: `${fmtDay(record.date)} · ${fmtKg(
           isPacking(record)
-            ? packingTotals(record.boxes, record.tubeGrams, record.boxGrams)
-                .totalNetKg
+            ? packingTotals(record.boxes, record.tareItems).totalNetKg
             : record.totalNetKg,
         )} kg`,
         companyName:

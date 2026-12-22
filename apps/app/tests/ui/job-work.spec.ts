@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 import type { createDemoApi } from "../../scripts/demo/api";
-import { expect, registerRows, test } from "./fixtures/app";
+import {
+  closeTareBreakdown,
+  expect,
+  expectLockedMutedNet,
+  openTareBreakdown,
+  pickTareItems,
+  registerRows,
+  test,
+} from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 const THEMES = ["light", "dark"] as const;
@@ -241,6 +249,7 @@ async function lockBoxesOnDeliveryChallan(
       bags: "1",
       cones: String(item.box.cones),
       grossKg: String(item.box.grossKg),
+      baseTareKg: "",
       lessKg: String(item.box.lessKg),
     };
   });
@@ -264,6 +273,7 @@ async function lockBoxesOnDeliveryChallan(
         partyName: "Shah Textiles",
         deliveryLocationId: null,
         deliveryLocationLabel: "",
+        tareItems: [],
         remarks: "",
         rows,
       },
@@ -356,17 +366,11 @@ async function createLinkedReceive(
           sendLinks: [{ sendId, sendNo: "" }],
           closeLinkedSends: false,
           alreadyPacked: false,
-          tubeTareId: null,
-          tubeTareLabel: "",
-          tubeGrams: 0,
-          boxTareId: null,
-          boxTareLabel: "",
-          boxGrams: 0,
+          tareItems: [],
           remarks: "",
           rows: [
             {
               key: crypto.randomUUID(),
-              unit: "kg",
               boxNo: "",
               lotNo,
               denier: "150/48",
@@ -374,9 +378,9 @@ async function createLinkedReceive(
               colorLabel: "",
               bags: "1",
               cones: "1",
-              gross: grossKg,
-              manualLess: true,
-              less: "0",
+              grossKg,
+              baseTareKg: "",
+              lessKg: "0",
               isReject: false,
               rejectNote: "",
             },
@@ -1086,6 +1090,9 @@ for (const theme of THEMES) {
 
     const form = page.locator('[data-work-page="job-work-receive-form"]');
     await expect(form).toBeVisible();
+    await expect(
+      form.getByRole("button", { name: /^Tare items/ }),
+    ).toBeDisabled();
 
     // The Already packed for sale switch is disabled while locked rows exist.
     const alreadyPacked = form.getByLabel("Already packed for sale", {
@@ -1119,6 +1126,21 @@ for (const theme of THEMES) {
       await expect(
         sheet.getByLabel("Box number", { exact: true }),
       ).toHaveAttribute("readonly", "");
+      await expect(
+        sheet.getByLabel("Lot number", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
+      ).toBeDisabled();
+      await expect(
+        sheet.getByRole("combobox", { name: "Color", exact: true }),
+      ).toBeDisabled();
+      await expect(
+        sheet.getByLabel("Base tare", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        sheet.getByLabel("Tare weight", { exact: true }),
+      ).toHaveAttribute("readonly", "");
       // A locked row's sheet commits with Done, not Save changes.
       await expect(
         sheet.getByRole("button", { name: "Done", exact: true }),
@@ -1145,6 +1167,24 @@ for (const theme of THEMES) {
       ).toHaveAttribute("readonly", "");
       await expect(
         row1.getByLabel("Box number, Row 1", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        row1.getByLabel("Lot number, Row 1", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        row1.getByRole("combobox", {
+          name: "Denier / quality, Row 1",
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await expect(
+        row1.getByRole("combobox", { name: "Color, Row 1", exact: true }),
+      ).toBeDisabled();
+      await expect(
+        row1.getByLabel("Base tare, Row 1", { exact: true }),
+      ).toHaveAttribute("readonly", "");
+      await expect(
+        row1.getByLabel("Tare weight, Row 1", { exact: true }),
       ).toHaveAttribute("readonly", "");
       await expect(
         row1.getByRole("button", { name: /^Remove row/ }),
@@ -1221,4 +1261,117 @@ test("the phone send island offers Add & next on a new loose row and keeps an in
   await expect(
     sheet.getByText("Enter a lot number or box number."),
   ).toBeVisible();
+});
+
+test("Job Work Challan keeps simple Gross, Tare and locked Net without tare items", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/job-work?task=new");
+  const form = page.locator('[data-work-page="job-work-send-form"]');
+  await expect(form).toBeVisible();
+  await expect(form.getByRole("button", { name: /^Tare items/ })).toHaveCount(
+    0,
+  );
+  await expect(form.getByRole("checkbox", { name: /Manual/i })).toHaveCount(0);
+
+  let rowScope: Locator;
+  if (isMobile) {
+    rowScope = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Add loose row", exact: true }),
+      "Add row",
+    );
+  } else {
+    rowScope = form.locator("tr.entry-row").first();
+  }
+  const suffix = isMobile ? "" : ", Row 1";
+  await expect(
+    rowScope.getByLabel(`Base tare${suffix}`, { exact: true }),
+  ).toHaveCount(0);
+  await rowScope
+    .getByLabel(`Gross weight${suffix}`, { exact: true })
+    .fill("10");
+  await rowScope.getByLabel(`Tare weight${suffix}`, { exact: true }).fill("2");
+  const net = isMobile
+    ? rowScope.locator("output.draft-derived-value").last()
+    : rowScope.locator("div.entry-cell-derived");
+  await expectLockedMutedNet(net, "8");
+  if (isMobile) {
+    await rowScope.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(rowScope).toBeHidden();
+  }
+});
+
+test("job work receive tare items drive formula tare, direct override and Use formula", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/job-work?tab=received&task=new");
+  const form = page.locator('[data-work-page="job-work-receive-form"]');
+  await expect(form).toBeVisible();
+  await expect(form.getByRole("checkbox", { name: /Manual/i })).toHaveCount(0);
+  await expect(
+    form.getByRole("group", { name: "Weight unit", exact: true }),
+  ).toHaveCount(0);
+  await pickTareItems(
+    page,
+    form,
+    [/^Paper tube · 0\.025 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
+    isMobile,
+  );
+  const strip = form.getByRole("button", { name: /^Tare items/ });
+  await expect(strip).toContainText("2 items");
+
+  let rowScope: Locator;
+  if (isMobile) {
+    rowScope = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Add row", exact: true }),
+      "Add row",
+    );
+  } else {
+    rowScope = form.locator("tr.entry-row").first();
+  }
+  const suffix = isMobile ? "" : ", Row 1";
+  const gross = rowScope.getByLabel(`Gross weight${suffix}`, { exact: true });
+  const cones = rowScope.getByLabel(`Cones${suffix}`, { exact: true });
+  const base = rowScope.getByLabel(`Base tare${suffix}`, { exact: true });
+  const tare = rowScope.getByLabel(`Tare weight${suffix}`, { exact: true });
+  await gross.fill("10");
+  await cones.fill("10");
+  await expect(base).toHaveAttribute("placeholder", "0");
+  await base.fill("0.5");
+  await expect(tare).toHaveValue("2.61");
+  const net = isMobile
+    ? rowScope.locator("output.draft-derived-value").last()
+    : rowScope.locator("output.entry-cell-derived");
+  await expectLockedMutedNet(net, "7.39");
+
+  const breakdown = rowScope.getByRole("button", {
+    name: `Tare breakdown${suffix}`,
+    exact: true,
+  });
+  let popover = await openTareBreakdown(page, breakdown, isMobile);
+  await expect(popover).toContainText("Paper tube (0.025 kg) x 10 = 0.25 kg");
+  await expect(popover).toContainText("Carton (1.86 kg, per row)");
+  await expect(popover).toContainText("Base tare (0.5 kg)");
+  await expect(popover).toContainText("Total = 2.61 kg");
+  await closeTareBreakdown(page, breakdown, popover, isMobile);
+
+  await tare.fill("1.5");
+  await expect(tare).toHaveValue("1.5");
+  await expect(net).toContainText("8.5");
+  popover = await openTareBreakdown(page, breakdown, isMobile);
+  await expect(popover).toContainText("Entered directly: 1.5 kg");
+  await popover
+    .getByRole("button", { name: "Use formula", exact: true })
+    .click();
+  await expect(popover).toBeHidden();
+  await expect(tare).toHaveValue("2.61");
+  await expect(net).toContainText("7.39");
+  if (isMobile) {
+    await rowScope.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(rowScope).toBeHidden();
+  }
 });

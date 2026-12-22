@@ -80,7 +80,6 @@ function makeReceive(
       rows: [
         {
           key: "row-1",
-          unit: "kg",
           boxNo: "",
           lotNo: "LOT-1",
           denier: "150D/48",
@@ -88,9 +87,9 @@ function makeReceive(
           colorLabel: "",
           bags: "1",
           cones: "5",
-          gross: String(goodKg),
-          manualLess: false,
-          less: "",
+          grossKg: String(goodKg),
+          baseTareKg: "",
+          lessKg: null,
           isReject: false,
           rejectNote: "",
         },

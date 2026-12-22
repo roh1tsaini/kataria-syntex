@@ -1,8 +1,11 @@
 import {
   CHALLAN_SERIES,
   challanRowWeights,
+  directRowWeights,
+  formatTareAppliesTo,
   packingBoxWeights,
   packingTotals,
+  parseKg,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type {
@@ -94,8 +97,24 @@ export function compareFields(
   });
 }
 
+function tareItemsField(items: PackingRecord["tareItems"]): DiffField {
+  return diffField(
+    "tareItems",
+    "Tare items",
+    items
+      .map(
+        (item) =>
+          `${item.label} · ${fmtKg(item.weightKg)} kg · ${formatTareAppliesTo(item.appliesTo)}`,
+      )
+      .join(", "),
+    items
+      .map((item) => `${item.id}:${item.weightKg}:${item.appliesTo}`)
+      .join("|"),
+  );
+}
+
 export function packingFields(data: PackingRecord): DiffField[] {
-  const totals = packingTotals(data.boxes, data.tubeGrams, data.boxGrams);
+  const totals = packingTotals(data.boxes, data.tareItems);
   return [
     {
       key: "date",
@@ -113,18 +132,7 @@ export function packingFields(data: PackingRecord): DiffField[] {
       identity: data.colorId ?? "",
     },
     diffField("denier", "Denier / quality", data.denier),
-    diffField(
-      "tubeTare",
-      "Tube tare",
-      data.tubeTareLabel,
-      `${data.tubeTareId ?? ""}:${data.tubeGrams}`,
-    ),
-    diffField(
-      "boxTare",
-      "Box tare",
-      data.boxTareLabel,
-      `${data.boxTareId ?? ""}:${data.boxGrams}`,
-    ),
+    tareItemsField(data.tareItems),
     diffField("remarks", "Remarks", data.remarks),
     {
       key: "totals",
@@ -132,13 +140,15 @@ export function packingFields(data: PackingRecord): DiffField[] {
       value: `${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"} · ${totals.totalCones} cones · ${fmtKg(totals.totalNetKg)} kg net`,
     },
     ...data.boxes.map((box, index) => {
-      const weights = packingBoxWeights(box, data.tubeGrams, data.boxGrams);
+      const weights = packingBoxWeights(box, data.tareItems);
+      const baseTareKg = parseKg(box.baseTareKg);
       return {
         key: `box:${box.key}`,
         label: box.boxNo || `Box ${index + 1}`,
         value: [
           `Gross ${fmtKg(weights.grossKg)} kg`,
-          `Tare ${fmtKg(weights.lessKg)} kg${box.manualLess ? " (manual)" : ""}`,
+          baseTareKg > 0 && `Base tare ${fmtKg(baseTareKg)} kg`,
+          `Tare ${fmtKg(weights.lessKg)} kg`,
           `Net ${fmtKg(weights.netKg)} kg`,
           `${weights.cones} cones`,
           box.isReject
@@ -189,6 +199,7 @@ export function challanFields(data: ChallanRecord): DiffField[] {
       data.deliveryLocationLabel,
       data.deliveryLocationId ?? "",
     ),
+    tareItemsField(data.tareItems),
     diffField("remarks", "Remarks", data.remarks),
     diffField("reason", "Change reason", data.reason),
     {
@@ -197,7 +208,8 @@ export function challanFields(data: ChallanRecord): DiffField[] {
       value: `${data.totalRows} ${data.totalRows === 1 ? "row" : "rows"} · ${data.totalCones} cones · ${fmtKg(data.totalNetKg)} kg net`,
     },
     ...data.rows.map((row, index) => {
-      const weights = challanRowWeights(row, data);
+      const weights = challanRowWeights(row, data.tareItems);
+      const baseTareKg = parseKg(row.baseTareKg);
       return {
         key: `row:${row.key}`,
         label: `Row ${index + 1}`,
@@ -209,6 +221,9 @@ export function challanFields(data: ChallanRecord): DiffField[] {
           row.bags ? `${row.bags} bags` : null,
           row.cones ? `${row.cones} cones` : null,
           `Gross ${fmtKg(weights.grossKg)} kg`,
+          !row.sourceBatchId &&
+            baseTareKg > 0 &&
+            `Base tare ${fmtKg(baseTareKg)} kg`,
           `Tare ${fmtKg(weights.lessKg)} kg`,
           `Net ${fmtKg(weights.netKg)} kg`,
         ]
@@ -254,7 +269,8 @@ export function masterFields(data: MasterInput): DiffField[] {
     }
   }
   if (data.kind === "tare_item") {
-    add("grams", "Weight (g)", data.grams ?? 0);
+    add("weightKg", "Weight (kg)", data.weightKg ?? 0);
+    add("appliesTo", "Applies to", formatTareAppliesTo(data.appliesTo));
   }
   return fields;
 }
@@ -391,7 +407,7 @@ export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
       value: `${data.totalRows} ${data.totalRows === 1 ? "row" : "rows"} · ${data.totalCones} cones · ${fmtKg(data.totalNetKg)} kg net`,
     },
     ...data.rows.map((row, index) => {
-      const weights = challanRowWeights(row);
+      const weights = directRowWeights(row.grossKg, row.lessKg);
       return {
         key: `row:${row.key}`,
         label: `Row ${index + 1}`,
@@ -440,18 +456,7 @@ export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
     ),
     diffField("closeLinkedSends", "Closed linked sends", data.closeLinkedSends),
     diffField("alreadyPacked", "Already packed for sale", data.alreadyPacked),
-    diffField(
-      "tubeTare",
-      "Tube tare",
-      data.tubeTareLabel,
-      `${data.tubeTareId ?? ""}:${data.tubeGrams}`,
-    ),
-    diffField(
-      "boxTare",
-      "Box tare",
-      data.boxTareLabel,
-      `${data.boxTareId ?? ""}:${data.boxGrams}`,
-    ),
+    tareItemsField(data.tareItems),
     diffField("remarks", "Remarks", data.remarks),
     diffField("reason", "Change reason", data.reason),
     {
@@ -460,7 +465,8 @@ export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
       value: `${data.totalRows} ${data.totalRows === 1 ? "row" : "rows"} · ${data.totalCones} cones · ${fmtKg(data.totalGoodKg)} kg good · ${fmtKg(data.totalRejectKg)} kg reject · ${fmtKg(data.totalNetKg)} kg net`,
     },
     ...data.rows.map((row, index) => {
-      const weights = packingBoxWeights(row, data.tubeGrams, data.boxGrams);
+      const weights = packingBoxWeights(row, data.tareItems);
+      const baseTareKg = parseKg(row.baseTareKg);
       return {
         key: `row:${row.key}`,
         label: row.boxNo ? `Box ${row.boxNo}` : `Row ${index + 1}`,
@@ -471,7 +477,8 @@ export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
           row.bags ? `${row.bags} bags` : null,
           `${weights.cones} cones`,
           `Gross ${fmtKg(weights.grossKg)} kg`,
-          `Tare ${fmtKg(weights.lessKg)} kg${row.manualLess ? " (manual)" : ""}`,
+          baseTareKg > 0 && `Base tare ${fmtKg(baseTareKg)} kg`,
+          `Tare ${fmtKg(weights.lessKg)} kg`,
           `Net ${fmtKg(weights.netKg)} kg`,
           row.isReject
             ? row.rejectNote

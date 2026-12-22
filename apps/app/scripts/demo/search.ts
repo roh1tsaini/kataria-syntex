@@ -4,6 +4,7 @@ import {
   packingTotals,
   searchQuerySchema,
   searchResponseSchema,
+  TARE_APPLIES_TO_LABELS,
   type ChallanRecord,
   type MasterRecord,
   type SearchResponse,
@@ -110,7 +111,7 @@ export function demoSearchApi({
             boxes.length > 1
               ? `${boxes[0]}–${boxes[boxes.length - 1]}`
               : (boxes[0] ?? "");
-          const totals = packingTotals(r.boxes, r.tubeGrams, r.boxGrams);
+          const totals = packingTotals(r.boxes, r.tareItems);
           return {
             id: r.id,
             category: "packing",
@@ -286,7 +287,11 @@ export function demoSearchApi({
             case "quality":
               return [master.name];
             case "tare_item":
-              return [master.name, `${master.grams ?? 0} g`];
+              return [
+                master.name,
+                `${master.weightKg ?? 0} kg`,
+                TARE_APPLIES_TO_LABELS[master.appliesTo],
+              ];
           }
         })()
           .filter(Boolean)

@@ -345,7 +345,7 @@ export async function listRecycleBinPage(
       case "color":
         return sql<string>`'Master record'`;
       case "tare_item":
-        return sql<string>`concat(coalesce(${tareItems.grams}, 0), ' g')`;
+        return sql<string>`concat(coalesce(${tareItems.weightKg}, 0), ' kg · ', case when ${tareItems.appliesTo} = 'row' then 'Per row' else 'Per cone' end)`;
     }
   };
   const masterResultsPromise = Promise.all(

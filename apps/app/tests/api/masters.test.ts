@@ -132,7 +132,13 @@ function fullRow(
     case "color":
       return { id: "row-1", name, ...timestamps };
     case "tare_item":
-      return { id: "row-1", name, grams: null, ...timestamps };
+      return {
+        id: "row-1",
+        name,
+        weight_kg: null,
+        applies_to: "cone",
+        ...timestamps,
+      };
   }
 }
 

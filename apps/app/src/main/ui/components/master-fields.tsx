@@ -9,6 +9,8 @@ import {
 import { Plus, Trash, X } from "lucide-react";
 import {
   masterInputSchema,
+  TARE_APPLIES_TO,
+  TARE_APPLIES_TO_LABELS,
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
 import { Button } from "@/ui/components/ui/button";
@@ -189,19 +191,17 @@ const NumberField = memo(function NumberField({
   );
 });
 
-/** A numeric weight that staff may type or scan; keeps partial typing like "1.". */
+/** A kilogram weight that staff may type; keeps partial typing like "1.". */
 const WeightNumberField = memo(function WeightNumberField({
   label,
   value,
   onChange,
-  unit,
   hint,
   error,
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
-  unit: "kg" | "g";
   hint?: string;
   error?: string;
 }) {
@@ -211,7 +211,6 @@ const WeightNumberField = memo(function WeightNumberField({
   if (!Object.is(value, shown)) {
     setShown(value);
     const typed = text.trim() === "" ? null : Number(text);
-    // Unit conversion can add float noise; keep what staff typed when it matches.
     const same =
       typed === null || value === null
         ? typed === value
@@ -224,7 +223,6 @@ const WeightNumberField = memo(function WeightNumberField({
       <WeightInput
         id={id}
         label={label}
-        unit={unit}
         value={text}
         onChange={(next) => {
           setText(next);
@@ -378,67 +376,6 @@ function PhoneListField({
   );
 }
 
-function TareWeightFields({
-  value,
-  onChange,
-  error,
-}: {
-  value: number | null;
-  onChange: (grams: number | null) => void;
-  error?: string;
-}) {
-  const [unit, setUnit] = useState<"kg" | "g">("kg");
-  const factor = unit === "kg" ? 1000 : 1;
-  const headId = useId();
-  // The section head (the Weight title with the kg/g switch) and the weight
-  // input stay in one tight stack, so the switch always reads as attached to
-  // the field it units instead of orphaned above a section gap. The input
-  // takes the section's full width, so a wide form never leaves a half-empty
-  // grid row beside a lone weight field.
-  return (
-    <section className="master-weight-section" aria-labelledby={headId}>
-      <div className="receipt-weights-head">
-        <h3 id={headId} className="form-section-title">
-          Weight
-        </h3>
-        <SlidingChoiceGroup
-          role="group"
-          aria-label="Weight unit"
-          className="receipt-unit-switch"
-        >
-          {(["kg", "g"] as const).map((option) => {
-            const active = unit === option;
-            return (
-              <Button
-                key={option}
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-pressed={active}
-                data-choice-item=""
-                onClick={() => setUnit(option)}
-              >
-                <SlidingChoiceIndicator active={active} />
-                {option}
-              </Button>
-            );
-          })}
-        </SlidingChoiceGroup>
-      </div>
-      <WeightNumberField
-        label={`Weight per piece (${unit})`}
-        unit={unit}
-        value={value === null ? null : value / factor}
-        onChange={(weight) =>
-          onChange(weight === null ? null : weight * factor)
-        }
-        hint={value === null ? "Leave blank for 0 g." : undefined}
-        error={error}
-      />
-    </section>
-  );
-}
-
 export function MasterFields({
   value,
   onChange,
@@ -523,6 +460,7 @@ export function MasterFields({
     return handler;
   };
   const sectionId = useId();
+  const appliesToId = useId();
   const nameField = (
     <TextField
       label="Name"
@@ -874,11 +812,42 @@ export function MasterFields({
         </>
       )}
       {value.kind === "tare_item" && (
-        <TareWeightFields
-          value={value.grams}
-          onChange={(grams) => onChange({ ...value, grams })}
-          error={errors.grams}
-        />
+        <div className="master-field-grid">
+          <WeightNumberField
+            label="Weight (kg)"
+            value={value.weightKg}
+            onChange={(weightKg) => onChange({ ...value, weightKg })}
+            hint="Leave blank for 0 kg."
+            error={errors.weightKg}
+          />
+          <Field data-invalid={Boolean(errors.appliesTo) || undefined}>
+            <FieldLabel id={appliesToId}>Applies to</FieldLabel>
+            <SlidingChoiceGroup
+              role="group"
+              aria-labelledby={appliesToId}
+              className="segmented-choice"
+            >
+              {TARE_APPLIES_TO.map((option) => {
+                const active = value.appliesTo === option;
+                return (
+                  <Button
+                    key={option}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={active}
+                    data-choice-item=""
+                    onClick={() => onChange({ ...value, appliesTo: option })}
+                  >
+                    <SlidingChoiceIndicator active={active} />
+                    {TARE_APPLIES_TO_LABELS[option]}
+                  </Button>
+                );
+              })}
+            </SlidingChoiceGroup>
+            {errors.appliesTo && <FieldError>{errors.appliesTo}</FieldError>}
+          </Field>
+        </div>
       )}
     </div>
   );

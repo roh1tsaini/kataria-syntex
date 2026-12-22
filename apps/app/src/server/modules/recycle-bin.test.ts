@@ -137,22 +137,16 @@ describe("listRecycleBinPage", () => {
             colorId: null,
             colorLabel: "",
             denier: "150D/48",
-            tubeTareId: null,
-            tubeTareLabel: "None (0 g)",
-            tubeGrams: 0,
-            boxTareId: null,
-            boxTareLabel: "None (0 g)",
-            boxGrams: 0,
+            tareItems: [],
             remarks: "",
             boxes: [
               {
                 key: "box-1",
                 boxNo: `BOX-${index + 1}`,
-                unit: "kg",
-                gross: "10",
+                grossKg: "10",
                 cones: "10",
-                manualLess: false,
-                less: "",
+                baseTareKg: "",
+                lessKg: null,
                 isReject: false,
                 rejectNote: "",
                 batchId: `batch-${index + 1}`,
@@ -443,22 +437,16 @@ describe("firm scoping in the recycle bin", () => {
       colorId: null,
       colorLabel: "",
       denier: "150D/48",
-      tubeTareId: null,
-      tubeTareLabel: "None (0 g)",
-      tubeGrams: 0,
-      boxTareId: null,
-      boxTareLabel: "None (0 g)",
-      boxGrams: 0,
+      tareItems: [],
       remarks: "",
       boxes: [
         {
           key: "box-1",
           boxNo: "BOX-1",
-          unit: "kg",
-          gross: "10",
+          grossKg: "10",
           cones: "10",
-          manualLess: false,
-          less: "",
+          baseTareKg: "",
+          lessKg: null,
           isReject: false,
           rejectNote: "",
           batchId: "batch-1",
@@ -565,22 +553,16 @@ describe("legacy packing recycle descriptions", () => {
       colorId: null,
       colorLabel: "",
       denier: "150D/48",
-      tubeTareId: null,
-      tubeTareLabel: "None (0 g)",
-      tubeGrams: 0,
-      boxTareId: null,
-      boxTareLabel: "None (0 g)",
-      boxGrams: 0,
+      tareItems: [],
       remarks: "",
       boxes: [
         {
           key: "box-1",
           boxNo: "BOX-1",
-          unit: "kg",
-          gross: "10",
+          grossKg: "10",
           cones: "10",
-          manualLess: false,
-          less: "",
+          baseTareKg: "",
+          lessKg: null,
           isReject: false,
           rejectNote: "",
           batchId: "batch-1",
@@ -588,11 +570,10 @@ describe("legacy packing recycle descriptions", () => {
         {
           key: "box-2",
           boxNo: "BOX-2",
-          unit: "kg",
-          gross: "5",
+          grossKg: "5",
           cones: "5",
-          manualLess: false,
-          less: "",
+          baseTareKg: "",
+          lessKg: null,
           isReject: true,
           rejectNote: "Stained",
           batchId: "batch-2",
@@ -695,7 +676,7 @@ describe("master recycle items", () => {
         {
           id: "tare-1",
           name: "Paper tube",
-          description: "25 g",
+          description: "0.025 kg · Per cone",
           deletedAt: "2026-11-25T06:00:00.000Z",
         },
       ],
@@ -745,5 +726,16 @@ describe("master recycle items", () => {
       expect(batch).not.toContain("company_id");
       expect(batch).not.toContain("firm-a");
     }
+    const tareQuery = queries.find(
+      (query) =>
+        query.includes("from `tare_items`") && query.includes("limit 51"),
+    );
+    expect(tareQuery).toContain("`tare_items`.`weight_kg`");
+    expect(tareQuery).toContain("`tare_items`.`applies_to`");
+    expect(tareQuery).toContain("' kg · '");
+    expect(tareQuery).toContain("'Per row'");
+    expect(tareQuery).toContain("'Per cone'");
+    const tareItem = page.items.find((item) => item.entity === "tare_item");
+    expect(tareItem?.description).toBe("0.025 kg · Per cone");
   });
 });

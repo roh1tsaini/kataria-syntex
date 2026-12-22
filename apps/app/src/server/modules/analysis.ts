@@ -79,7 +79,7 @@ function daysBetween(from: string, to: string): number {
 }
 
 function packingGoodTotals(record: PackingRecord) {
-  return packingTotals(record.boxes, record.tubeGrams, record.boxGrams);
+  return packingTotals(record.boxes, record.tareItems);
 }
 
 function haystack(values: readonly (string | number | null | undefined)[]) {
@@ -289,11 +289,7 @@ function jobWorkerBalances(decoded: Decoded): JobWorkerBalanceRow[] {
         row.colorId,
         row.colorLabel,
       );
-      const weight = packingBoxWeights(
-        row,
-        receive.tubeGrams,
-        receive.boxGrams,
-      ).netKg;
+      const weight = packingBoxWeights(row, receive.tareItems).netKg;
       const cones = Math.round(Number(row.cones) || 0);
       if (row.isReject) {
         balance.rejectKg += weight;
@@ -452,7 +448,7 @@ function godownRows(
     for (const row of receive.rows) {
       if (row.isReject) continue;
       entry(row.lotNo, row.denier, row.colorId, row.colorLabel).receivedKg +=
-        packingBoxWeights(row, receive.tubeGrams, receive.boxGrams).netKg;
+        packingBoxWeights(row, receive.tareItems).netKg;
     }
   for (const packing of decoded.packing)
     entry(
@@ -464,7 +460,7 @@ function godownRows(
   for (const challan of decoded.challans)
     for (const row of challan.rows)
       entry(row.lotNo, row.denier, row.colorId, row.colorLabel).dispatchedKg +=
-        challanRowWeights(row, challan).netKg;
+        challanRowWeights(row, challan.tareItems).netKg;
   for (const row of ready) {
     const group = entry(
       row.lotNo ?? "",

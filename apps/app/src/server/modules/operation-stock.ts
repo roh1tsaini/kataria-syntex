@@ -93,7 +93,7 @@ function recordBoxes(record: OperationRecord | null): BoxOutput[] {
   if (!record) return [];
   if ("boxes" in record) {
     return record.boxes.map((box) => ({
-      ...packingBoxWeights(box, record.tubeGrams, record.boxGrams),
+      ...packingBoxWeights(box, record.tareItems),
       batchId: box.batchId,
       boxNo: box.boxNo,
       isReject: box.isReject,
@@ -108,7 +108,7 @@ function recordBoxes(record: OperationRecord | null): BoxOutput[] {
       if (!row.batchId) return [];
       return [
         {
-          ...packingBoxWeights(row, record.tubeGrams, record.boxGrams),
+          ...packingBoxWeights(row, record.tareItems),
           batchId: row.batchId,
           boxNo: row.boxNo,
           isReject: row.isReject,
@@ -475,8 +475,7 @@ export function packingAvailability(record: PackingRecordWithStatus) {
     if (statuses[index]?.status !== "available") return;
     availableBoxes += 1;
     availableNetKg = roundKg3(
-      availableNetKg +
-        packingBoxWeights(box, record.tubeGrams, record.boxGrams).netKg,
+      availableNetKg + packingBoxWeights(box, record.tareItems).netKg,
     );
   });
   return { availableBoxes, availableNetKg };
@@ -547,7 +546,7 @@ export async function applyOperationStock(
 
   const nextTare =
     after && "challanType" in after && !isStandaloneCustomChallan(after)
-      ? after
+      ? after.tareItems
       : undefined;
   const nextRows =
     after &&

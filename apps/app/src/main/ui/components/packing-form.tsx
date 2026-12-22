@@ -15,8 +15,20 @@ import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderOption, OrderRecord } from "@kataria-syntex/shared/orders";
-import { packingFieldsSchema } from "@kataria-syntex/shared/packing-challan";
-import type { ReceiveStockChoice } from "@kataria-syntex/shared/packing-challan-core";
+import {
+  packingFieldsSchema,
+  type TareItemSnapshot,
+} from "@kataria-syntex/shared/packing-challan";
+import {
+  packingBoxTareBreakdown,
+  type ReceiveStockChoice,
+  type TareBreakdown,
+} from "@kataria-syntex/shared/packing-challan-core";
+import {
+  formatKgInput,
+  isTooPreciseWeight,
+  weightPrecisionError,
+} from "@kataria-syntex/shared/weight";
 import { randomId } from "@kataria-syntex/app-core/id";
 import {
   readOperationRecord,
@@ -36,7 +48,6 @@ import { useMasters } from "@/store/masters";
 import {
   parseNumberField,
   roundKg3,
-  useDraftWorkspaces,
   type PackingBoxDraft,
   type PackingDraft,
 } from "@/store/draft-workspaces";
@@ -48,12 +59,7 @@ import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
@@ -61,19 +67,12 @@ import {
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/ui/components/ui/select";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
+import {
+  TareBreakdownTrigger,
+  TareHeaderStrip,
+} from "@/ui/components/tare-controls";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -81,24 +80,16 @@ import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { cn } from "@/ui/lib/cn";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import {
-  convertWeightText,
-  readFormWeightUnit,
-  rememberFormWeightUnit,
-  type WeightUnit,
-} from "@/ui/lib/form-weight-unit";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 
-const NONE_TARE = "__none__";
-const NONE_TARE_LABEL = "None (0 g)";
-
 type BoxErrors = {
-  gross?: string;
+  grossKg?: string;
+  baseTareKg?: string;
   cones?: string;
-  less?: string;
-  net?: string;
+  lessKg?: string;
+  netKg?: string;
   rejectNote?: string;
 };
 
@@ -109,30 +100,41 @@ const EMPTY_BOX_ERRORS: BoxErrors = {};
 type BoxMetrics = {
   grossKg: number | null;
   cones: number | null;
-  autoLessKg: number;
-  lessKg: number | null;
+  breakdown: TareBreakdown;
+  lessKg: number;
   netKg: number | null;
   negativeNet: boolean;
 };
-
-type TareChoice = { id: string; label: string; grams: number };
 
 /**
  * A new box, carrying the cones of the box before it: one batch usually packs
  * the same count again, and staff only change it when it differs.
  */
-function createBox(unit: WeightUnit, cones = ""): PackingBoxDraft {
+function createBox(cones = ""): PackingBoxDraft {
   return {
     key: randomId(),
     boxNo: "",
-    unit,
-    gross: "",
+    grossKg: "",
     cones,
-    manualLess: false,
-    less: "",
+    baseTareKg: "",
+    lessKg: null,
     isReject: false,
     rejectNote: "",
   };
+}
+
+/** A typed kilogram weight rounded to 3 decimals; null when blank or invalid. */
+function parseDraftKg(raw: string): number | null {
+  if (isTooPreciseWeight(raw)) return null;
+  const value = parseNumberField(raw);
+  return value === null || Number.isNaN(value) ? null : roundKg3(value);
+}
+
+function tareInputValue(box: PackingBoxDraft, breakdown: TareBreakdown) {
+  if (box.lessKg !== null) return box.lessKg;
+  return breakdown.mode === "formula" && breakdown.formulaLessKg > 0
+    ? formatKgInput(breakdown.formulaLessKg)
+    : "";
 }
 
 /**
@@ -147,60 +149,40 @@ function phoneAtMount(): boolean {
   );
 }
 
-/** A typed weight in kg, rounded to whole grams; null when blank or invalid. */
-function weightKg(raw: string, factor: number): number | null {
-  const value = parseNumberField(raw);
-  return value === null || Number.isNaN(value)
-    ? null
-    : roundKg3(value / factor);
-}
-
-/**
- * Gross and less are rounded to whole grams before net is worked out, so a
- * box's net, its validation and the totals all use the same numbers.
- */
 function computeBoxMetrics(
   box: PackingBoxDraft,
-  tubeGrams: number,
-  boxGrams: number,
+  tareItems: readonly TareItemSnapshot[],
 ): BoxMetrics {
-  const factor = box.unit === "g" ? 1000 : 1;
-  const grossKg = weightKg(box.gross, factor);
+  const grossKg = parseDraftKg(box.grossKg);
   const rawCones = parseNumberField(box.cones);
   const cones =
-    rawCones === null || !Number.isInteger(rawCones) || rawCones < 0
+    rawCones === null ||
+    Number.isNaN(rawCones) ||
+    !Number.isInteger(rawCones) ||
+    rawCones < 0
       ? null
       : rawCones;
-  const autoLessKg = roundKg3(((cones ?? 0) * tubeGrams + boxGrams) / 1000);
-  // A blank hand-entered tare reads as zero, so a box weighed straight to
-  // net keeps net = gross; auto tare still comes from the cones.
-  const lessKg = box.manualLess
-    ? box.less.trim() === ""
-      ? 0
-      : weightKg(box.less, factor)
-    : autoLessKg;
-  const netKg =
-    grossKg !== null && lessKg !== null ? roundKg3(grossKg - lessKg) : null;
+  const breakdown = packingBoxTareBreakdown(box, tareItems);
+  const netKg = grossKg === null ? null : breakdown.netKg;
   return {
     grossKg,
     cones,
-    autoLessKg,
-    lessKg,
+    breakdown,
+    lessKg: breakdown.lessKg,
     netKg,
-    negativeNet: netKg !== null && netKg < 0,
+    negativeNet: grossKg !== null && netKg !== null && netKg < 0,
   };
 }
 
 /**
  * Live totals for draft boxes. A row counts only once its gross weight, cones
- * and tare parse to valid numbers, so blank or half-typed text never adds NaN
+ * and net parse to valid numbers, so blank or half-typed text never adds NaN
  * or a negative net from a missing gross weight. Good boxes make up the packed
  * totals; reject boxes stay separate in-app information.
  */
 function packingDraftTotals(
   boxes: readonly PackingBoxDraft[],
-  tubeGrams: number,
-  boxGrams: number,
+  tareItems: readonly TareItemSnapshot[],
 ) {
   let totalBoxes = 0;
   let totalCones = 0;
@@ -211,12 +193,11 @@ function packingDraftTotals(
   let rejectNetKg = 0;
   let hasNegativeNet = false;
   for (const box of boxes) {
-    const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
+    const metrics = computeBoxMetrics(box, tareItems);
     if (metrics.negativeNet) hasNegativeNet = true;
     if (
       metrics.grossKg === null ||
       metrics.cones === null ||
-      metrics.lessKg === null ||
       metrics.netKg === null
     ) {
       continue;
@@ -246,45 +227,53 @@ function packingDraftTotals(
 
 function validateBox(
   box: PackingBoxDraft,
-  tubeGrams: number,
-  boxGrams: number,
+  tareItems: readonly TareItemSnapshot[],
 ): BoxErrors {
   const issues: BoxErrors = {};
-  const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
-  if (metrics.grossKg === null || metrics.grossKg <= 0) {
-    issues.gross = "Enter a gross weight of at least 1 g.";
+  const metrics = computeBoxMetrics(box, tareItems);
+  if (isTooPreciseWeight(box.grossKg)) {
+    issues.grossKg = weightPrecisionError();
+  } else if (metrics.grossKg === null || metrics.grossKg <= 0) {
+    issues.grossKg = "Enter a gross weight of at least 0.001 kg.";
   }
   const rawCones = parseNumberField(box.cones);
-  if (rawCones === null || !Number.isInteger(rawCones) || rawCones < 0) {
+  if (
+    rawCones === null ||
+    Number.isNaN(rawCones) ||
+    !Number.isInteger(rawCones) ||
+    rawCones < 0
+  ) {
     issues.cones = "Enter a whole number of cones.";
   }
-  if (box.manualLess && (metrics.lessKg === null || metrics.lessKg < 0)) {
-    issues.less = "Enter a valid tare weight, or stop entering it by hand.";
+  if (isTooPreciseWeight(box.baseTareKg)) {
+    issues.baseTareKg = weightPrecisionError();
+  } else {
+    const baseTare = parseNumberField(box.baseTareKg);
+    if (baseTare !== null && (Number.isNaN(baseTare) || baseTare < 0)) {
+      issues.baseTareKg = "Enter zero or a valid base tare weight.";
+    }
   }
-  if (metrics.netKg !== null && metrics.netKg <= 0) {
-    issues.net = "Net weight must be above zero. Check the gross and tare.";
+  if (box.lessKg !== null) {
+    if (isTooPreciseWeight(box.lessKg)) {
+      issues.lessKg = weightPrecisionError();
+    } else {
+      const rawLess = parseNumberField(box.lessKg);
+      if (rawLess !== null && (Number.isNaN(rawLess) || rawLess < 0)) {
+        issues.lessKg = "Enter zero or a valid tare weight.";
+      }
+    }
+  }
+  if (
+    metrics.grossKg !== null &&
+    metrics.netKg !== null &&
+    metrics.netKg <= 0
+  ) {
+    issues.netKg = "Net weight must be above zero. Check the gross and tare.";
   }
   return issues;
 }
 
-/**
- * One box's weights in the section's unit, or an empty change when it already
- * uses it. A remembered hand-entered tare converts too, so turning it back on
- * never reads grams as kilograms.
- */
-function convertBoxUnit(
-  box: PackingBoxDraft,
-  nextUnit: WeightUnit,
-): Partial<PackingBoxDraft> {
-  if (box.unit === nextUnit) return {};
-  return {
-    unit: nextUnit,
-    gross: convertWeightText(box.gross, box.unit, nextUnit),
-    less: convertWeightText(box.less, box.unit, nextUnit),
-  };
-}
-
-/** Keep Enter on the weighing sequence instead of the manual-tare checkbox. */
+/** Keep Enter on the weighing sequence instead of the tare breakdown trigger. */
 function focusPackingFieldOnEnter(
   event: KeyboardEvent<HTMLInputElement>,
   nextId: string,
@@ -312,8 +301,7 @@ function focusPackingFieldOnEnter(
     row cells in PackingBoxRow. */
 function PackingBoxInputs({
   box,
-  tubeGrams,
-  boxGrams,
+  tareItems,
   errors,
   onChange,
   compact = false,
@@ -321,8 +309,7 @@ function PackingBoxInputs({
   autoFocusGross = false,
 }: {
   box: PackingBoxDraft;
-  tubeGrams: number;
-  boxGrams: number;
+  tareItems: readonly TareItemSnapshot[];
   errors: BoxErrors;
   onChange: (change: Partial<PackingBoxDraft>) => void;
   /** The phone island tucks the optional reject details away. */
@@ -333,17 +320,22 @@ function PackingBoxInputs({
   autoFocusGross?: boolean;
 }) {
   const grossId = useId();
+  const baseId = useId();
   const conesId = useId();
   const lessId = useId();
-  const autoLessId = useId();
   const netId = useId();
   const netErrorId = useId();
   const rejectNoteId = useId();
-  const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
+  const metrics = computeBoxMetrics(box, tareItems);
+  const breakdown = metrics.breakdown;
+  const tareValue = tareInputValue(box, breakdown);
   // A net below zero is fixed in the weight staff can edit.
-  const netProblem = Boolean(errors.net);
-  const grossInvalid = Boolean(errors.gross) || (netProblem && !box.manualLess);
-  const lessInvalid = Boolean(errors.less) || (netProblem && box.manualLess);
+  const netProblem = Boolean(errors.netKg);
+  const grossInvalid =
+    Boolean(errors.grossKg) || (netProblem && box.lessKg === null);
+  const baseInvalid = Boolean(errors.baseTareKg);
+  const lessInvalid =
+    Boolean(errors.lessKg) || (netProblem && box.lessKg !== null);
   const describe = (...ids: (string | false)[]) =>
     ids.filter(Boolean).join(" ") || undefined;
 
@@ -394,7 +386,7 @@ function PackingBoxInputs({
 
   return (
     <div className="grid gap-(--space-grid)">
-      <div className="draft-pair-grid">
+      <div className="draft-field-grid-3">
         <Field data-invalid={grossInvalid || undefined}>
           <FieldLabel htmlFor={grossId} required>
             Gross weight
@@ -402,84 +394,77 @@ function PackingBoxInputs({
           <WeightInput
             id={grossId}
             label="Gross weight"
-            unit={box.unit}
             showUnit
             readOnly={locked}
             data-readonly={locked ? "" : undefined}
             required
-            value={box.gross}
+            value={box.grossKg}
             aria-invalid={grossInvalid || undefined}
             aria-describedby={describe(
-              Boolean(errors.gross) && `${grossId}-error`,
-              netProblem && !box.manualLess && netErrorId,
+              Boolean(errors.grossKg) && `${grossId}-error`,
+              netProblem && box.lessKg === null && netErrorId,
             )}
-            onChange={(gross) => onChange({ gross })}
-            onKeyDown={(event) =>
-              focusPackingFieldOnEnter(event, box.manualLess ? lessId : conesId)
-            }
+            onChange={(grossKg) => onChange({ grossKg })}
+            onKeyDown={(event) => focusPackingFieldOnEnter(event, baseId)}
           />
-          {errors.gross && (
-            <FieldError id={`${grossId}-error`}>{errors.gross}</FieldError>
+          {errors.grossKg && (
+            <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
           )}
         </Field>
-        <div className="grid content-start gap-(--space-inline)">
-          <Field data-invalid={lessInvalid || undefined}>
-            <FieldLabel htmlFor={box.manualLess ? lessId : autoLessId}>
-              Tare weight
-            </FieldLabel>
-            {box.manualLess ? (
-              <UnitSuffixInput
-                id={lessId}
-                suffix={box.unit}
-                inputMode="decimal"
-                readOnly={locked}
-                data-readonly={locked ? "" : undefined}
-                value={box.less}
-                aria-invalid={lessInvalid || undefined}
-                aria-describedby={describe(
-                  Boolean(errors.less) && `${lessId}-error`,
-                  netProblem && box.manualLess && netErrorId,
-                )}
-                onChange={(less) => onChange({ less })}
-                onKeyDown={(event) => focusPackingFieldOnEnter(event, conesId)}
-              />
-            ) : (
-              <output id={autoLessId} className="draft-derived-value">
-                <span>{fmtKg(metrics.autoLessKg)}</span>
-                <span className="draft-derived-unit">kg</span>
-              </output>
-            )}
-            {errors.less ? (
-              <FieldError id={`${lessId}-error`}>{errors.less}</FieldError>
-            ) : (
-              !box.manualLess && (
-                <FieldDescription>
-                  {metrics.cones ?? 0} cones × {tubeGrams} g + {boxGrams} g box
-                </FieldDescription>
-              )
-            )}
-          </Field>
-          <label className="job-check">
-            <Checkbox
-              checked={box.manualLess}
-              disabled={locked}
-              onChange={(event) =>
-                onChange({
-                  manualLess: event.target.checked,
-                  less:
-                    event.target.checked && !box.less.trim()
-                      ? String(
-                          box.unit === "g"
-                            ? Math.round(metrics.autoLessKg * 1000)
-                            : metrics.autoLessKg,
-                        )
-                      : box.less,
-                })
+        <Field data-invalid={baseInvalid || undefined}>
+          <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
+          <UnitSuffixInput
+            id={baseId}
+            suffix="kg"
+            inputMode="decimal"
+            placeholder="0"
+            readOnly={locked}
+            data-readonly={locked ? "" : undefined}
+            value={box.baseTareKg}
+            aria-invalid={baseInvalid || undefined}
+            aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
+            onChange={(baseTareKg) => onChange({ baseTareKg })}
+            onKeyDown={(event) => focusPackingFieldOnEnter(event, lessId)}
+          />
+          {errors.baseTareKg && (
+            <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
+          )}
+        </Field>
+        <Field data-invalid={lessInvalid || undefined}>
+          <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
+          <div className="tare-input-wrap">
+            <UnitSuffixInput
+              id={lessId}
+              suffix="kg"
+              inputMode="decimal"
+              placeholder="0"
+              readOnly={locked}
+              data-readonly={locked ? "" : undefined}
+              value={tareValue}
+              aria-invalid={lessInvalid || undefined}
+              aria-describedby={describe(
+                Boolean(errors.lessKg) && `${lessId}-error`,
+                netProblem && box.lessKg !== null && netErrorId,
+              )}
+              onChange={(lessKg) => onChange({ lessKg })}
+              onKeyDown={(event) => focusPackingFieldOnEnter(event, conesId)}
+            />
+            <TareBreakdownTrigger
+              breakdown={breakdown}
+              label="Tare breakdown"
+              onResetFormula={
+                !locked &&
+                breakdown.mode === "direct" &&
+                breakdown.formulaLessKg > 0
+                  ? () => onChange({ lessKg: null })
+                  : undefined
               }
             />
-            Enter tare manually
-          </label>
-        </div>
+          </div>
+          {errors.lessKg && (
+            <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
+          )}
+        </Field>
       </div>
 
       <div className="draft-pair-grid">
@@ -495,7 +480,9 @@ function PackingBoxInputs({
             <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
           </output>
-          {errors.net && <FieldError id={netErrorId}>{errors.net}</FieldError>}
+          {errors.netKg && (
+            <FieldError id={netErrorId}>{errors.netKg}</FieldError>
+          )}
         </Field>
         <Field data-invalid={Boolean(errors.cones) || undefined}>
           <FieldLabel htmlFor={conesId} required>
@@ -544,8 +531,7 @@ const PackingBoxRow = memo(function PackingBoxRow({
   canRemove,
   locked = false,
   autoFocusGross = false,
-  tubeGrams,
-  boxGrams,
+  tareItems,
   errors,
   onPatch,
   onRemove,
@@ -555,24 +541,28 @@ const PackingBoxRow = memo(function PackingBoxRow({
   canRemove: boolean;
   locked?: boolean;
   autoFocusGross?: boolean;
-  tubeGrams: number;
-  boxGrams: number;
+  tareItems: readonly TareItemSnapshot[];
   errors: BoxErrors;
   onPatch: (key: string, change: Partial<PackingBoxDraft>) => void;
   onRemove: (key: string) => void;
 }) {
   const grossId = useId();
+  const baseId = useId();
   const conesId = useId();
   const lessId = useId();
-  const autoLessId = useId();
   const netId = useId();
   const netErrorId = useId();
   const rejectNoteId = useId();
-  const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
+  const metrics = computeBoxMetrics(box, tareItems);
+  const breakdown = metrics.breakdown;
+  const tareValue = tareInputValue(box, breakdown);
   // A net below zero is fixed in the weight staff can edit.
-  const netProblem = Boolean(errors.net);
-  const grossInvalid = Boolean(errors.gross) || (netProblem && !box.manualLess);
-  const lessInvalid = Boolean(errors.less) || (netProblem && box.manualLess);
+  const netProblem = Boolean(errors.netKg);
+  const grossInvalid =
+    Boolean(errors.grossKg) || (netProblem && box.lessKg === null);
+  const baseInvalid = Boolean(errors.baseTareKg);
+  const lessInvalid =
+    Boolean(errors.lessKg) || (netProblem && box.lessKg !== null);
   const describe = (...ids: (string | false)[]) =>
     ids.filter(Boolean).join(" ") || undefined;
   const title = box.boxNo.trim() || `Box ${index + 1}`;
@@ -616,80 +606,82 @@ const PackingBoxRow = memo(function PackingBoxRow({
             <WeightInput
               id={grossId}
               label="Gross weight"
-              unit={box.unit}
               showUnit
               readOnly={locked}
               data-readonly={locked ? "" : undefined}
               required
-              value={box.gross}
+              value={box.grossKg}
               aria-invalid={grossInvalid || undefined}
               aria-describedby={describe(
-                Boolean(errors.gross) && `${grossId}-error`,
-                netProblem && !box.manualLess && netErrorId,
+                Boolean(errors.grossKg) && `${grossId}-error`,
+                netProblem && box.lessKg === null && netErrorId,
               )}
-              onChange={(gross) => onChange({ gross })}
+              onChange={(grossKg) => onChange({ grossKg })}
             />
-            {errors.gross && (
-              <FieldError id={`${grossId}-error`}>{errors.gross}</FieldError>
+            {errors.grossKg && (
+              <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
             )}
           </Field>
         </td>
         <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
-          <div className="grid gap-(--space-1)">
-            <Field data-invalid={lessInvalid || undefined}>
-              <FieldLabel htmlFor={box.manualLess ? lessId : autoLessId}>
-                Tare weight
-              </FieldLabel>
-              {box.manualLess ? (
-                <UnitSuffixInput
-                  id={lessId}
-                  suffix={box.unit}
-                  inputMode="decimal"
-                  readOnly={locked}
-                  data-readonly={locked ? "" : undefined}
-                  value={box.less}
-                  aria-invalid={lessInvalid || undefined}
-                  aria-describedby={describe(
-                    Boolean(errors.less) && `${lessId}-error`,
-                    netProblem && box.manualLess && netErrorId,
-                  )}
-                  onChange={(less) => onChange({ less })}
-                />
-              ) : (
-                <output
-                  id={autoLessId}
-                  className="entry-cell-derived gap-(--space-1)"
-                >
-                  <span>{fmtKg(metrics.autoLessKg)}</span>
-                  <span className="draft-derived-unit">kg</span>
-                </output>
-              )}
-              {errors.less && (
-                <FieldError id={`${lessId}-error`}>{errors.less}</FieldError>
-              )}
-            </Field>
-            <label className="flex cursor-pointer items-center gap-(--space-inline) text-(length:--text-meta) text-muted-foreground">
-              <Checkbox
-                checked={box.manualLess}
-                disabled={locked}
-                aria-label="Enter tare manually"
-                onChange={(event) =>
-                  onChange({
-                    manualLess: event.target.checked,
-                    less:
-                      event.target.checked && !box.less.trim()
-                        ? String(
-                            box.unit === "g"
-                              ? Math.round(metrics.autoLessKg * 1000)
-                              : metrics.autoLessKg,
-                          )
-                        : box.less,
-                  })
+          <Field data-invalid={baseInvalid || undefined}>
+            <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
+            <UnitSuffixInput
+              id={baseId}
+              suffix="kg"
+              inputMode="decimal"
+              placeholder="0"
+              readOnly={locked}
+              data-readonly={locked ? "" : undefined}
+              value={box.baseTareKg}
+              aria-invalid={baseInvalid || undefined}
+              aria-describedby={
+                errors.baseTareKg ? `${baseId}-error` : undefined
+              }
+              onChange={(baseTareKg) => onChange({ baseTareKg })}
+            />
+            {errors.baseTareKg && (
+              <FieldError id={`${baseId}-error`}>
+                {errors.baseTareKg}
+              </FieldError>
+            )}
+          </Field>
+        </td>
+        <td className="entry-cell-num [&_[data-slot=field-label]]:sr-only">
+          <Field data-invalid={lessInvalid || undefined}>
+            <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
+            <div className="tare-input-wrap">
+              <UnitSuffixInput
+                id={lessId}
+                suffix="kg"
+                inputMode="decimal"
+                placeholder="0"
+                readOnly={locked}
+                data-readonly={locked ? "" : undefined}
+                value={tareValue}
+                aria-invalid={lessInvalid || undefined}
+                aria-describedby={describe(
+                  Boolean(errors.lessKg) && `${lessId}-error`,
+                  netProblem && box.lessKg !== null && netErrorId,
+                )}
+                onChange={(lessKg) => onChange({ lessKg })}
+              />
+              <TareBreakdownTrigger
+                breakdown={breakdown}
+                label="Tare breakdown"
+                onResetFormula={
+                  !locked &&
+                  breakdown.mode === "direct" &&
+                  breakdown.formulaLessKg > 0
+                    ? () => onChange({ lessKg: null })
+                    : undefined
                 }
               />
-              Manual
-            </label>
-          </div>
+            </div>
+            {errors.lessKg && (
+              <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
+            )}
+          </Field>
         </td>
         <td className="[&_[data-slot=field-label]]:sr-only">
           <Field data-invalid={netProblem || undefined}>
@@ -708,8 +700,8 @@ const PackingBoxRow = memo(function PackingBoxRow({
               <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
               <span className="draft-derived-unit">kg</span>
             </output>
-            {errors.net && (
-              <FieldError id={netErrorId}>{errors.net}</FieldError>
+            {errors.netKg && (
+              <FieldError id={netErrorId}>{errors.netKg}</FieldError>
             )}
           </Field>
         </td>
@@ -768,7 +760,7 @@ const PackingBoxRow = memo(function PackingBoxRow({
           {/* A lone box cannot be removed, so the table drops its trailing
               actions column (data-actions="none") and the sub-row spans one
               column fewer to match. */}
-          <td colSpan={canRemove ? 7 : 6}>
+          <td colSpan={canRemove ? 8 : 7}>
             <Field data-invalid={Boolean(errors.rejectNote) || undefined}>
               <FieldLabel htmlFor={rejectNoteId}>Reject note</FieldLabel>
               <Input
@@ -806,56 +798,6 @@ type BoxSheetState = {
   errors: BoxErrors;
 };
 
-/**
- * The tare a draft uses. A reopened draft keeps its saved tare weight until
- * staff pick again, so a changed or deleted tare master never moves its net.
- * `picked` says staff chose the tare by hand; until they do, the entry may take
- * the device's remembered tare on its own.
- */
-function useTareChoice(
-  choices: readonly TareChoice[],
-  saved: TareChoice | null,
-  initialId: string,
-) {
-  const [id, setId] = useState(initialId);
-  const [picked, setPicked] = useState(saved === null);
-  const [handPicked, setHandPicked] = useState(false);
-  const keepSaved = !picked && saved !== null;
-  const items = useMemo(() => {
-    const listed = choices.map((item) => ({
-      value: item.id,
-      label: keepSaved && item.id === saved.id ? saved.label : item.label,
-    }));
-    if (
-      keepSaved &&
-      saved.id !== NONE_TARE &&
-      !choices.some((item) => item.id === saved.id)
-    )
-      listed.push({ value: saved.id, label: saved.label });
-    return [{ value: NONE_TARE, label: NONE_TARE_LABEL }, ...listed];
-  }, [choices, keepSaved, saved]);
-  const effectiveId = items.some((item) => item.value === id) ? id : NONE_TARE;
-  const choice: TareChoice =
-    keepSaved && saved.id === effectiveId
-      ? saved
-      : (choices.find((item) => item.id === effectiveId) ?? {
-          id: NONE_TARE,
-          label: NONE_TARE_LABEL,
-          grams: 0,
-        });
-  const pick = (next: string) => {
-    setId(next);
-    setPicked(true);
-    setHandPicked(true);
-  };
-  // A default set by the form, not by staff: it never counts as a choice.
-  const apply = (next: string) => {
-    setId(next);
-    setPicked(true);
-  };
-  return { id: effectiveId, choice, items, pick, apply, handPicked };
-}
-
 export function PackingForm({
   companyId,
   initialDraft,
@@ -884,12 +826,6 @@ export function PackingForm({
   const operationSave = useOperationSave("packing");
   const { save, locked, recovery } = operationSave;
   const qualities = useMasters((state) => state.qualities);
-  const lastBoxTareId = useDraftWorkspaces((state) => state.lastBoxTareId);
-  const lastTubeTareId = useDraftWorkspaces((state) => state.lastTubeTareId);
-  const rememberBoxTare = useDraftWorkspaces((state) => state.rememberBoxTare);
-  const rememberTubeTare = useDraftWorkspaces(
-    (state) => state.rememberTubeTare,
-  );
 
   const colorsQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -919,48 +855,20 @@ export function PackingForm({
     [qualities],
   );
 
-  const { tubeTares, boxTares } = useMemo(() => {
-    // Both pickers list every tare item; the choice names how it is used.
+  const tareOptions = useMemo<TareItemSnapshot[]>(() => {
     const records = taresQuery.data?.records ?? [];
-    const choices: TareChoice[] = [];
+    const options: TareItemSnapshot[] = [];
     for (const record of records) {
       if (record.kind !== "tare_item") continue;
-      const grams = record.grams ?? 0;
-      const label = `${record.name} · ${grams} g`;
-      choices.push({ id: record.id, label, grams });
+      options.push({
+        id: record.id,
+        label: record.name,
+        weightKg: record.weightKg ?? 0,
+        appliesTo: record.appliesTo,
+      });
     }
-    return { tubeTares: choices, boxTares: choices };
+    return options;
   }, [taresQuery.data]);
-
-  // A reopened draft keeps its saved tares, including an explicit None.
-  const [savedTube] = useState<TareChoice | null>(() =>
-    initialDraft
-      ? {
-          id: initialDraft.tubeTareId ?? NONE_TARE,
-          label: initialDraft.tubeTareLabel,
-          grams: initialDraft.tubeGrams,
-        }
-      : null,
-  );
-  const [savedBox] = useState<TareChoice | null>(() =>
-    initialDraft
-      ? {
-          id: initialDraft.boxTareId ?? NONE_TARE,
-          label: initialDraft.boxTareLabel,
-          grams: initialDraft.boxGrams,
-        }
-      : null,
-  );
-  const tube = useTareChoice(
-    tubeTares,
-    savedTube,
-    savedTube?.id ?? lastTubeTareId ?? NONE_TARE,
-  );
-  const boxTare = useTareChoice(
-    boxTares,
-    savedBox,
-    savedBox?.id ?? lastBoxTareId ?? NONE_TARE,
-  );
 
   const [date, setDate] = useState(initialDraft?.date ?? todayIso());
   const [invalidDate, setInvalidDate] = useState(false);
@@ -991,20 +899,15 @@ export function PackingForm({
     initialDraft?.sourceReceiveNo ?? "",
   );
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
-  // One unit for the whole Boxes section: every box's typed weights follow it.
-  const [unit, setUnit] = useState<WeightUnit>(
-    () =>
-      initialDraft?.boxes[0]?.unit ?? readFormWeightUnit(companyId, "packing"),
+  const [tareItems, setTareItems] = useState<TareItemSnapshot[]>(
+    () => initialDraft?.tareItems ?? [],
   );
   const [boxes, setBoxes] = useState<PackingBoxDraft[]>(() =>
     initialDraft?.boxes.length
-      ? initialDraft.boxes.map((box) => ({
-          ...box,
-          ...convertBoxUnit(box, unit),
-        }))
+      ? initialDraft.boxes
       : phoneAtMount()
         ? []
-        : [createBox(unit)],
+        : [createBox()],
   );
   const [headerErrors, setHeaderErrors] = useState<{
     date?: string;
@@ -1091,10 +994,6 @@ export function PackingForm({
     () => boxes.some(isBoxLocked),
     [boxes, isBoxLocked],
   );
-  const hasLockedAutoTare = useMemo(
-    () => boxes.some((box) => isBoxLocked(box) && !box.manualLess),
-    [boxes, isBoxLocked],
-  );
   // Lot, shade and denier stay open at the top: they name the stock the
   // boxes carry, so they are read before the weights.
   const [detailsOpen, setDetailsOpen] = useState(true);
@@ -1108,8 +1007,7 @@ export function PackingForm({
       denier,
       orderId,
       receiveId,
-      tube.id,
-      boxTare.id,
+      tareItems,
       remarks,
       boxes,
     ],
@@ -1121,8 +1019,7 @@ export function PackingForm({
       denier,
       orderId,
       receiveId,
-      tube.id,
-      boxTare.id,
+      tareItems,
       remarks,
       boxes,
     ],
@@ -1144,8 +1041,6 @@ export function PackingForm({
   const lotId = useId();
   const colorDisplayId = useId();
   const denierDisplayId = useId();
-  const tubeLabelId = useId();
-  const boxLabelId = useId();
   const remarksId = useId();
   const boxesErrorId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -1154,20 +1049,18 @@ export function PackingForm({
   const createdIdRef = useRef<string | null>(null);
   const printStickersAfterSave = useRef(false);
 
-  const tubeGrams = tube.choice.grams;
-  const boxGrams = boxTare.choice.grams;
-
   const totals = useMemo(
-    () => packingDraftTotals(boxes, tubeGrams, boxGrams),
-    [boxes, tubeGrams, boxGrams],
+    () => packingDraftTotals(boxes, tareItems),
+    [boxes, tareItems],
   );
   const hasBoxValues = useMemo(
     () =>
       boxes.some((box) =>
         Boolean(
-          box.gross.trim() ||
+          box.grossKg.trim() ||
+          box.baseTareKg.trim() ||
+          box.lessKg?.trim() ||
           box.cones.trim() ||
-          (box.manualLess && box.less.trim()) ||
           box.isReject ||
           box.rejectNote.trim() ||
           box.boxNo.trim(),
@@ -1180,7 +1073,8 @@ export function PackingForm({
   const canPrintStickers = useMemo(
     () =>
       boxes.some(
-        (box) => !box.isReject && Boolean(box.gross.trim() || box.cones.trim()),
+        (box) =>
+          !box.isReject && Boolean(box.grossKg.trim() || box.cones.trim()),
       ),
     [boxes],
   );
@@ -1217,57 +1111,53 @@ export function PackingForm({
     [isBoxLocked],
   );
 
-  // Typed weights convert in place, so every box keeps its magnitude.
-  const switchUnit = (next: WeightUnit) => {
-    if (next === unit) return;
-    setBoxes((current) =>
-      current.map((box) => ({ ...box, ...convertBoxUnit(box, next) })),
-    );
-    setUnit(next);
-    setBoxErrors({});
-  };
-
-  const patchSheetDraft = useCallback((change: Partial<PackingBoxDraft>) => {
-    setBoxSheet((current) => {
-      if (!current) return current;
-      const cleared = { ...current.errors };
-      if ("gross" in change) {
-        cleared.gross = undefined;
-        cleared.net = undefined;
-      }
-      if ("cones" in change) {
-        cleared.cones = undefined;
-        cleared.net = undefined;
-      }
-      if ("less" in change || "manualLess" in change) {
-        cleared.less = undefined;
-        cleared.net = undefined;
-      }
-      if ("rejectNote" in change) {
-        cleared.rejectNote = undefined;
-      }
-      return {
-        ...current,
-        draft: { ...current.draft, ...change },
-        errors: cleared,
-      };
-    });
-  }, []);
+  const patchSheetDraft = useCallback(
+    (change: Partial<PackingBoxDraft>) => {
+      setBoxSheet((current) => {
+        if (!current || isBoxLocked(current.draft)) return current;
+        const cleared = { ...current.errors };
+        if ("grossKg" in change) {
+          cleared.grossKg = undefined;
+          cleared.netKg = undefined;
+        }
+        if ("baseTareKg" in change) {
+          cleared.baseTareKg = undefined;
+          cleared.netKg = undefined;
+        }
+        if ("cones" in change) {
+          cleared.cones = undefined;
+          cleared.netKg = undefined;
+        }
+        if ("lessKg" in change) {
+          cleared.lessKg = undefined;
+          cleared.netKg = undefined;
+        }
+        if ("rejectNote" in change) {
+          cleared.rejectNote = undefined;
+        }
+        return {
+          ...current,
+          draft: { ...current.draft, ...change },
+          errors: cleared,
+        };
+      });
+    },
+    [isBoxLocked],
+  );
 
   const commitBoxSheet = () => {
     if (!boxSheet) return false;
     if (isBoxLocked(boxSheet.draft)) return true;
-    const issues = validateBox(boxSheet.draft, tubeGrams, boxGrams);
+    const issues = validateBox(boxSheet.draft, tareItems);
     if (Object.values(issues).some(Boolean)) {
       setBoxSheet({ ...boxSheet, errors: issues });
       return false;
     }
     const { key, draft } = boxSheet;
-    const committed = { ...draft, unit };
     setBoxes((current) =>
       key === null
-        ? [...current, committed]
-        : current.map((row) => (row.key === key ? committed : row)),
+        ? [...current, draft]
+        : current.map((row) => (row.key === key ? draft : row)),
     );
     setBoxesError(null);
     if (key !== null) {
@@ -1292,7 +1182,7 @@ export function PackingForm({
     // A rejected draft keeps the island and its errors; a locked box cannot
     // reach this button.
     if (!commitBoxSheet()) return;
-    const next = createBox(unit, cones);
+    const next = createBox(cones);
     setGrossFocusKey(next.key);
     setBoxSheet({ key: null, draft: next, errors: {} });
   };
@@ -1314,7 +1204,7 @@ export function PackingForm({
     }
     const nextBoxes: Record<string, BoxErrors> = {};
     for (const box of boxes) {
-      const issues = validateBox(box, tubeGrams, boxGrams);
+      const issues = validateBox(box, tareItems);
       if (Object.values(issues).some(Boolean)) nextBoxes[box.key] = issues;
     }
     const nextBoxesError = boxes.length === 0 ? "Add at least one box." : null;
@@ -1340,10 +1230,6 @@ export function PackingForm({
       return;
     }
 
-    const chosenBoxId = boxTare.id === NONE_TARE ? null : boxTare.id;
-    if (!initialDraft) rememberBoxTare(chosenBoxId);
-    if (!initialDraft) rememberTubeTare(tube.id === NONE_TARE ? null : tube.id);
-
     const colorLabel = colorId
       ? (colorOptions.find((option) => option.id === colorId)?.name ??
         initialDraft?.colorLabel ??
@@ -1368,14 +1254,22 @@ export function PackingForm({
       orderNo: orderId ? orderNo : "",
       sourceReceiveId: receiveId,
       sourceReceiveNo: receiveId ? receiveNo : "",
-      tubeTareId: tube.id === NONE_TARE ? null : tube.id,
-      tubeTareLabel: tube.choice.label,
-      tubeGrams,
-      boxTareId: chosenBoxId,
-      boxTareLabel: boxTare.choice.label,
-      boxGrams,
+      tareItems,
       remarks: remarks.trim(),
-      boxes,
+      boxes: boxes.map((box) => ({
+        ...box,
+        grossKg: formatKgInput(parseDraftKg(box.grossKg) ?? 0),
+        baseTareKg:
+          box.baseTareKg.trim() === ""
+            ? ""
+            : formatKgInput(parseDraftKg(box.baseTareKg) ?? 0),
+        lessKg:
+          box.lessKg === null
+            ? null
+            : box.lessKg.trim() === ""
+              ? ""
+              : formatKgInput(parseDraftKg(box.lessKg) ?? 0),
+      })),
     });
     if (!parsed.success) {
       const schemaHeader: typeof nextHeader = {};
@@ -1405,13 +1299,16 @@ export function PackingForm({
             continue;
           }
           const entry = (schemaBoxes[target.key] ??= {});
-          if (field === "gross") {
-            entry.gross ??=
+          if (field === "grossKg") {
+            entry.grossKg ??=
               "Enter a valid gross weight (up to 3 decimal places).";
+          } else if (field === "baseTareKg") {
+            entry.baseTareKg ??=
+              "Enter a valid base tare weight (up to 3 decimal places).";
           } else if (field === "cones") {
             entry.cones ??= "Enter a whole number of cones (up to 1,000,000).";
-          } else if (field === "less") {
-            entry.less ??=
+          } else if (field === "lessKg") {
+            entry.lessKg ??=
               "Enter a valid tare weight (up to 3 decimal places).";
           } else if (field === "rejectNote") {
             entry.rejectNote ??= "Reject note must be 160 characters or fewer.";
@@ -1460,7 +1357,6 @@ export function PackingForm({
       () => {
         const savedId = createdIdRef.current;
         onSaved({ id: savedId, printStickers });
-        rememberFormWeightUnit(companyId, "packing", unit);
         void invalidateOperations(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Packing updated" : "Packing saved", {
           description: `${lotNo.trim() || "Packing entry"} · ${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"} · ${fmtKg(totals.totalNetKg)} kg net`,
@@ -1805,7 +1701,7 @@ export function PackingForm({
       aria-invalid={boxesError ? true : undefined}
       aria-describedby={boxesError ? boxesErrorId : undefined}
       onClick={() => {
-        const next = createBox(unit, boxes.at(-1)?.cones ?? "");
+        const next = createBox(boxes.at(-1)?.cones ?? "");
         if (phone) {
           setBoxSheet({ key: null, draft: next, errors: {} });
         } else {
@@ -1947,87 +1843,16 @@ export function PackingForm({
               <div className="job-field-grid">{sourceDetailFields}</div>
             </DisclosureRow>
           </DisclosureGroup>
-          <div className="draft-pair-grid md:col-span-2">
-            <Field>
-              <FieldLabel id={tubeLabelId}>Tube tare</FieldLabel>
-              <Select
-                items={tube.items}
-                value={tube.id}
-                disabled={hasLockedAutoTare}
-                onValueChange={(value) => {
-                  const next = value ?? NONE_TARE;
-                  tube.pick(next);
-                  rememberTubeTare(next === NONE_TARE ? null : next);
-                }}
-                sheetTitle="Tube tare"
-              >
-                <SelectTrigger aria-labelledby={tubeLabelId} layout="field">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {tube.items.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel id={boxLabelId}>Box tare</FieldLabel>
-              <Select
-                items={boxTare.items}
-                value={boxTare.id}
-                disabled={hasLockedAutoTare}
-                onValueChange={(value) => {
-                  const next = value ?? NONE_TARE;
-                  boxTare.pick(next);
-                  rememberBoxTare(next === NONE_TARE ? null : next);
-                }}
-                sheetTitle="Box tare"
-              >
-                <SelectTrigger aria-labelledby={boxLabelId} layout="field">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {boxTare.items.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
+          <TareHeaderStrip
+            options={tareOptions}
+            selected={tareItems}
+            onChangeItems={setTareItems}
+            disabled={hasLockedBoxes}
+          />
         </div>
 
         <div className="job-section">
-          <div className="receipt-weights-head">
-            <h2 className="job-detail-title">Boxes</h2>
-            <SlidingChoiceGroup
-              role="group"
-              aria-label="Weight unit"
-              className="receipt-unit-switch"
-            >
-              {(["kg", "g"] as const).map((option) => {
-                const active = unit === option;
-                return (
-                  <Button
-                    key={option}
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={active}
-                    data-choice-item=""
-                    onClick={() => switchUnit(option)}
-                  >
-                    <SlidingChoiceIndicator active={active} />
-                    {option}
-                  </Button>
-                );
-              })}
-            </SlidingChoiceGroup>
-          </div>
+          <h2 className="job-detail-title">Boxes</h2>
           {phone && totalsBar}
           {phone && boxesError && (
             <FieldError id={boxesErrorId}>{boxesError}</FieldError>
@@ -2037,11 +1862,15 @@ export function PackingForm({
             boxes.map((box, index) => {
               const locked = isBoxLocked(box);
               const boxTitle = box.boxNo.trim() || `Box ${index + 1}`;
-              const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
+              const metrics = computeBoxMetrics(box, tareItems);
               const firstError = Object.values(
                 boxErrors[box.key] ?? EMPTY_BOX_ERRORS,
               ).find(Boolean);
-              const blank = !box.gross.trim() && !box.cones.trim();
+              const blank =
+                !box.grossKg.trim() &&
+                !box.baseTareKg.trim() &&
+                !box.lessKg?.trim() &&
+                !box.cones.trim();
               const statusBadges =
                 locked || box.isReject ? (
                   <span className="register-badges">
@@ -2116,6 +1945,9 @@ export function PackingForm({
                       Gross weight
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">
+                      Base tare
+                    </th>
+                    <th scope="col" className="entry-th-num entry-col-num">
                       Tare weight
                     </th>
                     <th scope="col" className="entry-th-num">
@@ -2142,8 +1974,7 @@ export function PackingForm({
                       canRemove={boxes.length > 1}
                       locked={isBoxLocked(box)}
                       autoFocusGross={grossFocusKey === box.key}
-                      tubeGrams={tubeGrams}
-                      boxGrams={boxGrams}
+                      tareItems={tareItems}
                       errors={boxErrors[box.key] ?? EMPTY_BOX_ERRORS}
                       onPatch={patchBox}
                       onRemove={removeBox}
@@ -2226,8 +2057,7 @@ export function PackingForm({
             {boxSheet && (
               <PackingBoxInputs
                 box={boxSheet.draft}
-                tubeGrams={tubeGrams}
-                boxGrams={boxGrams}
+                tareItems={tareItems}
                 errors={boxSheet.errors}
                 locked={boxSheetLocked}
                 autoFocusGross={

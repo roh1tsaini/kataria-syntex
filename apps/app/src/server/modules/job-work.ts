@@ -166,8 +166,8 @@ export function jobWorkSendProgress(
   const receivedGoodKg = roundKg3(credit.receivedGoodKg);
   const receivedRejectKg = roundKg3(credit.receivedRejectKg);
   const receivedKg = roundKg3(receivedGoodKg + receivedRejectKg);
-  // The shared split rounds each share to grams, so a credit can drift a
-  // fraction of a gram past the send; anything beyond that contradicts the
+  // The shared split rounds each share to 0.001 kg, so a credit can drift a
+  // fraction of 0.001 kg past the send; anything beyond that contradicts the
   // send rows themselves.
   if (receivedKg - send.totalNetKg > 0.01) {
     throw new RegisterError("operation_job_work_unavailable");
@@ -525,10 +525,7 @@ function packingGoodKg(record: PackingRecord): number {
     (total, box) =>
       box.isReject
         ? total
-        : roundKg3(
-            total +
-              packingBoxWeights(box, record.tubeGrams, record.boxGrams).netKg,
-          ),
+        : roundKg3(total + packingBoxWeights(box, record.tareItems).netKg),
     0,
   );
 }

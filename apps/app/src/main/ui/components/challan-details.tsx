@@ -143,8 +143,8 @@ export function ChallanDetailsPage({
       <section className="job-section" aria-label="Items">
         <h2 className="job-detail-title">Items</h2>
         {record.rows.map((row, index) => {
-          const weights = challanRowWeights(row, record);
-          const breakdown = challanTareBreakdown(row, record);
+          const weights = challanRowWeights(row, record.tareItems);
+          const breakdown = challanTareBreakdown(row, record.tareItems);
           const itemTitle = `Item ${index + 1}`;
           return (
             <section className="job-batch" key={row.key} aria-label={itemTitle}>

@@ -223,7 +223,7 @@ const PackingCardList = memo(function PackingCardList({
       >
         {cardsItems.map((virtualRow) => {
           const row = records[virtualRow.index];
-          const totals = packingTotals(row.boxes, row.tubeGrams, row.boxGrams);
+          const totals = packingTotals(row.boxes, row.tareItems);
           return (
             <li
               key={row.id}
@@ -374,11 +374,7 @@ const PackingTableList = memo(function PackingTableList({
             colSpan={5}
             renderRow={(virtualRow) => {
               const row = records[virtualRow.index];
-              const totals = packingTotals(
-                row.boxes,
-                row.tubeGrams,
-                row.boxGrams,
-              );
+              const totals = packingTotals(row.boxes, row.tareItems);
               return (
                 <tr
                   key={row.id}

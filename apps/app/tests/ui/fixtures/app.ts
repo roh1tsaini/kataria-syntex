@@ -158,3 +158,75 @@ export async function newOrder(page: Page, note?: string) {
   }
   return form;
 }
+
+/** Picks tare items from the shared header strip, then closes its popup or sheet. */
+export async function pickTareItems(
+  page: Page,
+  form: Locator,
+  names: readonly RegExp[],
+  isMobile: boolean,
+) {
+  await form.getByRole("button", { name: /^Tare items/ }).click();
+  for (const name of names) {
+    await page.getByRole("checkbox", { name }).click();
+  }
+  if (isMobile) {
+    await page
+      .getByRole("dialog", { name: "Tare items", exact: true })
+      .getByRole("button", { name: "Done", exact: true })
+      .click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
+}
+
+/** Opens a row's tare breakdown by hover on PC or tap on phone. */
+export async function openTareBreakdown(
+  page: Page,
+  trigger: Locator,
+  isMobile: boolean,
+) {
+  if (isMobile) await trigger.click();
+  else await trigger.hover();
+  const popover = page.locator('[data-slot="popover-content"]:visible');
+  await expect(popover).toBeVisible();
+  return popover;
+}
+
+/** Closes an open tare breakdown without dismissing a surrounding row sheet. */
+export async function closeTareBreakdown(
+  page: Page,
+  trigger: Locator,
+  popover: Locator,
+  isMobile: boolean,
+) {
+  if (isMobile) {
+    await trigger.click();
+  } else {
+    await page.keyboard.press("Escape");
+    await page.mouse.move(0, 0);
+  }
+  await expect(popover).toBeHidden();
+}
+
+/** The read-only Net output is a locked muted box, never an editable input. */
+export async function expectLockedMutedNet(net: Locator, text: string) {
+  await expect(net).toContainText(text);
+  const style = await net.evaluate((element) => {
+    const computed = getComputedStyle(element);
+    return {
+      editable:
+        element.tagName === "INPUT" ||
+        element.tagName === "TEXTAREA" ||
+        element.tagName === "SELECT" ||
+        (element instanceof HTMLElement && element.isContentEditable),
+      background: computed.backgroundColor,
+      border: computed.borderTopWidth,
+      cursor: computed.cursor,
+    };
+  });
+  expect(style.editable).toBe(false);
+  expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(style.border).not.toBe("0px");
+  expect(style.cursor).toBe("default");
+}

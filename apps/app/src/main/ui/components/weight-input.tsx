@@ -5,18 +5,16 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { cn } from "@/ui/lib/cn";
-import type { WeightUnit } from "@/ui/lib/form-weight-unit";
 
 /**
  * The one input for every weight staff can put on a scale. Staff type the
- * value; the field shows the kg/g unit beside it when the label does not
+ * value in kilograms; the field shows kg beside it when the label does not
  * already say it.
  */
 export function WeightInput({
   label,
   value,
   onChange,
-  unit = "kg",
   showUnit = false,
   readOnly,
   disabled,
@@ -33,7 +31,6 @@ export function WeightInput({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  unit?: WeightUnit;
   /** Show the unit inside the field when the label does not already say it. */
   showUnit?: boolean;
   required?: boolean;
@@ -61,7 +58,7 @@ export function WeightInput({
           align="inline-end"
           className="text-(length:--text-meta)"
         >
-          {unit}
+          kg
         </InputGroupAddon>
       )}
     </InputGroup>

@@ -364,11 +364,7 @@ export function demoOrdersApi(
       receivedCones += receive.totalCones;
     }
     for (const packing of packings) {
-      const packed = packingTotals(
-        packing.boxes,
-        packing.tubeGrams,
-        packing.boxGrams,
-      );
+      const packed = packingTotals(packing.boxes, packing.tareItems);
       packedKg += packed.totalNetKg;
       packedCones += packed.totalCones;
     }
@@ -411,7 +407,7 @@ export function demoOrdersApi(
       );
     const out: OrderLinkedRecord[] = [
       ...linked(index.packings).map((row) => {
-        const packed = packingTotals(row.boxes, row.tubeGrams, row.boxGrams);
+        const packed = packingTotals(row.boxes, row.tareItems);
         return {
           kind: "packing" as const,
           id: row.id,

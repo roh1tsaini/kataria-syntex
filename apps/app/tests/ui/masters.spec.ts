@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { serveDemoApi } from "./fixtures/demo-api";
-import { registerRows } from "./fixtures/app";
+import { pickTareItems, registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 test.beforeEach(async ({ page }) => {
@@ -75,13 +75,6 @@ test("failed initial loading can retry into an actionable empty list and list li
       .getByRole("link", { name: "Color book", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 });
-
-async function chooseUnit(page: Page, unit: "kg" | "g") {
-  await page
-    .getByRole("group", { name: "Weight unit", exact: true })
-    .getByRole("button", { name: unit, exact: true })
-    .click();
-}
 
 test("the detached color recipes page adds, searches, sorts and edits denier, color and note records", async ({
   page,
@@ -584,7 +577,7 @@ test("the color book form keeps only a name and saves and renames a color", asyn
   ).toBeVisible();
 });
 
-test("tare weight converts between kg and grams, saves the entered value and reads blank as 0 g", async ({
+test("tare item master saves a kg weight and applies-to choice without a gram toggle", async ({
   page,
 }) => {
   await page.goto("/masters?list=tare_item");
@@ -592,16 +585,45 @@ test("tare weight converts between kg and grams, saves the entered value and rea
     .getByRole("button", { name: "Add tare item", exact: true })
     .click();
   const form = page.locator('[data-work-page="master-form"]');
-  // A tare item holds only a name and a weight: no item type, no tube
-  // material, no active toggle and no multi-piece average calculator.
+  // A tare item holds a name, a kg weight and what it applies to: no item
+  // type, tube material, active toggle, gram input or weight-unit switch.
   await expect(form.getByLabel("Name", { exact: true })).toBeVisible();
+  const weight = form.getByRole("textbox", {
+    name: "Weight (kg)",
+    exact: true,
+  });
+  await expect(weight).toBeVisible();
+  await expect(weight).toHaveAttribute("inputmode", "decimal");
   await expect(
-    form.getByRole("textbox", { name: "Weight per piece (kg)" }),
+    form.getByText("Leave blank for 0 kg.", { exact: true }),
   ).toBeVisible();
+  const appliesTo = form.getByRole("group", {
+    name: "Applies to",
+    exact: true,
+  });
+  await expect(appliesTo).toBeVisible();
+  const perCone = appliesTo.getByRole("button", {
+    name: "Per cone",
+    exact: true,
+  });
+  const perRow = appliesTo.getByRole("button", {
+    name: "Per row",
+    exact: true,
+  });
+  await expect(perCone).toHaveAttribute("aria-pressed", "true");
+  await expect(perRow).toHaveAttribute("aria-pressed", "false");
   await expect(
     form.getByRole("group", { name: "Weight unit", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(
+    form.getByRole("button", { name: "g", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    form.getByRole("button", { name: "kg", exact: true }),
+  ).toHaveCount(0);
   for (const label of [
+    "Weight per piece (kg)",
+    "Weight per piece (g)",
     "Item type",
     "Tube material",
     "Active for use in forms",
@@ -617,41 +639,44 @@ test("tare weight converts between kg and grams, saves the entered value and rea
     await expect(form.getByText(gone, { exact: false })).toHaveCount(0);
   }
   await form.getByLabel("Name", { exact: true }).fill("Measured tube");
-  await form
-    .getByRole("textbox", { name: "Weight per piece (kg)" })
-    .fill("0.025");
-  await chooseUnit(page, "g");
-  await expect(
-    form.getByRole("textbox", { name: "Weight per piece (g)" }),
-  ).toHaveValue("25");
-  await chooseUnit(page, "kg");
-  await expect(
-    form.getByRole("textbox", { name: "Weight per piece (kg)" }),
-  ).toHaveValue("0.025");
+  await weight.fill("0.025");
+  await perRow.click();
+  await expect(perRow).toHaveAttribute("aria-pressed", "true");
+  await expect(perCone).toHaveAttribute("aria-pressed", "false");
   await fits(page);
   await form.getByRole("button", { name: "Add tare item" }).click();
   await expect(form).not.toBeVisible();
+  const savedRow = registerRows(page).filter({ hasText: "Measured tube" });
+  await expect(savedRow).toHaveCount(1);
+  await expect(savedRow).toContainText("0.025 kg · Per row");
+  await expect(savedRow).not.toContainText("25 g");
   await page
     .getByRole("button", { name: "Edit Measured tube", exact: true })
     .click();
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
-    edit.getByRole("textbox", { name: "Weight per piece (kg)" }),
+    edit.getByRole("textbox", { name: "Weight (kg)", exact: true }),
   ).toHaveValue("0.025");
+  await expect(
+    edit
+      .getByRole("group", { name: "Applies to", exact: true })
+      .getByRole("button", { name: "Per row", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await edit.getByRole("button", { name: "Close", exact: true }).click();
   await expect(edit).toBeHidden();
 
-  // A blank weight saves and reads as 0 g.
+  // A blank weight saves and reads as 0 kg with the default Per cone.
   await page
     .getByRole("button", { name: "Add tare item", exact: true })
     .click();
   const blankForm = page.locator('[data-work-page="master-form"]');
-  await blankForm.getByLabel("Name", { exact: true }).fill("Blank tube");
+  await blankForm.getByLabel("Name", { exact: true }).fill("Unmeasured tube");
   await blankForm.getByRole("button", { name: "Add tare item" }).click();
   await expect(blankForm).not.toBeVisible();
-  const blankRow = registerRows(page).filter({ hasText: "Blank tube" });
+  const blankRow = registerRows(page).filter({ hasText: "Unmeasured tube" });
   await expect(blankRow).toHaveCount(1);
-  await expect(blankRow).toContainText("0 g");
+  await expect(blankRow).toContainText("0 kg · Per cone");
+  await expect(blankRow).not.toContainText("0 g");
 });
 
 test("denier creation updates entry pickers and master searches show an empty result", async ({
@@ -1345,12 +1370,13 @@ test("the color book searches by name alone, and the party form drops role chips
   ).toBeVisible();
 });
 
-test("entry pickers list quality and color names, and the tare pickers list every tare item", async ({
+test("entry pickers list quality and color names, and the tare strip lists every tare item", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/packing");
   await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const packingForm = page.locator('[data-work-page="packing-form"]');
   const lotDetails = page.getByRole("button", {
     name: "Lot, shade and denier",
     exact: true,
@@ -1405,34 +1431,48 @@ test("entry pickers list quality and color names, and the tare pickers list ever
     await page.keyboard.press("Escape");
   }
 
-  // Both tare pickers list every tare item, with its weight beside the name.
-  const tubeTare = page.getByRole("combobox", {
-    name: "Tube tare",
-    exact: true,
-  });
-  await tubeTare.click();
-  for (const name of [/Paper tube/, /PVC tube/, /Carton/]) {
-    await expect(page.getByRole("option", { name })).toBeVisible();
+  // The shared Tare items strip lists every tare item with its kg weight and
+  // applies-to, and there are no separate tube or box tare pickers.
+  await expect(
+    packingForm.getByRole("combobox", { name: "Tube tare", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    packingForm.getByRole("combobox", { name: "Box tare", exact: true }),
+  ).toHaveCount(0);
+  const tareStrip = packingForm.getByRole("button", { name: /^Tare items/ });
+  await tareStrip.click();
+  for (const name of [
+    /^Paper tube · 0\.025 kg · Per cone$/,
+    /^PVC tube · 0\.042 kg · Per cone$/,
+    /^Carton · 1\.86 kg · Per row$/,
+    /^Blank tube · 0 kg · Per cone$/,
+  ]) {
+    await expect(page.getByRole("checkbox", { name })).toBeVisible();
   }
-  await page.keyboard.press("Escape");
-  const boxTare = page.getByRole("combobox", { name: "Box tare", exact: true });
-  await boxTare.click();
-  for (const name of [/Paper tube/, /PVC tube/, /Carton/]) {
-    await expect(page.getByRole("option", { name })).toBeVisible();
+  if (isMobile) {
+    await page
+      .getByRole("dialog", { name: "Tare items", exact: true })
+      .getByRole("button", { name: "Done", exact: true })
+      .click();
+  } else {
+    await page.keyboard.press("Escape");
   }
-  await page.keyboard.press("Escape");
 
-  // A tare item added through the simplified form joins both pickers.
+  // A tare item added through the simplified form joins the shared strip.
   await page.goto("/masters?list=tare_item");
   await page
     .getByRole("button", { name: "Add tare item", exact: true })
     .click();
   const tare = page.locator('[data-work-page="master-form"]');
   await tare.getByLabel("Name", { exact: true }).fill("Test cone 42");
-  await chooseUnit(page, "g");
   await tare
-    .getByRole("textbox", { name: "Weight per piece (g)", exact: true })
-    .fill("42");
+    .getByRole("textbox", { name: "Weight (kg)", exact: true })
+    .fill("0.042");
+  await expect(
+    tare
+      .getByRole("group", { name: "Applies to", exact: true })
+      .getByRole("button", { name: "Per cone", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await fits(page);
   await tare.getByRole("button", { name: "Add tare item" }).click();
   await expect(tare).not.toBeVisible();
@@ -1444,12 +1484,15 @@ test("entry pickers list quality and color names, and the tare pickers list ever
   ).toBeVisible();
 
   await page.goto("/packing?task=new");
-  await page.getByRole("combobox", { name: "Tube tare", exact: true }).click();
-  const added = page.getByRole("option", { name: /Test cone 42/ });
-  await expect(added).toBeVisible();
-  if (isMobile) await added.tap();
-  else await added.click();
+  const nextForm = page.locator('[data-work-page="packing-form"]');
+  await expect(nextForm).toBeVisible();
+  await pickTareItems(
+    page,
+    nextForm,
+    [/^Test cone 42 · 0\.042 kg · Per cone$/],
+    isMobile,
+  );
   await expect(
-    page.getByRole("combobox", { name: "Tube tare", exact: true }),
+    nextForm.getByRole("button", { name: /^Tare items/ }),
   ).toContainText("Test cone 42");
 });

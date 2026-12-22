@@ -183,47 +183,77 @@ describe("job worker details", () => {
 });
 
 describe("tare item weights", () => {
-  test("accepts a blank or zero weight and keeps a valid weight", () => {
+  test("accepts a blank or zero weight and keeps a valid kg weight", () => {
     const omitted = masterInputSchema.parse({
       kind: "tare_item",
       name: "Paper tube",
     });
     if (omitted.kind !== "tare_item") throw new Error("Expected tare item");
-    expect(omitted.grams).toBeNull();
+    expect(omitted.weightKg).toBeNull();
+    expect(omitted.appliesTo).toBe("cone");
     expect(masterSearchText({ ...omitted, id: "tare-1" })).toEqual([
       "Paper tube",
-      "0 g",
+      "0 kg",
+      "Per cone",
     ]);
 
     const blank = masterInputSchema.parse({
       kind: "tare_item",
       name: "Blank tube",
-      grams: null,
+      weightKg: null,
     });
     if (blank.kind !== "tare_item") throw new Error("Expected tare item");
-    expect(blank.grams).toBeNull();
+    expect(blank.weightKg).toBeNull();
 
     const zero = masterInputSchema.parse({
       kind: "tare_item",
       name: "Zero tube",
-      grams: 0,
+      weightKg: 0,
     });
     if (zero.kind !== "tare_item") throw new Error("Expected tare item");
-    expect(zero.grams).toBe(0);
+    expect(zero.weightKg).toBe(0);
 
     const weighted = masterInputSchema.parse({
       kind: "tare_item",
       name: "Weighted tube",
-      grams: 42,
+      weightKg: 0.042,
+      appliesTo: "row",
     });
     if (weighted.kind !== "tare_item") throw new Error("Expected tare item");
-    expect(weighted.grams).toBe(42);
+    expect(weighted.weightKg).toBe(0.042);
+    expect(weighted.appliesTo).toBe("row");
+    expect(masterSearchText({ ...weighted, id: "tare-2" })).toEqual([
+      "Weighted tube",
+      "0.042 kg",
+      "Per row",
+    ]);
 
     expect(
       masterInputSchema.safeParse({
         kind: "tare_item",
         name: "Negative tube",
-        grams: -1,
+        weightKg: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "tare_item",
+        name: "Too heavy tube",
+        weightKg: 100_000.001,
+      }).success,
+    ).toBe(false);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "tare_item",
+        name: "Too precise tube",
+        weightKg: 0.0001,
+      }).success,
+    ).toBe(false);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "tare_item",
+        name: "Bad applies",
+        appliesTo: "bag",
       }).success,
     ).toBe(false);
   });

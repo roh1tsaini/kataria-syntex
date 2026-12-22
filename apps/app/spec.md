@@ -126,7 +126,7 @@ flowchart TB
 - **Parties** form one list where any party can act as a customer, a job worker, or both. Job worker details keep `Pending alert after (days)` only; there is no `Dye batch capacity (cones)` field.
 - Every master list (Companies, Parties, Deniers / qualities, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
 - Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared 30-day **Recycle bin**, with restore.
-- Single **Tare items** master: name and optional grams, with no tube or box category. A blank weight stays optional and reads as `0 g` everywhere.
+- Single **Tare items** master: `Name`, optional `Weight (kg)` (up to 3 decimals; blank reads `0 kg`) and `Applies to` (`Per cone` or `Per row`, default `Per cone`), with no tube or box category. A blank weight reads as `0 kg` everywhere, and list details read for example `0.025 kg · Per cone`.
 - **Color recipes** link a required Denier (`quality_id` -> `qualities.id`), a required Color and an optional Note of up to 1000 characters. Renaming a Denier updates its recipes live. The register sorts by Denier, then Color.
 - An active duplicate Denier and Color pair (same `qualityId` and `colorId`) is rejected (`409 color_recipe_taken`). Restoring a recipe requires an active Denier and Color and no active duplicate pair.
 - Labels: `Add recipe` and `Edit recipe`.
@@ -180,16 +180,22 @@ flowchart LR
 
 ## Weights and Tare
 
-- Field order everywhere: Gross -> Tare -> Net (read-only).
+- Every weight is in kilograms (kg) with up to 3 decimal places. There is no grams view or unit switch.
+- Field order everywhere: Gross -> Base tare -> Tare -> Net (read-only). Job Work Challan keeps Gross -> Tare -> Net.
 - **Net** stays auto-calculated and locked.
 - Blank or `0` Tare gives `Net = Gross`.
-- **Packing** has no `Grade` field.
+- **Packing** has no `Grade` field. Packing keeps its optional Order and Job Work Receive links to fill blank header fields.
 - Read-only **Net** weight and locked read-only packed-box fields sit in a distinct muted box with a thin softer border, not plain text on a line.
-- **Challan** tare system (currently Challan only; Packing, Job Work Receive and Job Work Challan wait on Rohit's go-ahead):
-  - One top strip with a `Tare items` multi-select (multiplies per cone) and optional `Base tare` in grams (flat per row or box, blank = `0`).
-  - No `Manual` checkbox. Directly typing or clearing a loose row's Tare stays fixed when Cones or header tare change (blank = `0`).
-  - Saved Challan detail headers show only the combined Tare total, with no `Tare items` or `Base tare` lines. Hover on PC or tap on phone on a row's Tare shows the breakdown, plus `Use formula` in edit mode when overridden and header formula is above 0.
-  - Printed challans show only the combined `Tare Wt.` and `Total Tare Wt.`.
+- **Unified Tare** applies to Packing boxes, Challan rows and Job Work Receive rows:
+  - One top `Tare items` multi-select strip picks the header items. Each option reads `Name · 0.1 kg · Per cone` or `Name · 0.35 kg · Per row`.
+  - Each row has optional `Base tare (kg)` (blank reads `0`) and editable `Tare (kg)`.
+  - Formula Tare = selected `Per cone` items x cones + selected `Per row` items + row `Base tare (kg)`.
+  - There is no `Manual` checkbox. Typing or clearing a row's Tare fixes it at that value (blank reads `0`) even when cones or header Tare items change; `Use formula` restores the formula.
+  - Hover on PC or tap on phone on a row's Tare opens the breakdown: each `Per cone` item with its cones and total, each `Per row` item, the row `Base tare`, and the total; `Entered directly` for fixed rows; `From packed box` for picked packed boxes.
+  - A picked packed box stays locked, keeps its saved Tare and ignores header `Tare items` and row `Base tare (kg)`.
+  - On editing a Packing entry or Job Work Receive with a box or row already used in another record, the top `Tare items` strip and that locked row's `Base tare` and `Tare` stay disabled so stock tare stays stable.
+  - Saved Challan detail headers show only the combined Tare total, with no `Tare items` or `Base tare` lines. Printed challans show only the combined `Tare Wt.` and `Total Tare Wt.`.
+- **Job Work Challan** keeps simple Gross -> Tare -> Net entry with a blank Tare reading `0`; it has no Tare items strip or Base tare.
 
 ## Printing
 

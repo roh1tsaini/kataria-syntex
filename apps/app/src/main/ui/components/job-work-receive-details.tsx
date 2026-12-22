@@ -8,13 +8,17 @@ import {
 import { Link } from "react-router-dom";
 import { fmtCount, fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import { packingBoxWeights } from "@kataria-syntex/shared/packing-challan-core";
+import {
+  packingBoxTareBreakdown,
+  packingBoxWeights,
+} from "@kataria-syntex/shared/packing-challan-core";
 import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/packing-challan";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { ScreenNotice } from "./screen-notice";
+import { TareBreakdownTrigger } from "./tare-controls";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
 
@@ -201,20 +205,10 @@ export function JobWorkReceiveDetails({
             </dd>
           </div>
           <div>
-            <dt>Tube tare</dt>
+            <dt>Tare items</dt>
             <dd>
-              {record.tubeTareLabel ? (
-                record.tubeTareLabel
-              ) : (
-                <MutedValue>None</MutedValue>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Box tare</dt>
-            <dd>
-              {record.boxTareLabel ? (
-                record.boxTareLabel
+              {record.tareItems.length > 0 ? (
+                record.tareItems.map((item) => item.label).join(", ")
               ) : (
                 <MutedValue>None</MutedValue>
               )}
@@ -232,11 +226,9 @@ export function JobWorkReceiveDetails({
       <section className="job-section" aria-label="Received rows">
         <h2 className="job-detail-title">Rows</h2>
         {record.rows.map((row, index) => {
-          const weights = packingBoxWeights(
-            row,
-            record.tubeGrams,
-            record.boxGrams,
-          );
+          const weights = packingBoxWeights(row, record.tareItems);
+          const breakdown = packingBoxTareBreakdown(row, record.tareItems);
+          const rowLabel = row.boxNo || `Row ${index + 1}`;
           const used = row.batchId ? locked.has(row.batchId) : false;
           return (
             <section
@@ -307,10 +299,12 @@ export function JobWorkReceiveDetails({
                 <div>
                   <dt>Tare weight</dt>
                   <dd>
-                    <KgValue kg={weights.lessKg} />
-                    {row.manualLess && (
-                      <span className="job-fact-note"> entered by hand</span>
-                    )}
+                    <TareBreakdownTrigger
+                      breakdown={breakdown}
+                      label={`Tare breakdown, ${rowLabel}`}
+                    >
+                      <KgValue kg={weights.lessKg} />
+                    </TareBreakdownTrigger>
                   </dd>
                 </div>
                 <div>

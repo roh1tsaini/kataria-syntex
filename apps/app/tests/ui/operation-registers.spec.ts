@@ -1,6 +1,18 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
-import { registerRows } from "./fixtures/app";
+import {
+  closeTareBreakdown,
+  expectLockedMutedNet,
+  openTareBreakdown,
+  pickTareItems,
+  registerRows,
+} from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 let demoApi: ReturnType<typeof createDemoApi>;
@@ -180,19 +192,15 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await expect(
     packingForm.getByLabel("Lot number", { exact: true }),
   ).toBeVisible();
-  if (isMobile && (page.viewportSize()?.width ?? 0) >= 360) {
-    const [tubeBox, boxTareBox] = await Promise.all([
-      packingForm
-        .getByRole("combobox", { name: "Tube tare", exact: true })
-        .boundingBox(),
-      packingForm
-        .getByRole("combobox", { name: "Box tare", exact: true })
-        .boundingBox(),
-    ]);
-    if (!tubeBox || !boxTareBox)
-      throw new Error("Expected Tube tare and Box tare boxes");
-    expect(Math.abs(tubeBox.y - boxTareBox.y)).toBeLessThanOrEqual(2);
-  }
+  await expect(
+    packingForm.getByRole("button", { name: /^Tare items/ }),
+  ).toBeVisible();
+  await expect(
+    packingForm.getByRole("combobox", { name: "Tube tare", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    packingForm.getByRole("combobox", { name: "Box tare", exact: true }),
+  ).toHaveCount(0);
   await fillPackingLot(packingForm, lotNo);
   await expect(lotSummary).toHaveAttribute("aria-expanded", "true");
 
@@ -359,7 +367,18 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   // Reopen the challan and verify edit reason validation & history.
   await challanRow.click();
   // A saved record opens its read-first page; editing is one step on.
-  await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
+  const savedChallanDetail = page.locator('[data-work-page="challan-detail"]');
+  await expect(savedChallanDetail).toBeVisible();
+  // The detail header shows only the combined Tare total.
+  await expect(
+    savedChallanDetail.getByLabel("Challan summary", { exact: true }),
+  ).toContainText("Tare");
+  await expect(
+    savedChallanDetail.getByText("Tare items", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    savedChallanDetail.getByText("Base tare", { exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Edit challan", exact: true }).click();
   await expect(challanForm).toBeVisible();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -438,6 +457,11 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await expect(page.getByText("Used in challan")).toHaveCount(0);
   await page.getByRole("button", { name: "Edit packing", exact: true }).click();
   await expect(page.locator('[data-work-page="packing-form"]')).toBeVisible();
+  await expect(
+    page
+      .locator('[data-work-page="packing-form"]')
+      .getByRole("button", { name: /^Tare items/ }),
+  ).toBeDisabled();
   // Lot, shade and denier fold into one summary row; open it when folded.
   const stockRow = page.getByRole("button", {
     name: "Lot, shade and denier",
@@ -466,6 +490,12 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     const cards = page.locator('[data-work-page="packing-form"] tr.entry-row');
     await expect(
       cards.nth(0).getByLabel("Gross weight", { exact: true }),
+    ).toHaveAttribute("readonly", "");
+    await expect(
+      cards.nth(0).getByLabel("Base tare", { exact: true }),
+    ).toHaveAttribute("readonly", "");
+    await expect(
+      cards.nth(0).getByLabel("Tare weight", { exact: true }),
     ).toHaveAttribute("readonly", "");
     await expect(
       cards.nth(1).getByLabel("Gross weight", { exact: true }),
@@ -1428,33 +1458,233 @@ test("a failed Save & print never arms the next plain Save to print", async ({
   ).toBe(0);
 });
 
-test("packing remembers the tube tare picked last", async ({
+test("packing tare items drive formula tare, direct override and Use formula", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo } = await seedDemoParties("KS-TUBE-1");
-
+  const { lotNo } = await seedDemoParties("KS-TARE-1");
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
   await fillPackingLot(packingForm, lotNo);
-  // Tube tare is a plain select, not a searchable picker.
-  await packingForm
-    .getByRole("combobox", { name: "Tube tare", exact: true })
+  await expect(
+    packingForm.getByRole("checkbox", { name: /Manual/i }),
+  ).toHaveCount(0);
+  await expect(
+    packingForm.getByRole("group", { name: "Weight unit", exact: true }),
+  ).toHaveCount(0);
+
+  await pickTareItems(
+    page,
+    packingForm,
+    [/^Paper tube · 0\.025 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
+    isMobile,
+  );
+  const strip = packingForm.getByRole("button", { name: /^Tare items/ });
+  await expect(strip).toContainText("2 items");
+
+  let boxScope: Locator;
+  if (isMobile) {
+    boxScope = await openRowSheet(
+      page,
+      packingForm.getByRole("button", { name: "Add box", exact: true }),
+      "Add box",
+    );
+  } else {
+    boxScope = packingForm.locator("tr.entry-row").first();
+  }
+  const gross = boxScope.getByLabel("Gross weight", { exact: true });
+  const cones = boxScope.getByLabel("Cones", { exact: true });
+  const base = boxScope.getByLabel("Base tare", { exact: true });
+  const tare = boxScope.getByLabel("Tare weight", { exact: true });
+  await expect(base).toHaveAttribute("placeholder", "0");
+  await gross.fill("10");
+  await cones.fill("10");
+  await base.fill("0.5");
+  await expect(tare).toHaveValue("2.61");
+  const net = isMobile
+    ? boxScope.locator("output.draft-derived-value").last()
+    : boxScope.locator("output.entry-cell-derived");
+  await expectLockedMutedNet(net, "7.39");
+
+  const breakdown = boxScope.getByRole("button", {
+    name: "Tare breakdown",
+    exact: true,
+  });
+  let popover = await openTareBreakdown(page, breakdown, isMobile);
+  await expect(popover).toContainText("Paper tube (0.025 kg) x 10 = 0.25 kg");
+  await expect(popover).toContainText("Carton (1.86 kg, per row)");
+  await expect(popover).toContainText("Base tare (0.5 kg)");
+  await expect(popover).toContainText("Total = 2.61 kg");
+  await closeTareBreakdown(page, breakdown, popover, isMobile);
+
+  // Typing Tare directly fixes it, and blank reads as zero.
+  await tare.fill("1.5");
+  await expect(tare).toHaveValue("1.5");
+  await expect(net).toContainText("8.5");
+  popover = await openTareBreakdown(page, breakdown, isMobile);
+  await expect(popover).toContainText("Entered directly: 1.5 kg");
+  await closeTareBreakdown(page, breakdown, popover, isMobile);
+  await tare.fill("");
+  await expect(tare).toHaveValue("");
+  await expect(net).toContainText("10");
+  popover = await openTareBreakdown(page, breakdown, isMobile);
+  await expect(popover).toContainText("Entered directly: 0 kg");
+  await popover
+    .getByRole("button", { name: "Use formula", exact: true })
     .click();
-  const paperTube = page.getByRole("option", { name: /Paper tube/ }).first();
-  await expect(paperTube).toBeVisible();
-  await (isMobile ? paperTube.tap() : paperTube.click());
+  await expect(popover).toBeHidden();
+  await expect(tare).toHaveValue("2.61");
+  await expect(net).toContainText("7.39");
+
+  if (isMobile) await saveRowSheet(boxScope, "Add box");
+});
+
+test("challan tare items drive loose rows while picked packed boxes keep their own tare", async ({
+  page,
+  isMobile,
+}) => {
+  const { lotNo } = await seedDemoParties("KS-CH-TARE");
+
+  // Save a packing box whose tare is Paper tube x 10 + Carton = 2.11 kg.
+  await page.goto("/packing?task=new");
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await expect(packingForm).toBeVisible();
+  await fillPackingLot(packingForm, lotNo);
+  await pickTareItems(
+    page,
+    packingForm,
+    [/^Paper tube · 0\.025 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
+    isMobile,
+  );
   await packFirstBox(page, packingForm, isMobile, "10", "10");
   await page.getByRole("button", { name: "Save packing", exact: true }).click();
   await expect(packingForm).toBeHidden();
 
-  // The next entry starts on the same tube tare without picking it again.
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const nextForm = page.locator('[data-work-page="packing-form"]');
+  await page.goto("/challans?task=new");
+  const challanForm = page.locator('[data-work-page="challan-form"]');
+  await expect(challanForm).toBeVisible();
   await expect(
-    nextForm.getByRole("combobox", { name: "Tube tare", exact: true }),
-  ).toContainText("Paper tube");
+    challanForm.getByRole("checkbox", { name: /Manual/i }),
+  ).toHaveCount(0);
+  await expect(
+    challanForm.getByRole("group", { name: "Weight unit", exact: true }),
+  ).toHaveCount(0);
+  await pickTareItems(
+    page,
+    challanForm,
+    [/^PVC tube · 0\.042 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
+    isMobile,
+  );
+  await expect(
+    challanForm.getByRole("button", { name: /^Tare items/ }),
+  ).toContainText("2 items");
+
+  // Loose row: 10 x 0.042 + 1.86 + 0.5 base = 2.78 kg tare, 7.22 kg net.
+  let rowScope: Locator;
+  if (isMobile) {
+    rowScope = await openRowSheet(
+      page,
+      challanForm.getByRole("button", { name: "Add item", exact: true }),
+      "Add item",
+    );
+  } else {
+    rowScope = challanForm.locator("tr.entry-row").first();
+  }
+  const suffix = isMobile ? "" : ", Item 1";
+  const gross = rowScope.getByLabel(`Gross weight${suffix}`, { exact: true });
+  const cones = rowScope.getByLabel(`Cones${suffix}`, { exact: true });
+  const base = rowScope.getByLabel(`Base tare${suffix}`, { exact: true });
+  const tare = rowScope.getByLabel(`Tare weight${suffix}`, { exact: true });
+  await rowScope
+    .getByLabel(`Lot number${suffix}`, { exact: true })
+    .fill("KS-CH-LOOSE");
+  await pickOption(
+    page,
+    rowScope,
+    `Denier / quality${suffix}`,
+    "150/48",
+    /150\/48/,
+    isMobile,
+  );
+  await gross.fill("10");
+  await cones.fill("10");
+  await expect(base).toHaveAttribute("placeholder", "0");
+  await base.fill("0.5");
+  await expect(tare).toHaveValue("2.78");
+  const net = isMobile
+    ? rowScope.locator("output.draft-derived-value").last()
+    : rowScope.locator("div.entry-cell-derived");
+  await expectLockedMutedNet(net, "7.22");
+
+  const breakdown = rowScope.getByRole("button", {
+    name: `Tare breakdown${suffix}`,
+    exact: true,
+  });
+  let popover = await openTareBreakdown(page, breakdown, isMobile);
+  await expect(popover).toContainText("PVC tube (0.042 kg) x 10 = 0.42 kg");
+  await expect(popover).toContainText("Carton (1.86 kg, per row)");
+  await expect(popover).toContainText("Base tare (0.5 kg)");
+  await expect(popover).toContainText("Total = 2.78 kg");
+  await closeTareBreakdown(page, breakdown, popover, isMobile);
+
+  await tare.fill("1.5");
+  await expect(tare).toHaveValue("1.5");
+  await expect(net).toContainText("8.5");
+  popover = await openTareBreakdown(page, breakdown, isMobile);
+  await expect(popover).toContainText("Entered directly: 1.5 kg");
+  await popover
+    .getByRole("button", { name: "Use formula", exact: true })
+    .click();
+  await expect(popover).toBeHidden();
+  await expect(tare).toHaveValue("2.78");
+  await expect(net).toContainText("7.22");
+
+  if (isMobile) await saveRowSheet(rowScope, "Add item");
+
+  // A picked packed box keeps its saved 2.11 kg tare and ignores the header
+  // tare items and its own base tare (which stays hidden).
+  await pickPackedBoxByLot(page, challanForm, lotNo, isMobile);
+  let packedScope: Locator;
+  if (isMobile) {
+    const packedCard = challanForm.getByRole("region", {
+      name: "Item 2",
+      exact: true,
+    });
+    await expect(packedCard).toContainText(lotNo);
+    packedScope = await openRowSheet(
+      page,
+      packedCard.getByRole("button", { name: "Edit item 2", exact: true }),
+      "Edit item 2",
+    );
+  } else {
+    packedScope = challanForm.locator("tr.entry-row").nth(1);
+  }
+  const packedSuffix = isMobile ? "" : ", Item 2";
+  const packedTare = packedScope.getByLabel(`Tare weight${packedSuffix}`, {
+    exact: true,
+  });
+  await expect(packedTare).toHaveValue("2.11");
+  await expect(packedTare).toHaveAttribute("readonly", "");
+  await expect(
+    packedScope.getByLabel(`Base tare${packedSuffix}`, { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    packedScope.getByLabel(`Gross weight${packedSuffix}`, { exact: true }),
+  ).toHaveAttribute("readonly", "");
+  const packedNet = isMobile
+    ? packedScope.locator("output.draft-derived-value").last()
+    : packedScope.locator("div.entry-cell-derived");
+  await expectLockedMutedNet(packedNet, "7.89");
+  const packedBreakdown = packedScope.getByRole("button", {
+    name: `Tare breakdown${packedSuffix}`,
+    exact: true,
+  });
+  popover = await openTareBreakdown(page, packedBreakdown, isMobile);
+  await expect(popover).toContainText("From packed box: 2.11 kg");
+  await expect(popover).not.toContainText("PVC tube");
+  await expect(popover).not.toContainText("Base tare");
+  await closeTareBreakdown(page, packedBreakdown, popover, isMobile);
 });
 
 test("the phone box island walks Enter through the weighing sequence and Add & next repeats the box", async ({
@@ -1466,20 +1696,25 @@ test("the phone box island walks Enter through the weighing sequence and Add & n
   await page.getByRole("button", { name: "Add box", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Add box", exact: true });
   const gross = sheet.getByLabel("Gross weight", { exact: true });
-  const cones = sheet.getByLabel("Cones", { exact: true });
-  await gross.fill("10");
-  // Automatic tare and the read-only Net are outputs, so Enter skips to Cones.
-  await gross.press("Enter");
-  await expect(cones).toBeFocused();
-  await cones.fill("8");
-
-  // A hand-entered tare takes its place between Gross and Cones.
-  await sheet.getByLabel("Enter tare manually", { exact: true }).check();
+  const base = sheet.getByLabel("Base tare", { exact: true });
   const tare = sheet.getByLabel("Tare weight", { exact: true });
+  const cones = sheet.getByLabel("Cones", { exact: true });
+  await expect(
+    sheet.getByLabel("Enter tare manually", { exact: true }),
+  ).toHaveCount(0);
+  await expect(sheet.getByRole("checkbox", { name: /Manual/i })).toHaveCount(0);
+  await gross.fill("10");
+  // Gross -> Base tare -> Tare; the read-only Net is an output, so Enter then
+  // reaches Cones.
   await gross.press("Enter");
+  await expect(base).toBeFocused();
+  await base.fill("0.2");
+  await base.press("Enter");
   await expect(tare).toBeFocused();
+  await tare.fill("0.5");
   await tare.press("Enter");
   await expect(cones).toBeFocused();
+  await cones.fill("8");
 
   await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
   // The island stays open on the next box, with its cones carried.

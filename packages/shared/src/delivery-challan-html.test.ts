@@ -223,4 +223,12 @@ describe("delivery challan document", () => {
     expect(html).not.toContain("Reject");
     expect(html).not.toContain("50.000");
   });
+
+  test("prints one combined tare column and total without tare item labels", () => {
+    const html = deliveryChallanHtml(view);
+    expect(html).toContain("Tare Wt.");
+    expect(html).toContain("Total Tare Wt.");
+    expect(html).not.toContain("Per cone");
+    expect(html).not.toContain("Per row");
+  });
 });

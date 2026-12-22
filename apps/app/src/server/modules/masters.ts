@@ -418,7 +418,8 @@ export async function saveMaster(
       case "tare_item": {
         const values = {
           ...common,
-          grams: input.grams,
+          weightKg: input.weightKg,
+          appliesTo: input.appliesTo,
         };
         if (id)
           await tx

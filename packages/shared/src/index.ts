@@ -21,6 +21,7 @@ export * from "./master-normalize";
 export * from "./shades";
 export * from "./products";
 export * from "./validation";
+export * from "./weight";
 export * from "./semver";
 export * from "./format";
 export * from "./devices";

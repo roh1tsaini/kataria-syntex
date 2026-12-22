@@ -543,13 +543,20 @@ describe("master equality, normalization and register search", () => {
 
     const tubeA = masterInputSchema.parse({
       kind: "tare_item",
-      name: "42g PVC tube",
-      grams: 42,
+      name: "PVC tube",
+      weightKg: 0.042,
+      appliesTo: "cone",
     });
     expect(
       masterInputsEqual(
         tubeA,
-        masterInputSchema.parse({ ...tubeA, grams: 43 }),
+        masterInputSchema.parse({ ...tubeA, weightKg: 0.043 }),
+      ),
+    ).toBe(false);
+    expect(
+      masterInputsEqual(
+        tubeA,
+        masterInputSchema.parse({ ...tubeA, appliesTo: "row" }),
       ),
     ).toBe(false);
     expect(
@@ -557,8 +564,9 @@ describe("master equality, normalization and register search", () => {
         tubeA,
         masterInputSchema.parse({
           kind: "tare_item",
-          name: " 42g PVC tube ",
-          grams: 42,
+          name: " PVC tube ",
+          weightKg: 0.042,
+          appliesTo: "cone",
         }),
       ),
     ).toBe(true);
@@ -660,13 +668,15 @@ describe("master equality, normalization and register search", () => {
         name: "Standard Carton",
         type: "box",
         material: "pvc",
-        grams: 900,
+        weightKg: 0.9,
+        appliesTo: "row",
       }),
       businessAuth,
     );
     expect(box.kind).toBe("tare_item");
     if (box.kind === "tare_item") {
-      expect(box.grams).toBe(900);
+      expect(box.weightKg).toBe(0.9);
+      expect(box.appliesTo).toBe("row");
     }
     expect("type" in box).toBe(false);
     expect("material" in box).toBe(false);
@@ -676,6 +686,78 @@ describe("master equality, normalization and register search", () => {
     expect(
       partyCalls.some((q) => q.startsWith("insert into `tare_items`")),
     ).toBe(true);
+  });
+
+  test("creates and edits a tare item with kilogram weight and applies-to", async () => {
+    const tareRow = (weightKg: number | null, appliesTo: string) => ({
+      id: "tare-1",
+      name: "Paper tube",
+      weight_kg: weightKg,
+      applies_to: appliesTo,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      deleted_at: null,
+    });
+    const { db, queries } = recordingDatabase((query) => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (/^select `id`, `name` from `tare_items`/.test(query))
+        return undefined;
+      if (/^select `id` from `tare_items`.*for update$/.test(query))
+        return rowStep(/./, { id: "tare-1" });
+      if (/^select .*from `tare_items`/.test(query))
+        return rowStep(/./, tareRow(0.025, "cone"));
+      if (/^select .*history_version_counters.*for update$/.test(query))
+        return rowStep(/./, { last_version: 1, legacy_max: 0 });
+      return undefined;
+    });
+    const created = await saveMaster(
+      db,
+      masterInputSchema.parse({
+        kind: "tare_item",
+        name: "Paper tube",
+        weightKg: 0.025,
+        appliesTo: "cone",
+      }),
+      businessAuth,
+    );
+    expect(created).toMatchObject({
+      kind: "tare_item",
+      weightKg: 0.025,
+      appliesTo: "cone",
+    });
+    const insert = queries.find((query) =>
+      query.startsWith("insert into `tare_items`"),
+    );
+    expect(insert).toContain("`weight_kg`");
+    expect(insert).toContain("`applies_to`");
+    expect(insert).toContain("0.025");
+    expect(insert).toContain("'cone'");
+
+    const edited = await saveMaster(
+      db,
+      masterInputSchema.parse({
+        kind: "tare_item",
+        name: "Paper tube",
+        weightKg: 0.03,
+        appliesTo: "row",
+      }),
+      businessAuth,
+      "tare-1",
+    );
+    expect(edited).toMatchObject({
+      id: "tare-1",
+      kind: "tare_item",
+      weightKg: 0.03,
+      appliesTo: "row",
+    });
+    const update = queries.find((query) =>
+      query.startsWith("update `tare_items`"),
+    );
+    expect(update).toContain("`weight_kg`");
+    expect(update).toContain("`applies_to`");
+    expect(update).toContain("0.03");
+    expect(update).toContain("'row'");
   });
 
   test("masterRegister searches the simplified master columns", async () => {
@@ -744,8 +826,10 @@ describe("master equality, normalization and register search", () => {
     const tareSql = seen.join("\n");
     expect(tareSql).toContain("'pvc'");
     expect(tareSql).toContain("`tare_items`.`name`");
-    expect(tareSql).toContain("coalesce(`tare_items`.`grams`, 0)");
-    expect(tareSql).toContain("' g'");
+    expect(tareSql).toContain("coalesce(`tare_items`.`weight_kg`, 0)");
+    expect(tareSql).toContain("' kg'");
+    expect(tareSql).toContain("'Per cone'");
+    expect(tareSql).toContain("'Per row'");
     expect(tareSql).not.toContain("`tare_items`.`material`");
 
     seen.length = 0;

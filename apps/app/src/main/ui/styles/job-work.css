@@ -432,13 +432,16 @@
   }
 }
 
-/* Challan tare strip and breakdown popover. */
+/* Shared tare strip and breakdown popover. */
 .tare-header-strip {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-grid);
   min-width: 0;
+}
+.job-field-grid > .tare-header-strip {
+  grid-column: 1 / -1;
 }
 .tare-header-strip > * {
   min-width: 0;
@@ -519,66 +522,6 @@
 .tare-breakdown-action {
   align-self: flex-start;
 }
-@media (width <= 360px) {
-  .tare-header-strip {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-:root[data-text-large] .tare-header-strip {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* Receipt weights (Decision 12): plain section, Net first and larger, Gross & Tare below */
-.receipt-weights-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline) var(--space-grid);
-}
-.receipt-unit-switch {
-  display: inline-flex;
-  align-items: stretch;
-  padding: 0;
-  border-radius: var(--radius-full);
-  outline: var(--border-w) solid var(--control-border);
-  outline-offset: calc(-1 * var(--border-w));
-  background: var(--muted);
-}
-/* Each unit fills the switch, so the whole half of the track is the tap
-   target, and the switch stays as tall as the fields beside it. */
-.receipt-unit-switch > button[data-choice-item] {
-  min-width: 3rem;
-  min-height: max(var(--control-h), var(--touch-min));
-  padding-inline: var(--surface-padding);
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  font-weight: 500;
-}
-.receipt-unit-switch > [data-choice-item][aria-pressed="true"] {
-  color: var(--foreground);
-}
-
-@media (hover: hover) {
-  .receipt-unit-switch > [data-choice-item]:hover {
-    color: var(--foreground);
-  }
-}
-/* The visible pill keeps its inset while the button grows around it. */
-.receipt-unit-switch [data-slot="sliding-choice-indicator"] {
-  inset: var(--space-0-5);
-}
-@media (forced-colors: active) {
-  .receipt-unit-switch > [data-choice-item][aria-pressed="true"] {
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
-}
-
 @media (width < 768px) {
   .job-field-grid {
     grid-template-columns: minmax(0, 1fr);

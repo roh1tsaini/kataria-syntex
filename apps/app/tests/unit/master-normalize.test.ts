@@ -3,7 +3,8 @@ import {
   MASTER_NAME_MAX_LENGTH,
   masterInputSchema,
   masterNameKey,
-  tareLessGrams,
+  TARE_APPLIES_TO_LABELS,
+  tareItemFormulaKg,
 } from "@kataria-syntex/shared";
 
 describe("master name keys", () => {
@@ -17,9 +18,23 @@ describe("master name keys", () => {
 });
 
 describe("the tare formula", () => {
-  test("computes tare less weight from cones and cover", () => {
-    expect(tareLessGrams(12, 42, 320)).toBe(824);
-    expect(tareLessGrams(0, 42, 320)).toBe(320);
+  test("applies per-cone items by cones and per-row items once", () => {
+    expect(tareItemFormulaKg({ weightKg: 0.025, appliesTo: "cone" }, 12)).toBe(
+      0.3,
+    );
+    expect(tareItemFormulaKg({ weightKg: 0.025, appliesTo: "cone" }, 0)).toBe(
+      0,
+    );
+    expect(tareItemFormulaKg({ weightKg: 1.86, appliesTo: "row" }, 12)).toBe(
+      1.86,
+    );
+    expect(tareItemFormulaKg({ weightKg: 1.86, appliesTo: "row" }, "")).toBe(
+      1.86,
+    );
+    expect(TARE_APPLIES_TO_LABELS).toEqual({
+      cone: "Per cone",
+      row: "Per row",
+    });
   });
 });
 
@@ -52,29 +67,54 @@ describe("simplified master schemas", () => {
     ).toBe(false);
   });
 
-  test("a tare item is a name plus an optional weight in grams", () => {
+  test("a tare item has an optional kg weight and applies-to choice", () => {
     expect(
       masterInputSchema.parse({
         kind: "tare_item",
-        name: "42g PVC tube",
-        grams: 42,
+        name: "Paper tube",
+        weightKg: 0.025,
+        appliesTo: "row",
       }),
-    ).toEqual({ kind: "tare_item", name: "42g PVC tube", grams: 42 });
+    ).toEqual({
+      kind: "tare_item",
+      name: "Paper tube",
+      weightKg: 0.025,
+      appliesTo: "row",
+    });
     expect(
       masterInputSchema.parse({ kind: "tare_item", name: "Paper tube" }),
-    ).toEqual({ kind: "tare_item", name: "Paper tube", grams: null });
+    ).toEqual({
+      kind: "tare_item",
+      name: "Paper tube",
+      weightKg: null,
+      appliesTo: "cone",
+    });
     expect(
       masterInputSchema.parse({
         kind: "tare_item",
         name: "Zero tube",
-        grams: 0,
+        weightKg: 0,
       }),
-    ).toEqual({ kind: "tare_item", name: "Zero tube", grams: 0 });
+    ).toEqual({
+      kind: "tare_item",
+      name: "Zero tube",
+      weightKg: 0,
+      appliesTo: "cone",
+    });
+    for (const weightKg of [-5, 0.0001, 100_000.001]) {
+      expect(
+        masterInputSchema.safeParse({
+          kind: "tare_item",
+          name: "Bad tube",
+          weightKg,
+        }).success,
+      ).toBe(false);
+    }
     expect(
       masterInputSchema.safeParse({
         kind: "tare_item",
-        name: "Bad tube",
-        grams: -5,
+        name: "Bad applies",
+        appliesTo: "bag",
       }).success,
     ).toBe(false);
   });

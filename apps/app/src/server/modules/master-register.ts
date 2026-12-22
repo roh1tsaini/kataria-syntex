@@ -89,7 +89,8 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
       return containsWord(
         word,
         tareItems.name,
-        sql`concat(coalesce(${tareItems.grams}, 0), ' g')`,
+        sql`concat(coalesce(${tareItems.weightKg}, 0), ' kg')`,
+        sql`case when ${tareItems.appliesTo} = 'row' then 'Per row' else 'Per cone' end`,
       );
   }
 }

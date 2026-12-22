@@ -255,6 +255,7 @@
   font-size: var(--text-body);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .draft-pick-facts {
@@ -490,15 +491,18 @@
     min-width: calc(88px * var(--text-scale));
   }
   .challan-entry-table th:nth-child(7) {
-    min-width: calc(114px * var(--text-scale));
+    min-width: calc(88px * var(--text-scale));
   }
   .challan-entry-table th:nth-child(8) {
-    min-width: calc(90px * var(--text-scale));
+    min-width: calc(114px * var(--text-scale));
   }
   .challan-entry-table th:nth-child(9) {
-    min-width: calc(76px * var(--text-scale));
+    min-width: calc(90px * var(--text-scale));
   }
   .challan-entry-table th:nth-child(10) {
+    min-width: calc(76px * var(--text-scale));
+  }
+  .challan-entry-table th:nth-child(11) {
     min-width: calc(85px * var(--text-scale));
   }
 }

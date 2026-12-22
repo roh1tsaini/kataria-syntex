@@ -20,7 +20,6 @@
     "./devices": "./src/devices.ts",
     "./errors": "./src/errors.ts",
     "./format": "./src/format.ts",
-    "./grams": "./src/grams.ts",
     "./master-kinds": "./src/master-kinds.ts",
     "./master-normalize": "./src/master-normalize.ts",
     "./masters": "./src/masters.ts",
@@ -42,7 +41,8 @@
     "./shades": "./src/shades.ts",
     "./stock-operation": "./src/stock-operation.ts",
     "./stock-operation-core": "./src/stock-operation-core.ts",
-    "./validation": "./src/validation.ts"
+    "./validation": "./src/validation.ts",
+    "./weight": "./src/weight.ts"
   },
   "scripts": {
     "typecheck": "bunx tsc --noEmit",

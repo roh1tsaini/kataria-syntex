@@ -11,7 +11,10 @@ import { Link } from "react-router-dom";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
+import {
+  directRowWeights,
+  roundKg3,
+} from "@kataria-syntex/shared/packing-challan-core";
 import type { JobWorkSendRecord } from "@kataria-syntex/shared/packing-challan";
 import { useCloseJobWorkSend } from "@/lib/operation-queries";
 import { useConfirm } from "./confirm-dialog";
@@ -262,82 +265,85 @@ export function JobWorkSendDetails({
 
       <section className="job-section" aria-label="Sent rows">
         <h2 className="job-detail-title">Rows</h2>
-        {record.rows.map((row, index) => (
-          <section
-            className="job-batch"
-            key={row.key}
-            aria-label={`Row ${index + 1}`}
-          >
-            <div className="draft-row-head">
-              <h3 className="form-section-title">Row {index + 1}</h3>
-              <Badge variant="secondary" className="status-badge">
-                {row.sourceBatchId ? "From packed box" : "Loose row"}
-              </Badge>
-            </div>
-            <dl className="job-facts">
-              <div>
-                <dt>Box no</dt>
-                <dd>
-                  {row.boxNo ? row.boxNo : <MutedValue>No box</MutedValue>}
-                </dd>
+        {record.rows.map((row, index) => {
+          const weights = directRowWeights(row.grossKg, row.lessKg);
+          return (
+            <section
+              className="job-batch"
+              key={row.key}
+              aria-label={`Row ${index + 1}`}
+            >
+              <div className="draft-row-head">
+                <h3 className="form-section-title">Row {index + 1}</h3>
+                <Badge variant="secondary" className="status-badge">
+                  {row.sourceBatchId ? "From packed box" : "Loose row"}
+                </Badge>
               </div>
-              <div>
-                <dt>Lot no</dt>
-                <dd>
-                  {row.lotNo ? row.lotNo : <MutedValue>No lot</MutedValue>}
-                </dd>
-              </div>
-              <div>
-                <dt>Denier / quality</dt>
-                <dd>
-                  {row.denier ? (
-                    row.denier
-                  ) : (
-                    <MutedValue>Not recorded</MutedValue>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Color</dt>
-                <dd>
-                  {row.colorLabel ? (
-                    row.colorLabel
-                  ) : (
-                    <MutedValue>Undyed / Raw</MutedValue>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Bags</dt>
-                <dd>{row.bags ? row.bags : <MutedValue>None</MutedValue>}</dd>
-              </div>
-              <div>
-                <dt>Cones</dt>
-                <dd>{row.cones ? row.cones : <MutedValue>None</MutedValue>}</dd>
-              </div>
-              <div>
-                <dt>Gross weight</dt>
-                <dd>
-                  <KgValue kg={Number(row.grossKg) || 0} />
-                </dd>
-              </div>
-              <div>
-                <dt>Tare weight</dt>
-                <dd>
-                  <KgValue kg={Number(row.lessKg) || 0} />
-                </dd>
-              </div>
-              <div>
-                <dt>Net weight</dt>
-                <dd>
-                  <KgValue
-                    kg={(Number(row.grossKg) || 0) - (Number(row.lessKg) || 0)}
-                  />
-                </dd>
-              </div>
-            </dl>
-          </section>
-        ))}
+              <dl className="job-facts">
+                <div>
+                  <dt>Box no</dt>
+                  <dd>
+                    {row.boxNo ? row.boxNo : <MutedValue>No box</MutedValue>}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Lot no</dt>
+                  <dd>
+                    {row.lotNo ? row.lotNo : <MutedValue>No lot</MutedValue>}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Denier / quality</dt>
+                  <dd>
+                    {row.denier ? (
+                      row.denier
+                    ) : (
+                      <MutedValue>Not recorded</MutedValue>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Color</dt>
+                  <dd>
+                    {row.colorLabel ? (
+                      row.colorLabel
+                    ) : (
+                      <MutedValue>Undyed / Raw</MutedValue>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Bags</dt>
+                  <dd>{row.bags ? row.bags : <MutedValue>None</MutedValue>}</dd>
+                </div>
+                <div>
+                  <dt>Cones</dt>
+                  <dd>
+                    {row.cones ? row.cones : <MutedValue>None</MutedValue>}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Gross weight</dt>
+                  <dd>
+                    <KgValue kg={weights.grossKg} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tare weight</dt>
+                  <dd>
+                    <KgValue kg={weights.lessKg} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Net weight</dt>
+                  <dd>
+                    <KgValue kg={weights.netKg} />
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          );
+        })}
       </section>
 
       <div className="job-detail-danger">

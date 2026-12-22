@@ -59,9 +59,9 @@ export type PackingGoodTotals = {
 
 /** Good-only packing totals from the box rows, excluding reject boxes. */
 export function goodPackingTotals(
-  record: Pick<PackingRecord, "boxes" | "tubeGrams" | "boxGrams">,
+  record: Pick<PackingRecord, "boxes" | "tareItems">,
 ): PackingGoodTotals {
-  return packingTotals(record.boxes, record.tubeGrams, record.boxGrams);
+  return packingTotals(record.boxes, record.tareItems);
 }
 
 /**
@@ -122,14 +122,14 @@ export function stockNeedsForRelease(record: OperationRecord | null) {
   const needs = new Map<string, number>();
   if (!record) return needs;
   const rows = "challanType" in record || "sendNo" in record ? record.rows : [];
-  const tare = "challanType" in record ? record : undefined;
+  const tareItems = "challanType" in record ? record.tareItems : undefined;
   for (const row of rows) {
     if (!row.sourceBatchId) continue;
     needs.set(
       row.sourceBatchId,
       roundKg3(
         (needs.get(row.sourceBatchId) ?? 0) +
-          challanRowWeights(row, tare).netKg,
+          challanRowWeights(row, tareItems).netKg,
       ),
     );
   }
@@ -189,7 +189,7 @@ export async function buildPackingRecord(
       batchId: old?.batchId ?? crypto.randomUUID(),
     };
   });
-  const totals = packingTotals(boxes, fields.tubeGrams, fields.boxGrams);
+  const totals = packingTotals(boxes, fields.tareItems);
   return {
     ...fields,
     financialYear: financialYearLabel(fields.date),
@@ -225,7 +225,9 @@ export function buildChallanRecord(
   ) {
     throw new RegisterError("operation_challan_reason_required", 400);
   }
-  const weights = fields.rows.map((row) => challanRowWeights(row, fields));
+  const weights = fields.rows.map((row) =>
+    challanRowWeights(row, fields.tareItems),
+  );
   return {
     ...fields,
     financialYear:
@@ -315,9 +317,7 @@ export async function buildJobWorkReceiveRecord(
         : null,
     };
   });
-  const weights = rows.map((row) =>
-    packingBoxWeights(row, fields.tubeGrams, fields.boxGrams),
-  );
+  const weights = rows.map((row) => packingBoxWeights(row, fields.tareItems));
   if (fields.alreadyPacked) {
     const boxNos = rows.flatMap((row) => (row.boxNo ? [row.boxNo] : []));
     if (new Set(boxNos).size !== boxNos.length) {

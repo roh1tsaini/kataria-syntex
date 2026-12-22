@@ -396,17 +396,21 @@ test("compact values, wrapped values, actions and suffixes stay readable at doub
   }
 });
 
-test("packing unit choices and weight suffixes fit every skin and larger text", async ({
+test("packing tare controls and kg suffixes fit every skin and larger text", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/packing");
   await page.getByRole("button", { name: "New packing", exact: true }).click();
   const form = page.locator(`[data-work-page="packing-form"]`);
-  const unitChoices = form.getByRole("group", { name: "Weight unit" });
-  for (const unit of ["g", "kg"]) {
-    const choice = unitChoices.getByRole("button", { name: unit, exact: true });
-    await choice.click();
-    await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    form.getByRole("group", { name: "Weight unit", exact: true }),
+  ).toHaveCount(0);
+  const tareStrip = form.getByRole("button", { name: /^Tare items/ });
+  await expect(tareStrip).toBeVisible();
+  const addonsIn = (scope: Locator) =>
+    scope.locator('[data-slot="input-group-addon"]');
+  const checkAcrossSkins = async (check: () => Promise<void>) => {
     for (const textSize of [16, 32]) {
       await page.evaluate(
         (size) => (document.documentElement.style.fontSize = `${size}px`),
@@ -427,18 +431,38 @@ test("packing unit choices and weight suffixes fit every skin and larger text", 
             },
             { skin, dark },
           );
-          await expectTextFits(choice);
-          for (const suffix of await form
-            .locator('[data-slot="input-group-addon"]')
-            .filter({ hasText: unit })
-            .all())
-            await expectTextFits(suffix);
+          await check();
         }
       }
     }
     await page.evaluate(
       () => (document.documentElement.style.fontSize = "16px"),
     );
+  };
+  if (isMobile) {
+    await checkAcrossSkins(async () => {
+      await expectTextFits(tareStrip);
+    });
+    await form.getByRole("button", { name: "Add box", exact: true }).click();
+    const suffixScope = page.getByRole("dialog", {
+      name: "Add box",
+      exact: true,
+    });
+    await expect(suffixScope).toBeVisible();
+    const addons = addonsIn(suffixScope);
+    await expect(addons.filter({ hasText: "kg" })).not.toHaveCount(0);
+    await expect(addons.filter({ hasText: "cones" })).not.toHaveCount(0);
+    await checkAcrossSkins(async () => {
+      for (const suffix of await addons.all()) await expectTextFits(suffix);
+    });
+  } else {
+    const addons = addonsIn(form);
+    await expect(addons.filter({ hasText: "kg" })).not.toHaveCount(0);
+    await expect(addons.filter({ hasText: "cones" })).not.toHaveCount(0);
+    await checkAcrossSkins(async () => {
+      await expectTextFits(tareStrip);
+      for (const suffix of await addons.all()) await expectTextFits(suffix);
+    });
   }
 });
 

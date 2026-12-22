@@ -1,9 +1,16 @@
-import { tareLessGrams } from "./master-normalize";
-import type {
-  ChallanFields,
-  PackingFields,
-  TareItemSnapshot,
-} from "./packing-challan";
+import { tareItemFormulaKg, type TareAppliesTo } from "./master-normalize";
+import type { PackingFields, TareItemSnapshot } from "./packing-challan";
+import { formatKgInput, parseKg, roundKg } from "./weight";
+
+export {
+  formatTareAppliesTo,
+  TARE_APPLIES_TO,
+  TARE_APPLIES_TO_LABELS,
+  type TareAppliesTo,
+} from "./master-normalize";
+export { formatKgInput, parseKg, roundKg };
+/** Alias for roundKg. */
+export const roundKg3 = roundKg;
 
 export const CHALLAN_SERIES = {
   delivery: "DC1",
@@ -190,24 +197,120 @@ export type JobWorkReceiveRegisterCriteria = {
   direction: "asc" | "desc";
 };
 
-export function roundKg3(value: number) {
-  return Math.round(value * 1000) / 1000 + 0;
+export type TareRowInput = {
+  sourceBatchId?: string | null;
+  cones: string | number;
+  grossKg: string;
+  baseTareKg?: string;
+  lessKg: string | null;
+};
+
+export type TareBreakdownItem = {
+  id: string;
+  label: string;
+  weightKg: number;
+  appliesTo: TareAppliesTo;
+  totalKg: number;
+};
+
+export type TareBreakdown = {
+  mode: "packed" | "direct" | "formula" | "zero";
+  cones: number;
+  items: TareBreakdownItem[];
+  baseTareKg: number;
+  formulaLessKg: number;
+  lessKg: number;
+  netKg: number;
+};
+
+export type ChallanTareBreakdown = TareBreakdown;
+
+function parseCones(value: string | number): number {
+  const cones = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(cones) && cones > 0 ? cones : 0;
+}
+
+/**
+ * One tare calculation for packing boxes, challan rows and receive rows.
+ * A packed row (non-empty sourceBatchId) keeps its locked saved lessKg and
+ * ignores tareItems and baseTareKg. A direct override (non-null lessKg) uses
+ * the typed lessKg but still computes the formula so edit mode can offer
+ * "Use formula". Otherwise the header tareItems and the row baseTareKg make
+ * the tare. Per-row items count once even with blank or zero cones.
+ */
+export function tareBreakdown(
+  row: TareRowInput,
+  tareItems: readonly TareItemSnapshot[] = [],
+): TareBreakdown {
+  const grossKg = parseKg(row.grossKg);
+  const cones = parseCones(row.cones);
+  const packed =
+    typeof row.sourceBatchId === "string" && row.sourceBatchId.length > 0;
+  if (packed) {
+    const lessKg = parseKg(row.lessKg);
+    return {
+      mode: "packed",
+      cones,
+      items: [],
+      baseTareKg: 0,
+      formulaLessKg: 0,
+      lessKg,
+      netKg: roundKg(grossKg - lessKg),
+    };
+  }
+  const items: TareBreakdownItem[] = tareItems.map((item) => ({
+    id: item.id,
+    label: item.label,
+    weightKg: item.weightKg,
+    appliesTo: item.appliesTo,
+    totalKg: tareItemFormulaKg(item, cones),
+  }));
+  const baseTareKg = roundKg(parseKg(row.baseTareKg));
+  const formulaLessKg = roundKg(
+    items.reduce((sum, item) => sum + item.totalKg, 0) + baseTareKg,
+  );
+  if (row.lessKg !== null) {
+    const lessKg = parseKg(row.lessKg);
+    return {
+      mode: "direct",
+      cones,
+      items,
+      baseTareKg,
+      formulaLessKg,
+      lessKg,
+      netKg: roundKg(grossKg - lessKg),
+    };
+  }
+  const lessKg = formulaLessKg;
+  return {
+    mode: formulaLessKg > 0 ? "formula" : "zero",
+    cones,
+    items,
+    baseTareKg,
+    formulaLessKg,
+    lessKg,
+    netKg: roundKg(grossKg - lessKg),
+  };
+}
+
+export function packingBoxTareBreakdown(
+  box: TareRowInput,
+  tareItems: readonly TareItemSnapshot[] = [],
+): TareBreakdown {
+  return tareBreakdown(box, tareItems);
 }
 
 export function packingBoxWeights(
-  box: PackingFields["boxes"][number],
-  tubeGrams: number,
-  boxGrams: number,
+  box: TareRowInput,
+  tareItems: readonly TareItemSnapshot[] = [],
 ) {
-  const factor = box.unit === "g" ? 1000 : 1;
-  const grossKg = roundKg3(Number(box.gross) / factor);
-  const cones = Number(box.cones);
-  const lessKg = roundKg3(
-    box.manualLess
-      ? Number(box.less) / factor
-      : tareLessGrams(cones, tubeGrams, boxGrams) / 1000,
-  );
-  return { grossKg, lessKg, cones, netKg: roundKg3(grossKg - lessKg) };
+  const breakdown = tareBreakdown(box, tareItems);
+  return {
+    grossKg: parseKg(box.grossKg),
+    lessKg: breakdown.lessKg,
+    cones: breakdown.cones,
+    netKg: breakdown.netKg,
+  };
 }
 
 export type PackingTotals = {
@@ -227,8 +330,7 @@ export type PackingTotals = {
  */
 export function packingTotals(
   boxes: readonly PackingFields["boxes"][number][],
-  tubeGrams: number,
-  boxGrams: number,
+  tareItems: readonly TareItemSnapshot[] = [],
 ): PackingTotals {
   let totalBoxes = 0;
   let totalCones = 0;
@@ -238,7 +340,7 @@ export function packingTotals(
   let rejectBoxes = 0;
   let rejectNetKg = 0;
   for (const box of boxes) {
-    const weights = packingBoxWeights(box, tubeGrams, boxGrams);
+    const weights = packingBoxWeights(box, tareItems);
     if (box.isReject) {
       rejectBoxes += 1;
       rejectNetKg += weights.netKg;
@@ -253,85 +355,40 @@ export function packingTotals(
   return {
     totalBoxes,
     totalCones,
-    totalGrossKg: roundKg3(totalGrossKg),
-    totalLessKg: roundKg3(totalLessKg),
-    totalNetKg: roundKg3(totalNetKg),
+    totalGrossKg: roundKg(totalGrossKg),
+    totalLessKg: roundKg(totalLessKg),
+    totalNetKg: roundKg(totalNetKg),
     rejectBoxes,
-    rejectNetKg: roundKg3(rejectNetKg),
+    rejectNetKg: roundKg(rejectNetKg),
   };
-}
-
-export type TareHeader = {
-  tareItems?: readonly TareItemSnapshot[];
-  baseTareGrams?: number;
-};
-
-export type ChallanTareBreakdown = {
-  mode: "packed" | "direct" | "formula" | "zero";
-  cones: number;
-  items: { id: string; label: string; grams: number; totalKg: number }[];
-  baseTareKg: number;
-  formulaLessKg: number;
-  lessKg: number;
-  netKg: number;
-};
-
-function typedKg(value: string | null): number | null {
-  if (value === null) return null;
-  const kg = Number(value);
-  return Number.isFinite(kg) ? roundKg3(kg) : null;
 }
 
 export function challanTareBreakdown(
-  row: ChallanFields["rows"][number],
-  tare?: TareHeader,
+  row: TareRowInput,
+  tareItems: readonly TareItemSnapshot[] = [],
 ): ChallanTareBreakdown {
-  const grossKg = roundKg3(Number(row.grossKg));
-  const cones = Number(row.cones) || 0;
-  const tareItems = tare?.tareItems ?? [];
-  const baseTareGrams = tare?.baseTareGrams ?? 0;
-  const sumGrams = tareItems.reduce((sum, item) => sum + item.grams, 0);
-  const items = tareItems.map((item) => ({
-    id: item.id,
-    label: item.label,
-    grams: item.grams,
-    totalKg: roundKg3((cones * item.grams) / 1000),
-  }));
-  const baseTareKg = roundKg3(baseTareGrams / 1000);
-  const formulaLessKg = roundKg3((cones * sumGrams + baseTareGrams) / 1000);
-  let mode: ChallanTareBreakdown["mode"];
-  let lessKg: number;
-  if (row.sourceBatchId !== null) {
-    mode = "packed";
-    lessKg = typedKg(row.lessKg) ?? 0;
-  } else if (row.lessKg !== null) {
-    mode = "direct";
-    lessKg = typedKg(row.lessKg) ?? 0;
-  } else {
-    lessKg = formulaLessKg;
-    mode =
-      formulaLessKg > 0 || tareItems.length > 0 || baseTareGrams > 0
-        ? "formula"
-        : "zero";
-  }
-  return {
-    mode,
-    cones,
-    items,
-    baseTareKg,
-    formulaLessKg,
-    lessKg,
-    netKg: roundKg3(grossKg - lessKg),
-  };
+  return tareBreakdown(row, tareItems);
 }
 
 export function challanRowWeights(
-  row: ChallanFields["rows"][number],
-  tare?: TareHeader,
+  row: TareRowInput,
+  tareItems: readonly TareItemSnapshot[] = [],
 ) {
-  const grossKg = roundKg3(Number(row.grossKg));
-  const { lessKg, netKg } = challanTareBreakdown(row, tare);
+  const grossKg = parseKg(row.grossKg);
+  const { lessKg, netKg } = challanTareBreakdown(row, tareItems);
   return { grossKg, lessKg, netKg };
+}
+
+/** Simple gross, direct less and net weights for a Job Work Send row. */
+export function directRowWeights(
+  grossKg: string | number | null | undefined,
+  lessKg: string | number | null | undefined,
+) {
+  const gross = parseKg(
+    typeof grossKg === "number" ? String(grossKg) : grossKg,
+  );
+  const less = parseKg(typeof lessKg === "number" ? String(lessKg) : lessKg);
+  return { grossKg: gross, lessKg: less, netKg: roundKg(gross - less) };
 }
 
 export const OPERATION_KINDS = [

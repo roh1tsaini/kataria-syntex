@@ -87,34 +87,6 @@
   min-width: 0;
 }
 
-/* The tare weight section: the Weight title with its kg/g switch sits one
-   tight step above the weight input it units, so the pair reads as one field
-   rather than a section head orphaned over a separate grid row. */
-.master-weight-section {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-inline);
-}
-
-.master-weight-section > [data-slot="field"] {
-  min-width: 0;
-}
-
-/* The kg/g switch's chosen segment keeps a crisp non-color cue in dark mode:
-   the raised thumb's edge steps up from the quiet control hairline to the
-   stronger hover edge and its fill lifts one more step, so the choice reads
-   by shape and edge, never by text color alone. Forced colors repaint the
-   pressed segment with the system highlight pair (the shared
-   .receipt-unit-switch rules in job-work.css). */
-.dark
-  .master-dialog
-  .receipt-unit-switch
-  [data-slot="sliding-choice-indicator"] {
-  border-color: var(--control-border-hover);
-  background: color-mix(in srgb, var(--muted), var(--foreground) 20%);
-}
-
 /* Phone numbers repeat as plain inline rows inside their labelled group. */
 .master-phone-list {
   display: flex;

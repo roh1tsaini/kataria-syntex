@@ -6,15 +6,15 @@ import type {
 } from "./delivery-challan-html";
 import type { MasterRecord } from "./masters";
 import type {
-  ChallanFields,
   ChallanRecord,
   JobWorkSendRecord,
+  TareItemSnapshot,
 } from "./packing-challan";
 import {
   JOB_WORK_SERIES_LABELS,
   challanRowWeights,
 } from "./packing-challan-core";
-import type { TareHeader } from "./packing-challan-core";
+import type { TareRowInput } from "./packing-challan-core";
 import { financialYearLabel, printBoxNo } from "./print-format";
 
 type CompanyMaster = Extract<MasterRecord, { kind: "company" }>;
@@ -76,16 +76,26 @@ export function colorMap(
   return map;
 }
 
+type PrintableChallanRow = TareRowInput & {
+  boxNo: string;
+  lotNo: string;
+  denier: string;
+  colorId: string | null;
+  colorLabel: string;
+  bags: string;
+  isReject?: boolean;
+};
+
 /** Printed table rows shared by sales challans and job-work slips. */
 function challanViewRows(
-  rows: readonly (ChallanFields["rows"][number] & { isReject?: boolean })[],
+  rows: readonly PrintableChallanRow[],
   colors: ReadonlyMap<string, ColorMaster>,
-  tare?: TareHeader,
+  tareItems: readonly TareItemSnapshot[] = [],
 ): DeliveryChallanView["rows"] {
   return rows
     .filter((row) => row.isReject !== true)
     .map((row) => {
-      const weights = challanRowWeights(row, tare);
+      const weights = challanRowWeights(row, tareItems);
       const bags = row.bags ? Number(row.bags) : null;
       const cones = row.cones ? Number(row.cones) : null;
       return {
@@ -155,7 +165,7 @@ export function deliveryChallanView(
     party: partyFromMaster(party, record.partyName),
     deliveryAt,
     remarks: record.remarks,
-    rows: challanViewRows(record.rows, sources.colors, record),
+    rows: challanViewRows(record.rows, sources.colors, record.tareItems),
     copies,
   };
 }

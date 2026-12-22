@@ -224,7 +224,8 @@ export const tareItems = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey(),
     name: varchar("name", { length: 120 }).notNull(),
-    grams: double("grams"),
+    weightKg: double("weight_kg"),
+    appliesTo: varchar("applies_to", { length: 8 }).notNull().default("cone"),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),

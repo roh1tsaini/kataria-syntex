@@ -51,7 +51,7 @@ export function cartonStickerViews(
   return record.boxes
     .filter((box) => !box.isReject)
     .map((box) => {
-      const weights = packingBoxWeights(box, record.tubeGrams, record.boxGrams);
+      const weights = packingBoxWeights(box, record.tareItems);
       return {
         firmName: sources.firmName,
         financialYear,
@@ -106,7 +106,7 @@ export function dispatchReportView(
       rows: record.rows
         .filter((row) => !("isReject" in row && row.isReject === true))
         .map((row) => {
-          const weights = challanRowWeights(row, record);
+          const weights = challanRowWeights(row, record.tareItems);
           return {
             boxNo: row.boxNo ? printBoxNo(row.boxNo) : "",
             bags: row.bags ? Number(row.bags) : null,

@@ -472,9 +472,7 @@ export function demoOverviewApi({
           ? roundKg3(
               packingRows.reduce(
                 (sum, row) =>
-                  sum +
-                  packingTotals(row.boxes, row.tubeGrams, row.boxGrams)
-                    .totalNetKg,
+                  sum + packingTotals(row.boxes, row.tareItems).totalNetKg,
                 0,
               ),
             )

@@ -181,9 +181,30 @@ export function createDemoRecords() {
     seed("demo-color-mehndi", { kind: "color", name: "MEHNDI" }),
     seed("demo-color-red", { kind: "color", name: "RED" }),
     seed("demo-color-offwhite", { kind: "color", name: "OFF WHITE" }),
-    seed("demo-tube", { kind: "tare_item", name: "Paper tube", grams: 25 }),
-    seed("demo-pvc-tube", { kind: "tare_item", name: "PVC tube", grams: 42 }),
-    seed("demo-carton", { kind: "tare_item", name: "Carton", grams: 1860 }),
+    seed("demo-tube", {
+      kind: "tare_item",
+      name: "Paper tube",
+      weightKg: 0.025,
+      appliesTo: "cone",
+    }),
+    seed("demo-pvc-tube", {
+      kind: "tare_item",
+      name: "PVC tube",
+      weightKg: 0.042,
+      appliesTo: "cone",
+    }),
+    seed("demo-carton", {
+      kind: "tare_item",
+      name: "Carton",
+      weightKg: 1.86,
+      appliesTo: "row",
+    }),
+    seed("demo-blank-tube", {
+      kind: "tare_item",
+      name: "Blank tube",
+      weightKg: null,
+      appliesTo: "cone",
+    }),
   ];
   // Seeded recipes point at real deniers and color masters above.
   const demoColorRecipes: ColorRecipeRecord[] = [
@@ -311,22 +332,35 @@ export function createDemoRecords() {
     },
   ];
 
+  const paperTube: TareItemSnapshot = {
+    id: "demo-tube",
+    label: "Paper tube",
+    weightKg: 0.025,
+    appliesTo: "cone",
+  };
+  const carton: TareItemSnapshot = {
+    id: "demo-carton",
+    label: "Carton",
+    weightKg: 1.86,
+    appliesTo: "row",
+  };
   type BoxSeed = {
     batchId: string;
     boxNo: string;
-    gross: string;
+    grossKg: string;
     cones: string;
+    baseTareKg?: string;
+    lessKg?: string | null;
     isReject?: boolean;
     rejectNote?: string;
   };
   const packingBox = (input: BoxSeed) => ({
     key: input.batchId,
     boxNo: input.boxNo,
-    unit: "kg" as const,
-    gross: input.gross,
     cones: input.cones,
-    manualLess: false,
-    less: "",
+    grossKg: input.grossKg,
+    baseTareKg: input.baseTareKg ?? "",
+    lessKg: input.lessKg ?? null,
     isReject: input.isReject ?? false,
     rejectNote: input.rejectNote ?? "",
     batchId: input.batchId,
@@ -358,13 +392,13 @@ export function createDemoRecords() {
     orderNo?: string;
     sourceReceiveId?: string | null;
     sourceReceiveNo?: string;
+    tareItems?: TareItemSnapshot[];
     remarks?: string;
     boxes: BoxSeed[];
   }): PackingRecord => {
-    const tubeGrams = 25;
-    const boxGrams = 1860;
+    const tareItems = input.tareItems ?? [paperTube, carton];
     const boxes = input.boxes.map(packingBox);
-    const packedTotals = packingTotals(boxes, tubeGrams, boxGrams);
+    const packedTotals = packingTotals(boxes, tareItems);
     return {
       companyId: "demo-company",
       date: input.date,
@@ -378,12 +412,7 @@ export function createDemoRecords() {
       orderNo: input.orderNo ?? "",
       sourceReceiveId: input.sourceReceiveId ?? null,
       sourceReceiveNo: input.sourceReceiveNo ?? "",
-      tubeTareId: "demo-tube",
-      tubeTareLabel: "Paper tube",
-      tubeGrams,
-      boxTareId: "demo-carton",
-      boxTareLabel: "Carton",
-      boxGrams,
+      tareItems,
       remarks: input.remarks ?? "",
       boxes,
       id: input.id,
@@ -428,7 +457,7 @@ export function createDemoRecords() {
   const boxRow = (packing: PackingRecord, batchId: string) => {
     const box = packing.boxes.find((row) => row.batchId === batchId);
     if (!box) throw new Error("Demo packing box missing");
-    const weights = packingBoxWeights(box, packing.tubeGrams, packing.boxGrams);
+    const weights = packingBoxWeights(box, packing.tareItems);
     return importRow(batchId, {
       boxNo: box.boxNo,
       lotNo: packing.lotNo,
@@ -449,6 +478,7 @@ export function createDemoRecords() {
     cones: string;
     grossKg: string;
     lessKg: string;
+    baseTareKg?: string;
   }) => ({
     ...input,
     sourceBatchId: null,
@@ -501,15 +531,14 @@ export function createDemoRecords() {
     colorId: string | null;
     colorLabel: string;
     cones: string;
-    gross: string;
-    less?: string;
-    manualLess?: boolean;
+    grossKg: string;
+    baseTareKg?: string;
+    lessKg?: string | null;
     isReject?: boolean;
     rejectNote?: string;
     bags?: string;
   }) => ({
     key: input.batchId,
-    unit: "kg" as const,
     boxNo: input.boxNo,
     lotNo: input.lotNo,
     denier: input.denier,
@@ -517,9 +546,9 @@ export function createDemoRecords() {
     colorLabel: input.colorLabel,
     bags: input.bags ?? "1",
     cones: input.cones,
-    gross: input.gross,
-    manualLess: input.manualLess ?? true,
-    less: input.less ?? "",
+    grossKg: input.grossKg,
+    baseTareKg: input.baseTareKg ?? "",
+    lessKg: input.lessKg ?? null,
     isReject: input.isReject ?? false,
     rejectNote: input.rejectNote ?? "",
     batchId: input.batchId,
@@ -537,10 +566,12 @@ export function createDemoRecords() {
     sendLinks?: Array<{ sendId: string; sendNo: string }>;
     closeLinkedSends?: boolean;
     alreadyPacked?: boolean;
+    tareItems?: TareItemSnapshot[];
     remarks?: string;
     rows: ReceiveRow[];
   }): JobWorkReceiveRecord => {
-    const weights = input.rows.map((row) => packingBoxWeights(row, 0, 0));
+    const tareItems = input.tareItems ?? [];
+    const weights = input.rows.map((row) => packingBoxWeights(row, tareItems));
     const totalGoodKg = roundKg3(
       input.rows.reduce(
         (sum, row, index) =>
@@ -566,12 +597,7 @@ export function createDemoRecords() {
       sendLinks: input.sendLinks ?? [],
       closeLinkedSends: input.closeLinkedSends ?? false,
       alreadyPacked: input.alreadyPacked ?? false,
-      tubeTareId: null,
-      tubeTareLabel: "",
-      tubeGrams: 0,
-      boxTareId: null,
-      boxTareLabel: "",
-      boxGrams: 0,
+      tareItems,
       remarks: input.remarks ?? "",
       rows: input.rows,
       id: input.id,
@@ -600,14 +626,17 @@ export function createDemoRecords() {
     orderNo?: string;
     remarks?: string;
     tareItems?: TareItemSnapshot[];
-    baseTareGrams?: number;
     rows: Array<ImportRow | LooseRow>;
   }): ChallanRecord => {
     const tareItems = input.tareItems ?? [];
-    const baseTareGrams = input.baseTareGrams ?? 0;
-    const weights = input.rows.map((row) =>
-      challanRowWeights(row, { tareItems, baseTareGrams }),
-    );
+    const rows = input.rows.map((row) => ({
+      ...row,
+      baseTareKg:
+        "baseTareKg" in row && typeof row.baseTareKg === "string"
+          ? row.baseTareKg
+          : "",
+    }));
+    const weights = rows.map((row) => challanRowWeights(row, tareItems));
     return {
       companyId: "demo-company",
       challanType: input.challanType,
@@ -621,18 +650,17 @@ export function createDemoRecords() {
       deliveryLocationId: null,
       deliveryLocationLabel: "",
       tareItems,
-      baseTareGrams,
       remarks: input.remarks ?? "",
-      rows: input.rows,
+      rows,
       id: input.id,
       revision: 1,
       updatedAt: at(input.date),
       challanNo: input.challanNo,
       financialYear: financialYearLabel(input.date),
       reason: "",
-      totalRows: input.rows.length,
-      totalBags: input.rows.reduce((sum, row) => sum + Number(row.bags), 0),
-      ...totals(weights, input.rows),
+      totalRows: rows.length,
+      totalBags: rows.reduce((sum, row) => sum + Number(row.bags), 0),
+      ...totals(weights, rows),
     };
   };
 
@@ -651,19 +679,19 @@ export function createDemoRecords() {
       {
         batchId: "c1000000-0000-4000-8000-000000000001",
         boxNo: "BOX-101",
-        gross: "12.500",
+        grossKg: "12.500",
         cones: "12",
       },
       {
         batchId: "c1000000-0000-4000-8000-000000000002",
         boxNo: "BOX-102",
-        gross: "11.800",
+        grossKg: "11.800",
         cones: "11",
       },
       {
         batchId: "c1000000-0000-4000-8000-000000000003",
         boxNo: "BOX-103",
-        gross: "12.200",
+        grossKg: "12.200",
         cones: "12",
       },
     ],
@@ -683,13 +711,13 @@ export function createDemoRecords() {
       {
         batchId: "c1000000-0000-4000-8000-000000000011",
         boxNo: "BOX-201",
-        gross: "9.500",
+        grossKg: "9.500",
         cones: "10",
       },
       {
         batchId: "c1000000-0000-4000-8000-000000000012",
         boxNo: "BOX-202",
-        gross: "10.000",
+        grossKg: "10.000",
         cones: "10",
       },
     ],
@@ -707,13 +735,13 @@ export function createDemoRecords() {
       {
         batchId: "c1000000-0000-4000-8000-000000000021",
         boxNo: "BOX-301",
-        gross: "15.000",
+        grossKg: "15.000",
         cones: "15",
       },
       {
         batchId: "c1000000-0000-4000-8000-000000000022",
         boxNo: "BOX-302",
-        gross: "14.500",
+        grossKg: "14.500",
         cones: "14",
       },
     ],
@@ -802,8 +830,8 @@ export function createDemoRecords() {
         colorId: "demo-color",
         colorLabel: "Maroon 8016",
         cones: "6",
-        gross: "10",
-        less: "0.4",
+        grossKg: "10",
+        lessKg: "0.4",
       }),
       receiveRow({
         batchId: "f1000000-0000-4000-8000-000000000002",
@@ -813,8 +841,8 @@ export function createDemoRecords() {
         colorId: "demo-color",
         colorLabel: "Maroon 8016",
         cones: "2",
-        gross: "2",
-        less: "0.1",
+        grossKg: "2",
+        lessKg: "0.1",
         isReject: true,
         rejectNote: "Shade patch",
       }),
@@ -841,8 +869,8 @@ export function createDemoRecords() {
         colorId: null,
         colorLabel: "",
         cones: "15",
-        gross: "13",
-        less: "0.4",
+        grossKg: "13",
+        lessKg: "0.4",
       }),
       receiveRow({
         batchId: "f2000000-0000-4000-8000-000000000012",
@@ -852,8 +880,8 @@ export function createDemoRecords() {
         colorId: null,
         colorLabel: "",
         cones: "14",
-        gross: "12.5",
-        less: "0.4",
+        grossKg: "12.5",
+        lessKg: "0.4",
       }),
     ],
   });
@@ -875,7 +903,7 @@ export function createDemoRecords() {
       {
         batchId: "c1000000-0000-4000-8000-000000000031",
         boxNo: "BOX-501",
-        gross: "11.500",
+        grossKg: "11.500",
         cones: "6",
       },
     ],

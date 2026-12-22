@@ -38,39 +38,39 @@ function basePackingSave(): PackingSave {
     reason: "",
     fields: {
       companyId: COMPANY,
-      sourceBatchId: "batch-source-1",
       date: "2026-11-26",
       lotNo: "KS-101",
       colorId: null,
       colorLabel: "Undyed / Raw",
       denier: "150D/48",
-      tubeTareId: "tube-1",
-      tubeTareLabel: "Paper · 20 g",
-      tubeGrams: 20,
-      boxTareId: "box-1",
-      boxTareLabel: "5-ply · 400 g",
-      boxGrams: 400,
+      tareItems: [
+        {
+          id: "tube-1",
+          label: "Paper tube",
+          weightKg: 0.02,
+          appliesTo: "cone",
+        },
+        { id: "box-1", label: "5-ply carton", weightKg: 0.4, appliesTo: "row" },
+      ],
       remarks: "",
       boxes: [
         {
           key: "box-key-1",
           boxNo: "",
-          unit: "kg" as const,
-          gross: "10.6",
           cones: "10",
-          manualLess: false,
-          less: "",
+          grossKg: "10.6",
+          baseTareKg: "",
+          lessKg: null,
           isReject: false,
           rejectNote: "",
         },
         {
           key: "box-key-2",
           boxNo: "",
-          unit: "g" as const,
-          gross: "5400",
           cones: "5",
-          manualLess: true,
-          less: "350",
+          grossKg: "5.4",
+          baseTareKg: "",
+          lessKg: "0.35",
           isReject: true,
           rejectNote: "Cone stain",
         },
@@ -93,6 +93,7 @@ function baseChallanSave() {
       partyName: "Shree Textiles",
       deliveryLocationId: null,
       deliveryLocationLabel: "",
+      tareItems: [],
       remarks: "",
       rows: [
         {
@@ -106,6 +107,7 @@ function baseChallanSave() {
           bags: "1",
           cones: "10",
           grossKg: "10.6",
+          baseTareKg: "",
           lessKg: "0.6",
         },
       ],
@@ -115,20 +117,28 @@ function baseChallanSave() {
 
 describe("operation register domain helpers", () => {
   test("computes box and challan weights rounded to 3 decimals", () => {
+    const tareItems = [
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.02,
+        appliesTo: "cone" as const,
+      },
+      {
+        id: "box-1",
+        label: "Carton",
+        weightKg: 0.4,
+        appliesTo: "row" as const,
+      },
+    ];
     const kgBox = packingBoxWeights(
       {
-        key: "k1",
-        boxNo: "",
-        unit: "kg",
-        gross: "10.6",
         cones: "10",
-        manualLess: false,
-        less: "",
-        isReject: false,
-        rejectNote: "",
+        grossKg: "10.6",
+        baseTareKg: "",
+        lessKg: null,
       },
-      20,
-      400,
+      tareItems,
     );
     expect(kgBox).toEqual({
       grossKg: 10.6,
@@ -137,22 +147,16 @@ describe("operation register domain helpers", () => {
       netKg: 10,
     });
 
-    const gramBox = packingBoxWeights(
+    const directBox = packingBoxWeights(
       {
-        key: "k2",
-        boxNo: "",
-        unit: "g",
-        gross: "5400",
         cones: "5",
-        manualLess: true,
-        less: "350",
-        isReject: false,
-        rejectNote: "",
+        grossKg: "5.4",
+        baseTareKg: "",
+        lessKg: "0.35",
       },
-      20,
-      400,
+      tareItems,
     );
-    expect(gramBox).toEqual({
+    expect(directBox).toEqual({
       grossKg: 5.4,
       lessKg: 0.35,
       cones: 5,
@@ -160,75 +164,65 @@ describe("operation register domain helpers", () => {
     });
 
     expect(
-      challanRowWeights({
-        key: "r1",
-        sourceBatchId: "b1",
-        boxNo: "BOX-1",
-        lotNo: "KS-101",
-        denier: "150D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "10",
-        grossKg: "12.345",
-        lessKg: "0.345",
-      }),
+      challanRowWeights(
+        {
+          sourceBatchId: null,
+          cones: "10",
+          grossKg: "12.345",
+          baseTareKg: "",
+          lessKg: "0.345",
+        },
+        [],
+      ),
     ).toEqual({ grossKg: 12.345, lessKg: 0.345, netKg: 12 });
   });
 
   test("computes challan tare from the header formula and row overrides", () => {
     const row = {
-      key: "r-formula",
       sourceBatchId: null,
-      boxNo: "",
-      lotNo: "KS-101",
-      denier: "150D",
-      colorId: null,
-      colorLabel: "",
-      bags: "1",
       cones: "20",
       grossKg: "25",
-      lessKg: null,
+      baseTareKg: "0.2",
+      lessKg: null as string | null,
     };
-    const header = {
-      tareItems: [{ id: "tube-1", label: "Paper tube", grams: 100 }],
-      baseTareGrams: 200,
-    };
-    expect(challanRowWeights(row, header)).toEqual({
+    const tareItems = [
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.1,
+        appliesTo: "cone" as const,
+      },
+    ];
+    expect(challanRowWeights(row, tareItems)).toEqual({
       grossKg: 25,
       lessKg: 2.2,
       netKg: 22.8,
     });
-    const breakdown = challanTareBreakdown(row, header);
+    const breakdown = challanTareBreakdown(row, tareItems);
     expect(breakdown.mode).toBe("formula");
     expect(breakdown.items[0]?.totalKg).toBe(2);
     expect(breakdown.baseTareKg).toBe(0.2);
     expect(breakdown.formulaLessKg).toBe(2.2);
     expect(breakdown.netKg).toBe(22.8);
 
-    expect(challanRowWeights({ ...row, lessKg: "2.5" }, header)).toEqual({
+    expect(challanRowWeights({ ...row, lessKg: "2.5" }, tareItems)).toEqual({
       grossKg: 25,
       lessKg: 2.5,
       netKg: 22.5,
     });
-    expect(challanRowWeights({ ...row, lessKg: "" }, header).lessKg).toBe(0);
+    expect(challanRowWeights({ ...row, lessKg: "" }, tareItems).lessKg).toBe(0);
     expect(
       challanRowWeights(
         { ...row, sourceBatchId: "batch-1", lessKg: "0.6" },
-        header,
+        tareItems,
       ),
     ).toEqual({ grossKg: 25, lessKg: 0.6, netKg: 24.4 });
+    expect(challanRowWeights({ ...row, baseTareKg: "" }, []).lessKg).toBe(0);
     expect(
-      challanRowWeights(row, { tareItems: [], baseTareGrams: 0 }).lessKg,
-    ).toBe(0);
-    expect(
-      challanRowWeights(row, {
-        tareItems: [
-          { id: "tube-1", label: "Paper tube", grams: 100 },
-          { id: "tube-2", label: "PVC tube", grams: 42 },
-        ],
-        baseTareGrams: 50,
-      }).lessKg,
+      challanRowWeights({ ...row, baseTareKg: "0.05" }, [
+        { id: "tube-1", label: "Paper tube", weightKg: 0.1, appliesTo: "cone" },
+        { id: "tube-2", label: "PVC tube", weightKg: 0.042, appliesTo: "cone" },
+      ]).lessKg,
     ).toBe(2.89);
   });
 
@@ -238,8 +232,14 @@ describe("operation register domain helpers", () => {
       reason: "",
       fields: {
         ...baseChallanSave().fields,
-        tareItems: [{ id: "tube-1", label: "Paper tube", grams: 100 }],
-        baseTareGrams: 200,
+        tareItems: [
+          {
+            id: "tube-1",
+            label: "Paper tube",
+            weightKg: 0.1,
+            appliesTo: "cone",
+          },
+        ],
         rows: [
           {
             key: "row-1",
@@ -252,6 +252,7 @@ describe("operation register domain helpers", () => {
             bags: "1",
             cones: "20",
             grossKg: "25",
+            baseTareKg: "0.2",
             lessKg: null,
           },
         ],
@@ -265,7 +266,6 @@ describe("operation register domain helpers", () => {
       "DC1-1",
     );
     expect(record.tareItems).toEqual(save.fields.tareItems);
-    expect(record.baseTareGrams).toBe(200);
     expect(record.totalGrossKg).toBe(25);
     expect(record.totalLessKg).toBe(2.2);
     expect(record.totalNetKg).toBe(22.8);
@@ -275,8 +275,14 @@ describe("operation register domain helpers", () => {
     expect(
       challanFieldsSchema.safeParse({
         ...baseChallanSave().fields,
-        tareItems: [{ id: "tube-1", label: "Paper tube", grams: 100 }],
-        baseTareGrams: 200,
+        tareItems: [
+          {
+            id: "tube-1",
+            label: "Paper tube",
+            weightKg: 0.1,
+            appliesTo: "cone",
+          },
+        ],
         rows: [
           {
             ...baseChallanSave().fields.rows[0]!,
@@ -286,6 +292,7 @@ describe("operation register domain helpers", () => {
             lessKg: null,
             cones: "20",
             grossKg: "2.2",
+            baseTareKg: "0.2",
           },
         ],
       }).success,
@@ -305,7 +312,7 @@ describe("operation register domain helpers", () => {
     ).toBe(false);
 
     const fourDecimals = basePackingSave().fields;
-    fourDecimals.boxes[0]!.gross = "10.1234";
+    fourDecimals.boxes[0]!.grossKg = "10.1234";
     expect(packingFieldsSchema.safeParse(fourDecimals).success).toBe(false);
 
     const blankCones = basePackingSave().fields;
@@ -368,7 +375,7 @@ describe("operation register domain helpers", () => {
       {
         ...editSave.fields.boxes[1]!,
         key: "box-key-3",
-        gross: "6000",
+        grossKg: "6",
         isReject: false,
         rejectNote: "",
       },
@@ -758,23 +765,16 @@ describe("operation register domain helpers", () => {
       colorId: null,
       colorLabel: "",
       denier: "150D",
-      tubeTareId: null,
-      tubeTareLabel: "None (0 g)",
-      tubeGrams: 0,
-      boxTareId: null,
-      boxTareLabel: "None (0 g)",
-      boxGrams: 0,
       remarks: "",
       boxes: [
         {
           key: "b1",
           boxNo: "BOX-1",
           batchId: UUID_3,
-          unit: "kg",
-          gross: "10",
           cones: "10",
-          manualLess: false,
-          less: "",
+          grossKg: "10",
+          baseTareKg: "",
+          lessKg: null,
           isReject: false,
           rejectNote: "",
         },
@@ -816,6 +816,7 @@ describe("operation register domain helpers", () => {
           bags: "1",
           cones: "10",
           grossKg: "10",
+          baseTareKg: "",
           lessKg: "0",
         },
       ],

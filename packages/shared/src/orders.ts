@@ -14,7 +14,7 @@ import {
   null as zNull,
 } from "zod";
 import type { RefinementCtx, ZodType, output as ZodOutput } from "zod";
-import { hasAtMostThreeDecimals } from "./grams";
+import { hasAtMostThreeDecimals } from "./weight";
 
 import {
   ORDER_CREATE_OPERATION_SCOPE,

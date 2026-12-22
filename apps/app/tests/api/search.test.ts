@@ -142,7 +142,6 @@ function mockRegisterRows(
     rows: [
       {
         key: "row-1",
-        unit: "kg",
         boxNo: "B-2",
         lotNo: "L1",
         denier: "150D/48",
@@ -150,9 +149,9 @@ function mockRegisterRows(
         colorLabel: "",
         bags: "1",
         cones: "5",
-        gross: "10",
-        manualLess: false,
-        less: "",
+        grossKg: "10",
+        baseTareKg: "",
+        lessKg: null,
         isReject: false,
         rejectNote: "",
       },
@@ -275,6 +274,53 @@ describe("workspace search", () => {
         /from `(companies|parties|colors|qualities|tare_items)`/.test(query),
       ),
     ).toHaveLength(5);
+    const tareQuery = sql.find((query) => query.includes("from `tare_items`"));
+    expect(tareQuery).toContain("`tare_items`.`weight_kg`");
+    expect(tareQuery).toContain("`tare_items`.`applies_to`");
+    expect(tareQuery).toContain("' kg'");
+    expect(tareQuery).toContain("'Per cone'");
+    expect(tareQuery).toContain("'Per row'");
+  });
+  test("finds tare items by weight and applies-to label", async () => {
+    const queries: string[] = [];
+    spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(session())
+      .mockImplementation((async (
+        _url: string | URL | Request,
+        init?: RequestInit,
+      ) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          query?: string;
+        };
+        const query = body.query ?? "";
+        queries.push(query);
+        if (query.includes("from `tare_items`"))
+          return rowReply(query, { id: "tare-1", name: "Carton" });
+        return databaseReply();
+      }) as unknown as typeof fetch);
+    const response = await app.request(
+      "/api/search?q=per%20row&company=company",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as SearchResponse;
+    expect(body.masters).toContainEqual(
+      expect.objectContaining({
+        id: "tare-1",
+        category: "masters",
+        title: "Carton",
+        badge: "Tare",
+        href: "/masters?list=tare_item&task=form:tare-1",
+      }),
+    );
+    const tareQuery = queries.find((query) =>
+      query.includes("from `tare_items`"),
+    );
+    expect(tareQuery).toContain("weight_kg");
+    expect(tareQuery).toContain("applies_to");
+    expect(tareQuery).toContain("Per row");
+    expect(tareQuery).toContain("Per cone");
   });
   test("maps packing, challan and job work hits to their detail links", async () => {
     mockRegisterRows();

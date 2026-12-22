@@ -333,6 +333,7 @@ export function PickerField({
   addExtraField,
   optional,
   required,
+  disabled = false,
   clearLabel = "None",
   error,
   hasMore = false,
@@ -372,6 +373,8 @@ export function PickerField({
   /** Optional fields offer a clear row at the top of the list. */
   optional?: boolean;
   required?: boolean;
+  /** Locks the field when its row is already used in another record. */
+  disabled?: boolean;
   clearLabel?: string;
   error?: string;
   /** More rows wait on the server; shows a Load more footer button. */
@@ -493,6 +496,7 @@ export function PickerField({
   };
 
   const handleOpenChange = (next: boolean) => {
+    if (disabled && next) return;
     // A sheet stays open until a pending Add lands, so its result is visible.
     if (!next && sheet && creatingRef.current) return;
     setOpen(next);
@@ -506,7 +510,7 @@ export function PickerField({
   };
 
   const createOption = async () => {
-    if (!onAdd || !canCreate || creatingRef.current) return;
+    if (disabled || !onAdd || !canCreate || creatingRef.current) return;
     creatingRef.current = true;
     setCreating(true);
     setCreateError(null);
@@ -647,6 +651,7 @@ export function PickerField({
           data-layout="field"
           data-placeholder={selected || optional ? undefined : ""}
           className={cn(SELECT_TRIGGER_CLASS, "w-full text-left")}
+          disabled={disabled}
           onClick={() => handleOpenChange(true)}
         >
           <span className="ui-select-value">
@@ -658,7 +663,7 @@ export function PickerField({
           />
         </button>
         <FieldActionSheet
-          open={open}
+          open={open && !disabled}
           onOpenChange={handleOpenChange}
           title={label}
           returnFocusRef={triggerRef}
@@ -763,8 +768,9 @@ export function PickerField({
         virtualized={virtualized}
         autoHighlight
         value={pickedValue}
-        readOnly={creating}
-        open={open}
+        readOnly={creating || disabled}
+        disabled={disabled}
+        open={open && !disabled}
         onItemHighlighted={highlight}
         onOpenChange={(next, details) => {
           // Closing without picking restores the value the field opened
@@ -777,6 +783,7 @@ export function PickerField({
         }}
         inputValue={query ?? oneLineName(selected?.name ?? defaultLabel ?? "")}
         onInputValueChange={(text, details) => {
+          if (disabled) return;
           if (
             details.reason !== "input-change" &&
             details.reason !== "input-clear"
@@ -788,6 +795,7 @@ export function PickerField({
         }}
         itemToStringLabel={itemToStringLabel}
         onValueChange={(next, details) => {
+          if (disabled) return;
           if (next === CREATE_ID) {
             details.cancel();
             void createOption();
@@ -816,6 +824,8 @@ export function PickerField({
           autoComplete="off"
           enterKeyHint="next"
           maxLength={160}
+          disabled={disabled}
+          data-readonly={disabled ? "" : undefined}
           onPointerDown={() => {
             pointerFocusRef.current = true;
           }}

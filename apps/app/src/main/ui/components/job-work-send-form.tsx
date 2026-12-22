@@ -11,7 +11,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
   JOB_WORK_SERIES,
-  packingBoxWeights,
+  directRowWeights,
   roundKg3,
   type StockChoice,
 } from "@kataria-syntex/shared/packing-challan-core";
@@ -24,9 +24,10 @@ import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-htm
 import { colorMap, jobWorkSendView } from "@kataria-syntex/shared/challan-view";
 import { fmtKg, foldSearch } from "@kataria-syntex/shared/format";
 import {
+  formatKgInput,
   isTooPreciseWeight,
   weightPrecisionError,
-} from "@kataria-syntex/shared/grams";
+} from "@kataria-syntex/shared/weight";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
@@ -78,10 +79,6 @@ import {
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
@@ -92,20 +89,13 @@ import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
-import {
-  convertWeightText,
-  weightTextFromKg,
-  type WeightUnit,
-} from "@/ui/lib/form-weight-unit";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 
-/** A save row plus the two entry-only facts the shared schema never stores. */
-export type SendRowDraft = JobWorkSendFields["rows"][number] & {
-  manualLess: boolean;
-};
+/** A save row from the shared Job Work Challan fields. */
+export type SendRowDraft = JobWorkSendFields["rows"][number];
 
 type RowErrors = {
   lotNo?: string;
@@ -141,7 +131,6 @@ function createSendRow(): SendRowDraft {
     cones: "",
     grossKg: "",
     lessKg: "",
-    manualLess: false,
   };
 }
 
@@ -158,35 +147,13 @@ function phoneAtMount(): boolean {
 }
 
 /** A typed weight in kg, or null when blank, unreadable or too precise. */
-function typedKg(text: string, unit: WeightUnit): number | null {
-  if (isTooPreciseWeight(text, unit)) return null;
+function typedKg(text: string): number | null {
+  if (isTooPreciseWeight(text)) return null;
   const value = parseNumberField(text);
-  return value === null || Number.isNaN(value)
-    ? null
-    : roundKg3(unit === "g" ? value / 1000 : value);
+  return value === null || Number.isNaN(value) ? null : roundKg3(value);
 }
 
-/** The shared box-weight math on a send row: no tare masters, so a loose row's
- *  auto tare is 0 while an imported packed box keeps the tare saved with it. */
-function sendRowWeights(row: SendRowDraft, unit: WeightUnit) {
-  return packingBoxWeights(
-    {
-      key: row.key,
-      boxNo: row.boxNo,
-      unit,
-      gross: row.grossKg,
-      cones: row.cones,
-      manualLess: row.manualLess || Boolean(row.sourceBatchId),
-      less: row.lessKg,
-      isReject: false,
-      rejectNote: "",
-    },
-    0,
-    0,
-  );
-}
-
-function computeRowMetrics(row: SendRowDraft, unit: WeightUnit): RowMetrics {
+function computeRowMetrics(row: SendRowDraft): RowMetrics {
   const rawBags = parseNumberField(row.bags);
   const bags =
     rawBags !== null && Number.isInteger(rawBags) && rawBags >= 0 ? rawBags : 0;
@@ -195,9 +162,13 @@ function computeRowMetrics(row: SendRowDraft, unit: WeightUnit): RowMetrics {
     rawCones !== null && Number.isInteger(rawCones) && rawCones >= 0
       ? rawCones
       : 0;
-  const weights = sendRowWeights(row, unit);
-  const grossKg =
-    weights.grossKg === 0 && !row.grossKg.trim() ? null : weights.grossKg;
+  const gross = typedKg(row.grossKg);
+  const less = typedKg(row.lessKg);
+  const weights = directRowWeights(
+    gross === null ? "" : String(gross),
+    less === null ? "" : String(less),
+  );
+  const grossKg = gross === null ? null : weights.grossKg;
   const netKg = grossKg === null ? null : weights.netKg;
   return {
     bags,
@@ -205,13 +176,13 @@ function computeRowMetrics(row: SendRowDraft, unit: WeightUnit): RowMetrics {
     grossKg,
     lessKg: weights.lessKg,
     netKg,
-    negativeNet: netKg !== null && netKg < 0,
+    negativeNet: grossKg !== null && netKg !== null && netKg < 0,
   };
 }
 
-function validateSendRow(row: SendRowDraft, unit: WeightUnit): RowErrors {
+function validateSendRow(row: SendRowDraft): RowErrors {
   const issues: RowErrors = {};
-  const metrics = computeRowMetrics(row, unit);
+  const metrics = computeRowMetrics(row);
   if (!row.sourceBatchId) {
     if (!row.lotNo.trim() && !row.boxNo.trim()) {
       issues.lotNo = "Enter a lot number or box number.";
@@ -228,15 +199,18 @@ function validateSendRow(row: SendRowDraft, unit: WeightUnit): RowErrors {
   if (rawCones !== null && (!Number.isInteger(rawCones) || rawCones < 0)) {
     issues.cones = "Enter a whole number of cones.";
   }
-  if (metrics.grossKg === null || metrics.grossKg <= 0) {
-    issues.grossKg = isTooPreciseWeight(row.grossKg, unit)
-      ? weightPrecisionError(unit)
-      : "Enter a gross weight of at least 0.001 kg.";
+  if (isTooPreciseWeight(row.grossKg)) {
+    issues.grossKg = weightPrecisionError();
+  } else if (metrics.grossKg === null || metrics.grossKg <= 0) {
+    issues.grossKg = "Enter a gross weight of at least 0.001 kg.";
   }
-  if (isTooPreciseWeight(row.lessKg, unit)) {
-    issues.lessKg = weightPrecisionError(unit);
-  } else if (metrics.lessKg < 0) {
-    issues.lessKg = "Enter zero or a valid tare weight.";
+  if (isTooPreciseWeight(row.lessKg)) {
+    issues.lessKg = weightPrecisionError();
+  } else {
+    const rawLess = parseNumberField(row.lessKg);
+    if (rawLess !== null && (Number.isNaN(rawLess) || rawLess < 0)) {
+      issues.lessKg = "Enter zero or a valid tare weight.";
+    }
   }
   if (metrics.netKg !== null && metrics.netKg <= 0) {
     issues.netKg = "Net weight must be above zero.";
@@ -324,14 +298,12 @@ export async function printJobWorkSendSlip(
 /** Shared row fields for the wide inline card and the phone bottom island. */
 function SendRowInputs({
   row,
-  unit,
   qualityOptions,
   colorOptions,
   errors,
   onChange,
 }: {
   row: SendRowDraft;
-  unit: WeightUnit;
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
@@ -347,7 +319,7 @@ function SendRowInputs({
   const lessId = useId();
   const netId = useId();
   const netErrorId = useId();
-  const metrics = computeRowMetrics(row, unit);
+  const metrics = computeRowMetrics(row);
   const packed = Boolean(row.sourceBatchId);
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const selectedColorName = row.colorId
@@ -476,7 +448,6 @@ function SendRowInputs({
           <WeightInput
             id={grossId}
             label="Gross weight"
-            unit={unit}
             showUnit
             readOnly={packed}
             data-readonly={packed ? "" : undefined}
@@ -494,10 +465,11 @@ function SendRowInputs({
           <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
           <UnitSuffixInput
             id={lessId}
-            suffix={unit}
+            suffix="kg"
             inputMode="decimal"
-            readOnly={packed || !row.manualLess}
-            data-readonly={packed || !row.manualLess ? "" : undefined}
+            placeholder="0"
+            readOnly={packed}
+            data-readonly={packed ? "" : undefined}
             value={row.lessKg}
             aria-invalid={lessInvalid || undefined}
             aria-describedby={
@@ -509,17 +481,6 @@ function SendRowInputs({
           />
           {errors.lessKg && (
             <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-          )}
-          {!packed && (
-            <label className="job-check">
-              <Checkbox
-                checked={row.manualLess}
-                onChange={(event) =>
-                  onChange({ manualLess: event.target.checked })
-                }
-              />
-              Enter tare manually
-            </label>
           )}
         </Field>
         <Field data-invalid={Boolean(errors.netKg) || undefined}>
@@ -590,7 +551,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
   row,
   index,
   canRemove,
-  unit,
   qualityOptions,
   colorOptions,
   errors,
@@ -600,7 +560,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
   row: SendRowDraft;
   index: number;
   canRemove: boolean;
-  unit: WeightUnit;
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
@@ -617,7 +576,7 @@ const SendRowTableRow = memo(function SendRowTableRow({
   const lessId = useId();
   const netId = useId();
   const netErrorId = useId();
-  const metrics = computeRowMetrics(row, unit);
+  const metrics = computeRowMetrics(row);
   const packed = Boolean(row.sourceBatchId);
   // A negative net is fixed in the tare weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
@@ -735,7 +694,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
           id={grossId}
           label="Gross weight"
           aria-label={`Gross weight, ${rowLabel}`}
-          unit={unit}
           showUnit
           readOnly={packed}
           data-readonly={packed ? "" : undefined}
@@ -753,10 +711,11 @@ const SendRowTableRow = memo(function SendRowTableRow({
         <UnitSuffixInput
           id={lessId}
           aria-label={`Tare weight, ${rowLabel}`}
-          suffix={unit}
+          suffix="kg"
           inputMode="decimal"
-          readOnly={packed || !row.manualLess}
-          data-readonly={packed || !row.manualLess ? "" : undefined}
+          placeholder="0"
+          readOnly={packed}
+          data-readonly={packed ? "" : undefined}
           value={row.lessKg}
           aria-invalid={lessInvalid || undefined}
           aria-describedby={lessDescribedBy}
@@ -764,15 +723,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
         />
         {errors.lessKg && (
           <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-        )}
-        {!packed && (
-          <label className="mt-(--space-1) flex cursor-pointer items-center gap-(--space-inline) text-(length:--text-meta) text-muted-foreground">
-            <Checkbox
-              checked={row.manualLess}
-              onChange={(event) => patch({ manualLess: event.target.checked })}
-            />
-            Enter tare manually
-          </label>
         )}
       </td>
       <td>
@@ -1159,16 +1109,12 @@ export function JobWorkSendForm({
   }, [orderPicker.options, orderDetail.data, orderId, orderNo]);
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
   const [reason, setReason] = useState("");
-  const [unit, setUnit] = useState<WeightUnit>("kg");
   // A deep link's packing id is captured once per form: the page clears it
   // from the address after mount, while the stock read settles later.
   const [linkedPackingId] = useState(packingId);
   const [rows, setRows] = useState<SendRowDraft[]>(() =>
     initialDraft?.rows.length
-      ? initialDraft.rows.map((row) => ({
-          ...row,
-          manualLess: Number(row.lessKg) > 0,
-        }))
+      ? initialDraft.rows
       : phoneAtMount()
         ? []
         : [createSendRow()],
@@ -1220,8 +1166,8 @@ export function JobWorkSendForm({
             ? (colorNameById.get(item.colorId) ?? "")
             : "",
           cones: String(item.box.cones),
-          grossKg: weightTextFromKg(item.box.grossKg, unit),
-          lessKg: weightTextFromKg(item.box.lessKg, unit),
+          grossKg: formatKgInput(item.box.grossKg),
+          lessKg: formatKgInput(item.box.lessKg),
         });
       }
       if (!picked.length) return;
@@ -1237,7 +1183,7 @@ export function JobWorkSendForm({
         ];
       });
     },
-    [stock, colorNameById, unit],
+    [stock, colorNameById],
   );
   useEffect(() => {
     if (prefilledPacking.current || !linkedPackingId) return;
@@ -1269,18 +1215,8 @@ export function JobWorkSendForm({
   }, [orderId, orderNo, orderOptions, orderDetail.data]);
 
   const snapshot = useMemo(
-    () => [
-      date,
-      dueDate,
-      jobWorkerId,
-      orderId,
-      orderNo,
-      remarks,
-      rows,
-      unit,
-      reason,
-    ],
-    [date, dueDate, jobWorkerId, orderId, orderNo, remarks, rows, unit, reason],
+    () => [date, dueDate, jobWorkerId, orderId, orderNo, remarks, rows, reason],
+    [date, dueDate, jobWorkerId, orderId, orderNo, remarks, rows, reason],
   );
   const [baseline, setBaseline] = useState(snapshot);
   // A deep-link prefill is the draft's starting point, not an unsaved change:
@@ -1312,10 +1248,11 @@ export function JobWorkSendForm({
     let totalNetKg = 0;
     let hasNegativeNet = false;
     for (const row of rows) {
-      const metrics = computeRowMetrics(row, unit);
+      const metrics = computeRowMetrics(row);
       totalBags += metrics.bags;
       totalCones += metrics.cones;
-      totalGrossKg += metrics.grossKg ?? 0;
+      if (metrics.grossKg === null) continue;
+      totalGrossKg += metrics.grossKg;
       totalLessKg += metrics.lessKg;
       totalNetKg += metrics.netKg ?? 0;
       if (metrics.negativeNet) hasNegativeNet = true;
@@ -1329,7 +1266,7 @@ export function JobWorkSendForm({
       totalNetKg: roundKg3(totalNetKg),
       hasNegativeNet,
     };
-  }, [rows, unit]);
+  }, [rows]);
   const hasRowValues = useMemo(
     () => rows.some((row) => !isBlankSendRow(row)),
     [rows],
@@ -1357,19 +1294,6 @@ export function JobWorkSendForm({
     });
   }, []);
 
-  const switchUnit = (next: WeightUnit) => {
-    if (next === unit) return;
-    setRows((current) =>
-      current.map((row) => ({
-        ...row,
-        grossKg: convertWeightText(row.grossKg, unit, next),
-        lessKg: convertWeightText(row.lessKg, unit, next),
-      })),
-    );
-    setUnit(next);
-    setRowErrors({});
-  };
-
   const patchSheetDraft = useCallback((change: Partial<SendRowDraft>) => {
     setRowSheet((current) => {
       if (!current) return current;
@@ -1382,7 +1306,7 @@ export function JobWorkSendForm({
         cleared.grossKg = undefined;
         cleared.netKg = undefined;
       }
-      if ("lessKg" in change || "manualLess" in change) {
+      if ("lessKg" in change) {
         cleared.lessKg = undefined;
         cleared.netKg = undefined;
       }
@@ -1396,7 +1320,7 @@ export function JobWorkSendForm({
 
   const commitRowSheet = () => {
     if (!rowSheet) return false;
-    const issues = validateSendRow(rowSheet.draft, unit);
+    const issues = validateSendRow(rowSheet.draft);
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
       return false;
@@ -1448,7 +1372,7 @@ export function JobWorkSendForm({
     if (!jobWorkerId) nextHeader.jobWorkerId = "Choose a job worker.";
     const nextRows: Record<string, RowErrors> = {};
     for (const row of rows) {
-      const issues = validateSendRow(row, unit);
+      const issues = validateSendRow(row);
       if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
     }
     const nextRowsError = rows.length === 0 ? "Add at least one row." : null;
@@ -1490,15 +1414,8 @@ export function JobWorkSendForm({
           : "",
         bags: row.bags,
         cones: row.cones,
-        // Weights save in kg whatever unit staff typed them in. An auto tare
-        // is recomputed by the server, so only a hand-entered one is kept,
-        // plus the tare a packed box already carries.
-        grossKg: String(typedKg(row.grossKg, unit) ?? 0),
-        lessKg: String(
-          row.manualLess || row.sourceBatchId
-            ? (typedKg(row.lessKg, unit) ?? 0)
-            : 0,
-        ),
+        grossKg: formatKgInput(typedKg(row.grossKg) ?? 0),
+        lessKg: formatKgInput(typedKg(row.lessKg) ?? 0),
       })),
     });
     if (!parsed.success) {
@@ -1688,32 +1605,7 @@ export function JobWorkSendForm({
         </div>
 
         <div className="job-section">
-          <div className="receipt-weights-head">
-            <h2 className="job-detail-title">Rows</h2>
-            <SlidingChoiceGroup
-              role="group"
-              aria-label="Weight unit"
-              className="receipt-unit-switch"
-            >
-              {(["kg", "g"] as const).map((option) => {
-                const active = unit === option;
-                return (
-                  <Button
-                    key={option}
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={active}
-                    data-choice-item=""
-                    onClick={() => switchUnit(option)}
-                  >
-                    <SlidingChoiceIndicator active={active} />
-                    {option}
-                  </Button>
-                );
-              })}
-            </SlidingChoiceGroup>
-          </div>
+          <h2 className="job-detail-title">Rows</h2>
           {hasRowValues && (
             <div
               className="draft-totals-bar"
@@ -1776,7 +1668,7 @@ export function JobWorkSendForm({
 
           {phone ? (
             rows.map((row, index) => {
-              const metrics = computeRowMetrics(row, unit);
+              const metrics = computeRowMetrics(row);
               const firstError = Object.values(
                 rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
               ).find(Boolean);
@@ -1875,7 +1767,6 @@ export function JobWorkSendForm({
                       row={row}
                       index={index}
                       canRemove={rows.length > 1}
-                      unit={unit}
                       qualityOptions={qualityOptions}
                       colorOptions={colorOptions}
                       errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
@@ -1974,7 +1865,6 @@ export function JobWorkSendForm({
             {rowSheet && (
               <SendRowInputs
                 row={rowSheet.draft}
-                unit={unit}
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}
                 errors={rowSheet.errors}

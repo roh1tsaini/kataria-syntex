@@ -7,6 +7,7 @@ import {
   normalizeMasterNameKey,
   quickAddPartyInput,
   quickAddPartySchema,
+  TARE_APPLIES_TO_LABELS,
   type MasterInput,
   type MasterRecord,
   type MasterVersion,
@@ -68,7 +69,7 @@ function masterDescription(record: MasterRecord): string {
     case "color":
       return "Master record";
     case "tare_item":
-      return `${record.grams ?? 0} g`;
+      return `${record.weightKg ?? 0} kg · ${TARE_APPLIES_TO_LABELS[record.appliesTo]}`;
   }
 }
 

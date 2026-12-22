@@ -1,7 +1,10 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Info } from "lucide-react";
 import { fmtKg } from "@kataria-syntex/shared/format";
-import type { TareItemSnapshot } from "@kataria-syntex/shared/packing-challan";
+import {
+  TARE_APPLIES_TO_LABELS,
+  type TareItemSnapshot,
+} from "@kataria-syntex/shared/packing-challan";
 import type { ChallanTareBreakdown } from "@kataria-syntex/shared/packing-challan-core";
 import { Button } from "@/ui/components/ui/button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -14,32 +17,25 @@ import {
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
-import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 
-/** The challan header tare strip: one multi-select for tare items and one
- *  optional flat base tare in grams, shared by every loose row's formula. */
+/** The shared header tare strip: one multi-select for tare items, used by
+ *  Packing boxes, Challan rows and Job Work Receive rows. */
 export function TareHeaderStrip({
   options,
   selected,
-  baseTare,
   onChangeItems,
-  onChangeBaseTare,
   disabled = false,
 }: {
   options: readonly TareItemSnapshot[];
   selected: readonly TareItemSnapshot[];
-  /** Base tare in grams, typed text; blank reads as zero. */
-  baseTare: string;
   onChangeItems: (next: TareItemSnapshot[]) => void;
-  onChangeBaseTare: (next: string) => void;
   disabled?: boolean;
 }) {
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
   const itemsLabelId = useId();
   const summaryId = useId();
-  const baseId = useId();
   const rows = useMemo(() => {
     const list = [...options];
     for (const item of selected) {
@@ -90,8 +86,9 @@ export function TareHeaderStrip({
                 onChange={() => toggle(item)}
               />
               <span className="draft-pick-text">
-                <span className="draft-pick-name">{item.label}</span>
-                <span className="draft-pick-facts">{item.grams} g</span>
+                <span className="draft-pick-name">
+                  {`${item.label} · ${fmtKg(item.weightKg)} kg · ${TARE_APPLIES_TO_LABELS[item.appliesTo]}`}
+                </span>
               </span>
             </label>
           </li>
@@ -154,18 +151,6 @@ export function TareHeaderStrip({
             </PopoverContent>
           </Popover>
         )}
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
-        <UnitSuffixInput
-          id={baseId}
-          suffix="g"
-          inputMode="decimal"
-          placeholder="0"
-          disabled={disabled}
-          value={baseTare}
-          onChange={onChangeBaseTare}
-        />
       </Field>
     </div>
   );
@@ -239,12 +224,14 @@ export function TareBreakdownTrigger({
           <>
             {breakdown.items.map((item) => (
               <p key={item.id} className="tare-breakdown-line">
-                {`${item.label} (${item.grams} g) x ${breakdown.cones} = ${fmtKg(item.totalKg)} kg`}
+                {item.appliesTo === "cone"
+                  ? `${item.label} (${fmtKg(item.weightKg)} kg) x ${breakdown.cones} = ${fmtKg(item.totalKg)} kg`
+                  : `${item.label} (${fmtKg(item.weightKg)} kg, per row)`}
               </p>
             ))}
             {breakdown.baseTareKg > 0 && (
               <p className="tare-breakdown-line">
-                {`Base tare = ${fmtKg(breakdown.baseTareKg)} kg`}
+                {`Base tare (${fmtKg(breakdown.baseTareKg)} kg)`}
               </p>
             )}
             <hr className="tare-breakdown-divider" />

@@ -192,6 +192,45 @@ describe("delivery challan print view", () => {
     expect(view.rows[0]?.lotNo).toBe("L1");
   });
 
+  test("applies saved header tare items and row base tare to loose rows", () => {
+    const recordWithTare = challanRecordSchema.parse({
+      ...challanRecord,
+      tareItems: [
+        {
+          id: "tube-1",
+          label: "Paper tube",
+          weightKg: 0.1,
+          appliesTo: "cone",
+        },
+      ],
+      rows: [
+        {
+          key: "row2",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "L1",
+          denier: "30",
+          colorId: null,
+          colorLabel: "Coffee",
+          bags: "1",
+          cones: "10",
+          grossKg: "15",
+          baseTareKg: "0.05",
+          lessKg: null,
+        },
+      ],
+    });
+    const view = deliveryChallanView(recordWithTare, {
+      ...sources,
+      party: null,
+    });
+    expect(view.rows[0]).toMatchObject({
+      grossKg: 15,
+      lessKg: 1.05,
+      netKg: 13.95,
+    });
+  });
+
   test("prints only trimmed series terms and leaves blank terms empty", () => {
     expect(
       deliveryChallanView(challanRecord, {

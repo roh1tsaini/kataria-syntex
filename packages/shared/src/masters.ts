@@ -10,7 +10,12 @@ import {
 import type { infer as ZodInfer } from "zod";
 import type { HistoryKind } from "./business";
 import type { MasterKind } from "./master-kinds";
-import { MASTER_NAME_MAX_LENGTH } from "./master-normalize";
+import {
+  MASTER_NAME_MAX_LENGTH,
+  TARE_APPLIES_TO,
+  TARE_APPLIES_TO_LABELS,
+} from "./master-normalize";
+import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
 /**
  * The list metadata lives in the Zod-free `master-kinds` module. It stays
@@ -19,7 +24,13 @@ import { MASTER_NAME_MAX_LENGTH } from "./master-normalize";
  */
 export { MASTER_LISTS, type MasterKind } from "./master-kinds";
 
-export { normalizeMasterNameKey } from "./master-normalize";
+export {
+  normalizeMasterNameKey,
+  TARE_APPLIES_TO,
+  TARE_APPLIES_TO_LABELS,
+  tareItemFormulaKg,
+  type TareAppliesTo,
+} from "./master-normalize";
 
 export const masterKindSchema = zEnum([
   "company",
@@ -126,12 +137,14 @@ const qualitySchema = object({
 const tareSchema = object({
   kind: literal("tare_item"),
   name,
-  // Blank is allowed and reads as 0 g; zero is a valid weight too.
-  grams: number()
+  // Blank is allowed and reads as 0 kg; zero is a valid weight too.
+  weightKg: number()
     .nonnegative("Enter a weight of zero or more.")
-    .max(100_000_000)
+    .max(100_000, "Enter a weight up to 100000 kg.")
+    .refine(hasAtMostThreeDecimals, weightPrecisionError())
     .nullable()
     .default(null),
+  appliesTo: zEnum(TARE_APPLIES_TO).default("cone"),
 });
 
 export const masterInputSchema = discriminatedUnion("kind", [
@@ -221,7 +234,11 @@ export function masterSearchText(record: MasterRecord): string[] {
     case "color":
       return [record.name];
     case "tare_item":
-      return [record.name, `${record.grams ?? 0} g`];
+      return [
+        record.name,
+        `${record.weightKg ?? 0} kg`,
+        TARE_APPLIES_TO_LABELS[record.appliesTo],
+      ];
     case "quality":
       return [record.name];
   }

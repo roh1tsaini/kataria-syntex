@@ -509,11 +509,7 @@ function progressOf(
       progress.receivedKg += item.record.totalGoodKg ?? item.record.totalNetKg;
       progress.receivedCones += item.record.totalCones;
     } else if (item.kind === "packing") {
-      const packed = packingTotals(
-        item.record.boxes,
-        item.record.tubeGrams,
-        item.record.boxGrams,
-      );
+      const packed = packingTotals(item.record.boxes, item.record.tareItems);
       progress.packedKg += packed.totalNetKg;
       progress.packedCones += packed.totalCones;
     } else if (item.record.challanType === "delivery") {
@@ -561,11 +557,7 @@ function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
     cones: Math.max(0, Math.round(item.record.totalCones)),
   };
   if (item.kind === "packing") {
-    const packed = packingTotals(
-      item.record.boxes,
-      item.record.tubeGrams,
-      item.record.boxGrams,
-    );
+    const packed = packingTotals(item.record.boxes, item.record.tareItems);
     return {
       ...base,
       cones: Math.max(0, Math.round(packed.totalCones)),

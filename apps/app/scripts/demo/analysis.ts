@@ -226,11 +226,7 @@ export function demoAnalysisApi({
             colorId: row.colorId,
             colorLabel: row.colorLabel,
           });
-          const net = packingBoxWeights(
-            row,
-            receive.tubeGrams,
-            receive.boxGrams,
-          ).netKg;
+          const net = packingBoxWeights(row, receive.tareItems).netKg;
           const cones = Math.round(Number(row.cones) || 0);
           if (row.isReject) {
             group.rejectKg += net;
@@ -357,21 +353,22 @@ export function demoAnalysisApi({
           if (row.isReject) continue;
           groupOf(row).receivedKg += packingBoxWeights(
             row,
-            receive.tubeGrams,
-            receive.boxGrams,
+            receive.tareItems,
           ).netKg;
         }
       }
       for (const packing of packings) {
         groupOf(packing).packedKg += packingTotals(
           packing.boxes,
-          packing.tubeGrams,
-          packing.boxGrams,
+          packing.tareItems,
         ).totalNetKg;
       }
       for (const challan of challans) {
         for (const row of challan.rows) {
-          groupOf(row).dispatchedKg += challanRowWeights(row, challan).netKg;
+          groupOf(row).dispatchedKg += challanRowWeights(
+            row,
+            challan.tareItems,
+          ).netKg;
         }
       }
       // Ready cartons come from the whole free pool, including receives that
@@ -430,8 +427,7 @@ export function demoAnalysisApi({
         refNo,
         message: `Packing ${refNo} has no order or receive link.`,
         netKg: roundKg3(
-          packingTotals(packing.boxes, packing.tubeGrams, packing.boxGrams)
-            .totalNetKg,
+          packingTotals(packing.boxes, packing.tareItems).totalNetKg,
         ),
       });
     }
@@ -515,8 +511,7 @@ export function demoAnalysisApi({
         packedKg: roundKg3(
           packings.reduce(
             (sum, row) =>
-              sum +
-              packingTotals(row.boxes, row.tubeGrams, row.boxGrams).totalNetKg,
+              sum + packingTotals(row.boxes, row.tareItems).totalNetKg,
             0,
           ),
         ),

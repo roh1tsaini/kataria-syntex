@@ -201,26 +201,117 @@ describe("demo master delete, shared recycle bin and restore", () => {
 });
 
 describe("demo tare weights and color recipes", () => {
-  test("accepts a blank or zero tare weight", async () => {
+  test("accepts a blank or zero tare weight and per-row applies-to", async () => {
     const api = createDemoApi();
-    const blankResponse = await createMaster(api, "tare_item", "Blank tube");
+    const seeded = (await (
+      await api.request("/api/masters/tare_item")
+    ).json()) as {
+      records: Array<{
+        id: string;
+        name: string;
+        weightKg: number | null;
+        appliesTo: string;
+      }>;
+    };
+    expect(seeded.records).toContainEqual(
+      expect.objectContaining({
+        id: "demo-blank-tube",
+        name: "Blank tube",
+        weightKg: null,
+        appliesTo: "cone",
+      }),
+    );
+    expect(seeded.records).toContainEqual(
+      expect.objectContaining({
+        id: "demo-carton",
+        name: "Carton",
+        weightKg: 1.86,
+        appliesTo: "row",
+      }),
+    );
+    const blankResponse = await createMaster(
+      api,
+      "tare_item",
+      "New blank tube",
+    );
     expect(blankResponse.status).toBe(201);
     const blank = (await blankResponse.json()) as {
-      record: { grams: number | null };
+      record: { weightKg: number | null; appliesTo: string };
     };
-    expect(blank.record.grams).toBeNull();
+    expect(blank.record.weightKg).toBeNull();
+    expect(blank.record.appliesTo).toBe("cone");
     const zeroResponse = await createMaster(api, "tare_item", "Zero tube", {
-      grams: 0,
+      weightKg: 0,
+      appliesTo: "row",
     });
     expect(zeroResponse.status).toBe(201);
     const zero = (await zeroResponse.json()) as {
-      record: { grams: number | null };
+      record: { weightKg: number | null; appliesTo: string };
     };
-    expect(zero.record.grams).toBe(0);
+    expect(zero.record.weightKg).toBe(0);
+    expect(zero.record.appliesTo).toBe("row");
     const search = (await (
-      await api.request("/api/search?company=demo-company&q=0%20g")
+      await api.request("/api/search?company=demo-company&q=0%20kg")
     ).json()) as { masters: Array<{ title: string }> };
     expect(search.masters.some((hit) => hit.title === "Blank tube")).toBe(true);
+    const byAppliesTo = (await (
+      await api.request(
+        `/api/search?company=demo-company&q=${encodeURIComponent("Per row")}`,
+      )
+    ).json()) as { masters: Array<{ title: string }> };
+    expect(byAppliesTo.masters.some((hit) => hit.title === "Carton")).toBe(
+      true,
+    );
+  });
+
+  test("tare items edit weight and applies-to and restore from the recycle bin", async () => {
+    const api = createDemoApi();
+    const edited = await api.request("/api/masters/tare_item/demo-tube", {
+      method: "PUT",
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        kind: "tare_item",
+        name: "Paper tube",
+        weightKg: 0.03,
+        appliesTo: "row",
+      }),
+    });
+    expect(edited.status).toBe(200);
+    expect(await edited.json()).toMatchObject({
+      record: {
+        id: "demo-tube",
+        weightKg: 0.03,
+        appliesTo: "row",
+      },
+    });
+    const deleted = await api.request("/api/masters/tare_item/demo-tube", {
+      method: "DELETE",
+    });
+    expect(deleted.status).toBe(204);
+    const bin = (await (
+      await api.request("/api/recycle-bin?company=demo-company")
+    ).json()) as {
+      items: Array<{ entity: string; id: string; description: string }>;
+    };
+    expect(bin.items).toContainEqual(
+      expect.objectContaining({
+        entity: "tare_item",
+        id: "demo-tube",
+        description: "0.03 kg · Per row",
+      }),
+    );
+    const restored = await api.request(
+      "/api/recycle-bin/tare_item/demo-tube/restore",
+      { method: "POST" },
+    );
+    expect(restored.status).toBe(200);
+    const active = (await (
+      await api.request("/api/masters/tare_item/demo-tube")
+    ).json()) as { record: { weightKg: number; appliesTo: string } };
+    expect(active.record).toMatchObject({
+      weightKg: 0.03,
+      appliesTo: "row",
+    });
   });
 
   test("color recipes reflect live Denier renames and sort Denier then Color", async () => {

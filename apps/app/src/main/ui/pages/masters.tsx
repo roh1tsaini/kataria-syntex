@@ -29,8 +29,10 @@ import {
 } from "@kataria-syntex/shared/master-kinds";
 import {
   masterKindSchema,
+  TARE_APPLIES_TO_LABELS,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
+import { fmtKg } from "@kataria-syntex/shared/format";
 import { deleteMasterRecord } from "@/lib/business-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { lazyRoute } from "@/lib/lazy-route";
@@ -183,7 +185,7 @@ function details(record: MasterRecord): MasterDetail | undefined {
       return undefined;
     case "tare_item":
       return {
-        text: `${record.grams ?? 0} g`,
+        text: `${fmtKg(record.weightKg ?? 0)} kg · ${TARE_APPLIES_TO_LABELS[record.appliesTo]}`,
         missing: false,
       };
   }

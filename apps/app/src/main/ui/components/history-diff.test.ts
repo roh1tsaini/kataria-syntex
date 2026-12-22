@@ -144,19 +144,31 @@ test("master diffs cover the simplified color, quality and tare fields", () => {
 
   const tare = masterInputSchema.parse({
     kind: "tare_item",
-    name: "42g PVC tube",
-    grams: 42,
+    name: "Paper tube",
+    weightKg: 0.042,
+    appliesTo: "row",
   });
   if (tare.kind !== "tare_item") throw new Error("wrong kind");
   expect(masterFields(tare).map((field) => field.key)).toEqual([
     "name",
-    "grams",
+    "weightKg",
+    "appliesTo",
   ]);
   expect(
-    compareFields(masterFields(tare), masterFields({ ...tare, grams: 50 })).map(
-      (row) => row.key,
-    ),
-  ).toEqual(["grams"]);
+    masterFields(tare).find((field) => field.key === "appliesTo")?.value,
+  ).toBe("Per row");
+  expect(
+    compareFields(
+      masterFields(tare),
+      masterFields({ ...tare, weightKg: 0.05 }),
+    ).map((row) => row.key),
+  ).toEqual(["weightKg"]);
+  expect(
+    compareFields(
+      masterFields(tare),
+      masterFields({ ...tare, appliesTo: "cone" }),
+    ).map((row) => row.key),
+  ).toEqual(["appliesTo"]);
 
   const blankTare = masterInputSchema.parse({
     kind: "tare_item",
@@ -164,13 +176,18 @@ test("master diffs cover the simplified color, quality and tare fields", () => {
   });
   if (blankTare.kind !== "tare_item") throw new Error("wrong kind");
   const blankFields = masterFields(blankTare);
-  expect(blankFields.find((field) => field.key === "grams")).toMatchObject({
-    label: "Weight (g)",
+  expect(blankFields.find((field) => field.key === "weightKg")).toMatchObject({
+    label: "Weight (kg)",
     value: "0",
     blank: false,
   });
+  expect(blankFields.find((field) => field.key === "appliesTo")).toMatchObject({
+    label: "Applies to",
+    value: "Per cone",
+    blank: false,
+  });
   expect(
-    compareFields(blankFields, masterFields({ ...blankTare, grams: 0 })),
+    compareFields(blankFields, masterFields({ ...blankTare, weightKg: 0 })),
   ).toEqual([]);
 });
 
@@ -361,5 +378,69 @@ test("challan diffs cover Delivery and Custom types with no Return type", () => 
   expect(send.find((field) => field.key === "sendNo")).toMatchObject({
     label: "Challan no",
     value: "JW1-1",
+  });
+});
+
+test("challan diffs include header tare items even when row net stays the same", () => {
+  const base = {
+    id: "ch1",
+    revision: 1,
+    updatedAt: "2026-08-08T10:00:00.000Z",
+    companyId: "c1",
+    challanType: "delivery" as const,
+    seriesCode: "DC1",
+    customHeading: "",
+    date: "2026-08-08",
+    partyId: "p1",
+    partyName: "SHRI RAM EMBROIDERY",
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    tareItems: [],
+    remarks: "",
+    challanNo: "DC1-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 0,
+    totalCones: 5,
+    totalGrossKg: 10,
+    totalLessKg: 1,
+    totalNetKg: 9,
+    rows: [
+      {
+        key: "r1",
+        sourceBatchId: null,
+        boxNo: "",
+        lotNo: "L1",
+        denier: "150D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "10",
+        baseTareKg: "",
+        lessKg: "1",
+      },
+    ],
+  };
+  const before = challanRecordSchema.parse(base);
+  const after = challanRecordSchema.parse({
+    ...base,
+    tareItems: [
+      {
+        id: "t1",
+        label: "Paper tube",
+        weightKg: 0.025,
+        appliesTo: "cone",
+      },
+    ],
+  });
+  const diff = compareFields(challanFields(before), challanFields(after));
+  expect(diff.map((row) => row.key)).toEqual(["tareItems"]);
+  expect(diff[0]).toMatchObject({
+    label: "Tare items",
+    before: BLANK_FIELD_VALUE,
+    after: "Paper tube · 0.025 kg · Per cone",
+    beforeBlank: true,
+    afterBlank: false,
   });
 });

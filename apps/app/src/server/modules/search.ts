@@ -431,8 +431,18 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                   ),
                 )
               : like(parties.name);
+            const tareWeight = sql`concat(coalesce(${tareItems.weightKg}, 0), ' kg')`;
+            const tareAppliesTo = sql`case when ${tareItems.appliesTo} = 'row' then 'Per row' else 'Per cone' end`;
             const tareMatch = words.length
-              ? and(...words.map((word) => wordLike(tareItems.name, word)))
+              ? and(
+                  ...words.map((word) =>
+                    or(
+                      wordLike(tareItems.name, word),
+                      wordLike(tareWeight, word),
+                      wordLike(tareAppliesTo, word),
+                    ),
+                  ),
+                )
               : like(tareItems.name);
             const lists = await Promise.all([
               db

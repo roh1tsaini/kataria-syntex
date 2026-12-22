@@ -13,6 +13,7 @@ import {
   number as zNumber,
 } from "zod";
 import type { infer as ZodInfer } from "zod";
+import { TARE_APPLIES_TO } from "./master-normalize";
 import {
   CHALLAN_SERIES,
   JOB_WORK_PENDING_STATUSES,
@@ -26,6 +27,19 @@ import {
   packingBoxWeights,
 } from "./packing-challan-core";
 import type { ChallanType } from "./packing-challan-core";
+import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
+
+export {
+  directRowWeights,
+  formatKgInput,
+  tareBreakdown,
+} from "./packing-challan-core";
+export {
+  formatTareAppliesTo,
+  TARE_APPLIES_TO,
+  TARE_APPLIES_TO_LABELS,
+  type TareAppliesTo,
+} from "./master-normalize";
 
 export const operationIdSchema = string().trim().min(1).max(36).toLowerCase();
 const id = operationIdSchema;
@@ -48,18 +62,21 @@ const weight = quantity(100_000_000);
 export const tareItemSnapshotSchema = object({
   id,
   label: text(120).min(1),
-  grams: zNumber().nonnegative().max(1_000_000),
+  weightKg: zNumber()
+    .nonnegative("Enter a weight of zero or more.")
+    .max(100_000)
+    .refine(hasAtMostThreeDecimals, weightPrecisionError()),
+  appliesTo: zEnum(TARE_APPLIES_TO).default("cone"),
 });
 export type TareItemSnapshot = ZodInfer<typeof tareItemSnapshotSchema>;
 
 const box = object({
   key: id,
   boxNo: text(32),
-  unit: zEnum(["kg", "g"]),
-  gross: weight,
   cones: count.refine((value) => value !== ""),
-  manualLess: boolean(),
-  less: weight,
+  grossKg: weight,
+  baseTareKg: weight.default(""),
+  lessKg: weight.nullable().default(null),
   isReject: boolean(),
   rejectNote: text(160),
 });
@@ -77,12 +94,7 @@ const packing = object({
   orderNo: text(32).default(""),
   sourceReceiveId: id.nullable().default(null),
   sourceReceiveNo: text(MAX_OPERATION_NUMBER_LENGTH).default(""),
-  tubeTareId: id.nullable(),
-  tubeTareLabel: text(120),
-  tubeGrams: zNumber().nonnegative().max(1_000_000),
-  boxTareId: id.nullable(),
-  boxTareLabel: text(120),
-  boxGrams: zNumber().nonnegative().max(1_000_000),
+  tareItems: array(tareItemSnapshotSchema).max(50).default([]),
   remarks: text(1000),
   boxes: array(box).min(1).max(100),
 });
@@ -91,11 +103,10 @@ export const packingFieldsSchema = packing.refine(
   (value) =>
     new Set(value.boxes.map((row) => row.key)).size === value.boxes.length &&
     value.boxes.every(
-      // A hand-entered tare may stay blank: packingBoxWeights reads a blank
-      // less as zero, so a box weighed straight to net keeps net = gross.
-      // Auto tare is untouched: without manualLess the cones set the tare.
-      (row) =>
-        packingBoxWeights(row, value.tubeGrams, value.boxGrams).netKg > 0,
+      // A typed tare may stay blank: tareBreakdown reads a blank less as
+      // zero, so a box weighed straight to net keeps net = gross. Without a
+      // typed less the header tare items and row base tare set the tare.
+      (row) => packingBoxWeights(row, value.tareItems).netKg > 0,
     ),
 );
 export type PackingFields = ZodInfer<typeof packing>;
@@ -111,7 +122,7 @@ const item = object({
   bags: count,
   cones: count,
   grossKg: weight,
-  lessKg: weight,
+  lessKg: weight.default(""),
 });
 
 const challanItem = object({
@@ -125,6 +136,7 @@ const challanItem = object({
   bags: count,
   cones: count,
   grossKg: weight,
+  baseTareKg: weight.default(""),
   lessKg: weight.nullable().default(null),
 });
 
@@ -146,7 +158,6 @@ const challan = object({
   deliveryLocationId: id.nullable(),
   deliveryLocationLabel: text(1000),
   tareItems: array(tareItemSnapshotSchema).max(50).default([]),
-  baseTareGrams: zNumber().nonnegative().max(1_000_000).default(0),
   remarks: text(1000),
   rows: array(challanItem).min(1).max(100),
 });
@@ -183,7 +194,7 @@ export const challanFieldsSchema = challan.refine((value) => {
       (row) =>
         (row.sourceBatchId !== null ||
           (Boolean(row.lotNo || row.boxNo) && Boolean(row.denier))) &&
-        challanRowWeights(row, value).netKg > 0,
+        challanRowWeights(row, value.tareItems).netKg > 0,
     )
   );
 });
@@ -319,7 +330,6 @@ export const sendLinkSchema = object({
 
 const jobWorkReceiveRow = object({
   key: id,
-  unit: zEnum(["kg", "g"]),
   boxNo: text(32),
   lotNo: text(60),
   denier: text(60),
@@ -327,9 +337,9 @@ const jobWorkReceiveRow = object({
   colorLabel: text(120),
   bags: count,
   cones: count,
-  gross: weight,
-  manualLess: boolean(),
-  less: weight,
+  grossKg: weight,
+  baseTareKg: weight.default(""),
+  lessKg: weight.nullable().default(null),
   isReject: boolean(),
   rejectNote: text(160),
 });
@@ -341,12 +351,6 @@ export const jobWorkReceiveRowSchema = jobWorkReceiveRow.superRefine(
         code: "custom",
         path: ["denier"],
         message: "Denier is required.",
-      });
-    if (row.manualLess && row.less === "")
-      ctx.addIssue({
-        code: "custom",
-        path: ["less"],
-        message: "A manual tare needs a weight.",
       });
   },
 );
@@ -362,12 +366,7 @@ const jobWorkReceive = object({
   sendLinks: array(sendLinkSchema).max(50).default([]),
   closeLinkedSends: boolean().default(false),
   alreadyPacked: boolean().default(false),
-  tubeTareId: id.nullable().default(null),
-  tubeTareLabel: text(120).default(""),
-  tubeGrams: zNumber().nonnegative().max(1_000_000).default(0),
-  boxTareId: id.nullable().default(null),
-  boxTareLabel: text(120).default(""),
-  boxGrams: zNumber().nonnegative().max(1_000_000).default(0),
+  tareItems: array(tareItemSnapshotSchema).max(50).default([]),
   remarks: text(1000).default(""),
   rows: array(jobWorkReceiveRowSchema).min(1).max(100),
 });
@@ -395,10 +394,10 @@ export const jobWorkReceiveFieldsSchema = jobWorkReceive.superRefine(
           path: ["rows", index, "cones"],
           message: "Packed cartons need a cone count.",
         });
-      if (packingBoxWeights(row, value.tubeGrams, value.boxGrams).netKg <= 0)
+      if (packingBoxWeights(row, value.tareItems).netKg <= 0)
         ctx.addIssue({
           code: "custom",
-          path: ["rows", index, "gross"],
+          path: ["rows", index, "grossKg"],
           message: "Net weight must be more than zero.",
         });
     });

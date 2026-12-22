@@ -21,6 +21,7 @@ import {
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
   challanTareBreakdown,
+  directRowWeights,
   formatOperationNumber,
   packingBoxWeights,
   packingTotals,
@@ -29,11 +30,10 @@ import {
 const box = {
   key: "box1",
   boxNo: "BOX-1",
-  unit: "kg" as const,
-  gross: "10",
   cones: "5",
-  manualLess: false,
-  less: "",
+  grossKg: "10",
+  baseTareKg: "",
+  lessKg: null as string | null,
   isReject: false,
   rejectNote: "",
 };
@@ -45,12 +45,6 @@ const packing = {
   colorId: null,
   colorLabel: "",
   denier: "30",
-  tubeTareId: null,
-  tubeTareLabel: "",
-  tubeGrams: 0,
-  boxTareId: null,
-  boxTareLabel: "",
-  boxGrams: 0,
   remarks: "",
   boxes: [box],
 };
@@ -66,6 +60,7 @@ const challanRow = {
   bags: "1",
   cones: "5",
   grossKg: "10",
+  baseTareKg: "",
   lessKg: "0.5",
 };
 
@@ -102,7 +97,6 @@ const send = {
 
 const receiveRow = {
   key: "row1",
-  unit: "kg" as const,
   boxNo: "BOX-1",
   lotNo: "L1",
   denier: "30",
@@ -110,9 +104,9 @@ const receiveRow = {
   colorLabel: "",
   bags: "1",
   cones: "5",
-  gross: "10",
-  manualLess: false,
-  less: "",
+  grossKg: "10",
+  baseTareKg: "",
+  lessKg: null as string | null,
   isReject: false,
   rejectNote: "",
 };
@@ -132,6 +126,9 @@ describe("packing and challan links", () => {
     expect(parsed.orderNo).toBe("");
     expect(parsed.sourceReceiveId).toBeNull();
     expect(parsed.sourceReceiveNo).toBe("");
+    expect(parsed.tareItems).toEqual([]);
+    expect(parsed.boxes[0]?.baseTareKg).toBe("");
+    expect(parsed.boxes[0]?.lessKg).toBeNull();
     expect(
       packingFieldsSchema.safeParse({
         ...packing,
@@ -143,34 +140,45 @@ describe("packing and challan links", () => {
     ).toBe(true);
   });
 
-  test("a blank manual tare reads as zero, so the net equals the gross", () => {
-    // Rohit's rule: someone who wants only the net enters the gross and
-    // leaves the hand-entered tare blank (or 0), and the net becomes the
-    // gross. Auto tare is untouched while manual entry is off.
-    const manual = { ...box, manualLess: true, less: "" };
+  test("a blank or zero direct tare reads as zero, so the net equals the gross", () => {
+    // A typed less may stay blank or zero: the box weighed straight to net
+    // keeps net = gross. A null less uses the header tare items and base tare.
+    const direct = { ...box, lessKg: "" };
     expect(
-      packingFieldsSchema.safeParse({ ...packing, boxes: [manual] }).success,
+      packingFieldsSchema.safeParse({ ...packing, boxes: [direct] }).success,
     ).toBe(true);
     expect(
       packingFieldsSchema.safeParse({
         ...packing,
-        boxes: [{ ...manual, less: "0" }],
+        boxes: [{ ...direct, lessKg: "0" }],
       }).success,
     ).toBe(true);
-    const blank = packingBoxWeights(manual, 0, 0);
+    const blank = packingBoxWeights(direct, []);
     expect(blank.lessKg).toBe(0);
     expect(blank.netKg).toBe(blank.grossKg);
-    const zero = packingBoxWeights({ ...manual, less: "0" }, 0, 0);
+    const zero = packingBoxWeights({ ...direct, lessKg: "0" }, []);
     expect(zero.netKg).toBe(zero.grossKg);
-    // A typed manual tare still subtracts, and auto tare still comes from
-    // the cones while manual entry is off.
-    expect(packingBoxWeights({ ...manual, less: "2" }, 0, 0).netKg).toBe(8);
-    expect(packingBoxWeights(box, 100, 50).lessKg).toBeGreaterThan(0);
+    expect(packingBoxWeights({ ...direct, lessKg: "2" }, []).netKg).toBe(8);
+    const tareItems = [
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.1,
+        appliesTo: "cone" as const,
+      },
+    ];
+    expect(packingBoxWeights(box, tareItems).lessKg).toBe(0.5);
+    expect(
+      packingBoxWeights({ ...box, baseTareKg: "0.05" }, tareItems).lessKg,
+    ).toBe(0.55);
+    expect(
+      packingBoxWeights({ ...box, baseTareKg: "0.05" }, tareItems).netKg,
+    ).toBe(9.45);
     // The net must still land above zero.
     expect(
       packingFieldsSchema.safeParse({
         ...packing,
-        boxes: [{ ...manual, gross: "1", less: "2" }],
+        boxes: [{ ...direct, grossKg: "1", lessKg: "2" }],
       }).success,
     ).toBe(false);
   });
@@ -494,26 +502,22 @@ describe("packing and challan links", () => {
       ...box,
       key: "good",
       boxNo: "BOX-1",
-      unit: "kg" as const,
-      gross: "10",
+      grossKg: "10",
       cones: "5",
-      manualLess: true,
-      less: "1",
+      lessKg: "1",
       isReject: false,
     };
     const reject = {
       ...box,
       key: "reject",
       boxNo: "BOX-2",
-      unit: "kg" as const,
-      gross: "4",
+      grossKg: "4",
       cones: "2",
-      manualLess: true,
-      less: "1",
+      lessKg: "1",
       isReject: true,
       rejectNote: "Off shade",
     };
-    expect(packingTotals([good, reject], 0, 0)).toEqual({
+    expect(packingTotals([good, reject], [])).toEqual({
       totalBoxes: 1,
       totalCones: 5,
       totalGrossKg: 10,
@@ -522,7 +526,7 @@ describe("packing and challan links", () => {
       rejectBoxes: 1,
       rejectNetKg: 3,
     });
-    expect(packingTotals([reject], 0, 0)).toEqual({
+    expect(packingTotals([reject], [])).toEqual({
       totalBoxes: 0,
       totalCones: 0,
       totalGrossKg: 0,
@@ -530,6 +534,31 @@ describe("packing and challan links", () => {
       totalNetKg: 0,
       rejectBoxes: 1,
       rejectNetKg: 3,
+    });
+    const tareItems = [
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.1,
+        appliesTo: "cone" as const,
+      },
+    ];
+    expect(
+      packingTotals(
+        [
+          { ...good, lessKg: null },
+          { ...reject, lessKg: null },
+        ],
+        tareItems,
+      ),
+    ).toEqual({
+      totalBoxes: 1,
+      totalCones: 5,
+      totalGrossKg: 10,
+      totalLessKg: 0.5,
+      totalNetKg: 9.5,
+      rejectBoxes: 1,
+      rejectNetKg: 3.8,
     });
   });
 
@@ -614,24 +643,35 @@ describe("challan tare formula", () => {
     bags: "1",
     cones: "20",
     grossKg: "25",
-    lessKg: null,
+    baseTareKg: "0.2",
+    lessKg: null as string | null,
   };
-  const tare = {
-    tareItems: [{ id: "tube-1", label: "Paper tube", grams: 100 }],
-    baseTareGrams: 200,
-  };
+  const tareItems = [
+    {
+      id: "tube-1",
+      label: "Paper tube",
+      weightKg: 0.1,
+      appliesTo: "cone" as const,
+    },
+  ];
 
   test("formula tare follows cones and header items", () => {
-    expect(challanRowWeights(looseRow, tare)).toEqual({
+    expect(challanRowWeights(looseRow, tareItems)).toEqual({
       grossKg: 25,
       lessKg: 2.2,
       netKg: 22.8,
     });
-    const breakdown = challanTareBreakdown(looseRow, tare);
+    const breakdown = challanTareBreakdown(looseRow, tareItems);
     expect(breakdown.mode).toBe("formula");
     expect(breakdown.cones).toBe(20);
     expect(breakdown.items).toEqual([
-      { id: "tube-1", label: "Paper tube", grams: 100, totalKg: 2 },
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.1,
+        appliesTo: "cone",
+        totalKg: 2,
+      },
     ]);
     expect(breakdown.baseTareKg).toBe(0.2);
     expect(breakdown.formulaLessKg).toBe(2.2);
@@ -639,81 +679,147 @@ describe("challan tare formula", () => {
     expect(breakdown.netKg).toBe(22.8);
   });
 
-  test("sums every header tare item per cone", () => {
-    const header = {
-      tareItems: [
-        { id: "tube-1", label: "Paper tube", grams: 100 },
-        { id: "tube-2", label: "PVC tube", grams: 42 },
-      ],
-      baseTareGrams: 50,
-    };
-    const row = { ...looseRow, cones: "10", grossKg: "15" };
+  test("mixes per-cone and per-row items with the row base tare", () => {
+    const header = [
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.1,
+        appliesTo: "cone" as const,
+      },
+      {
+        id: "tube-2",
+        label: "PVC tube",
+        weightKg: 0.042,
+        appliesTo: "cone" as const,
+      },
+      {
+        id: "box-1",
+        label: "Carton",
+        weightKg: 0.35,
+        appliesTo: "row" as const,
+      },
+    ];
+    const row = { ...looseRow, cones: "10", grossKg: "15", baseTareKg: "0.05" };
     expect(challanRowWeights(row, header)).toEqual({
       grossKg: 15,
-      lessKg: 1.47,
-      netKg: 13.53,
+      lessKg: 1.82,
+      netKg: 13.18,
     });
     const breakdown = challanTareBreakdown(row, header);
-    expect(breakdown.items.map((item) => item.totalKg)).toEqual([1, 0.42]);
+    expect(breakdown.items.map((item) => item.totalKg)).toEqual([
+      1, 0.42, 0.35,
+    ]);
     expect(breakdown.baseTareKg).toBe(0.05);
-    expect(breakdown.formulaLessKg).toBe(1.47);
+    expect(breakdown.formulaLessKg).toBe(1.82);
+  });
+
+  test("per-row items count with blank or zero cones while per-cone items read zero", () => {
+    const header = [
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.1,
+        appliesTo: "cone" as const,
+      },
+      {
+        id: "box-1",
+        label: "Carton",
+        weightKg: 0.35,
+        appliesTo: "row" as const,
+      },
+    ];
+    for (const cones of ["", "0"]) {
+      const row = { ...looseRow, cones, baseTareKg: "" };
+      expect(challanRowWeights(row, header)).toEqual({
+        grossKg: 25,
+        lessKg: 0.35,
+        netKg: 24.65,
+      });
+      const breakdown = challanTareBreakdown(row, header);
+      expect(breakdown.mode).toBe("formula");
+      expect(breakdown.items.map((item) => item.totalKg)).toEqual([0, 0.35]);
+      expect(breakdown.formulaLessKg).toBe(0.35);
+    }
   });
 
   test("an empty header leaves the formula tare at zero", () => {
-    expect(challanRowWeights(looseRow)).toEqual({
+    expect(challanRowWeights({ ...looseRow, baseTareKg: "" }, [])).toEqual({
       grossKg: 25,
       lessKg: 0,
       netKg: 25,
     });
-    expect(
-      challanRowWeights(looseRow, { tareItems: [], baseTareGrams: 0 }),
-    ).toEqual({ grossKg: 25, lessKg: 0, netKg: 25 });
-    const breakdown = challanTareBreakdown(looseRow, {
-      tareItems: [],
-      baseTareGrams: 0,
+    expect(challanRowWeights(looseRow)).toEqual({
+      grossKg: 25,
+      lessKg: 0.2,
+      netKg: 24.8,
     });
+    const breakdown = challanTareBreakdown({ ...looseRow, baseTareKg: "" }, []);
     expect(breakdown.mode).toBe("zero");
     expect(breakdown.items).toEqual([]);
     expect(breakdown.formulaLessKg).toBe(0);
   });
 
-  test("a typed row tare overrides the header formula", () => {
+  test("a typed row tare overrides the header formula but keeps it for edit mode", () => {
     const direct = { ...looseRow, lessKg: "2.5" };
-    expect(challanRowWeights(direct, tare)).toEqual({
+    expect(challanRowWeights(direct, tareItems)).toEqual({
       grossKg: 25,
       lessKg: 2.5,
       netKg: 22.5,
     });
-    expect(challanTareBreakdown(direct, tare).mode).toBe("direct");
+    const directBreakdown = challanTareBreakdown(direct, tareItems);
+    expect(directBreakdown.mode).toBe("direct");
+    expect(directBreakdown.formulaLessKg).toBe(2.2);
+    expect(directBreakdown.lessKg).toBe(2.5);
 
     const cleared = { ...looseRow, lessKg: "" };
-    expect(challanRowWeights(cleared, tare)).toEqual({
+    expect(challanRowWeights(cleared, tareItems)).toEqual({
       grossKg: 25,
       lessKg: 0,
       netKg: 25,
     });
-    const breakdown = challanTareBreakdown(cleared, tare);
-    expect(breakdown.mode).toBe("direct");
-    expect(breakdown.formulaLessKg).toBe(2.2);
-    expect(breakdown.lessKg).toBe(0);
+    const clearedBreakdown = challanTareBreakdown(cleared, tareItems);
+    expect(clearedBreakdown.mode).toBe("direct");
+    expect(clearedBreakdown.formulaLessKg).toBe(2.2);
+    expect(clearedBreakdown.lessKg).toBe(0);
+
+    const zero = { ...looseRow, lessKg: "0" };
+    expect(challanRowWeights(zero, tareItems)).toEqual({
+      grossKg: 25,
+      lessKg: 0,
+      netKg: 25,
+    });
+    const zeroBreakdown = challanTareBreakdown(zero, tareItems);
+    expect(zeroBreakdown.mode).toBe("direct");
+    expect(zeroBreakdown.formulaLessKg).toBe(2.2);
+    expect(zeroBreakdown.lessKg).toBe(0);
   });
 
-  test("a packed box row keeps its saved tare and ignores the header formula", () => {
+  test("a packed box row keeps its saved tare and ignores header items and row base tare", () => {
     const packedRow = {
       ...looseRow,
       sourceBatchId: "batch1",
       boxNo: "BOX-1",
+      baseTareKg: "5",
       lessKg: "0.6",
     };
-    expect(challanRowWeights(packedRow, tare)).toEqual({
+    expect(challanRowWeights(packedRow, tareItems)).toEqual({
       grossKg: 25,
       lessKg: 0.6,
       netKg: 24.4,
     });
-    expect(challanTareBreakdown(packedRow, tare).mode).toBe("packed");
-    expect(challanRowWeights({ ...packedRow, lessKg: null }, tare).lessKg).toBe(
-      0,
-    );
+    const breakdown = challanTareBreakdown(packedRow, tareItems);
+    expect(breakdown.mode).toBe("packed");
+    expect(breakdown.items).toEqual([]);
+    expect(breakdown.baseTareKg).toBe(0);
+    expect(breakdown.formulaLessKg).toBe(0);
+    expect(breakdown.lessKg).toBe(0.6);
+    expect(
+      challanRowWeights({ ...packedRow, lessKg: null }, tareItems).lessKg,
+    ).toBe(0);
+    expect(
+      challanRowWeights({ ...packedRow, lessKg: "" }, tareItems).lessKg,
+    ).toBe(0);
   });
 
   test("challan schema defaults header tare and applies formula to null rows", () => {
@@ -722,23 +828,21 @@ describe("challan tare formula", () => {
       rows: [looseRow],
     });
     expect(parsed.tareItems).toEqual([]);
-    expect(parsed.baseTareGrams).toBe(0);
+    expect(parsed.rows[0]?.baseTareKg).toBe("0.2");
     expect(parsed.rows[0]?.lessKg).toBeNull();
     const withFormula = challanFieldsSchema.parse({
       ...challan,
-      tareItems: tare.tareItems,
-      baseTareGrams: tare.baseTareGrams,
+      tareItems,
       rows: [looseRow],
     });
-    expect(withFormula.tareItems).toEqual(tare.tareItems);
-    expect(withFormula.baseTareGrams).toBe(200);
+    expect(withFormula.tareItems).toEqual(tareItems);
+    expect(withFormula.rows[0]?.baseTareKg).toBe("0.2");
   });
 
   test("challan schema rejects a row whose header tare reaches its gross", () => {
     const tooHeavy = {
       ...challan,
-      tareItems: tare.tareItems,
-      baseTareGrams: tare.baseTareGrams,
+      tareItems,
       rows: [{ ...looseRow, grossKg: "2.2" }],
     };
     expect(challanFieldsSchema.safeParse(tooHeavy).success).toBe(false);
@@ -790,6 +894,28 @@ describe("job work send", () => {
     ).toBe(false);
   });
 
+  test("a send row stores only gross and direct less weights", () => {
+    const parsed = jobWorkSendFieldsSchema.parse({
+      ...send,
+      rows: [{ ...sendRow, baseTareKg: "1" }],
+    });
+    expect(parsed.rows[0] && "baseTareKg" in parsed.rows[0]).toBe(false);
+    expect(parsed.rows[0]?.lessKg).toBe("0.5");
+  });
+
+  test("reads direct weights with a blank less as zero", () => {
+    expect(directRowWeights("10", "")).toEqual({
+      grossKg: 10,
+      lessKg: 0,
+      netKg: 10,
+    });
+    expect(directRowWeights("10", "0.5")).toEqual({
+      grossKg: 10,
+      lessKg: 0.5,
+      netKg: 9.5,
+    });
+  });
+
   test("closing a send asks for a revision and a flag", () => {
     expect(jobWorkSendCloseSchema.parse({ revision: 2, closed: true })).toEqual(
       {
@@ -833,8 +959,7 @@ describe("job work receive", () => {
     expect(parsed.sendLinks).toEqual([]);
     expect(parsed.closeLinkedSends).toBe(false);
     expect(parsed.alreadyPacked).toBe(false);
-    expect(parsed.tubeGrams).toBe(0);
-    expect(parsed.boxGrams).toBe(0);
+    expect(parsed.tareItems).toEqual([]);
   });
 
   test("already packed cartons need a cone count", () => {
@@ -847,33 +972,65 @@ describe("job work receive", () => {
     ).toBe(false);
   });
 
-  test("a manual tare needs a weight", () => {
+  test("a blank direct tare reads as zero and formula tare uses header items", () => {
+    const blank = jobWorkReceiveRowSchema.parse({ ...receiveRow, lessKg: "" });
+    expect(blank.lessKg).toBe("");
+    const tareItems = [
+      {
+        id: "tube-1",
+        label: "Paper tube",
+        weightKg: 0.1,
+        appliesTo: "cone" as const,
+      },
+    ];
+    const row = { ...receiveRow, baseTareKg: "0.2", lessKg: null };
     expect(
-      jobWorkReceiveRowSchema.safeParse({
-        ...receiveRow,
-        manualLess: true,
-        less: "",
+      jobWorkReceiveFieldsSchema.safeParse({
+        ...receive,
+        tareItems,
+        rows: [row],
       }).success,
-    ).toBe(false);
+    ).toBe(true);
+    expect(packingBoxWeights(row, tareItems)).toEqual({
+      grossKg: 10,
+      lessKg: 0.7,
+      netKg: 9.3,
+      cones: 5,
+    });
   });
 
   test("the computed net weight must be more than zero", () => {
     expect(
       jobWorkReceiveFieldsSchema.safeParse({
         ...receive,
-        rows: [{ ...receiveRow, gross: "0" }],
+        rows: [{ ...receiveRow, grossKg: "0" }],
       }).success,
     ).toBe(false);
   });
 
-  test("reads grams as kilograms and takes box tare from the header", () => {
+  test("applies per-row tare items even with zero cones", () => {
+    const tareItems = [
+      {
+        id: "box-1",
+        label: "Carton",
+        weightKg: 0.3,
+        appliesTo: "row" as const,
+      },
+    ];
+    const row = { ...receiveRow, cones: "", lessKg: null };
     expect(
       jobWorkReceiveFieldsSchema.safeParse({
         ...receive,
-        boxGrams: 300,
-        rows: [{ ...receiveRow, unit: "g", gross: "10000" }],
+        tareItems,
+        rows: [row],
       }).success,
     ).toBe(true);
+    expect(packingBoxWeights(row, tareItems)).toEqual({
+      grossKg: 10,
+      lessKg: 0.3,
+      netKg: 9.7,
+      cones: 0,
+    });
   });
 
   test("links each pending send once", () => {

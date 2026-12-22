@@ -2159,8 +2159,7 @@ export function operationBinItem(
   }
   const netKg =
     "boxes" in record
-      ? packingTotals(record.boxes, record.tubeGrams, record.boxGrams)
-          .totalNetKg
+      ? packingTotals(record.boxes, record.tareItems).totalNetKg
       : record.totalNetKg;
   return {
     entity: row.kind,

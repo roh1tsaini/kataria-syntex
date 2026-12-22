@@ -573,14 +573,13 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
   });
 
   test("spotty prowler migration cleans RT1 and legacy return/custom challan stock", () => {
+    const folder = "20261221214945_spotty_prowler";
     const folders = readdirSync(DRIZZLE_FOLDER, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-    const latest = folders.at(-1);
-    expect(latest).toBe("20261221214945_spotty_prowler");
+      .map((entry) => entry.name);
+    expect(folders).toContain(folder);
     const sqlText = readFileSync(
-      join(DRIZZLE_FOLDER, latest ?? "", "migration.sql"),
+      join(DRIZZLE_FOLDER, folder, "migration.sql"),
       "utf8",
     );
     expect(sqlText).toContain(
@@ -628,6 +627,25 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
       "ALTER TABLE `operation_series_settings` ADD `suffix` varchar(24)",
     );
     expect(sqlText).not.toContain("operation_records.data");
+  });
+
+  test("tare weight migration backfills kilograms from grams and adds applies_to", () => {
+    const folder = "20261222094850_tare_weight_kg_applies_to";
+    const sqlText = readFileSync(
+      join(DRIZZLE_FOLDER, folder, "migration.sql"),
+      "utf8",
+    );
+    expect(sqlText).toContain(
+      "ALTER TABLE `tare_items` ADD `weight_kg` double",
+    );
+    expect(sqlText).toContain(
+      "ALTER TABLE `tare_items` ADD `applies_to` varchar(8) DEFAULT 'cone' NOT NULL",
+    );
+    expect(sqlText).toContain(
+      "UPDATE `tare_items` SET `weight_kg` = ROUND(`grams` / 1000, 3) WHERE `grams` IS NOT NULL",
+    );
+    expect(sqlText).toContain("ALTER TABLE `tare_items` DROP COLUMN `grams`");
+    expect(sqlText).not.toContain("operation_records");
   });
 
   test("snapshot chain is linear, unbroken, and ends at the latest migration matching the replayed schema", () => {
