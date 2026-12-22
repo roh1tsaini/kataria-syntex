@@ -128,7 +128,7 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       }),
     ).toHaveAttribute("placeholder", "Search orders");
     await page
-      .getByRole("button", { name: "Exit search", exact: true })
+      .getByRole("button", { name: "Close search", exact: true })
       .click();
   } else {
     await expect(

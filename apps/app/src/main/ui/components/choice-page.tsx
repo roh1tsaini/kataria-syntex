@@ -18,6 +18,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   BarChart3,
+  CircleX,
   Search,
   SearchX,
   ListFilter,
@@ -49,6 +50,7 @@ import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
 import { lazyRoute } from "@/lib/lazy-route";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
+import { routeHasFilterControl } from "./phone-bottom-search";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -771,6 +773,14 @@ function RouteSearchList({
 }) {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
+  const { pathname, search } = useLocation();
+  // A work page replaces the register's Filter control, so its Search row
+  // omits the Filter circle as well.
+  const onWorkPage = useMemo(
+    () => new URLSearchParams(search).has("task"),
+    [search],
+  );
+  const showFilter = routeHasFilterControl(pathname) && !onWorkPage;
   const localInputRef = useRef<HTMLInputElement>(null);
   const resultsPaneRef = useRef<HTMLDivElement>(null);
   const inputRef = suppliedInputRef ?? localInputRef;
@@ -893,7 +903,7 @@ function RouteSearchList({
       if (event.key !== "Tab") return;
       const controls = Array.from(
         document.querySelectorAll<HTMLElement>(
-          ".phone-search-header button:not([disabled]), .phone-search-bar input, .phone-search-bar button:not([disabled]):not([tabindex='-1']), .phone-search-results button:not([disabled]):not([tabindex='-1'])",
+          ".phone-search-bar input, .phone-search-bar button:not([disabled]):not([tabindex='-1']), .phone-search-results button:not([disabled]):not([tabindex='-1'])",
         ),
       );
       if (!controls.length) return;
@@ -1333,48 +1343,7 @@ function RouteSearchList({
         inert={closing}
         aria-hidden={closing || undefined}
       >
-        <div className="phone-search-header">
-          <Button
-            variant="outline"
-            size="icon"
-            shape="circle"
-            className="mobile-shell-circle phone-search-exit"
-            aria-label="Exit search"
-            onClick={() => close()}
-          >
-            <X aria-hidden />
-          </Button>
-          <h1 className="phone-search-title">Search</h1>
-          <Button
-            variant="outline"
-            size="icon"
-            shape="circle"
-            className="mobile-shell-circle search-filter-trigger"
-            data-active={filter.id !== "all" ? "true" : undefined}
-            aria-label={
-              filter.id !== "all"
-                ? `Search filters, ${filter.label} active`
-                : "Search filters"
-            }
-            aria-haspopup="dialog"
-            aria-expanded={filterSheetOpen}
-            onPointerEnter={preloadSearchFilterSheet}
-            onFocus={preloadSearchFilterSheet}
-            onPointerDown={preloadSearchFilterSheet}
-            onClick={() => {
-              preloadSearchFilterSheet();
-              setFilterSheetMounted(true);
-              setFilterSheetOpen(true);
-            }}
-          >
-            <ListFilter aria-hidden />
-            {filter.id !== "all" && (
-              <span className="mobile-filter-badge" aria-hidden="true">
-                1
-              </span>
-            )}
-          </Button>
-        </div>
+        <h1 className="phone-search-title">Search</h1>
         {/* The page's own opaque surface: the app behind it is replaced, not
             dimmed, so search reads as a page rather than a popup over one. */}
         <div className="phone-search-surface" aria-hidden="true" />
@@ -1385,6 +1354,37 @@ function RouteSearchList({
           inert={closing}
           aria-hidden={closing || undefined}
         >
+          {showFilter && (
+            <Button
+              variant="outline"
+              size="icon"
+              shape="circle"
+              className="mobile-shell-circle search-filter-trigger"
+              data-active={filter.id !== "all" ? "true" : undefined}
+              aria-label={
+                filter.id !== "all"
+                  ? `Filters, ${filter.label} active`
+                  : "Filters"
+              }
+              aria-haspopup="dialog"
+              aria-expanded={filterSheetOpen}
+              onPointerEnter={preloadSearchFilterSheet}
+              onFocus={preloadSearchFilterSheet}
+              onPointerDown={preloadSearchFilterSheet}
+              onClick={() => {
+                preloadSearchFilterSheet();
+                setFilterSheetMounted(true);
+                setFilterSheetOpen(true);
+              }}
+            >
+              <ListFilter aria-hidden />
+              {filter.id !== "all" && (
+                <span className="mobile-filter-badge" aria-hidden="true">
+                  1
+                </span>
+              )}
+            </Button>
+          )}
           <div className="phone-search-pill" data-phone-search-pill="true">
             <Search
               className="size-(--icon-size) shrink-0 text-muted-foreground"
@@ -1401,10 +1401,20 @@ function RouteSearchList({
                 onClick={clearQuery}
                 {...clearTooltip}
               >
-                <X aria-hidden />
+                <CircleX aria-hidden />
               </Button>
             )}
           </div>
+          <Button
+            variant="outline"
+            size="icon"
+            shape="circle"
+            className="mobile-shell-circle phone-search-exit"
+            aria-label="Close search"
+            onClick={() => close()}
+          >
+            <X aria-hidden />
+          </Button>
         </div>
         <div
           className="phone-search-results"

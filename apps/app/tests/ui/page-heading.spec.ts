@@ -596,7 +596,7 @@ test("long phone titles truncate cleanly and Search keeps the backdrop hidden", 
   await expect(
     page.locator(".mobile-filter-action-host .mobile-filter-circle"),
   ).toHaveCSS("opacity", "0");
-  await page.getByRole("button", { name: "Exit search" }).click();
+  await page.getByRole("button", { name: "Close search" }).click();
   await expect(bar).not.toHaveAttribute("data-search-open", "true");
   await expect(backdrop).toHaveCSS("opacity", "0");
   await expect(backdrop).toHaveCSS("border-bottom-width", "0px");

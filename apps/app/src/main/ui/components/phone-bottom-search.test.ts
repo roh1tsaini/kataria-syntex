@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { isAnchorVisible, routeSearchFilter } from "./phone-bottom-search";
+import {
+  isAnchorVisible,
+  routeHasFilterControl,
+  routeSearchFilter,
+} from "./phone-bottom-search";
 import { patchSearchState, startingSearch } from "./choice-page";
 
 const here = import.meta.dirname;
@@ -111,6 +115,35 @@ test("every other route starts on All", () => {
   // Color recipes keeps no filter chip of its own, so its route starts on All.
   expect(routeSearchFilter("/color-recipes")).toBe("all");
   expect(routeSearchFilter("/color-recipes/shades")).toBe("all");
+});
+
+test("only screens with a register Filter control show the Search Filter circle", () => {
+  for (const pathname of [
+    "/orders",
+    "/orders/KS-1",
+    "/packing",
+    "/job-work",
+    "/challans",
+    "/analysis",
+    "/recycle-bin",
+  ])
+    expect(routeHasFilterControl(pathname)).toBe(true);
+  // Color recipes and Masters only sort, so their Search row keeps the pill
+  // and Close circle with no dead Filter button. Home, Settings and the
+  // lookalike segments have no register filter either.
+  for (const pathname of [
+    "/color-recipes",
+    "/color-recipes/shades",
+    "/masters",
+    "/masters/parties",
+    "/settings",
+    "/settings/account",
+    "/",
+    "",
+    "/orders-archive",
+    "/mastersheet",
+  ])
+    expect(routeHasFilterControl(pathname)).toBe(false);
 });
 
 /* ------------------------------------------------------------------ */

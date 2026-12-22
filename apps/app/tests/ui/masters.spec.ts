@@ -1,4 +1,10 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { serveDemoApi } from "./fixtures/demo-api";
 import { colorRecipeTiles, pickTareItems, registerRows } from "./fixtures/app";
@@ -287,7 +293,48 @@ async function solidPng(page: Page, hex: string) {
   return Buffer.from(base64, "base64");
 }
 
-test("phone color scanner reads a solid photo, saves the swatch and Remove clears it", async ({
+async function stripCardPng(page: Page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 240;
+    canvas.height = 120;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("2d canvas unavailable");
+    context.fillStyle = "#f0f0ee";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#b4373a";
+    context.fillRect(20, 10, 90, 100);
+    context.fillStyle = "#2f5aa8";
+    context.fillRect(150, 10, 70, 100);
+    return (canvas.toDataURL("image/png").split(",")[1] ?? "").trim();
+  });
+  return Buffer.from(base64, "base64");
+}
+
+function hexToRgbCss(hex: string): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
+}
+
+async function tapFrameAt(frame: Locator, nx: number, ny: number) {
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("Photo frame has no bounding box.");
+  await frame.tap({ position: { x: box.width * nx, y: box.height * ny } });
+}
+
+async function nudgeSlider(
+  page: Page,
+  slider: Locator,
+  key: "ArrowRight" | "ArrowLeft",
+  times: number,
+) {
+  await slider.focus();
+  for (let step = 0; step < times; step += 1) {
+    await page.keyboard.press(key);
+  }
+}
+
+test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch and Remove clears it", async ({
   page,
   isMobile,
 }) => {
@@ -325,35 +372,123 @@ test("phone color scanner reads a solid photo, saves the swatch and Remove clear
     exact: true,
   });
   await expect(frame).toBeVisible();
-  await frame.tap();
-  await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
-    "#c67736",
-  );
+  await expect(frame).toHaveAttribute("data-scan-mode", "auto");
+
+  // The photo is read automatically as soon as it loads, with a preview mask.
+  const hexLabel = scanner.locator(".yarn-scanner-result-hex");
+  await expect(hexLabel).toHaveText("#c67736");
   await expect(
     scanner.locator(".yarn-scanner-result .yarn-swatch"),
   ).toBeVisible();
+  await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
+    "Auto-detected · Tap another area to switch",
+  );
+  const maskSize = await scanner
+    .locator(".yarn-photo-mask")
+    .evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      return { width: canvas.width, height: canvas.height };
+    });
+  expect(maskSize.width).toBeGreaterThan(0);
+  expect(maskSize.height).toBeGreaterThan(0);
 
-  // White-card calibration can be reset without losing the tapped spot.
+  const shade = scanner.getByRole("slider", { name: "Shade", exact: true });
+  const reset = scanner.getByRole("button", { name: "Reset", exact: true });
+  const tune = scanner.getByRole("button", { name: "Tune", exact: true });
+  await expect(shade).toBeVisible();
+  await expect(shade).toHaveValue("0");
+  await expect(reset).toHaveCount(0);
+  await expect(
+    scanner.getByRole("slider", { name: "Richness", exact: true }),
+  ).toHaveCount(0);
+
+  // Shade is always visible; moving it shifts the preview and Reset restores it.
+  await nudgeSlider(page, shade, "ArrowRight", 10);
+  await expect(shade).toHaveValue("10");
+  await expect(hexLabel).not.toHaveText("#c67736");
+  await expect(reset).toBeVisible();
+  await reset.click();
+  await expect(shade).toHaveValue("0");
+  await expect(hexLabel).toHaveText("#c67736");
+  await expect(reset).toHaveCount(0);
+
+  // Tune opens Richness and Warmth; it closes again and reopens.
+  await tune.click();
+  await expect(tune).toHaveAttribute("aria-expanded", "true");
+  const richness = scanner.getByRole("slider", {
+    name: "Richness",
+    exact: true,
+  });
+  const warmth = scanner.getByRole("slider", { name: "Warmth", exact: true });
+  await expect(richness).toBeVisible();
+  await expect(warmth).toBeVisible();
+  await tune.click();
+  await expect(tune).toHaveAttribute("aria-expanded", "false");
+  await expect(richness).toHaveCount(0);
+  await tune.click();
+  await expect(richness).toBeVisible();
+  await expect(warmth).toBeVisible();
+  await nudgeSlider(page, richness, "ArrowRight", 6);
+  await expect(richness).toHaveValue("6");
+  await expect(hexLabel).not.toHaveText("#c67736");
+  await nudgeSlider(page, warmth, "ArrowLeft", 4);
+  await expect(warmth).toHaveValue("-4");
+  await expect(reset).toBeVisible();
+  await reset.click();
+  await expect(hexLabel).toHaveText("#c67736");
+  await expect(reset).toHaveCount(0);
+
+  // Tapping switches to that spot's strip, and Auto returns to whole-photo mode.
+  await tapFrameAt(frame, 0.5, 0.5);
+  await expect(frame).toHaveAttribute("data-scan-mode", "seed");
+  await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
+    "Strip detected · Tap another area to switch",
+  );
+  await expect(hexLabel).toHaveText("#c67736");
+  const autoChip = scanner.getByRole("button", { name: "Auto", exact: true });
+  await expect(autoChip).toBeVisible();
+  await autoChip.click();
+  await expect(frame).toHaveAttribute("data-scan-mode", "auto");
+  await expect(autoChip).toHaveCount(0);
+  await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
+    "Auto-detected · Tap another area to switch",
+  );
+
+  // White-card calibration can be reset without losing the photo reading.
   await scanner
     .getByRole("button", { name: "Tap white card", exact: true })
     .click();
+  await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
+    "Tap the white paper",
+  );
   await frame.tap();
   const resetLight = scanner.getByRole("button", {
     name: "Reset light",
     exact: true,
   });
   await expect(resetLight).toBeVisible();
+  await expect(hexLabel).not.toHaveText("#c67736");
   await resetLight.click();
   await expect(resetLight).toHaveCount(0);
-  await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
-    "#c67736",
+  await expect(hexLabel).toHaveText("#c67736");
+
+  // Save an adjusted shade and confirm the exact adjusted hex is stored.
+  await nudgeSlider(page, shade, "ArrowRight", 10);
+  await nudgeSlider(page, richness, "ArrowRight", 6);
+  await nudgeSlider(page, warmth, "ArrowRight", 4);
+  await expect(hexLabel).toHaveText(/^#[0-9a-f]{6}$/);
+  const adjustedHex = (await hexLabel.textContent())?.trim() ?? "";
+  expect(adjustedHex).not.toBe("#c67736");
+  await expect(scanner.locator(".yarn-scanner-result .yarn-swatch")).toHaveCSS(
+    "background-color",
+    hexToRgbCss(adjustedHex),
   );
 
   await scanner.getByRole("button", { name: "Use color", exact: true }).click();
   await expect(scanner).toBeHidden();
   await expect(form.locator(".color-recipe-form-swatch.yarn-swatch")).toHaveCSS(
     "background-color",
-    "rgb(198, 119, 54)",
+    hexToRgbCss(adjustedHex),
   );
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(form).toBeHidden();
@@ -361,14 +496,14 @@ test("phone color scanner reads a solid photo, saves the swatch and Remove clear
   const savedRow = rows.filter({ hasText: "150/48" });
   await expect(savedRow.locator(".yarn-swatch")).toHaveCSS(
     "background-color",
-    "rgb(198, 119, 54)",
+    hexToRgbCss(adjustedHex),
   );
   const savedList = (await (
     await demoApi.request("http://localhost/api/color-recipes")
   ).json()) as { items: Array<{ id: string; swatchHex: string | null }> };
   expect(
     savedList.items.find((item) => item.id === "demo-recipe-1")?.swatchHex,
-  ).toBe("#c67736");
+  ).toBe(adjustedHex);
 
   await savedRow
     .getByRole("button", { name: "Edit 150/48 · Maroon", exact: true })
@@ -389,6 +524,49 @@ test("phone color scanner reads a solid photo, saves the swatch and Remove clear
   expect(
     clearedList.items.find((item) => item.id === "demo-recipe-1")?.swatchHex,
   ).toBeNull();
+});
+
+test("phone color scanner auto-detects a multi-strip card and tap switches strips", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Color scanning is phone-only.");
+  await page.goto("/color-recipes");
+  await expect(colorRecipeTiles(page)).toHaveCount(3);
+  await page.getByRole("button", { name: "Add recipe", exact: true }).click();
+  const form = page.locator('[data-work-page="color-recipe-form"]');
+  await expect(form).toBeVisible();
+  await form.getByRole("button", { name: "Scan color", exact: true }).click();
+  const scanner = page.getByRole("dialog", {
+    name: "Scan yarn color",
+    exact: true,
+  });
+  await expect(scanner).toBeVisible();
+  await scanner.getByRole("button", { name: "Photo", exact: true }).click();
+  await scanner.locator('input[type="file"]').setInputFiles({
+    name: "strip-card.png",
+    mimeType: "image/png",
+    buffer: await stripCardPng(page),
+  });
+  const frame = scanner.getByRole("button", {
+    name: "Tap the yarn strip in the photo",
+    exact: true,
+  });
+  await expect(frame).toBeVisible();
+  const hexLabel = scanner.locator(".yarn-scanner-result-hex");
+  await expect(hexLabel).toHaveText("#b4373a");
+  await tapFrameAt(frame, 0.77, 0.5);
+  await expect(hexLabel).toHaveText("#2f5aa8");
+  await expect(
+    scanner.getByRole("button", { name: "Auto", exact: true }),
+  ).toBeVisible();
+  await scanner.getByRole("button", { name: "Auto", exact: true }).click();
+  await expect(hexLabel).toHaveText("#b4373a");
+  await expect(
+    scanner.getByRole("button", { name: "Auto", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(scanner).toBeHidden();
 });
 
 test("phone yarn scanner keeps focus and zero overflow in light and dark", async ({
@@ -445,6 +623,7 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
         stage: box(".yarn-photo-stage"),
         photoFrame: box(".yarn-photo-frame"),
         tools: box(".yarn-scanner-photo-tools"),
+        adjust: box(".yarn-scanner-adjust"),
         footer: box(".yarn-scanner-footer"),
         useColor: box(".yarn-scanner-use"),
       };
@@ -465,6 +644,7 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
       layout.stage,
       layout.photoFrame,
       layout.tools,
+      layout.adjust,
       layout.footer,
       layout.useColor,
     ]) {
@@ -539,7 +719,6 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
       exact: true,
     });
     await expect(frame).toBeVisible();
-    await frame.tap();
     await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
       "#2f89c5",
     );
@@ -566,6 +745,97 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
     await expect(form).toBeHidden();
   }
   expect(errors).toEqual([]);
+});
+
+test("phone yarn scanner fits a 360 by 640 screen with the sliders closed and open", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "phone",
+    "Runs once in the phone project at 360 by 640.",
+  );
+  await page.setViewportSize({ width: 360, height: 640 });
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/color-recipes");
+    await expect(colorRecipeTiles(page)).toHaveCount(3);
+    await page.getByRole("button", { name: "Add recipe", exact: true }).click();
+    const form = page.locator('[data-work-page="color-recipe-form"]');
+    await expect(form).toBeVisible();
+    await form.getByRole("button", { name: "Scan color", exact: true }).click();
+    const scanner = page.getByRole("dialog", {
+      name: "Scan yarn color",
+      exact: true,
+    });
+    await expect(scanner).toBeVisible();
+    await scanner.getByRole("button", { name: "Photo", exact: true }).click();
+    await scanner.locator('input[type="file"]').setInputFiles({
+      name: "small-swatch.png",
+      mimeType: "image/png",
+      buffer: await solidPng(page, "#2f89c5"),
+    });
+    const frame = scanner.getByRole("button", {
+      name: "Tap the yarn strip in the photo",
+      exact: true,
+    });
+    await expect(frame).toBeVisible();
+    await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
+      "#2f89c5",
+    );
+    const measure = () =>
+      scanner.evaluate((element) => {
+        const stage = element.querySelector<HTMLElement>(".yarn-photo-stage");
+        const photoFrame =
+          element.querySelector<HTMLElement>(".yarn-photo-frame");
+        const adjust = element.querySelector<HTMLElement>(
+          ".yarn-scanner-adjust",
+        );
+        const shadeRow = element.querySelector<HTMLElement>(
+          ".yarn-scanner-shade-row",
+        );
+        return {
+          pageOverflow:
+            document.documentElement.scrollWidth > window.innerWidth + 1,
+          scannerOverflowX: element.scrollWidth > element.clientWidth + 1,
+          scannerOverflowY: element.scrollHeight > element.clientHeight + 1,
+          stageHeight: stage?.getBoundingClientRect().height ?? 0,
+          frameWidth: photoFrame?.getBoundingClientRect().width ?? 0,
+          frameHeight: photoFrame?.getBoundingClientRect().height ?? 0,
+          adjustOverflowX: adjust
+            ? adjust.scrollWidth > adjust.clientWidth + 1
+            : false,
+          shadeOverflowX: shadeRow
+            ? shadeRow.scrollWidth > shadeRow.clientWidth + 1
+            : false,
+        };
+      });
+    const closed = await measure();
+    expect(closed.pageOverflow).toBe(false);
+    expect(closed.scannerOverflowX).toBe(false);
+    expect(closed.scannerOverflowY).toBe(false);
+    expect(closed.adjustOverflowX).toBe(false);
+    expect(closed.shadeOverflowX).toBe(false);
+    expect(closed.stageHeight).toBeGreaterThan(120);
+    expect(closed.frameWidth).toBeGreaterThan(80);
+    expect(closed.frameHeight).toBeGreaterThan(80);
+
+    await scanner.getByRole("button", { name: "Tune", exact: true }).click();
+    await expect(
+      scanner.getByRole("slider", { name: "Richness", exact: true }),
+    ).toBeVisible();
+    const open = await measure();
+    expect(open.pageOverflow).toBe(false);
+    expect(open.scannerOverflowX).toBe(false);
+    expect(open.adjustOverflowX).toBe(false);
+    expect(open.shadeOverflowX).toBe(false);
+    expect(open.stageHeight).toBeGreaterThan(80);
+    expect(open.frameWidth).toBeGreaterThan(60);
+
+    await page.keyboard.press("Escape");
+    await expect(scanner).toBeHidden();
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(form).toBeHidden();
+  }
 });
 
 async function fits(page: Page) {

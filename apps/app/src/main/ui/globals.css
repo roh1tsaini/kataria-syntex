@@ -528,6 +528,11 @@
      percent it leaves the brackets 7.26:1 over the whitest frame, one step
      above the 6.7:1 floor the earlier 64 percent only just missed. */
   --scanner-scrim: rgb(0 0 0 / 66%);
+  /* The yarn scanner mask sits over arbitrary photos in both modes, so its
+     dim, highlight tint and outline stay theme-invariant like the scrim. */
+  --yarn-scan-dim: rgb(0 0 0 / 46%);
+  --yarn-scan-tint: rgb(255 255 255 / 12%);
+  --yarn-scan-edge: rgb(255 255 255 / 72%);
   /* Wound-yarn swatch shading is product texture and stays theme-invariant in
      both modes, matching the public shade card. */
   --yarn-sheen-soft: rgb(255 255 255 / 5%);

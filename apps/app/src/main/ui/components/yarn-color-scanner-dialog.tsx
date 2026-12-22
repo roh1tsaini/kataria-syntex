@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -15,15 +16,24 @@ import {
   ImagePlus,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
   Sun,
 } from "lucide-react";
 import { hapticSuccess, hapticTap } from "@/lib/platform";
 import {
-  extractYarnColorFromImageData,
+  YARN_COLOR_ADJUST_DEFAULT,
+  YARN_COLOR_ADJUST_LIMITS,
+  adjustYarnColor,
+  detectYarnColorAuto,
+  hexToOklab,
+  oklabToHex,
   sampleWhiteBalanceFromImageData,
   type RgbaImage,
   type WhiteBalanceGain,
-  type YarnColorReading,
+  type YarnColorAdjust,
+  type YarnColorAutoReading,
+  type YarnPreviewMask,
 } from "@/lib/yarn-color-extract";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
@@ -63,39 +73,92 @@ type PhotoTarget = {
   ny: number;
 };
 
-const CAMERA_SAMPLE_SIZE = 96;
+const CAMERA_SAMPLE_SIZE = 120;
 const CAMERA_SAMPLE_INTERVAL_MS = 200;
 const PHOTO_MAX_DIMENSION = 1200;
+const LIGHTNESS_MAX = Math.round(YARN_COLOR_ADJUST_LIMITS.lightness * 100);
+const RICHNESS_MAX = Math.round(YARN_COLOR_ADJUST_LIMITS.richness * 100);
+const WARMTH_MAX = Math.round(YARN_COLOR_ADJUST_LIMITS.warmth * 100);
 
 function clampUnit(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function photoPatchSize(image: RgbaImage): number {
-  return Math.min(
-    64,
-    Math.max(24, Math.round(Math.min(image.width, image.height) * 0.028)),
-  );
+function defaultAdjust(): YarnColorAdjust {
+  return { ...YARN_COLOR_ADJUST_DEFAULT };
 }
 
-function extractPhotoColor(
+function isAdjusted(adjust: YarnColorAdjust): boolean {
+  return adjust.lightness !== 0 || adjust.richness !== 0 || adjust.warmth !== 0;
+}
+
+function detectPhotoReading(
   image: RgbaImage,
-  target: PhotoTarget,
+  target: PhotoTarget | null,
   gain: WhiteBalanceGain | null,
-): YarnColorReading {
-  const cx = target.nx * image.width;
-  const cy = target.ny * image.height;
-  const patch = photoPatchSize(image);
-  return extractYarnColorFromImageData(
-    image,
-    {
-      x: cx - patch / 2,
-      y: cy - patch / 2,
-      width: patch,
-      height: patch,
-    },
-    gain,
+): YarnColorAutoReading {
+  return detectYarnColorAuto(image, {
+    seedPoint: target ? { x: target.nx, y: target.ny } : null,
+    whiteBalanceGain: gain,
+  });
+}
+
+function smoothCameraReading(
+  previous: YarnColorAutoReading | null,
+  next: YarnColorAutoReading,
+): YarnColorAutoReading {
+  if (!previous || previous.sampleCount <= 0) return next;
+  const previousLab = hexToOklab(previous.hex);
+  const nextLab = hexToOklab(next.hex);
+  const distance = Math.hypot(
+    previousLab.L - nextLab.L,
+    previousLab.a - nextLab.a,
+    previousLab.b - nextLab.b,
   );
+  if (distance < 0.004 && previous.quality === next.quality) return previous;
+  const alpha = distance > 0.14 ? 0.78 : 0.34;
+  const smoothed = oklabToHex({
+    L: previousLab.L + (nextLab.L - previousLab.L) * alpha,
+    a: previousLab.a + (nextLab.a - previousLab.a) * alpha,
+    b: previousLab.b + (nextLab.b - previousLab.b) * alpha,
+  });
+  return { ...next, hex: smoothed };
+}
+
+function sliderStop(
+  baseHex: string,
+  key: keyof YarnColorAdjust,
+  value: number,
+): string {
+  return adjustYarnColor(baseHex, {
+    ...YARN_COLOR_ADJUST_DEFAULT,
+    [key]: value,
+  });
+}
+
+function sliderGradient(
+  baseHex: string,
+  key: keyof YarnColorAdjust,
+  limit: number,
+): string {
+  const low = sliderStop(baseHex, key, -limit);
+  const high = sliderStop(baseHex, key, limit);
+  return `linear-gradient(to right, ${low}, ${baseHex}, ${high})`;
+}
+
+function shadeValueText(value: number): string {
+  if (value === 0) return "Normal shade";
+  return value > 0 ? `${value}% lighter` : `${Math.abs(value)}% darker`;
+}
+
+function richnessValueText(value: number): string {
+  if (value === 0) return "Normal richness";
+  return value > 0 ? `${value}% richer` : `${Math.abs(value)}% softer`;
+}
+
+function warmthValueText(value: number): string {
+  if (value === 0) return "Neutral warmth";
+  return value > 0 ? `${value}% warmer` : `${Math.abs(value)}% cooler`;
 }
 
 function loadPhotoElement(url: string): Promise<HTMLImageElement> {
@@ -109,9 +172,104 @@ function loadPhotoElement(url: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Phone-only color scanner for one yarn strip. The camera tab reads the center
- * aim box live; the photo tab reads one tapped spot on a shade-card photo and
- * can calibrate the lighting tint from a tap on the white card.
+ * Draws the detected yarn cells over the photo with a soft dim outside and a
+ * delicate outline around the detected area. Tokens live in globals.css so
+ * the overlay stays theme-invariant over arbitrary photos.
+ */
+function PhotoMaskOverlay({ mask }: { mask: YarnPreviewMask }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const { width, height, cells } = mask;
+    if (width <= 0 || height <= 0 || cells.length < width * height) {
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+    const scale = 2;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    context.clearRect(0, 0, width, height);
+    const styles = getComputedStyle(canvas);
+    const dim = styles.getPropertyValue("--yarn-scan-dim").trim();
+    const tint = styles.getPropertyValue("--yarn-scan-tint").trim();
+    const edge = styles.getPropertyValue("--yarn-scan-edge").trim();
+    const isCell = (x: number, y: number): boolean =>
+      x >= 0 && y >= 0 && x < width && y < height && cells[y * width + x] === 1;
+    if (dim) {
+      context.fillStyle = dim;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if (!isCell(x, y)) context.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    if (tint) {
+      context.fillStyle = tint;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if (isCell(x, y)) context.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    if (edge) {
+      context.strokeStyle = edge;
+      context.lineWidth = 0.36;
+      context.beginPath();
+      const inside = (x: number, y: number): boolean =>
+        x >= 0 && y >= 0 && x < width && y < height;
+      const maskNeighbors = (x: number, y: number): number => {
+        let count = 0;
+        if (isCell(x - 1, y)) count += 1;
+        if (isCell(x + 1, y)) count += 1;
+        if (isCell(x, y - 1)) count += 1;
+        if (isCell(x, y + 1)) count += 1;
+        return count;
+      };
+      const edgeVisible = (x: number, y: number): boolean =>
+        inside(x, y) && !isCell(x, y) && maskNeighbors(x, y) < 3;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if (!isCell(x, y)) continue;
+          if (edgeVisible(x, y - 1)) {
+            context.moveTo(x, y);
+            context.lineTo(x + 1, y);
+          }
+          if (edgeVisible(x, y + 1)) {
+            context.moveTo(x, y + 1);
+            context.lineTo(x + 1, y + 1);
+          }
+          if (edgeVisible(x - 1, y)) {
+            context.moveTo(x, y);
+            context.lineTo(x, y + 1);
+          }
+          if (edgeVisible(x + 1, y)) {
+            context.moveTo(x + 1, y);
+            context.lineTo(x + 1, y + 1);
+          }
+        }
+      }
+      context.stroke();
+    }
+  }, [mask]);
+
+  return (
+    <canvas ref={canvasRef} className="yarn-photo-mask" aria-hidden="true" />
+  );
+}
+
+/**
+ * Phone-only color scanner for one yarn strip. The camera tab reads a generous
+ * center frame live with subtle OKLab smoothing; the photo tab automatically
+ * detects the dominant repeating yarn area as soon as a photo loads, and a tap
+ * switches to that spot's connected yarn strip. Shade, richness and warmth
+ * sliders adjust the reading non-destructively; optional white-card
+ * calibration corrects the lighting tint.
  */
 export function YarnColorScannerDialog({
   open,
@@ -127,18 +285,25 @@ export function YarnColorScannerDialog({
   const scanSupported = useCameraScanSupported();
   const access = useCameraAccess();
   const [tab, setTab] = useState<ScanTab>("camera");
-  const [result, setResult] = useState<YarnColorReading | null>(null);
+  const [result, setResult] = useState<YarnColorAutoReading | null>(null);
   const [photo, setPhoto] = useState<PhotoSource | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [target, setTarget] = useState<PhotoTarget | null>(null);
   const [wbPick, setWbPick] = useState(false);
   const [wbGain, setWbGain] = useState<WhiteBalanceGain | null>(null);
+  const [adjust, setAdjust] = useState<YarnColorAdjust>(() => defaultAdjust());
+  const [tuneOpen, setTuneOpen] = useState(false);
   const photoImageRef = useRef<RgbaImage | null>(null);
   const photoUrlRef = useRef<string | null>(null);
   const loadTokenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sampleContextRef = useRef<CanvasRenderingContext2D | null>(null);
+  const cameraSmoothRef = useRef<YarnColorAutoReading | null>(null);
+  const shadeId = useId();
+  const richnessId = useId();
+  const warmthId = useId();
+  const tuneId = useId();
 
   const camera = useCameraStream({
     active: open && tab === "camera" && access.ready && scanSupported,
@@ -176,15 +341,18 @@ export function YarnColorScannerDialog({
         CAMERA_SAMPLE_SIZE,
         CAMERA_SAMPLE_SIZE,
       );
-      const next = extractYarnColorFromImageData(frame, {
-        x: 0,
-        y: 0,
-        width: CAMERA_SAMPLE_SIZE,
-        height: CAMERA_SAMPLE_SIZE,
+      const raw = detectYarnColorAuto(frame, {
+        maxGridSize: CAMERA_SAMPLE_SIZE,
       });
+      if (signal.aborted || raw.sampleCount <= 0) return;
+      const next = smoothCameraReading(cameraSmoothRef.current, raw);
+      cameraSmoothRef.current = next;
       if (signal.aborted) return;
       setResult((current) =>
-        current && current.hex === next.hex && current.quality === next.quality
+        current &&
+        current.hex === next.hex &&
+        current.quality === next.quality &&
+        current.mode === next.mode
           ? current
           : next,
       );
@@ -206,10 +374,32 @@ export function YarnColorScannerDialog({
   if (!scanSupported) return null;
 
   const stageState = access.ready ? camera.state.status : "permission";
-  const canUse = result !== null && result.sampleCount > 0;
+  const baseHex = result && result.sampleCount > 0 ? result.hex : null;
+  const adjustedHex = baseHex ? adjustYarnColor(baseHex, adjust) : null;
+  const canUse = adjustedHex !== null;
+  const tuned = isAdjusted(adjust);
+  const shadeGradient = baseHex
+    ? sliderGradient(baseHex, "lightness", YARN_COLOR_ADJUST_LIMITS.lightness)
+    : undefined;
+  const richnessGradient = baseHex
+    ? sliderGradient(baseHex, "richness", YARN_COLOR_ADJUST_LIMITS.richness)
+    : undefined;
+  const warmthGradient = baseHex
+    ? sliderGradient(baseHex, "warmth", YARN_COLOR_ADJUST_LIMITS.warmth)
+    : undefined;
 
   const openFilePicker = () => {
     fileInputRef.current?.click();
+  };
+
+  const resetAdjust = () => {
+    setAdjust(defaultAdjust());
+  };
+
+  const updateAdjust = (key: keyof YarnColorAdjust, raw: string) => {
+    const steps = Number(raw);
+    if (!Number.isFinite(steps)) return;
+    setAdjust((current) => ({ ...current, [key]: steps / 100 }));
   };
 
   async function loadPhoto(file: File) {
@@ -243,6 +433,7 @@ export function YarnColorScannerDialog({
         URL.revokeObjectURL(url);
         return;
       }
+      const reading = detectPhotoReading(imageData, null, null);
       const previous = photoUrlRef.current;
       if (previous) URL.revokeObjectURL(previous);
       photoUrlRef.current = url;
@@ -250,9 +441,11 @@ export function YarnColorScannerDialog({
       setPhoto({ url, width, height });
       setPhotoError(null);
       setTarget(null);
-      setResult(null);
+      setResult(reading);
       setWbPick(false);
       setWbGain(null);
+      setAdjust(defaultAdjust());
+      setTuneOpen(false);
     } catch {
       if (token === loadTokenRef.current) {
         URL.revokeObjectURL(url);
@@ -270,12 +463,13 @@ export function YarnColorScannerDialog({
   const switchTab = (next: ScanTab) => {
     if (next === tab) return;
     setTab(next);
+    setAdjust(defaultAdjust());
+    setWbPick(false);
     if (next === "photo") {
       const image = photoImageRef.current;
-      setResult(
-        image && target ? extractPhotoColor(image, target, wbGain) : null,
-      );
+      setResult(image ? detectPhotoReading(image, target, wbGain) : null);
     } else {
+      cameraSmoothRef.current = null;
       setResult(null);
     }
   };
@@ -289,7 +483,8 @@ export function YarnColorScannerDialog({
     });
     setWbGain(gain);
     setWbPick(false);
-    if (target) setResult(extractPhotoColor(image, target, gain));
+    setAdjust(defaultAdjust());
+    setResult(detectPhotoReading(image, target, gain));
     hapticTap();
   };
 
@@ -298,7 +493,8 @@ export function YarnColorScannerDialog({
     if (!image) return;
     const next = { nx, ny };
     setTarget(next);
-    setResult(extractPhotoColor(image, next, wbGain));
+    setAdjust(defaultAdjust());
+    setResult(detectPhotoReading(image, next, wbGain));
     hapticTap();
   };
 
@@ -327,22 +523,34 @@ export function YarnColorScannerDialog({
     } else if (!target) {
       applyTargetTap(0.5, 0.5);
     } else if (image) {
-      setResult(extractPhotoColor(image, target, wbGain));
+      setAdjust(defaultAdjust());
+      setResult(detectPhotoReading(image, target, wbGain));
     }
+  };
+
+  const resetAuto = () => {
+    const image = photoImageRef.current;
+    if (!image) return;
+    setTarget(null);
+    setWbPick(false);
+    setAdjust(defaultAdjust());
+    setResult(detectPhotoReading(image, null, wbGain));
+    hapticTap();
   };
 
   const resetLight = () => {
     setWbGain(null);
     setWbPick(false);
+    setAdjust(defaultAdjust());
     const image = photoImageRef.current;
-    if (image && target) setResult(extractPhotoColor(image, target, null));
+    if (image) setResult(detectPhotoReading(image, target, null));
     hapticTap();
   };
 
   const useColor = () => {
-    if (!result || result.sampleCount === 0) return;
+    if (!result || result.sampleCount === 0 || !adjustedHex) return;
     hapticSuccess();
-    onUseColor(result.hex);
+    onUseColor(adjustedHex.toLowerCase());
   };
 
   const prompt =
@@ -353,12 +561,20 @@ export function YarnColorScannerDialog({
       : !photo
         ? "Choose a photo of the yarn."
         : wbPick
-          ? "Tap the white card in the photo."
-          : !target
-            ? wbGain
-              ? "Light balanced. Tap the yarn strip."
-              : "Tap the yarn strip in the photo."
-            : null;
+          ? "Tap the white paper"
+          : null;
+
+  const photoStatus = !photo
+    ? null
+    : wbPick
+      ? "Tap the white paper"
+      : target
+        ? "Strip detected · Tap another area to switch"
+        : "Auto-detected · Tap another area to switch";
+
+  const shadeSteps = Math.round(adjust.lightness * 100);
+  const richnessSteps = Math.round(adjust.richness * 100);
+  const warmthSteps = Math.round(adjust.warmth * 100);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -440,7 +656,6 @@ export function YarnColorScannerDialog({
                 className="camera-scanner-corner"
                 data-corner="bottom-right"
               />
-              <span className="yarn-scanner-reticle" />
             </div>
             {camera.torch.supported && camera.state.status === "ready" && (
               <Button
@@ -513,6 +728,7 @@ export function YarnColorScannerDialog({
                 <button
                   type="button"
                   className="yarn-photo-frame"
+                  data-scan-mode={target ? "seed" : "auto"}
                   style={
                     {
                       "--photo-ratio": String(photo.width / photo.height),
@@ -530,15 +746,8 @@ export function YarnColorScannerDialog({
                     className="yarn-photo-image"
                     draggable={false}
                   />
-                  {target && (
-                    <span
-                      className="yarn-photo-target"
-                      style={{
-                        left: `${target.nx * 100}%`,
-                        top: `${target.ny * 100}%`,
-                      }}
-                      aria-hidden="true"
-                    />
+                  {result && result.mask.width > 0 && (
+                    <PhotoMaskOverlay mask={result.mask} />
                   )}
                 </button>
               ) : (
@@ -546,8 +755,8 @@ export function YarnColorScannerDialog({
                   <ImagePlus className="size-7" aria-hidden />
                   <h2>Choose a photo</h2>
                   <p>
-                    Pick a shade-card photo, then tap the yarn strip to read its
-                    color.
+                    Pick a shade-card photo and the scanner finds the repeating
+                    yarn color automatically.
                   </p>
                   <Button size="lg" onClick={openFilePicker}>
                     <ImagePlus aria-hidden />
@@ -555,6 +764,11 @@ export function YarnColorScannerDialog({
                   </Button>
                   {photoError && <p role="alert">{photoError}</p>}
                 </div>
+              )}
+              {photo && photoStatus && (
+                <p className="yarn-scanner-photo-status" role="status">
+                  {photoStatus}
+                </p>
               )}
             </div>
             {photo && (
@@ -578,6 +792,18 @@ export function YarnColorScannerDialog({
                   <Sun aria-hidden />
                   Tap white card
                 </Button>
+                {target && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="yarn-scanner-auto-chip"
+                    onClick={resetAuto}
+                  >
+                    <Sparkles aria-hidden />
+                    Auto
+                  </Button>
+                )}
                 {wbGain && (
                   <Button
                     type="button"
@@ -596,13 +822,154 @@ export function YarnColorScannerDialog({
         )}
 
         <footer className="camera-scanner-footer yarn-scanner-footer">
-          {result && result.sampleCount > 0 ? (
+          {result && result.sampleCount > 0 && adjustedHex && baseHex ? (
             <div className="yarn-scanner-result">
               <YarnSwatch
-                hex={result.hex}
+                hex={adjustedHex}
                 rowHeight={6}
                 className="yarn-scanner-result-swatch"
               />
+              <div className="yarn-scanner-adjust">
+                <div className="yarn-scanner-slider-field">
+                  <div className="yarn-scanner-shade-row">
+                    <label
+                      htmlFor={shadeId}
+                      className="yarn-scanner-adjust-label"
+                    >
+                      Shade
+                    </label>
+                    <div className="yarn-scanner-adjust-actions">
+                      {tuned && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="yarn-scanner-adjust-reset"
+                          onClick={resetAdjust}
+                        >
+                          Reset
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="yarn-scanner-tune"
+                        aria-expanded={tuneOpen}
+                        aria-controls={tuneId}
+                        onClick={() => setTuneOpen((value) => !value)}
+                      >
+                        <SlidersHorizontal aria-hidden />
+                        Tune
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="yarn-scanner-slider-wrap">
+                    <input
+                      id={shadeId}
+                      type="range"
+                      className="yarn-scanner-slider"
+                      min={-LIGHTNESS_MAX}
+                      max={LIGHTNESS_MAX}
+                      step={1}
+                      value={shadeSteps}
+                      aria-label="Shade"
+                      aria-valuetext={shadeValueText(shadeSteps)}
+                      style={
+                        {
+                          "--slider-track": shadeGradient,
+                        } as CSSProperties
+                      }
+                      onChange={(event) =>
+                        updateAdjust("lightness", event.currentTarget.value)
+                      }
+                    />
+                    <div
+                      className="yarn-scanner-slider-ends"
+                      aria-hidden="true"
+                    >
+                      <span>Darker</span>
+                      <span>Lighter</span>
+                    </div>
+                  </div>
+                </div>
+                {tuneOpen && (
+                  <div id={tuneId} className="yarn-scanner-tune-panel">
+                    <div className="yarn-scanner-tune-row">
+                      <label
+                        htmlFor={richnessId}
+                        className="yarn-scanner-adjust-label"
+                      >
+                        Richness
+                      </label>
+                      <div className="yarn-scanner-tune-slider">
+                        <input
+                          id={richnessId}
+                          type="range"
+                          className="yarn-scanner-slider"
+                          min={-RICHNESS_MAX}
+                          max={RICHNESS_MAX}
+                          step={1}
+                          value={richnessSteps}
+                          aria-label="Richness"
+                          aria-valuetext={richnessValueText(richnessSteps)}
+                          style={
+                            {
+                              "--slider-track": richnessGradient,
+                            } as CSSProperties
+                          }
+                          onChange={(event) =>
+                            updateAdjust("richness", event.currentTarget.value)
+                          }
+                        />
+                        <div
+                          className="yarn-scanner-slider-ends"
+                          aria-hidden="true"
+                        >
+                          <span>Softer</span>
+                          <span>Richer</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="yarn-scanner-tune-row">
+                      <label
+                        htmlFor={warmthId}
+                        className="yarn-scanner-adjust-label"
+                      >
+                        Warmth
+                      </label>
+                      <div className="yarn-scanner-tune-slider">
+                        <input
+                          id={warmthId}
+                          type="range"
+                          className="yarn-scanner-slider"
+                          min={-WARMTH_MAX}
+                          max={WARMTH_MAX}
+                          step={1}
+                          value={warmthSteps}
+                          aria-label="Warmth"
+                          aria-valuetext={warmthValueText(warmthSteps)}
+                          style={
+                            {
+                              "--slider-track": warmthGradient,
+                            } as CSSProperties
+                          }
+                          onChange={(event) =>
+                            updateAdjust("warmth", event.currentTarget.value)
+                          }
+                        />
+                        <div
+                          className="yarn-scanner-slider-ends"
+                          aria-hidden="true"
+                        >
+                          <span>Cooler</span>
+                          <span>Warmer</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
               <div className="yarn-scanner-result-meta">
                 <span
                   className="yarn-scanner-result-hint"
@@ -610,7 +977,7 @@ export function YarnColorScannerDialog({
                 >
                   {result.hint}
                 </span>
-                <span className="yarn-scanner-result-hex">{result.hex}</span>
+                <span className="yarn-scanner-result-hex">{adjustedHex}</span>
               </div>
             </div>
           ) : prompt ? (

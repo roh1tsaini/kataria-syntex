@@ -120,6 +120,28 @@ export function routeSearchFilter(pathname: string): SearchFilterId {
 }
 
 /**
+ * The workspace routes whose register mounts a Filter control. The phone
+ * Search row shows its Filter circle only on those screens, so Color recipes,
+ * Masters, Home and Settings keep a clean pill beside the Close circle with
+ * no dead button.
+ */
+const ROUTE_FILTER_CONTROLS: readonly string[] = [
+  "/orders",
+  "/packing",
+  "/job-work",
+  "/challans",
+  "/analysis",
+  "/recycle-bin",
+];
+
+export function routeHasFilterControl(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return ROUTE_FILTER_CONTROLS.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+}
+
+/**
  * The one phone search on the shell's bottom edge.
  *
  * Below 768px it renders a solid circle with a crisp hairline border at the

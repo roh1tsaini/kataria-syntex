@@ -811,7 +811,7 @@ test.describe("phone floating primary action", () => {
       .toBe(true);
     await expect(circle).toHaveCSS("opacity", "0");
     await expect(filterCircle).toHaveCSS("opacity", "0");
-    await page.getByRole("button", { name: "Exit search" }).click();
+    await page.getByRole("button", { name: "Close search" }).click();
     await expect(page.getByRole("combobox", { name: "Search" })).toBeHidden();
     await expect
       .poll(async () => (await floatingState(page)).visible)
