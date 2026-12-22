@@ -2,11 +2,9 @@ import { cn } from "@/ui/lib/cn";
 import "./primitives.css";
 
 /**
- * The spinner's glyph: eight rounded spokes around a hollow center. The
- * leading spoke sits at full opacity and each spoke behind it steps down, so
- * the plain clockwise `animate-spin` rotation reads as one smooth trailing
- * sweep instead of a blinking ring. The stroke is currentColor, so every
- * surface tints it with its own ink token.
+ * The spinner's glyph: one solid rounded arc around a hollow center, with no
+ * track and no opacity steps. The stroke is currentColor, so every surface
+ * gives it one crisp tone from its own ink token.
  */
 function SpinnerIcon(props: React.ComponentProps<"svg">) {
   return (
@@ -18,70 +16,7 @@ function SpinnerIcon(props: React.ComponentProps<"svg">) {
       strokeLinecap="round"
       {...props}
     >
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(0 12 12)"
-        opacity="1"
-      />
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(45 12 12)"
-        opacity="0.18"
-      />
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(90 12 12)"
-        opacity="0.27"
-      />
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(135 12 12)"
-        opacity="0.37"
-      />
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(180 12 12)"
-        opacity="0.48"
-      />
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(225 12 12)"
-        opacity="0.6"
-      />
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(270 12 12)"
-        opacity="0.73"
-      />
-      <line
-        x1="12"
-        y1="3.2"
-        x2="12"
-        y2="7.0"
-        transform="rotate(315 12 12)"
-        opacity="0.86"
-      />
+      <path d="M12 3A9 9 0 1 1 3 12" />
     </svg>
   );
 }

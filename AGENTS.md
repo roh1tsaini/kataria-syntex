@@ -84,10 +84,10 @@
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
 - Read `AI-MODELS.md` before starting work; it owns coordinator and sub-agent roles, model selection, sub-agent count, local compute and per-task thinking levels.
-- One capable agent handles a cohesive task end-to-end by default (research, edits, self-check, build, tests, visual inspection); do not over-divide a task into many tiny agents for speed.
-- Split work into multiple agents only when the work is genuinely large and strictly independent, keeping each agent's scope whole rather than fragmented.
+- One capable agent handles a cohesive task end-to-end by default (research, edits, review, self-check, build, tests, visual inspection); do not over-divide a task into many tiny agents for speed.
+- Split work across multiple sub-agents working in parallel when the work is genuinely large or covers different independent tasks, keeping each agent's scope whole, without overlapping edits, and with each sub-agent reviewing and verifying its own work end-to-end.
 - Honor explicit single-agent requests, skipping separate audit and final-check agents when Rohit asks for one agent.
-- Brief sub-agents to act with full agency and carry their whole scope to done, rather than asking the controller at every step.
+- Brief sub-agents to act with full agency, carry their whole scope to done, and review and verify their own work end-to-end, rather than asking the controller at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
 

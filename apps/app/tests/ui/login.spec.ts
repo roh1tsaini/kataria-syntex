@@ -92,6 +92,12 @@ for (const mode of ["light", "dark"] as const) {
     await expect(
       page.getByRole("link", { name: /owner setup|enroll|create account/i }),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: "Get the desktop or Android app",
+        exact: true,
+      }),
+    ).toHaveAttribute("href", "/downloads");
     // The single identifier box is the primary action and takes focus first.
     const identifier = page.getByLabel("Email or phone", {
       exact: true,
@@ -273,6 +279,43 @@ test("start over returns to the identifier box with the entry kept", async ({
   await expect(identifier).toBeFocused();
   await expect(page.getByLabel("Code", { exact: true })).toHaveCount(0);
   await expectNeutralCopy(page);
+});
+
+test("the loading spinner is one solid tone with no track", async ({
+  page,
+}) => {
+  await guest(page);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/auth/config", async (route) => {
+    await held;
+    await route.fulfill({ json: { turnstileSiteKey: "test-key" } });
+  });
+  try {
+    await page.goto("/auth");
+    const spinner = page.locator("[data-slot='spinner']").first();
+    await expect(spinner).toBeVisible();
+    const shape = await spinner.evaluate((svg) => ({
+      paths: svg.querySelectorAll("path").length,
+      circles: svg.querySelectorAll("circle").length,
+      lines: svg.querySelectorAll("line").length,
+      opacityAttributes: svg.querySelectorAll("[opacity]").length,
+      stroke: getComputedStyle(svg).stroke,
+      color: getComputedStyle(svg).color,
+    }));
+    expect(shape).toEqual({
+      paths: 1,
+      circles: 0,
+      lines: 0,
+      opacityAttributes: 0,
+      stroke: shape.color,
+      color: shape.color,
+    });
+  } finally {
+    release();
+  }
 });
 
 test("an uncertain start retries the same request identity", async ({

@@ -256,17 +256,22 @@
 }
 
 .download-content {
+  display: flex;
   width: 100%;
   max-width: var(--content-max-download);
-  margin: var(--space-16) auto var(--space-8);
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 auto;
+  padding: var(--space-10) 0 var(--space-8);
 }
 
 .download-heading {
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-6);
-  margin-bottom: var(--space-8);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-5);
 }
 
 .download-title {
@@ -276,44 +281,221 @@
   letter-spacing: var(--tracking-page);
 }
 
-.download-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5);
+.download-version {
+  display: inline-flex;
+  min-height: var(--space-5);
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
 }
 
-.download-platform {
-  --platform-padding: var(--space-5);
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--platform-padding);
+/* One unified surface holds the browser action, the Android installer and the
+   desktop installers. The left column stacks the browser and Android actions;
+   the right column carries the desktop list and spans both left rows. */
+.download-surface {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  overflow: hidden;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
 }
 
-.download-platform[data-recommended="true"] {
-  border-color: var(--primary);
+.download-surface[data-split="false"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.download-platform ul {
+.download-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  background: var(--muted);
+}
+
+.download-web,
+.download-android,
+.download-desktop,
+.download-unavailable {
+  --download-pad: var(--space-6);
+  min-width: 0;
+  padding: var(--download-pad);
+}
+
+.download-web,
+.download-android {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-4);
+  justify-content: center;
+  gap: var(--space-5);
 }
 
-.download-target {
+.download-web + .download-android {
+  border-top: var(--border-w) solid var(--border);
+}
+
+.download-desktop,
+.download-unavailable {
+  border-inline-start: var(--border-w) solid var(--border);
+  background: var(--card);
+}
+
+.download-surface[data-split="false"] .download-desktop,
+.download-surface[data-split="false"] .download-unavailable {
+  border-inline-start: 0;
+  border-top: var(--border-w) solid var(--border);
+}
+
+.download-section-head {
   display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.download-icon-tile {
+  display: inline-flex;
+  width: var(--control-h);
+  height: var(--control-h);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.download-icon-tile > svg {
+  width: calc(var(--icon-size) + var(--space-1));
+  height: calc(var(--icon-size) + var(--space-1));
+}
+
+.download-android[data-recommended="true"] .download-icon-tile,
+.download-row[data-recommended="true"] .download-row-icon {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.download-section-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.download-section-title {
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+}
+
+.download-title-line,
+.download-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.download-section-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.download-web-action,
+.download-android-action {
+  width: 100%;
+}
+
+.download-desktop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.download-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.download-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.download-row + .download-row {
+  border-top: var(--border-w) solid var(--border);
+}
+
+.download-row-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 180px;
   align-items: center;
   gap: var(--space-3);
 }
 
-.download-target + .download-target {
-  border-top: var(--border-w) solid var(--border);
-  padding-top: var(--space-4);
+.download-row-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--foreground);
+}
+
+.download-row-icon > svg {
+  width: calc(var(--icon-size) + var(--space-1));
+  height: calc(var(--icon-size) + var(--space-1));
+}
+
+.download-row-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.download-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.download-row-name {
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+.download-row-action {
+  margin-inline-start: auto;
+}
+
+.download-unavailable {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+  background: var(--warning-soft);
+}
+
+.download-unavailable-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--warning);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.download-unavailable [data-slot="button"] {
+  align-self: flex-start;
 }
 
 .qr-code-frame {
@@ -403,6 +585,25 @@
   max-width: var(--content-max-download);
 }
 
+@media (width < 900px) {
+  .download-surface {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .download-web,
+  .download-android,
+  .download-desktop,
+  .download-unavailable {
+    flex: none;
+  }
+
+  .download-desktop,
+  .download-unavailable {
+    border-inline-start: 0;
+    border-top: var(--border-w) solid var(--border);
+  }
+}
+
 @media (width < 768px) {
   .auth-body {
     align-items: flex-start;
@@ -421,49 +622,30 @@
   }
 
   .download-content {
-    margin-top: var(--space-12);
+    justify-content: flex-start;
+    padding: var(--space-8) 0 var(--space-6);
   }
 
-  .download-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--space-5);
-    margin-bottom: var(--space-7);
+  .download-web,
+  .download-android,
+  .download-desktop,
+  .download-unavailable {
+    --download-pad: var(--space-5);
   }
 
-  .download-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-
-  .download-platform {
-    --platform-padding: var(--space-5);
-  }
-
-  .download-target {
-    flex-wrap: wrap;
-  }
-
-  .download-target > :first-child {
-    min-width: min(164px, 100%);
-  }
-
-  .download-target > :last-child,
-  .download-target > [data-slot="button"] {
-    margin-left: auto;
-  }
-}
-
-@media (width <= 360px) {
-  .download-target {
+  .download-row {
     flex-direction: column;
     align-items: stretch;
-    gap: var(--surface-padding);
+    gap: var(--space-2);
+    padding-block: var(--space-2-5);
   }
 
-  .download-target > :last-child,
-  .download-target > [data-slot="button"] {
-    margin-left: 0;
+  .download-row-main {
+    flex: none;
+  }
+
+  .download-row-action {
     width: 100%;
+    margin-inline-start: 0;
   }
 }

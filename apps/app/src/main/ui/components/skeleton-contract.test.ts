@@ -973,18 +973,23 @@ test("public pages and the Android permission list keep their chrome real", () =
     'className="download-title"',
     "Get the app",
     "Open web app",
+    "Web app",
+    "Android",
+    "Desktop",
+    "Download APK",
   ]) {
     expect(download, `the downloads frame renders its real ${copy}`).toContain(
       copy,
     );
   }
-  // Every platform row is the page's own: real icon, name and file pill, with
+  // Every desktop row is the page's own: real icon, name and file pill, with
   // the manifest's version line the only thing still on its way.
-  expect(download).toContain("PLATFORM_GROUPS.map(");
+  expect(download).toContain("DESKTOP_GROUPS.map(");
   expect(download).toContain("TARGET_META[target]");
-  expect(download).toContain("{group.name}");
   expect(download).toContain("{meta.name}");
   expect(download).toContain("{meta.ext}");
+  expect(download).toContain("{TARGET_META.android.name}");
+  expect(download).toContain("{TARGET_META.android.ext}");
   expect(
     countOf(download, "<Skeleton"),
     "only the fetched release version waits in the downloads frame",

@@ -4,7 +4,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Download } from "lucide-react";
+import {
+  ArrowRight,
+  Download,
+  Globe,
+  Monitor,
+  TriangleAlert,
+} from "lucide-react";
 import { apiOrigin } from "@kataria-syntex/app-core/api";
 import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
 import {
@@ -12,7 +18,6 @@ import {
   type DownloadTarget,
 } from "@/lib/platform-download";
 import { BrandLockup } from "@/ui/components/brand";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
@@ -52,41 +57,39 @@ const TARGET_META: Record<DownloadTargetKey, TargetMeta> = {
   android: { name: "Universal APK", ext: ".apk" },
 };
 
-type PlatformKey = "mac" | "windows" | "linux" | "android";
+type DesktopPlatformKey = "mac" | "windows" | "linux";
 
 type PlatformGroup = {
-  key: PlatformKey;
-  name: string;
+  key: DesktopPlatformKey;
   icon: typeof WindowsGlyph;
   targets: readonly DownloadTargetKey[];
 };
 
-const PLATFORM_GROUPS: readonly PlatformGroup[] = [
+const DESKTOP_GROUPS: readonly PlatformGroup[] = [
   {
     key: "mac",
-    name: "macOS",
     icon: AppleGlyph,
     targets: ["mac-arm64"],
   },
   {
     key: "windows",
-    name: "Windows",
     icon: WindowsGlyph,
     targets: ["win-x64", "win-arm64"],
   },
   {
     key: "linux",
-    name: "Linux",
     icon: LinuxGlyph,
     targets: ["linux-x64", "linux-arm64"],
   },
-  {
-    key: "android",
-    name: "Android",
-    icon: AndroidGlyph,
-    targets: ["android"],
-  },
 ];
+
+const MEGABYTE_FORMAT = new Intl.NumberFormat("en", {
+  maximumFractionDigits: 1,
+});
+
+function formatMegabytes(bytes: number): string {
+  return `${MEGABYTE_FORMAT.format(bytes / (1024 * 1024))} MB`;
+}
 
 /** The row a detected device points at. Detection guarantees an arch for
  *  Windows/Linux, and macOS is always Apple Silicon. */
@@ -101,6 +104,7 @@ function targetKeyFor(detected: DownloadTarget): DownloadTargetKey {
 
 type ReleaseInfo = {
   version: string;
+  androidSize: number | null;
   paths: Partial<Record<DownloadTargetKey, string>>;
 };
 
@@ -115,6 +119,12 @@ function releasePath(value: unknown): string | undefined {
   return typeof value === "string" && value.startsWith("/releases/")
     ? value
     : undefined;
+}
+
+function releaseSize(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
 }
 
 /** Narrows the fetched JSON to the shared manifest contract. Only `version`
@@ -156,6 +166,7 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
       status: "ok",
       release: {
         version: manifest.version,
+        androidSize: releaseSize(manifest.android?.size),
         paths: {
           "win-x64": releasePath(manifest.desktop?.win?.x64),
           "win-arm64": releasePath(manifest.desktop?.win?.arm64),
@@ -171,23 +182,19 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
   }
 }
 
-/** One published build; a null href is the row still waiting for the release. */
-type PlatformRow = {
-  key: DownloadTargetKey;
-  href: string | null;
-};
-
 function DownloadAction({
   href,
   label,
   ariaLabel,
   recommended = false,
+  size = "sm",
   className,
 }: {
   href: string | null;
   label: string;
   ariaLabel: string;
   recommended?: boolean;
+  size?: "sm" | "default" | "lg";
   className?: string;
 }) {
   if (href === null) {
@@ -196,7 +203,7 @@ function DownloadAction({
     return (
       <Button
         variant={recommended ? "default" : "outline"}
-        size="sm"
+        size={size}
         disabled
         aria-label={ariaLabel}
         className={className}
@@ -212,7 +219,7 @@ function DownloadAction({
       render={<a href={href} download aria-label={ariaLabel} />}
       nativeButton={false}
       variant={recommended ? "default" : "outline"}
-      size="sm"
+      size={size}
       aria-label={ariaLabel}
       className={className}
     >
@@ -222,79 +229,50 @@ function DownloadAction({
   );
 }
 
-/** One installer row; platform sections own the only surrounding surface. */
-function TargetRow({
+type DesktopRowData = {
+  key: DownloadTargetKey;
+  href: string | null;
+  icon: typeof WindowsGlyph;
+};
+
+function DesktopRow({
   row,
   recommended,
 }: {
-  row: PlatformRow;
+  row: DesktopRowData;
   recommended: boolean;
 }) {
   const meta = TARGET_META[row.key];
+  const Icon = row.icon;
 
   return (
-    <>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-(length:--text-body) font-medium">
-            {meta.name}
-          </span>
-          <Badge variant="outline" className="shrink-0">
-            {meta.ext}
-          </Badge>
+    <li className="download-row" data-recommended={recommended}>
+      <div className="download-row-main">
+        <span className="download-row-icon" aria-hidden="true">
+          <Icon />
+        </span>
+        <div className="download-row-copy">
+          <div className="download-row-title">
+            <span className="download-row-name">{meta.name}</span>
+            <Badge variant="outline" className="shrink-0">
+              {meta.ext}
+            </Badge>
+            {recommended && (
+              <Badge variant="default" className="shrink-0">
+                For your device
+              </Badge>
+            )}
+          </div>
         </div>
-        {recommended && (
-          <p className="mt-1 text-(length:--text-meta) font-medium text-primary">
-            Recommended for your device
-          </p>
-        )}
       </div>
       <DownloadAction
         href={row.href}
         label="Download"
         ariaLabel={`Download ${meta.name} (${meta.ext})`}
         recommended={recommended}
+        className="download-row-action"
       />
-    </>
-  );
-}
-
-function PlatformSection({
-  group,
-  rows,
-  target,
-}: {
-  group: PlatformGroup;
-  /** Only the builds this release published, in declared order. */
-  rows: readonly PlatformRow[];
-  target: DownloadTargetKey | null;
-}) {
-  const Icon = group.icon;
-  const titleId = `download-${group.key}-title`;
-
-  return (
-    <section
-      className="download-platform"
-      data-recommended={rows.some((row) => row.key === target)}
-      aria-labelledby={titleId}
-    >
-      <div className="flex items-center gap-3 min-w-0">
-        <Icon className="size-6 shrink-0 text-foreground" />
-        <h2
-          id={titleId}
-          className="font-heading text-(length:--text-section) font-semibold tracking-(--tracking-section) min-w-0"
-        >
-          {group.name}
-        </h2>
-      </div>
-      <ul>
-        {rows.map((row) => (
-          <li key={row.key} className="download-target">
-            <TargetRow row={row} recommended={row.key === target} />
-          </li>
-        ))}
-      </ul>
-    </section>
+    </li>
   );
 }
 
@@ -352,36 +330,40 @@ export function DownloadPage() {
     const path = release?.paths[key];
     return path ? `${apiOrigin()}${path}` : null;
   };
-  // The section the detected device points at leads the stack; the rest keep
-  // the declared order. No detection = declared order for everyone.
-  const orderedGroups: readonly PlatformGroup[] = target
-    ? [
-        ...PLATFORM_GROUPS.filter((group) => group.targets.includes(target)),
-        ...PLATFORM_GROUPS.filter((group) => !group.targets.includes(target)),
-      ]
-    : PLATFORM_GROUPS;
 
   // No release info after asking for it: the page tells the truth instead of
   // listing empty platforms. A retry keeps that notice while it runs.
   const releaseMissing = checked && !release;
+  const showInstallers = !releaseMissing;
 
-  // An unpublished platform is left out rather than shown as an empty card, so
-  // every row on screen is one the visitor can really download. While the
-  // manifest loads, each declared row keeps its skeleton.
-  const groups = releaseMissing
+  // An unpublished platform is left out rather than shown as an empty section,
+  // so every action on screen is one the visitor can really download. While
+  // the manifest loads, each declared row keeps its disabled action.
+  const androidHref = showInstallers ? hrefFor("android") : null;
+  const showAndroid = showInstallers && (loading || androidHref !== null);
+  const desktopRows: DesktopRowData[] = !showInstallers
     ? []
-    : orderedGroups.flatMap((group) => {
-        const rows = group.targets.flatMap<PlatformRow>((key) => {
+    : DESKTOP_GROUPS.flatMap((group) =>
+        group.targets.flatMap((key) => {
           const href = hrefFor(key);
-          return loading || href ? [{ key, href }] : [];
-        });
-        return rows.length > 0 ? [{ group, rows }] : [];
-      });
+          return loading || href
+            ? [{ key, href: href ?? null, icon: group.icon }]
+            : [];
+        }),
+      );
+  const hasDesktop = desktopRows.length > 0;
+  const hasAndroid = showAndroid;
 
   // Nothing to download once the manifest has answered: either no release is
   // published or the published one lists no build. Both say the same thing, so
   // a valid empty manifest never leaves a blank page under the heading.
-  const noDownloads = checked && groups.length === 0;
+  const noDownloads = releaseMissing || (checked && !hasDesktop && !hasAndroid);
+  const hasRecommendedDownload =
+    target !== null &&
+    ((hasAndroid && target === "android") ||
+      desktopRows.some((row) => row.key === target));
+  const androidRecommended = hasAndroid && target === "android";
+  const split = hasDesktop || noDownloads;
 
   return (
     <main className="download-page">
@@ -392,66 +374,150 @@ export function DownloadPage() {
 
       <div className="download-content">
         <div className="download-heading">
-          <div className="min-w-0">
-            <h1 className="download-title">Get the app</h1>
-            {!releaseMissing && (
-              <div
-                className="mt-2 flex min-h-5 flex-wrap items-center gap-2 text-(length:--text-body) tabular-nums text-muted-foreground"
-                role="status"
-              >
-                {loading ? (
-                  <Skeleton className="mt-1 h-4 w-36" />
-                ) : (
-                  `Version ${release?.version}`
-                )}
-              </div>
-            )}
-          </div>
-          <Button
-            render={<Link to="/auth" />}
-            nativeButton={false}
-            variant="outline"
-            size="lg"
-            shape="capsule"
-            className="shrink-0 max-md:w-full"
-          >
-            Open web app
-            <ArrowRight aria-hidden />
-          </Button>
+          <h1 className="download-title">Get the app</h1>
+          {!releaseMissing && (
+            <div className="download-version" role="status">
+              {loading ? (
+                <Skeleton className="h-4 w-28" />
+              ) : (
+                `Version ${release?.version}`
+              )}
+            </div>
+          )}
         </div>
 
-        {noDownloads && (
-          <div className="mb-(--space-group)">
-            <ScreenNotice
-              tone="warning"
-              action={
-                <LoadingButton
-                  variant="outline"
-                  size="sm"
-                  loading={loading}
-                  onClick={() => void loadRelease(true)}
-                >
-                  Check again
-                </LoadingButton>
-              }
+        <div className="download-surface" data-split={split ? "true" : "false"}>
+          <div className="download-side">
+            <section
+              className="download-web"
+              aria-labelledby="download-web-title"
             >
-              Download links are unavailable right now.
-            </ScreenNotice>
-          </div>
-        )}
+              <div className="download-section-head">
+                <span className="download-icon-tile" aria-hidden="true">
+                  <Globe />
+                </span>
+                <div className="download-section-copy">
+                  <h2
+                    id="download-web-title"
+                    className="download-section-title tracking-(--tracking-section)"
+                  >
+                    Web app
+                  </h2>
+                  <p className="download-section-note">
+                    Use in your browser. No install.
+                  </p>
+                </div>
+              </div>
+              <Button
+                render={<Link to="/auth" />}
+                nativeButton={false}
+                variant={hasRecommendedDownload ? "outline" : "default"}
+                size="lg"
+                shape="capsule"
+                className="download-web-action"
+              >
+                Open web app
+                <ArrowRight aria-hidden />
+              </Button>
+            </section>
 
-        {groups.length > 0 && (
-          <div className="download-grid" aria-busy={loading}>
-            {groups.map(({ group, rows }) => (
-              <PlatformSection
-                key={group.key}
-                group={group}
-                rows={rows}
-                target={target}
-              />
-            ))}
+            {hasAndroid && (
+              <section
+                className="download-android"
+                data-recommended={androidRecommended}
+                aria-labelledby="download-android-title"
+              >
+                <div className="download-section-head">
+                  <span className="download-icon-tile" aria-hidden="true">
+                    <AndroidGlyph />
+                  </span>
+                  <div className="download-section-copy">
+                    <div className="download-title-line">
+                      <h2
+                        id="download-android-title"
+                        className="download-section-title tracking-(--tracking-section)"
+                      >
+                        Android
+                      </h2>
+                      {androidRecommended && (
+                        <Badge variant="default" className="shrink-0">
+                          For your device
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="download-meta-line">
+                      <span className="download-section-note">
+                        {TARGET_META.android.name}
+                        {release?.androidSize
+                          ? ` · ${formatMegabytes(release.androidSize)}`
+                          : ""}
+                      </span>
+                      <Badge variant="outline" className="shrink-0">
+                        {TARGET_META.android.ext}
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+                <DownloadAction
+                  href={androidHref}
+                  label="Download APK"
+                  ariaLabel={`Download ${TARGET_META.android.name} (${TARGET_META.android.ext})`}
+                  recommended={androidRecommended}
+                  size="default"
+                  className="download-android-action"
+                />
+              </section>
+            )}
           </div>
-        )}
+
+          {hasDesktop ? (
+            <section
+              className="download-desktop"
+              aria-labelledby="download-desktop-title"
+            >
+              <header className="download-section-head">
+                <span className="download-icon-tile" aria-hidden="true">
+                  <Monitor />
+                </span>
+                <div className="download-section-copy">
+                  <h2
+                    id="download-desktop-title"
+                    className="download-section-title tracking-(--tracking-section)"
+                  >
+                    Desktop
+                  </h2>
+                </div>
+              </header>
+              <ul className="download-rows">
+                {desktopRows.map((row) => (
+                  <DesktopRow
+                    key={row.key}
+                    row={row}
+                    recommended={row.key === target}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : noDownloads ? (
+            <div className="download-unavailable">
+              <div className="download-unavailable-copy" role="status">
+                <TriangleAlert
+                  className="size-(--icon-size) shrink-0"
+                  aria-hidden
+                />
+                <span>Download links are unavailable right now.</span>
+              </div>
+              <LoadingButton
+                variant="outline"
+                size="sm"
+                loading={loading}
+                onClick={() => void loadRelease(true)}
+              >
+                Check again
+              </LoadingButton>
+            </div>
+          ) : null}
+        </div>
       </div>
     </main>
   );

@@ -1,5 +1,11 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, Download, Monitor, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Download,
+  Globe,
+  Monitor,
+  ShieldCheck,
+} from "lucide-react";
 import { isPlainBrowser } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
 import {
@@ -210,31 +216,19 @@ const TARGET_META: Record<DownloadTargetKey, { name: string; ext: string }> = {
   android: { name: "Universal APK", ext: ".apk" },
 };
 
-/** The page's declared platforms in their own order, mirrored from
- *  download.tsx's PLATFORM_GROUPS (its owning module). */
-const PLATFORM_GROUPS: readonly {
+/** The desktop installers in their declared order, mirrored from
+ *  download.tsx's DESKTOP_GROUPS (its owning module). */
+const DESKTOP_GROUPS: readonly {
   key: string;
-  name: string;
   icon: typeof AppleGlyph;
   targets: readonly DownloadTargetKey[];
 }[] = [
-  { key: "mac", name: "macOS", icon: AppleGlyph, targets: ["mac-arm64"] },
-  {
-    key: "windows",
-    name: "Windows",
-    icon: WindowsGlyph,
-    targets: ["win-x64", "win-arm64"],
-  },
-  {
-    key: "linux",
-    name: "Linux",
-    icon: LinuxGlyph,
-    targets: ["linux-x64", "linux-arm64"],
-  },
-  { key: "android", name: "Android", icon: AndroidGlyph, targets: ["android"] },
+  { key: "mac", icon: AppleGlyph, targets: ["mac-arm64"] },
+  { key: "windows", icon: WindowsGlyph, targets: ["win-x64", "win-arm64"] },
+  { key: "linux", icon: LinuxGlyph, targets: ["linux-x64", "linux-arm64"] },
 ];
 
-/** Uses the download page's own header, width and platform grid. */
+/** Uses the download page's own header, width and unified surface. */
 export function DownloadSkeleton() {
   return (
     <main
@@ -245,66 +239,123 @@ export function DownloadSkeleton() {
       <PublicHeaderSkeleton />
       <div className="download-content">
         <div className="download-heading">
-          <div className="min-w-0">
-            <h1 className="download-title">Get the app</h1>
-            {/* The version string comes from the release manifest, so its
-             * line waits exactly as the loaded page's own loading branch
-             * holds it. */}
-            <div
-              className="mt-2 flex min-h-5 flex-wrap items-center gap-2 text-(length:--text-body) tabular-nums text-muted-foreground"
-              role="status"
-            >
-              <Skeleton className="mt-1 h-4 w-36" />
-            </div>
+          <h1 className="download-title">Get the app</h1>
+          {/* The version string comes from the release manifest, so its
+           * line waits exactly as the loaded page's own loading branch
+           * holds it. */}
+          <div className="download-version" role="status">
+            <Skeleton className="h-4 w-28" />
           </div>
-          <Button
-            render={<Link to="/auth" />}
-            nativeButton={false}
-            variant="outline"
-            size="lg"
-            shape="capsule"
-            className="shrink-0 max-md:w-full"
-          >
-            Open web app
-            <ArrowRight aria-hidden />
-          </Button>
         </div>
-        {/* One section per platform in the page's declared order (macOS
-         * one build, Windows and Linux two each, Android one APK) with
-         * every icon, name and file pill real. Each row's installer URL is
-         * the only thing still on its way, so the action is the page's own
-         * Download button, disabled until the manifest lands. The declared
-         * order holds no recommendation: download.tsx detects the device in
-         * an effect, so its own first paint is `target = null`, with every
-         * section unmarked and every button `variant="outline"`. */}
-        <div className="download-grid" aria-busy>
-          {PLATFORM_GROUPS.map((group) => {
-            const Icon = group.icon;
-            const titleId = `download-${group.key}-title`;
-            return (
-              <section
-                key={group.key}
-                className="download-platform"
-                data-recommended={false}
-                aria-labelledby={titleId}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Icon className="size-6 shrink-0 text-foreground" />
+        {/* The surface holds the page's real sections, icons, names and file
+         * pills. Each installer URL is the only thing still on its way, so
+         * every action is the page's own button, disabled until the manifest
+         * lands. The first paint holds no recommendation: download.tsx
+         * detects the device in an effect, so its first paint has no target
+         * and the web app action carries the primary variant. */}
+        <div className="download-surface" data-split="true" aria-busy>
+          <div className="download-side">
+            <section
+              className="download-web"
+              aria-labelledby="download-web-title"
+            >
+              <div className="download-section-head">
+                <span className="download-icon-tile" aria-hidden="true">
+                  <Globe />
+                </span>
+                <div className="download-section-copy">
                   <h2
-                    id={titleId}
-                    className="font-heading text-(length:--text-section) font-semibold tracking-(--tracking-section) min-w-0"
+                    id="download-web-title"
+                    className="download-section-title tracking-(--tracking-section)"
                   >
-                    {group.name}
+                    Web app
                   </h2>
+                  <p className="download-section-note">
+                    Use in your browser. No install.
+                  </p>
                 </div>
-                <ul>
-                  {group.targets.map((target) => {
-                    const meta = TARGET_META[target];
-                    return (
-                      <li key={target} className="download-target">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-(length:--text-body) font-medium">
+              </div>
+              <Button
+                variant="default"
+                size="lg"
+                shape="capsule"
+                className="download-web-action"
+                disabled
+              >
+                Open web app
+                <ArrowRight aria-hidden />
+              </Button>
+            </section>
+            <section
+              className="download-android"
+              aria-labelledby="download-android-title"
+            >
+              <div className="download-section-head">
+                <span className="download-icon-tile" aria-hidden="true">
+                  <AndroidGlyph />
+                </span>
+                <div className="download-section-copy">
+                  <div className="download-title-line">
+                    <h2
+                      id="download-android-title"
+                      className="download-section-title tracking-(--tracking-section)"
+                    >
+                      Android
+                    </h2>
+                  </div>
+                  <div className="download-meta-line">
+                    <span className="download-section-note">
+                      {TARGET_META.android.name}
+                    </span>
+                    <Badge variant="outline" className="shrink-0">
+                      {TARGET_META.android.ext}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="default"
+                disabled
+                aria-label={`Download ${TARGET_META.android.name} (${TARGET_META.android.ext})`}
+                className="download-android-action"
+              >
+                <Download aria-hidden />
+                Download APK
+              </Button>
+            </section>
+          </div>
+          <section
+            className="download-desktop"
+            aria-labelledby="download-desktop-title"
+          >
+            <header className="download-section-head">
+              <span className="download-icon-tile" aria-hidden="true">
+                <Monitor />
+              </span>
+              <div className="download-section-copy">
+                <h2
+                  id="download-desktop-title"
+                  className="download-section-title tracking-(--tracking-section)"
+                >
+                  Desktop
+                </h2>
+              </div>
+            </header>
+            <ul className="download-rows">
+              {DESKTOP_GROUPS.map((group) =>
+                group.targets.map((target) => {
+                  const meta = TARGET_META[target];
+                  const Icon = group.icon;
+                  return (
+                    <li key={target} className="download-row">
+                      <div className="download-row-main">
+                        <span className="download-row-icon" aria-hidden="true">
+                          <Icon />
+                        </span>
+                        <div className="download-row-copy">
+                          <div className="download-row-title">
+                            <span className="download-row-name">
                               {meta.name}
                             </span>
                             <Badge variant="outline" className="shrink-0">
@@ -312,22 +363,23 @@ export function DownloadSkeleton() {
                             </Badge>
                           </div>
                         </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled
-                          aria-label={`Download ${meta.name} (${meta.ext})`}
-                        >
-                          <Download aria-hidden />
-                          Download
-                        </Button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            );
-          })}
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled
+                        aria-label={`Download ${meta.name} (${meta.ext})`}
+                        className="download-row-action"
+                      >
+                        <Download aria-hidden />
+                        Download
+                      </Button>
+                    </li>
+                  );
+                }),
+              )}
+            </ul>
+          </section>
         </div>
       </div>
     </main>
