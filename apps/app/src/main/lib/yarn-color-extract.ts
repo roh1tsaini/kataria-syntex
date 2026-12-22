@@ -1,7 +1,8 @@
 /**
- * Color-accurate yarn extraction from a camera frame or a shade-card photo.
- * Pure TypeScript: linear sRGB math, OKLab clustering and no external
- * dependencies, so it runs offline on a phone inside a few milliseconds.
+ * On-device yarn color extraction from a camera frame or a photo.
+ * Pure TypeScript: linear sRGB math, OKLab clustering, automatic neutral
+ * lighting correction and a trimmed body estimate. No network or external
+ * dependencies, so it runs in web, Electron and Android.
  */
 
 export type ColorRegion = {
@@ -9,11 +10,6 @@ export type ColorRegion = {
   y: number;
   width: number;
   height: number;
-};
-
-export type ColorPoint = {
-  x: number;
-  y: number;
 };
 
 /** The fields of ImageData the extractor reads. */
@@ -29,7 +25,7 @@ export type RgbChannels = {
   b: number;
 };
 
-/** Per-channel linear RGB multipliers that neutralise a white-card tap. */
+/** Per-channel linear RGB multipliers that neutralise a lighting cast. */
 export type WhiteBalanceGain = RgbChannels;
 
 export type Oklab = {
@@ -45,32 +41,73 @@ export type YarnColorReading = {
   hex: string;
   quality: YarnColorQuality;
   hint: string;
-  /** Zero to one; how cleanly one yarn body filled the sampled patch. */
+  /** Zero to one; how cleanly one yarn body filled the sampled area. */
   confidence: number;
-  /** Pixels averaged into the final color. */
+  /** Pixel samples averaged into the final color. */
   sampleCount: number;
   /** Weighted share of sampled pixels rejected as clipped or glossy sheen. */
   glareFraction: number;
-  /** Weighted OKLab root-mean-square spread of the final cluster. */
+  /** Weighted OKLab root-mean-square spread of the final body cells. */
   spread: number;
 };
 
-const MAX_SAMPLES_PER_AXIS = 64;
-const KMEANS_K = 3;
+export type YarnColorAdjust = {
+  /** Lightness shift in OKLab, clamped to -0.20..0.20. */
+  lightness: number;
+};
+
+export const YARN_COLOR_ADJUST_LIMITS = {
+  lightness: 0.2,
+} as const;
+
+export const YARN_COLOR_ADJUST_DEFAULT: YarnColorAdjust = {
+  lightness: 0,
+};
+
+export type YarnPreviewMask = {
+  width: number;
+  height: number;
+  /** Row-major grid cells, 1 where the detected yarn sits. */
+  cells: Uint8Array;
+};
+
+export type YarnColorAutoReading = YarnColorReading & {
+  /** Low resolution preview mask of the detected yarn region. */
+  mask: YarnPreviewMask;
+  /** Normalized bounds (0..1) of the detected yarn region. */
+  bounds: ColorRegion;
+  /** Share of the analysis grid covered by the detected yarn region. */
+  coverage: number;
+};
+
+export type YarnAutoDetectOptions = {
+  /** Optional explicit linear RGB gain. When omitted, neutral surfaces in the image set the gain automatically. */
+  whiteBalanceGain?: WhiteBalanceGain | null;
+  /** Longest side of the analysis grid, clamped to 24..160. */
+  maxGridSize?: number;
+};
+
+const AUTO_MAX_GRID = 128;
+const KMEANS_K = 5;
 const KMEANS_MAX_ITERATIONS = 12;
 const KMEANS_SEED = 0x9e3779b9;
-const GAUSSIAN_SIGMA = 0.45;
-const COLORED_CHROMA = 0.045;
-const GLARE_RAW_MAX = 248;
-const SHADOW_RAW_MAX = 12;
-const WIDE_LIGHTNESS_SPREAD = 0.1;
+const GLARE_RAW_MIN = 242;
+const DEAD_RAW_MAX = 12;
+const COLORED_CHROMA = 0.035;
+const TEXTURE_FLOOR = 0.005;
+const TEXTURE_FULL = 0.035;
+const TEXTURE_MASK = 0.15;
+const TRIM_HIGH = 0.85;
 const DARK_LIGHTNESS = 0.15;
 const GLARE_FRACTION_COLORED = 0.16;
 const GLARE_FRACTION_NEUTRAL = 0.35;
-const MIXED_SECOND_RATIO = 0.42;
-const MIXED_DISTANCE = 0.07;
+const MIXED_SCORE_RATIO = 0.45;
+const MIXED_DISTANCE = 0.08;
 const WB_GAIN_MIN = 0.5;
 const WB_GAIN_MAX = 2;
+const WB_NEUTRAL_CHROMA = 0.05;
+const WB_MIN_LIGHTNESS = 0.6;
+const WB_MIN_AREA_SHARE = 0.008;
 
 const HINTS: Record<YarnColorQuality, string> = {
   good: "Good reading",
@@ -176,8 +213,8 @@ export function hexToOklab(hex: string): Oklab {
 }
 
 /**
- * Linear RGB gains that make a tapped white card neutral, clamped to
- * [0.5, 2.0] per channel so a bad tap can never blow out a color.
+ * Linear RGB gains that make a neutral surface neutral, clamped to
+ * [0.5, 2.0] per channel so a bad reference can never blow out a color.
  * Input channels are sRGB values in 0..255.
  */
 export function computeWhiteBalanceGain(rgb: RgbChannels): WhiteBalanceGain {
@@ -208,139 +245,282 @@ function sanitizeGain(
   };
 }
 
-type LinearSample = {
-  r: number;
-  g: number;
-  b: number;
-  luminance: number;
+const SRGB_TO_LINEAR_LUT = new Float32Array(256);
+for (let index = 0; index < 256; index += 1) {
+  SRGB_TO_LINEAR_LUT[index] = srgbToLinear(index / 255);
+}
+
+type AnalysisGrid = {
+  width: number;
+  height: number;
+  usable: Uint8Array;
+  meanR: Float32Array;
+  meanG: Float32Array;
+  meanB: Float32Array;
+  pixelWeight: Float32Array;
+  glare: Float32Array;
+  dead: Float32Array;
+  rawL: Float32Array;
+  withinStd: Float32Array;
+  texture: Float32Array;
+  baseWeight: Float32Array;
+  L: Float32Array;
+  a: Float32Array;
+  b: Float32Array;
+  chroma: Float32Array;
+  hasTexture: boolean;
 };
 
-/**
- * Samples a small patch around a tapped white card point and returns the
- * white-balance gain. The middle half by luminance is averaged in linear RGB
- * so printed lines, borders and shadows inside the patch drop out.
- */
-export function sampleWhiteBalanceFromImageData(
+function emptyAutoReading(): YarnColorAutoReading {
+  return {
+    hex: "#808080",
+    quality: "mixed",
+    hint: "Could not read a color. Aim at one yarn strip.",
+    confidence: 0,
+    sampleCount: 0,
+    glareFraction: 0,
+    spread: 0,
+    mask: { width: 0, height: 0, cells: new Uint8Array(0) },
+    bounds: { x: 0, y: 0, width: 0, height: 0 },
+    coverage: 0,
+  };
+}
+
+function buildAnalysisGrid(
   imageData: RgbaImage,
-  point: ColorPoint,
-): WhiteBalanceGain {
+  maxGridSize: number,
+): AnalysisGrid {
   const { width, height, data } = imageData;
-  if (width <= 0 || height <= 0) return { r: 1, g: 1, b: 1 };
-  const cx = clamp(Math.round(point.x), 0, width - 1);
-  const cy = clamp(Math.round(point.y), 0, height - 1);
-  const radius = clamp(Math.round(Math.min(width, height) * 0.008), 4, 24);
-  const samples: LinearSample[] = [];
-  for (
-    let y = Math.max(0, cy - radius);
-    y <= Math.min(height - 1, cy + radius);
-    y += 1
-  ) {
-    for (
-      let x = Math.max(0, cx - radius);
-      x <= Math.min(width - 1, cx + radius);
-      x += 1
-    ) {
-      const offset = (y * width + x) * 4;
-      if (data[offset + 3] !== undefined && data[offset + 3] < 128) continue;
-      const r = srgbToLinear((data[offset] ?? 0) / 255);
-      const g = srgbToLinear((data[offset + 1] ?? 0) / 255);
-      const b = srgbToLinear((data[offset + 2] ?? 0) / 255);
-      samples.push({
-        r,
-        g,
-        b,
-        luminance: 0.2126 * r + 0.7152 * g + 0.0722 * b,
-      });
+  const scale = Math.min(1, maxGridSize / Math.max(width, height));
+  const gridWidth = Math.max(1, Math.round(width * scale));
+  const gridHeight = Math.max(1, Math.round(height * scale));
+  const total = gridWidth * gridHeight;
+  const grid: AnalysisGrid = {
+    width: gridWidth,
+    height: gridHeight,
+    usable: new Uint8Array(total),
+    meanR: new Float32Array(total),
+    meanG: new Float32Array(total),
+    meanB: new Float32Array(total),
+    pixelWeight: new Float32Array(total),
+    glare: new Float32Array(total),
+    dead: new Float32Array(total),
+    rawL: new Float32Array(total),
+    withinStd: new Float32Array(total),
+    texture: new Float32Array(total),
+    baseWeight: new Float32Array(total),
+    L: new Float32Array(total),
+    a: new Float32Array(total),
+    b: new Float32Array(total),
+    chroma: new Float32Array(total),
+    hasTexture: false,
+  };
+
+  const sampleR = new Float32Array(9);
+  const sampleG = new Float32Array(9);
+  const sampleB = new Float32Array(9);
+  const sampleLuma = new Float32Array(9);
+  const order = new Int32Array(9);
+
+  for (let gy = 0; gy < gridHeight; gy += 1) {
+    const yStart = Math.floor((gy * height) / gridHeight);
+    const yEnd = Math.max(
+      yStart + 1,
+      Math.min(height, Math.floor(((gy + 1) * height) / gridHeight)),
+    );
+    const cellHeight = yEnd - yStart;
+    const sampleRows = Math.min(cellHeight, 3);
+    for (let gx = 0; gx < gridWidth; gx += 1) {
+      const xStart = Math.floor((gx * width) / gridWidth);
+      const xEnd = Math.max(
+        xStart + 1,
+        Math.min(width, Math.floor(((gx + 1) * width) / gridWidth)),
+      );
+      const cellWidth = xEnd - xStart;
+      const sampleCols = Math.min(cellWidth, 3);
+      let allCount = 0;
+      let clipped = 0;
+      let dead = 0;
+      let lumaSum = 0;
+      let lumaSum2 = 0;
+
+      for (let sy = 0; sy < sampleRows; sy += 1) {
+        const py = Math.min(
+          yEnd - 1,
+          yStart + Math.floor(((sy + 0.5) * cellHeight) / sampleRows),
+        );
+        for (let sx = 0; sx < sampleCols; sx += 1) {
+          const px = Math.min(
+            xEnd - 1,
+            xStart + Math.floor(((sx + 0.5) * cellWidth) / sampleCols),
+          );
+          const offset = (py * width + px) * 4;
+          const alpha = data[offset + 3];
+          if (alpha !== undefined && alpha < 128) continue;
+          const rawByte = (value: number | undefined): number =>
+            typeof value === "number" && Number.isFinite(value)
+              ? clamp(Math.round(value), 0, 255)
+              : 0;
+          const rawR = rawByte(data[offset]);
+          const rawG = rawByte(data[offset + 1]);
+          const rawB = rawByte(data[offset + 2]);
+          const rawMin = Math.min(rawR, rawG, rawB);
+          const rawMax = Math.max(rawR, rawG, rawB);
+          const r = SRGB_TO_LINEAR_LUT[rawR] ?? 0;
+          const g = SRGB_TO_LINEAR_LUT[rawG] ?? 0;
+          const b = SRGB_TO_LINEAR_LUT[rawB] ?? 0;
+          const luma = Math.cbrt(0.2126 * r + 0.7152 * g + 0.0722 * b);
+          const sampleIndex = allCount;
+          sampleR[sampleIndex] = r;
+          sampleG[sampleIndex] = g;
+          sampleB[sampleIndex] = b;
+          sampleLuma[sampleIndex] = luma;
+          allCount += 1;
+          lumaSum += luma;
+          lumaSum2 += luma * luma;
+          if (rawMin >= GLARE_RAW_MIN) {
+            clipped += 1;
+          } else if (rawMax <= DEAD_RAW_MAX) {
+            dead += 1;
+          }
+        }
+      }
+
+      const index = gy * gridWidth + gx;
+      if (allCount <= 0) continue;
+      grid.usable[index] = 1;
+      grid.glare[index] = clipped / allCount;
+      grid.dead[index] = dead / allCount;
+
+      // Sort the samples inside the cell by lightness and keep the
+      // upper-middle body band. Deep groove samples are more common than
+      // sheen, so a cell that crosses a groove still reports the lit strand
+      // body instead of averaging the dark gap into it.
+      const orderCount = allCount;
+      for (let i = 0; i < orderCount; i += 1) order[i] = i;
+      for (let i = 1; i < orderCount; i += 1) {
+        const key = order[i]!;
+        const keyLuma = sampleLuma[key] ?? 0;
+        let j = i - 1;
+        while (j >= 0 && (sampleLuma[order[j]!] ?? 0) > keyLuma) {
+          order[j + 1] = order[j]!;
+          j -= 1;
+        }
+        order[j + 1] = key;
+      }
+      let from = orderCount <= 2 ? 0 : Math.floor(orderCount * 0.45);
+      let to = orderCount <= 2 ? orderCount : Math.ceil(orderCount * 0.65);
+      if (to <= from) {
+        from = Math.max(0, Math.floor(orderCount / 2));
+        to = Math.min(orderCount, from + 1);
+      }
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let kept = 0;
+      for (let i = from; i < to && i < orderCount; i += 1) {
+        const sampleIndex = order[i]!;
+        rSum += sampleR[sampleIndex] ?? 0;
+        gSum += sampleG[sampleIndex] ?? 0;
+        bSum += sampleB[sampleIndex] ?? 0;
+        kept += 1;
+      }
+      if (kept <= 0) {
+        for (let i = 0; i < orderCount; i += 1) {
+          const sampleIndex = order[i]!;
+          rSum += sampleR[sampleIndex] ?? 0;
+          gSum += sampleG[sampleIndex] ?? 0;
+          bSum += sampleB[sampleIndex] ?? 0;
+          kept += 1;
+        }
+      }
+      grid.meanR[index] = rSum / kept;
+      grid.meanG[index] = gSum / kept;
+      grid.meanB[index] = bSum / kept;
+      grid.pixelWeight[index] = kept;
+
+      if (allCount > 1) {
+        const mean = lumaSum / allCount;
+        grid.rawL[index] = mean;
+        grid.withinStd[index] = Math.sqrt(
+          Math.max(0, lumaSum2 / allCount - mean * mean),
+        );
+      } else {
+        grid.rawL[index] = lumaSum;
+      }
+      const nx = (gx + 0.5) / gridWidth;
+      const ny = (gy + 0.5) / gridHeight;
+      const edge = Math.min(nx, 1 - nx, ny, 1 - ny);
+      const border = clampUnit(edge / 0.12);
+      grid.baseWeight[index] =
+        (0.6 + 0.4 * border) *
+        (1 - 0.5 * (grid.glare[index] ?? 0)) *
+        (1 - 0.5 * (grid.dead[index] ?? 0));
     }
   }
-  if (samples.length === 0) return { r: 1, g: 1, b: 1 };
-  samples.sort((a, b) => a.luminance - b.luminance);
-  const from = Math.floor(samples.length * 0.25);
-  const to = Math.max(from + 1, Math.ceil(samples.length * 0.75));
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  let count = 0;
-  for (let index = from; index < to && index < samples.length; index += 1) {
-    const sample = samples[index];
-    if (!sample) continue;
-    r += sample.r;
-    g += sample.g;
-    b += sample.b;
-    count += 1;
+
+  const ripple = new Float32Array(total);
+  for (let gy = 0; gy < gridHeight; gy += 1) {
+    for (let gx = 0; gx < gridWidth; gx += 1) {
+      const index = gy * gridWidth + gx;
+      if (!grid.usable[index]) continue;
+      const center = grid.rawL[index] ?? 0;
+      let sum = 0;
+      let maxDiff = 0;
+      let count = 0;
+      for (const [dx, dy] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ] as const) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx < 0 || ny < 0 || nx >= gridWidth || ny >= gridHeight) continue;
+        const next = ny * gridWidth + nx;
+        if (!grid.usable[next]) continue;
+        const diff = Math.abs(center - (grid.rawL[next] ?? 0));
+        sum += diff;
+        if (diff > maxDiff) maxDiff = diff;
+        count += 1;
+      }
+      // Drop the single largest neighbour step so a flat color boundary reads
+      // as an edge, not as strand texture.
+      if (count > 1) ripple[index] = (sum - maxDiff) / (count - 1);
+    }
   }
-  if (count === 0) return { r: 1, g: 1, b: 1 };
-  return computeWhiteBalanceGain({
-    r: linearToSrgb(r / count) * 255,
-    g: linearToSrgb(g / count) * 255,
-    b: linearToSrgb(b / count) * 255,
-  });
-}
 
-type PixelSample = {
-  L: number;
-  a: number;
-  b: number;
-  chroma: number;
-  weight: number;
-  rawMax: number;
-};
-
-function weightOf(sample: PixelSample): number {
-  return sample.weight;
-}
-
-function totalWeight(samples: readonly PixelSample[]): number {
-  let sum = 0;
-  for (const sample of samples) sum += sample.weight;
-  return sum;
-}
-
-function weightedQuantile(
-  samples: readonly PixelSample[],
-  valueOf: (sample: PixelSample) => number,
-  quantile: number,
-): number {
-  if (samples.length === 0) return 0;
-  const sorted = [...samples].sort((a, b) => valueOf(a) - valueOf(b));
-  const total = totalWeight(sorted);
-  if (total <= 0) {
-    const index = Math.min(
-      sorted.length - 1,
-      Math.max(0, Math.floor((sorted.length - 1) * quantile)),
+  let textured = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (!grid.usable[index]) continue;
+    const rawTexture = Math.max(
+      grid.withinStd[index] ?? 0,
+      (ripple[index] ?? 0) * 0.9,
     );
-    return valueOf(sorted[index] ?? sorted[0]);
+    const texture = clampUnit(
+      (rawTexture - TEXTURE_FLOOR) / (TEXTURE_FULL - TEXTURE_FLOOR),
+    );
+    grid.texture[index] = texture;
+    if (texture >= TEXTURE_MASK) textured += 1;
   }
-  const target = total * quantile;
-  let accumulated = 0;
-  for (const sample of sorted) {
-    accumulated += sample.weight;
-    if (accumulated >= target) return valueOf(sample);
-  }
-  return valueOf(sorted[sorted.length - 1] ?? sorted[0]);
+  grid.hasTexture = textured >= Math.max(4, Math.round(total * 0.04));
+  return grid;
 }
 
-function quantileFromSorted(
-  sorted: readonly PixelSample[],
-  quantile: number,
-): number {
-  if (sorted.length === 0) return 0;
-  let total = 0;
-  for (const sample of sorted) total += sample.weight;
-  if (total <= 0) {
-    const index = Math.min(
-      sorted.length - 1,
-      Math.max(0, Math.floor((sorted.length - 1) * quantile)),
-    );
-    return sorted[index]?.L ?? 0;
+function applyGain(grid: AnalysisGrid, gain: WhiteBalanceGain): void {
+  const total = grid.width * grid.height;
+  for (let index = 0; index < total; index += 1) {
+    if (!grid.usable[index]) continue;
+    const lab = linearRgbToOklab({
+      r: clampUnit((grid.meanR[index] ?? 0) * gain.r),
+      g: clampUnit((grid.meanG[index] ?? 0) * gain.g),
+      b: clampUnit((grid.meanB[index] ?? 0) * gain.b),
+    });
+    grid.L[index] = lab.L;
+    grid.a[index] = lab.a;
+    grid.b[index] = lab.b;
+    grid.chroma[index] = Math.hypot(lab.a, lab.b);
   }
-  const target = total * quantile;
-  let accumulated = 0;
-  for (const sample of sorted) {
-    accumulated += sample.weight;
-    if (accumulated >= target) return sample.L;
-  }
-  return sorted[sorted.length - 1]?.L ?? 0;
 }
 
 function mulberry32(seed: number): () => number {
@@ -361,420 +541,932 @@ function distanceSq(a: Oklab, b: Oklab): number {
   return dL * dL + da * da + db * db;
 }
 
-function distance(a: Oklab, b: Oklab): number {
-  return Math.sqrt(distanceSq(a, b));
-}
-
 type Cluster = {
   centroid: Oklab;
-  chroma: number;
+  cells: number[];
   weight: number;
-  spread: number;
-  members: number[];
 };
 
 function pickWeightedIndex(
-  samples: readonly PixelSample[],
-  weightOfIndex: (index: number) => number,
+  weights: readonly number[],
   random: () => number,
 ): number {
   let total = 0;
-  for (let index = 0; index < samples.length; index += 1) {
-    total += weightOfIndex(index);
-  }
-  if (!(total > 0)) {
-    return Math.min(samples.length - 1, Math.floor(random() * samples.length));
-  }
+  for (const weight of weights) total += weight;
+  if (!(total > 0))
+    return Math.min(weights.length - 1, Math.floor(random() * weights.length));
   let target = random() * total;
-  for (let index = 0; index < samples.length; index += 1) {
-    target -= weightOfIndex(index);
+  for (let index = 0; index < weights.length; index += 1) {
+    target -= weights[index] ?? 0;
     if (target <= 0) return index;
   }
-  return samples.length - 1;
+  return weights.length - 1;
 }
 
-/**
- * Deterministic seeded, Gaussian-weighted OKLab k-means. Centroids start with
- * k-means++ and Lloyd updates stop after 12 iterations or a settled step.
- */
-function clusterSamples(samples: readonly PixelSample[]): Cluster[] {
-  if (samples.length === 0) return [];
-  const k = Math.min(KMEANS_K, samples.length);
+function clusterGrid(grid: AnalysisGrid): Cluster[] {
+  const total = grid.width * grid.height;
+  const indices: number[] = [];
+  const weights: number[] = [];
+  for (let index = 0; index < total; index += 1) {
+    if (!grid.usable[index]) continue;
+    const texture = grid.texture[index] ?? 0;
+    if (grid.hasTexture && texture < TEXTURE_MASK) continue;
+    indices.push(index);
+    weights.push(
+      (grid.baseWeight[index] ?? 0) *
+        (grid.hasTexture ? 0.3 + 0.7 * texture : 1),
+    );
+  }
+  if (indices.length === 0) return [];
+  const k = Math.min(KMEANS_K, indices.length);
   const random = mulberry32(KMEANS_SEED);
   const centroids: Oklab[] = [];
-  const first = pickWeightedIndex(
-    samples,
-    (i) => samples[i]?.weight ?? 0,
-    random,
-  );
-  const firstSample = samples[first] ?? samples[0];
-  if (!firstSample) return [];
-  centroids.push({ L: firstSample.L, a: firstSample.a, b: firstSample.b });
+  const firstIndex = indices[pickWeightedIndex(weights, random)] ?? indices[0]!;
+  centroids.push({
+    L: grid.L[firstIndex] ?? 0,
+    a: grid.a[firstIndex] ?? 0,
+    b: grid.b[firstIndex] ?? 0,
+  });
   while (centroids.length < k) {
-    const minDistances = samples.map((sample) => {
+    const minDistances = indices.map((index) => {
+      const sample: Oklab = {
+        L: grid.L[index] ?? 0,
+        a: grid.a[index] ?? 0,
+        b: grid.b[index] ?? 0,
+      };
       let nearest = Number.POSITIVE_INFINITY;
       for (const centroid of centroids) {
         nearest = Math.min(nearest, distanceSq(sample, centroid));
       }
       return nearest;
     });
-    const nextIndex = pickWeightedIndex(
-      samples,
-      (index) => (samples[index]?.weight ?? 0) * (minDistances[index] ?? 0),
-      random,
+    const scores = weights.map(
+      (weight, index) => weight * (minDistances[index] ?? 0),
     );
-    const nextSample = samples[nextIndex] ?? samples[0];
-    if (!nextSample) break;
-    centroids.push({ L: nextSample.L, a: nextSample.a, b: nextSample.b });
+    const nextIndex = indices[pickWeightedIndex(scores, random)] ?? indices[0]!;
+    centroids.push({
+      L: grid.L[nextIndex] ?? 0,
+      a: grid.a[nextIndex] ?? 0,
+      b: grid.b[nextIndex] ?? 0,
+    });
   }
 
-  const assignments = new Int32Array(samples.length);
+  const assignments = new Int32Array(indices.length);
   for (let iteration = 0; iteration < KMEANS_MAX_ITERATIONS; iteration += 1) {
     const sums = centroids.map(() => ({ L: 0, a: 0, b: 0, weight: 0 }));
-    for (let index = 0; index < samples.length; index += 1) {
-      const sample = samples[index];
-      if (!sample) continue;
+    for (let position = 0; position < indices.length; position += 1) {
+      const index = indices[position]!;
+      const sample: Oklab = {
+        L: grid.L[index] ?? 0,
+        a: grid.a[index] ?? 0,
+        b: grid.b[index] ?? 0,
+      };
       let nearest = 0;
       let nearestDistance = Number.POSITIVE_INFINITY;
       for (let cluster = 0; cluster < centroids.length; cluster += 1) {
-        const centroid = centroids[cluster];
-        if (!centroid) continue;
+        const centroid = centroids[cluster]!;
         const current = distanceSq(sample, centroid);
         if (current < nearestDistance) {
           nearestDistance = current;
           nearest = cluster;
         }
       }
-      assignments[index] = nearest;
-      const sum = sums[nearest];
-      if (!sum) continue;
-      sum.L += sample.L * sample.weight;
-      sum.a += sample.a * sample.weight;
-      sum.b += sample.b * sample.weight;
-      sum.weight += sample.weight;
+      assignments[position] = nearest;
+      const sum = sums[nearest]!;
+      const weight = weights[position] ?? 0;
+      sum.L += sample.L * weight;
+      sum.a += sample.a * weight;
+      sum.b += sample.b * weight;
+      sum.weight += weight;
     }
     let maxShift = 0;
     for (let cluster = 0; cluster < centroids.length; cluster += 1) {
-      const sum = sums[cluster];
-      const previous = centroids[cluster];
-      if (!sum || !previous || sum.weight <= 0) continue;
-      const next = {
+      const sum = sums[cluster]!;
+      const previous = centroids[cluster]!;
+      if (sum.weight <= 0) continue;
+      const next: Oklab = {
         L: sum.L / sum.weight,
         a: sum.a / sum.weight,
         b: sum.b / sum.weight,
       };
-      maxShift = Math.max(maxShift, distance(previous, next));
+      maxShift = Math.max(maxShift, Math.sqrt(distanceSq(previous, next)));
       centroids[cluster] = next;
     }
     if (maxShift < 1e-4) break;
   }
 
-  const memberLists: number[][] = centroids.map(() => []);
-  for (let index = 0; index < samples.length; index += 1) {
-    const cluster = assignments[index] ?? 0;
-    memberLists[cluster]?.push(index);
-  }
-  const clusters: Cluster[] = [];
-  for (let cluster = 0; cluster < centroids.length; cluster += 1) {
-    const centroid = centroids[cluster];
-    const members = memberLists[cluster];
-    if (!centroid || !members || members.length === 0) continue;
-    let weight = 0;
-    let weightedDistance = 0;
-    for (const index of members) {
-      const sample = samples[index];
-      if (!sample) continue;
-      weight += sample.weight;
-      weightedDistance += sample.weight * distanceSq(sample, centroid);
-    }
-    if (weight <= 0) continue;
-    clusters.push({
-      centroid,
-      chroma: Math.hypot(centroid.a, centroid.b),
-      weight,
-      spread: Math.sqrt(weightedDistance / weight),
-      members,
-    });
+  const clusters: Cluster[] = centroids.map((centroid) => ({
+    centroid,
+    cells: [],
+    weight: 0,
+  }));
+  for (let position = 0; position < indices.length; position += 1) {
+    const cluster = clusters[assignments[position] ?? 0];
+    if (!cluster) continue;
+    cluster.cells.push(indices[position]!);
+    cluster.weight += weights[position] ?? 0;
   }
   return clusters;
 }
 
-function unreadableReading(): YarnColorReading {
+type RegionStats = {
+  cells: number[];
+  weight: number;
+  meanL: number;
+  meanA: number;
+  meanB: number;
+  meanTexture: number;
+  centerX: number;
+  score: number;
+};
+
+function regionStats(
+  grid: AnalysisGrid,
+  cells: number[],
+  meanTexture: number,
+  weight: number,
+): RegionStats {
+  let sumL = 0;
+  let sumA = 0;
+  let sumB = 0;
+  let sumW = 0;
+  let minX = grid.width;
+  let minY = grid.height;
+  let maxX = -1;
+  let maxY = -1;
+  let borderCells = 0;
+  for (const index of cells) {
+    const w = grid.baseWeight[index] ?? 0;
+    if (w <= 0) continue;
+    sumL += (grid.L[index] ?? 0) * w;
+    sumA += (grid.a[index] ?? 0) * w;
+    sumB += (grid.b[index] ?? 0) * w;
+    sumW += w;
+    const gx = index % grid.width;
+    const gy = Math.floor(index / grid.width);
+    minX = Math.min(minX, gx);
+    maxX = Math.max(maxX, gx);
+    minY = Math.min(minY, gy);
+    maxY = Math.max(maxY, gy);
+    if (
+      gx === 0 ||
+      gy === 0 ||
+      gx === grid.width - 1 ||
+      gy === grid.height - 1
+    ) {
+      borderCells += 1;
+    }
+  }
+  const cellCount = Math.max(1, cells.length);
+  const boxArea = Math.max(1, (maxX - minX + 1) * (maxY - minY + 1));
+  const fill = cells.length / boxArea;
+  const edgeFraction = borderCells / cellCount;
+  const textureFactor = grid.hasTexture
+    ? 0.05 + 0.95 * Math.pow(clampUnit(meanTexture), 1.1)
+    : 1;
+  const edgePenalty = 1 / (1 + edgeFraction * 10);
+  const fillFactor = 0.65 + 0.35 * fill;
   return {
-    hex: "#808080",
-    quality: "mixed",
-    hint: "Could not read a color. Aim at one yarn strip.",
-    confidence: 0,
-    sampleCount: 0,
-    glareFraction: 0,
-    spread: 0,
+    cells,
+    weight,
+    meanL: sumW > 0 ? sumL / sumW : 0,
+    meanA: sumW > 0 ? sumA / sumW : 0,
+    meanB: sumW > 0 ? sumB / sumW : 0,
+    meanTexture,
+    centerX: (minX + maxX) / 2,
+    score: weight * textureFactor * edgePenalty * fillFactor,
   };
 }
 
-/**
- * Extracts the dominant yarn color from a source-pixel crop.
- *
- * Pixels are sampled on a center-weighted Gaussian grid, converted through
- * linear sRGB into OKLab and clustered deterministically. Colored yarn trims
- * clipped sheen and deep creases before clustering; neutral yarn (white,
- * ivory, cream, silver, grey and black) keeps its true tones and only drops
- * extreme outliers through the dominant tight cluster.
- */
-export function extractYarnColorFromImageData(
-  imageData: RgbaImage,
-  region: ColorRegion,
-  whiteBalanceGain?: WhiteBalanceGain | null,
-): YarnColorReading {
-  const { width, height, data } = imageData;
-  if (width <= 0 || height <= 0 || data.length < width * height * 4) {
-    return unreadableReading();
-  }
-  const left = Math.max(0, Math.floor(region.x));
-  const top = Math.max(0, Math.floor(region.y));
-  const right = Math.min(width, Math.ceil(region.x + region.width));
-  const bottom = Math.min(height, Math.ceil(region.y + region.height));
-  const cropWidth = right - left;
-  const cropHeight = bottom - top;
-  if (cropWidth <= 0 || cropHeight <= 0) return unreadableReading();
+const HUE_COS_MIN = 0.97;
+const COLORED_FAMILY_CHROMA = 0.02;
+const COLORED_L_RANGE = 0.3;
+const FAMILY_NEUTRAL_CHROMA = 0.025;
+const NEUTRAL_L_RANGE = 0.25;
 
-  const gain = sanitizeGain(whiteBalanceGain);
-  const columns = Math.max(
-    1,
-    Math.min(MAX_SAMPLES_PER_AXIS, Math.round(cropWidth)),
-  );
-  const rows = Math.max(
-    1,
-    Math.min(MAX_SAMPLES_PER_AXIS, Math.round(cropHeight)),
-  );
-  const sigmaSquared = GAUSSIAN_SIGMA * GAUSSIAN_SIGMA;
-  const samples: PixelSample[] = [];
-  for (let row = 0; row < rows; row += 1) {
-    const py = Math.min(
-      bottom - 1,
-      Math.floor(top + ((row + 0.5) * cropHeight) / rows),
-    );
-    const dy = ((row + 0.5) / rows) * 2 - 1;
-    for (let column = 0; column < columns; column += 1) {
-      const px = Math.min(
-        right - 1,
-        Math.floor(left + ((column + 0.5) * cropWidth) / columns),
-      );
-      const offset = (py * width + px) * 4;
-      if (data[offset + 3] !== undefined && data[offset + 3] < 128) continue;
-      const rawR = data[offset] ?? 0;
-      const rawG = data[offset + 1] ?? 0;
-      const rawB = data[offset + 2] ?? 0;
-      const dx = ((column + 0.5) / columns) * 2 - 1;
-      const weight = Math.exp((-0.5 * (dx * dx + dy * dy)) / sigmaSquared);
-      const linear = {
-        r: clampUnit(srgbToLinear(rawR / 255) * gain.r),
-        g: clampUnit(srgbToLinear(rawG / 255) * gain.g),
-        b: clampUnit(srgbToLinear(rawB / 255) * gain.b),
-      };
-      const lab = linearRgbToOklab(linear);
-      samples.push({
-        L: lab.L,
-        a: lab.a,
-        b: lab.b,
-        chroma: Math.hypot(lab.a, lab.b),
-        weight,
-        rawMax: Math.max(rawR, rawG, rawB),
-      });
+function sameColorFamily(
+  cell: { L: number; a: number; b: number; chroma: number },
+  seed: Oklab,
+): boolean {
+  const seedChroma = Math.hypot(seed.a, seed.b);
+  const cellChroma = cell.chroma;
+  if (seedChroma >= COLORED_FAMILY_CHROMA) {
+    if (cellChroma < Math.max(0.012, seedChroma * 0.2)) return false;
+    if (Math.abs(cell.L - seed.L) > COLORED_L_RANGE) return false;
+    const cos =
+      (cell.a * seed.a + cell.b * seed.b) /
+      Math.max(1e-6, cellChroma * seedChroma);
+    return cos >= HUE_COS_MIN;
+  }
+  if (cellChroma > FAMILY_NEUTRAL_CHROMA) return false;
+  return Math.abs(cell.L - seed.L) <= NEUTRAL_L_RANGE;
+}
+
+function collectRegions(grid: AnalysisGrid): RegionStats[] {
+  const { width, height } = grid;
+  const total = width * height;
+  const clusters = clusterGrid(grid);
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  const regions: RegionStats[] = [];
+  const centroids: Oklab[] = [];
+  for (const cluster of clusters) {
+    if (
+      centroids.some(
+        (other) => Math.sqrt(distanceSq(cluster.centroid, other)) < 0.02,
+      )
+    ) {
+      continue;
     }
+    centroids.push(cluster.centroid);
   }
-  if (samples.length === 0) return unreadableReading();
 
-  const totalWeightAll = totalWeight(samples);
-  const medianChroma = weightedQuantile(
-    samples,
-    (sample) => sample.chroma,
-    0.5,
-  );
-  const colored = medianChroma >= COLORED_CHROMA;
-  const sortedL = [...samples].sort((a, b) => a.L - b.L);
-  const p10 = quantileFromSorted(sortedL, 0.1);
-  const p12 = quantileFromSorted(sortedL, 0.12);
-  const p88 = quantileFromSorted(sortedL, 0.88);
-  const p90 = quantileFromSorted(sortedL, 0.9);
-  const wideSpread = p90 - p10 > WIDE_LIGHTNESS_SPREAD;
-
-  let kept = samples;
-  if (colored) {
-    kept = samples.filter((sample) => {
-      if (sample.rawMax >= GLARE_RAW_MAX || sample.rawMax <= SHADOW_RAW_MAX) {
-        return false;
+  for (const centroid of centroids) {
+    const member = new Uint8Array(total);
+    for (let index = 0; index < total; index += 1) {
+      if (!grid.usable[index]) continue;
+      if (
+        !sameColorFamily(
+          {
+            L: grid.L[index] ?? 0,
+            a: grid.a[index] ?? 0,
+            b: grid.b[index] ?? 0,
+            chroma: grid.chroma[index] ?? 0,
+          },
+          centroid,
+        )
+      ) {
+        continue;
       }
-      if (wideSpread && (sample.L > p88 || sample.L < p12)) return false;
-      return true;
-    });
-    if (kept.length < Math.max(8, Math.floor(samples.length * 0.15))) {
-      kept = samples.filter(
-        (sample) => sample.rawMax < 254 && sample.rawMax > 4,
-      );
-      if (kept.length === 0) kept = samples;
+      member[index] = 1;
     }
-  }
-
-  let glareWeight = 0;
-  for (const sample of samples) {
-    const clipped = sample.rawMax >= GLARE_RAW_MAX;
-    const sheen =
-      colored &&
-      wideSpread &&
-      sample.L > p88 &&
-      sample.chroma < medianChroma * 0.9;
-    if (clipped || sheen) glareWeight += sample.weight;
-  }
-  const glareFraction = totalWeightAll > 0 ? glareWeight / totalWeightAll : 0;
-
-  const clusters = clusterSamples(kept);
-  if (clusters.length === 0) return unreadableReading();
-
-  const scoreCluster = (cluster: Cluster): number => {
-    const tightness = 1 / (1 + cluster.spread * 8);
-    let score = cluster.weight * tightness;
-    if (colored) {
-      if (cluster.chroma < medianChroma * 0.35) score *= 0.12;
-      else if (cluster.chroma < medianChroma * 0.55) score *= 0.6;
-    } else if (cluster.chroma > Math.max(0.06, medianChroma * 2.5)) {
-      score *= 0.2;
-    }
-    return score;
-  };
-
-  let winnerIndex = 0;
-  let winnerScore = Number.NEGATIVE_INFINITY;
-  for (let index = 0; index < clusters.length; index += 1) {
-    const cluster = clusters[index];
-    if (!cluster) continue;
-    const score = scoreCluster(cluster);
-    if (score > winnerScore) {
-      winnerScore = score;
-      winnerIndex = index;
-    }
-  }
-  if (colored) {
-    // Lustrous colored yarn splits into a dark base, a mid body and a bright
-    // strand cluster. All three are the same yarn, so prefer the yarn-like
-    // cluster nearest the weighted body mean instead of the darkest or
-    // brightest band.
-    let keptMeanL = 0;
-    let keptMeanA = 0;
-    let keptMeanB = 0;
-    let keptMeanWeight = 0;
-    for (const sample of kept) {
-      keptMeanL += sample.L * sample.weight;
-      keptMeanA += sample.a * sample.weight;
-      keptMeanB += sample.b * sample.weight;
-      keptMeanWeight += sample.weight;
-    }
-    if (keptMeanWeight > 0) {
-      const bodyMean: Oklab = {
-        L: keptMeanL / keptMeanWeight,
-        a: keptMeanA / keptMeanWeight,
-        b: keptMeanB / keptMeanWeight,
-      };
-      let maxWeight = 0;
-      for (const cluster of clusters)
-        maxWeight = Math.max(maxWeight, cluster.weight);
-      let nearestDistance = Number.POSITIVE_INFINITY;
-      for (let index = 0; index < clusters.length; index += 1) {
-        const cluster = clusters[index];
-        if (!cluster) continue;
-        if (cluster.weight < maxWeight * 0.3) continue;
-        if (cluster.chroma < medianChroma * 0.55) continue;
-        const toMean = distance(cluster.centroid, bodyMean);
-        if (toMean < nearestDistance) {
-          nearestDistance = toMean;
-          winnerIndex = index;
+    visited.fill(0);
+    for (let start = 0; start < total; start += 1) {
+      if (!member[start] || visited[start]) continue;
+      const cells: number[] = [];
+      let head = 0;
+      let tail = 0;
+      queue[tail] = start;
+      tail += 1;
+      visited[start] = 1;
+      let weight = 0;
+      let textureSum = 0;
+      while (head < tail) {
+        const index = queue[head]!;
+        head += 1;
+        cells.push(index);
+        const base = grid.baseWeight[index] ?? 0;
+        weight += base;
+        textureSum += base * (grid.texture[index] ?? 0);
+        const gx = index % width;
+        const gy = Math.floor(index / width);
+        for (const [dx, dy] of [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ] as const) {
+          const nx = gx + dx;
+          const ny = gy + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const next = ny * width + nx;
+          if (!member[next] || visited[next]) continue;
+          visited[next] = 1;
+          queue[tail] = next;
+          tail += 1;
         }
       }
+      if (weight <= 0) continue;
+      regions.push(regionStats(grid, cells, textureSum / weight, weight));
     }
   }
-  const winner = clusters[winnerIndex];
-  if (!winner) return unreadableReading();
-
-  let second: Cluster | undefined;
-  for (let index = 0; index < clusters.length; index += 1) {
-    if (index === winnerIndex) continue;
-    const cluster = clusters[index];
-    if (!cluster) continue;
-    if (!second || cluster.weight > second.weight) second = cluster;
-  }
-  const mixed =
-    second !== undefined &&
-    second.weight >= winner.weight * MIXED_SECOND_RATIO &&
-    distance(winner.centroid, second.centroid) >= MIXED_DISTANCE &&
-    (colored || distance(winner.centroid, second.centroid) >= 0.12);
-
-  const memberDistances = winner.members
-    .map((sampleIndex) => {
-      const sample = kept[sampleIndex];
-      if (!sample) return null;
-      return {
-        sample,
-        distance: distance(sample, winner.centroid),
-      };
-    })
-    .filter(
-      (entry): entry is { sample: PixelSample; distance: number } =>
-        entry !== null,
-    );
-  memberDistances.sort((a, b) => a.distance - b.distance);
-  const totalMemberWeight = memberDistances.reduce(
-    (sum, entry) => sum + entry.sample.weight,
-    0,
+  regions.sort(
+    (first, second) =>
+      second.score - first.score || first.centerX - second.centerX,
   );
-  const cutoffTarget = totalMemberWeight * 0.8;
-  let accumulatedWeight = 0;
-  let cutoffDistance = memberDistances.at(-1)?.distance ?? 0;
-  for (const entry of memberDistances) {
-    accumulatedWeight += entry.sample.weight;
-    cutoffDistance = entry.distance;
-    if (accumulatedWeight >= cutoffTarget) break;
-  }
-  let meanL = 0;
-  let meanA = 0;
-  let meanB = 0;
-  let meanWeight = 0;
-  let sampleCount = 0;
-  for (const entry of memberDistances) {
-    if (entry.distance > cutoffDistance) continue;
-    meanL += entry.sample.L * entry.sample.weight;
-    meanA += entry.sample.a * entry.sample.weight;
-    meanB += entry.sample.b * entry.sample.weight;
-    meanWeight += entry.sample.weight;
-    sampleCount += 1;
-  }
-  if (meanWeight <= 0) return unreadableReading();
-  const finalLab: Oklab = {
-    L: meanL / meanWeight,
-    a: meanA / meanWeight,
-    b: meanB / meanWeight,
-  };
-  let spreadWeight = 0;
-  let spreadSum = 0;
-  for (const entry of memberDistances) {
-    if (entry.distance > cutoffDistance) continue;
-    spreadWeight += entry.sample.weight;
-    spreadSum += entry.sample.weight * distanceSq(entry.sample, finalLab);
-  }
-  const spread = spreadWeight > 0 ? Math.sqrt(spreadSum / spreadWeight) : 0;
-  const hex = oklabToHex(finalLab);
+  return regions;
+}
 
+function fillRegionHoles(
+  grid: AnalysisGrid,
+  regionCells: number[],
+): Uint8Array {
+  const { width, height } = grid;
+  const total = width * height;
+  const mask = new Uint8Array(total);
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (const index of regionCells) {
+    mask[index] = 1;
+    const gx = index % width;
+    const gy = Math.floor(index / width);
+    minX = Math.min(minX, gx);
+    maxX = Math.max(maxX, gx);
+    minY = Math.min(minY, gy);
+    maxY = Math.max(maxY, gy);
+  }
+  if (maxX < minX || maxY < minY) return mask;
+  const outside = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+  const push = (gx: number, gy: number) => {
+    const index = gy * width + gx;
+    if (mask[index] || outside[index]) return;
+    outside[index] = 1;
+    queue[tail] = index;
+    tail += 1;
+  };
+  for (let gx = minX; gx <= maxX; gx += 1) {
+    push(gx, minY);
+    push(gx, maxY);
+  }
+  for (let gy = minY; gy <= maxY; gy += 1) {
+    push(minX, gy);
+    push(maxX, gy);
+  }
+  while (head < tail) {
+    const index = queue[head]!;
+    head += 1;
+    const gx = index % width;
+    const gy = Math.floor(index / width);
+    if (gx > minX) push(gx - 1, gy);
+    if (gx < maxX) push(gx + 1, gy);
+    if (gy > minY) push(gx, gy - 1);
+    if (gy < maxY) push(gx, gy + 1);
+  }
+  for (let gy = minY; gy <= maxY; gy += 1) {
+    for (let gx = minX; gx <= maxX; gx += 1) {
+      const index = gy * width + gx;
+      if (!mask[index] && !outside[index]) mask[index] = 1;
+    }
+  }
+  return mask;
+}
+
+function weightedQuantile(
+  cells: readonly number[],
+  values: Float32Array,
+  weights: Float32Array,
+  quantile: number,
+): number {
+  const sorted = [...cells].sort(
+    (first, second) => (values[first] ?? 0) - (values[second] ?? 0),
+  );
+  let total = 0;
+  for (const index of sorted) total += weights[index] ?? 0;
+  if (total <= 0) {
+    const sample = sorted[Math.floor((sorted.length - 1) * quantile)];
+    return sample === undefined ? 0 : (values[sample] ?? 0);
+  }
+  const target = total * quantile;
+  let accumulated = 0;
+  for (const index of sorted) {
+    accumulated += weights[index] ?? 0;
+    if (accumulated >= target) return values[index] ?? 0;
+  }
+  const last = sorted[sorted.length - 1];
+  return last === undefined ? 0 : (values[last] ?? 0);
+}
+
+type BodyEstimate = {
+  lab: Oklab;
+  sampleCount: number;
+  spread: number;
+};
+
+function dominantClusterCells(
+  grid: AnalysisGrid,
+  cells: readonly number[],
+  weights: Float32Array,
+): number[] {
+  if (cells.length <= 3) return [...cells];
+  const k = Math.min(3, cells.length);
+  const random = mulberry32(KMEANS_SEED ^ 0x51ed270b);
+  const sampleWeights = cells.map((index) => weights[index] ?? 0);
+  const centroids: Oklab[] = [];
+  const firstIndex =
+    cells[pickWeightedIndex(sampleWeights, random)] ?? cells[0]!;
+  centroids.push({
+    L: grid.L[firstIndex] ?? 0,
+    a: grid.a[firstIndex] ?? 0,
+    b: grid.b[firstIndex] ?? 0,
+  });
+  while (centroids.length < k) {
+    const minDistances = cells.map((index) => {
+      const sample: Oklab = {
+        L: grid.L[index] ?? 0,
+        a: grid.a[index] ?? 0,
+        b: grid.b[index] ?? 0,
+      };
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const centroid of centroids) {
+        nearest = Math.min(nearest, distanceSq(sample, centroid));
+      }
+      return nearest;
+    });
+    const scores = cells.map(
+      (_, index) => (weights[cells[index]!] ?? 0) * (minDistances[index] ?? 0),
+    );
+    const nextIndex = cells[pickWeightedIndex(scores, random)] ?? cells[0]!;
+    centroids.push({
+      L: grid.L[nextIndex] ?? 0,
+      a: grid.a[nextIndex] ?? 0,
+      b: grid.b[nextIndex] ?? 0,
+    });
+  }
+  const assignments = new Int32Array(cells.length);
+  for (let iteration = 0; iteration < KMEANS_MAX_ITERATIONS; iteration += 1) {
+    const sums = centroids.map(() => ({ L: 0, a: 0, b: 0, weight: 0 }));
+    for (let position = 0; position < cells.length; position += 1) {
+      const index = cells[position]!;
+      const sample: Oklab = {
+        L: grid.L[index] ?? 0,
+        a: grid.a[index] ?? 0,
+        b: grid.b[index] ?? 0,
+      };
+      let nearest = 0;
+      let nearestDistance = Number.POSITIVE_INFINITY;
+      for (let cluster = 0; cluster < centroids.length; cluster += 1) {
+        const current = distanceSq(sample, centroids[cluster]!);
+        if (current < nearestDistance) {
+          nearestDistance = current;
+          nearest = cluster;
+        }
+      }
+      assignments[position] = nearest;
+      const sum = sums[nearest]!;
+      const weight = weights[index] ?? 0;
+      sum.L += sample.L * weight;
+      sum.a += sample.a * weight;
+      sum.b += sample.b * weight;
+      sum.weight += weight;
+    }
+    let maxShift = 0;
+    for (let cluster = 0; cluster < centroids.length; cluster += 1) {
+      const sum = sums[cluster]!;
+      const previous = centroids[cluster]!;
+      if (sum.weight <= 0) continue;
+      const next: Oklab = {
+        L: sum.L / sum.weight,
+        a: sum.a / sum.weight,
+        b: sum.b / sum.weight,
+      };
+      maxShift = Math.max(maxShift, Math.sqrt(distanceSq(previous, next)));
+      centroids[cluster] = next;
+    }
+    if (maxShift < 1e-4) break;
+  }
+  for (let position = 0; position < cells.length; position += 1) {
+    const index = cells[position]!;
+    const sample: Oklab = {
+      L: grid.L[index] ?? 0,
+      a: grid.a[index] ?? 0,
+      b: grid.b[index] ?? 0,
+    };
+    let nearest = 0;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (let cluster = 0; cluster < centroids.length; cluster += 1) {
+      const current = distanceSq(sample, centroids[cluster]!);
+      if (current < nearestDistance) {
+        nearestDistance = current;
+        nearest = cluster;
+      }
+    }
+    assignments[position] = nearest;
+  }
+  const clusterWeights = new Array<number>(centroids.length).fill(0);
+  for (let position = 0; position < cells.length; position += 1) {
+    const cluster = assignments[position] ?? 0;
+    clusterWeights[cluster] =
+      (clusterWeights[cluster] ?? 0) + (weights[cells[position]!] ?? 0);
+  }
+  let winner = 0;
+  for (let cluster = 1; cluster < clusterWeights.length; cluster += 1) {
+    if ((clusterWeights[cluster] ?? 0) > (clusterWeights[winner] ?? 0)) {
+      winner = cluster;
+    }
+  }
+  const winnerCentroid = centroids[winner]!;
+  let winnerSpreadSum = 0;
+  let winnerSpreadWeight = 0;
+  for (let position = 0; position < cells.length; position += 1) {
+    if ((assignments[position] ?? 0) !== winner) continue;
+    const index = cells[position]!;
+    const weight = weights[index] ?? 0;
+    winnerSpreadSum +=
+      weight *
+      distanceSq(
+        {
+          L: grid.L[index] ?? 0,
+          a: grid.a[index] ?? 0,
+          b: grid.b[index] ?? 0,
+        },
+        winnerCentroid,
+      );
+    winnerSpreadWeight += weight;
+  }
+  const winnerSpread =
+    winnerSpreadWeight > 0
+      ? Math.sqrt(winnerSpreadSum / winnerSpreadWeight)
+      : 0;
+  const mergeDistance = Math.max(0.06, winnerSpread * 3);
+  const mergedClusters = centroids
+    .map((centroid, cluster) => ({
+      cluster,
+      distance: Math.sqrt(distanceSq(centroid, winnerCentroid)),
+    }))
+    .filter((entry) => entry.distance <= mergeDistance)
+    .map((entry) => entry.cluster);
+  const members: number[] = [];
+  for (let position = 0; position < cells.length; position += 1) {
+    if (mergedClusters.includes(assignments[position] ?? 0)) {
+      members.push(cells[position]!);
+    }
+  }
+  return members.length > 0 ? members : [...cells];
+}
+
+function estimateBodyColor(
+  grid: AnalysisGrid,
+  regionCells: readonly number[],
+): BodyEstimate | null {
+  const cells = regionCells.filter(
+    (index) => (grid.pixelWeight[index] ?? 0) > 0,
+  );
+  if (cells.length === 0) return null;
+
+  let goodPixelWeight = 0;
+  for (const index of cells) {
+    if ((grid.glare[index] ?? 0) < 1 && (grid.dead[index] ?? 0) < 1) {
+      goodPixelWeight += grid.pixelWeight[index] ?? 0;
+    }
+  }
+  const allClippedOrDead = goodPixelWeight <= 0;
+
+  const weights = new Float32Array(grid.width * grid.height);
+  let totalWeight = 0;
+  for (const index of cells) {
+    const weight = grid.pixelWeight[index] ?? 0;
+    const glare = allClippedOrDead ? 0 : (grid.glare[index] ?? 0);
+    const dead = allClippedOrDead ? 0 : (grid.dead[index] ?? 0);
+    const textureWeight = grid.hasTexture
+      ? 0.05 + (grid.texture[index] ?? 0)
+      : 1;
+    const w = weight * textureWeight * (1 - 0.35 * glare) * (1 - 0.35 * dead);
+    weights[index] = w;
+    totalWeight += w;
+  }
+  if (totalWeight <= 0) return null;
+
+  const bodyCells = dominantClusterCells(grid, cells, weights);
+  let sumL = 0;
+  let sumA = 0;
+  let sumB = 0;
+  let sumWeight = 0;
+  let sampleCount = 0;
+  for (const index of bodyCells) {
+    const w = weights[index] ?? 0;
+    sumL += (grid.L[index] ?? 0) * w;
+    sumA += (grid.a[index] ?? 0) * w;
+    sumB += (grid.b[index] ?? 0) * w;
+    sumWeight += w;
+    sampleCount += grid.pixelWeight[index] ?? 0;
+  }
+  if (sumWeight <= 0) return null;
+  const finalLab: Oklab = {
+    L: sumL / sumWeight,
+    a: sumA / sumWeight,
+    b: sumB / sumWeight,
+  };
+  let spreadSum = 0;
+  for (const index of bodyCells) {
+    const w = weights[index] ?? 0;
+    spreadSum +=
+      w *
+      distanceSq(
+        {
+          L: grid.L[index] ?? 0,
+          a: grid.a[index] ?? 0,
+          b: grid.b[index] ?? 0,
+        },
+        finalLab,
+      );
+  }
+  const spread = Math.sqrt(spreadSum / sumWeight);
+  return {
+    lab: finalLab,
+    sampleCount: Math.round(sampleCount),
+    spread,
+  };
+}
+
+function estimateGlareFraction(
+  grid: AnalysisGrid,
+  mask: Uint8Array,
+  bodyLab: Oklab,
+): number {
+  const cells: number[] = [];
+  const weights = new Float32Array(grid.width * grid.height);
+  let goodPixelWeight = 0;
+  let pixelTotal = 0;
+  for (let index = 0; index < mask.length; index += 1) {
+    if (!mask[index]) continue;
+    const weight = grid.pixelWeight[index] ?? 0;
+    if (weight <= 0) continue;
+    cells.push(index);
+    weights[index] = weight;
+    pixelTotal += weight;
+    if ((grid.glare[index] ?? 0) < 1 && (grid.dead[index] ?? 0) < 1) {
+      goodPixelWeight += weight;
+    }
+  }
+  if (pixelTotal <= 0 || goodPixelWeight <= 0) return 0;
+  const pHigh = weightedQuantile(cells, grid.L, weights, TRIM_HIGH);
+  const medianChroma = weightedQuantile(cells, grid.chroma, weights, 0.5);
+  const chroma = Math.hypot(bodyLab.a, bodyLab.b);
+  let clippedWeight = 0;
+  let sheenWeight = 0;
+  for (const index of cells) {
+    const weight = grid.pixelWeight[index] ?? 0;
+    clippedWeight += weight * (grid.glare[index] ?? 0);
+    if (chroma >= COLORED_CHROMA) {
+      const L = grid.L[index] ?? 0;
+      const cellChroma = grid.chroma[index] ?? 0;
+      if (L > pHigh && cellChroma < medianChroma * 0.85) {
+        sheenWeight += weight;
+      }
+    }
+  }
+  return clampUnit((clippedWeight + sheenWeight * 0.5) / pixelTotal);
+}
+
+function estimateAutoWhiteBalance(
+  grid: AnalysisGrid,
+  yarnMask: Uint8Array,
+): WhiteBalanceGain | null {
+  const total = grid.width * grid.height;
+  let totalPixelWeight = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (grid.usable[index]) totalPixelWeight += grid.pixelWeight[index] ?? 0;
+  }
+  if (totalPixelWeight <= 0) return null;
+  let candidateWeight = 0;
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let weightedSum = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (!grid.usable[index] || yarnMask[index]) continue;
+    const L = grid.L[index] ?? 0;
+    const chroma = grid.chroma[index] ?? 0;
+    if (L < WB_MIN_LIGHTNESS || L > 0.985) continue;
+    if (chroma > WB_NEUTRAL_CHROMA) continue;
+    if ((grid.glare[index] ?? 0) > 0.35) continue;
+    if ((grid.dead[index] ?? 0) > 0.5) continue;
+    const texture = grid.texture[index] ?? 0;
+    const pixelWeight = grid.pixelWeight[index] ?? 0;
+    const neutral = clampUnit(1 - chroma / WB_NEUTRAL_CHROMA);
+    const smooth = 1 / (1 + texture * 4);
+    const brightness = Math.pow(L, 8);
+    const w = pixelWeight * smooth * brightness * neutral;
+    if (w <= 0) continue;
+    candidateWeight += pixelWeight;
+    sumR += (grid.meanR[index] ?? 0) * w;
+    sumG += (grid.meanG[index] ?? 0) * w;
+    sumB += (grid.meanB[index] ?? 0) * w;
+    weightedSum += w;
+  }
+  if (weightedSum <= 0) return null;
+  if (candidateWeight < totalPixelWeight * WB_MIN_AREA_SHARE) return null;
+  const r = sumR / weightedSum;
+  const g = sumG / weightedSum;
+  const b = sumB / weightedSum;
+  const target = (r + g + b) / 3;
+  if (!Number.isFinite(target) || target <= 1e-5) return null;
+  const gain: WhiteBalanceGain = {
+    r: clamp(target / Math.max(r, 1e-4), WB_GAIN_MIN, WB_GAIN_MAX),
+    g: clamp(target / Math.max(g, 1e-4), WB_GAIN_MIN, WB_GAIN_MAX),
+    b: clamp(target / Math.max(b, 1e-4), WB_GAIN_MIN, WB_GAIN_MAX),
+  };
+  // A near-neutral image needs no correction.
+  if (
+    Math.abs(gain.r - 1) < 0.015 &&
+    Math.abs(gain.g - 1) < 0.015 &&
+    Math.abs(gain.b - 1) < 0.015
+  ) {
+    return null;
+  }
+  return gain;
+}
+
+type Segmentation = {
+  winner: RegionStats;
+  second: RegionStats | null;
+};
+
+function segmentYarn(grid: AnalysisGrid): Segmentation | null {
+  const regions = collectRegions(grid);
+  if (regions.length === 0) return null;
+  const winner = regions[0]!;
+  const winnerLab: Oklab = {
+    L: winner.meanL,
+    a: winner.meanA,
+    b: winner.meanB,
+  };
+  const winnerSet = new Uint8Array(grid.width * grid.height);
+  for (const index of winner.cells) winnerSet[index] = 1;
+  let second: RegionStats | null = null;
+  for (let index = 1; index < regions.length; index += 1) {
+    const region = regions[index]!;
+    const distance = Math.sqrt(
+      distanceSq(
+        { L: region.meanL, a: region.meanA, b: region.meanB },
+        winnerLab,
+      ),
+    );
+    if (distance < MIXED_DISTANCE) continue;
+    let overlap = 0;
+    for (const cell of region.cells) {
+      if (winnerSet[cell]) overlap += 1;
+    }
+    if (overlap > region.cells.length * 0.2) continue;
+    second = region;
+    break;
+  }
+  return { winner, second };
+}
+
+const MASK_COLOR_RADIUS = 0.12;
+
+function buildRegionMask(
+  grid: AnalysisGrid,
+  regionCells: readonly number[],
+  bodyLab: Oklab,
+  textureGate: number,
+): Uint8Array {
+  const { width, height } = grid;
+  const total = width * height;
+  const seed = new Uint8Array(total);
+  let seedCount = 0;
+  for (const index of regionCells) {
+    if ((grid.texture[index] ?? 0) < textureGate) continue;
+    const distance = Math.sqrt(
+      distanceSq(
+        {
+          L: grid.L[index] ?? 0,
+          a: grid.a[index] ?? 0,
+          b: grid.b[index] ?? 0,
+        },
+        bodyLab,
+      ),
+    );
+    if (distance > MASK_COLOR_RADIUS) continue;
+    seed[index] = 1;
+    seedCount += 1;
+  }
+  if (seedCount === 0) return fillRegionHoles(grid, [...regionCells]);
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  const components: number[][] = [];
+  for (let start = 0; start < total; start += 1) {
+    if (!seed[start] || visited[start]) continue;
+    const cells: number[] = [];
+    let head = 0;
+    let tail = 0;
+    queue[tail] = start;
+    tail += 1;
+    visited[start] = 1;
+    while (head < tail) {
+      const index = queue[head]!;
+      head += 1;
+      cells.push(index);
+      const gx = index % width;
+      const gy = Math.floor(index / width);
+      for (const [dx, dy] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ] as const) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const next = ny * width + nx;
+        if (!seed[next] || visited[next]) continue;
+        visited[next] = 1;
+        queue[tail] = next;
+        tail += 1;
+      }
+    }
+    components.push(cells);
+  }
+  let largest = 0;
+  for (const component of components) {
+    largest = Math.max(largest, component.length);
+  }
+  const keep: number[] = [];
+  for (const component of components) {
+    if (component.length >= largest * 0.25) keep.push(...component);
+  }
+  return fillRegionHoles(grid, keep.length > 0 ? keep : [...regionCells]);
+}
+
+function dilateMask(
+  grid: AnalysisGrid,
+  mask: Uint8Array,
+  radius: number,
+): Uint8Array {
+  const { width, height } = grid;
+  const total = width * height;
+  const out = new Uint8Array(total);
+  for (let index = 0; index < total; index += 1) {
+    if (!mask[index]) continue;
+    const gx = index % width;
+    const gy = Math.floor(index / width);
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      const ny = gy + dy;
+      if (ny < 0 || ny >= height) continue;
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        const nx = gx + dx;
+        if (nx < 0 || nx >= width) continue;
+        out[ny * width + nx] = 1;
+      }
+    }
+  }
+  return out;
+}
+
+function readingFromGrid(
+  grid: AnalysisGrid,
+  segmentation: Segmentation,
+): YarnColorAutoReading {
+  const estimate = estimateBodyColor(grid, segmentation.winner.cells);
+  if (!estimate) return emptyAutoReading();
+  const hex = oklabToHex(estimate.lab);
+  const chroma = Math.hypot(estimate.lab.a, estimate.lab.b);
+  const mixed =
+    segmentation.second !== null &&
+    segmentation.second.score >= segmentation.winner.score * MIXED_SCORE_RATIO;
+  const mask = buildRegionMask(
+    grid,
+    segmentation.winner.cells,
+    estimate.lab,
+    grid.hasTexture
+      ? Math.max(0.05, segmentation.winner.meanTexture * 0.25)
+      : 0,
+  );
+  const glareFraction = estimateGlareFraction(grid, mask, estimate.lab);
   let quality: YarnColorQuality = "good";
-  if (finalLab.L < DARK_LIGHTNESS) quality = "dark";
+  if (estimate.lab.L < DARK_LIGHTNESS) quality = "dark";
   else if (mixed) quality = "mixed";
   else if (
-    glareFraction >= (colored ? GLARE_FRACTION_COLORED : GLARE_FRACTION_NEUTRAL)
+    glareFraction >=
+    (chroma >= COLORED_CHROMA ? GLARE_FRACTION_COLORED : GLARE_FRACTION_NEUTRAL)
   ) {
     quality = "glare";
   }
+  let maskCount = 0;
+  let minX = grid.width;
+  let minY = grid.height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let gy = 0; gy < grid.height; gy += 1) {
+    for (let gx = 0; gx < grid.width; gx += 1) {
+      if (!mask[gy * grid.width + gx]) continue;
+      maskCount += 1;
+      minX = Math.min(minX, gx);
+      maxX = Math.max(maxX, gx);
+      minY = Math.min(minY, gy);
+      maxY = Math.max(maxY, gy);
+    }
+  }
+  const total = grid.width * grid.height;
+  const coverage = total > 0 ? maskCount / total : 0;
+  const bounds: ColorRegion =
+    maxX < minX || maxY < minY
+      ? { x: 0, y: 0, width: 0, height: 0 }
+      : {
+          x: minX / grid.width,
+          y: minY / grid.height,
+          width: (maxX - minX + 1) / grid.width,
+          height: (maxY - minY + 1) / grid.height,
+        };
 
-  const dominance = totalWeightAll > 0 ? winner.weight / totalWeightAll : 0;
-  const tightness = 1 / (1 + spread * 10);
+  const totalWeight = segmentation.winner.weight;
+  const dominance =
+    totalWeight > 0
+      ? totalWeight / (totalWeight + (segmentation.second?.weight ?? 0))
+      : 0;
+  const tightness = 1 / (1 + estimate.spread * 10);
   let confidence = clamp(
-    dominance * 0.55 + tightness * 0.45 - glareFraction * 0.6,
+    coverage * 1.4 * 0.3 +
+      dominance * 0.25 +
+      tightness * 0.35 +
+      segmentation.winner.meanTexture * 0.1 -
+      glareFraction * 0.5,
     0,
     1,
   );
@@ -786,1521 +1478,28 @@ export function extractYarnColorFromImageData(
     quality,
     hint: HINTS[quality],
     confidence,
-    sampleCount,
+    sampleCount: estimate.sampleCount,
     glareFraction,
-    spread,
-  };
-}
-
-/* --------------------------------------------------------------------------
- * Automatic repeating-color detection and non-destructive shade adjustment.
- * ------------------------------------------------------------------------ */
-
-export type YarnColorAdjust = {
-  /** Lightness shift in OKLab, clamped to -0.20..0.20. */
-  lightness: number;
-  /** Chroma scale in OKLab, clamped to -0.12..0.12. */
-  richness: number;
-  /** Warm/cool shift in OKLab, clamped to -0.12..0.12. */
-  warmth: number;
-};
-
-export const YARN_COLOR_ADJUST_LIMITS = {
-  lightness: 0.2,
-  richness: 0.12,
-  warmth: 0.12,
-} as const;
-
-export const YARN_COLOR_ADJUST_DEFAULT: YarnColorAdjust = {
-  lightness: 0,
-  richness: 0,
-  warmth: 0,
-};
-
-export type YarnPreviewMask = {
-  width: number;
-  height: number;
-  /** Row-major grid cells, 1 where the detected repeating yarn sits. */
-  cells: Uint8Array;
-};
-
-export type YarnColorAutoReading = YarnColorReading & {
-  /** Low resolution preview mask of the detected yarn family. */
-  mask: YarnPreviewMask;
-  /** Normalized bounds (0..1) of the main connected yarn region. */
-  bounds: ColorRegion;
-  /** Share of the analysis grid covered by the detected yarn family. */
-  coverage: number;
-  mode: "auto" | "seed";
-};
-
-export type YarnAutoDetectOptions = {
-  /** Normalized 0..1 tap point. Omit for whole-photo automatic detection. */
-  seedPoint?: ColorPoint | null;
-  whiteBalanceGain?: WhiteBalanceGain | null;
-  /** Longest side of the analysis grid, clamped to 24..160. */
-  maxGridSize?: number;
-};
-
-const AUTO_MAX_GRID = 120;
-const AUTO_CHROMA_SPLIT = 0.03;
-const AUTO_GLARE_MAX = 248;
-const AUTO_DEAD_MAX = 12;
-const AUTO_GLARE_FRACTION_COLORED = 0.16;
-const AUTO_GLARE_FRACTION_NEUTRAL = 0.35;
-const AUTO_DARK_LIGHTNESS = 0.15;
-const AUTO_TEXTURE_FLOOR = 0.004;
-const AUTO_TEXTURE_FULL = 0.045;
-
-const SRGB_TO_LINEAR_LUT = new Float32Array(256);
-for (let index = 0; index < 256; index += 1) {
-  SRGB_TO_LINEAR_LUT[index] = srgbToLinear(index / 255);
-}
-
-function emptyAutoReading(mode: "auto" | "seed"): YarnColorAutoReading {
-  return {
-    ...unreadableReading(),
-    mask: { width: 0, height: 0, cells: new Uint8Array(0) },
-    bounds: { x: 0, y: 0, width: 0, height: 0 },
-    coverage: 0,
-    mode,
-  };
-}
-
-type AnalysisGrid = {
-  width: number;
-  height: number;
-  L: Float32Array;
-  a: Float32Array;
-  b: Float32Array;
-  fallbackL: Float32Array;
-  fallbackA: Float32Array;
-  fallbackB: Float32Array;
-  chroma: Float32Array;
-  rawTexture: Float32Array;
-  texture: Float32Array;
-  baseWeight: Float32Array;
-  glare: Float32Array;
-  dead: Float32Array;
-  goodCount: Float32Array;
-  allCount: Float32Array;
-  usable: Uint8Array;
-  hasTexture: boolean;
-};
-
-function buildAnalysisGrid(
-  imageData: RgbaImage,
-  maxGridSize: number,
-  gain: WhiteBalanceGain,
-): AnalysisGrid {
-  const { width, height, data } = imageData;
-  const scale = Math.min(1, maxGridSize / Math.max(width, height));
-  const gridWidth = Math.max(1, Math.round(width * scale));
-  const gridHeight = Math.max(1, Math.round(height * scale));
-  const total = gridWidth * gridHeight;
-  const grid: AnalysisGrid = {
-    width: gridWidth,
-    height: gridHeight,
-    L: new Float32Array(total),
-    a: new Float32Array(total),
-    b: new Float32Array(total),
-    fallbackL: new Float32Array(total),
-    fallbackA: new Float32Array(total),
-    fallbackB: new Float32Array(total),
-    chroma: new Float32Array(total),
-    rawTexture: new Float32Array(total),
-    texture: new Float32Array(total),
-    baseWeight: new Float32Array(total),
-    glare: new Float32Array(total),
-    dead: new Float32Array(total),
-    goodCount: new Float32Array(total),
-    allCount: new Float32Array(total),
-    usable: new Uint8Array(total),
-    hasTexture: false,
-  };
-  const withinStd = new Float32Array(total);
-
-  for (let gy = 0; gy < gridHeight; gy += 1) {
-    const yStart = Math.floor((gy * height) / gridHeight);
-    const yEnd = Math.max(
-      yStart + 1,
-      Math.min(height, Math.floor(((gy + 1) * height) / gridHeight)),
-    );
-    const y0 = yStart + Math.floor((yEnd - yStart) * 0.25);
-    const y1 = yStart + Math.floor((yEnd - yStart) * 0.75);
-    const ys = y1 > y0 && y1 < yEnd ? [y0, y1] : [Math.min(yEnd - 1, y0)];
-    for (let gx = 0; gx < gridWidth; gx += 1) {
-      const xStart = Math.floor((gx * width) / gridWidth);
-      const xEnd = Math.max(
-        xStart + 1,
-        Math.min(width, Math.floor(((gx + 1) * width) / gridWidth)),
-      );
-      const x0 = xStart + Math.floor((xEnd - xStart) * 0.25);
-      const x1 = xStart + Math.floor((xEnd - xStart) * 0.75);
-      const xs = x1 > x0 && x1 < xEnd ? [x0, x1] : [Math.min(xEnd - 1, x0)];
-
-      let allSumL = 0;
-      let allSumA = 0;
-      let allSumB = 0;
-      let allCount = 0;
-      let goodSumL = 0;
-      let goodSumA = 0;
-      let goodSumB = 0;
-      let goodCount = 0;
-      let clipped = 0;
-      let dead = 0;
-      let sampleSumL = 0;
-      let sampleSumL2 = 0;
-      let sampleCount = 0;
-
-      for (const py of ys) {
-        for (const px of xs) {
-          const offset = (py * width + px) * 4;
-          const alpha = data[offset + 3];
-          if (alpha !== undefined && alpha < 128) continue;
-          const rawByte = (value: number | undefined): number =>
-            typeof value === "number" && Number.isFinite(value)
-              ? clamp(Math.round(value), 0, 255)
-              : 0;
-          const rawR = rawByte(data[offset]);
-          const rawG = rawByte(data[offset + 1]);
-          const rawB = rawByte(data[offset + 2]);
-          const rawMax = Math.max(rawR, rawG, rawB);
-          const linear = {
-            r: clampUnit(SRGB_TO_LINEAR_LUT[rawR] * gain.r),
-            g: clampUnit(SRGB_TO_LINEAR_LUT[rawG] * gain.g),
-            b: clampUnit(SRGB_TO_LINEAR_LUT[rawB] * gain.b),
-          };
-          const lab = linearRgbToOklab(linear);
-          allSumL += lab.L;
-          allSumA += lab.a;
-          allSumB += lab.b;
-          allCount += 1;
-          sampleSumL += lab.L;
-          sampleSumL2 += lab.L * lab.L;
-          sampleCount += 1;
-          if (rawMax >= AUTO_GLARE_MAX) {
-            clipped += 1;
-          } else if (rawMax <= AUTO_DEAD_MAX) {
-            dead += 1;
-          } else {
-            goodSumL += lab.L;
-            goodSumA += lab.a;
-            goodSumB += lab.b;
-            goodCount += 1;
-          }
-        }
-      }
-
-      const index = gy * gridWidth + gx;
-      if (allCount > 0) {
-        grid.usable[index] = 1;
-        grid.allCount[index] = allCount;
-        grid.goodCount[index] = goodCount;
-        grid.fallbackL[index] = allSumL / allCount;
-        grid.fallbackA[index] = allSumA / allCount;
-        grid.fallbackB[index] = allSumB / allCount;
-        grid.L[index] =
-          goodCount > 0 ? goodSumL / goodCount : allSumL / allCount;
-        grid.a[index] =
-          goodCount > 0 ? goodSumA / goodCount : allSumA / allCount;
-        grid.b[index] =
-          goodCount > 0 ? goodSumB / goodCount : allSumB / allCount;
-        grid.chroma[index] = Math.hypot(grid.a[index] ?? 0, grid.b[index] ?? 0);
-        grid.glare[index] = clipped / allCount;
-        grid.dead[index] = dead / allCount;
-        if (sampleCount > 1) {
-          const mean = sampleSumL / sampleCount;
-          const variance = Math.max(0, sampleSumL2 / sampleCount - mean * mean);
-          withinStd[index] = Math.sqrt(variance);
-        }
-      }
-    }
-  }
-
-  // High-frequency luminance ripple across neighbouring cells catches the
-  // fine strand bands of wound yarn even when one cell is smooth.
-  const neighborRipple = new Float32Array(total);
-  for (let gy = 0; gy < gridHeight; gy += 1) {
-    for (let gx = 0; gx < gridWidth; gx += 1) {
-      const index = gy * gridWidth + gx;
-      if (!grid.usable[index]) continue;
-      const center = grid.L[index] ?? 0;
-      let sum = 0;
-      let count = 0;
-      const neighbours = [
-        [gx - 1, gy],
-        [gx + 1, gy],
-        [gx, gy - 1],
-        [gx, gy + 1],
-      ] as const;
-      for (const [nx, ny] of neighbours) {
-        if (nx < 0 || ny < 0 || nx >= gridWidth || ny >= gridHeight) continue;
-        const neighbour = ny * gridWidth + nx;
-        if (!grid.usable[neighbour]) continue;
-        sum += Math.abs(center - (grid.L[neighbour] ?? 0));
-        count += 1;
-      }
-      if (count > 0) neighborRipple[index] = sum / count;
-    }
-  }
-
-  for (let gy = 0; gy < gridHeight; gy += 1) {
-    for (let gx = 0; gx < gridWidth; gx += 1) {
-      const index = gy * gridWidth + gx;
-      if (!grid.usable[index]) continue;
-      const rawTexture = Math.max(
-        withinStd[index] ?? 0,
-        (neighborRipple[index] ?? 0) * 0.35,
-      );
-      grid.rawTexture[index] = rawTexture;
-      grid.texture[index] = clampUnit(
-        (rawTexture - AUTO_TEXTURE_FLOOR) /
-          (AUTO_TEXTURE_FULL - AUTO_TEXTURE_FLOOR),
-      );
-      const nx = (gx + 0.5) / gridWidth;
-      const ny = (gy + 0.5) / gridHeight;
-      const edge = Math.min(nx, 1 - nx, ny, 1 - ny);
-      const border = clampUnit(edge / 0.15);
-      const borderWeight = 0.55 + 0.45 * border;
-      const glare = grid.glare[index] ?? 0;
-      const dead = grid.dead[index] ?? 0;
-      const goodFactor = (grid.goodCount[index] ?? 0) > 0 ? 1 : 0.15;
-      grid.baseWeight[index] =
-        borderWeight * (1 - 0.75 * glare) * (1 - 0.75 * dead) * goodFactor;
-    }
-  }
-
-  let texturedCells = 0;
-  for (let index = 0; index < total; index += 1) {
-    if (grid.usable[index] && (withinStd[index] ?? 0) >= 0.012) {
-      texturedCells += 1;
-    }
-  }
-  grid.hasTexture = texturedCells >= Math.max(2, Math.round(total * 0.002));
-  return grid;
-}
-
-type FamilyCandidate = {
-  L: number;
-  a: number;
-  b: number;
-  chroma: number;
-  colored: boolean;
-};
-
-type FamilyResult = {
-  candidate: FamilyCandidate;
-  members: Uint8Array;
-  score: number;
-  mass: number;
-  meanL: number;
-  meanA: number;
-  meanB: number;
-  meanChroma: number;
-  meanTexture: number;
-  connectedness: number;
-  mainBounds: ColorRegion;
-  mainWeight: number;
-  memberCount: number;
-  strongColoredWeight: number;
-};
-
-type BoundingBox = {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-  weight: number;
-  count: number;
-};
-
-function largestConnectedComponent(
-  grid: AnalysisGrid,
-  members: Uint8Array,
-  weights: Float32Array,
-): { box: BoundingBox; weight: number } {
-  const { width, height } = grid;
-  const total = width * height;
-  const visited = new Uint8Array(total);
-  const queue = new Int32Array(total);
-  let best: BoundingBox = {
-    minX: width,
-    minY: height,
-    maxX: -1,
-    maxY: -1,
-    weight: 0,
-    count: 0,
-  };
-  for (let start = 0; start < total; start += 1) {
-    if (!members[start] || visited[start]) continue;
-    let head = 0;
-    let tail = 0;
-    queue[tail] = start;
-    tail += 1;
-    visited[start] = 1;
-    const box: BoundingBox = {
-      minX: width,
-      minY: height,
-      maxX: -1,
-      maxY: -1,
-      weight: 0,
-      count: 0,
-    };
-    while (head < tail) {
-      const index = queue[head] ?? 0;
-      head += 1;
-      const gx = index % width;
-      const gy = Math.floor(index / width);
-      box.minX = Math.min(box.minX, gx);
-      box.maxX = Math.max(box.maxX, gx);
-      box.minY = Math.min(box.minY, gy);
-      box.maxY = Math.max(box.maxY, gy);
-      box.weight += weights[index] ?? 0;
-      box.count += 1;
-      const neighbours = [
-        [gx - 1, gy],
-        [gx + 1, gy],
-        [gx, gy - 1],
-        [gx, gy + 1],
-      ] as const;
-      for (const [nx, ny] of neighbours) {
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const next = ny * width + nx;
-        if (!members[next] || visited[next]) continue;
-        visited[next] = 1;
-        queue[tail] = next;
-        tail += 1;
-      }
-    }
-    if (box.weight > best.weight) best = box;
-  }
-  return { box: best, weight: best.weight };
-}
-
-function boundsFromBox(grid: AnalysisGrid, box: BoundingBox): ColorRegion {
-  if (box.maxX < box.minX || box.maxY < box.minY) {
-    return { x: 0, y: 0, width: 0, height: 0 };
-  }
-  return {
-    x: box.minX / grid.width,
-    y: box.minY / grid.height,
-    width: (box.maxX - box.minX + 1) / grid.width,
-    height: (box.maxY - box.minY + 1) / grid.height,
-  };
-}
-
-function smoothHistogram2D(
-  histogram: Float32Array,
-  size: number,
-): Float32Array {
-  const temp = new Float32Array(histogram.length);
-  const out = new Float32Array(histogram.length);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const index = y * size + x;
-      temp[index] =
-        (histogram[y * size + Math.max(0, x - 1)] ?? 0) * 0.25 +
-        (histogram[index] ?? 0) * 0.5 +
-        (histogram[y * size + Math.min(size - 1, x + 1)] ?? 0) * 0.25;
-    }
-  }
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const index = y * size + x;
-      out[index] =
-        (temp[Math.max(0, y - 1) * size + x] ?? 0) * 0.25 +
-        (temp[index] ?? 0) * 0.5 +
-        (temp[Math.min(size - 1, y + 1) * size + x] ?? 0) * 0.25;
-    }
-  }
-  return out;
-}
-
-function smoothHistogram3D(
-  histogram: Float32Array,
-  sizeL: number,
-  sizeAB: number,
-): Float32Array {
-  const strideL = sizeAB * sizeAB;
-  const tempA = new Float32Array(histogram.length);
-  const tempB = new Float32Array(histogram.length);
-  const out = new Float32Array(histogram.length);
-  for (let l = 0; l < sizeL; l += 1) {
-    for (let b = 0; b < sizeAB; b += 1) {
-      for (let a = 0; a < sizeAB; a += 1) {
-        const index = l * strideL + b * sizeAB + a;
-        tempA[index] =
-          (histogram[l * strideL + b * sizeAB + Math.max(0, a - 1)] ?? 0) *
-            0.25 +
-          (histogram[index] ?? 0) * 0.5 +
-          (histogram[l * strideL + b * sizeAB + Math.min(sizeAB - 1, a + 1)] ??
-            0) *
-            0.25;
-      }
-    }
-  }
-  for (let l = 0; l < sizeL; l += 1) {
-    for (let b = 0; b < sizeAB; b += 1) {
-      for (let a = 0; a < sizeAB; a += 1) {
-        const index = l * strideL + b * sizeAB + a;
-        tempB[index] =
-          (tempA[l * strideL + Math.max(0, b - 1) * sizeAB + a] ?? 0) * 0.25 +
-          (tempA[index] ?? 0) * 0.5 +
-          (tempA[l * strideL + Math.min(sizeAB - 1, b + 1) * sizeAB + a] ?? 0) *
-            0.25;
-      }
-    }
-  }
-  for (let l = 0; l < sizeL; l += 1) {
-    for (let b = 0; b < sizeAB; b += 1) {
-      for (let a = 0; a < sizeAB; a += 1) {
-        const index = l * strideL + b * sizeAB + a;
-        out[index] =
-          (tempB[Math.max(0, l - 1) * strideL + b * sizeAB + a] ?? 0) * 0.25 +
-          (tempB[index] ?? 0) * 0.5 +
-          (tempB[Math.min(sizeL - 1, l + 1) * strideL + b * sizeAB + a] ?? 0) *
-            0.25;
-      }
-    }
-  }
-  return out;
-}
-
-function findFamilyCandidates(grid: AnalysisGrid): FamilyCandidate[] {
-  const candidates: FamilyCandidate[] = [];
-  const total = grid.width * grid.height;
-
-  // Colored families: soft bins in OKLab (a, b), so sheen, body and creases
-  // of one yarn share a peak regardless of their lightness.
-  const coloredStep = 0.025;
-  const coloredSize = 28;
-  const coloredOrigin = -0.35;
-  const coloredHistogram = new Float32Array(coloredSize * coloredSize);
-  for (let index = 0; index < total; index += 1) {
-    if (!grid.usable[index]) continue;
-    const chroma = grid.chroma[index] ?? 0;
-    if (chroma < AUTO_CHROMA_SPLIT) continue;
-    if ((grid.glare[index] ?? 0) > 0.75) continue;
-    if ((grid.dead[index] ?? 0) > 0.8) continue;
-    const weight = grid.baseWeight[index] ?? 0;
-    if (weight <= 0) continue;
-    const fa = ((grid.a[index] ?? 0) - coloredOrigin) / coloredStep;
-    const fb = ((grid.b[index] ?? 0) - coloredOrigin) / coloredStep;
-    const a0 = Math.floor(fa);
-    const b0 = Math.floor(fb);
-    if (a0 < 0 || b0 < 0 || a0 >= coloredSize - 1 || b0 >= coloredSize - 1)
-      continue;
-    const ta = fa - a0;
-    const tb = fb - b0;
-    coloredHistogram[b0 * coloredSize + a0] =
-      (coloredHistogram[b0 * coloredSize + a0] ?? 0) +
-      weight * (1 - ta) * (1 - tb);
-    coloredHistogram[b0 * coloredSize + a0 + 1] =
-      (coloredHistogram[b0 * coloredSize + a0 + 1] ?? 0) +
-      weight * ta * (1 - tb);
-    coloredHistogram[(b0 + 1) * coloredSize + a0] =
-      (coloredHistogram[(b0 + 1) * coloredSize + a0] ?? 0) +
-      weight * (1 - ta) * tb;
-    coloredHistogram[(b0 + 1) * coloredSize + a0 + 1] =
-      (coloredHistogram[(b0 + 1) * coloredSize + a0 + 1] ?? 0) +
-      weight * ta * tb;
-  }
-  const smoothedColored = smoothHistogram2D(coloredHistogram, coloredSize);
-  const coloredPeaks: { x: number; y: number; value: number }[] = [];
-  for (let y = 0; y < coloredSize; y += 1) {
-    for (let x = 0; x < coloredSize; x += 1) {
-      const value = smoothedColored[y * coloredSize + x] ?? 0;
-      if (value <= 0) continue;
-      coloredPeaks.push({ x, y, value });
-    }
-  }
-  coloredPeaks.sort((first, second) => second.value - first.value);
-  const chosenColored: { x: number; y: number }[] = [];
-  for (const peak of coloredPeaks) {
-    if (chosenColored.length >= 7) break;
-    if (
-      chosenColored.some(
-        (other) => Math.hypot(peak.x - other.x, peak.y - other.y) < 2.2,
-      )
-    ) {
-      continue;
-    }
-    chosenColored.push({ x: peak.x, y: peak.y });
-  }
-  for (const peak of chosenColored) {
-    const ca = coloredOrigin + (peak.x + 0.5) * coloredStep;
-    const cb = coloredOrigin + (peak.y + 0.5) * coloredStep;
-    let sumL = 0;
-    let sumA = 0;
-    let sumB = 0;
-    let sumW = 0;
-    for (let index = 0; index < total; index += 1) {
-      if (!grid.usable[index]) continue;
-      const chroma = grid.chroma[index] ?? 0;
-      if (chroma < AUTO_CHROMA_SPLIT) continue;
-      const a = grid.a[index] ?? 0;
-      const b = grid.b[index] ?? 0;
-      const dist = Math.hypot(a - ca, b - cb);
-      if (dist > 0.034) continue;
-      const weight = grid.baseWeight[index] ?? 0;
-      sumL += (grid.L[index] ?? 0) * weight;
-      sumA += a * weight;
-      sumB += b * weight;
-      sumW += weight;
-    }
-    if (sumW <= 0) continue;
-    const a = sumA / sumW;
-    const b = sumB / sumW;
-    candidates.push({
-      L: sumL / sumW,
-      a,
-      b,
-      chroma: Math.hypot(a, b),
-      colored: true,
-    });
-  }
-
-  // Neutral families: white, cream, silver, grey and black yarn share low
-  // chroma, so lightness and a small tint window define the family.
-  const lStep = 0.08;
-  const lSize = 13;
-  const abStep = 0.02;
-  const abSize = 7;
-  const abOrigin = -0.07;
-  const neutralHistogram = new Float32Array(lSize * abSize * abSize);
-  for (let index = 0; index < total; index += 1) {
-    if (!grid.usable[index]) continue;
-    const chroma = grid.chroma[index] ?? 0;
-    if (chroma >= AUTO_CHROMA_SPLIT) continue;
-    if ((grid.glare[index] ?? 0) > 0.75) continue;
-    if ((grid.dead[index] ?? 0) > 0.8) continue;
-    const weight = grid.baseWeight[index] ?? 0;
-    if (weight <= 0) continue;
-    const fl = (grid.L[index] ?? 0) / lStep;
-    const l0 = Math.max(0, Math.min(lSize - 1, Math.floor(fl)));
-    const tl = clampUnit(fl - l0);
-    const fa = ((grid.a[index] ?? 0) - abOrigin) / abStep;
-    const fb = ((grid.b[index] ?? 0) - abOrigin) / abStep;
-    const a0 = Math.floor(fa);
-    const b0 = Math.floor(fb);
-    if (a0 < 0 || b0 < 0 || a0 >= abSize - 1 || b0 >= abSize - 1) continue;
-    const ta = fa - a0;
-    const tb = fb - b0;
-    const l1 = Math.min(lSize - 1, l0 + 1);
-    for (const [l, lw] of [
-      [l0, 1 - tl],
-      [l1, tl],
-    ] as const) {
-      const base = l * abSize * abSize;
-      neutralHistogram[base + b0 * abSize + a0] =
-        (neutralHistogram[base + b0 * abSize + a0] ?? 0) +
-        weight * lw * (1 - ta) * (1 - tb);
-      neutralHistogram[base + b0 * abSize + a0 + 1] =
-        (neutralHistogram[base + b0 * abSize + a0 + 1] ?? 0) +
-        weight * lw * ta * (1 - tb);
-      neutralHistogram[base + (b0 + 1) * abSize + a0] =
-        (neutralHistogram[base + (b0 + 1) * abSize + a0] ?? 0) +
-        weight * lw * (1 - ta) * tb;
-      neutralHistogram[base + (b0 + 1) * abSize + a0 + 1] =
-        (neutralHistogram[base + (b0 + 1) * abSize + a0 + 1] ?? 0) +
-        weight * lw * ta * tb;
-    }
-  }
-  const smoothedNeutral = smoothHistogram3D(neutralHistogram, lSize, abSize);
-  const neutralPeaks: { l: number; a: number; b: number; value: number }[] = [];
-  for (let l = 0; l < lSize; l += 1) {
-    for (let b = 0; b < abSize; b += 1) {
-      for (let a = 0; a < abSize; a += 1) {
-        const value =
-          smoothedNeutral[l * abSize * abSize + b * abSize + a] ?? 0;
-        if (value > 0) neutralPeaks.push({ l, a, b, value });
-      }
-    }
-  }
-  neutralPeaks.sort((first, second) => second.value - first.value);
-  const chosenNeutral: { l: number; a: number; b: number }[] = [];
-  for (const peak of neutralPeaks) {
-    if (chosenNeutral.length >= 4) break;
-    if (
-      chosenNeutral.some(
-        (other) =>
-          Math.hypot(
-            (peak.l - other.l) * lStep,
-            (peak.a - other.a) * abStep,
-            (peak.b - other.b) * abStep,
-          ) < 0.12,
-      )
-    ) {
-      continue;
-    }
-    chosenNeutral.push({ l: peak.l, a: peak.a, b: peak.b });
-  }
-  for (const peak of chosenNeutral) {
-    const cl = (peak.l + 0.5) * lStep;
-    const ca = abOrigin + (peak.a + 0.5) * abStep;
-    const cb = abOrigin + (peak.b + 0.5) * abStep;
-    let sumL = 0;
-    let sumA = 0;
-    let sumB = 0;
-    let sumW = 0;
-    for (let index = 0; index < total; index += 1) {
-      if (!grid.usable[index]) continue;
-      if ((grid.chroma[index] ?? 0) >= AUTO_CHROMA_SPLIT) continue;
-      const dl = (grid.L[index] ?? 0) - cl;
-      const da = (grid.a[index] ?? 0) - ca;
-      const db = (grid.b[index] ?? 0) - cb;
-      if (Math.abs(dl) > 0.06 || Math.hypot(da, db) > 0.035) continue;
-      const weight = grid.baseWeight[index] ?? 0;
-      sumL += (grid.L[index] ?? 0) * weight;
-      sumA += (grid.a[index] ?? 0) * weight;
-      sumB += (grid.b[index] ?? 0) * weight;
-      sumW += weight;
-    }
-    if (sumW <= 0) continue;
-    const a = sumA / sumW;
-    const b = sumB / sumW;
-    candidates.push({
-      L: sumL / sumW,
-      a,
-      b,
-      chroma: Math.hypot(a, b),
-      colored: false,
-    });
-  }
-
-  // Always keep a whole-image fallback candidate so uniform test images and
-  // unusual photos still produce a reading.
-  if (candidates.length === 0) {
-    let sumL = 0;
-    let sumA = 0;
-    let sumB = 0;
-    let sumW = 0;
-    for (let index = 0; index < total; index += 1) {
-      if (!grid.usable[index]) continue;
-      const weight = Math.max(grid.baseWeight[index] ?? 0, 0.001);
-      sumL += (grid.L[index] ?? 0) * weight;
-      sumA += (grid.a[index] ?? 0) * weight;
-      sumB += (grid.b[index] ?? 0) * weight;
-      sumW += weight;
-    }
-    if (sumW > 0) {
-      const a = sumA / sumW;
-      const b = sumB / sumW;
-      candidates.push({
-        L: sumL / sumW,
-        a,
-        b,
-        chroma: Math.hypot(a, b),
-        colored: Math.hypot(a, b) >= AUTO_CHROMA_SPLIT,
-      });
-    }
-  }
-  return candidates;
-}
-
-function medianRawTexture(histogram: Float32Array, maxRaw: number): number {
-  let total = 0;
-  for (const value of histogram) total += value;
-  if (total <= 0) return 0;
-  const target = total * 0.5;
-  let accumulated = 0;
-  const binWidth = maxRaw / histogram.length;
-  for (let bin = 0; bin < histogram.length; bin += 1) {
-    accumulated += histogram[bin] ?? 0;
-    if (accumulated >= target) return (bin + 0.5) * binWidth;
-  }
-  return maxRaw;
-}
-
-const TEXTURE_HISTOGRAM_BINS = 32;
-const TEXTURE_HISTOGRAM_MAX = 0.12;
-
-function normalizedTexture(raw: number): number {
-  return clampUnit(
-    (raw - AUTO_TEXTURE_FLOOR) / (AUTO_TEXTURE_FULL - AUTO_TEXTURE_FLOOR),
-  );
-}
-
-function candidateCoreTexture(
-  grid: AnalysisGrid,
-  candidate: FamilyCandidate,
-): number {
-  const total = grid.width * grid.height;
-  const histogram = new Float32Array(TEXTURE_HISTOGRAM_BINS);
-  for (let index = 0; index < total; index += 1) {
-    if (!grid.usable[index]) continue;
-    const chroma = grid.chroma[index] ?? 0;
-    if (candidate.colored !== chroma >= AUTO_CHROMA_SPLIT) continue;
-    const dL = (grid.L[index] ?? 0) - candidate.L;
-    const da = (grid.a[index] ?? 0) - candidate.a;
-    const db = (grid.b[index] ?? 0) - candidate.b;
-    const distance = Math.sqrt(
-      da * da +
-        db * db +
-        (candidate.colored ? Math.min(Math.abs(dL), 0.35) * 0.22 : dL * 0.85) **
-          2,
-    );
-    const radius = candidate.colored ? 0.05 : 0.06;
-    if (distance > radius) continue;
-    const weight = grid.baseWeight[index] ?? 0;
-    const raw = clamp(
-      grid.rawTexture[index] ?? 0,
-      0,
-      TEXTURE_HISTOGRAM_MAX - 1e-4,
-    );
-    const bin = Math.floor(
-      (raw / TEXTURE_HISTOGRAM_MAX) * TEXTURE_HISTOGRAM_BINS,
-    );
-    histogram[bin] = (histogram[bin] ?? 0) + weight;
-  }
-  return normalizedTexture(medianRawTexture(histogram, TEXTURE_HISTOGRAM_MAX));
-}
-
-type ComponentStats = {
-  cells: number[];
-  box: BoundingBox;
-  weight: number;
-  meanL: number;
-  meanA: number;
-  meanB: number;
-  meanChroma: number;
-  texture: number;
-  score: number;
-};
-
-function componentStats(
-  grid: AnalysisGrid,
-  cells: number[],
-  colored: boolean,
-): ComponentStats {
-  let weight = 0;
-  let sumL = 0;
-  let sumA = 0;
-  let sumB = 0;
-  const histogram = new Float32Array(TEXTURE_HISTOGRAM_BINS);
-  let minX = grid.width;
-  let minY = grid.height;
-  let maxX = -1;
-  let maxY = -1;
-  for (const index of cells) {
-    const base = grid.baseWeight[index] ?? 0;
-    if (base <= 0) continue;
-    weight += base;
-    sumL += (grid.L[index] ?? 0) * base;
-    sumA += (grid.a[index] ?? 0) * base;
-    sumB += (grid.b[index] ?? 0) * base;
-    const raw = clamp(
-      grid.rawTexture[index] ?? 0,
-      0,
-      TEXTURE_HISTOGRAM_MAX - 1e-4,
-    );
-    const bin = Math.floor(
-      (raw / TEXTURE_HISTOGRAM_MAX) * TEXTURE_HISTOGRAM_BINS,
-    );
-    histogram[bin] = (histogram[bin] ?? 0) + base;
-    const gx = index % grid.width;
-    const gy = Math.floor(index / grid.width);
-    minX = Math.min(minX, gx);
-    maxX = Math.max(maxX, gx);
-    minY = Math.min(minY, gy);
-    maxY = Math.max(maxY, gy);
-  }
-  const meanL = weight > 0 ? sumL / weight : 0;
-  const meanA = weight > 0 ? sumA / weight : 0;
-  const meanB = weight > 0 ? sumB / weight : 0;
-  const meanChroma = Math.hypot(meanA, meanB);
-  const texture = normalizedTexture(
-    medianRawTexture(histogram, TEXTURE_HISTOGRAM_MAX),
-  );
-  const textureFactor = 0.02 + 0.98 * Math.pow(texture, 1.1);
-  const chromaWeight = colored ? clamp((meanChroma - 0.02) / 0.07, 0, 1.25) : 1;
-  return {
-    cells,
-    box: {
-      minX,
-      minY,
-      maxX,
-      maxY,
-      weight,
-      count: cells.length,
+    spread: estimate.spread,
+    mask: {
+      width: grid.width,
+      height: grid.height,
+      cells: mask,
     },
-    weight,
-    meanL,
-    meanA,
-    meanB,
-    meanChroma,
-    texture,
-    score: weight * textureFactor * chromaWeight,
-  };
-}
-
-function findConnectedComponents(
-  grid: AnalysisGrid,
-  members: Uint8Array,
-): number[][] {
-  const { width, height } = grid;
-  const total = width * height;
-  const visited = new Uint8Array(total);
-  const queue = new Int32Array(total);
-  const components: number[][] = [];
-  for (let start = 0; start < total; start += 1) {
-    if (!members[start] || visited[start]) continue;
-    const cells: number[] = [];
-    let head = 0;
-    let tail = 0;
-    queue[tail] = start;
-    tail += 1;
-    visited[start] = 1;
-    while (head < tail) {
-      const index = queue[head] ?? 0;
-      head += 1;
-      cells.push(index);
-      const gx = index % width;
-      const gy = Math.floor(index / width);
-      const neighbours = [
-        [gx - 1, gy],
-        [gx + 1, gy],
-        [gx, gy - 1],
-        [gx, gy + 1],
-      ] as const;
-      for (const [nx, ny] of neighbours) {
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const next = ny * width + nx;
-        if (!members[next] || visited[next]) continue;
-        visited[next] = 1;
-        queue[tail] = next;
-        tail += 1;
-      }
-    }
-    components.push(cells);
-  }
-  return components;
-}
-
-function evaluateFamily(
-  grid: AnalysisGrid,
-  candidate: FamilyCandidate,
-): FamilyResult {
-  const total = grid.width * grid.height;
-  const rawMembers = new Uint8Array(total);
-  const coreTexture = candidateCoreTexture(grid, candidate);
-  const neutralTextureGate =
-    !candidate.colored && coreTexture > 0.22
-      ? Math.max(0.05, coreTexture * 0.22)
-      : 0;
-  const radius = candidate.colored ? 0.068 : 0.075;
-
-  for (let index = 0; index < total; index += 1) {
-    if (!grid.usable[index]) continue;
-    const chroma = grid.chroma[index] ?? 0;
-    if (candidate.colored !== chroma >= AUTO_CHROMA_SPLIT) continue;
-    const cellL = grid.L[index] ?? 0;
-    const cellA = grid.a[index] ?? 0;
-    const cellB = grid.b[index] ?? 0;
-    const dL = cellL - candidate.L;
-    const da = cellA - candidate.a;
-    const db = cellB - candidate.b;
-    let distance: number;
-    if (candidate.colored) {
-      distance = Math.hypot(da, db, Math.min(Math.abs(dL), 0.35) * 0.22);
-    } else {
-      if ((grid.texture[index] ?? 0) < neutralTextureGate) continue;
-      distance = Math.hypot(da, db, dL * 0.85);
-    }
-    if (distance > radius) continue;
-    if ((grid.baseWeight[index] ?? 0) <= 0) continue;
-    rawMembers[index] = 1;
-  }
-
-  const rawComponents = findConnectedComponents(grid, rawMembers);
-  const allComponents = rawComponents
-    .map((cells) => componentStats(grid, cells, candidate.colored))
-    .filter((component) => component.weight > 0);
-  const texturedComponents = allComponents.filter(
-    (component) => component.texture >= 0.2,
-  );
-  const components =
-    texturedComponents.length > 0 ? texturedComponents : allComponents;
-  if (components.length === 0) {
-    return {
-      candidate,
-      members: new Uint8Array(total),
-      score: 0,
-      mass: 0,
-      meanL: candidate.L,
-      meanA: candidate.a,
-      meanB: candidate.b,
-      meanChroma: candidate.chroma,
-      meanTexture: 0,
-      connectedness: 0,
-      mainBounds: { x: 0, y: 0, width: 0, height: 0 },
-      mainWeight: 0,
-      memberCount: 0,
-      strongColoredWeight: 0,
-    };
-  }
-  components.sort((first, second) => second.score - first.score);
-  const touchesBorder = (box: BoundingBox): boolean =>
-    box.minX === 0 ||
-    box.minY === 0 ||
-    box.maxX === grid.width - 1 ||
-    box.maxY === grid.height - 1;
-  let pool = components;
-  if (components[0] && !touchesBorder(components[0].box)) {
-    const inner = components.filter(
-      (component) => !touchesBorder(component.box),
-    );
-    if (inner.length > 0) pool = inner;
-  }
-  const best = pool[0];
-  if (!best) {
-    return {
-      candidate,
-      members: new Uint8Array(total),
-      score: 0,
-      mass: 0,
-      meanL: candidate.L,
-      meanA: candidate.a,
-      meanB: candidate.b,
-      meanChroma: candidate.chroma,
-      meanTexture: 0,
-      connectedness: 0,
-      mainBounds: { x: 0, y: 0, width: 0, height: 0 },
-      mainWeight: 0,
-      memberCount: 0,
-      strongColoredWeight: 0,
-    };
-  }
-  const familyScore = pool.reduce((sum, component) => sum + component.score, 0);
-  const selected = pool.filter(
-    (component) => component.score >= best.score * 0.3,
-  );
-  const members = new Uint8Array(total);
-  let selectedWeight = 0;
-  let sumL = 0;
-  let sumA = 0;
-  let sumB = 0;
-  let memberCount = 0;
-  const selectedHistogram = new Float32Array(TEXTURE_HISTOGRAM_BINS);
-  for (const component of selected) {
-    for (const index of component.cells) {
-      if (!members[index]) {
-        members[index] = 1;
-        memberCount += 1;
-      }
-      const base = grid.baseWeight[index] ?? 0;
-      selectedWeight += base;
-      sumL += (grid.L[index] ?? 0) * base;
-      sumA += (grid.a[index] ?? 0) * base;
-      sumB += (grid.b[index] ?? 0) * base;
-      const raw = clamp(
-        grid.rawTexture[index] ?? 0,
-        0,
-        TEXTURE_HISTOGRAM_MAX - 1e-4,
-      );
-      const bin = Math.floor(
-        (raw / TEXTURE_HISTOGRAM_MAX) * TEXTURE_HISTOGRAM_BINS,
-      );
-      selectedHistogram[bin] = (selectedHistogram[bin] ?? 0) + base;
-    }
-  }
-  if (selectedWeight <= 0) {
-    return {
-      candidate,
-      members: new Uint8Array(total),
-      score: 0,
-      mass: 0,
-      meanL: candidate.L,
-      meanA: candidate.a,
-      meanB: candidate.b,
-      meanChroma: candidate.chroma,
-      meanTexture: 0,
-      connectedness: 0,
-      mainBounds: { x: 0, y: 0, width: 0, height: 0 },
-      mainWeight: 0,
-      memberCount: 0,
-      strongColoredWeight: 0,
-    };
-  }
-  const meanL = sumL / selectedWeight;
-  const meanA = sumA / selectedWeight;
-  const meanB = sumB / selectedWeight;
-  const meanChroma = Math.hypot(meanA, meanB);
-  const meanTexture = normalizedTexture(
-    medianRawTexture(selectedHistogram, TEXTURE_HISTOGRAM_MAX),
-  );
-  let strongColoredWeight = 0;
-  for (const component of pool) {
-    if (
-      candidate.colored &&
-      component.meanChroma >= 0.06 &&
-      (component.texture >= 0.25 || !grid.hasTexture)
-    ) {
-      strongColoredWeight = Math.max(strongColoredWeight, component.weight);
-    }
-  }
-  return {
-    candidate,
-    members,
-    score: familyScore,
-    mass: selectedWeight,
-    meanL,
-    meanA,
-    meanB,
-    meanChroma,
-    meanTexture,
-    connectedness: selectedWeight > 0 ? best.weight / selectedWeight : 0,
-    mainBounds: boundsFromBox(grid, best.box),
-    mainWeight: best.weight,
-    memberCount,
-    strongColoredWeight,
-  };
-}
-
-type BlendResult = {
-  L: number;
-  a: number;
-  b: number;
-  sampleCount: number;
-  glareFraction: number;
-  spread: number;
-  coverage: number;
-  mask: Uint8Array;
-  bounds: ColorRegion;
-  connectedness: number;
-};
-
-function blendSelectedCells(
-  grid: AnalysisGrid,
-  members: Uint8Array,
-  preferredBounds?: ColorRegion,
-): BlendResult {
-  const total = grid.width * grid.height;
-  let count = 0;
-  for (let index = 0; index < total; index += 1) {
-    if (members[index]) count += 1;
-  }
-  if (count === 0) {
-    return {
-      L: 0,
-      a: 0,
-      b: 0,
-      sampleCount: 0,
-      glareFraction: 0,
-      spread: 0,
-      coverage: 0,
-      mask: new Uint8Array(total),
-      bounds: { x: 0, y: 0, width: 0, height: 0 },
-      connectedness: 0,
-    };
-  }
-
-  let goodWeightTotal = 0;
-  let clippedTotal = 0;
-  let allTotal = 0;
-  for (let index = 0; index < total; index += 1) {
-    if (!members[index]) continue;
-    goodWeightTotal += grid.goodCount[index] ?? 0;
-    clippedTotal += (grid.glare[index] ?? 0) * (grid.allCount[index] ?? 0);
-    allTotal += grid.allCount[index] ?? 0;
-  }
-  const useFallback = goodWeightTotal <= 0;
-
-  const cellWeight = (index: number): number =>
-    useFallback ? (grid.allCount[index] ?? 0) : (grid.goodCount[index] ?? 0);
-  const cellLab = (index: number): Oklab =>
-    useFallback
-      ? {
-          L: grid.fallbackL[index] ?? 0,
-          a: grid.fallbackA[index] ?? 0,
-          b: grid.fallbackB[index] ?? 0,
-        }
-      : {
-          L: grid.L[index] ?? 0,
-          a: grid.a[index] ?? 0,
-          b: grid.b[index] ?? 0,
-        };
-
-  let uniformA = 0;
-  let uniformB = 0;
-  let uniformWeight = 0;
-  for (let index = 0; index < total; index += 1) {
-    if (!members[index]) continue;
-    const weight = cellWeight(index);
-    if (weight <= 0) continue;
-    const lab = cellLab(index);
-    uniformA += lab.a * weight;
-    uniformB += lab.b * weight;
-    uniformWeight += weight;
-  }
-  if (uniformWeight <= 0) {
-    return {
-      L: 0,
-      a: 0,
-      b: 0,
-      sampleCount: 0,
-      glareFraction: 0,
-      spread: 0,
-      coverage: 0,
-      mask: new Uint8Array(total),
-      bounds: { x: 0, y: 0, width: 0, height: 0 },
-      connectedness: 0,
-    };
-  }
-  const uniformChroma = Math.hypot(
-    uniformA / uniformWeight,
-    uniformB / uniformWeight,
-  );
-  // Colored yarn is blended with eye salience: saturated midtones carry more
-  // visual weight than washed-out sheen or deep crease shadows. Neutral yarn
-  // stays an even blend so white, cream, grey and black stay honest.
-  const coloredBlend = uniformChroma >= AUTO_CHROMA_SPLIT;
-
-  let sumL = 0;
-  let sumA = 0;
-  let sumB = 0;
-  let weightSum = 0;
-  for (let index = 0; index < total; index += 1) {
-    if (!members[index]) continue;
-    const baseWeight = cellWeight(index);
-    if (baseWeight <= 0) continue;
-    const lab = cellLab(index);
-    const weight = coloredBlend
-      ? baseWeight *
-        Math.pow(0.02 + Math.hypot(lab.a, lab.b), 2) *
-        (0.2 + lab.L)
-      : baseWeight;
-    sumL += lab.L * weight;
-    sumA += lab.a * weight;
-    sumB += lab.b * weight;
-    weightSum += weight;
-  }
-  if (weightSum <= 0) {
-    return {
-      L: 0,
-      a: 0,
-      b: 0,
-      sampleCount: 0,
-      glareFraction: 0,
-      spread: 0,
-      coverage: 0,
-      mask: new Uint8Array(total),
-      bounds: { x: 0, y: 0, width: 0, height: 0 },
-      connectedness: 0,
-    };
-  }
-  const meanL = sumL / weightSum;
-  const meanA = sumA / weightSum;
-  const meanB = sumB / weightSum;
-  let spreadSum = 0;
-  for (let index = 0; index < total; index += 1) {
-    if (!members[index]) continue;
-    const baseWeight = cellWeight(index);
-    if (baseWeight <= 0) continue;
-    const lab = cellLab(index);
-    const weight = coloredBlend
-      ? baseWeight *
-        Math.pow(0.02 + Math.hypot(lab.a, lab.b), 2) *
-        (0.2 + lab.L)
-      : baseWeight;
-    const dL = lab.L - meanL;
-    const dA = lab.a - meanA;
-    const dB = lab.b - meanB;
-    spreadSum += weight * (dL * dL + dA * dA + dB * dB);
-  }
-  const spread = weightSum > 0 ? Math.sqrt(spreadSum / weightSum) : 0;
-  const weights = new Float32Array(total);
-  for (let index = 0; index < total; index += 1) {
-    if (!members[index]) continue;
-    weights[index] = useFallback
-      ? (grid.allCount[index] ?? 0)
-      : (grid.goodCount[index] ?? 0);
-  }
-  const { box, weight: mainWeight } = largestConnectedComponent(
-    grid,
-    members,
-    weights,
-  );
-  const bounds =
-    preferredBounds && preferredBounds.width > 0
-      ? preferredBounds
-      : boundsFromBox(grid, box);
-  const mainCount = box.count;
-  const connectedness = count > 0 ? mainCount / count : 0;
-  return {
-    L: meanL,
-    a: meanA,
-    b: meanB,
-    sampleCount: Math.round(uniformWeight),
-    glareFraction: !useFallback && allTotal > 0 ? clippedTotal / allTotal : 0,
-    spread,
-    coverage: count / total,
-    mask: members,
     bounds,
-    connectedness,
-  };
-}
-
-function seedRegion(
-  grid: AnalysisGrid,
-  seedPoint: ColorPoint,
-): {
-  members: Uint8Array;
-  seed: FamilyCandidate;
-  bounds: ColorRegion;
-  sampleCount: number;
-  glareFraction: number;
-  spread: number;
-  coverage: number;
-  connectedness: number;
-  blendL: number;
-  blendA: number;
-  blendB: number;
-} | null {
-  const { width, height } = grid;
-  const total = width * height;
-  const sx = clamp(Math.floor(clampUnit(seedPoint.x) * width), 0, width - 1);
-  const sy = clamp(Math.floor(clampUnit(seedPoint.y) * height), 0, height - 1);
-  let seedIndex = -1;
-  const seedCellUsable = (index: number) =>
-    Boolean(grid.usable[index]) &&
-    ((grid.goodCount[index] ?? 0) > 0 || (grid.glare[index] ?? 0) > 0.75);
-  if (seedCellUsable(sy * width + sx)) {
-    seedIndex = sy * width + sx;
-  } else {
-    // Search outward for the nearest usable cell, preferring textured pixels.
-    let bestDistance = Number.POSITIVE_INFINITY;
-    for (let gy = 0; gy < height; gy += 1) {
-      for (let gx = 0; gx < width; gx += 1) {
-        const index = gy * width + gx;
-        if (!grid.usable[index]) continue;
-        const d = Math.hypot(gx - sx, gy - sy);
-        if (d < bestDistance) {
-          bestDistance = d;
-          seedIndex = index;
-        }
-      }
-    }
-  }
-  if (seedIndex < 0) return null;
-  const seedGX = seedIndex % width;
-  const seedGY = Math.floor(seedIndex / width);
-  const seedL = grid.L[seedIndex] ?? 0;
-  const seedA = grid.a[seedIndex] ?? 0;
-  const seedB = grid.b[seedIndex] ?? 0;
-  const seedChroma = grid.chroma[seedIndex] ?? 0;
-  const seedColored = seedChroma >= AUTO_CHROMA_SPLIT;
-  const seedGlare = grid.glare[seedIndex] ?? 0;
-  const seedGood = grid.goodCount[seedIndex] ?? 0;
-  const allowClipped = seedGood === 0 || seedGlare > 0.75;
-  const seedTexture = grid.texture[seedIndex] ?? 0;
-  const seedTextureGate =
-    !seedColored && seedTexture > 0.18 ? Math.max(0.08, seedTexture * 0.45) : 0;
-
-  // Measure local shade variation around the seed. Flat matte strips vary
-  // little and keep a tight tolerance that stops at paper gaps, while glossy
-  // wound hanks vary across sheen and creases and earn a wider tolerance.
-  let localSpread = 0;
-  let localStep = 0;
-  {
-    const localDistances: number[] = [];
-    const localSteps: number[] = [];
-    const metric = (from: number, to: number): number => {
-      const dL = (grid.L[from] ?? 0) - (grid.L[to] ?? 0);
-      const da = (grid.a[from] ?? 0) - (grid.a[to] ?? 0);
-      const db = (grid.b[from] ?? 0) - (grid.b[to] ?? 0);
-      return seedColored
-        ? Math.hypot(da, db, Math.min(Math.abs(dL), 0.35) * 0.65)
-        : Math.hypot(da, db, dL * 0.75);
-    };
-    for (let dy = -1; dy <= 1; dy += 1) {
-      for (let dx = -1; dx <= 1; dx += 1) {
-        const nx = seedGX + dx;
-        const ny = seedGY + dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const index = ny * width + nx;
-        if (!grid.usable[index]) continue;
-        const cellChroma = grid.chroma[index] ?? 0;
-        if (seedColored !== cellChroma >= AUTO_CHROMA_SPLIT) continue;
-        localDistances.push(metric(seedIndex, index));
-        for (const [ex, ey] of [
-          [1, 0],
-          [0, 1],
-        ] as const) {
-          const tx = nx + ex;
-          const ty = ny + ey;
-          if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
-          const target = ty * width + tx;
-          if (!grid.usable[target]) continue;
-          if (seedColored !== (grid.chroma[target] ?? 0) >= AUTO_CHROMA_SPLIT) {
-            continue;
-          }
-          localSteps.push(metric(index, target));
-        }
-      }
-    }
-    localDistances.sort((first, second) => first - second);
-    localSteps.sort((first, second) => first - second);
-    if (localDistances.length > 0) {
-      localSpread =
-        localDistances[
-          Math.min(
-            localDistances.length - 1,
-            Math.floor(localDistances.length * 0.75),
-          )
-        ] ?? 0;
-    }
-    if (localSteps.length > 0) {
-      localStep =
-        localSteps[
-          Math.min(localSteps.length - 1, Math.floor(localSteps.length * 0.75))
-        ] ?? 0;
-    }
-  }
-  const glossySeed = localStep >= 0.03;
-  const seedChromaFloor = seedColored
-    ? Math.max(AUTO_CHROMA_SPLIT, seedChroma * (glossySeed ? 0.3 : 0.65))
-    : 0;
-  // Refine the seed color with immediate neighbours that already match, so a
-  // single noisy cell never anchors the strip.
-  let refL = seedL;
-  let refA = seedA;
-  let refB = seedB;
-  let refWeight = 1;
-  for (const [dx, dy] of [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ] as const) {
-    const nx = seedGX + dx;
-    const ny = seedGY + dy;
-    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-    const index = ny * width + nx;
-    if (!grid.usable[index]) continue;
-    if (!allowClipped && (grid.goodCount[index] ?? 0) <= 0) continue;
-    const cellChroma = grid.chroma[index] ?? 0;
-    if (seedColored !== cellChroma >= AUTO_CHROMA_SPLIT) continue;
-    if (seedColored && cellChroma < seedChromaFloor) continue;
-    if ((grid.texture[index] ?? 0) < seedTextureGate) continue;
-    const dL = (grid.L[index] ?? 0) - seedL;
-    const da = (grid.a[index] ?? 0) - seedA;
-    const db = (grid.b[index] ?? 0) - seedB;
-    const distance = seedColored
-      ? Math.hypot(da, db, Math.min(Math.abs(dL), 0.35) * 0.65)
-      : Math.hypot(da, db, dL * 0.75);
-    if (distance > 0.06) continue;
-    refL += grid.L[index] ?? 0;
-    refA += grid.a[index] ?? 0;
-    refB += grid.b[index] ?? 0;
-    refWeight += 1;
-  }
-  const seed: FamilyCandidate = {
-    L: refL / refWeight,
-    a: refA / refWeight,
-    b: refB / refWeight,
-    chroma: Math.hypot(refA / refWeight, refB / refWeight),
-    colored: seedColored,
-  };
-  const radius = seedColored
-    ? glossySeed
-      ? clamp(0.09 + localSpread * 1.5, 0.09, 0.18)
-      : clamp(0.05 + localSpread * 1.5, 0.05, 0.09)
-    : glossySeed
-      ? clamp(0.07 + localSpread * 1.2, 0.07, 0.14)
-      : 0.06;
-  const stepLimit = seedColored ? (glossySeed ? 0.055 : 0.05) : 0.07;
-  const stepDistance = (from: number, to: number): number => {
-    const dL = (grid.L[from] ?? 0) - (grid.L[to] ?? 0);
-    const da = (grid.a[from] ?? 0) - (grid.a[to] ?? 0);
-    const db = (grid.b[from] ?? 0) - (grid.b[to] ?? 0);
-    return seedColored
-      ? Math.hypot(da, db, Math.min(Math.abs(dL), 0.35) * 0.65)
-      : Math.hypot(da, db, dL * 0.75);
-  };
-
-  const members = new Uint8Array(total);
-  const matches = (index: number): boolean => {
-    if (!grid.usable[index]) return false;
-    if (!allowClipped && (grid.goodCount[index] ?? 0) <= 0) return false;
-    if (
-      !allowClipped &&
-      ((grid.glare[index] ?? 0) > 0.9 || (grid.dead[index] ?? 0) > 0.9)
-    ) {
-      return false;
-    }
-    const cellChroma = grid.chroma[index] ?? 0;
-    if (seedColored !== cellChroma >= AUTO_CHROMA_SPLIT) return false;
-    if (seedColored && cellChroma < seedChromaFloor) return false;
-    if ((grid.texture[index] ?? 0) < seedTextureGate) return false;
-    const cellL = grid.L[index] ?? 0;
-    const da = (grid.a[index] ?? 0) - seed.a;
-    const db = (grid.b[index] ?? 0) - seed.b;
-    const dL = cellL - seed.L;
-    const distance = seedColored
-      ? Math.hypot(da, db, Math.min(Math.abs(dL), 0.35) * 0.65)
-      : Math.hypot(da, db, dL * 0.75);
-    return distance <= radius;
-  };
-  if (!matches(seedIndex)) return null;
-
-  const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-  queue[tail] = seedIndex;
-  tail += 1;
-  members[seedIndex] = 1;
-  while (head < tail) {
-    const index = queue[head] ?? 0;
-    head += 1;
-    const gx = index % width;
-    const gy = Math.floor(index / width);
-    for (const [dx, dy] of [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-    ] as const) {
-      const nx = gx + dx;
-      const ny = gy + dy;
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-      const next = ny * width + nx;
-      if (members[next]) continue;
-      if (stepDistance(index, next) > stepLimit) continue;
-      if (!matches(next)) continue;
-      members[next] = 1;
-      queue[tail] = next;
-      tail += 1;
-    }
-  }
-  const blend = blendSelectedCells(grid, members);
-  return {
-    members,
-    seed,
-    bounds: blend.bounds,
-    sampleCount: blend.sampleCount,
-    glareFraction: blend.glareFraction,
-    spread: blend.spread,
-    coverage: blend.coverage,
-    connectedness: blend.connectedness,
-    blendL: blend.L,
-    blendA: blend.a,
-    blendB: blend.b,
+    coverage,
   };
 }
 
 /**
- * Smart automatic repeating-color yarn detector.
+ * Detects the dominant yarn region and returns its body color.
  *
- * Whole-photo mode (no `seedPoint`) downsamples to a fast analysis grid,
- * scores repeating OKLab color families by mass, texture, compactness and
- * border position, trims only clipped glare, dead black holes and pixels
- * outside the winning yarn family, then blends every surviving yarn cell.
- * A `seedPoint` switches to tap-to-switch strip mode, growing across the
- * connected yarn strip around that tap and stopping at paper gaps or
- * differently colored strips. Returns a compact preview mask and normalized
- * bounds of the main detected region.
+ * The image is reduced to an OKLab analysis grid with a strand texture
+ * measure. Cells are clustered in OKLab, connected regions are scored by
+ * pixel mass, strand texture, edge contact and compactness, and the winning
+ * region is refined with a trimmed OKLab body estimate that drops bright
+ * sheen and deep shadow gaps. When neutral surfaces are visible outside the
+ * yarn, their color automatically neutralises a warm or cool light cast.
  */
 export function detectYarnColorAuto(
   imageData: RgbaImage,
@@ -2316,168 +1515,48 @@ export function detectYarnColorAuto(
     !imageData.data ||
     imageData.data.length < width * height * 4
   ) {
-    return emptyAutoReading(options.seedPoint ? "seed" : "auto");
+    return emptyAutoReading();
   }
-  const mode = options.seedPoint ? "seed" : "auto";
   const requestedGrid = Number.isFinite(options.maxGridSize)
     ? Math.round(options.maxGridSize ?? AUTO_MAX_GRID)
     : AUTO_MAX_GRID;
   const maxGridSize = clamp(requestedGrid, 24, 160);
-  const gain = sanitizeGain(options.whiteBalanceGain);
   const grid = buildAnalysisGrid(
     { width, height, data: imageData.data },
     maxGridSize,
-    gain,
   );
+  applyGain(grid, { r: 1, g: 1, b: 1 });
+  const provisional = segmentYarn(grid);
+  if (!provisional) return emptyAutoReading();
 
-  if (mode === "seed" && options.seedPoint) {
-    const seeded = seedRegion(grid, options.seedPoint);
-    if (!seeded || seeded.sampleCount <= 0) return emptyAutoReading("seed");
-    const finalLab: Oklab = {
-      L: seeded.blendL,
-      a: seeded.blendA,
-      b: seeded.blendB,
-    };
-    const hex = oklabToHex(finalLab);
-    const chroma = Math.hypot(finalLab.a, finalLab.b);
-    let quality: YarnColorQuality = "good";
-    if (finalLab.L < AUTO_DARK_LIGHTNESS) quality = "dark";
-    else if (
-      seeded.glareFraction >=
-      (chroma >= AUTO_CHROMA_SPLIT
-        ? AUTO_GLARE_FRACTION_COLORED
-        : AUTO_GLARE_FRACTION_NEUTRAL)
-    ) {
-      quality = "glare";
-    }
-    const tightness = 1 / (1 + seeded.spread * 10);
-    let confidence = clamp(
-      seeded.coverage * 2.2 * 0.35 +
-        tightness * 0.35 +
-        seeded.connectedness * 0.2 -
-        seeded.glareFraction * 0.5,
-      0,
-      1,
-    );
-    if (quality === "dark") confidence *= 0.75;
-    return {
-      hex,
-      quality,
-      hint: HINTS[quality],
-      confidence,
-      sampleCount: seeded.sampleCount,
-      glareFraction: seeded.glareFraction,
-      spread: seeded.spread,
-      mask: {
-        width: grid.width,
-        height: grid.height,
-        cells: seeded.members,
-      },
-      bounds: seeded.bounds,
-      coverage: seeded.coverage,
-      mode: "seed",
-    };
+  let gain: WhiteBalanceGain = { r: 1, g: 1, b: 1 };
+  if (options.whiteBalanceGain) {
+    gain = sanitizeGain(options.whiteBalanceGain);
+  } else {
+    const provisionalBody = estimateBodyColor(grid, provisional.winner.cells);
+    const provisionalMask = provisionalBody
+      ? buildRegionMask(
+          grid,
+          provisional.winner.cells,
+          provisionalBody.lab,
+          grid.hasTexture
+            ? Math.max(0.05, provisional.winner.meanTexture * 0.25)
+            : 0,
+        )
+      : fillRegionHoles(grid, provisional.winner.cells);
+    const excludeMask = dilateMask(grid, provisionalMask, 4);
+    const autoGain = estimateAutoWhiteBalance(grid, excludeMask);
+    if (autoGain) gain = autoGain;
   }
-
-  const candidates = findFamilyCandidates(grid);
-  const results: FamilyResult[] = [];
-  for (const candidate of candidates) {
-    const result = evaluateFamily(grid, candidate);
-    if (result.memberCount <= 0) continue;
-    results.push(result);
+  if (gain.r !== 1 || gain.g !== 1 || gain.b !== 1) {
+    applyGain(grid, gain);
   }
-  // When the photo holds a vivid, textured yarn region, neutral regions are
-  // almost always paper margins or room background.
-  let totalGridWeight = 0;
-  for (let index = 0; index < grid.width * grid.height; index += 1) {
-    if (grid.usable[index]) totalGridWeight += grid.baseWeight[index] ?? 0;
-  }
-  let strongColoredWeight = 0;
-  for (const result of results) {
-    strongColoredWeight = Math.max(
-      strongColoredWeight,
-      result.strongColoredWeight,
-    );
-  }
-  const hasColoredYarn =
-    totalGridWeight > 0 && strongColoredWeight >= totalGridWeight * 0.004;
-  const neutralDiscount = hasColoredYarn ? 0.15 : 1;
-  let winner: FamilyResult | null = null;
-  for (const result of results) {
-    if (!result.candidate.colored) result.score *= neutralDiscount;
-    if (!winner || result.score > winner.score) winner = result;
-  }
-  if (!winner) return emptyAutoReading("auto");
-  const blend = blendSelectedCells(grid, winner.members, winner.mainBounds);
-  if (blend.sampleCount <= 0) return emptyAutoReading("auto");
-  const finalLab: Oklab = { L: blend.L, a: blend.a, b: blend.b };
-  const hex = oklabToHex(finalLab);
-  const chroma = Math.hypot(finalLab.a, finalLab.b);
-
-  const totalBaseWeight = (() => {
-    let sum = 0;
-    const total = grid.width * grid.height;
-    for (let index = 0; index < total; index += 1) {
-      if (grid.usable[index]) sum += grid.baseWeight[index] ?? 0;
-    }
-    return sum;
-  })();
-  const dominance = totalBaseWeight > 0 ? winner.mass / totalBaseWeight : 0;
-
-  let second: FamilyResult | null = null;
-  for (const result of results) {
-    if (result === winner) continue;
-    const separation = Math.hypot(
-      result.meanL - winner.meanL,
-      result.meanA - winner.meanA,
-      result.meanB - winner.meanB,
-    );
-    if (separation < 0.06) continue;
-    if (!second || result.score > second.score) second = result;
-  }
-  const mixed = second !== null && second.score >= winner.score * 0.42;
-
-  let quality: YarnColorQuality = "good";
-  if (finalLab.L < AUTO_DARK_LIGHTNESS) quality = "dark";
-  else if (mixed) quality = "mixed";
-  else if (
-    blend.glareFraction >=
-    (chroma >= AUTO_CHROMA_SPLIT
-      ? AUTO_GLARE_FRACTION_COLORED
-      : AUTO_GLARE_FRACTION_NEUTRAL)
-  ) {
-    quality = "glare";
-  }
-  const tightness = 1 / (1 + blend.spread * 8);
-  let confidence = clamp(
-    dominance * 0.45 +
-      tightness * 0.25 +
-      winner.meanTexture * 0.18 +
-      winner.connectedness * 0.12 -
-      blend.glareFraction * 0.4,
-    0,
-    1,
-  );
-  if (quality === "mixed") confidence *= 0.65;
-  if (quality === "dark") confidence *= 0.75;
-
-  return {
-    hex,
-    quality,
-    hint: HINTS[quality],
-    confidence,
-    sampleCount: blend.sampleCount,
-    glareFraction: blend.glareFraction,
-    spread: blend.spread,
-    mask: {
-      width: grid.width,
-      height: grid.height,
-      cells: winner.members,
-    },
-    bounds: blend.bounds,
-    coverage: blend.coverage,
-    mode: "auto",
-  };
+  const segmentation =
+    gain.r !== 1 || gain.g !== 1 || gain.b !== 1
+      ? segmentYarn(grid)
+      : provisional;
+  if (!segmentation) return emptyAutoReading();
+  return readingFromGrid(grid, segmentation);
 }
 
 function sanitizeAdjust(
@@ -2489,34 +1568,53 @@ function sanitizeAdjust(
       : 0;
   return {
     lightness: value(adjust?.lightness, YARN_COLOR_ADJUST_LIMITS.lightness),
-    richness: value(adjust?.richness, YARN_COLOR_ADJUST_LIMITS.richness),
-    warmth: value(adjust?.warmth, YARN_COLOR_ADJUST_LIMITS.warmth),
   };
 }
 
 /**
- * Non-destructive OKLab shade adjustment for a scanned yarn color.
- * All-zero adjustment returns `baseHex` unchanged. Lightness, richness and
- * warmth are clamped, neutrals never gain neon chroma, and the result is
- * always a lowercase `#rrggbb` sRGB color.
+ * Temporal smoothing for live camera frames. Small frame-to-frame noise is
+ * held steady with a deadband and gentle OKLab blend, while a real change of
+ * yarn responds quickly.
+ */
+export function smoothYarnColorReading(
+  previous: YarnColorAutoReading | null,
+  next: YarnColorAutoReading,
+): YarnColorAutoReading {
+  if (!previous || previous.sampleCount <= 0 || next.sampleCount <= 0) {
+    return next;
+  }
+  const previousLab = hexToOklab(previous.hex);
+  const nextLab = hexToOklab(next.hex);
+  const distance = Math.hypot(
+    previousLab.L - nextLab.L,
+    previousLab.a - nextLab.a,
+    previousLab.b - nextLab.b,
+  );
+  if (distance < 0.01 && previous.quality === next.quality) return previous;
+  const alpha = distance > 0.1 ? 0.7 : distance > 0.04 ? 0.38 : 0.14;
+  const hex = oklabToHex({
+    L: previousLab.L + (nextLab.L - previousLab.L) * alpha,
+    a: previousLab.a + (nextLab.a - previousLab.a) * alpha,
+    b: previousLab.b + (nextLab.b - previousLab.b) * alpha,
+  });
+  return { ...next, hex };
+}
+
+/**
+ * Non-destructive OKLab lightness adjustment for a scanned yarn color.
+ * Zero or non-finite adjustment returns `baseHex` unchanged, the shift is
+ * clamped and the result is always a lowercase `#rrggbb` sRGB color.
  */
 export function adjustYarnColor(
   baseHex: string,
   adjust?: Partial<YarnColorAdjust> | null,
 ): string {
   const safe = sanitizeAdjust(adjust);
-  if (safe.lightness === 0 && safe.richness === 0 && safe.warmth === 0) {
-    return baseHex;
-  }
+  if (safe.lightness === 0) return baseHex;
   const lab = hexToOklab(baseHex);
-  const chroma = Math.hypot(lab.a, lab.b);
-  const chromaScale = 1 + safe.richness * 2.2;
-  const nextChroma = Math.min(0.4, Math.max(0, chroma * chromaScale));
-  const ratio = chroma > 1e-5 ? nextChroma / chroma : 0;
-  const next: Oklab = {
+  return oklabToHex({
     L: clamp(lab.L + safe.lightness, 0, 1),
-    a: lab.a * ratio + safe.warmth * 0.05,
-    b: lab.b * ratio + safe.warmth * 0.3,
-  };
-  return oklabToHex(next);
+    a: lab.a,
+    b: lab.b,
+  });
 }

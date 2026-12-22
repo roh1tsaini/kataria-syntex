@@ -56,15 +56,53 @@ type CameraFrameHandler = (
 ) => void | "stop" | Promise<void | "stop">;
 
 // `torch` is an image-capture extension that the DOM types do not list yet.
-function torchCapable(track: MediaStreamTrack | undefined): boolean {
-  if (typeof track?.getCapabilities !== "function") return false;
+function trackCapabilities(
+  track: MediaStreamTrack | undefined,
+): Record<string, unknown> | null {
+  if (typeof track?.getCapabilities !== "function") return null;
   const capabilities: unknown = track.getCapabilities();
-  return (
-    typeof capabilities === "object" &&
-    capabilities !== null &&
-    "torch" in capabilities &&
-    capabilities.torch === true
-  );
+  if (typeof capabilities !== "object" || capabilities === null) return null;
+  return capabilities as Record<string, unknown>;
+}
+
+function torchCapable(track: MediaStreamTrack | undefined): boolean {
+  const capabilities = trackCapabilities(track);
+  return capabilities?.torch === true;
+}
+
+function supportsMode(
+  capabilities: Record<string, unknown> | null,
+  key: string,
+  mode: string,
+): boolean {
+  const value = capabilities?.[key];
+  return Array.isArray(value) && value.includes(mode);
+}
+
+/**
+ * Best-effort continuous exposure and white balance, requested only when the
+ * camera track advertises support. Devices that refuse stay on their defaults.
+ */
+async function requestAutoColorControls(
+  track: MediaStreamTrack | undefined,
+): Promise<void> {
+  if (!track) return;
+  const capabilities = trackCapabilities(track);
+  const advanced: Record<string, string>[] = [];
+  if (supportsMode(capabilities, "exposureMode", "continuous")) {
+    advanced.push({ exposureMode: "continuous" });
+  }
+  if (supportsMode(capabilities, "whiteBalanceMode", "continuous")) {
+    advanced.push({ whiteBalanceMode: "continuous" });
+  }
+  if (advanced.length === 0) return;
+  try {
+    await track.applyConstraints({
+      advanced,
+    } as unknown as MediaTrackConstraints);
+  } catch {
+    // Keep the camera running with whatever automatic controls it exposes.
+  }
 }
 
 /**
@@ -75,11 +113,13 @@ export function useCameraStream({
   active,
   alternative,
   intervalMs,
+  autoColorControls = false,
   onFrame,
 }: {
   active: boolean;
   alternative: string;
   intervalMs: number;
+  autoColorControls?: boolean;
   onFrame: CameraFrameHandler;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -195,6 +235,7 @@ export function useCameraStream({
         tracks.forEach((item) =>
           item.addEventListener("ended", onEnded, { once: true }),
         );
+        if (autoColorControls) void requestAutoColorControls(track);
         const candidate = videoRef.current;
         if (!candidate) {
           fail(cameraError(null, alternativeRef.current));
@@ -262,7 +303,7 @@ export function useCameraStream({
     }
     void start();
     return stop;
-  }, [active, attempt, intervalMs]);
+  }, [active, attempt, intervalMs, autoColorControls]);
 
   const toggleTorch = useCallback(() => {
     const track = trackRef.current;

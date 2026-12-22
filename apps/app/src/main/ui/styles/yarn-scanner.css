@@ -1,7 +1,7 @@
 /* Phone-only yarn color scanner. The live camera stage, header, state panel
    and footer reuse camera-scanner.css; these rules add the source tabs, the
    generous aim frame, the photo stage with its auto-detected mask overlay and
-   the shade adjustment sliders. */
+   the single shade slider. */
 
 .yarn-scanner-tabs {
   display: flex;
@@ -47,13 +47,6 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  cursor: crosshair;
-  touch-action: manipulation;
-}
-
-.yarn-photo-frame:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
 }
 
 .yarn-photo-image {
@@ -145,14 +138,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
-}
-
-.yarn-scanner-tune-row {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
 }
 
 .yarn-scanner-adjust-label {
@@ -163,12 +149,7 @@
   line-height: 1.2;
 }
 
-.yarn-scanner-tune-row .yarn-scanner-adjust-label {
-  align-self: flex-start;
-}
-
-.yarn-scanner-slider-wrap,
-.yarn-scanner-tune-slider {
+.yarn-scanner-slider-wrap {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -176,20 +157,8 @@
   overflow: visible;
 }
 
-.yarn-scanner-slider-field .yarn-scanner-slider-wrap,
-.yarn-scanner-tune-row .yarn-scanner-tune-slider {
+.yarn-scanner-slider-field .yarn-scanner-slider-wrap {
   margin-top: calc(-1 * var(--space-1-5));
-}
-
-.yarn-scanner-adjust-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.yarn-scanner-adjust-actions [data-slot="button"] {
-  padding-inline: var(--space-2);
 }
 
 .yarn-scanner-slider {
@@ -281,29 +250,6 @@
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   line-height: 1.1;
-}
-
-.yarn-scanner-tune-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .yarn-scanner-tune-panel {
-    animation: yarn-tune-in var(--duration-morph-open) var(--ease-out);
-  }
-}
-
-@keyframes yarn-tune-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .yarn-scanner-result-meta {

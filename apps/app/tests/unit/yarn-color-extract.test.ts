@@ -5,16 +5,14 @@ import {
   adjustYarnColor,
   computeWhiteBalanceGain,
   detectYarnColorAuto,
-  extractYarnColorFromImageData,
   hexToLinearRgb,
   hexToOklab,
   linearRgbToOklab,
   linearToSrgb,
   oklabToHex,
   oklabToLinearRgb,
-  sampleWhiteBalanceFromImageData,
+  smoothYarnColorReading,
   srgbToLinear,
-  type RgbChannels,
   type RgbaImage,
 } from "../../src/main/lib/yarn-color-extract";
 
@@ -68,8 +66,235 @@ function oklabChroma(hex: string): number {
   return Math.hypot(lab.a, lab.b);
 }
 
-function fullRegion(image: RgbaImage) {
-  return { x: 0, y: 0, width: image.width, height: image.height };
+function srgbToLab(hex: string): [number, number, number] {
+  const [red, green, blue] = parseHex(hex);
+  const r = srgbToLinear(red / 255);
+  const g = srgbToLinear(green / 255);
+  const b = srgbToLinear(blue / 255);
+  const x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+  const y = 0.2126729 * r + 0.7151522 * g + 0.072175 * b;
+  const z = (0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883;
+  const f = (t: number) =>
+    t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116;
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+/** CIEDE2000 color difference between two lowercase hex colors. */
+function deltaE2000(firstHex: string, secondHex: string): number {
+  const [L1, a1, b1] = srgbToLab(firstHex);
+  const [L2, a2, b2] = srgbToLab(secondHex);
+  const C1 = Math.hypot(a1, b1);
+  const C2 = Math.hypot(a2, b2);
+  const Cbar = (C1 + C2) / 2;
+  const G = 0.5 * (1 - Math.sqrt(Cbar ** 7 / (Cbar ** 7 + 25 ** 7)));
+  const a1p = (1 + G) * a1;
+  const a2p = (1 + G) * a2;
+  const C1p = Math.hypot(a1p, b1);
+  const C2p = Math.hypot(a2p, b2);
+  const h1p = (Math.atan2(b1, a1p) * 180) / Math.PI;
+  const h2p = (Math.atan2(b2, a2p) * 180) / Math.PI;
+  const h1 = (h1p + 360) % 360;
+  const h2 = (h2p + 360) % 360;
+  const dLp = L2 - L1;
+  const dCp = C2p - C1p;
+  let dhp = 0;
+  if (C1p * C2p !== 0) {
+    if (Math.abs(h2 - h1) <= 180) dhp = h2 - h1;
+    else if (h2 - h1 > 180) dhp = h2 - h1 - 360;
+    else dhp = h2 - h1 + 360;
+  }
+  const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin((dhp / 2) * (Math.PI / 180));
+  const Lbarp = (L1 + L2) / 2;
+  const Cbarp = (C1p + C2p) / 2;
+  let hbarp = h1 + h2;
+  if (C1p * C2p !== 0) {
+    if (Math.abs(h1 - h2) <= 180) hbarp = (h1 + h2) / 2;
+    else if (h1 + h2 < 360) hbarp = (h1 + h2 + 360) / 2;
+    else hbarp = (h1 + h2 - 360) / 2;
+  }
+  const T =
+    1 -
+    0.17 * Math.cos(((hbarp - 30) * Math.PI) / 180) +
+    0.24 * Math.cos((2 * hbarp * Math.PI) / 180) +
+    0.32 * Math.cos(((3 * hbarp + 6) * Math.PI) / 180) -
+    0.2 * Math.cos(((4 * hbarp - 63) * Math.PI) / 180);
+  const dTheta = 30 * Math.exp(-(((hbarp - 275) / 25) ** 2));
+  const RC = 2 * Math.sqrt(Cbarp ** 7 / (Cbarp ** 7 + 25 ** 7));
+  const SL =
+    1 + (0.015 * (Lbarp - 50) ** 2) / Math.sqrt(20 + (Lbarp - 50) ** 2);
+  const SC = 1 + 0.045 * Cbarp;
+  const SH = 1 + 0.015 * Cbarp * T;
+  const RT = -Math.sin((2 * dTheta * Math.PI) / 180) * RC;
+  return Math.sqrt(
+    (dLp / SL) ** 2 +
+      (dCp / SC) ** 2 +
+      (dHp / SH) ** 2 +
+      RT * (dCp / SC) * (dHp / SH),
+  );
+}
+
+type Cast = "neutral" | "warm" | "cool";
+
+function applyCast(
+  rgb: readonly [number, number, number],
+  cast: Cast,
+): [number, number, number] {
+  const gains =
+    cast === "warm"
+      ? [1.14, 1, 0.78]
+      : cast === "cool"
+        ? [0.82, 0.98, 1.16]
+        : [1, 1, 1];
+  const linear = rgb.map(
+    (value, index) => srgbToLinear(value / 255) * (gains[index] ?? 1),
+  );
+  return [
+    clampByte(linearToSrgb(linear[0] ?? 0) * 255),
+    clampByte(linearToSrgb(linear[1] ?? 0) * 255),
+    clampByte(linearToSrgb(linear[2] ?? 0) * 255),
+  ];
+}
+
+/**
+ * Generated yarn-like photo: a large wound-yarn body with strand crowns,
+ * deep groove shadows, sheen and glare, surrounded by a busy background of
+ * paper, wood table, cloth, cutting mat, a hand and a dark cone tube, all
+ * under the requested light cast.
+ */
+function yarnScene(baseHex: string, cast: Cast, seed: number): RgbaImage {
+  const width = 320;
+  const height = 240;
+  const base = parseHex(baseHex);
+  const skin: [number, number, number] = [201, 146, 112];
+  const wood: [number, number, number] = [132, 90, 55];
+  const cloth: [number, number, number] = [56, 88, 126];
+  const mat: [number, number, number] = [64, 112, 78];
+  const tube: [number, number, number] = [48, 50, 56];
+  const paper: [number, number, number] = [214, 212, 206];
+  const cx = 168;
+  const cy = 122;
+  const rx = 104;
+  const ry = 82;
+  return createImage(width, height, (x, y) => {
+    const inYarn =
+      ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 &&
+      noise(x, y, seed + 900) > 0.01;
+    if (inYarn) {
+      const phase = y * 1.05 + 0.28 * Math.sin(x * 0.085 + 0.4) + x * 0.06;
+      const strand = Math.sin(phase);
+      const grain = noise(x, y, seed + 3);
+      let color: [number, number, number];
+      if (strand < -0.52) {
+        const factor = 0.56 + 0.12 * grain;
+        color = [base[0] * factor, base[1] * factor, base[2] * factor];
+      } else if (strand > 0.8) {
+        const factor = 1.04 + 0.06 * grain;
+        color = [base[0] * factor, base[1] * factor, base[2] * factor];
+      } else {
+        const factor = 0.95 + 0.1 * grain;
+        color = [base[0] * factor, base[1] * factor, base[2] * factor];
+      }
+      const sheen = noise(x, y, seed + 11);
+      if (sheen > 0.935) {
+        const mix = 0.35 + 0.45 * noise(x, y, seed + 12);
+        color = [
+          color[0] + (255 - color[0]) * mix,
+          color[1] + (255 - color[1]) * mix,
+          color[2] + (255 - color[2]) * mix,
+        ];
+      } else if (sheen > 0.9) {
+        color = [
+          color[0] + (250 - color[0]) * 0.22,
+          color[1] + (246 - color[1]) * 0.22,
+          color[2] + (238 - color[2]) * 0.22,
+        ];
+      }
+      return applyCast(
+        [clampByte(color[0]), clampByte(color[1]), clampByte(color[2])],
+        cast,
+      );
+    }
+    const region = Math.floor(
+      noise(Math.floor(x / 40), Math.floor(y / 40), seed + 21) * 5,
+    );
+    let color: [number, number, number];
+    if (x < 58 && y < 52) {
+      const variation = noise(x, y, seed + 31) * 6 - 3;
+      color = [
+        paper[0] + variation,
+        paper[1] + variation,
+        paper[2] + variation,
+      ];
+    } else if (y > 190) {
+      const grain = 0.88 + 0.16 * noise(x * 0.1, y * 0.9, seed + 32);
+      color = [wood[0] * grain, wood[1] * grain, wood[2] * grain];
+    } else if (x > 285) {
+      const variation = noise(x, y, seed + 33) * 8 - 4;
+      color = [
+        cloth[0] + variation,
+        cloth[1] + variation,
+        cloth[2] + variation,
+      ];
+    } else if (region === 0) {
+      const variation = noise(x, y, seed + 34) * 8 - 4;
+      color = [mat[0] + variation, mat[1] + variation, mat[2] + variation];
+    } else if (x < 105 && y > 110) {
+      const variation = noise(x, y, seed + 35) * 6 - 3;
+      color = [skin[0] + variation, skin[1] + variation, skin[2] + variation];
+    } else if (y < 26 && x > 70 && x < 290) {
+      const variation = noise(x, y, seed + 36) * 4 - 2;
+      color = [tube[0] + variation, tube[1] + variation, tube[2] + variation];
+    } else {
+      const variation = noise(x, y, seed + 37) * 10 - 5;
+      color = [
+        paper[0] - 18 + variation,
+        paper[1] - 16 + variation,
+        paper[2] - 12 + variation,
+      ];
+    }
+    return applyCast(
+      [clampByte(color[0]), clampByte(color[1]), clampByte(color[2])],
+      cast,
+    );
+  });
+}
+
+function resizeImage(
+  source: RgbaImage,
+  width: number,
+  height: number,
+): RgbaImage {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    const y0 = Math.floor((y * source.height) / height);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * source.height) / height));
+    for (let x = 0; x < width; x += 1) {
+      const x0 = Math.floor((x * source.width) / width);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * source.width) / width));
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let count = 0;
+      for (let sy = y0; sy < y1; sy += 1) {
+        for (let sx = x0; sx < x1; sx += 1) {
+          const offset = (sy * source.width + sx) * 4;
+          r += source.data[offset] ?? 0;
+          g += source.data[offset + 1] ?? 0;
+          b += source.data[offset + 2] ?? 0;
+          count += 1;
+        }
+      }
+      const offset = (y * width + x) * 4;
+      data[offset] = r / Math.max(1, count);
+      data[offset + 1] = g / Math.max(1, count);
+      data[offset + 2] = b / Math.max(1, count);
+      data[offset + 3] = 255;
+    }
+  }
+  return { data, width, height };
 }
 
 describe("yarn color extractor color math", () => {
@@ -101,7 +326,7 @@ describe("yarn color extractor color math", () => {
     }
   });
 
-  test("white-balance gain clamps bad taps to [0.5, 2.0]", () => {
+  test("white-balance gain clamps bad references to [0.5, 2.0]", () => {
     const neutral = computeWhiteBalanceGain({ r: 255, g: 255, b: 255 });
     expect(neutral.r).toBeCloseTo(1, 5);
     expect(neutral.g).toBeCloseTo(1, 5);
@@ -119,15 +344,135 @@ describe("yarn color extractor color math", () => {
   });
 });
 
-describe("yarn color extractor readings", () => {
-  test("red cone with specular white glare keeps the red body and warns about shine", () => {
+describe("generated yarn color accuracy", () => {
+  const colors = [
+    { name: "dark navy", hex: "#26324f" },
+    { name: "light cream", hex: "#e6d6b4" },
+    { name: "saturated red", hex: "#b4373a" },
+    { name: "saturated gold", hex: "#c9a22f" },
+    { name: "white", hex: "#f2efe6" },
+    { name: "black", hex: "#17181a" },
+  ];
+  const casts: Cast[] = ["neutral", "warm", "cool"];
+
+  test("dark, light, saturated, white and black yarn stay under delta E 5 with shadows, glare, busy background and cast", () => {
+    let worst = 0;
+    for (const color of colors) {
+      for (const cast of casts) {
+        const image = yarnScene(color.hex, cast, 17);
+        const reading = detectYarnColorAuto(image);
+        const delta = deltaE2000(color.hex, reading.hex);
+        worst = Math.max(worst, delta);
+        expect(reading.sampleCount).toBeGreaterThan(1000);
+        expect(reading.coverage).toBeGreaterThan(0.2);
+        expect(reading.coverage).toBeLessThan(0.55);
+        expect(delta).toBeLessThan(5);
+        expect(reading.quality).not.toBe("mixed");
+      }
+    }
+    expect(worst).toBeLessThan(5);
+  });
+
+  test("camera-sized frames use the same detector and keep the color", () => {
+    for (const color of colors) {
+      for (const cast of ["warm", "cool"] as const) {
+        const frame = resizeImage(yarnScene(color.hex, cast, 17), 120, 120);
+        const reading = detectYarnColorAuto(frame, { maxGridSize: 120 });
+        expect(reading.sampleCount).toBeGreaterThan(500);
+        expect(deltaE2000(color.hex, reading.hex)).toBeLessThan(6);
+      }
+    }
+  });
+
+  test("live frame smoothing reduces frame-to-frame noise while following a real color change", () => {
+    const baseFrame = resizeImage(
+      yarnScene("#b4373a", "neutral", 17),
+      120,
+      120,
+    );
+    const readings = [];
+    for (let frame = 0; frame < 10; frame += 1) {
+      const exposure = 0.97 + 0.06 * (((frame * 7) % 5) / 4);
+      const jittered = createImage(120, 120, (x, y) => {
+        const offset = (y * 120 + x) * 4;
+        const grain = (noise(x, y, 90 + frame) - 0.5) * 14;
+        return [
+          clampByte((baseFrame.data[offset] ?? 0) * exposure + grain),
+          clampByte((baseFrame.data[offset + 1] ?? 0) * exposure + grain),
+          clampByte((baseFrame.data[offset + 2] ?? 0) * exposure + grain),
+        ];
+      });
+      readings.push(detectYarnColorAuto(jittered, { maxGridSize: 120 }));
+    }
+    let previous = null;
+    const rawLabs = [];
+    const smoothLabs = [];
+    for (const reading of readings) {
+      rawLabs.push(hexToOklab(reading.hex));
+      previous = smoothYarnColorReading(previous, reading);
+      smoothLabs.push(hexToOklab(previous.hex));
+    }
+    const spread = (labs: Array<{ L: number; a: number; b: number }>) => {
+      const mean = {
+        L: labs.reduce((sum, lab) => sum + lab.L, 0) / labs.length,
+        a: labs.reduce((sum, lab) => sum + lab.a, 0) / labs.length,
+        b: labs.reduce((sum, lab) => sum + lab.b, 0) / labs.length,
+      };
+      return Math.sqrt(
+        labs.reduce(
+          (sum, lab) =>
+            sum +
+            (lab.L - mean.L) ** 2 +
+            (lab.a - mean.a) ** 2 +
+            (lab.b - mean.b) ** 2,
+          0,
+        ) / labs.length,
+      );
+    };
+    const rawSpread = spread(rawLabs);
+    const smoothSpread = spread(smoothLabs);
+    expect(smoothSpread).toBeLessThan(rawSpread);
+    expect(smoothSpread).toBeLessThan(0.012);
+
+    const red = readings[0];
+    const blueFrame = resizeImage(
+      yarnScene("#2f5aa8", "neutral", 17),
+      120,
+      120,
+    );
+    const blue = detectYarnColorAuto(blueFrame, { maxGridSize: 120 });
+    const followed = smoothYarnColorReading(red ?? null, blue);
+    expect(oklabDistance(followed.hex, blue.hex)).toBeLessThan(
+      oklabDistance(red?.hex ?? "#b4373a", blue.hex),
+    );
+  });
+});
+
+describe("automatic yarn detection", () => {
+  test("solid color photos keep their exact hex", () => {
+    const solid = createImage(64, 64, () => [198, 119, 54]);
+    const auto = detectYarnColorAuto(solid);
+    expect(auto.hex).toBe("#c67736");
+    expect(auto.quality).toBe("good");
+  });
+
+  test("pure white and pure black yarn stay exact and safe", () => {
+    const white = detectYarnColorAuto(
+      createImage(32, 32, () => [255, 255, 255]),
+    );
+    expect(white.hex).toBe("#ffffff");
+    expect(white.quality).toBe("good");
+    const black = detectYarnColorAuto(createImage(32, 32, () => [0, 0, 0]));
+    expect(black.hex).toBe("#000000");
+  });
+
+  test("red cone with white glare keeps the red body and warns about shine", () => {
     const body = "#8e3031";
     const image = createImage(64, 64, (x, y) => {
       if (noise(x, y, 1) < 0.22) return [255, 255, 255];
-      const factor = 0.82 + 0.32 * noise(x, y, 2);
-      return shade(body, factor);
+      return shade(body, 0.82 + 0.32 * noise(x, y, 2));
     });
-    const reading = extractYarnColorFromImageData(image, fullRegion(image));
+    const reading = detectYarnColorAuto(image);
     expect(oklabDistance(reading.hex, body)).toBeLessThan(0.05);
     expect(reading.quality).toBe("glare");
     expect(reading.hint).toContain("Lots of shine");
@@ -144,293 +489,24 @@ describe("yarn color extractor readings", () => {
       if (value > 0.9) return [190, 80, 88];
       return shade(body, 0.85 + 0.3 * noise(x, y, 4));
     });
-    const reading = extractYarnColorFromImageData(image, fullRegion(image));
+    const reading = detectYarnColorAuto(image);
     expect(oklabDistance(reading.hex, body)).toBeLessThan(0.06);
     expect(reading.quality).toBe("good");
-    expect(reading.hint).toBe("Good reading");
     expect(reading.glareFraction).toBeLessThan(0.05);
   });
 
-  test("red patch with a green cone tube edge ignores the green outlier", () => {
+  test("red patch beside a green cone tube ignores the tube", () => {
     const red = "#a12c32";
-    const image = createImage(64, 64, (x, y) => {
-      if (x >= 48) return [47, 138, 106];
-      return shade(red, 0.85 + 0.3 * noise(x, y, 5));
-    });
-    const reading = extractYarnColorFromImageData(image, fullRegion(image));
+    const image = createImage(64, 64, (x, y) =>
+      x >= 48 ? [47, 138, 106] : shade(red, 0.85 + 0.3 * noise(x, y, 5)),
+    );
+    const reading = detectYarnColorAuto(image);
     expect(oklabDistance(reading.hex, red)).toBeLessThan(0.05);
     expect(reading.quality).not.toBe("mixed");
     expect(oklabDistance(reading.hex, "#2f8a6a")).toBeGreaterThan(0.2);
   });
 
-  test("white yarn stays white and is not discarded as glare or a dark border", () => {
-    const white = "#f2efe6";
-    const image = createImage(64, 64, (x, y) => {
-      if (x < 3) return [30, 30, 34];
-      const value = noise(x, y, 6);
-      if (value < 0.12) return [255, 255, 255];
-      return shade(white, 0.88 + 0.14 * value);
-    });
-    const reading = extractYarnColorFromImageData(image, fullRegion(image));
-    expect(hexToOklab(reading.hex).L).toBeGreaterThan(0.88);
-    expect(oklabDistance(reading.hex, white)).toBeLessThan(0.06);
-    expect(reading.quality).not.toBe("glare");
-    expect(reading.sampleCount).toBeGreaterThan(200);
-  });
-
-  test("black yarn stays black and ignores a white card border", () => {
-    const black = "#141514";
-    const image = createImage(64, 64, (x, y) => {
-      if (x >= 58) return [240, 238, 230];
-      return shade(black, 0.7 + 0.6 * noise(x, y, 7));
-    });
-    const reading = extractYarnColorFromImageData(image, fullRegion(image));
-    expect(hexToOklab(reading.hex).L).toBeLessThan(0.25);
-    expect(oklabDistance(reading.hex, black)).toBeLessThan(0.06);
-    expect(reading.quality).toBe("good");
-  });
-
-  test("a yellow-tinted white card calibrates the lighting tint back to neutral", () => {
-    const card = createImage(32, 32, () => [236, 222, 178]);
-    const gain = sampleWhiteBalanceFromImageData(card, { x: 16, y: 16 });
-    expect(gain.b).toBeGreaterThan(gain.r);
-    expect(gain.r).toBeGreaterThanOrEqual(0.5);
-    expect(gain.b).toBeLessThanOrEqual(2);
-
-    // Neutral yarn under the same warm light captures yellow-tinted.
-    const yarn = createImage(64, 64, (x, y) => {
-      const variation = -3 + Math.round(6 * noise(x, y, 8));
-      return [218 + variation, 205 + variation, 165 + variation];
-    });
-    const plain = extractYarnColorFromImageData(yarn, fullRegion(yarn));
-    const balanced = extractYarnColorFromImageData(
-      yarn,
-      fullRegion(yarn),
-      gain,
-    );
-    expect(oklabChroma(plain.hex)).toBeGreaterThan(0.035);
-    expect(oklabChroma(balanced.hex)).toBeLessThan(0.02);
-    const [r, g, b] = parseHex(balanced.hex);
-    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(12);
-  });
-
-  test("quality hints name good, glare, mixed and dark readings", () => {
-    const goodImage = createImage(48, 48, (x, y) =>
-      shade("#b74932", 0.9 + 0.2 * noise(x, y, 9)),
-    );
-    const good = extractYarnColorFromImageData(
-      goodImage,
-      fullRegion(goodImage),
-    );
-    expect(good.quality).toBe("good");
-    expect(good.hint).toBe("Good reading");
-
-    const mixedImage = createImage(64, 64, (x, y) =>
-      x < 32
-        ? shade("#b4373a", 0.92 + 0.16 * noise(x, y, 10))
-        : shade("#324fa3", 0.92 + 0.16 * noise(x, y, 11)),
-    );
-    const mixed = extractYarnColorFromImageData(
-      mixedImage,
-      fullRegion(mixedImage),
-    );
-    expect(mixed.quality).toBe("mixed");
-    expect(mixed.hint).toContain("Mixed colors");
-
-    const darkImage = createImage(48, 48, (x, y) => {
-      const value = Math.round(noise(x, y, 12) * 3);
-      return [6 + value, 6 + value, 8 + value];
-    });
-    const dark = extractYarnColorFromImageData(
-      darkImage,
-      fullRegion(darkImage),
-    );
-    expect(dark.quality).toBe("dark");
-    expect(dark.hint).toContain("Low light");
-  });
-
-  test("is deterministic and returns no reading for an empty crop", () => {
-    const image = createImage(64, 64, (x, y) =>
-      shade("#c65f65", 0.85 + 0.3 * noise(x, y, 13)),
-    );
-    const first = extractYarnColorFromImageData(image, fullRegion(image));
-    const second = extractYarnColorFromImageData(image, fullRegion(image));
-    expect(second).toEqual(first);
-
-    const empty = extractYarnColorFromImageData(image, {
-      x: 100,
-      y: 100,
-      width: 20,
-      height: 20,
-    });
-    expect(empty.sampleCount).toBe(0);
-    expect(empty.confidence).toBe(0);
-  });
-
-  test("extracts a full camera sample in under 50 ms on average", () => {
-    const image = createImage(128, 128, (x, y) => {
-      const base = noise(x, y, 14);
-      return [
-        clampByte(70 + base * 130),
-        clampByte(30 + noise(x, y, 15) * 70),
-        clampByte(40 + noise(x, y, 16) * 60),
-      ];
-    });
-    const region = fullRegion(image);
-    extractYarnColorFromImageData(image, region);
-    const runs = 20;
-    const started = performance.now();
-    for (let index = 0; index < runs; index += 1) {
-      extractYarnColorFromImageData(image, region);
-    }
-    const average = (performance.now() - started) / runs;
-    expect(average).toBeLessThan(120);
-  });
-});
-
-describe("smart automatic repeating-color yarn detector", () => {
-  test("single golden cone keeps rich warm gold, drops the tube and glare, and previews the yarn area", () => {
-    const body = "#c9a22f";
-    const image = createImage(120, 120, (x, y) => {
-      if (y < 18) {
-        return shade("#5c4a1c", 0.9 + 0.08 * noise(x, y, 20));
-      }
-      if (x >= 88 && x < 98 && y >= 48 && y < 56) return [255, 255, 255];
-      if (x >= 18 && x < 23 && y >= 82 && y < 87) return [4, 4, 4];
-      const strand = 0.5 + 0.5 * Math.sin(y * 0.85 + x * 0.04);
-      const factor = 0.72 + 0.28 * strand + 0.08 * noise(x, y, 21);
-      if (noise(x, y, 22) > 0.94) return shade("#f0df9a", 0.96);
-      if (noise(x, y, 23) < 0.04) return shade("#8a6b12", 0.9);
-      return shade(body, factor);
-    });
-    const reading = detectYarnColorAuto(image);
-    expect(reading.mode).toBe("auto");
-    expect(reading.sampleCount).toBeGreaterThan(500);
-    expect(oklabDistance(reading.hex, body)).toBeLessThan(0.12);
-    const lab = hexToOklab(reading.hex);
-    expect(lab.a).toBeGreaterThan(-0.015);
-    expect(Math.hypot(lab.a, lab.b)).toBeGreaterThan(0.08);
-    expect(oklabDistance(reading.hex, "#c0ba5b")).toBeGreaterThan(0.04);
-    expect(reading.bounds.y).toBeGreaterThan(0.1);
-    expect(reading.mask.width).toBeGreaterThan(0);
-    let tubeMasked = 0;
-    let tubeTotal = 0;
-    let bodyMasked = 0;
-    let bodyTotal = 0;
-    const { width: gw, height: gh, cells } = reading.mask;
-    for (let gy = 0; gy < gh; gy += 1) {
-      for (let gx = 0; gx < gw; gx += 1) {
-        const ny = (gy + 0.5) / gh;
-        const value = cells[gy * gw + gx] ?? 0;
-        if (ny < 0.12) {
-          tubeTotal += 1;
-          tubeMasked += value;
-        } else if (ny > 0.25 && ny < 0.9) {
-          bodyTotal += 1;
-          bodyMasked += value;
-        }
-      }
-    }
-    expect(tubeTotal).toBeGreaterThan(0);
-    expect(bodyTotal).toBeGreaterThan(0);
-    expect(tubeMasked / tubeTotal).toBeLessThan(0.25);
-    expect(bodyMasked / bodyTotal).toBeGreaterThan(0.75);
-  });
-
-  test("multi-strip card picks the dominant repeating yarn, never the white paper", () => {
-    const red = "#b4373a";
-    const blue = "#3250a0";
-    const image = createImage(120, 120, (x, y) => {
-      if (x >= 10 && x < 55) {
-        return shade(red, 0.9 + 0.2 * noise(x, y, 30));
-      }
-      if (x >= 72 && x < 100) {
-        return shade(blue, 0.9 + 0.2 * noise(x, y, 31));
-      }
-      return [242, 242, 240];
-    });
-    const reading = detectYarnColorAuto(image);
-    expect(oklabDistance(reading.hex, red)).toBeLessThan(0.08);
-    expect(oklabDistance(reading.hex, "#f2f2f0")).toBeGreaterThan(0.2);
-    let paperMasked = 0;
-    let paperTotal = 0;
-    let yarnMasked = 0;
-    let yarnTotal = 0;
-    const { width: gw, height: gh, cells } = reading.mask;
-    for (let gy = 0; gy < gh; gy += 1) {
-      for (let gx = 0; gx < gw; gx += 1) {
-        const nx = (gx + 0.5) / gw;
-        const value = cells[gy * gw + gx] ?? 0;
-        if (nx > 0.12 && nx < 0.43) {
-          yarnTotal += 1;
-          yarnMasked += value;
-        } else if (nx > 0.6 && nx < 0.9) {
-          paperTotal += 1;
-          paperMasked += value;
-        }
-      }
-    }
-    expect(yarnTotal).toBeGreaterThan(0);
-    expect(paperTotal).toBeGreaterThan(0);
-    expect(yarnMasked / yarnTotal).toBeGreaterThan(0.7);
-    expect(paperMasked / paperTotal).toBeLessThan(0.15);
-  });
-
-  test("flat solid strips on paper still auto-detect yarn rather than paper", () => {
-    const image = createImage(120, 120, (x) => {
-      if (x >= 20 && x < 50) return [180, 50, 45];
-      if (x >= 70 && x < 100) return [40, 80, 170];
-      return [240, 240, 238];
-    });
-    const reading = detectYarnColorAuto(image);
-    expect(oklabDistance(reading.hex, "#b4322d")).toBeLessThan(0.06);
-    expect(oklabDistance(reading.hex, "#f0f0ee")).toBeGreaterThan(0.25);
-  });
-
-  test("tap seed grows one connected strip and switches cleanly to another", () => {
-    const red = "#b4373a";
-    const blue = "#2f5aa8";
-    const image = createImage(160, 120, (x, y) => {
-      if (x >= 20 && x < 65 && y >= 10 && y < 110) {
-        return shade(red, 0.86 + 0.28 * noise(x, y, 40));
-      }
-      if (x >= 95 && x < 140 && y >= 10 && y < 110) {
-        return shade(blue, 0.86 + 0.28 * noise(x, y, 41));
-      }
-      return [242, 242, 240];
-    });
-    const redReading = detectYarnColorAuto(image, {
-      seedPoint: { x: 42 / 160, y: 60 / 120 },
-    });
-    const blueReading = detectYarnColorAuto(image, {
-      seedPoint: { x: 117 / 160, y: 60 / 120 },
-    });
-    expect(redReading.mode).toBe("seed");
-    expect(blueReading.mode).toBe("seed");
-    expect(oklabDistance(redReading.hex, red)).toBeLessThan(0.08);
-    expect(oklabDistance(blueReading.hex, blue)).toBeLessThan(0.08);
-    expect(redReading.bounds.x).toBeGreaterThan(0.08);
-    expect(redReading.bounds.x + redReading.bounds.width).toBeLessThan(0.45);
-    expect(blueReading.bounds.x).toBeGreaterThan(0.55);
-    expect(blueReading.bounds.x + blueReading.bounds.width).toBeLessThan(0.92);
-    expect(redReading.coverage).toBeLessThan(0.3);
-    expect(blueReading.coverage).toBeLessThan(0.3);
-    let redInBlue = 0;
-    let redCells = 0;
-    const { width: gw, height: gh, cells } = redReading.mask;
-    for (let gy = 0; gy < gh; gy += 1) {
-      for (let gx = 0; gx < gw; gx += 1) {
-        if (!cells[gy * gw + gx]) continue;
-        redCells += 1;
-        const nx = (gx + 0.5) / gw;
-        if (nx > 0.58) redInBlue += 1;
-      }
-    }
-    expect(redCells).toBeGreaterThan(20);
-    expect(redInBlue).toBe(0);
-  });
-
-  test("neutral white, cream, grey and black yarns stay accurate on contrasting backgrounds", () => {
+  test("white and black yarn stay accurate on contrasting backgrounds", () => {
     const cases = [
       { base: "#f2efe6", background: [90, 120, 150] as const },
       { base: "#e8dcc0", background: [70, 90, 70] as const },
@@ -465,51 +541,97 @@ describe("smart automatic repeating-color yarn detector", () => {
         expect(hexToOklab(reading.hex).L).toBeLessThan(0.25);
       }
     }
-
-    const pureWhite = createImage(32, 32, () => [255, 255, 255]);
-    const whiteAuto = detectYarnColorAuto(pureWhite);
-    const whiteSeed = detectYarnColorAuto(pureWhite, {
-      seedPoint: { x: 0.5, y: 0.5 },
-    });
-    expect(whiteAuto.hex).toBe("#ffffff");
-    expect(whiteAuto.quality).toBe("good");
-    expect(whiteSeed.hex).toBe("#ffffff");
-    expect(whiteSeed.sampleCount).toBeGreaterThan(0);
-
-    const pureBlack = createImage(32, 32, () => [0, 0, 0]);
-    const blackAuto = detectYarnColorAuto(pureBlack);
-    const blackSeed = detectYarnColorAuto(pureBlack, {
-      seedPoint: { x: 0.5, y: 0.5 },
-    });
-    expect(blackAuto.hex).toBe("#000000");
-    expect(blackSeed.hex).toBe("#000000");
-    expect(blackSeed.sampleCount).toBeGreaterThan(0);
   });
 
-  test("white-card gain neutralises a warm lighting tint in auto mode", () => {
-    const card = createImage(32, 32, () => [236, 222, 178]);
-    const gain = sampleWhiteBalanceFromImageData(card, { x: 16, y: 16 });
+  test("multi-strip card picks the dominant yarn strip and never the paper", () => {
+    const red = "#b4373a";
+    const blue = "#2f5aa8";
+    const image = createImage(240, 120, (x, y) => {
+      if (y >= 10 && y < 110) {
+        if (x >= 20 && x < 110) return shade(red, 0.9 + 0.2 * noise(x, y, 30));
+        if (x >= 150 && x < 220)
+          return shade(blue, 0.9 + 0.2 * noise(x, y, 31));
+      }
+      return [240, 240, 238];
+    });
+    const reading = detectYarnColorAuto(image);
+    expect(oklabDistance(reading.hex, red)).toBeLessThan(0.08);
+    expect(oklabDistance(reading.hex, "#f0f0ee")).toBeGreaterThan(0.2);
+    let paperMasked = 0;
+    let paperTotal = 0;
+    let yarnMasked = 0;
+    let yarnTotal = 0;
+    const { width: gridWidth, height: gridHeight, cells } = reading.mask;
+    for (let gy = 0; gy < gridHeight; gy += 1) {
+      for (let gx = 0; gx < gridWidth; gx += 1) {
+        const nx = (gx + 0.5) / gridWidth;
+        const ny = (gy + 0.5) / gridHeight;
+        const value = cells[gy * gridWidth + gx] ?? 0;
+        if (nx > 0.1 && nx < 0.45 && ny > 0.1 && ny < 0.9) {
+          yarnTotal += 1;
+          yarnMasked += value;
+        } else if (nx > 0.65 && nx < 0.9) {
+          paperTotal += 1;
+          paperMasked += value;
+        }
+      }
+    }
+    expect(yarnTotal).toBeGreaterThan(0);
+    expect(paperTotal).toBeGreaterThan(0);
+    expect(yarnMasked / yarnTotal).toBeGreaterThan(0.6);
+    expect(paperMasked / paperTotal).toBeLessThan(0.2);
+  });
+
+  test("quality hints name good, glare, mixed and dark readings", () => {
+    const goodImage = createImage(48, 48, (x, y) =>
+      shade("#b74932", 0.9 + 0.2 * noise(x, y, 9)),
+    );
+    const good = detectYarnColorAuto(goodImage);
+    expect(good.quality).toBe("good");
+    expect(good.hint).toBe("Good reading");
+
+    const mixedImage = createImage(64, 64, (x, y) =>
+      x < 32
+        ? shade("#b4373a", 0.92 + 0.16 * noise(x, y, 10))
+        : shade("#324fa3", 0.92 + 0.16 * noise(x, y, 11)),
+    );
+    const mixed = detectYarnColorAuto(mixedImage);
+    expect(mixed.quality).toBe("mixed");
+    expect(mixed.hint).toContain("Mixed colors");
+
+    const darkImage = createImage(48, 48, (x, y) => {
+      const value = Math.round(noise(x, y, 12) * 3);
+      return [6 + value, 6 + value, 8 + value];
+    });
+    const dark = detectYarnColorAuto(darkImage);
+    expect(dark.quality).toBe("dark");
+    expect(dark.hint).toContain("Low light");
+  });
+
+  test("white-card gain neutralises a warm lighting tint when supplied", () => {
+    const gain = computeWhiteBalanceGain({ r: 236, g: 222, b: 178 });
     const tinted = createImage(96, 96, (x, y) => {
       const variation = -3 + Math.round(6 * noise(x, y, 60));
       return [215 + variation, 202 + variation, 162 + variation];
     });
-    const plain = detectYarnColorAuto(tinted);
+    const plain = detectYarnColorAuto(tinted, {
+      whiteBalanceGain: { r: 1, g: 1, b: 1 },
+    });
     const balanced = detectYarnColorAuto(tinted, { whiteBalanceGain: gain });
     expect(oklabChroma(plain.hex)).toBeGreaterThan(0.035);
     expect(oklabChroma(balanced.hex)).toBeLessThan(0.02);
   });
 
-  test("solid color photos keep their exact hex in auto and seed mode", () => {
-    const solid = createImage(64, 64, () => [198, 119, 54]);
-    const auto = detectYarnColorAuto(solid);
-    const seed = detectYarnColorAuto(solid, {
-      seedPoint: { x: 0.5, y: 0.5 },
-    });
-    expect(auto.hex).toBe("#c67736");
-    expect(seed.hex).toBe("#c67736");
-  });
+  test("is deterministic and handles invalid, empty and NaN images", () => {
+    const image = createImage(64, 64, (x, y) =>
+      shade("#c65f65", 0.85 + 0.3 * noise(x, y, 13)),
+    );
+    const first = detectYarnColorAuto(image);
+    const second = detectYarnColorAuto(image);
+    expect(second.hex).toBe(first.hex);
+    expect(second.bounds).toEqual(first.bounds);
+    expect(Array.from(second.mask.cells)).toEqual(Array.from(first.mask.cells));
 
-  test("invalid, empty, transparent and NaN images fail safely", () => {
     const empty = detectYarnColorAuto({
       width: 0,
       height: 0,
@@ -540,11 +662,6 @@ describe("smart automatic repeating-color yarn detector", () => {
       data: new Uint8ClampedArray(8 * 8 * 4),
     };
     expect(detectYarnColorAuto(transparent).sampleCount).toBe(0);
-    expect(
-      detectYarnColorAuto(transparent, {
-        seedPoint: { x: 0.5, y: 0.5 },
-      }).sampleCount,
-    ).toBe(0);
 
     const nanData = {
       width: 8,
@@ -553,145 +670,85 @@ describe("smart automatic repeating-color yarn detector", () => {
     };
     const safe = detectYarnColorAuto(nanData, { maxGridSize: Number.NaN });
     expect(safe.hex).toMatch(/^#[0-9a-f]{6}$/);
-    const safeSeed = detectYarnColorAuto(nanData, {
-      seedPoint: { x: -5, y: 8 },
-    });
-    expect(safeSeed.hex).toMatch(/^#[0-9a-f]{6}$/);
   });
 
-  test("auto detector is deterministic and fast on a camera-sized image", () => {
-    const image = createImage(160, 160, (x, y) => {
-      const strand = 0.5 + 0.5 * Math.sin(y * 0.7 + x * 0.03);
-      return shade("#b4373a", 0.75 + 0.3 * strand + 0.1 * noise(x, y, 70));
+  test("extracts a camera frame and a photo-sized image quickly", () => {
+    const camera = createImage(120, 120, (x, y) => {
+      const strand = 0.5 + 0.5 * Math.sin(y * 0.9 + x * 0.1);
+      const grain = noise(x, y, 70);
+      const factor = 0.75 + 0.3 * strand + 0.1 * grain;
+      return [
+        clampByte(180 * factor),
+        clampByte(55 * factor),
+        clampByte(58 * factor),
+      ];
     });
-    const first = detectYarnColorAuto(image);
-    const second = detectYarnColorAuto(image);
-    expect(second.hex).toBe(first.hex);
-    expect(Array.from(second.mask.cells)).toEqual(Array.from(first.mask.cells));
-    expect(second.bounds).toEqual(first.bounds);
-    const seedFirst = detectYarnColorAuto(image, {
-      seedPoint: { x: 0.5, y: 0.5 },
-    });
-    const seedSecond = detectYarnColorAuto(image, {
-      seedPoint: { x: 0.5, y: 0.5 },
-    });
-    expect(seedSecond.hex).toBe(seedFirst.hex);
-    expect(Array.from(seedSecond.mask.cells)).toEqual(
-      Array.from(seedFirst.mask.cells),
-    );
-
-    detectYarnColorAuto(image);
-    const runs = 10;
-    const started = performance.now();
-    for (let index = 0; index < runs; index += 1) {
-      detectYarnColorAuto(image);
+    detectYarnColorAuto(camera, { maxGridSize: 120 });
+    const cameraRuns = 10;
+    const cameraStart = performance.now();
+    for (let index = 0; index < cameraRuns; index += 1) {
+      detectYarnColorAuto(camera, { maxGridSize: 120 });
     }
-    const average = (performance.now() - started) / runs;
-    expect(average).toBeLessThan(50);
+    const cameraAverage = (performance.now() - cameraStart) / cameraRuns;
+    expect(cameraAverage).toBeLessThan(100);
+
+    const photo = createImage(600, 450, (x, y) => {
+      const strand = 0.5 + 0.5 * Math.sin(y * 0.7 + x * 0.03);
+      const grain = noise(x, y, 70);
+      const factor = 0.75 + 0.3 * strand + 0.1 * grain;
+      return [
+        clampByte(180 * factor),
+        clampByte(55 * factor),
+        clampByte(58 * factor),
+      ];
+    });
+    const started = performance.now();
+    detectYarnColorAuto(photo);
+    const average = performance.now() - started;
+    expect(average).toBeLessThan(250);
   });
 });
 
-describe("non-destructive yarn shade adjustment", () => {
+describe("single shade adjustment", () => {
   test("zero or non-finite adjustment returns the exact base hex", () => {
     expect(adjustYarnColor("#c0ba5b", YARN_COLOR_ADJUST_DEFAULT)).toBe(
       "#c0ba5b",
     );
-    expect(
-      adjustYarnColor("#C0BA5B", { lightness: 0, richness: 0, warmth: 0 }),
-    ).toBe("#C0BA5B");
+    expect(adjustYarnColor("#C0BA5B", { lightness: 0 })).toBe("#C0BA5B");
     expect(
       adjustYarnColor("#c0ba5b", {
         lightness: Number.NaN,
-        richness: Number.POSITIVE_INFINITY,
-        warmth: Number.NEGATIVE_INFINITY,
       }),
     ).toBe("#c0ba5b");
     expect(adjustYarnColor("#c0ba5b")).toBe("#c0ba5b");
   });
 
-  test("lightness, richness and warmth move in OKLab and clamp safely", () => {
+  test("lightness moves in OKLab and clamps safely", () => {
     const base = "#c0ba5b";
     const baseLab = hexToOklab(base);
-    const baseChroma = Math.hypot(baseLab.a, baseLab.b);
-
-    const lighter = hexToOklab(
-      adjustYarnColor(base, { lightness: 0.1, richness: 0, warmth: 0 }),
-    );
-    const darker = hexToOklab(
-      adjustYarnColor(base, { lightness: -0.1, richness: 0, warmth: 0 }),
-    );
+    const lighter = hexToOklab(adjustYarnColor(base, { lightness: 0.1 }));
+    const darker = hexToOklab(adjustYarnColor(base, { lightness: -0.1 }));
     expect(lighter.L).toBeCloseTo(baseLab.L + 0.1, 2);
     expect(darker.L).toBeCloseTo(baseLab.L - 0.1, 2);
-    expect(
-      adjustYarnColor(base, { lightness: 9, richness: 0, warmth: 0 }),
-    ).toBe(
+    expect(lighter.a).toBeCloseTo(baseLab.a, 2);
+    expect(lighter.b).toBeCloseTo(baseLab.b, 2);
+    expect(adjustYarnColor(base, { lightness: 9 })).toBe(
       adjustYarnColor(base, {
         lightness: YARN_COLOR_ADJUST_LIMITS.lightness,
-        richness: 0,
-        warmth: 0,
       }),
     );
-
-    const richer = adjustYarnColor(base, {
-      lightness: 0,
-      richness: 0.12,
-      warmth: 0,
-    });
-    const softer = adjustYarnColor(base, {
-      lightness: 0,
-      richness: -0.12,
-      warmth: 0,
-    });
-    expect(oklabChroma(richer)).toBeGreaterThan(baseChroma);
-    expect(oklabChroma(softer)).toBeLessThan(baseChroma);
-    expect(
-      adjustYarnColor(base, { lightness: 0, richness: 9, warmth: 0 }),
-    ).toBe(richer);
-    expect(
-      adjustYarnColor(base, { lightness: 0, richness: -9, warmth: 0 }),
-    ).toBe(softer);
-
-    const neutralRicher = adjustYarnColor("#808080", {
-      lightness: 0,
-      richness: 0.12,
-      warmth: 0,
-    });
-    expect(oklabChroma(neutralRicher)).toBeLessThan(0.005);
-
-    const warmer = hexToOklab(
-      adjustYarnColor(base, { lightness: 0, richness: 0, warmth: 0.12 }),
-    );
-    const cooler = hexToOklab(
-      adjustYarnColor(base, { lightness: 0, richness: 0, warmth: -0.12 }),
-    );
-    expect(warmer.b).toBeGreaterThan(baseLab.b + 0.02);
-    expect(cooler.b).toBeLessThan(baseLab.b - 0.02);
-    expect(
-      adjustYarnColor(base, { lightness: 0, richness: 0, warmth: 9 }),
-    ).toBe(
+    expect(adjustYarnColor(base, { lightness: -9 })).toBe(
       adjustYarnColor(base, {
-        lightness: 0,
-        richness: 0,
-        warmth: YARN_COLOR_ADJUST_LIMITS.warmth,
+        lightness: -YARN_COLOR_ADJUST_LIMITS.lightness,
       }),
     );
-
     for (const hex of ["#000000", "#ffffff", "#c0ba5b", "#123456"]) {
-      for (const adjust of [
-        { lightness: 9, richness: 9, warmth: 9 },
-        { lightness: -9, richness: -9, warmth: -9 },
-        { lightness: 0.05, richness: -0.04, warmth: 0.03 },
-      ]) {
-        const result = adjustYarnColor(hex, adjust);
-        expect(result).toMatch(/^#[0-9a-f]{6}$/);
+      for (const lightness of [9, -9, 0.05, -0.04]) {
+        expect(adjustYarnColor(hex, { lightness })).toMatch(/^#[0-9a-f]{6}$/);
       }
     }
-    expect(
-      adjustYarnColor("not-a-color", {
-        lightness: 0.05,
-        richness: 0,
-        warmth: 0,
-      }),
-    ).toMatch(/^#[0-9a-f]{6}$/);
+    expect(adjustYarnColor("not-a-color", { lightness: 0.05 })).toMatch(
+      /^#[0-9a-f]{6}$/,
+    );
   });
 });

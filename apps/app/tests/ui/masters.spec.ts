@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import {
   expect,
   test,
@@ -311,15 +313,254 @@ async function stripCardPng(page: Page) {
   return Buffer.from(base64, "base64");
 }
 
+async function yarnScenePng(
+  page: Page,
+  baseHex: string,
+  cast: "neutral" | "warm" | "cool" = "neutral",
+) {
+  const base64 = await page.evaluate(
+    ({ baseHex: hex, cast: light }) => {
+      const width = 320;
+      const height = 240;
+      const base = Number.parseInt(hex.slice(1), 16);
+      const baseRgb = [(base >> 16) & 255, (base >> 8) & 255, base & 255];
+      const gains =
+        light === "warm"
+          ? [1.14, 1, 0.78]
+          : light === "cool"
+            ? [0.82, 0.98, 1.16]
+            : [1, 1, 1];
+      const srgbToLinear = (value: number) => {
+        const v = Math.min(1, Math.max(0, value / 255));
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      const linearToSrgb = (value: number) => {
+        const v = Math.min(1, Math.max(0, value));
+        return (
+          (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255
+        );
+      };
+      const clamp = (value: number) =>
+        Math.max(0, Math.min(255, Math.round(value)));
+      const grain = (x: number, y: number, seed: number) => {
+        const value =
+          Math.sin(x * 12.9898 + y * 78.233 + seed * 37.719) * 43758.5453;
+        return value - Math.floor(value);
+      };
+      const applyCast = (rgb: number[]) => {
+        const linear = rgb.map(
+          (value, index) => srgbToLinear(value) * (gains[index] ?? 1),
+        );
+        return [
+          clamp(linearToSrgb(linear[0] ?? 0)),
+          clamp(linearToSrgb(linear[1] ?? 0)),
+          clamp(linearToSrgb(linear[2] ?? 0)),
+        ];
+      };
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("2d canvas unavailable");
+      const image = context.createImageData(width, height);
+      const background = [214, 212, 206];
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const inYarn = ((x - 168) / 104) ** 2 + ((y - 122) / 82) ** 2 <= 1;
+          let rgb: number[];
+          if (inYarn) {
+            const phase =
+              y * 1.05 + 0.28 * Math.sin(x * 0.085 + 0.4) + x * 0.06;
+            const strand = Math.sin(phase);
+            const value = grain(x, y, 3);
+            const factor =
+              strand < -0.52
+                ? 0.56 + 0.12 * value
+                : strand > 0.8
+                  ? 1.04 + 0.06 * value
+                  : 0.95 + 0.1 * value;
+            rgb = baseRgb.map((channel) => (channel ?? 0) * factor);
+            const sheen = grain(x, y, 11);
+            if (sheen > 0.935) {
+              const mix = 0.35 + 0.45 * grain(x, y, 12);
+              rgb = rgb.map((channel) => channel + (255 - channel) * mix);
+            } else if (sheen > 0.9) {
+              rgb = rgb.map(
+                (channel, index) =>
+                  channel + ([250, 246, 238][index]! - channel) * 0.22,
+              );
+            }
+          } else if (y > 190) {
+            const value = 0.88 + 0.16 * grain(x * 0.1, y * 0.9, 32);
+            rgb = [132 * value, 90 * value, 55 * value];
+          } else if (x > 285) {
+            const value = grain(x, y, 33) * 8 - 4;
+            rgb = [56 + value, 88 + value, 126 + value];
+          } else if (x < 105 && y > 110) {
+            const value = grain(x, y, 35) * 6 - 3;
+            rgb = [201 + value, 146 + value, 112 + value];
+          } else if (y < 26 && x > 70 && x < 290) {
+            const value = grain(x, y, 36) * 4 - 2;
+            rgb = [48 + value, 50 + value, 56 + value];
+          } else {
+            const value = grain(x, y, 37) * 8 - 4;
+            rgb = [
+              background[0]! + value,
+              background[1]! + value,
+              background[2]! + value,
+            ];
+          }
+          const casted = applyCast(rgb);
+          const offset = (y * width + x) * 4;
+          image.data[offset] = casted[0] ?? 0;
+          image.data[offset + 1] = casted[1] ?? 0;
+          image.data[offset + 2] = casted[2] ?? 0;
+          image.data[offset + 3] = 255;
+        }
+      }
+      context.putImageData(image, 0, 0);
+      return (canvas.toDataURL("image/png").split(",")[1] ?? "").trim();
+    },
+    { baseHex, cast },
+  );
+  return Buffer.from(base64, "base64");
+}
+
+/**
+ * Fake live camera feed for the yarn scanner: a canvas stream showing a
+ * centered textured yarn hank on a busy table with two alternating exposures.
+ */
+async function installFakeYarnCamera(
+  page: Page,
+  baseHex: string,
+  cast: "neutral" | "warm" | "cool" = "neutral",
+) {
+  await page.addInitScript(
+    ({ baseHex: hex, cast: light }) => {
+      const width = 320;
+      const height = 320;
+      const base = Number.parseInt(hex.slice(1), 16);
+      const baseRgb = [(base >> 16) & 255, (base >> 8) & 255, base & 255];
+      const gains =
+        light === "warm"
+          ? [1.14, 1, 0.78]
+          : light === "cool"
+            ? [0.82, 0.98, 1.16]
+            : [1, 1, 1];
+      const srgbToLinear = (value: number) => {
+        const v = Math.min(1, Math.max(0, value / 255));
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      const linearToSrgb = (value: number) => {
+        const v = Math.min(1, Math.max(0, value));
+        return (
+          (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255
+        );
+      };
+      const clamp = (value: number) =>
+        Math.max(0, Math.min(255, Math.round(value)));
+      const grain = (x: number, y: number, seed: number) => {
+        const value =
+          Math.sin(x * 12.9898 + y * 78.233 + seed * 37.719) * 43758.5453;
+        return value - Math.floor(value);
+      };
+      const applyCast = (rgb: number[], exposure: number) => {
+        const linear = rgb.map(
+          (value, index) =>
+            srgbToLinear(value) * (gains[index] ?? 1) * exposure,
+        );
+        return [
+          clamp(linearToSrgb(linear[0] ?? 0)),
+          clamp(linearToSrgb(linear[1] ?? 0)),
+          clamp(linearToSrgb(linear[2] ?? 0)),
+        ];
+      };
+      const render = (exposure: number) => {
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const inYarn = ((x - 160) / 88) ** 2 + ((y - 160) / 88) ** 2 <= 1;
+            let rgb: number[];
+            if (inYarn) {
+              const phase =
+                y * 1.05 + 0.28 * Math.sin(x * 0.085 + 0.4) + x * 0.06;
+              const strand = Math.sin(phase);
+              const value = grain(x, y, 3);
+              const factor =
+                strand < -0.52
+                  ? 0.56 + 0.12 * value
+                  : strand > 0.8
+                    ? 1.04 + 0.06 * value
+                    : 0.95 + 0.1 * value;
+              rgb = baseRgb.map((channel) => (channel ?? 0) * factor);
+              const sheen = grain(x, y, 11);
+              if (sheen > 0.935) {
+                const mix = 0.35 + 0.45 * grain(x, y, 12);
+                rgb = rgb.map((channel) => channel + (255 - channel) * mix);
+              }
+            } else if (y > 250) {
+              const value = 0.88 + 0.16 * grain(x * 0.1, y * 0.9, 32);
+              rgb = [132 * value, 90 * value, 55 * value];
+            } else if (x > 270) {
+              const value = grain(x, y, 33) * 8 - 4;
+              rgb = [56 + value, 88 + value, 126 + value];
+            } else if (x < 55 && y > 190) {
+              const value = grain(x, y, 35) * 6 - 3;
+              rgb = [201 + value, 146 + value, 112 + value];
+            } else {
+              const value = grain(x, y, 37) * 6 - 3;
+              rgb = [214 + value, 212 + value, 206 + value];
+            }
+            const casted = applyCast(rgb, exposure);
+            const offset = (y * width + x) * 4;
+            data[offset] = casted[0] ?? 0;
+            data[offset + 1] = casted[1] ?? 0;
+            data[offset + 2] = casted[2] ?? 0;
+            data[offset + 3] = 255;
+          }
+        }
+        return data;
+      };
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      const frames = [render(0.98), render(1.02)];
+      let frameIndex = 0;
+      const draw = () => {
+        context.putImageData(
+          new ImageData(frames[frameIndex % frames.length]!, width, height),
+          0,
+          0,
+        );
+        frameIndex += 1;
+      };
+      draw();
+      window.setInterval(draw, 250);
+      const stream = canvas.captureStream(10);
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+        configurable: true,
+        value: async () => stream,
+      });
+    },
+    { baseHex, cast },
+  );
+}
+
 function hexToRgbCss(hex: string): string {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
 }
 
-async function tapFrameAt(frame: Locator, nx: number, ny: number) {
-  const box = await frame.boundingBox();
-  if (!box) throw new Error("Photo frame has no bounding box.");
-  await frame.tap({ position: { x: box.width * nx, y: box.height * ny } });
+function maxHexChannelDiff(firstHex: string, secondHex: string): number {
+  const first = Number.parseInt(firstHex.slice(1), 16);
+  const second = Number.parseInt(secondHex.slice(1), 16);
+  return Math.max(
+    Math.abs(((first >> 16) & 255) - ((second >> 16) & 255)),
+    Math.abs(((first >> 8) & 255) - ((second >> 8) & 255)),
+    Math.abs((first & 255) - (second & 255)),
+  );
 }
 
 async function nudgeSlider(
@@ -367,12 +608,8 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
     mimeType: "image/png",
     buffer: await solidPng(page, "#c67736"),
   });
-  const frame = scanner.getByRole("button", {
-    name: "Tap the yarn strip in the photo",
-    exact: true,
-  });
+  const frame = scanner.locator(".yarn-photo-frame");
   await expect(frame).toBeVisible();
-  await expect(frame).toHaveAttribute("data-scan-mode", "auto");
 
   // The photo is read automatically as soon as it loads, with a preview mask.
   const hexLabel = scanner.locator(".yarn-scanner-result-hex");
@@ -381,7 +618,7 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
     scanner.locator(".yarn-scanner-result .yarn-swatch"),
   ).toBeVisible();
   await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
-    "Auto-detected · Tap another area to switch",
+    "Auto-detected",
   );
   const maskSize = await scanner
     .locator(".yarn-photo-mask")
@@ -393,89 +630,31 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   expect(maskSize.height).toBeGreaterThan(0);
 
   const shade = scanner.getByRole("slider", { name: "Shade", exact: true });
-  const reset = scanner.getByRole("button", { name: "Reset", exact: true });
-  const tune = scanner.getByRole("button", { name: "Tune", exact: true });
   await expect(shade).toBeVisible();
   await expect(shade).toHaveValue("0");
-  await expect(reset).toHaveCount(0);
-  await expect(
-    scanner.getByRole("slider", { name: "Richness", exact: true }),
-  ).toHaveCount(0);
+  await expect(scanner.getByRole("slider")).toHaveCount(1);
+  for (const removed of [
+    "Reset",
+    "Tune",
+    "Auto",
+    "Tap white card",
+    "Reset light",
+  ]) {
+    await expect(
+      scanner.getByRole("button", { name: removed, exact: true }),
+    ).toHaveCount(0);
+  }
 
-  // Shade is always visible; moving it shifts the preview and Reset restores it.
+  // One shade slider shifts the preview and returns to the automatic result.
   await nudgeSlider(page, shade, "ArrowRight", 10);
   await expect(shade).toHaveValue("10");
   await expect(hexLabel).not.toHaveText("#c67736");
-  await expect(reset).toBeVisible();
-  await reset.click();
+  await nudgeSlider(page, shade, "ArrowLeft", 10);
   await expect(shade).toHaveValue("0");
-  await expect(hexLabel).toHaveText("#c67736");
-  await expect(reset).toHaveCount(0);
-
-  // Tune opens Richness and Warmth; it closes again and reopens.
-  await tune.click();
-  await expect(tune).toHaveAttribute("aria-expanded", "true");
-  const richness = scanner.getByRole("slider", {
-    name: "Richness",
-    exact: true,
-  });
-  const warmth = scanner.getByRole("slider", { name: "Warmth", exact: true });
-  await expect(richness).toBeVisible();
-  await expect(warmth).toBeVisible();
-  await tune.click();
-  await expect(tune).toHaveAttribute("aria-expanded", "false");
-  await expect(richness).toHaveCount(0);
-  await tune.click();
-  await expect(richness).toBeVisible();
-  await expect(warmth).toBeVisible();
-  await nudgeSlider(page, richness, "ArrowRight", 6);
-  await expect(richness).toHaveValue("6");
-  await expect(hexLabel).not.toHaveText("#c67736");
-  await nudgeSlider(page, warmth, "ArrowLeft", 4);
-  await expect(warmth).toHaveValue("-4");
-  await expect(reset).toBeVisible();
-  await reset.click();
-  await expect(hexLabel).toHaveText("#c67736");
-  await expect(reset).toHaveCount(0);
-
-  // Tapping switches to that spot's strip, and Auto returns to whole-photo mode.
-  await tapFrameAt(frame, 0.5, 0.5);
-  await expect(frame).toHaveAttribute("data-scan-mode", "seed");
-  await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
-    "Strip detected · Tap another area to switch",
-  );
-  await expect(hexLabel).toHaveText("#c67736");
-  const autoChip = scanner.getByRole("button", { name: "Auto", exact: true });
-  await expect(autoChip).toBeVisible();
-  await autoChip.click();
-  await expect(frame).toHaveAttribute("data-scan-mode", "auto");
-  await expect(autoChip).toHaveCount(0);
-  await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
-    "Auto-detected · Tap another area to switch",
-  );
-
-  // White-card calibration can be reset without losing the photo reading.
-  await scanner
-    .getByRole("button", { name: "Tap white card", exact: true })
-    .click();
-  await expect(scanner.locator(".yarn-scanner-photo-status")).toHaveText(
-    "Tap the white paper",
-  );
-  await frame.tap();
-  const resetLight = scanner.getByRole("button", {
-    name: "Reset light",
-    exact: true,
-  });
-  await expect(resetLight).toBeVisible();
-  await expect(hexLabel).not.toHaveText("#c67736");
-  await resetLight.click();
-  await expect(resetLight).toHaveCount(0);
   await expect(hexLabel).toHaveText("#c67736");
 
   // Save an adjusted shade and confirm the exact adjusted hex is stored.
   await nudgeSlider(page, shade, "ArrowRight", 10);
-  await nudgeSlider(page, richness, "ArrowRight", 6);
-  await nudgeSlider(page, warmth, "ArrowRight", 4);
   await expect(hexLabel).toHaveText(/^#[0-9a-f]{6}$/);
   const adjustedHex = (await hexLabel.textContent())?.trim() ?? "";
   expect(adjustedHex).not.toBe("#c67736");
@@ -526,7 +705,7 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   ).toBeNull();
 });
 
-test("phone color scanner auto-detects a multi-strip card and tap switches strips", async ({
+test("phone color scanner auto-detects a multi-strip card and Change photo reads another", async ({
   page,
   isMobile,
 }) => {
@@ -548,23 +727,23 @@ test("phone color scanner auto-detects a multi-strip card and tap switches strip
     mimeType: "image/png",
     buffer: await stripCardPng(page),
   });
-  const frame = scanner.getByRole("button", {
-    name: "Tap the yarn strip in the photo",
-    exact: true,
-  });
-  await expect(frame).toBeVisible();
+  await expect(scanner.locator(".yarn-photo-frame")).toBeVisible();
   const hexLabel = scanner.locator(".yarn-scanner-result-hex");
-  await expect(hexLabel).toHaveText("#b4373a");
-  await tapFrameAt(frame, 0.77, 0.5);
-  await expect(hexLabel).toHaveText("#2f5aa8");
-  await expect(
-    scanner.getByRole("button", { name: "Auto", exact: true }),
-  ).toBeVisible();
-  await scanner.getByRole("button", { name: "Auto", exact: true }).click();
   await expect(hexLabel).toHaveText("#b4373a");
   await expect(
     scanner.getByRole("button", { name: "Auto", exact: true }),
   ).toHaveCount(0);
+  await expect(scanner.getByRole("slider")).toHaveCount(1);
+
+  await scanner.locator('input[type="file"]').setInputFiles({
+    name: "blue-swatch.png",
+    mimeType: "image/png",
+    buffer: await solidPng(page, "#2f5aa8"),
+  });
+  await expect(hexLabel).toHaveText("#2f5aa8");
+  await expect(
+    scanner.getByRole("slider", { name: "Shade", exact: true }),
+  ).toHaveValue("0");
   await page.keyboard.press("Escape");
   await expect(scanner).toBeHidden();
 });
@@ -714,24 +893,13 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
       mimeType: "image/png",
       buffer: await solidPng(page, "#2f89c5"),
     });
-    const frame = scanner.getByRole("button", {
-      name: "Tap the yarn strip in the photo",
-      exact: true,
-    });
-    await expect(frame).toBeVisible();
+    await expect(scanner.locator(".yarn-photo-frame")).toBeVisible();
     await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
       "#2f89c5",
     );
     await expect(
       scanner.getByRole("button", { name: "Use color", exact: true }),
     ).toBeEnabled();
-    await scanner
-      .getByRole("button", { name: "Tap white card", exact: true })
-      .click();
-    await frame.tap();
-    await expect(
-      scanner.getByRole("button", { name: "Reset light", exact: true }),
-    ).toBeVisible();
 
     const layout = await scanLayout();
     expect(layout).not.toBeNull();
@@ -747,7 +915,7 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
   expect(errors).toEqual([]);
 });
 
-test("phone yarn scanner fits a 360 by 640 screen with the sliders closed and open", async ({
+test("phone yarn scanner fits a 360 by 640 screen with the single shade slider", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -774,14 +942,11 @@ test("phone yarn scanner fits a 360 by 640 screen with the sliders closed and op
       mimeType: "image/png",
       buffer: await solidPng(page, "#2f89c5"),
     });
-    const frame = scanner.getByRole("button", {
-      name: "Tap the yarn strip in the photo",
-      exact: true,
-    });
-    await expect(frame).toBeVisible();
+    await expect(scanner.locator(".yarn-photo-frame")).toBeVisible();
     await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
       "#2f89c5",
     );
+    await expect(scanner.getByRole("slider")).toHaveCount(1);
     const measure = () =>
       scanner.evaluate((element) => {
         const stage = element.querySelector<HTMLElement>(".yarn-photo-stage");
@@ -809,32 +974,169 @@ test("phone yarn scanner fits a 360 by 640 screen with the sliders closed and op
             : false,
         };
       });
-    const closed = await measure();
-    expect(closed.pageOverflow).toBe(false);
-    expect(closed.scannerOverflowX).toBe(false);
-    expect(closed.scannerOverflowY).toBe(false);
-    expect(closed.adjustOverflowX).toBe(false);
-    expect(closed.shadeOverflowX).toBe(false);
-    expect(closed.stageHeight).toBeGreaterThan(120);
-    expect(closed.frameWidth).toBeGreaterThan(80);
-    expect(closed.frameHeight).toBeGreaterThan(80);
-
-    await scanner.getByRole("button", { name: "Tune", exact: true }).click();
-    await expect(
-      scanner.getByRole("slider", { name: "Richness", exact: true }),
-    ).toBeVisible();
-    const open = await measure();
-    expect(open.pageOverflow).toBe(false);
-    expect(open.scannerOverflowX).toBe(false);
-    expect(open.adjustOverflowX).toBe(false);
-    expect(open.shadeOverflowX).toBe(false);
-    expect(open.stageHeight).toBeGreaterThan(80);
-    expect(open.frameWidth).toBeGreaterThan(60);
+    const layout = await measure();
+    expect(layout.pageOverflow).toBe(false);
+    expect(layout.scannerOverflowX).toBe(false);
+    expect(layout.scannerOverflowY).toBe(false);
+    expect(layout.adjustOverflowX).toBe(false);
+    expect(layout.shadeOverflowX).toBe(false);
+    expect(layout.stageHeight).toBeGreaterThan(120);
+    expect(layout.frameWidth).toBeGreaterThan(80);
+    expect(layout.frameHeight).toBeGreaterThan(80);
 
     await page.keyboard.press("Escape");
     await expect(scanner).toBeHidden();
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(form).toBeHidden();
+  }
+});
+
+test("phone yarn scanner reads a live fake camera feed and stays steady in light and dark", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "phone",
+    "Runs once at the 390 by 844 phone viewport.",
+  );
+  await installFakeYarnCamera(page, "#b4373a", "neutral");
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/color-recipes");
+    await expect(colorRecipeTiles(page)).toHaveCount(3);
+    await page.getByRole("button", { name: "Add recipe", exact: true }).click();
+    const form = page.locator('[data-work-page="color-recipe-form"]');
+    await expect(form).toBeVisible();
+    await form.getByRole("button", { name: "Scan color", exact: true }).click();
+    const scanner = page.getByRole("dialog", {
+      name: "Scan yarn color",
+      exact: true,
+    });
+    await expect(scanner).toBeVisible();
+    const stage = scanner.locator(".yarn-scanner-stage");
+    await expect(stage).toHaveAttribute("data-camera-state", "ready");
+    const hexLabel = scanner.locator(".yarn-scanner-result-hex");
+    await expect
+      .poll(async () => {
+        const hex = (await hexLabel.textContent())?.trim() ?? "";
+        return /^#[0-9a-f]{6}$/.test(hex)
+          ? maxHexChannelDiff(hex, "#b4373a")
+          : 999;
+      })
+      .toBeLessThan(45);
+    await expect(
+      scanner.getByRole("slider", { name: "Shade", exact: true }),
+    ).toHaveValue("0");
+    await expect(scanner.getByRole("slider")).toHaveCount(1);
+    await expect(
+      scanner.getByRole("button", { name: "Use color", exact: true }),
+    ).toBeEnabled();
+    const firstHex = (await hexLabel.textContent())?.trim() ?? "";
+    await page.waitForTimeout(700);
+    const secondHex = (await hexLabel.textContent())?.trim() ?? "";
+    expect(maxHexChannelDiff(firstHex, secondHex)).toBeLessThanOrEqual(24);
+    expect(maxHexChannelDiff(secondHex, "#b4373a")).toBeLessThan(45);
+
+    await page.keyboard.press("Escape");
+    await expect(scanner).toBeHidden();
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(form).toBeHidden();
+  }
+});
+
+test("yarn scanner screenshots at phone and wide widths in light and dark", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "phone" && testInfo.project.name !== "wide",
+    "Captures the phone scanner and the wide color recipe screen only.",
+  );
+  const shotPath = (name: string) => {
+    const target = resolve(process.cwd(), "../../tmp/yarn-color-screens", name);
+    mkdirSync(dirname(target), { recursive: true });
+    return target;
+  };
+  if (testInfo.project.name === "phone") {
+    await installFakeYarnCamera(page, "#b4373a", "neutral");
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto("/color-recipes");
+      await expect(colorRecipeTiles(page)).toHaveCount(3);
+      await page
+        .getByRole("button", { name: "Add recipe", exact: true })
+        .click();
+      const form = page.locator('[data-work-page="color-recipe-form"]');
+      await expect(form).toBeVisible();
+      await form
+        .getByRole("button", { name: "Scan color", exact: true })
+        .click();
+      const scanner = page.getByRole("dialog", {
+        name: "Scan yarn color",
+        exact: true,
+      });
+      await expect(scanner).toBeVisible();
+      await expect(scanner.locator(".yarn-scanner-stage")).toHaveAttribute(
+        "data-camera-state",
+        "ready",
+      );
+      const hexLabel = scanner.locator(".yarn-scanner-result-hex");
+      await expect
+        .poll(async () => {
+          const hex = (await hexLabel.textContent())?.trim() ?? "";
+          return /^#[0-9a-f]{6}$/.test(hex)
+            ? maxHexChannelDiff(hex, "#b4373a")
+            : 999;
+        })
+        .toBeLessThan(45);
+      await page.screenshot({
+        path: shotPath(`phone-camera-${theme}.png`),
+      });
+
+      await scanner.getByRole("button", { name: "Photo", exact: true }).click();
+      await scanner.locator('input[type="file"]').setInputFiles({
+        name: "warm-gold-yarn.png",
+        mimeType: "image/png",
+        buffer: await yarnScenePng(page, "#c9a22f", "warm"),
+      });
+      await expect(scanner.locator(".yarn-photo-frame")).toBeVisible();
+      await expect(hexLabel).toHaveText(/^#[0-9a-f]{6}$/);
+      await expect
+        .poll(async () => {
+          const hex = (await hexLabel.textContent())?.trim() ?? "";
+          return /^#[0-9a-f]{6}$/.test(hex)
+            ? maxHexChannelDiff(hex, "#c9a22f")
+            : 999;
+        })
+        .toBeLessThan(55);
+      await page.screenshot({
+        path: shotPath(`phone-photo-${theme}.png`),
+      });
+      await page.keyboard.press("Escape");
+      await expect(scanner).toBeHidden();
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(form).toBeHidden();
+    }
+  } else {
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto("/color-recipes");
+      await expect(colorRecipeTiles(page)).toHaveCount(3);
+      await page.screenshot({
+        path: shotPath(`wide-color-recipes-${theme}.png`),
+      });
+      await page
+        .getByRole("button", { name: "Add recipe", exact: true })
+        .click();
+      const form = page.locator('[data-work-page="color-recipe-form"]');
+      await expect(form).toBeVisible();
+      await expect(
+        form.getByRole("button", { name: "Scan color", exact: true }),
+      ).toHaveCount(0);
+      await page.screenshot({
+        path: shotPath(`wide-color-recipe-form-${theme}.png`),
+      });
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(form).toBeHidden();
+    }
   }
 });
 
