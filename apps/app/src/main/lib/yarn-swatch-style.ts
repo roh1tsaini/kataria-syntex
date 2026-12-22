@@ -3,7 +3,8 @@ import type { CSSProperties } from "react";
 /**
  * Pure wound-yarn swatch styling shared by the YarnSwatch component and its
  * unit tests. The runtime color is recipe data; the cylinder shading comes
- * from a repeating linear gradient built per row.
+ * from a repeating linear gradient built per row, matching the public shade
+ * card texture (`apps/web/src/components/shade/woven.ts`).
  */
 
 const ROW_JITTER = [0.05, -0.03, 0.015, -0.055, 0.03, -0.02, 0.04, -0.015];
@@ -19,7 +20,8 @@ const PROFILE: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const FALLBACK_HEX = "#808080";
-export const DEFAULT_YARN_ROW_HEIGHT = 18;
+/** Same 5px strand height the public shade-card wall tiles use. */
+export const DEFAULT_YARN_ROW_HEIGHT = 5;
 
 const cache = new Map<string, CSSProperties>();
 
@@ -61,35 +63,21 @@ function shift(hex: string, amount: number): string {
 
 const format = (value: number) => String(Number(value.toFixed(2)));
 
-/** Stable seed hash, so every recipe keeps the same strand jitter order. */
-export function yarnSwatchSeedOffset(seed: string | number): number {
-  const text = String(seed);
-  let hash = 2166136261;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0) % ROW_JITTER.length;
-}
-
 export function yarnSwatchStyle(
   hex: string,
-  rowHeight: number,
-  seed: string | number,
+  rowHeight: number = DEFAULT_YARN_ROW_HEIGHT,
 ): CSSProperties {
   const color = normalizeHex(hex);
   const height =
     Number.isFinite(rowHeight) && rowHeight > 0
       ? rowHeight
       : DEFAULT_YARN_ROW_HEIGHT;
-  const key = `${color}|${height}|${seed}`;
+  const key = `${color}|${height}`;
   const cached = cache.get(key);
   if (cached) return cached;
-  const offset = yarnSwatchSeedOffset(seed);
   const stops: string[] = [];
   for (let row = 0; row < ROW_JITTER.length; row += 1) {
-    const jitter =
-      ROW_JITTER[(row + offset) % ROW_JITTER.length] ?? ROW_JITTER[0] ?? 0;
+    const jitter = ROW_JITTER[row] ?? 0;
     const at = (fraction: number) => {
       const px = row * height + fraction * height;
       return px === 0 ? "0" : `${format(px)}px`;
@@ -101,7 +89,6 @@ export function yarnSwatchStyle(
   const strands = `repeating-linear-gradient(180deg, ${stops.join(", ")})`;
   const result = {
     backgroundColor: color,
-    height: `${height}px`,
     "--yarn-strands": strands,
   } as CSSProperties;
   if (cache.size >= 256) {

@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { serveDemoApi } from "./fixtures/demo-api";
-import { pickTareItems, registerRows } from "./fixtures/app";
+import { colorRecipeTiles, pickTareItems, registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 let demoApi: ReturnType<typeof createDemoApi>;
@@ -125,7 +125,7 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
   await fits(page);
   await dialog.getByRole("button", { name: "Add recipe", exact: true }).click();
   await expect(dialog).toBeHidden();
-  const createdRow = registerRows(page).filter({
+  const createdRow = colorRecipeTiles(page).filter({
     hasText: "Reactive dye recipe",
   });
   await expect(createdRow).toHaveCount(1);
@@ -139,9 +139,9 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
     const search = page.getByRole("searchbox");
     await search.fill("RED");
     await expect(createdRow).toBeVisible();
-    await expect(registerRows(page).filter({ hasText: "Maroon" })).toHaveCount(
-      0,
-    );
+    await expect(
+      colorRecipeTiles(page).filter({ hasText: "Maroon" }),
+    ).toHaveCount(0);
     await search.fill("zz no such color");
     await expect(
       page.getByText("No matching records", { exact: true }),
@@ -151,8 +151,9 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
     // The sort control flips Denier A to Z and Z to A; within one Denier,
     // Color orders A to Z.
     const firstRowName = async () =>
-      (await registerRows(page).first().textContent())?.trim() ?? "";
-    const denierRows = () => registerRows(page).filter({ hasText: "150/48" });
+      (await colorRecipeTiles(page).first().textContent())?.trim() ?? "";
+    const denierRows = () =>
+      colorRecipeTiles(page).filter({ hasText: "150/48" });
     await expect(
       page.getByRole("combobox", { name: "Sort records" }),
     ).toContainText("Denier: A to Z");
@@ -187,7 +188,7 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
     .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(dialog).toBeHidden();
-  const updatedRow = registerRows(page).filter({
+  const updatedRow = colorRecipeTiles(page).filter({
     hasText: "Updated reactive dye recipe",
   });
   await expect(updatedRow).toHaveCount(1);
@@ -220,7 +221,7 @@ test("seeded color recipes show woven yarn swatches and keep Scan color phone-on
   isMobile,
 }) => {
   await page.goto("/color-recipes");
-  const rows = registerRows(page);
+  const rows = colorRecipeTiles(page);
   await expect(rows).toHaveCount(3);
   const strips = rows.locator(".yarn-swatch");
   await expect(strips).toHaveCount(3);
@@ -292,7 +293,7 @@ test("phone color scanner reads a solid photo, saves the swatch and Remove clear
 }) => {
   test.skip(!isMobile, "Color scanning is phone-only.");
   await page.goto("/color-recipes");
-  const rows = registerRows(page);
+  const rows = colorRecipeTiles(page);
   await expect(rows).toHaveCount(3);
   await rows
     .filter({ hasText: "150/48" })
@@ -485,7 +486,7 @@ test("phone yarn scanner keeps focus and zero overflow in light and dark", async
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/color-recipes");
-    await expect(registerRows(page)).toHaveCount(3);
+    await expect(colorRecipeTiles(page)).toHaveCount(3);
     await page.getByRole("button", { name: "Add recipe", exact: true }).click();
     const form = page.locator('[data-work-page="color-recipe-form"]');
     await expect(form).toBeVisible();
@@ -571,7 +572,7 @@ async function fits(page: Page) {
   const overflow = await page
     .locator(
       // The list switcher scrolls sideways on phone by design.
-      ".master-field-grid, .master-subsection, .master-table td, .receipt-card, .work-page-form",
+      ".master-field-grid, .master-subsection, .master-table td, .receipt-card, .color-recipe-tile, .work-page-form",
     )
     .evaluateAll((elements) =>
       elements

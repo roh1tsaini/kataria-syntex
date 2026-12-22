@@ -87,6 +87,11 @@ export function registerRows(page: Page) {
   );
 }
 
+/** Visible shade-card tiles in the Color recipes register on either layout. */
+export function colorRecipeTiles(page: Page) {
+  return page.locator(".color-recipe-tile:visible");
+}
+
 /** True at the phone width that opens search as its own full-screen page. */
 export function phoneLayout(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;

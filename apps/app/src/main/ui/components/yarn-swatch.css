@@ -1,7 +1,8 @@
 /* Wound-yarn swatch texture: product content only, ported from the public
-   shade card so the app and website paint the same yarn strip. The runtime
-   yarn color comes from the saved swatch hex; these neutral light and shadow
-   overlays only shade the strands. */
+   shade card so the app and website paint the same yarn. The runtime yarn
+   color comes from the saved swatch hex; these neutral light and shadow
+   overlays only shade the strands. The radius matches the shade-card chip
+   default; tiles and hanks set their own silhouette in context. */
 
 .yarn-swatch {
   display: block;

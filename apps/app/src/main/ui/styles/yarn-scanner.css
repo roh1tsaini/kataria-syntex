@@ -139,6 +139,11 @@
   text-align: left;
 }
 
+.yarn-swatch.yarn-scanner-result-swatch {
+  height: 2.75rem;
+  border-radius: var(--shape-md);
+}
+
 .yarn-scanner-result-meta {
   display: flex;
   flex-wrap: wrap;

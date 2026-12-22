@@ -600,8 +600,7 @@ export function YarnColorScannerDialog({
             <div className="yarn-scanner-result">
               <YarnSwatch
                 hex={result.hex}
-                rowHeight={44}
-                seed="scanner-preview"
+                rowHeight={6}
                 className="yarn-scanner-result-swatch"
               />
               <div className="yarn-scanner-result-meta">

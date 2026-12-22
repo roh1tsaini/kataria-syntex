@@ -40,6 +40,7 @@ import {
   PendingRegisterToolbar,
 } from "@/ui/components/register-chrome";
 import {
+  ColorRecipeGridSkeleton,
   RegisterRowsSkeleton,
   masterListRowLayout,
 } from "@/ui/components/register-loading";
@@ -907,15 +908,10 @@ function ColorRecipesSkeleton() {
           srOnlyTitle
           searchLabel="Search color recipes"
           placeholder="Search denier, color or note"
-          sortLabel="Name: A to Z"
+          sortLabel="Denier: A to Z"
         />
         <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="colorRecipes"
-            rows={3}
-            cardMenu="title"
-            label="Loading color recipes…"
-          />
+          <ColorRecipeGridSkeleton rows={6} label="Loading color recipes…" />
         </RegisterCard>
       </section>
     </PageLayout>

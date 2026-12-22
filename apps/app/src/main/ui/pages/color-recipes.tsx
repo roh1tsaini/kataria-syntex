@@ -6,6 +6,8 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, queryOptions } from "@tanstack/react-query";
@@ -26,7 +28,7 @@ import {
   type ColorRecipeInput,
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
-import { foldSearch, fmtDay } from "@kataria-syntex/shared/format";
+import { foldSearch } from "@kataria-syntex/shared/format";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions } from "@/lib/master-options";
@@ -39,27 +41,18 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import {
   RegisterActions,
-  RegisterCardHead,
-  RegisterTable,
   type RegisterAction,
 } from "@/ui/components/register-card";
-import {
-  RegisterCard,
-  RegisterCardFacts,
-} from "@/ui/components/register-chrome";
+import { RegisterCard } from "@/ui/components/register-chrome";
 import {
   RegisterNoMatches,
   RegisterToolbar,
-  RegisterVirtualSpacer,
-  RegisterWindowRows,
-  SortableHeading,
-  TABLE_ROW_ESTIMATE,
   useRegisterReveal,
   useRegisterRevealEnd,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { ColorRecipeGridSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -81,7 +74,6 @@ import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { YarnColorScannerDialog } from "@/ui/components/yarn-color-scanner-dialog";
 import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -137,235 +129,199 @@ const SORTS: RegisterSortOption<"name">[] = [
 
 const DEFAULT_SORT: RegisterSort<"name"> = SORTS[0].sort;
 
-type ColorRecipeRowProps = {
+/** The tile grid columns the CSS paints at each width. */
+const GRID_COLUMNS_QUERIES = [
+  "(min-width: 768px)",
+  "(min-width: 1280px)",
+] as const;
+
+let gridColumnsMedia: readonly [MediaQueryList, MediaQueryList] | null = null;
+
+function gridColumnsLists() {
+  gridColumnsMedia ??= [
+    window.matchMedia(GRID_COLUMNS_QUERIES[0]),
+    window.matchMedia(GRID_COLUMNS_QUERIES[1]),
+  ];
+  return gridColumnsMedia;
+}
+
+function subscribeGridColumns(onChange: () => void) {
+  const [wide, extraWide] = gridColumnsLists();
+  wide.addEventListener("change", onChange);
+  extraWide.addEventListener("change", onChange);
+  return () => {
+    wide.removeEventListener("change", onChange);
+    extraWide.removeEventListener("change", onChange);
+  };
+}
+
+function gridColumnsSnapshot() {
+  if (typeof window === "undefined") return 2;
+  const [wide, extraWide] = gridColumnsLists();
+  return extraWide.matches ? 4 : wide.matches ? 3 : 2;
+}
+
+function useColorRecipeColumns() {
+  return useSyncExternalStore(
+    subscribeGridColumns,
+    gridColumnsSnapshot,
+    () => 2,
+  );
+}
+
+type ColorRecipeGridRow = {
+  id: string;
+  records: ColorRecipeRecord[];
+};
+
+function groupRecipeRows(
+  records: readonly ColorRecipeRecord[],
+  columns: number,
+): ColorRecipeGridRow[] {
+  const rows: ColorRecipeGridRow[] = [];
+  for (let index = 0; index < records.length; index += columns) {
+    const first = records[index];
+    if (!first) break;
+    rows.push({
+      id: first.id,
+      records: records.slice(index, index + columns),
+    });
+  }
+  return rows;
+}
+
+function gridRowEstimate(columns: number) {
+  if (columns >= 4) return 340;
+  if (columns === 3) return 300;
+  return 250;
+}
+
+type ColorRecipeTileProps = {
   record: ColorRecipeRecord;
-  index: number;
-  isLast: boolean;
-  /** Defined on a phone card, undefined on a wide table row. */
-  start?: number;
-  measure: (element: HTMLElement | null) => void;
   onOpen: (record: ColorRecipeRecord) => void;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
 };
 
-/** One row for both layouts, so the card and the table never drift apart. */
-const ColorRecipeRow = memo(function ColorRecipeRow({
+/**
+ * One shade-card tile: the woven yarn band on top, then the denier, color
+ * and optional note underneath with the row menu beside them. The title
+ * button stretches over the whole tile, so tapping the yarn opens edit too.
+ */
+const ColorRecipeTile = memo(function ColorRecipeTile({
   record,
-  index,
-  isLast,
-  start,
-  measure,
   onOpen,
   actionsFor,
-}: ColorRecipeRowProps) {
-  // The denier and color open the record itself; the menu carries the same
-  // action, the way every register row works.
+}: ColorRecipeTileProps) {
   const label = colorRecipeLabel(record);
   const openLabel = `Edit ${label}`;
   const actions = actionsFor(record);
-  if (start !== undefined) {
-    return (
-      <li
-        data-index={index}
-        data-last={isLast ? "" : undefined}
-        ref={measure}
-        className="receipt-card"
-        style={{ transform: `translateY(${start}px)` }}
-      >
-        {/* The card leads with the denier and color beside the menu on the
-            title row; the note and the added date ride the facts line, so a
-            long note wraps there instead of stretching the title. */}
-        <RegisterCardHead
-          actions={<RegisterActions record={label} actions={actions} />}
-        >
-          <button
-            type="button"
-            className="receipt-title text-left"
-            aria-label={openLabel}
-            onClick={() => onOpen(record)}
-          >
-            {label}
-          </button>
-          {record.swatchHex && (
-            <YarnSwatch
-              hex={record.swatchHex}
-              rowHeight={20}
-              seed={record.id}
-              className="color-recipe-card-swatch"
-            />
-          )}
-          <RegisterCardFacts
-            facts={[record.note || null, `Added ${fmtDay(record.createdAt)}`]}
-          />
-        </RegisterCardHead>
-      </li>
-    );
-  }
   return (
-    <tr data-index={index} ref={measure} data-opens-record="">
-      <td>
+    <article className="color-recipe-tile" role="listitem">
+      <div className="color-recipe-tile-swatch-frame">
+        {record.swatchHex ? (
+          <YarnSwatch
+            hex={record.swatchHex}
+            rowHeight={5}
+            className="color-recipe-tile-swatch"
+          />
+        ) : (
+          <span aria-hidden="true" className="color-recipe-tile-swatch-empty">
+            No swatch
+          </span>
+        )}
+      </div>
+      <div className="color-recipe-tile-head">
         <button
           type="button"
-          className="record-link text-left"
+          className="color-recipe-tile-title"
           aria-label={openLabel}
           onClick={() => onOpen(record)}
         >
-          {record.denier}
+          <span className="color-recipe-tile-denier">{record.denier}</span>
+          <span className="color-recipe-tile-color">{record.colorName}</span>
         </button>
-      </td>
-      <td>
-        <div className="color-recipe-color-cell">
-          <span>{record.colorName}</span>
-          {record.swatchHex && (
-            <YarnSwatch
-              hex={record.swatchHex}
-              rowHeight={18}
-              seed={record.id}
-              className="color-recipe-cell-swatch"
-            />
-          )}
-        </div>
-      </td>
-      {/* A blank note reads as a quiet dash rather than an empty cell. */}
-      <td className="register-col-note">
-        {record.note ? (
-          <p>{record.note}</p>
-        ) : (
-          <p className="text-muted-foreground">-</p>
-        )}
-      </td>
-      <td className="register-col-actions text-right" data-actions="">
-        <div className="register-row-actions">
+        <div className="color-recipe-tile-actions">
           <RegisterActions record={label} actions={actions} />
         </div>
-      </td>
-    </tr>
+      </div>
+      {record.note && <p className="color-recipe-tile-note">{record.note}</p>}
+    </article>
   );
 });
 
-/** Owns the phone card virtualizer so scrolling never re-renders page chrome. */
-const ColorRecipeCardList = memo(function ColorRecipeCardList({
-  rows,
+/**
+ * Owns the grid virtualizer so scrolling never re-renders page chrome. The
+ * grid groups records into responsive rows and windows whole rows, keeping
+ * 100 or more recipes smooth while every tile stays in DOM order.
+ */
+const ColorRecipeGrid = memo(function ColorRecipeGrid({
+  records,
+  columns,
   windowKey,
   onOpen,
   actionsFor,
   footer,
 }: {
-  rows: readonly ColorRecipeRecord[];
+  records: readonly ColorRecipeRecord[];
+  columns: number;
   windowKey: string;
   onOpen: (record: ColorRecipeRecord) => void;
   actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
   footer: ReactNode;
 }) {
-  const listRef = useRef<HTMLUListElement | null>(null);
-  const cardsWindow = useRegisterWindow(rows, listRef, 132, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const cardsItems = cardsWindow.getVirtualItems();
-  const cardsHeight = cardsWindow.getTotalSize();
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const rows = useMemo(
+    () => groupRecipeRows(records, columns),
+    [records, columns],
+  );
+  const gridWindow = useRegisterWindow(
+    rows,
+    listRef,
+    gridRowEstimate(columns),
+    { enabled: true, anchorIsList: true, windowKey },
+  );
+  const items = gridWindow.getVirtualItems();
+  const height = gridWindow.getTotalSize();
   return (
     <>
-      <ul
+      <div
         ref={listRef}
-        className="receipt-cards register-virtual-list"
-        style={{ height: cardsHeight }}
+        className="color-recipe-grid register-virtual-list"
+        role="list"
+        aria-label="Color recipes"
+        style={{ height }}
       >
-        {cardsItems.map((virtualRow) => {
-          const record = rows[virtualRow.index];
+        {items.map((virtualRow) => {
+          const row = rows[virtualRow.index];
+          if (!row) return null;
           return (
-            <ColorRecipeRow
-              key={record.id}
-              record={record}
-              index={virtualRow.index}
-              isLast={virtualRow.index === rows.length - 1}
-              start={virtualRow.start}
-              measure={cardsWindow.measureElement}
-              onOpen={onOpen}
-              actionsFor={actionsFor}
-            />
-          );
-        })}
-      </ul>
-      {footer}
-    </>
-  );
-});
-
-/** Owns the wide table virtualizer so scrolling never re-renders page chrome. */
-const ColorRecipeTableList = memo(function ColorRecipeTableList({
-  rows,
-  windowKey,
-  onOpen,
-  actionsFor,
-  footer,
-  sort,
-  onSortChange,
-}: {
-  rows: readonly ColorRecipeRecord[];
-  windowKey: string;
-  onOpen: (record: ColorRecipeRecord) => void;
-  actionsFor: (record: ColorRecipeRecord) => readonly RegisterAction[];
-  footer: ReactNode;
-  sort: RegisterSort<"name">;
-  onSortChange: (next: RegisterSort<"name">) => void;
-}) {
-  const listRef = useRef<HTMLTableSectionElement | null>(null);
-  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  return (
-    <RegisterTable
-      label="Color recipes"
-      criteriaKey={windowKey}
-      footer={footer}
-    >
-      <table className="data-table">
-        <thead>
-          <tr>
-            <SortableHeading
-              column="name"
-              sort={sort}
-              onSortChange={onSortChange}
+            <div
+              key={row.id}
+              className="color-recipe-grid-row"
+              role="none"
+              data-index={virtualRow.index}
+              ref={gridWindow.measureElement}
+              style={
+                {
+                  transform: `translateY(${virtualRow.start}px)`,
+                  "--color-recipe-columns": columns,
+                } as CSSProperties
+              }
             >
-              Denier
-            </SortableHeading>
-            <th scope="col">Color</th>
-            <th scope="col">Note</th>
-            <th scope="col" className="register-col-actions text-right">
-              Actions
-            </th>
-          </tr>
-        </thead>
-        <tbody ref={listRef}>
-          <RegisterWindowRows
-            items={tableItems}
-            colSpan={4}
-            renderRow={(virtualRow) => {
-              const record = rows[virtualRow.index];
-              return (
-                <ColorRecipeRow
+              {row.records.map((record) => (
+                <ColorRecipeTile
                   key={record.id}
                   record={record}
-                  index={virtualRow.index}
-                  isLast={virtualRow.index === rows.length - 1}
-                  measure={tableWindow.measureElement}
                   onOpen={onOpen}
                   actionsFor={actionsFor}
                 />
-              );
-            }}
-          />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
-        </tbody>
-      </table>
-    </RegisterTable>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      {footer}
+    </>
   );
 });
 
@@ -619,7 +575,14 @@ function ColorRecipeFormDialog({
                 />
                 {(swatchHex || scanSupported) && (
                   <Field>
-                    <FieldLabel id={swatchLabelId}>Color swatch</FieldLabel>
+                    <div className="color-recipe-swatch-head">
+                      <FieldLabel id={swatchLabelId}>Color swatch</FieldLabel>
+                      {swatchHex && (
+                        <span className="color-recipe-swatch-hex">
+                          {swatchHex}
+                        </span>
+                      )}
+                    </div>
                     <div
                       className="color-recipe-swatch-field"
                       role="group"
@@ -628,8 +591,7 @@ function ColorRecipeFormDialog({
                       {swatchHex && (
                         <YarnSwatch
                           hex={swatchHex}
-                          rowHeight={32}
-                          seed={record?.id ?? "new-recipe"}
+                          rowHeight={8}
                           className="color-recipe-form-swatch"
                         />
                       )}
@@ -649,7 +611,7 @@ function ColorRecipeFormDialog({
                         {swatchHex && (
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="outline"
                             disabled={saving}
                             onClick={() => setSwatchHex(null)}
                           >
@@ -722,7 +684,7 @@ function ColorRecipeFormDialog({
 export function ColorRecipesPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const phone = useFormFactor();
+  const columns = useColorRecipeColumns();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<RegisterSort<"name">>(DEFAULT_SORT);
   const deferredSearch = useDeferredValue(search);
@@ -770,9 +732,9 @@ export function ColorRecipesPage() {
     () => JSON.stringify([account, deferredSearch, sort]),
     [account, deferredSearch, sort],
   );
-  const presentation = phone ? "cards" : "table";
-  const reveal = useRegisterReveal(filtered, viewKey, presentation);
+  const reveal = useRegisterReveal(filtered, viewKey, "cards");
   const revealEnd = useRegisterRevealEnd(reveal);
+  const gridKey = `${viewKey}|${columns}`;
 
   const openCreate = useCallback(() => {
     setDialog({ record: null });
@@ -917,10 +879,8 @@ export function ColorRecipesPage() {
                     <div className="register-loading-reserve" aria-hidden />
                   }
                 >
-                  <RegisterRowsSkeleton
-                    kind="colorRecipes"
-                    rows={3}
-                    cardMenu="title"
+                  <ColorRecipeGridSkeleton
+                    rows={6}
                     label="Loading color recipes…"
                   />
                 </DelayedSkeleton>
@@ -935,23 +895,14 @@ export function ColorRecipesPage() {
                 </Empty>
               ) : filtered.length === 0 ? (
                 <RegisterNoMatches onClear={() => setSearch("")} />
-              ) : phone ? (
-                <ColorRecipeCardList
-                  rows={reveal.rows}
-                  windowKey={viewKey}
-                  onOpen={openRecord}
-                  actionsFor={actionsFor}
-                  footer={revealEnd}
-                />
               ) : (
-                <ColorRecipeTableList
-                  rows={reveal.rows}
-                  windowKey={viewKey}
+                <ColorRecipeGrid
+                  records={reveal.rows}
+                  columns={columns}
+                  windowKey={gridKey}
                   onOpen={openRecord}
                   actionsFor={actionsFor}
                   footer={revealEnd}
-                  sort={sort}
-                  onSortChange={setSort}
                 />
               )}
             </RegisterCard>

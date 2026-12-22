@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_YARN_ROW_HEIGHT,
-  yarnSwatchSeedOffset,
   yarnSwatchStyle,
 } from "../../src/main/lib/yarn-swatch-style";
 
@@ -17,9 +16,10 @@ function styleRecord(style: ReturnType<typeof yarnSwatchStyle>) {
 
 describe("yarn swatch style", () => {
   test("builds the woven cylinder gradient stops for one strip", () => {
-    const style = styleRecord(yarnSwatchStyle("#c67736", 18, "recipe-1"));
+    const style = styleRecord(yarnSwatchStyle("#c67736", 8));
     expect(style.backgroundColor).toBe("#c67736");
-    expect(style.height).toBe("18px");
+    // Sizing belongs to the caller's layout, matching the public shade card.
+    expect(style.height).toBeUndefined();
     const strands = style["--yarn-strands"];
     expect(strands).toBeDefined();
     expect(strands.startsWith("repeating-linear-gradient(180deg, ")).toBe(true);
@@ -28,35 +28,35 @@ describe("yarn swatch style", () => {
       true,
     );
     expect(strands).toContain(" 0,");
-    expect(strands.endsWith(" 144px)")).toBe(true);
+    expect(strands.endsWith(" 64px)")).toBe(true);
   });
 
-  test("normalizes hex and falls back safely for invalid input", () => {
-    expect(
-      styleRecord(yarnSwatchStyle("#C67736", 18, "a")).backgroundColor,
-    ).toBe("#c67736");
-    expect(styleRecord(yarnSwatchStyle("#abc", 18, "a")).backgroundColor).toBe(
+  test("uses the shade-card default strand height and normalizes hex", () => {
+    expect(DEFAULT_YARN_ROW_HEIGHT).toBe(5);
+    const defaultStyle = styleRecord(yarnSwatchStyle("#C67736"));
+    expect(defaultStyle.backgroundColor).toBe("#c67736");
+    expect(defaultStyle["--yarn-strands"]?.endsWith(" 40px)")).toBe(true);
+    expect(styleRecord(yarnSwatchStyle("#abc", 5)).backgroundColor).toBe(
       "#aabbcc",
     );
-    expect(styleRecord(yarnSwatchStyle("nope", 18, "a")).backgroundColor).toBe(
+    expect(styleRecord(yarnSwatchStyle("nope", 5)).backgroundColor).toBe(
       "#808080",
     );
-    const fallback = styleRecord(yarnSwatchStyle("#c67736", 0, "a"));
-    expect(fallback.height).toBe(`${DEFAULT_YARN_ROW_HEIGHT}px`);
+    const fallback = styleRecord(yarnSwatchStyle("#c67736", 0));
+    expect(fallback["--yarn-strands"]?.endsWith(" 40px)")).toBe(true);
   });
 
-  test("the seed is deterministic and changes the jitter order", () => {
-    const first = yarnSwatchSeedOffset("recipe-1");
-    expect(first).toBe(yarnSwatchSeedOffset("recipe-1"));
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(first).toBeLessThan(8);
-
-    const a = styleRecord(yarnSwatchStyle("#8e3031", 18, "recipe-1"));
-    const b = styleRecord(yarnSwatchStyle("#8e3031", 18, "recipe-1"));
+  test("keeps the fixed shade-card jitter order and caches per color and row height", () => {
+    const a = yarnSwatchStyle("#8e3031", 8);
+    const b = yarnSwatchStyle("#8e3031", 8);
     expect(b).toBe(a);
-    expect(yarnSwatchSeedOffset("recipe-2")).not.toBe(first);
-    const c = styleRecord(yarnSwatchStyle("#8e3031", 18, "recipe-2"));
-    expect(c["--yarn-strands"]).not.toBe(a["--yarn-strands"]);
+    const five = styleRecord(yarnSwatchStyle("#8e3031", 5));
+    const eight = styleRecord(yarnSwatchStyle("#8e3031", 8));
+    expect(five["--yarn-strands"]).not.toBe(eight["--yarn-strands"]);
+    // First crown stop: #8e3031 lightened by PROFILE 0.3 plus ROW_JITTER 0.05.
+    expect(five["--yarn-strands"]).toMatch(
+      /^repeating-linear-gradient\(180deg, rgb\(182 120 121\) 0,/,
+    );
   });
 
   test("the swatch stylesheet carries the shared grain, twist and no animation", () => {

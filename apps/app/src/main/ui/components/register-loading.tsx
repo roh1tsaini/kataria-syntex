@@ -16,7 +16,6 @@ export type RegisterKind =
   | "overview"
   | "masters"
   | "mastersSimple"
-  | "colorRecipes"
   | "recycle"
   | "packing"
   | "challan";
@@ -31,7 +30,6 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
   masters: ["Name", "Details", "Actions"],
   mastersSimple: ["Name", "Actions"],
-  colorRecipes: ["Denier", "Color", "Note", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
   packing: ["Lot / Shade", "Date", "Boxes / Cones", "Net kg", "Actions"],
   challan: [
@@ -54,7 +52,6 @@ const COLUMN_CLASSES: Partial<Record<RegisterKind, Record<string, string>>> = {
     "Items / targets": "register-col-items",
     Dates: "register-col-date",
   },
-  colorRecipes: { Note: "register-col-note" },
   packing: { Date: "register-col-date" },
 };
 
@@ -186,6 +183,46 @@ export function LoadingMoreButton() {
     >
       <Ellipsis aria-hidden />
     </Button>
+  );
+}
+
+/**
+ * Color recipes load as a responsive shade-card tile grid on both phone and
+ * wide layouts, so the loading frame wears the same swatch, label and menu
+ * boxes the loaded tiles keep.
+ */
+export function ColorRecipeGridSkeleton({
+  rows = 6,
+  label = "Loading color recipes…",
+}: {
+  rows?: number;
+  label?: string;
+}) {
+  return (
+    <div role="status" aria-label={label} className="register-loading">
+      <span className="sr-only">{label}</span>
+      <div
+        aria-hidden
+        className="grid grid-cols-2 gap-x-(--space-1) gap-y-(--space-2) px-(--space-3) py-(--space-1) md:grid-cols-3 md:px-(--space-4) xl:grid-cols-4"
+      >
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="flex min-w-0 flex-col p-(--space-1)">
+            <Skeleton className="aspect-[5/4] w-full rounded-(--shape-md)" />
+            <div className="mt-(--space-2) flex items-start justify-between gap-(--space-2)">
+              <div className="flex min-w-0 flex-1 flex-col gap-(--space-0-5)">
+                <Skeleton className="h-[calc(var(--text-meta)*1.3)] w-12" />
+                <Skeleton className="h-[calc(var(--text-body)*1.3)] w-24 max-w-full" />
+              </div>
+              <Skeleton
+                className="size-(--control-h) shrink-0"
+                shape="circle"
+              />
+            </div>
+            <Skeleton className="mt-(--space-1-5) h-[calc(var(--text-meta)*2.8)] w-4/5" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

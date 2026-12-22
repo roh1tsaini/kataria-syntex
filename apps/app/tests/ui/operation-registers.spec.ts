@@ -8,6 +8,7 @@ import {
 import { createDemoApi } from "../../scripts/demo/api";
 import {
   closeTareBreakdown,
+  colorRecipeTiles,
   expectLockedMutedNet,
   openTareBreakdown,
   pickTareItems,
@@ -640,7 +641,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await page.unroute("**/api/color-recipes", failSave);
   await form.getByRole("button", { name: "Add recipe", exact: true }).click();
   await expect(form).toBeHidden();
-  const createdRow = registerRows(page).filter({
+  const createdRow = colorRecipeTiles(page).filter({
     hasText: "Peacock blue dye cycle",
   });
   await expect(createdRow).toHaveCount(1);
@@ -678,9 +679,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
       page.getByRole("button", { name: "Edit 150/48 · Maroon", exact: true }),
     ).toHaveCount(0);
     await search.fill("");
-    const rows = page.locator(
-      ".data-table tbody tr:not(.register-virtual-spacer):visible",
-    );
+    const rows = colorRecipeTiles(page);
     const firstRowName = async () =>
       (await rows.first().textContent())?.trim() ?? "";
     const denierRows = () => rows.filter({ hasText: "150/48" });
@@ -716,7 +715,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await note.fill("Peacock blue revised cycle");
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(form).toBeHidden();
-  const updatedRow = registerRows(page).filter({
+  const updatedRow = colorRecipeTiles(page).filter({
     hasText: "Peacock blue revised cycle",
   });
   await expect(updatedRow).toHaveCount(1);
@@ -774,7 +773,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
     page.getByRole("button", { name: "Edit 150/48 · RED", exact: true }),
   ).toBeVisible();
   await expect(
-    registerRows(page).filter({ hasText: "Peacock blue revised cycle" }),
+    colorRecipeTiles(page).filter({ hasText: "Peacock blue revised cycle" }),
   ).toHaveCount(1);
 });
 
