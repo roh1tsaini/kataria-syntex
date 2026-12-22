@@ -281,42 +281,122 @@ test("start over returns to the identifier box with the entry kept", async ({
   await expectNeutralCopy(page);
 });
 
-test("the loading spinner is one solid tone with no track", async ({
-  page,
-}) => {
-  await guest(page);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/auth/config", async (route) => {
-    await held;
-    await route.fulfill({ json: { turnstileSiteKey: "test-key" } });
-  });
-  try {
-    await page.goto("/auth");
-    const spinner = page.locator("[data-slot='spinner']").first();
-    await expect(spinner).toBeVisible();
-    const shape = await spinner.evaluate((svg) => ({
-      paths: svg.querySelectorAll("path").length,
-      circles: svg.querySelectorAll("circle").length,
-      lines: svg.querySelectorAll("line").length,
-      opacityAttributes: svg.querySelectorAll("[opacity]").length,
-      stroke: getComputedStyle(svg).stroke,
-      color: getComputedStyle(svg).color,
-    }));
-    expect(shape).toEqual({
-      paths: 1,
-      circles: 0,
-      lines: 0,
-      opacityAttributes: 0,
-      stroke: shape.color,
-      color: shape.color,
+for (const mode of ["light", "dark"] as const) {
+  test(`the loading spinner is eight single-tone radial spokes in ${mode} mode`, async ({
+    page,
+  }) => {
+    await guest(page);
+    await page.addInitScript(
+      (value) => localStorage.setItem("kataria-theme", value),
+      mode,
+    );
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
     });
-  } finally {
-    release();
-  }
-});
+    await page.route("**/api/auth/config", async (route) => {
+      await held;
+      await route.fulfill({ json: { turnstileSiteKey: "test-key" } });
+    });
+    try {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/auth");
+      const spinner = page.locator("[data-slot='spinner']").first();
+      await expect(spinner).toBeVisible();
+      const shape = await spinner.evaluate((svg) => {
+        const lines = Array.from(svg.querySelectorAll("line"));
+        const spokes = lines.map((line) => {
+          const x1 = Number(line.getAttribute("x1"));
+          const y1 = Number(line.getAttribute("y1"));
+          const x2 = Number(line.getAttribute("x2"));
+          const y2 = Number(line.getAttribute("y2"));
+          const dx1 = x1 - 12;
+          const dy1 = y1 - 12;
+          const dx2 = x2 - 12;
+          const dy2 = y2 - 12;
+          const angle1 = (Math.atan2(dx1, -dy1) * 180) / Math.PI;
+          const angle2 = (Math.atan2(dx2, -dy2) * 180) / Math.PI;
+          const aligned =
+            Math.abs(((((angle1 - angle2) % 360) + 540) % 360) - 180) < 0.2;
+          return {
+            angle: (angle1 + 360) % 360,
+            aligned,
+            inner: Math.min(Math.hypot(dx1, dy1), Math.hypot(dx2, dy2)),
+            outer: Math.max(Math.hypot(dx1, dy1), Math.hypot(dx2, dy2)),
+          };
+        });
+        const style = getComputedStyle(svg);
+        const descendants = Array.from(svg.querySelectorAll("*"));
+        return {
+          paths: svg.querySelectorAll("path").length,
+          circles: svg.querySelectorAll("circle").length,
+          lines: lines.length,
+          opacityAttributes: svg.querySelectorAll(
+            "[opacity], [stroke-opacity], [fill-opacity]",
+          ).length,
+          opacityValues: [
+            style.opacity,
+            ...descendants.map((node) => getComputedStyle(node).opacity),
+          ],
+          fillAttribute: svg.getAttribute("fill"),
+          strokeAttribute: svg.getAttribute("stroke"),
+          stroke: style.stroke,
+          color: style.color,
+          parentColor: svg.parentElement
+            ? getComputedStyle(svg.parentElement).color
+            : "",
+          lineStrokes: lines.map((line) => getComputedStyle(line).stroke),
+          strokeWidth: style.strokeWidth,
+          strokeLinecap: style.strokeLinecap,
+          hasSpinClass: svg.classList.contains("animate-spin"),
+          animationName: style.animationName,
+          animationDuration: style.animationDuration,
+          animationTimingFunction: style.animationTimingFunction,
+          animationIterationCount: style.animationIterationCount,
+          spokes,
+        };
+      });
+      expect(shape.paths).toBe(0);
+      expect(shape.circles).toBe(0);
+      expect(shape.lines).toBe(8);
+      expect(shape.opacityAttributes).toBe(0);
+      expect(shape.opacityValues.every((value) => value === "1")).toBe(true);
+      expect(shape.fillAttribute).toBe("none");
+      expect(shape.strokeAttribute).toBe("currentColor");
+      expect(shape.color).toBe(shape.parentColor);
+      expect(shape.stroke).toBe(shape.parentColor);
+      expect(
+        shape.lineStrokes.every((value) => value === shape.parentColor),
+      ).toBe(true);
+      expect(shape.strokeWidth).toBe("2px");
+      expect(shape.strokeLinecap).toBe("round");
+      expect(shape.hasSpinClass).toBe(true);
+      expect(shape.animationName).toBe("spin");
+      expect(shape.animationDuration).toBe("1s");
+      expect(shape.animationTimingFunction).toBe("linear");
+      expect(shape.animationIterationCount).toBe("infinite");
+      const angles = shape.spokes
+        .map((spoke) => Math.round(spoke.angle))
+        .sort((a, b) => a - b);
+      expect(angles).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
+      for (const spoke of shape.spokes) {
+        expect(spoke.aligned).toBe(true);
+        expect(spoke.inner).toBeGreaterThanOrEqual(5.99);
+        expect(spoke.inner).toBeLessThanOrEqual(6.01);
+        expect(spoke.outer).toBeGreaterThanOrEqual(9.99);
+        expect(spoke.outer).toBeLessThanOrEqual(10.01);
+      }
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect
+        .poll(() =>
+          spinner.evaluate((svg) => getComputedStyle(svg).animationName),
+        )
+        .toBe("reduced-spinner-pulse");
+    } finally {
+      release();
+    }
+  });
+}
 
 test("an uncertain start retries the same request identity", async ({
   page,

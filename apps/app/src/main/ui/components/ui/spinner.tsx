@@ -2,9 +2,10 @@ import { cn } from "@/ui/lib/cn";
 import "./primitives.css";
 
 /**
- * The spinner's glyph: one solid rounded arc around a hollow center, with no
- * track and no opacity steps. The stroke is currentColor, so every surface
- * gives it one crisp tone from its own ink token.
+ * The spinner's glyph: eight evenly spaced radial spokes around a hollow
+ * center, with rounded caps, no track and no opacity steps. Every spoke
+ * inherits one solid currentColor stroke, so every surface gives it one crisp
+ * tone from its own ink token.
  */
 function SpinnerIcon(props: React.ComponentProps<"svg">) {
   return (
@@ -12,11 +13,18 @@ function SpinnerIcon(props: React.ComponentProps<"svg">) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.3"
+      strokeWidth="2"
       strokeLinecap="round"
       {...props}
     >
-      <path d="M12 3A9 9 0 1 1 3 12" />
+      <line x1="12" y1="2" x2="12" y2="6" />
+      <line x1="19.07" y1="4.93" x2="16.24" y2="7.76" />
+      <line x1="22" y1="12" x2="18" y2="12" />
+      <line x1="19.07" y1="19.07" x2="16.24" y2="16.24" />
+      <line x1="12" y1="22" x2="12" y2="18" />
+      <line x1="4.93" y1="19.07" x2="7.76" y2="16.24" />
+      <line x1="2" y1="12" x2="6" y2="12" />
+      <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
     </svg>
   );
 }

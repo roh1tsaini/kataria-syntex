@@ -606,8 +606,7 @@
 
 @media (width < 768px) {
   .auth-body {
-    align-items: flex-start;
-    padding: var(--space-10) 0 var(--space-8);
+    padding: var(--space-8) 0;
   }
 
   /* The unified card stays single-column on phone; the QR pane is not
