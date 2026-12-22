@@ -87,6 +87,8 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const DEV = process.env.KC_DEV === "1" && !app.isPackaged;
+// Local Vite dev server origin. Dev mode sets KC_DEV_ORIGIN to its own port.
+const DEV_ORIGIN = process.env.KC_DEV_ORIGIN ?? "http://localhost:1420";
 // Baked at build time from APP_URL via electron/build.ts (--define
 // KC_API_ORIGIN); dev overrides with localhost. A packaged build without the
 // define must fail loudly: a placeholder origin would silently dead-end
@@ -133,7 +135,7 @@ let waLoading: Promise<WhatsAppModule> | null = null;
 
 /** The shell side of the WhatsApp module's host contract. */
 function whatsAppHost() {
-  const appOrigin = DEV ? "http://localhost:1420" : "app://bundle";
+  const appOrigin = DEV ? DEV_ORIGIN : "app://bundle";
   return {
     appPageUrl: (page: string) => `${appOrigin}/${page}`,
     preloadDir: join(APP_ROOT, "dist-electron", "whatsapp"),
@@ -238,7 +240,7 @@ function strictHexColor(value: unknown): string | null {
  *  top frame to the API origin would let a page response replace the app
  *  (release downloads go to the OS browser via isReleaseUrl instead). */
 function isInternalUrl(raw: string): boolean {
-  if (DEV) return sameOrigin(raw, "http://localhost:1420");
+  if (DEV) return sameOrigin(raw, DEV_ORIGIN);
   return sameOrigin(raw, "app://bundle");
 }
 
@@ -358,7 +360,7 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   return (
     !!frame &&
     frame === event.sender.mainFrame &&
-    sameOrigin(frame.url, DEV ? "http://localhost:1420" : "app://bundle")
+    sameOrigin(frame.url, DEV ? DEV_ORIGIN : "app://bundle")
   );
 }
 
@@ -988,7 +990,7 @@ function createWindow(): void {
   );
 
   if (DEV) {
-    void win.loadURL("http://localhost:1420").catch((error: unknown) => {
+    void win.loadURL(DEV_ORIGIN).catch((error: unknown) => {
       console.error("renderer_load_failed", error);
       win.show();
     });

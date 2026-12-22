@@ -15,7 +15,7 @@ export const test = base.extend<{
   appGuard: [
     async ({ page, context, demoApi, baseURL }, use) => {
       const errors: string[] = [];
-      if (!baseURL) throw new Error("The demo fixture needs a base URL.");
+      if (!baseURL) throw new Error("The Dev mode fixture needs a base URL.");
       const testOrigin = new URL(baseURL).origin;
       page.on("pageerror", (error) => errors.push(error.message));
       // A missed mock must never send stock writes, OTPs or telemetry off-machine.

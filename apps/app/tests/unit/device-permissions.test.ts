@@ -428,7 +428,7 @@ describe("device permission state", () => {
 });
 
 describe("device permissions adapter preview", () => {
-  test("production web and Electron ignore demo URL and session flags", () => {
+  test("production web and Electron ignore Dev mode URL and session flags", () => {
     const sessionStorage = memoryStorage();
     sessionStorage.setItem("ks-preview-android-permissions", "1");
     process.env.MODE = "production";
@@ -438,18 +438,18 @@ describe("device permissions adapter preview", () => {
     expect(devicePermissions()).toBeNull();
   });
 
-  test("a regular demo keeps the Android permission bridge disabled", () => {
-    process.env.MODE = "demo";
+  test("a regular Dev mode keeps the Android permission bridge disabled", () => {
+    process.env.MODE = "dev-mode";
     configureWindow("?permCamera=denied");
     expect(devicePermissions()).toBeNull();
   });
 
-  test("an opted-in demo supports overrides, actions, and session persistence", async () => {
-    process.env.MODE = "demo";
+  test("an opted-in Dev mode supports overrides, actions, and session persistence", async () => {
+    process.env.MODE = "dev-mode";
     const sessionStorage = memoryStorage();
     configureWindow("?androidPermissions=1&permCamera=denied", sessionStorage);
     const bridge = devicePermissions();
-    if (!bridge) throw new Error("Expected the demo permission bridge");
+    if (!bridge) throw new Error("Expected the Dev mode permission bridge");
     expect(await bridge.checkAll()).toEqual({
       camera: "denied",
       install_packages: "prompt",
@@ -464,12 +464,12 @@ describe("device permissions adapter preview", () => {
   });
 
   test("session-only opt-in listens to visible returns and cleans up", async () => {
-    process.env.MODE = "demo";
+    process.env.MODE = "dev-mode";
     const sessionStorage = memoryStorage();
     sessionStorage.setItem("ks-preview-android-permissions", "1");
     const { window, document } = configureWindow("", sessionStorage);
     const bridge = devicePermissions();
-    if (!bridge) throw new Error("Expected the demo permission bridge");
+    if (!bridge) throw new Error("Expected the Dev mode permission bridge");
     expect(await bridge.checkAll()).toEqual({
       camera: "prompt",
       install_packages: "prompt",

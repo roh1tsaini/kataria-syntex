@@ -341,22 +341,22 @@ describe("local UI demo", () => {
   test("does not load environment files, proxy live APIs or enter production builds", async () => {
     if (typeof viteConfig !== "function")
       throw new Error("Expected a Vite config factory");
-    const demo = await viteConfig({
+    const devMode = await viteConfig({
       command: "serve",
-      mode: "demo",
+      mode: "dev-mode",
       isPreview: false,
     });
-    expect(demo.envDir).toBe(false);
-    expect(demo.envPrefix).toEqual([]);
-    expect(demo.server?.host).toBe("localhost");
-    expect(demo.server?.proxy).toBeUndefined();
-    expect(demo.define?.["import.meta.env.VITE_API_URL"]).toBe('""');
+    expect(devMode.envDir).toBe(false);
+    expect(devMode.envPrefix).toEqual([]);
+    expect(devMode.server?.host).toBe("localhost");
+    expect(devMode.server?.proxy).toBeUndefined();
+    expect(devMode.define?.["import.meta.env.VITE_API_URL"]).toBe('""');
     await expect(
-      viteConfig({ command: "build", mode: "demo" }),
-    ).rejects.toThrow("local-only");
+      viteConfig({ command: "build", mode: "dev-mode" }),
+    ).rejects.toThrow("Dev mode is local-only. Use bun run dev:mode.");
     await expect(
-      viteConfig({ command: "serve", mode: "demo", isPreview: true }),
-    ).rejects.toThrow("local-only");
+      viteConfig({ command: "serve", mode: "dev-mode", isPreview: true }),
+    ).rejects.toThrow("Dev mode is local-only. Use bun run dev:mode.");
     const production = await viteConfig({
       command: "build",
       mode: "production",
@@ -526,7 +526,7 @@ describe("local UI demo", () => {
     const logoutRes = await api.request("/api/auth/logout", { method: "POST" });
     expect(logoutRes.status).toBe(200);
     const cookie =
-      logoutRes.headers.get("set-cookie")?.split(";")[0] ?? "demo-signed-out=1";
+      logoutRes.headers.get("set-cookie")?.split(";")[0] ?? "dev-signed-out=1";
     expect(
       (await api.request("/api/health", { headers: { Cookie: cookie } }))
         .status,
@@ -2574,5 +2574,348 @@ describe("demo job work and linked operations", () => {
       closedManually: false,
       history: 3,
     });
+  });
+});
+
+describe("blank Dev mode", () => {
+  test("starts with only the local user and browser, then builds the first records", async () => {
+    const records = createDemoRecords({ seed: false });
+    expect(records.companies).toEqual([]);
+    expect(records.parties).toEqual([]);
+    expect(records.qualities).toEqual([]);
+    expect(records.masters).toEqual([]);
+    expect(records.demoColorRecipes).toEqual([]);
+    expect(records.orderSeeds).toEqual([]);
+    expect(records.operationSeeds).toEqual([]);
+    expect(records.user).toMatchObject({
+      id: "dev-user",
+      name: "Dev mode",
+      email: "dev@local.test",
+      phone: "+910000000000",
+      status: "active",
+      authVersion: 1,
+    });
+    expect(records.devices).toEqual([
+      expect.objectContaining({
+        label: "This browser",
+        userAgent: "Local dev mode browser",
+        isCurrent: true,
+      }),
+    ]);
+
+    const api = createDemoApi({ seed: false });
+    const me = (await (await api.request("/api/auth/me")).json()) as {
+      user: { id: string; name: string; email: string; phone: string };
+    };
+    expect(me.user).toMatchObject({
+      id: "dev-user",
+      name: "Dev mode",
+      email: "dev@local.test",
+      phone: "+910000000000",
+    });
+    const devices = (await (await api.request("/api/auth/devices")).json()) as {
+      devices: Array<{ label: string; userAgent: string; isCurrent: boolean }>;
+    };
+    expect(devices.devices).toEqual([
+      expect.objectContaining({
+        label: "This browser",
+        userAgent: "Local dev mode browser",
+        isCurrent: true,
+      }),
+    ]);
+    for (const kind of ["company", "party", "quality", "color", "tare_item"]) {
+      const result = await api.request(`/api/masters/${kind}`);
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual({ records: [] });
+    }
+    expect(await (await api.request("/api/companies")).json()).toEqual({
+      companies: [],
+    });
+    expect(await (await api.request("/api/parties")).json()).toEqual({
+      parties: [],
+    });
+    expect(await (await api.request("/api/qualities")).json()).toEqual({
+      qualities: [],
+    });
+    expect(await (await api.request("/api/color-recipes")).json()).toEqual({
+      items: [],
+    });
+    expect(await (await api.request("/api/search?q=anything")).json()).toEqual({
+      orders: [],
+      packing: [],
+      job_work: [],
+      challans: [],
+      masters: [],
+    });
+
+    const createMaster = async (body: object) => {
+      const kind = (body as { kind: string }).kind;
+      const result = await api.request(`/api/masters/${kind}`, {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify(body),
+      });
+      expect(result.status).toBe(201);
+      return ((await result.json()) as { record: { id: string; name: string } })
+        .record;
+    };
+    const company = await createMaster(
+      masterInputSchema.parse({ kind: "company", name: "Blank Firm" }),
+    );
+    const buyer = await createMaster(
+      masterInputSchema.parse({ kind: "party", name: "First Buyer" }),
+    );
+    const worker = await createMaster(
+      masterInputSchema.parse({
+        kind: "party",
+        name: "First Dye Works",
+        jobWorker: { alertDays: 3 },
+      }),
+    );
+    const quality = await createMaster(
+      masterInputSchema.parse({ kind: "quality", name: "150/48" }),
+    );
+    const color = await createMaster(
+      masterInputSchema.parse({ kind: "color", name: "Maroon" }),
+    );
+    const tare = await createMaster(
+      masterInputSchema.parse({
+        kind: "tare_item",
+        name: "Paper tube",
+        weightKg: 0.025,
+        appliesTo: "cone",
+      }),
+    );
+
+    const emptyOrders = await api.request(`/api/orders?company=${company.id}`);
+    expect(emptyOrders.status).toBe(200);
+    expect(
+      ((await emptyOrders.json()) as { orders: unknown[] }).orders,
+    ).toEqual([]);
+    for (const path of ["packing", "challans", "job-work/sends"]) {
+      const result = await api.request(`/api/${path}?company=${company.id}`);
+      expect(result.status).toBe(200);
+      expect(((await result.json()) as { records: unknown[] }).records).toEqual(
+        [],
+      );
+    }
+    const emptyOverview = await api.request(
+      `/api/overview?company=${company.id}`,
+    );
+    expect(emptyOverview.status).toBe(200);
+    expect(
+      ((await emptyOverview.json()) as { summary: { ordersCount: number } })
+        .summary.ordersCount,
+    ).toBe(0);
+
+    const recipe = await postJson(api, "/api/color-recipes", {
+      qualityId: quality.id,
+      colorId: color.id,
+      note: "First recipe",
+      swatchHex: "#7a1e2e",
+    });
+    expect(recipe.status).toBe(201);
+
+    const opHeaders = () => ({
+      ...jsonHeaders,
+      "X-Operation-Id": crypto.randomUUID(),
+      "X-Operation-Created-At": new Date().toISOString(),
+    });
+    const orderResponse = await api.request("/api/orders", {
+      method: "POST",
+      headers: opHeaders(),
+      body: JSON.stringify({
+        companyId: company.id,
+        partyId: buyer.id,
+        date: "2026-12-22",
+        dueDate: null,
+        deliveryLocationId: null,
+        notes: "First order",
+        lines: [
+          {
+            denier: quality.name,
+            colorId: color.id,
+            targetKg: 50,
+            targetCones: null,
+            notes: null,
+          },
+        ],
+      }),
+    });
+    expect(orderResponse.status).toBe(201);
+    const order = (
+      (await orderResponse.json()) as {
+        order: { id: string; number: number };
+      }
+    ).order;
+    expect(order.number).toBe(1);
+
+    const packingResponse = await api.request("/api/packing", {
+      method: "POST",
+      headers: opHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: company.id,
+          date: "2026-12-22",
+          lotNo: "FIRST-LOT",
+          colorId: color.id,
+          colorLabel: color.name,
+          denier: quality.name,
+          customerId: buyer.id,
+          customerName: buyer.name,
+          orderId: order.id,
+          orderNo: "",
+          sourceReceiveId: null,
+          sourceReceiveNo: "",
+          tareItems: [
+            {
+              id: tare.id,
+              label: tare.name,
+              weightKg: 0.025,
+              appliesTo: "cone",
+            },
+          ],
+          remarks: "",
+          boxes: [
+            {
+              key: crypto.randomUUID(),
+              boxNo: "BOX-1",
+              cones: "1",
+              grossKg: "5",
+              baseTareKg: "",
+              lessKg: null,
+              isReject: false,
+              rejectNote: "",
+            },
+          ],
+        },
+      }),
+    });
+    expect(packingResponse.status).toBe(201);
+    const packingId = ((await packingResponse.json()) as { id: string }).id;
+    expect(packingId).toBeTruthy();
+
+    const stockResponse = await api.request(
+      `/api/challans/stock?company=${company.id}`,
+    );
+    expect(stockResponse.status).toBe(200);
+    const stock = (
+      (await stockResponse.json()) as {
+        stock: Array<{
+          id: string;
+          lotNo: string | null;
+          denier: string | null;
+          colorId: string | null;
+          box: {
+            boxNo: string;
+            grossKg: number;
+            lessKg: number;
+            cones: number;
+          };
+        }>;
+      }
+    ).stock;
+    const box = stock[0];
+    if (!box) throw new Error("Missing first packed box");
+    const challanResponse = await api.request("/api/challans", {
+      method: "POST",
+      headers: opHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: company.id,
+          challanType: "delivery",
+          seriesCode: "DC1",
+          customHeading: "",
+          date: "2026-12-22",
+          partyId: buyer.id,
+          partyName: buyer.name,
+          deliveryLocationId: null,
+          deliveryLocationLabel: "",
+          remarks: "",
+          rows: [
+            {
+              key: crypto.randomUUID(),
+              sourceBatchId: box.id,
+              boxNo: box.box.boxNo,
+              lotNo: box.lotNo ?? "",
+              denier: box.denier ?? "",
+              colorId: box.colorId,
+              colorLabel: color.name,
+              bags: "1",
+              cones: String(box.box.cones),
+              grossKg: String(box.box.grossKg),
+              lessKg: String(box.box.lessKg),
+            },
+          ],
+        },
+      }),
+    });
+    expect(challanResponse.status).toBe(201);
+
+    const sendResponse = await api.request("/api/job-work/sends", {
+      method: "POST",
+      headers: opHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: company.id,
+          date: "2026-12-22",
+          dueDate: null,
+          jobWorkerId: worker.id,
+          jobWorkerName: worker.name,
+          orderId: order.id,
+          orderNo: "",
+          remarks: "",
+          closedManually: false,
+          rows: [
+            {
+              key: crypto.randomUUID(),
+              sourceBatchId: null,
+              boxNo: "",
+              lotNo: "FIRST-LOT",
+              denier: quality.name,
+              colorId: color.id,
+              colorLabel: color.name,
+              bags: "1",
+              cones: "2",
+              grossKg: "4",
+              lessKg: "0.1",
+            },
+          ],
+        },
+      }),
+    });
+    expect(sendResponse.status).toBe(201);
+
+    const recipes = await api.request("/api/color-recipes");
+    expect(recipes.status).toBe(200);
+    expect(
+      ((await recipes.json()) as { items: Array<{ id: string }> }).items,
+    ).toHaveLength(1);
+    const orders = await api.request(`/api/orders?company=${company.id}`);
+    expect(
+      ((await orders.json()) as { orders: Array<{ number: number }> }).orders,
+    ).toHaveLength(1);
+    const packingList = await api.request(`/api/packing?company=${company.id}`);
+    expect(
+      ((await packingList.json()) as { records: unknown[] }).records,
+    ).toHaveLength(1);
+    const challanList = await api.request(
+      `/api/challans?company=${company.id}`,
+    );
+    expect(
+      ((await challanList.json()) as { records: unknown[] }).records,
+    ).toHaveLength(1);
+    const sendList = await api.request(
+      `/api/job-work/sends?company=${company.id}`,
+    );
+    expect(
+      ((await sendList.json()) as { records: unknown[] }).records,
+    ).toHaveLength(1);
   });
 });

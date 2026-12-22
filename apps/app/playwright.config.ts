@@ -30,8 +30,8 @@ export default defineConfig({
   // Give Playwright time to write reports before the runner stops the job.
   globalTimeout: ci ? 16 * 60_000 : 0,
   workers,
-  // The demo bundle is built once by the static server, so a cold start is the
-  // first navigation, not a module graph. A contended two-worker runner can
+  // The Dev mode bundle is built once by the static server, so a cold start is
+  // the first navigation, not a module graph. A contended two-worker runner can
   // still spend seconds there, and a five-second wait then fails whichever
   // step runs first, which reads as an unrelated control timing out. Retries
   // and failOnFlakyTests stay the flake signal, so a real defect still fails.
@@ -58,12 +58,12 @@ export default defineConfig({
   },
   webServer: {
     env: { KC_UI_TEST: "1" },
-    // Builds the demo bundle into dist-demo/ and serves it; see
+    // Builds the Dev mode bundle into dist-demo/ and serves it; see
     // scripts/demo/serve-ui-test.ts.
     command: "bun --no-env-file scripts/demo/serve-ui-test.ts",
     url: baseURL,
     reuseExistingServer: false,
-    // A cold run includes the demo build (about 20-30s) before the port opens.
+    // A cold run includes the Dev mode build (about 20-30s) before the port opens.
     timeout: 180_000,
   },
   projects: [

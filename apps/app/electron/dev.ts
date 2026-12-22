@@ -1,14 +1,16 @@
 /**
  * Electron dev orchestrator: starts the Vite dev server, waits for it to
- * answer on :1420, then launches Electron with KC_DEV=1. Ctrl+C / exit
- * tears both down. `--demo` serves the sample-data demo API from Vite
- * instead of proxying to the local Worker, so no sign-in is needed.
+ * answer on its port (:1420 normally, :1421 in Dev mode), then launches
+ * Electron with KC_DEV=1. Ctrl+C / exit tears both down. `--dev-mode` serves
+ * the blank local Dev mode API from Vite instead of proxying to the local
+ * Worker.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { bundleElectron } from "./bundle";
 
-const DEV_ORIGIN = "http://localhost:1420";
-const demo = process.argv.includes("--demo");
+const devMode = process.argv.includes("--dev-mode");
+const PORT = devMode ? 1421 : 1420;
+const DEV_ORIGIN = `http://localhost:${PORT}`;
 
 const vite = spawn(
   "bunx",
@@ -16,9 +18,9 @@ const vite = spawn(
     "--bun",
     "vite",
     "--port",
-    "1420",
+    String(PORT),
     "--strictPort",
-    ...(demo ? ["--mode", "demo"] : []),
+    ...(devMode ? ["--mode", "dev-mode"] : []),
   ],
   {
     stdio: ["ignore", "pipe", "pipe"],
@@ -28,13 +30,13 @@ const vite = spawn(
 
 let electron: ChildProcess | null = null;
 let exited = false;
-/** How long shutdown waits for Vite to release :1420 before exiting. */
+/** How long shutdown waits for Vite to release its port before exiting. */
 const VITE_REAP_MS = 2_000;
 
 /**
  * Stops the whole Vite tree. With `shell: true` on Windows the spawned pid is
- * cmd.exe, not the bun process that binds :1420, so killing it alone orphans
- * the server and the next `electron:dev` dies on --strictPort: `taskkill /T`
+ * cmd.exe, not the bun process that binds the port, so killing it alone
+ * orphans the server and the next run dies on --strictPort: `taskkill /T`
  * walks the tree. A non-zero result (no such process) or a failed spawn falls
  * back to the plain signal.
  */
@@ -56,9 +58,9 @@ const shutdown = async (code: number): Promise<void> => {
   if (exited) return;
   exited = true;
   electron?.kill();
-  // Vite holds port 1420. Killing it and exiting at once can leave the child
-  // running as an orphan that keeps the port, so the next `electron:dev` dies
-  // on --strictPort. Reap it and wait for its exit instead.
+  // Vite holds the dev port. Killing it and exiting at once can leave the
+  // child running as an orphan that keeps the port, so the next run dies on
+  // --strictPort. Reap it and wait for its exit instead.
   if (vite.exitCode === null && vite.signalCode === null) {
     const reaped = new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, VITE_REAP_MS);
@@ -93,7 +95,7 @@ vite.stderr.on("data", (chunk) => process.stderr.write(`[vite] ${chunk}`));
 vite.on("exit", (code) => void shutdown(code ?? 0));
 
 if (!(await waitForVite())) {
-  console.error("vite dev server did not come up on :1420");
+  console.error(`vite dev server did not come up on :${PORT}`);
   await shutdown(1);
 }
 
@@ -109,9 +111,12 @@ if (!built.success) {
 // Electron-hosted terminals (VS Code, T3 Code) export ELECTRON_RUN_AS_NODE=1,
 // which makes electron.exe behave like plain Node and crash the main process on
 // require("electron"). Strip it so the window can start.
-// Demo mode: main's API bridge targets the Vite demo middleware.
+// Dev mode: the window and main's API bridge target the Vite Dev mode server.
 const electronEnv: NodeJS.ProcessEnv = { ...process.env, KC_DEV: "1" };
-if (demo) electronEnv.KC_API_ORIGIN = DEV_ORIGIN;
+if (devMode) {
+  electronEnv.KC_API_ORIGIN = DEV_ORIGIN;
+  electronEnv.KC_DEV_ORIGIN = DEV_ORIGIN;
+}
 delete electronEnv.ELECTRON_RUN_AS_NODE;
 
 electron = spawn("bunx", ["electron", "."], {

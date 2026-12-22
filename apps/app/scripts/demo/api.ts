@@ -37,38 +37,38 @@ import {
 
 const DAY = 86_400_000;
 
-/** Sample responses for UI review only. Never imported by the production API. */
-export function createDemoApi() {
-  const data = createDemoRecords();
+/** Local Dev mode responses. Never imported by the production API. */
+export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
+  const data = createDemoRecords({ seed });
   const app = new Hono();
   // Pre-authentication paths stay reachable after sign-out: the same set the
   // client treats as login flows, where a wrong code never ends a session.
   const openPaths = new Set([
     "/api/health",
     "/api/auth/config",
-    "/api/auth/demo/session",
+    "/api/auth/dev/session",
     "/api/auth/login/start",
     "/api/auth/login/claim",
     "/api/auth/qr/start",
     "/api/auth/qr/status",
   ]);
   app.use("/api/*", async (c, next) => {
-    if (!openPaths.has(c.req.path) && getCookie(c, "demo-signed-out") === "1")
+    if (!openPaths.has(c.req.path) && getCookie(c, "dev-signed-out") === "1")
       return c.json({ error: "unauthorized" }, 401);
     await next();
   });
-  // Signing out ends the sample session in this browser, the same as a real
-  // revoked session. Reopening the sample workspace starts a fresh one.
+  // Signing out ends the local Dev mode session in this browser, the same as
+  // a real revoked session. Reopening Dev mode starts a fresh one.
   app.post("/api/auth/logout", (c) => {
-    setCookie(c, "demo-signed-out", "1", {
+    setCookie(c, "dev-signed-out", "1", {
       httpOnly: true,
       sameSite: "Lax",
       path: "/api",
     });
     return c.json({ ok: true });
   });
-  app.post("/api/auth/demo/session", (c) => {
-    deleteCookie(c, "demo-signed-out", { path: "/api" });
+  app.post("/api/auth/dev/session", (c) => {
+    deleteCookie(c, "dev-signed-out", { path: "/api" });
     return c.json({ ok: true });
   });
   const masters = demoMastersApi(data);
@@ -95,9 +95,8 @@ export function createDemoApi() {
   app.get("/api/auth/config", (c) => c.json({ turnstileSiteKey: null }));
   // Unified code login: one flow. The start answer is the same generic
   // challenge for every identifier, so it reveals neither existence nor
-  // account details. The sample workspace holds one account and one well-known
-  // code, which keeps every demo code prompt drivable without a delivery
-  // channel.
+  // account details. Dev mode holds one local account and one well-known
+  // code, which keeps every code prompt drivable without a delivery channel.
   const loginCodeSchema = z.string().length(LOGIN_OTP_LENGTH).regex(/^\d+$/);
   const loginChallenges = new Map<
     string,
@@ -152,16 +151,16 @@ export function createDemoApi() {
     )
       return c.json({ error: "invalid_code" }, 401);
     loginChallenges.delete(parsed.data.requestId);
-    deleteCookie(c, "demo-signed-out", { path: "/api" });
+    deleteCookie(c, "dev-signed-out", { path: "/api" });
     const payload: AuthSessionPayload = { user: data.user, token: DEMO_TOKEN };
     return c.json(payload);
   });
   app.get("/api/auth/devices", (c) => c.json({ devices: data.devices }));
-  // QR sign-in: one flow, and the client never chooses a purpose. The sample
-  // workspace keeps one standing request that the approve screen looks up and
-  // approves while the waiting side polls for the decision.
+  // QR sign-in: one flow, and the client never chooses a purpose. Dev mode
+  // keeps one standing request that the approve screen looks up and approves
+  // while the waiting side polls for the decision.
   let qrApproved = false;
-  // The standing sample request stays open for the whole review session.
+  // The standing request stays open for the whole local session.
   const qrExpiresAt = Date.now() + 30 * DAY;
   const normalizeQrCode = (value: string) =>
     value.replace(/[\s-]/g, "").toUpperCase();
@@ -281,7 +280,7 @@ export function createDemoApi() {
     } else if (!qrApproved) {
       result = { status: "pending" };
     } else {
-      deleteCookie(c, "demo-signed-out", { path: "/api" });
+      deleteCookie(c, "dev-signed-out", { path: "/api" });
       result = { status: "ok", user: data.user, token: DEMO_TOKEN };
     }
     return c.json(result);

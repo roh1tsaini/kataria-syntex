@@ -60,25 +60,25 @@ export function AuthPage() {
     };
   }, [configLoader, attempt]);
 
-  // The sample-data demo has no accounts to sign in with: a revoked sample
-  // session is reopened with one button instead of an impossible code.
-  const demo = import.meta.env.MODE === "demo";
-  const [demoBusy, setDemoBusy] = useState(false);
-  async function openSample() {
-    if (demoBusy) return;
-    setDemoBusy(true);
+  // Local Dev mode has no accounts to sign in with: a revoked local session
+  // is reopened with one button instead of an impossible code.
+  const devMode = import.meta.env.MODE === "dev-mode";
+  const [devModeBusy, setDevModeBusy] = useState(false);
+  async function openDevMode() {
+    if (devModeBusy) return;
+    setDevModeBusy(true);
     setError(null);
     try {
-      // The API client loads only when the sample workspace actually opens,
-      // so the sign-in screen never parses it (or its schemas) to paint.
-      const { openDemoSession } = await import("@/lib/business-api");
-      await openDemoSession();
+      // The API client loads only when Dev mode actually opens, so the
+      // sign-in screen never parses it (or its schemas) to paint.
+      const { openDevSession } = await import("@/lib/business-api");
+      await openDevSession();
       await useAuth.getState().bootstrap();
       navigate(safeNextPath(params.get("next")), { replace: true });
     } catch (err) {
-      setError(friendlyError(err, "Could not open the sample workspace."));
+      setError(friendlyError(err, "Could not open dev mode."));
     } finally {
-      setDemoBusy(false);
+      setDevModeBusy(false);
     }
   }
 
@@ -124,16 +124,16 @@ export function AuthPage() {
         <LoginForm siteKey={siteKey} />
       )}
       {config && <FieldError>{error}</FieldError>}
-      {/* Demo mode has no accounts to sign in with, so the sample workspace
-          button stays on every layout, like the skeleton. */}
-      {demo && (
+      {/* Dev mode has no accounts to sign in with, so the Dev mode button
+          stays on every layout, like the skeleton. */}
+      {devMode && (
         <div className="flex flex-col gap-2 border-t border-border pt-4">
           <Button
             variant="outline"
-            disabled={demoBusy}
-            onClick={() => void openSample()}
+            disabled={devModeBusy}
+            onClick={() => void openDevMode()}
           >
-            Open the sample workspace
+            Open dev mode
           </Button>
         </div>
       )}

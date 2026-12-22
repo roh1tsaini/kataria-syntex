@@ -1,20 +1,20 @@
 /**
- * Static demo server for the Playwright UI suite.
+ * Static Dev mode server for the Playwright UI suite.
  *
- * `vite --mode demo` serves the sample-data app as about 250 unbundled ES
- * modules (16.5 MB per page load), and building that module graph is the
- * largest cost in every UI journey. This server builds the identical demo
- * bundle once into `dist-demo/` and serves those bytes instead: one document,
- * a handful of content-hashed chunks and the assets they name. `vite.config.ts`
- * only allows that build with `KC_UI_TEST=1`, and it writes `dist-demo/`, so
- * the production `dist/` the Worker deploys is never touched.
+ * `vite --mode dev-mode` serves the app as about 250 unbundled ES modules
+ * (16.5 MB per page load), and building that module graph is the largest cost
+ * in every UI journey. This server builds the identical Dev mode bundle once
+ * into `dist-demo/` and serves those bytes instead: one document, a handful of
+ * content-hashed chunks and the assets they name. `vite.config.ts` only allows
+ * that build with `KC_UI_TEST=1`, and it writes `dist-demo/`, so the
+ * production `dist/` the Worker deploys is never touched.
  *
- * Behaviour stays the sample app's. `/api/*` is answered from
- * `createDemoApi()`, the same sample API `demoPlugin()` runs inside the dev
- * server, for any request that bypasses the Playwright route fulfilling the
- * demo API in-process. Client routes fall back to `index.html` the way the
- * Worker's `not_found_handling: "single-page-application"` does, and a missing
- * `.js` or `.css` still answers 404 so a broken chunk never looks like a page.
+ * Behaviour stays the same. `/api/*` is answered from `createDemoApi()`, the
+ * same seeded local API `demoPlugin()` runs inside the dev server, for any
+ * request that bypasses the Playwright route fulfilling the API in-process.
+ * Client routes fall back to `index.html` the way the Worker's
+ * `not_found_handling: "single-page-application"` does, and a missing `.js` or
+ * `.css` still answers 404 so a broken chunk never looks like a page.
  */
 import { statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
@@ -27,7 +27,7 @@ const DIST_ROOT = join(APP_ROOT, "dist-demo");
 const INDEX_FILE = join(DIST_ROOT, "index.html");
 /** Repo-root Vite, the same binary the package scripts run. */
 const VITE_BIN = resolve(APP_ROOT, "../../node_modules/vite/bin/vite.js");
-/** Matches the demo plugin's request body limit. */
+/** Matches the Dev mode plugin's request body limit. */
 const MAX_API_BODY = 65_536;
 /** Content-hashed bundles under /assets/ never change for a given URL. */
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
@@ -84,7 +84,7 @@ function fileAt(path: string): string | null {
 
 /**
  * Builds `dist-demo/` before serving. The build runs in `apps/app` with
- * `KC_UI_TEST=1`, which is what lets a demo build exist at all. Output and
+ * `KC_UI_TEST=1`, which is what lets a Dev mode build exist at all. Output and
  * exit code are inherited: a failing build ends the run instead of starting
  * a server that serves nothing.
  */
@@ -96,7 +96,7 @@ function buildDemoBundle(): void {
       VITE_BIN,
       "build",
       "--mode",
-      "demo",
+      "dev-mode",
     ],
     cwd: APP_ROOT,
     env: { ...process.env, KC_UI_TEST: "1" },
@@ -105,7 +105,7 @@ function buildDemoBundle(): void {
   });
   if (build.exitCode !== 0) {
     throw new Error(
-      `The demo bundle build failed (exit code ${build.exitCode}).`,
+      `The Dev mode bundle build failed (exit code ${build.exitCode}).`,
     );
   }
 }
@@ -159,7 +159,7 @@ function staticResponse(pathname: string): Response {
   return fileResponse(INDEX_FILE, "/index.html");
 }
 
-/** The sample API, shared by every request this process answers. */
+/** The seeded local API, shared by every request this process answers. */
 const api = createDemoApi();
 
 /**
@@ -218,7 +218,7 @@ async function handleRequest(request: Request): Promise<Response> {
     }
     return staticResponse(pathname);
   } catch (error) {
-    console.error("UI test static demo server failed", error);
+    console.error("UI test static Dev mode server failed", error);
     return new Response(JSON.stringify({ error: "internal_server_error" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
@@ -249,4 +249,6 @@ function shutdown(): void {
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
 
-console.log(`UI test static demo server listening on http://127.0.0.1:${port}`);
+console.log(
+  `UI test static Dev mode server listening on http://127.0.0.1:${port}`,
+);

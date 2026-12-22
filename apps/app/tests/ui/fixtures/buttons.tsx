@@ -6,8 +6,8 @@ import { RowSheetDialog } from "@/ui/components/ui/row-sheet";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import "@/ui/globals.css";
 
-if (!import.meta.env.DEV || import.meta.env.MODE !== "demo")
-  throw new Error("Test fixtures require the local UI demo.");
+if (!import.meta.env.DEV || import.meta.env.MODE !== "dev-mode")
+  throw new Error("Test fixtures require local Dev mode.");
 
 /** Every circular family and the shared footer, outside any screen CSS. */
 function Buttons() {

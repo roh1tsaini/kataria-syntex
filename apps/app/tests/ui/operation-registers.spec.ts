@@ -151,7 +151,7 @@ async function fillPackingLot(
   await form.getByLabel("Lot number", { exact: true }).fill(lotNo);
 }
 
-/** Reads the challan number the form is about to assign. The sample workspace
+/** Reads the challan number the form is about to assign. The seeded test workspace
  *  already holds challans, so no test may pin the next number by hand. */
 async function nextChallanNumber(form: ReturnType<Page["locator"]>) {
   const line = form.getByText(/Next: DC1-\d+ · FY /);
@@ -168,7 +168,7 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   const { lotNo, partyName } = await seedDemoParties("KS-LOCK-1");
 
   await page.goto("/packing");
-  // The sample workspace ships saved packing entries, so the register opens on
+  // The seeded test workspace ships saved packing entries, so the register opens on
   // records instead of the empty state.
   await expect(
     page.getByRole("button", { name: /^Details for / }).first(),
@@ -1328,7 +1328,7 @@ test("a delivery challan takes several packed boxes in one pick", async ({
     }),
   ).toBeVisible();
 
-  // The sample workspace already holds free packed boxes, so the checklist is
+  // The seeded test workspace already holds free packed boxes, so the checklist is
   // read from the same stock the form sees, and only this entry's boxes are
   // picked from it.
   const stockResponse = await demoApi.request(

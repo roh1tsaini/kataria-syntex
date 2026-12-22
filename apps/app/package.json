@@ -1,13 +1,13 @@
 {
   "name": "@kataria-syntex/biz-app",
-  "version": "0.88",
+  "version": "0.89",
   "minAppVersion": "0.71",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "bun --no-env-file x --bun vite",
-    "dev:demo": "bun --no-env-file x --bun vite --mode demo --port 1421 --open /",
+    "dev:mode": "bun --no-env-file x --bun vite --mode dev-mode --port 1421 --open /",
     "dev:server": "wrangler dev --port 3000",
     "build": "bun --no-env-file x --bun vite build",
     "typecheck": "bunx tsc --noEmit && bunx tsc -p tsconfig.server.json --noEmit && bunx tsc -p tsconfig.electron.json --noEmit",
@@ -24,7 +24,7 @@
     "test:report": "playwright show-report",
     "icons": "bun scripts/generate-icons.ts",
     "electron:dev": "bun electron/dev.ts",
-    "electron:demo": "bun electron/dev.ts --demo",
+    "electron:dev-mode": "bun electron/dev.ts --dev-mode",
     "build:electron": "bun electron/build.ts",
     "electron:package": "bun run build && bun run build:electron && bun scripts/package-electron.ts"
   },

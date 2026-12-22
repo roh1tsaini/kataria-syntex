@@ -33,13 +33,13 @@ export const DEMO_LOGIN = {
 };
 
 /**
- * The one 8-digit code every demo code prompt accepts, for sign-in claims and
- * owner step-up proofs alike. The sample workspace holds a single account, so
+ * The one 8-digit code every Dev mode code prompt accepts, for sign-in claims
+ * and owner step-up proofs alike. Dev mode holds a single local account, so
  * one well-known code keeps each flow drivable without any delivery channel.
  */
 export const DEMO_CODE = "12345678";
 
-/** The sample session token every demo sign-in answer carries. */
+/** The local session token every Dev mode sign-in answer carries. */
 export const DEMO_TOKEN = "demo-session-token-0123456789abcdefghij0123";
 
 /** A seeded order; its fixed id lets packing, job work and challans link to it. */
@@ -52,10 +52,42 @@ export type DemoOperationSeed =
   | { kind: "job_work_send"; record: JobWorkSendRecord }
   | { kind: "job_work_receive"; record: JobWorkReceiveRecord };
 
-export function createDemoRecords() {
+export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
   const now = Date.now();
   const day = 86_400_000;
   const ago = (days: number) => new Date(now - days * day).toISOString();
+  if (!seed) {
+    const user: AuthUser = {
+      id: "dev-user",
+      name: "Dev mode",
+      email: "dev@local.test",
+      phone: "+910000000000",
+      status: "active",
+      authVersion: 1,
+      createdAt: ago(30),
+    };
+    const devices: Device[] = [
+      {
+        id: "dev-browser",
+        label: "This browser",
+        platform: "web",
+        userAgent: "Local dev mode browser",
+        lastSeenAt: ago(0),
+        isCurrent: true,
+      },
+    ];
+    return {
+      user,
+      companies: [] as Company[],
+      parties: [] as Party[],
+      qualities: [] as Quality[],
+      devices,
+      masters: [] as MasterRecord[],
+      demoColorRecipes: [] as ColorRecipeRecord[],
+      orderSeeds: [] as DemoOrderSeed[],
+      operationSeeds: [] as DemoOperationSeed[],
+    };
+  }
   const user: AuthUser = {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     name: "Demo user",
@@ -109,7 +141,7 @@ export function createDemoRecords() {
     },
   ];
   // Invented sample values in the trade's shapes; never copied from real records.
-  const seed = (
+  const seedMaster = (
     id: string,
     input: Partial<MasterInput> & Pick<MasterInput, "kind">,
   ) =>
@@ -158,10 +190,10 @@ export function createDemoRecords() {
   };
   const masters: MasterRecord[] = [
     ...companies.map((row) =>
-      seed(row.id, { kind: "company", name: row.name }),
+      seedMaster(row.id, { kind: "company", name: row.name }),
     ),
     ...parties.map((row) =>
-      seed(row.id, {
+      seedMaster(row.id, {
         kind: "party",
         name: row.name,
         ...partyDetails[row.id],
@@ -169,37 +201,37 @@ export function createDemoRecords() {
       }),
     ),
     ...qualities.map((row) =>
-      seed(row.id, { kind: "quality", name: row.name }),
+      seedMaster(row.id, { kind: "quality", name: row.name }),
     ),
-    seed("demo-quality-4", { kind: "quality", name: "300 LICHI" }),
-    seed("demo-quality-5", { kind: "quality", name: "255 NEPS" }),
-    seed("demo-quality-6", { kind: "quality", name: "2/40 SPUN" }),
-    seed("demo-quality-7", { kind: "quality", name: "40/1 SPUN" }),
-    seed("demo-color", { kind: "color", name: "Maroon" }),
-    seed("demo-color-sky", { kind: "color", name: "SKY" }),
-    seed("demo-color-coffee", { kind: "color", name: "COFFEE" }),
-    seed("demo-color-mehndi", { kind: "color", name: "MEHNDI" }),
-    seed("demo-color-red", { kind: "color", name: "RED" }),
-    seed("demo-color-offwhite", { kind: "color", name: "OFF WHITE" }),
-    seed("demo-tube", {
+    seedMaster("demo-quality-4", { kind: "quality", name: "300 LICHI" }),
+    seedMaster("demo-quality-5", { kind: "quality", name: "255 NEPS" }),
+    seedMaster("demo-quality-6", { kind: "quality", name: "2/40 SPUN" }),
+    seedMaster("demo-quality-7", { kind: "quality", name: "40/1 SPUN" }),
+    seedMaster("demo-color", { kind: "color", name: "Maroon" }),
+    seedMaster("demo-color-sky", { kind: "color", name: "SKY" }),
+    seedMaster("demo-color-coffee", { kind: "color", name: "COFFEE" }),
+    seedMaster("demo-color-mehndi", { kind: "color", name: "MEHNDI" }),
+    seedMaster("demo-color-red", { kind: "color", name: "RED" }),
+    seedMaster("demo-color-offwhite", { kind: "color", name: "OFF WHITE" }),
+    seedMaster("demo-tube", {
       kind: "tare_item",
       name: "Paper tube",
       weightKg: 0.025,
       appliesTo: "cone",
     }),
-    seed("demo-pvc-tube", {
+    seedMaster("demo-pvc-tube", {
       kind: "tare_item",
       name: "PVC tube",
       weightKg: 0.042,
       appliesTo: "cone",
     }),
-    seed("demo-carton", {
+    seedMaster("demo-carton", {
       kind: "tare_item",
       name: "Carton",
       weightKg: 1.86,
       appliesTo: "row",
     }),
-    seed("demo-blank-tube", {
+    seedMaster("demo-blank-tube", {
       kind: "tare_item",
       name: "Blank tube",
       weightKg: null,

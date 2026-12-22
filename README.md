@@ -12,7 +12,7 @@
 | `packages/tsconfig` | TypeScript configuration presets                           | TypeScript                                                                     |
 
 - Routing, package-manager rules and commands: [AGENTS.md](AGENTS.md) Sections 0, 1.3 and 3.
-- Business shell contract and local UI demo: [spec.md](apps/app/spec.md) Sections 5 and 5.1.
+- Business shell contract and local blank Dev mode: [spec.md](apps/app/spec.md) Sections 5 and 5.1.
 - Business-app tests and coverage: [spec.md](apps/app/spec.md) Section 14; CI gates and reports: [DEPLOY.md](DEPLOY.md) Section 4.
 
 ## Docs

@@ -193,7 +193,7 @@
 | Root           | `bun install`                                                           | Install and refresh lockfile                     |
 | Root           | `bun run dev`                                                           | All dev servers                                  |
 | Root           | `bun run dev:web` / `bun run dev:app`                                   | Targeted dev server                              |
-| Root           | `bun run dev:demo`                                                      | Local app UI demo without sign-in                |
+| Root           | `bun run dev:mode`                                                      | Local blank Dev mode without sign-in             |
 | Root           | `bun run build`                                                         | Production build gate                            |
 | Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                   |
 | Root           | `bun run typecheck` / `bun run lint`                                    | Type and lint gates                              |
@@ -205,10 +205,10 @@
 | Root           | `bun run check:updates`                                                 | Check for package updates when requested         |
 | Root           | `bun run prepare`                                                       | Install Husky hooks                              |
 | `apps/app`     | `bun run dev`                                                           | Vite port 1420; API proxy port 3000              |
-| `apps/app`     | `bun run dev:demo`                                                      | Sample-data UI demo, port 1421                   |
+| `apps/app`     | `bun run dev:mode`                                                      | Blank local Dev mode, port 1421                  |
 | `apps/app`     | `bun run dev:server`                                                    | Workerd API port 3000                            |
 | `apps/app`     | `bun run electron:dev`                                                  | Electron with Vite                               |
-| `apps/app`     | `bun run electron:demo`                                                 | Electron with the sample-data demo, no sign-in   |
+| `apps/app`     | `bun run electron:dev-mode`                                             | Electron with blank local Dev mode, no sign-in   |
 | `apps/app`     | `bun run build`                                                         | Renderer bundle                                  |
 | `apps/app`     | `bun run build:electron`                                                | Main and preload bundles                         |
 | `apps/app`     | `bun run electron:package`                                              | Desktop installers                               |

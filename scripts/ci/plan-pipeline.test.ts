@@ -234,7 +234,7 @@ describe("business app changes", () => {
     }
   });
 
-  test("the demo bundle feeds both the unit tests and the browser suite", () => {
+  test("the Dev mode bundle feeds both the unit tests and the browser suite", () => {
     const result = plan(["apps/app/scripts/demo/serve-ui-test.ts"]);
     expect(lanes(result)).toEqual(["checks", "app-tests", "app-browser"]);
     expect(deploys(result)).toEqual([]);

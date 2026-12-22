@@ -1110,13 +1110,13 @@ const PREVIEW_PERMISSIONS_FLAG = "ks-preview-android-permissions";
 const PREVIEW_PERMISSIONS_STATUSES = "ks-preview-android-permissions-statuses";
 const previewPermissionBridges = new WeakMap<Window, DevicePermissionsBridge>();
 
-/** Demo-only: the sample-data demo serves this branch and a production bundle
+/** Dev-mode-only: local Dev mode serves this branch and a production bundle
  *  never enables it. Vite bakes `DEV` and `MODE` as literals, so the build
  *  folds this to `false` and drops the mock; Bun's test runner resolves `DEV`
  *  to undefined, so its side is explicit. Read per call, not at module load,
  *  because the test harness sets `MODE` after importing this module. */
 function previewPermissionsEnabled(): boolean {
-  if (import.meta.env.MODE !== "demo") return false;
+  if (import.meta.env.MODE !== "dev-mode") return false;
   return import.meta.env.DEV === true || typeof Bun !== "undefined";
 }
 

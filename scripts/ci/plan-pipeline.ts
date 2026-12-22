@@ -500,7 +500,7 @@ function applyAppPath(draft: EffectsDraft, file: string): void {
     return;
   }
   if (file.startsWith("apps/app/scripts/demo/")) {
-    // The demo bundle feeds both the unit tests and the browser suite.
+    // The Dev mode bundle feeds both the unit tests and the browser suite.
     draft.runAppTests = true;
     draft.runAppBrowser = true;
     return;

@@ -216,7 +216,7 @@ test("wide QR waits for the Turnstile token before it starts a sign-in", async (
   await expect(
     page.getByRole("heading", { name: "Log in via QR", exact: true }),
   ).toBeVisible();
-  // The sample-data demo build skips the browser challenge and starts at once.
+  // The Dev mode build skips the browser challenge and starts at once.
   if ((await page.locator(".auth-split-qr .auth-challenge").count()) === 0) {
     await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
     expect(startBodies).toEqual([{}]);

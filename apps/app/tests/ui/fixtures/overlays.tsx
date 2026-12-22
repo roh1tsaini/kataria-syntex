@@ -31,8 +31,8 @@ import { initKeyboardInset } from "@/ui/lib/keyboard-inset";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/globals.css";
 
-if (!import.meta.env.DEV || import.meta.env.MODE !== "demo")
-  throw new Error("Test fixtures require the local UI demo.");
+if (!import.meta.env.DEV || import.meta.env.MODE !== "dev-mode")
+  throw new Error("Test fixtures require local Dev mode.");
 
 // The fixture pages never run main.tsx, so the shared keyboard state (the
 // thing the sheet keyboard tests stub through window.visualViewport) is

@@ -12,7 +12,7 @@
     "dev": "turbo dev",
     "dev:web": "turbo dev --filter=@kataria-syntex/web",
     "dev:app": "turbo dev --filter=@kataria-syntex/biz-app",
-    "dev:demo": "bun run --cwd apps/app dev:demo",
+    "dev:mode": "bun run --cwd apps/app dev:mode",
     "build": "turbo build",
     "build:web": "turbo build --filter=@kataria-syntex/web",
     "build:app": "turbo build --filter=@kataria-syntex/biz-app",

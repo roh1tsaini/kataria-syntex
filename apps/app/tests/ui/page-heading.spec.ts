@@ -526,7 +526,7 @@ test("long phone titles truncate cleanly and Search keeps the backdrop hidden", 
   ).toHaveCount(1);
   await page.evaluate(() => {
     document.documentElement.style.setProperty("--text-scale", "1.5");
-    // Guarantee scroll room regardless of sample-data length.
+    // Guarantee scroll room regardless of seeded data length.
     const spacer = document.createElement("div");
     spacer.style.height = "1600px";
     document.querySelector(".shell-main")?.append(spacer);

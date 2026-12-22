@@ -15,8 +15,8 @@ import {
 } from "@/ui/components/ui/select";
 import "@/ui/globals.css";
 
-if (!import.meta.env.DEV || import.meta.env.MODE !== "demo")
-  throw new Error("Test fixtures require the local UI demo.");
+if (!import.meta.env.DEV || import.meta.env.MODE !== "dev-mode")
+  throw new Error("Test fixtures require local Dev mode.");
 
 const longLabel =
   "A long selected value with descenders: kilograms, packaging and dyeing";

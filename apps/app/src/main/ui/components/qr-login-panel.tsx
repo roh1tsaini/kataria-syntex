@@ -16,7 +16,7 @@ type QrStatus = "idle" | "starting" | "pending" | "expired" | "not_found";
 /**
  * QR sign-in for the wide split screen. In a plain browser the compact
  * Turnstile widget renders in the card and the request starts automatically
- * once it supplies a token; native, Electron and demo shells start at once.
+ * once it supplies a token; native, Electron and Dev mode shells start at once.
  * Each restart resets the widget so a fresh token is requested and tokens are
  * never reused. Polling pauses while the tab is hidden or offline and backs
  * off on failure. Copy stays neutral: no delivery-channel names.
@@ -25,8 +25,8 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
   const startQrLogin = useAuth((s) => s.startQrLogin);
   const pollQrLogin = useAuth((s) => s.pollQrLogin);
   const navigate = useNavigate();
-  const demo = import.meta.env.MODE === "demo";
-  const needsChallenge = isPlainBrowser() && !demo;
+  const devMode = import.meta.env.MODE === "dev-mode";
+  const needsChallenge = isPlainBrowser() && !devMode;
   const [params] = useSearchParams();
   const [status, setStatus] = useState<QrStatus>("idle");
   const [result, setResult] = useState<QrLoginStartResult | null>(null);

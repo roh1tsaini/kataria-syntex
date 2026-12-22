@@ -69,7 +69,7 @@ function PublicHeaderSkeleton() {
  * load. No step tabs: the copy is the same for everyone.
  */
 export function AuthSkeleton() {
-  const demo = import.meta.env.MODE === "demo";
+  const devMode = import.meta.env.MODE === "dev-mode";
   return (
     <main className="auth-page" role="status" aria-label="Loading sign-in…">
       <PublicHeaderSkeleton />
@@ -97,10 +97,10 @@ export function AuthSkeleton() {
                     </p>
                   </div>
                 </div>
-                {demo && (
+                {devMode && (
                   <div className="flex flex-col gap-2 border-t border-border pt-4">
                     <Button variant="outline" disabled>
-                      Open the sample workspace
+                      Open dev mode
                     </Button>
                   </div>
                 )}

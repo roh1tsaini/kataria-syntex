@@ -468,6 +468,10 @@ function ColorRecipeFormDialog({
     }
     return options;
   }, [colorsQuery.data, record]);
+  const noActiveQualities = mastersLoaded && qualities.length === 0;
+  const noActiveColors =
+    colorsQuery.isSuccess &&
+    colorPickerOptions(colorsQuery.data?.records).length === 0;
 
   const clearError = (field: keyof RecipeFieldErrors) =>
     setFieldErrors((current) => {
@@ -583,6 +587,12 @@ function ColorRecipeFormDialog({
             >
               <fieldset disabled={saving} className="work-page-form">
                 {notice && <ScreenNotice tone="error">{notice}</ScreenNotice>}
+                {(noActiveQualities || noActiveColors) && (
+                  <ScreenNotice tone="info">
+                    {noActiveQualities && <p>Add a denier in Masters first.</p>}
+                    {noActiveColors && <p>Add a color in Masters first.</p>}
+                  </ScreenNotice>
+                )}
                 <PickerField
                   label="Denier"
                   required

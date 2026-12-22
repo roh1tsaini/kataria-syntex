@@ -12,7 +12,7 @@ This document states the current security controls, exposure analysis, residual 
 - Telegram control checks its webhook secret before database access and restricts commands to the owner's private chat.
 - Inputs use Zod and parameterized queries. API responses are `no-store`; errors do not send production stack traces to clients. Stock/history writes generally share a transaction.
 - Electron enables sandboxing and context isolation and disables renderer Node integration. Navigation, external links and IPC have guards. Android update downloads check origin/path, redirects, size and checksum before installation.
-- Demo mode cannot produce a production build. Source maps are not enabled in the app's Vite build configuration.
+- Dev mode cannot produce a production build. Source maps are not enabled in the app's Vite build configuration.
 
 ## Current request paths
 

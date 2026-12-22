@@ -6,7 +6,7 @@ export function demoPlugin(): Plugin {
     name: "kataria-local-demo",
     apply: "serve",
     configureServer(server) {
-      const api = createDemoApi();
+      const api = createDemoApi({ seed: false });
       server.middlewares.use((request, response, next) => {
         const path = request.url ?? "/";
         if (path !== "/api" && !path.startsWith("/api/")) return next();

@@ -56,10 +56,10 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const proof = useRef<ReturnType<typeof newProof> | null>(null);
   const inFlight = useRef(false);
-  // The sample-data demo has no Turnstile site key and accepts sign-in starts
+  // Local Dev mode has no Turnstile site key and accepts sign-in starts
   // without a browser challenge, exactly like its QR panel.
-  const demo = import.meta.env.MODE === "demo";
-  const needsChallenge = isPlainBrowser() && !demo;
+  const devMode = import.meta.env.MODE === "dev-mode";
+  const needsChallenge = isPlainBrowser() && !devMode;
 
   async function submit(event: FormEvent) {
     event.preventDefault();

@@ -16,7 +16,7 @@ const APP_VERSION = (
 // The UI suite loads its regression fixtures straight from the repo
 // (`/tests/ui/fixtures/buttons.html` and friends), which only the dev server
 // serves. A UI-test build emits those pages as extra entries so the static
-// demo server answers the same URLs. Production never sees them.
+// Dev mode server answers the same URLs. Production never sees them.
 const UI_TEST_PAGES = [
   "buttons",
   "contrast",
@@ -66,24 +66,26 @@ function appOrigin(): Plugin {
   };
 }
 
-// The Vite HMR socket is a development-only grant: connect-src must reach
-// ws://localhost:1420 while serving, and no build (web, Android bundle,
+// The Vite HMR socket is a development-only grant: connect-src must reach the
+// dev server's own port while serving, and no build (web, Android bundle,
 // Electron) may allow a cleartext socket to a port any local process can
 // bind. Replacing the source and its leading space with nothing keeps the
 // built directive list clean.
 function devWsSource(): Plugin {
   let serving = false;
+  let port = 1420;
   return {
     name: "kataria-dev-ws-source",
     configResolved(config) {
       serving = config.command === "serve";
+      port = config.server.port;
     },
     transformIndexHtml: {
       order: "post",
       handler: (html) =>
         html.replaceAll(
           " CHANGE_ME_DEV_WS",
-          serving ? " ws://localhost:1420" : "",
+          serving ? ` ws://localhost:${port}` : "",
         ),
     },
   };
@@ -197,8 +199,8 @@ function themeInitAsset(keepPublicCopy: boolean): Plugin {
 /**
  * The extra entries a UI-test build emits. The dev server reads the whole
  * repo, so the suite's fixture pages and its runtime module imports work
- * there without a build step; the static demo server can only serve what the
- * build wrote, so each entry reproduces the URL the spec asks for.
+ * there without a build step; the static Dev mode server can only serve what
+ * the build wrote, so each entry reproduces the URL the spec asks for.
  */
 function uiTestInputs(): Record<string, string> {
   const pages = Object.fromEntries(
@@ -225,37 +227,39 @@ function uiTestEntryFileNames(chunk: { name: string }): string {
 // Electron packages the same renderer output (see electron/build.ts for
 // main/preload).
 export default defineConfig(async ({ command, mode, isPreview }) => {
-  const demo = mode === "demo";
-  const uiTest = demo && process.env.KC_UI_TEST === "1";
-  // The sample-data demo runs from the dev server only. A UI-test run is the
-  // one exception: its static server builds the same demo into `dist-demo/`,
-  // which keeps a plain `vite build --mode demo` local-only.
-  if (demo && !uiTest && (command !== "serve" || isPreview)) {
-    throw new Error("The UI demo is local-only. Use bun run dev:demo.");
+  const devMode = mode === "dev-mode";
+  const uiTest = devMode && process.env.KC_UI_TEST === "1";
+  // Dev mode runs from the dev server only. A UI-test run is the one
+  // exception: its static server builds the same bundle into `dist-demo/`,
+  // which keeps a plain `vite build --mode dev-mode` local-only.
+  if (devMode && !uiTest && (command !== "serve" || isPreview)) {
+    throw new Error("Dev mode is local-only. Use bun run dev:mode.");
   }
-  // demoPlugin() is dev-server middleware (it answers /api/* from the sample
-  // API), so a demo build leaves it out.
-  const demoPlugins =
-    demo && command === "serve"
+  // demoPlugin() is dev-server middleware (it answers /api/* from the local
+  // Dev mode API), so a dev-mode build leaves it out.
+  const devModePlugins =
+    devMode && command === "serve"
       ? [(await import("./scripts/demo/plugin.ts")).demoPlugin()]
       : [];
 
   return {
     // Public build inputs come from the process/CI. The renderer never reads private environment files.
     envDir: false,
-    envPrefix: demo ? [] : undefined,
+    envPrefix: devMode ? [] : undefined,
     define: {
       __APP_VERSION__: JSON.stringify(APP_VERSION),
-      ...(demo ? { "import.meta.env.VITE_API_URL": JSON.stringify("") } : {}),
-      // The Android permissions preview bridge is demo-only and reads
-      // `import.meta.env.DEV` (lib/platform.ts), so a demo *build* would fold
-      // it away while the same demo in the dev server keeps it. The UI tests
-      // drive it through `?androidPermissions=1`, so the test build pins the
-      // literal the dev server bakes. Production builds never see this.
+      ...(devMode
+        ? { "import.meta.env.VITE_API_URL": JSON.stringify("") }
+        : {}),
+      // The Android permissions preview bridge is dev-mode-only and reads
+      // `import.meta.env.DEV` (lib/platform.ts), so a dev-mode *build* would
+      // fold it away while the same bundle in the dev server keeps it. The UI
+      // tests drive it through `?androidPermissions=1`, so the test build pins
+      // the literal the dev server bakes. Production builds never see this.
       ...(uiTest ? { "import.meta.env.DEV": "true" } : {}),
     },
     plugins: [
-      ...demoPlugins,
+      ...devModePlugins,
       appOrigin(),
       devWsSource(),
       fontPreload(),
@@ -284,8 +288,9 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       watch: uiTest ? null : undefined,
       port: 1420,
       strictPort: true,
-      host: !demo && process.env.KC_DEV_LAN === "1" ? "0.0.0.0" : "localhost",
-      proxy: demo
+      host:
+        !devMode && process.env.KC_DEV_LAN === "1" ? "0.0.0.0" : "localhost",
+      proxy: devMode
         ? undefined
         : {
             "/api": {
@@ -439,9 +444,10 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // sides small, and the shipped bundle takes no dependencies
                 // with it: the formatting helpers and the icon it reads belong
                 // to nearly every page, so capturing them here made all of
-                // those pages import the history chunk. The demo bundle keeps
-                // the capture because Rolldown refuses this option together
-                // with the `preserveEntrySignatures: "strict"` its specs need.
+                // those pages import the history chunk. The Dev mode bundle
+                // keeps the capture because Rolldown refuses this option
+                // together with the `preserveEntrySignatures: "strict"` its
+                // specs need.
                 name: "history-view",
                 test: /src[\\/]main[\\/]ui[\\/]components[\\/]history-(?:diff|comparison|version-card|empty)\./,
                 minSize: 0,
@@ -480,9 +486,9 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
         },
       },
       target: "es2022",
-      // A UI-test build is a demo bundle for the Playwright static server. It
-      // writes its own folder so it can never clobber the production `dist/`
-      // the Worker deploys from.
+      // A UI-test build is a Dev mode bundle for the Playwright static server.
+      // It writes its own folder so it can never clobber the production
+      // `dist/` the Worker deploys from.
       outDir: uiTest ? "dist-demo" : "dist",
       emptyOutDir: true,
     },

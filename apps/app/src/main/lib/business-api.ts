@@ -53,9 +53,9 @@ export {
   createQuality,
 } from "./masters-api";
 
-/** Demo only: a revoked sample session is reopened from the sign-in screen. */
-export async function openDemoSession() {
-  await api<{ ok: boolean }>("/auth/demo/session", { method: "POST" });
+/** Dev mode only: a revoked local session is reopened from the sign-in screen. */
+export async function openDevSession() {
+  await api<{ ok: boolean }>("/auth/dev/session", { method: "POST" });
 }
 
 export function listRecycleBin(
