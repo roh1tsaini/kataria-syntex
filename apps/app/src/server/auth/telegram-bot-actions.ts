@@ -236,7 +236,7 @@ export async function botExecuteAction(
       );
       await botReply(
         context,
-        `Threads owner setup\nCode: ${setup.code}\nExpires in 5 minutes. Open the app and enter this code with your mobile number to finish owner setup. This code was sent only to this private chat; never share it.`,
+        `threads. owner setup\nCode: ${setup.code}\nExpires in 5 minutes. Open the app and enter this code with your mobile number to finish owner setup. This code was sent only to this private chat; never share it.`,
       );
       return;
     }

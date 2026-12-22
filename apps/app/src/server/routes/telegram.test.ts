@@ -471,7 +471,7 @@ describe("Telegram webhook administration", () => {
     const codeMessage = fixture.calls
       .filter((call) => call.method === "sendMessage")
       .map((call) => String(call.body.text ?? ""))
-      .find((text) => text.includes("Threads owner setup"));
+      .find((text) => text.includes("threads. owner setup"));
     expect(codeMessage).toBeDefined();
     const code = /Code: (\d{8})/.exec(codeMessage ?? "")?.[1];
     expect(code).toMatch(/^\d{8}$/);

@@ -10,7 +10,7 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <!-- Threads monogram: lowercase "t." set in Comfortaa Bold (wght 700)
+  <!-- threads. monogram: lowercase "t." set in Comfortaa Bold (wght 700)
        outlines, verbatim from @fontsource-variable/comfortaa. -->
   <g id="monogram" fill="url(#accent)" transform="translate(130.851 411.836) scale(0.447761 -0.447761)">
     <path d="M289 0Q239 0 199.0 25.5Q159 51 136.0 95.0Q113 139 113 194V671Q113 693 127.0 707.0Q141 721 163 721Q185 721 199.0 707.0Q213 693 213 671V194Q213 154 235.0 127.0Q257 100 289 100H323Q341 100 353.5 86.0Q366 72 366 50Q366 28 349.5 14.0Q333 0 307 0ZM67 441Q46 441 33.0 453.0Q20 465 20 483Q20 503 33.0 515.0Q46 527 67 527H298Q319 527 332.0 515.0Q345 503 345 483Q345 465 332.0 453.0Q319 441 298 441Z"/>

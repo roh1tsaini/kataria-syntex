@@ -45,7 +45,7 @@ export async function sendDiagnosticAlert(
 ): Promise<void> {
   await sendPrivateGroupMessage(
     env,
-    `Threads error\nCode: ${alert.code}\nArea: ${alert.route}\nPlatform: ${alert.platform}\nBuild: ${alert.version}\nReference: ${alert.correlationId}${alert.frames.length ? `\nSource: ${alert.frames.join(", ")}` : ""}\nRepeated reports are grouped for one hour. Private reports remain available for up to 30 days.`,
+    `threads. error\nCode: ${alert.code}\nArea: ${alert.route}\nPlatform: ${alert.platform}\nBuild: ${alert.version}\nReference: ${alert.correlationId}${alert.frames.length ? `\nSource: ${alert.frames.join(", ")}` : ""}\nRepeated reports are grouped for one hour. Private reports remain available for up to 30 days.`,
   );
 }
 

@@ -197,7 +197,7 @@ function PermissionBadge({
 
 function PermissionReasons({ entry }: { entry: PermissionEntry }) {
   return (
-    <ul className="perm-reasons" aria-label="Why Threads asks">
+    <ul className="perm-reasons" aria-label="Why threads. asks">
       {entry.reasons.map((reason) => (
         <li key={reason}>
           <span className="perm-reasons-dot" aria-hidden />
@@ -584,7 +584,7 @@ export function PermissionsPane() {
       <p className="perm-later-note">
         <Info aria-hidden />
         <span>
-          <strong>Later when needed.</strong> Threads asks right when you use a
+          <strong>Later when needed.</strong> threads. asks right when you use a
           feature that needs it, such as scanning a scale or installing an
           update.
         </span>

@@ -77,7 +77,7 @@ authLoginRoute.post("/login/start", async (c) => {
     const note = result.notification;
     const text =
       note.kind === "owner"
-        ? `Threads sign-in\nCode: ${note.otp}\nExpires in 5 minutes. Use it only on the device where you requested it. Never share this code.`
+        ? `threads. sign-in\nCode: ${note.otp}\nExpires in 5 minutes. Use it only on the device where you requested it. Never share this code.`
         : `Sign-in code: ${note.name}\nDevice: ${note.deviceLabel}\nRequest: ${result.requestId.slice(0, 8)}\nCode: ${note.otp}\nExpires in 5 minutes. Use it only on the device where it was requested.`;
     const delivery = sendLoginCodeMessage(c.env, note.kind, text);
     try {

@@ -80,10 +80,14 @@ for (const mode of ["light", "dark"] as const) {
       await route.fallback();
     });
     await page.goto("/auth");
+    await expect(page).toHaveTitle("threads.");
     // One screen for everyone: no tabs, no owner setup link and no public
     // signup flow anywhere on it.
     await expect(
       page.getByRole("heading", { name: "Sign in", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("img", { name: "threads.", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(0);
     await expect(

@@ -1,5 +1,7 @@
 appId: com.katariasyntex.bizapp
-productName: Threads
+# Display name only. Executable, bundle and artifact filenames stay path-safe
+# without the trailing dot, and the live R2 keys keep their Threads- prefix.
+productName: "threads."
 # Derived binaries must be path-safe: the scoped package name
 # (@kataria-syntex/biz-app) breaks the AppImage target.
 executableName: threads
@@ -56,6 +58,9 @@ win:
 # (oneClick: false) would raise a setup wizard every update.
 nsis:
   oneClick: true
+  # The default shortcut name strips the trailing dot; keep the visible name
+  # exact on the shortcut while the executable stays path-safe.
+  shortcutName: "threads."
   # Per-CPU installers only, never a combined ~215 MB universal file. The two
   # -x64 / -arm64 installers ship side by side, one download page row each.
   buildUniversalInstaller: false

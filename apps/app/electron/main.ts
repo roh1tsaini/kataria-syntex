@@ -1,5 +1,5 @@
 /**
- * Electron main process: Threads desktop shell.
+ * Electron main process: threads. desktop shell.
  *
  * Security posture (Electron best practices):
  * - contextIsolation always on, nodeIntegration off, sandboxed preload
@@ -46,11 +46,18 @@ import {
   visibleBounds,
   type DesktopState,
 } from "./state";
+import { APP_BRAND } from "@kataria-syntex/shared/business";
 import { isPrintPaper } from "@kataria-syntex/shared/print-paper";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
 import { WHATSAPP_IPC_CHANNELS } from "./whatsapp/types";
+
+// Keep the existing userData folder by resolving its path before renaming the
+// app for menus and dialogs, so saved session and desktop state survive.
+const userDataDir = app.getPath("userData");
+app.setName(APP_BRAND.name);
+app.setPath("userData", userDataDir);
 
 /** The desktop shell denies camera outright: scanning is phone-only. The
  *  shared policy keeps `camera=(self)` for Android WebView and phone web;
@@ -849,6 +856,7 @@ function createWindow(): void {
   // connected display.
   const restored = visibleBounds(initialState.bounds);
   const win = new BrowserWindow({
+    title: APP_BRAND.name,
     width: restored?.width ?? 1280,
     height: restored?.height ?? 820,
     ...(restored ? { x: restored.x, y: restored.y } : {}),

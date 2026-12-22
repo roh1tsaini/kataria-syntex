@@ -105,7 +105,7 @@ export const BOT_MAIN_KEYBOARD: TelegramInlineButton[][] = [
 
 export function botHelpText(): string {
   return [
-    "Threads management",
+    "threads. management",
     "",
     "Users: /users, /add_user, /edit_user",
     "Access: /disable_user, /enable_user, /reset_user, /devices, /revoke_device",

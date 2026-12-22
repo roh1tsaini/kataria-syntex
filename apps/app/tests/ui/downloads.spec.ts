@@ -34,6 +34,10 @@ test("the download page lists published installers and the web app link", async 
   await publish(page);
   await page.goto("/downloads");
 
+  await expect(page).toHaveTitle("threads.");
+  await expect(
+    page.getByRole("img", { name: "threads.", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Get the app", exact: true }),
   ).toBeVisible();

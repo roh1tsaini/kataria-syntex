@@ -36,14 +36,14 @@ const permissionDetails = {
   install_packages: {
     title: "Install app updates",
     stepHeading: "Allow app updates",
-    summary: "Install Threads updates directly on this device.",
+    summary: "Install threads. updates directly on this device.",
     reasons: [
-      "Download and install new Threads releases without leaving the app.",
+      "Download and install new threads. releases without leaving the app.",
       "Prevent delays when a required app update arrives.",
     ],
     allowLabel: "Open update settings",
     settingsHint:
-      "Turn on “Allow from this source” for Threads, then come back to continue.",
+      "Turn on “Allow from this source” for threads. Then come back to continue.",
     requiredForSetup: true,
     kind: "system-settings",
   },
