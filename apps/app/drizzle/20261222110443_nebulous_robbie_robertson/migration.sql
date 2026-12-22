@@ -1,0 +1,1 @@
+ALTER TABLE `color_recipes` ADD `swatch_hex` varchar(7);

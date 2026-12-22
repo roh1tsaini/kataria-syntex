@@ -242,6 +242,7 @@ test("color recipes use denier, color references and notes", async () => {
     colorId: string;
     colorName: string;
     note: string;
+    swatchHex: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -259,6 +260,11 @@ test("color recipes use denier, color references and notes", async () => {
     "150/48",
     "300/96",
   ]);
+  expect(list.items.map((row) => row.swatchHex)).toEqual([
+    "#f4f1e6",
+    "#7a1e2e",
+    "#2f89c5",
+  ]);
 
   const created = await api.request("/api/color-recipes", {
     method: "POST",
@@ -267,6 +273,7 @@ test("color recipes use denier, color references and notes", async () => {
       qualityId: "demo-quality-1",
       colorId: "demo-color-coffee",
       note: " First coffee recipe. ",
+      swatchHex: " #AABBCC ",
     }),
   });
   expect(created.status).toBe(201);
@@ -277,6 +284,7 @@ test("color recipes use denier, color references and notes", async () => {
     colorId: "demo-color-coffee",
     colorName: "COFFEE",
     note: "First coffee recipe.",
+    swatchHex: "#aabbcc",
   });
   expect(createdBody.item.id).toBeTruthy();
 
@@ -289,6 +297,7 @@ test("color recipes use denier, color references and notes", async () => {
         qualityId: "demo-quality-3",
         colorId: "demo-color-red",
         note: "Adjusted red recipe.",
+        swatchHex: null,
       }),
     },
   );
@@ -301,6 +310,7 @@ test("color recipes use denier, color references and notes", async () => {
     colorId: "demo-color-red",
     colorName: "RED",
     note: "Adjusted red recipe.",
+    swatchHex: null,
   });
 
   const missing = await api.request("/api/color-recipes/does-not-exist", {
@@ -319,6 +329,12 @@ test("color recipes use denier, color references and notes", async () => {
     { qualityId: "missing-quality", colorId: "demo-color", note: "" },
     { qualityId: "demo-quality-1", colorId: "missing-color", note: "" },
     { qualityId: "", colorId: "demo-color", note: "" },
+    {
+      qualityId: "demo-quality-1",
+      colorId: "demo-color",
+      note: "",
+      swatchHex: "#fff",
+    },
   ]) {
     const invalid = await api.request("/api/color-recipes", {
       method: "POST",
@@ -382,10 +398,14 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
       qualityId: "demo-quality-4",
       colorId: "demo-color-red",
       note: "",
+      swatchHex: "#123abc",
     }),
   });
   expect(createdResponse.status).toBe(201);
-  const created = (await createdResponse.json()) as { item: { id: string } };
+  const created = (await createdResponse.json()) as {
+    item: { id: string; swatchHex: string | null };
+  };
+  expect(created.item.swatchHex).toBe("#123abc");
 
   const deleted = await api.request(`/api/color-recipes/${created.item.id}`, {
     method: "DELETE",
@@ -410,6 +430,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
       description: string;
       companyName: string | null;
       purgeAt: string | null;
+      swatchHex?: string | null;
     }[];
     summary: { count: number; total: number };
   };
@@ -421,6 +442,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
       description: "No note",
       companyName: null,
       purgeAt: expect.any(String),
+      swatchHex: "#123abc",
     }),
   );
   expect(bin.summary.total).toBeGreaterThanOrEqual(1);
@@ -461,10 +483,10 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
 
   const listAfterRestore = (await (
     await api.request("/api/color-recipes")
-  ).json()) as { items: { id: string }[] };
-  expect(listAfterRestore.items.some((row) => row.id === created.item.id)).toBe(
-    true,
-  );
+  ).json()) as { items: { id: string; swatchHex: string | null }[] };
+  expect(
+    listAfterRestore.items.find((row) => row.id === created.item.id),
+  ).toMatchObject({ swatchHex: "#123abc" });
 
   const missing = await api.request(
     "/api/recycle-bin/color_recipe/missing/restore",

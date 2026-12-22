@@ -648,6 +648,18 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
     expect(sqlText).not.toContain("operation_records");
   });
 
+  test("color recipe swatch migration adds a nullable seven-character hex column", () => {
+    const folder = "20261222110443_nebulous_robbie_robertson";
+    const sqlText = readFileSync(
+      join(DRIZZLE_FOLDER, folder, "migration.sql"),
+      "utf8",
+    );
+    expect(sqlText).toContain(
+      "ALTER TABLE `color_recipes` ADD `swatch_hex` varchar(7)",
+    );
+    expect(sqlText).not.toContain("NOT NULL");
+  });
+
   test("snapshot chain is linear, unbroken, and ends at the latest migration matching the replayed schema", () => {
     const folders = readdirSync(DRIZZLE_FOLDER, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())

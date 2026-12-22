@@ -10,6 +10,7 @@ import {
 } from "zod";
 import type { output as ZodOutput, ZodType } from "zod";
 import type { RecycleItem } from "./business";
+import { SWATCH_HEX_REGEX } from "./color-recipes";
 
 /**
  * Every entity the recycle bin can list.
@@ -63,6 +64,7 @@ export const recycleBinItemSchema = object({
   companyName: string().nullable(),
   deletedAt: string(),
   purgeAt: string().nullable(),
+  swatchHex: string().regex(SWATCH_HEX_REGEX).nullable().optional(),
 }) satisfies ZodType<RecycleItem>;
 
 export const recycleBinSortSchema = zEnum(["deletedAt", "title", "purgeAt"]);

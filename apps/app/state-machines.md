@@ -83,7 +83,7 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 3      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
 | 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items` (`deleted_at`)                                         | live, edited, binned, restored                                                    |
-| 3      | Color recipe record           | explicit | `color_recipes` (linked Denier `quality_id`, linked color, optional note, `deleted_at`)                            | live, edited, binned, restored                                                    |
+| 3      | Color recipe record           | explicit | `color_recipes` (linked Denier `quality_id`, linked color, optional note, nullable `swatch_hex`, `deleted_at`)     | live, edited, binned, restored                                                    |
 | 3      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
 | 4      | Client auth store             | explicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | `loading`, `guest`, `authed`                                                      |
 | 4      | Bootstrap generation          | implicit | [auth.ts](../../packages/app-core/src/store/auth.ts)                                                               | current, superseded                                                               |
@@ -460,7 +460,7 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 
 ### Color recipes
 
-`color_recipes` links a required Denier (`quality_id` referencing `qualities.id`), a required Color (`color_id` referencing `colors.id`) and an optional note, shared across all firms and outside the masters module. Reads join the live Denier and Color names, so renaming a Denier updates its recipes live; register order is Denier, then Color. An active duplicate `(quality_id, color_id)` pair is rejected with `409 color_recipe_taken`.
+`color_recipes` links a required Denier (`quality_id` referencing `qualities.id`), a required Color (`color_id` referencing `colors.id`), an optional note and an optional nullable `swatch_hex` (`varchar(7)`, lowercase `#rrggbb`), shared across all firms and outside the masters module. Reads join the live Denier and Color names, so renaming a Denier updates its recipes live; register order is Denier, then Color. An active duplicate `(quality_id, color_id)` pair is rejected with `409 color_recipe_taken`. The `swatch_hex` value is preserved on edit, soft-delete, Recycle bin listing and restore; clearing the swatch saves null.
 
 | From   | To        | Trigger                 | Guard                                                                                                                                          |
 | ------ | --------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -472,6 +472,7 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 
 - `lockColorRecipeSave` in [color-recipes.ts](src/server/modules/color-recipes.ts) serializes saves behind the `app_settings` row `lock:color_recipe:save` (insert then `for update`), so two concurrent saves cannot both pass the duplicate scan.
 - Recipes keep no change history versions: create, edit, delete and restore write no history entry.
+- `swatch_hex` stays on the row through soft-delete and restore; Recycle bin color recipe items include `swatchHex` so the saved value survives a round trip.
 
 ### D1 diagnostics alerting
 

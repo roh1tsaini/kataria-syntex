@@ -43,6 +43,7 @@ function record(row: JoinedColorRecipeRow): ColorRecipeRecord {
     colorId: row.colorId,
     colorName: row.colorName,
     note: row.note,
+    swatchHex: row.swatchHex,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -69,7 +70,7 @@ async function lockColorRecipeSave(
 
 async function validateInput(
   tx: Transaction,
-  input: ColorRecipeInput,
+  input: Pick<ColorRecipeInput, "qualityId" | "colorId">,
   options: { allowDeletedQuality?: boolean; allowDeletedColor?: boolean } = {},
 ) {
   const [quality] = await tx
@@ -129,6 +130,7 @@ export async function listColorRecipes(db: Db): Promise<ColorRecipeRecord[]> {
       colorId: colorRecipes.colorId,
       colorName: colors.name,
       note: colorRecipes.note,
+      swatchHex: colorRecipes.swatchHex,
       createdAt: colorRecipes.createdAt,
       updatedAt: colorRecipes.updatedAt,
       deletedAt: colorRecipes.deletedAt,
@@ -157,6 +159,7 @@ export function createColorRecipe(
       qualityId: input.qualityId,
       colorId: input.colorId,
       note: input.note,
+      swatchHex: input.swatchHex,
       createdAt: now,
       updatedAt: now,
     });
@@ -167,6 +170,7 @@ export function createColorRecipe(
       colorId: input.colorId,
       colorName,
       note: input.note,
+      swatchHex: input.swatchHex,
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
@@ -203,6 +207,7 @@ export function updateColorRecipe(
         qualityId: input.qualityId,
         colorId: input.colorId,
         note: input.note,
+        swatchHex: input.swatchHex,
         updatedAt: now,
       })
       .where(eq(colorRecipes.id, id));
@@ -213,6 +218,7 @@ export function updateColorRecipe(
       colorId: input.colorId,
       colorName,
       note: input.note,
+      swatchHex: input.swatchHex,
       updatedAt: now,
     });
   });
@@ -262,7 +268,6 @@ export function restoreColorRecipe(
     const { denier, colorName } = await validateInput(tx, {
       qualityId: current.qualityId,
       colorId: current.colorId,
-      note: current.note,
     });
     await assertUniqueColorRecipePair(
       tx,

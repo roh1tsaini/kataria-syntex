@@ -324,6 +324,7 @@ describe("color recipe recycle items", () => {
         denier: "150/48",
         colorName: "Maroon",
         note: "",
+        swatchHex: "#7a1e2e",
         deletedAt: "2026-11-25T10:00:00.000Z",
       },
       {
@@ -331,6 +332,7 @@ describe("color recipe recycle items", () => {
         denier: "300/96",
         colorName: "SKY",
         note: "Light sky shade",
+        swatchHex: "#2f89c5",
         deletedAt: "2026-11-24T10:00:00.000Z",
       },
     ];
@@ -367,6 +369,7 @@ describe("color recipe recycle items", () => {
         companyName: null,
         deletedAt: "2026-11-25T10:00:00.000Z",
         purgeAt: "2026-12-25T10:00:00.000Z",
+        swatchHex: "#7a1e2e",
       },
       {
         entity: "color_recipe",
@@ -376,6 +379,7 @@ describe("color recipe recycle items", () => {
         companyName: null,
         deletedAt: "2026-11-24T10:00:00.000Z",
         purgeAt: "2026-12-24T10:00:00.000Z",
+        swatchHex: "#2f89c5",
       },
     ]);
     expect(page.summary).toEqual({ count: 1, total: 2 });
@@ -483,6 +487,7 @@ describe("firm scoping in the recycle bin", () => {
       denier: "150/48",
       colorName: "Maroon",
       note: "Shared recipe",
+      swatchHex: "#7a1e2e",
       deletedAt: "2026-11-25T08:00:00.000Z",
     };
     const { db, queries } = makeMockDb((query) => {

@@ -54,7 +54,7 @@ function writeReplies(writes: Response[]) {
   ];
 }
 
-/** Matches the list select order: id, quality_id, denier, color_id, color_name, note, timestamps, deleted_at. */
+/** Matches the list select order: id, quality_id, denier, color_id, color_name, note, swatch_hex, timestamps, deleted_at. */
 const storedRow = {
   id: "rec-1",
   quality_id: "quality-1",
@@ -62,17 +62,19 @@ const storedRow = {
   color_id: "color-1",
   color_name: "Maroon",
   note: "Standard maroon trial",
+  swatch_hex: "#7a1e2e",
   created_at: "2026-11-26T09:00:00.000Z",
   updated_at: "2026-11-26T09:00:00.000Z",
   deleted_at: null,
 };
 
-/** Matches the table select order: id, quality_id, color_id, note, timestamps, deleted_at. */
+/** Matches the table select order: id, quality_id, color_id, note, swatch_hex, timestamps, deleted_at. */
 const currentRow = {
   id: "rec-1",
   quality_id: "quality-1",
   color_id: "color-1",
   note: "Standard maroon trial",
+  swatch_hex: "#7a1e2e",
   created_at: "2026-11-26T09:00:00.000Z",
   updated_at: "2026-11-26T09:00:00.000Z",
   deleted_at: null,
@@ -129,6 +131,7 @@ describe("color recipe routes", () => {
           colorId: "color-1",
           colorName: "Maroon",
           note: "Standard maroon trial",
+          swatchHex: "#7a1e2e",
           createdAt: "2026-11-26T09:00:00.000Z",
           updatedAt: "2026-11-26T09:00:00.000Z",
         },
@@ -152,6 +155,26 @@ describe("color recipe routes", () => {
       colorId: "color-1",
       note: "x".repeat(1001),
     },
+    {
+      qualityId: "quality-1",
+      colorId: "color-1",
+      swatchHex: "#fff",
+    },
+    {
+      qualityId: "quality-1",
+      colorId: "color-1",
+      swatchHex: "#12345g",
+    },
+    {
+      qualityId: "quality-1",
+      colorId: "color-1",
+      swatchHex: "#A1B2C",
+    },
+    {
+      qualityId: "quality-1",
+      colorId: "color-1",
+      swatchHex: "red",
+    },
   ])(
     "POST /api/color-recipes rejects an invalid body %j before any write",
     async (body) => {
@@ -165,7 +188,7 @@ describe("color recipe routes", () => {
     },
   );
 
-  test("POST /api/color-recipes creates a recipe with a default empty note", async () => {
+  test("POST /api/color-recipes creates a recipe with a default empty note and null swatch", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
       reply(),
@@ -190,6 +213,7 @@ describe("color recipe routes", () => {
         colorId: string;
         colorName: string;
         note: string;
+        swatchHex: string | null;
         createdAt: string;
         updatedAt: string;
       };
@@ -200,6 +224,7 @@ describe("color recipe routes", () => {
       colorId: "color-1",
       colorName: "Maroon",
       note: "",
+      swatchHex: null,
     });
     expect(typeof body.item.id).toBe("string");
     expect(transport).toHaveBeenCalledTimes(12);
@@ -214,6 +239,7 @@ describe("color recipe routes", () => {
     expect(insert).not.toContain("color_name");
     expect(insert).not.toContain("Maroon");
     expect(insert).not.toContain("150/48");
+    expect(insert).toContain("`swatch_hex`");
     expect(bodies.some((body) => body.includes("lock:color_recipe:save"))).toBe(
       true,
     );
@@ -238,6 +264,38 @@ describe("color recipe routes", () => {
     );
   });
 
+  test("POST /api/color-recipes normalizes uppercase swatchHex to lowercase", async () => {
+    const transport = spyOn(globalThis, "fetch");
+    for (const item of writeReplies([
+      reply(),
+      reply(),
+      reply({ id: "quality-1", name: "150/48" }),
+      reply({ id: "color-1", name: "Maroon" }),
+      reply(),
+      reply(),
+      reply(),
+    ]))
+      transport.mockResolvedValueOnce(item);
+    const response = await post("/api/color-recipes", {
+      qualityId: "quality-1",
+      colorId: "color-1",
+      swatchHex: " #A1B2C3 ",
+    });
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as {
+      item: { swatchHex: string | null };
+    };
+    expect(body.item.swatchHex).toBe("#a1b2c3");
+    const bodies = transport.mock.calls.map((call) =>
+      String(call[1]?.body ?? ""),
+    );
+    const insert = bodies.find((body) =>
+      body.includes("insert into `color_recipes`"),
+    );
+    expect(insert).toContain("#a1b2c3");
+    expect(insert).not.toContain("#A1B2C3");
+  });
+
   test("PUT /api/color-recipes/:id updates all recipe fields", async () => {
     const transport = spyOn(globalThis, "fetch");
     for (const item of writeReplies([
@@ -255,6 +313,7 @@ describe("color recipe routes", () => {
       qualityId: "quality-2",
       colorId: "color-2",
       note: "Updated trial",
+      swatchHex: "#2f89c5",
     });
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
@@ -265,6 +324,7 @@ describe("color recipe routes", () => {
         colorId: string;
         colorName: string;
         note: string;
+        swatchHex: string | null;
       };
     };
     expect(body.item).toMatchObject({
@@ -274,6 +334,7 @@ describe("color recipe routes", () => {
       colorId: "color-2",
       colorName: "Royal Blue",
       note: "Updated trial",
+      swatchHex: "#2f89c5",
     });
     expect(transport).toHaveBeenCalledTimes(13);
     const update = transport.mock.calls
@@ -282,6 +343,7 @@ describe("color recipe routes", () => {
     expect(update).toContain("quality-2");
     expect(update).toContain("color-2");
     expect(update).toContain("Updated trial");
+    expect(update).toContain("#2f89c5");
     const bodies = transport.mock.calls.map((call) =>
       String(call[1]?.body ?? ""),
     );
@@ -297,6 +359,36 @@ describe("color recipe routes", () => {
     expect(bodies.find((body) => body.includes("from `colors`"))).toContain(
       "for update",
     );
+  });
+
+  test("PUT /api/color-recipes/:id clears swatchHex when null is sent", async () => {
+    const transport = spyOn(globalThis, "fetch");
+    for (const item of writeReplies([
+      reply(),
+      reply(),
+      reply(currentRow),
+      reply({ id: "quality-1", name: "150/48" }),
+      reply({ id: "color-1", name: "Maroon" }),
+      reply(),
+      reply(),
+      reply(),
+    ]))
+      transport.mockResolvedValueOnce(item);
+    const response = await put("/api/color-recipes/rec-1", {
+      qualityId: "quality-1",
+      colorId: "color-1",
+      note: "Standard maroon trial",
+      swatchHex: null,
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      item: { swatchHex: string | null };
+    };
+    expect(body.item.swatchHex).toBeNull();
+    const update = transport.mock.calls
+      .map((call) => String(call[1]?.body ?? ""))
+      .find((body) => body.includes("update `color_recipes`"));
+    expect(update).toContain("`swatch_hex` = null");
   });
 
   test("PUT /api/color-recipes/:id answers 404 for a missing item", async () => {

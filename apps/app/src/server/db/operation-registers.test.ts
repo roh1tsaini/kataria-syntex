@@ -1397,6 +1397,7 @@ describe("TiDB operation register transactions", () => {
           color_id: "color-2",
           color_name: "Royal Blue",
           note: "Second trial",
+          swatch_hex: "#2f89c5",
           created_at: "2026-11-26T09:00:00.000Z",
           updated_at: "2026-11-26T09:00:00.000Z",
           deleted_at: null,
@@ -1408,6 +1409,7 @@ describe("TiDB operation register transactions", () => {
           color_id: "color-1",
           color_name: "Maroon",
           note: "",
+          swatch_hex: "#7a1e2e",
           created_at: "2026-11-26T09:00:00.000Z",
           updated_at: "2026-11-26T09:00:00.000Z",
           deleted_at: null,
@@ -1422,6 +1424,7 @@ describe("TiDB operation register transactions", () => {
         colorId: "color-1",
         colorName: "Maroon",
         note: "",
+        swatchHex: "#7a1e2e",
         createdAt: "2026-11-26T09:00:00.000Z",
         updatedAt: "2026-11-26T09:00:00.000Z",
       },
@@ -1432,6 +1435,7 @@ describe("TiDB operation register transactions", () => {
         colorId: "color-2",
         colorName: "Royal Blue",
         note: "Second trial",
+        swatchHex: "#2f89c5",
         createdAt: "2026-11-26T09:00:00.000Z",
         updatedAt: "2026-11-26T09:00:00.000Z",
       },
@@ -1448,6 +1452,7 @@ describe("TiDB operation register transactions", () => {
       qualityId: "quality-2",
       colorId: "color-2",
       note: "First trial",
+      swatchHex: "#a1b2c3",
     });
     expect(created).toMatchObject({
       qualityId: "quality-2",
@@ -1455,6 +1460,7 @@ describe("TiDB operation register transactions", () => {
       colorId: "color-2",
       colorName: "Royal Blue",
       note: "First trial",
+      swatchHex: "#a1b2c3",
     });
     expect(typeof created.id).toBe("string");
     const createInsert =
@@ -1464,6 +1470,7 @@ describe("TiDB operation register transactions", () => {
     expect(createInsert).toContain("quality-2");
     expect(createInsert).toContain("color-2");
     expect(createInsert).toContain("First trial");
+    expect(createInsert).toContain("#a1b2c3");
     expect(createInsert).not.toContain("Royal Blue");
     const createLock = createDb.queries.findIndex((query) =>
       query.includes("lock:color_recipe:save"),
@@ -1491,6 +1498,7 @@ describe("TiDB operation register transactions", () => {
         quality_id: "quality-1",
         color_id: "color-1",
         note: "",
+        swatch_hex: "#111111",
         created_at: "2026-11-26T09:00:00.000Z",
         updated_at: "2026-11-26T09:00:00.000Z",
         deleted_at: null,
@@ -1503,6 +1511,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-2",
         colorId: "color-2",
         note: "Updated trial",
+        swatchHex: "#2f89c5",
       }),
     ).resolves.toMatchObject({
       id: "rec-1",
@@ -1511,6 +1520,7 @@ describe("TiDB operation register transactions", () => {
       colorId: "color-2",
       colorName: "Royal Blue",
       note: "Updated trial",
+      swatchHex: "#2f89c5",
     });
     const updateQuery =
       updateDb.queries.find((query) =>
@@ -1519,6 +1529,7 @@ describe("TiDB operation register transactions", () => {
     expect(updateQuery).toContain("quality-2");
     expect(updateQuery).toContain("color-2");
     expect(updateQuery).toContain("Updated trial");
+    expect(updateQuery).toContain("#2f89c5");
     const updateLock = updateDb.queries.findIndex((query) =>
       query.includes("lock:color_recipe:save"),
     );
@@ -1540,6 +1551,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-2",
         colorId: "color-2",
         note: "Updated trial",
+        swatchHex: null,
       }),
     ).rejects.toMatchObject({ code: "not_found" });
   });
@@ -1603,6 +1615,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-missing",
         colorId: "color-2",
         note: "",
+        swatchHex: null,
       }),
     ).rejects.toMatchObject({ code: "invalid_request" });
     expect(
@@ -1619,6 +1632,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-2",
         colorId: "color-missing",
         note: "",
+        swatchHex: null,
       }),
     ).rejects.toMatchObject({ code: "invalid_request" });
     expect(
@@ -1641,6 +1655,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-2",
         colorId: "color-2",
         note: "",
+        swatchHex: null,
       }),
     ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
 
@@ -1650,6 +1665,7 @@ describe("TiDB operation register transactions", () => {
         quality_id: "quality-1",
         color_id: "color-1",
         note: "",
+        swatch_hex: null,
         created_at: "2026-11-26T09:00:00.000Z",
         updated_at: "2026-11-26T09:00:00.000Z",
         deleted_at: null,
@@ -1665,6 +1681,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-2",
         colorId: "color-2",
         note: "",
+        swatchHex: null,
       }),
     ).rejects.toMatchObject({ code: "color_recipe_taken", status: 409 });
   });
@@ -1703,6 +1720,7 @@ describe("TiDB operation register transactions", () => {
       quality_id: "quality-2",
       color_id: "color-2",
       note: "Restored trial",
+      swatch_hex: "#123456",
       created_at: "2026-11-26T09:00:00.000Z",
       updated_at: recentDeletedAt,
       deleted_at: recentDeletedAt,
@@ -1721,6 +1739,7 @@ describe("TiDB operation register transactions", () => {
       colorId: "color-2",
       colorName: "Royal Blue",
       note: "Restored trial",
+      swatchHex: "#123456",
     });
     const currentQuery =
       restoreDb.queries.find(
@@ -1800,6 +1819,7 @@ describe("TiDB operation register transactions", () => {
       quality_id: "quality-1",
       color_id: "color-1",
       note: "Old note",
+      swatch_hex: "#7a1e2e",
       created_at: "2026-11-26T09:00:00.000Z",
       updated_at: "2026-11-26T09:00:00.000Z",
       deleted_at: null,
@@ -1814,12 +1834,14 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-1",
         colorId: "color-1",
         note: "New note",
+        swatchHex: "#7a1e2e",
       }),
     ).resolves.toMatchObject({
       id: "rec-1",
       denier: "150/48",
       colorName: "Maroon",
       note: "New note",
+      swatchHex: "#7a1e2e",
     });
     const qualityQuery =
       unchanged.queries.find((query) => query.includes("from `qualities`")) ??
@@ -1849,6 +1871,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-2",
         colorId: "color-1",
         note: "Changed",
+        swatchHex: null,
       }),
     ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
     expect(
@@ -1872,6 +1895,7 @@ describe("TiDB operation register transactions", () => {
         qualityId: "quality-1",
         colorId: "color-2",
         note: "Changed",
+        swatchHex: null,
       }),
     ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
     expect(

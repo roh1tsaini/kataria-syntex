@@ -4,8 +4,11 @@ import { serveDemoApi } from "./fixtures/demo-api";
 import { pickTareItems, registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
+let demoApi: ReturnType<typeof createDemoApi>;
+
 test.beforeEach(async ({ page }) => {
-  await serveDemoApi(page, createDemoApi());
+  demoApi = createDemoApi();
+  await serveDemoApi(page, demoApi);
 });
 
 test("failed initial loading can retry into an actionable empty list and list links support Back", async ({
@@ -210,6 +213,358 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
   await expect(page.getByText("Book Only Color", { exact: true })).toHaveCount(
     0,
   );
+});
+
+test("seeded color recipes show woven yarn swatches and keep Scan color phone-only", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/color-recipes");
+  const rows = registerRows(page);
+  await expect(rows).toHaveCount(3);
+  const strips = rows.locator(".yarn-swatch");
+  await expect(strips).toHaveCount(3);
+  for (let index = 0; index < 3; index += 1) {
+    await expect(strips.nth(index)).toBeVisible();
+  }
+  const strip = await strips.first().evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundImage,
+      height: element.getBoundingClientRect().height,
+      width: element.getBoundingClientRect().width,
+    };
+  });
+  expect(strip.background).toContain("linear-gradient");
+  expect(strip.height).toBeGreaterThanOrEqual(16);
+  expect(strip.width).toBeGreaterThanOrEqual(48);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+  ).toBe(true);
+
+  const form = page.locator('[data-work-page="color-recipe-form"]');
+  const scan = form.getByRole("button", { name: "Scan color", exact: true });
+
+  await page.getByRole("button", { name: "Add recipe", exact: true }).click();
+  await expect(form).toBeVisible();
+  if (isMobile) await expect(scan).toBeVisible();
+  else await expect(scan).toHaveCount(0);
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  await rows
+    .filter({ hasText: "150/48" })
+    .getByRole("button", { name: "Edit 150/48 · Maroon", exact: true })
+    .click();
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByRole("group", { name: "Color swatch", exact: true }),
+  ).toBeVisible();
+  await expect(
+    form.locator(".color-recipe-form-swatch.yarn-swatch"),
+  ).toBeVisible();
+  await expect(
+    form.getByRole("button", { name: "Remove", exact: true }),
+  ).toBeVisible();
+  if (isMobile) await expect(scan).toBeVisible();
+  else await expect(scan).toHaveCount(0);
+});
+
+async function solidPng(page: Page, hex: string) {
+  const base64 = await page.evaluate((color) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 120;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("2d canvas unavailable");
+    context.fillStyle = color;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return (canvas.toDataURL("image/png").split(",")[1] ?? "").trim();
+  }, hex);
+  return Buffer.from(base64, "base64");
+}
+
+test("phone color scanner reads a solid photo, saves the swatch and Remove clears it", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Color scanning is phone-only.");
+  await page.goto("/color-recipes");
+  const rows = registerRows(page);
+  await expect(rows).toHaveCount(3);
+  await rows
+    .filter({ hasText: "150/48" })
+    .getByRole("button", { name: "Edit 150/48 · Maroon", exact: true })
+    .click();
+  const form = page.locator('[data-work-page="color-recipe-form"]');
+  await expect(form).toBeVisible();
+  await form.getByRole("button", { name: "Scan color", exact: true }).click();
+
+  const scanner = page.getByRole("dialog", {
+    name: "Scan yarn color",
+    exact: true,
+  });
+  await expect(scanner).toBeVisible();
+  await expect(
+    scanner.getByRole("button", { name: "Camera", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await scanner.getByRole("button", { name: "Photo", exact: true }).click();
+  await expect(
+    scanner.getByRole("button", { name: "Choose photo", exact: true }),
+  ).toBeVisible();
+  await scanner.locator('input[type="file"]').setInputFiles({
+    name: "solid-swatch.png",
+    mimeType: "image/png",
+    buffer: await solidPng(page, "#c67736"),
+  });
+  const frame = scanner.getByRole("button", {
+    name: "Tap the yarn strip in the photo",
+    exact: true,
+  });
+  await expect(frame).toBeVisible();
+  await frame.tap();
+  await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
+    "#c67736",
+  );
+  await expect(
+    scanner.locator(".yarn-scanner-result .yarn-swatch"),
+  ).toBeVisible();
+
+  // White-card calibration can be reset without losing the tapped spot.
+  await scanner
+    .getByRole("button", { name: "Tap white card", exact: true })
+    .click();
+  await frame.tap();
+  const resetLight = scanner.getByRole("button", {
+    name: "Reset light",
+    exact: true,
+  });
+  await expect(resetLight).toBeVisible();
+  await resetLight.click();
+  await expect(resetLight).toHaveCount(0);
+  await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
+    "#c67736",
+  );
+
+  await scanner.getByRole("button", { name: "Use color", exact: true }).click();
+  await expect(scanner).toBeHidden();
+  await expect(form.locator(".color-recipe-form-swatch.yarn-swatch")).toHaveCSS(
+    "background-color",
+    "rgb(198, 119, 54)",
+  );
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  const savedRow = rows.filter({ hasText: "150/48" });
+  await expect(savedRow.locator(".yarn-swatch")).toHaveCSS(
+    "background-color",
+    "rgb(198, 119, 54)",
+  );
+  const savedList = (await (
+    await demoApi.request("http://localhost/api/color-recipes")
+  ).json()) as { items: Array<{ id: string; swatchHex: string | null }> };
+  expect(
+    savedList.items.find((item) => item.id === "demo-recipe-1")?.swatchHex,
+  ).toBe("#c67736");
+
+  await savedRow
+    .getByRole("button", { name: "Edit 150/48 · Maroon", exact: true })
+    .click();
+  await expect(form).toBeVisible();
+  await form.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(
+    form.getByRole("button", { name: "Scan color", exact: true }),
+  ).toBeVisible();
+  await expect(form.locator(".color-recipe-form-swatch")).toHaveCount(0);
+  await form.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(savedRow.locator(".yarn-swatch")).toHaveCount(0);
+
+  const clearedList = (await (
+    await demoApi.request("http://localhost/api/color-recipes")
+  ).json()) as { items: Array<{ id: string; swatchHex: string | null }> };
+  expect(
+    clearedList.items.find((item) => item.id === "demo-recipe-1")?.swatchHex,
+  ).toBeNull();
+});
+
+test("phone yarn scanner keeps focus and zero overflow in light and dark", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "phone",
+    "Runs once at the 390 by 844 phone viewport.",
+  );
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  const scanLayout = () =>
+    page.evaluate(() => {
+      const scanner = document.querySelector<HTMLElement>(".yarn-scanner");
+      if (!scanner) return null;
+      const box = (selector: string) => {
+        const element = scanner.querySelector<HTMLElement>(selector);
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+          height: rect.height,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        };
+      };
+      const scannerRect = scanner.getBoundingClientRect();
+      return {
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        pageOverflow:
+          document.documentElement.scrollWidth > window.innerWidth + 1,
+        scanner: {
+          top: scannerRect.top,
+          bottom: scannerRect.bottom,
+          left: scannerRect.left,
+          right: scannerRect.right,
+          scrollWidth: scanner.scrollWidth,
+          clientWidth: scanner.clientWidth,
+          scrollHeight: scanner.scrollHeight,
+          clientHeight: scanner.clientHeight,
+        },
+        header: box(".camera-scanner-header"),
+        tabs: box(".yarn-scanner-tabs"),
+        stage: box(".yarn-photo-stage"),
+        photoFrame: box(".yarn-photo-frame"),
+        tools: box(".yarn-scanner-photo-tools"),
+        footer: box(".yarn-scanner-footer"),
+        useColor: box(".yarn-scanner-use"),
+      };
+    });
+  const expectFits = (
+    layout: NonNullable<Awaited<ReturnType<typeof scanLayout>>>,
+  ) => {
+    expect(layout.pageOverflow).toBe(false);
+    expect(layout.scanner.scrollWidth).toBeLessThanOrEqual(
+      layout.scanner.clientWidth + 1,
+    );
+    expect(layout.scanner.scrollHeight).toBeLessThanOrEqual(
+      layout.scanner.clientHeight + 1,
+    );
+    for (const box of [
+      layout.header,
+      layout.tabs,
+      layout.stage,
+      layout.photoFrame,
+      layout.tools,
+      layout.footer,
+      layout.useColor,
+    ]) {
+      expect(box).not.toBeNull();
+      if (!box) continue;
+      expect(box.left).toBeGreaterThanOrEqual(-1);
+      expect(box.right).toBeLessThanOrEqual(layout.viewportWidth + 1);
+      expect(box.top).toBeGreaterThanOrEqual(-1);
+      expect(box.bottom).toBeLessThanOrEqual(layout.viewportHeight + 1);
+      expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth + 1);
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.height).toBeGreaterThan(0);
+    }
+    expect(layout.stage?.height ?? 0).toBeGreaterThan(120);
+    expect(layout.photoFrame?.width ?? 0).toBeGreaterThan(80);
+    expect(layout.photoFrame?.height ?? 0).toBeGreaterThan(80);
+  };
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/color-recipes");
+    await expect(registerRows(page)).toHaveCount(3);
+    await page.getByRole("button", { name: "Add recipe", exact: true }).click();
+    const form = page.locator('[data-work-page="color-recipe-form"]');
+    await expect(form).toBeVisible();
+    const scan = form.getByRole("button", { name: "Scan color", exact: true });
+    await scan.click();
+    const scanner = page.getByRole("dialog", {
+      name: "Scan yarn color",
+      exact: true,
+    });
+    await expect(scanner).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        document.documentElement.classList.contains("dark"),
+      ),
+    ).toBe(theme === "dark");
+
+    await expect
+      .poll(() =>
+        scanner.evaluate((element) => element.contains(document.activeElement)),
+      )
+      .toBe(true);
+    for (let step = 0; step < 8; step += 1) {
+      await page.keyboard.press("Tab");
+      await expect
+        .poll(() =>
+          scanner.evaluate((element) =>
+            element.contains(document.activeElement),
+          ),
+        )
+        .toBe(true);
+    }
+    await page.keyboard.press("Shift+Tab");
+    await expect
+      .poll(() =>
+        scanner.evaluate((element) => element.contains(document.activeElement)),
+      )
+      .toBe(true);
+
+    await scanner.getByRole("button", { name: "Photo", exact: true }).click();
+    await expect(
+      scanner.getByRole("button", { name: "Photo", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await scanner.locator('input[type="file"]').setInputFiles({
+      name: "theme-swatch.png",
+      mimeType: "image/png",
+      buffer: await solidPng(page, "#2f89c5"),
+    });
+    const frame = scanner.getByRole("button", {
+      name: "Tap the yarn strip in the photo",
+      exact: true,
+    });
+    await expect(frame).toBeVisible();
+    await frame.tap();
+    await expect(scanner.locator(".yarn-scanner-result-hex")).toHaveText(
+      "#2f89c5",
+    );
+    await expect(
+      scanner.getByRole("button", { name: "Use color", exact: true }),
+    ).toBeEnabled();
+    await scanner
+      .getByRole("button", { name: "Tap white card", exact: true })
+      .click();
+    await frame.tap();
+    await expect(
+      scanner.getByRole("button", { name: "Reset light", exact: true }),
+    ).toBeVisible();
+
+    const layout = await scanLayout();
+    expect(layout).not.toBeNull();
+    if (layout) expectFits(layout);
+
+    await page.keyboard.press("Escape");
+    await expect(scanner).toBeHidden();
+    await expect(form).toBeVisible();
+    await expect(scan).toBeFocused();
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(form).toBeHidden();
+  }
+  expect(errors).toEqual([]);
 });
 
 async function fits(page: Page) {

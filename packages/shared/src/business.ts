@@ -74,4 +74,6 @@ export type RecycleItem = {
   deletedAt: string;
   /** Null when retained evidence protects the item from scheduled purge. */
   purgeAt: string | null;
+  /** Yarn swatch color for color recipes, null when none is saved. */
+  swatchHex?: string | null;
 };

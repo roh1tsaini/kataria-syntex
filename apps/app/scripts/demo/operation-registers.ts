@@ -2666,6 +2666,7 @@ export function demoOperationRegisters(
       colorId: color.id,
       colorName: color.name,
       note: input.note,
+      swatchHex: input.swatchHex,
     };
   }
 
@@ -2695,6 +2696,7 @@ export function demoOperationRegisters(
       colorId: recipe.colorId,
       colorName: color?.kind === "color" ? color.name : recipe.colorName,
       note: recipe.note,
+      swatchHex: recipe.swatchHex,
       createdAt: recipe.createdAt,
       updatedAt: recipe.updatedAt,
     };
@@ -2774,6 +2776,7 @@ export function demoOperationRegisters(
       qualityId: row.qualityId,
       colorId: row.colorId,
       note: row.note,
+      swatchHex: row.swatchHex,
     });
     if (!fields) return c.json({ error: "invalid_request" }, 400);
     if (activeColorRecipeDuplicate(row.qualityId, row.colorId, row.id)) {
@@ -2828,6 +2831,7 @@ export function demoOperationRegisters(
         title: `${live.denier} · ${live.colorName}`,
         description: row.note || "No note",
         companyName: null,
+        swatchHex: live.swatchHex,
       });
     }
     return items;

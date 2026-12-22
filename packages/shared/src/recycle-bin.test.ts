@@ -64,5 +64,26 @@ describe("recycle bin entities", () => {
     });
     expect(item.entity).toBe("quality");
     expect(item.companyName).toBeNull();
+    expect(item.swatchHex).toBeUndefined();
+  });
+
+  test("a binned color recipe may carry a normalized swatch hex", () => {
+    const item = recycleBinItemSchema.parse({
+      entity: "color_recipe",
+      id: "recipe-1",
+      title: "150/48 · Maroon",
+      description: "No note",
+      companyName: null,
+      deletedAt: "2026-01-01T00:00:00.000Z",
+      purgeAt: "2026-01-31T00:00:00.000Z",
+      swatchHex: "#7a1e2e",
+    });
+    expect(item.swatchHex).toBe("#7a1e2e");
+    expect(
+      recycleBinItemSchema.safeParse({
+        ...item,
+        swatchHex: "#7A1E2E",
+      }).success,
+    ).toBe(false);
   });
 });

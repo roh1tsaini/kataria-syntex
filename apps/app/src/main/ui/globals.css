@@ -528,6 +528,14 @@
      percent it leaves the brackets 7.26:1 over the whitest frame, one step
      above the 6.7:1 floor the earlier 64 percent only just missed. */
   --scanner-scrim: rgb(0 0 0 / 66%);
+  /* Wound-yarn swatch shading is product texture and stays theme-invariant in
+     both modes, matching the public shade card. */
+  --yarn-sheen-soft: rgb(255 255 255 / 5%);
+  --yarn-shade-soft: rgb(0 0 0 / 5%);
+  --yarn-shade-twist: rgb(0 0 0 / 4%);
+  --yarn-sheen-edge: rgb(255 255 255 / 20%);
+  --yarn-shadow-edge: rgb(10 25 40 / 28%);
+  --yarn-side-shadow: rgb(0 0 0 / 24%);
   /* Floating navigation chrome paints an opaque surface with a crisp
      hairline, the card in light mode and the popover in dark (below), so
      content scrolling under a circle or pill never bleeds through. */

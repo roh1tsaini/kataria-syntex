@@ -503,6 +503,7 @@ export async function listRecycleBinPage(
         denier: sql<string>`${qualities.name}`.as("denier"),
         colorName: sql<string>`${colors.name}`.as("color_name"),
         note: colorRecipes.note,
+        swatchHex: colorRecipes.swatchHex,
         deletedAt: colorRecipes.deletedAt,
       })
       .from(colorRecipes)
@@ -567,6 +568,7 @@ export async function listRecycleBinPage(
       description: row.note || "No note",
       companyName: null,
       deletedAt: row.deletedAt,
+      swatchHex: row.swatchHex ?? null,
       purgeAt: toIso(
         new Date(Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS),
       ),

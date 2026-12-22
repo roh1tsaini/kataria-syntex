@@ -12,6 +12,7 @@ export const colorRecipes = mysqlTable(
       .notNull()
       .references(() => colors.id),
     note: varchar("note", { length: 1000 }).notNull(),
+    swatchHex: varchar("swatch_hex", { length: 7 }),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),

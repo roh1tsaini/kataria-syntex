@@ -152,6 +152,7 @@ describe("recycle-bin color recipe restore flow", () => {
           quality_id: "quality-2",
           color_id: "color-2",
           note: "Restored trial",
+          swatch_hex: "#2f89c5",
           created_at: "2026-11-26T09:00:00.000Z",
           updated_at: deletedAt,
           deleted_at: deletedAt,
@@ -187,6 +188,7 @@ describe("recycle-bin color recipe restore flow", () => {
     );
     const update = queries.find((q) => q.includes("update `color_recipes`"));
     expect(update).toContain("`deleted_at` = null");
+    expect(update).not.toContain("swatch_hex");
   });
 
   test("color_recipe restore maps duplicate, expired and binned-color failures", async () => {

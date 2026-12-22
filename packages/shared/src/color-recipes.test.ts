@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
+  SWATCH_HEX_REGEX,
   colorRecipeInputSchema,
   colorRecipeLabel,
   compareColorRecipes,
+  normalizeSwatchHex,
   sortColorRecipes,
   type ColorRecipeRecord,
 } from "./color-recipes";
 
 describe("color recipe input", () => {
-  test("requires qualityId and colorId and defaults a blank note", () => {
+  test("requires qualityId and colorId and defaults a blank note and null swatch", () => {
     const parsed = colorRecipeInputSchema.parse({
       qualityId: " quality-1 ",
       colorId: " color-1 ",
@@ -17,6 +19,7 @@ describe("color recipe input", () => {
       qualityId: "quality-1",
       colorId: "color-1",
       note: "",
+      swatchHex: null,
     });
 
     expect(
@@ -55,6 +58,56 @@ describe("color recipe input", () => {
       }).success,
     ).toBe(false);
   });
+
+  test("normalizes swatchHex to lowercase and clears blank or null values", () => {
+    expect(SWATCH_HEX_REGEX.test("#a1b2c3")).toBe(true);
+    expect(SWATCH_HEX_REGEX.test("#A1B2C3")).toBe(false);
+    expect(normalizeSwatchHex(" #A1B2C3 ")).toBe("#a1b2c3");
+    expect(normalizeSwatchHex("")).toBeNull();
+    expect(normalizeSwatchHex("   ")).toBeNull();
+    expect(normalizeSwatchHex(null)).toBeNull();
+
+    expect(
+      colorRecipeInputSchema.parse({
+        qualityId: "quality-1",
+        colorId: "color-1",
+        swatchHex: " #A1B2C3 ",
+      }).swatchHex,
+    ).toBe("#a1b2c3");
+    expect(
+      colorRecipeInputSchema.parse({
+        qualityId: "quality-1",
+        colorId: "color-1",
+        swatchHex: null,
+      }).swatchHex,
+    ).toBeNull();
+    expect(
+      colorRecipeInputSchema.parse({
+        qualityId: "quality-1",
+        colorId: "color-1",
+        swatchHex: "",
+      }).swatchHex,
+    ).toBeNull();
+  });
+
+  test("rejects swatchHex values that are not six hex digits", () => {
+    for (const swatchHex of [
+      "#fff",
+      "#12345g",
+      "a1b2c3",
+      "#a1b2c3ff",
+      "red",
+      123456,
+    ]) {
+      expect(
+        colorRecipeInputSchema.safeParse({
+          qualityId: "quality-1",
+          colorId: "color-1",
+          swatchHex,
+        }).success,
+      ).toBe(false);
+    }
+  });
 });
 
 describe("color recipe labels and order", () => {
@@ -69,6 +122,7 @@ describe("color recipe labels and order", () => {
     colorId: `color-${id}`,
     colorName,
     note: "",
+    swatchHex: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   });

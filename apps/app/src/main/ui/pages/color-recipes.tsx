@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, queryOptions } from "@tanstack/react-query";
-import { FlaskConical, PencilLine, Plus, Trash } from "lucide-react";
+import { FlaskConical, PencilLine, Plus, ScanLine, Trash } from "lucide-react";
 import { api } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
@@ -78,10 +78,14 @@ import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
+import { YarnColorScannerDialog } from "@/ui/components/yarn-color-scanner-dialog";
+import { YarnSwatch } from "@/ui/components/yarn-swatch";
+import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "@/ui/styles/color-recipes.css";
 import "@/ui/styles/masters.css";
 
 /** The account-scoped cache key every read and write of this register uses. */
@@ -182,6 +186,14 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
           >
             {label}
           </button>
+          {record.swatchHex && (
+            <YarnSwatch
+              hex={record.swatchHex}
+              rowHeight={20}
+              seed={record.id}
+              className="color-recipe-card-swatch"
+            />
+          )}
           <RegisterCardFacts
             facts={[record.note || null, `Added ${fmtDay(record.createdAt)}`]}
           />
@@ -201,7 +213,19 @@ const ColorRecipeRow = memo(function ColorRecipeRow({
           {record.denier}
         </button>
       </td>
-      <td>{record.colorName}</td>
+      <td>
+        <div className="color-recipe-color-cell">
+          <span>{record.colorName}</span>
+          {record.swatchHex && (
+            <YarnSwatch
+              hex={record.swatchHex}
+              rowHeight={18}
+              seed={record.id}
+              className="color-recipe-cell-swatch"
+            />
+          )}
+        </div>
+      </td>
       {/* A blank note reads as a quiet dash rather than an empty cell. */}
       <td className="register-col-note">
         {record.note ? (
@@ -375,12 +399,19 @@ function ColorRecipeFormDialog({
     record?.colorId ?? null,
   );
   const [note, setNote] = useState(record?.note ?? "");
+  const [swatchHex, setSwatchHex] = useState<string | null>(
+    record?.swatchHex ?? null,
+  );
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const scanSupported = useCameraScanSupported();
   const [fieldErrors, setFieldErrors] = useState<RecipeFieldErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const scanButtonRef = useRef<HTMLButtonElement | null>(null);
   const formId = useId();
   const noteId = useId();
+  const swatchLabelId = useId();
   // The saved recipe the draft is compared against, so reopening a record and
   // changing nothing never asks to discard nothing.
   const [baseline] = useState(() =>
@@ -388,6 +419,7 @@ function ColorRecipeFormDialog({
       record?.qualityId ?? null,
       record?.colorId ?? null,
       record?.note ?? "",
+      record?.swatchHex ?? null,
     ]),
   );
   const saveMutation = useMutation({
@@ -401,7 +433,7 @@ function ColorRecipeFormDialog({
   // A pending save holds the browser-history trap and blocks navigation.
   usePendingSaveGuard(saving);
   const { requestBack, dialog } = useDiscardGuard(
-    JSON.stringify([qualityId, colorId, note]) !== baseline,
+    JSON.stringify([qualityId, colorId, note, swatchHex]) !== baseline,
     onClose,
   );
   const title = `${record ? "Edit" : "Add"} recipe`;
@@ -451,6 +483,7 @@ function ColorRecipeFormDialog({
       qualityId: qualityId ?? "",
       colorId: colorId ?? "",
       note,
+      swatchHex,
     });
     const errors: RecipeFieldErrors = {};
     if (!parsed.success) {
@@ -510,110 +543,169 @@ function ColorRecipeFormDialog({
   }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) requestBack();
-      }}
-    >
-      <DialogContent
-        presentation="form"
-        className="master-dialog"
-        showCloseButton={false}
-        data-work-page="color-recipe-form"
-        aria-describedby={undefined}
+    <>
+      <Dialog
+        open
+        onOpenChange={(next) => {
+          if (!next) requestBack();
+        }}
       >
-        {dialog}
-        <div className="master-dialog-header">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogClose
-            render={
-              <CloseButton className="master-dialog-close" disabled={saving} />
-            }
-          />
-        </div>
-        <div className="master-dialog-body">
-          <form
-            ref={formRef}
-            id={formId}
-            noValidate
-            className="work-page-form"
-            onSubmit={(event) => {
-              if (event.target !== event.currentTarget) return;
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            <fieldset disabled={saving} className="work-page-form">
-              {notice && <ScreenNotice tone="error">{notice}</ScreenNotice>}
-              <PickerField
-                label="Denier"
-                required
-                value={qualityId}
-                options={qualityOptions}
-                placeholder="Choose denier"
-                error={fieldErrors.qualityId}
-                onChange={(next) => {
-                  setQualityId(next);
-                  clearError("qualityId");
-                }}
-              />
-              <PickerField
-                label="Color"
-                required
-                value={colorId}
-                options={colorOptions}
-                placeholder="Choose color"
-                error={fieldErrors.colorId}
-                onChange={(next) => {
-                  setColorId(next);
-                  clearError("colorId");
-                }}
-              />
-              <Field data-invalid={Boolean(fieldErrors.note) || undefined}>
-                <FieldLabel htmlFor={noteId}>Note</FieldLabel>
-                <Textarea
-                  id={noteId}
-                  rows={3}
-                  maxLength={1000}
-                  value={note}
-                  aria-invalid={Boolean(fieldErrors.note) || undefined}
-                  aria-describedby={
-                    fieldErrors.note ? `${noteId}-error` : undefined
-                  }
-                  onChange={(event) => {
-                    setNote(event.target.value);
-                    clearError("note");
+        <DialogContent
+          presentation="form"
+          className="master-dialog"
+          showCloseButton={false}
+          data-work-page="color-recipe-form"
+          aria-describedby={undefined}
+        >
+          {dialog}
+          <div className="master-dialog-header">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogClose
+              render={
+                <CloseButton
+                  className="master-dialog-close"
+                  disabled={saving}
+                />
+              }
+            />
+          </div>
+          <div className="master-dialog-body">
+            <form
+              ref={formRef}
+              id={formId}
+              noValidate
+              className="work-page-form"
+              onSubmit={(event) => {
+                if (event.target !== event.currentTarget) return;
+                event.preventDefault();
+                void submit();
+              }}
+            >
+              <fieldset disabled={saving} className="work-page-form">
+                {notice && <ScreenNotice tone="error">{notice}</ScreenNotice>}
+                <PickerField
+                  label="Denier"
+                  required
+                  value={qualityId}
+                  options={qualityOptions}
+                  placeholder="Choose denier"
+                  error={fieldErrors.qualityId}
+                  onChange={(next) => {
+                    setQualityId(next);
+                    clearError("qualityId");
                   }}
                 />
-                {fieldErrors.note && (
-                  <FieldError id={`${noteId}-error`}>
-                    {fieldErrors.note}
-                  </FieldError>
+                <PickerField
+                  label="Color"
+                  required
+                  value={colorId}
+                  options={colorOptions}
+                  placeholder="Choose color"
+                  error={fieldErrors.colorId}
+                  onChange={(next) => {
+                    setColorId(next);
+                    clearError("colorId");
+                  }}
+                />
+                {(swatchHex || scanSupported) && (
+                  <Field>
+                    <FieldLabel id={swatchLabelId}>Color swatch</FieldLabel>
+                    <div
+                      className="color-recipe-swatch-field"
+                      role="group"
+                      aria-labelledby={swatchLabelId}
+                    >
+                      {swatchHex && (
+                        <YarnSwatch
+                          hex={swatchHex}
+                          rowHeight={32}
+                          seed={record?.id ?? "new-recipe"}
+                          className="color-recipe-form-swatch"
+                        />
+                      )}
+                      <div className="color-recipe-swatch-actions">
+                        {scanSupported && (
+                          <Button
+                            ref={scanButtonRef}
+                            type="button"
+                            variant="outline"
+                            disabled={saving}
+                            onClick={() => setScannerOpen(true)}
+                          >
+                            <ScanLine aria-hidden />
+                            Scan color
+                          </Button>
+                        )}
+                        {swatchHex && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={saving}
+                            onClick={() => setSwatchHex(null)}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </Field>
                 )}
-              </Field>
-            </fieldset>
-          </form>
-        </div>
-        <div className="master-dialog-footer">
-          <DialogClose
-            render={
-              <Button variant="outline" disabled={saving}>
-                Cancel
-              </Button>
-            }
-          />
-          <LoadingButton
-            type="submit"
-            form={formId}
-            loading={saving}
-            disabled={saving}
-          >
-            {record ? "Save changes" : "Add recipe"}
-          </LoadingButton>
-        </div>
-      </DialogContent>
-    </Dialog>
+                <Field data-invalid={Boolean(fieldErrors.note) || undefined}>
+                  <FieldLabel htmlFor={noteId}>Note</FieldLabel>
+                  <Textarea
+                    id={noteId}
+                    rows={3}
+                    maxLength={1000}
+                    value={note}
+                    aria-invalid={Boolean(fieldErrors.note) || undefined}
+                    aria-describedby={
+                      fieldErrors.note ? `${noteId}-error` : undefined
+                    }
+                    onChange={(event) => {
+                      setNote(event.target.value);
+                      clearError("note");
+                    }}
+                  />
+                  {fieldErrors.note && (
+                    <FieldError id={`${noteId}-error`}>
+                      {fieldErrors.note}
+                    </FieldError>
+                  )}
+                </Field>
+              </fieldset>
+            </form>
+          </div>
+          <div className="master-dialog-footer">
+            <DialogClose
+              render={
+                <Button variant="outline" disabled={saving}>
+                  Cancel
+                </Button>
+              }
+            />
+            <LoadingButton
+              type="submit"
+              form={formId}
+              loading={saving}
+              disabled={saving}
+            >
+              {record ? "Save changes" : "Add recipe"}
+            </LoadingButton>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {scannerOpen && scanSupported && (
+        <YarnColorScannerDialog
+          open={scannerOpen}
+          onOpenChange={setScannerOpen}
+          finalFocus={() => scanButtonRef.current ?? false}
+          onUseColor={(hex) => {
+            setSwatchHex(hex);
+            setScannerOpen(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 

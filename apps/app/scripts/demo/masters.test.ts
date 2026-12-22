@@ -330,10 +330,14 @@ describe("demo tare weights and color recipes", () => {
         qualityId: "demo-quality-2",
         colorId: "demo-color-red",
         note: "Same denier, later color",
+        swatchHex: " #ABCDEF ",
       }),
     });
     expect(createdResponse.status).toBe(201);
-    const created = (await createdResponse.json()) as { item: { id: string } };
+    const created = (await createdResponse.json()) as {
+      item: { id: string; swatchHex: string | null };
+    };
+    expect(created.item.swatchHex).toBe("#abcdef");
 
     const list = (await (await api.request("/api/color-recipes")).json()) as {
       items: Array<{
@@ -341,6 +345,7 @@ describe("demo tare weights and color recipes", () => {
         qualityId: string;
         denier: string;
         colorName: string;
+        swatchHex: string | null;
       }>;
     };
     expect(list.items.map((item) => item.id)).toEqual([
@@ -360,6 +365,12 @@ describe("demo tare weights and color recipes", () => {
       "RED",
       "Maroon",
       "SKY",
+    ]);
+    expect(list.items.map((item) => item.swatchHex)).toEqual([
+      "#f4f1e6",
+      "#abcdef",
+      "#7a1e2e",
+      "#2f89c5",
     ]);
     expect(
       list.items.find((item) => item.id === "demo-recipe-1"),
@@ -403,11 +414,20 @@ describe("demo tare weights and color recipes", () => {
       expect(deleted.status).toBe(204);
     }
     const list = (await (await api.request("/api/color-recipes")).json()) as {
-      items: Array<{ id: string; denier: string; colorName: string }>;
+      items: Array<{
+        id: string;
+        denier: string;
+        colorName: string;
+        swatchHex: string | null;
+      }>;
     };
     expect(
       list.items.find((item) => item.id === "demo-recipe-1"),
-    ).toMatchObject({ denier: "150/48 LIVE", colorName: "Maroon" });
+    ).toMatchObject({
+      denier: "150/48 LIVE",
+      colorName: "Maroon",
+      swatchHex: "#7a1e2e",
+    });
     const edit = await api.request("/api/color-recipes/demo-recipe-1", {
       method: "PUT",
       headers: jsonHeaders,
@@ -415,6 +435,7 @@ describe("demo tare weights and color recipes", () => {
         qualityId: "demo-quality-1",
         colorId: "demo-color",
         note: "Edited after deletion",
+        swatchHex: "#7a1e2e",
       }),
     });
     expect(edit.status).toBe(200);
@@ -424,6 +445,7 @@ describe("demo tare weights and color recipes", () => {
         denier: "150/48 LIVE",
         colorName: "Maroon",
         note: "Edited after deletion",
+        swatchHex: "#7a1e2e",
       },
     });
     const changedQuality = await api.request(
