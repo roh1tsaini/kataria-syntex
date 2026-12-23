@@ -145,11 +145,24 @@ export function demoOrdersApi(
             stored?.kind === "color" ? stored.name : previous.colorName;
         } else return null;
       }
+      let jobWorkerName: string | null = null;
+      if (line.jobWorkerId) {
+        const activeWorker = data.masters.find(
+          (worker) => worker.kind === "party" && worker.id === line.jobWorkerId,
+        );
+        if (activeWorker?.kind === "party") jobWorkerName = activeWorker.name;
+        else if (previous && previous.jobWorkerId === line.jobWorkerId) {
+          const stored = findMaster(line.jobWorkerId);
+          jobWorkerName =
+            stored?.kind === "party" ? stored.name : previous.jobWorkerName;
+        } else return null;
+      }
       lines.push({
         ...line,
         id: previous?.id ?? crypto.randomUUID(),
         position,
         colorName,
+        jobWorkerName,
         status: previous?.status ?? "open",
         statusReason: previous?.statusReason ?? null,
         statusChangedAt: previous?.statusChangedAt ?? null,

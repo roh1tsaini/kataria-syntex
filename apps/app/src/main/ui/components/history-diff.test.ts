@@ -232,6 +232,8 @@ test("formats order dates, due date, weights and per-field item diffs", () => {
     denier: "150/48",
     colorId: null,
     colorName: null,
+    jobWorkerId: null,
+    jobWorkerName: null,
     targetKg: 1250.5,
     targetCones: 60,
     notes: null,
@@ -278,7 +280,14 @@ test("formats order dates, due date, weights and per-field item diffs", () => {
   const edited: OrderRecord = {
     ...base,
     dueDate: "2026-12-01",
-    lines: [{ ...line1, notes: "Urgent dispatch" }],
+    lines: [
+      {
+        ...line1,
+        jobWorkerId: "worker-1",
+        jobWorkerName: "Shree Dyers",
+        notes: "Urgent dispatch",
+      },
+    ],
   };
   const diff = compareFields(fields, orderFields(edited));
   expect(diff).toEqual([
@@ -288,6 +297,14 @@ test("formats order dates, due date, weights and per-field item diffs", () => {
       before: "Not set",
       after: "01 Dec 2026",
       beforeBlank: false,
+      afterBlank: false,
+    },
+    {
+      key: "line:1:jobWorker",
+      label: "Item 1 job worker",
+      before: BLANK_FIELD_VALUE,
+      after: "Shree Dyers",
+      beforeBlank: true,
       afterBlank: false,
     },
     {

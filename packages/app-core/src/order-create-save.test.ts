@@ -20,6 +20,7 @@ const input: OrderInput = {
     {
       denier: "30",
       colorId: null,
+      jobWorkerId: null,
       targetKg: null,
       targetCones: null,
       notes: null,
@@ -44,6 +45,8 @@ const order: OrderRecord = {
     {
       denier: "30",
       colorId: null,
+      jobWorkerId: null,
+      jobWorkerName: null,
       targetKg: null,
       targetCones: null,
       notes: null,
@@ -189,6 +192,7 @@ for (const invalid of [
   "createdAt",
   "order",
   "line",
+  "worker",
 ] as const) {
   test(`rejects a receipt with invalid ${invalid}`, async () => {
     let createdAt = "";
@@ -203,6 +207,7 @@ for (const invalid of [
         lines: order.lines.map((line) => ({
           ...line,
           denier: invalid === "line" ? "different" : line.denier,
+          jobWorkerId: invalid === "worker" ? "other-worker" : line.jobWorkerId,
         })),
       };
       return {

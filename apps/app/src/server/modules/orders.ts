@@ -102,9 +102,13 @@ async function hydrateOrdersWith(
         line: getTableColumns(orderLines),
         colorId: sql<string | null>`${colors.id}`.as("joined_color_id"),
         colorName: sql<string | null>`${colors.name}`.as("joined_color_name"),
+        jobWorkerName: sql<string | null>`${parties.name}`.as(
+          "joined_job_worker_name",
+        ),
       })
       .from(orderLines)
       .leftJoin(colors, eq(colors.id, orderLines.colorId))
+      .leftJoin(parties, eq(parties.id, orderLines.jobWorkerId))
       .where(
         inArray(
           orderLines.orderId,
@@ -132,21 +136,25 @@ async function hydrateOrdersWith(
       partyName:
         ("partyName" in row ? row.partyName : partyMap.get(row.partyId)) ??
         "Unknown party",
-      lines: (linesByOrder.get(row.id) ?? []).map(({ line, colorName }) => {
-        return {
-          id: line.id,
-          position: line.position,
-          denier: line.denier,
-          colorId: line.colorId,
-          colorName: colorName ?? null,
-          targetKg: line.targetKg,
-          targetCones: line.targetCones,
-          notes: line.notes,
-          status: line.status,
-          statusReason: line.statusReason,
-          statusChangedAt: line.statusChangedAt,
-        };
-      }),
+      lines: (linesByOrder.get(row.id) ?? []).map(
+        ({ line, colorName, jobWorkerName }) => {
+          return {
+            id: line.id,
+            position: line.position,
+            denier: line.denier,
+            colorId: line.colorId,
+            colorName: colorName ?? null,
+            jobWorkerId: line.jobWorkerId,
+            jobWorkerName: jobWorkerName ?? null,
+            targetKg: line.targetKg,
+            targetCones: line.targetCones,
+            notes: line.notes,
+            status: line.status,
+            statusReason: line.statusReason,
+            statusChangedAt: line.statusChangedAt,
+          };
+        },
+      ),
     }),
   );
 }

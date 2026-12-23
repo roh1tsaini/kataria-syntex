@@ -151,6 +151,7 @@ flowchart LR
 ## Orders, Job work and Challans
 
 - Linking Orders to Job work or Challans stays optional.
+- Every Order row has an optional job worker chosen from Parties, with Add job worker available; a new row starts with the previous row's job worker and can change or clear it. Order details show the job worker for each row, and change history reports worker changes. The choice is recorded only: it creates no Job Work Challan, has no stock effect and adds no Order filters.
 - Reject rows on a Job Work Receive are in-app information only: never printed on challans. Receive totals count good rows separately from rejects, and Match & Analysis reports rejects separately. The reject count is shown in-app even at zero, and reject net weight is shown alongside it when rejects are above zero.
 - Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and Match & Analysis flags it as `Received more than sent`.
 - Manual actions stay allowed even with pending weight remaining. On Orders, completing or cancelling an order with pending weight asks for confirmation showing that pending weight, while reopening moves the order back to Open directly without a pending-weight warning. On Job Work Challans, closing or reopening with pending weight asks for confirmation showing that pending weight. Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` warns inline when weight remains pending after that receive and asks for confirmation before closing them; saving without closing is unaffected.

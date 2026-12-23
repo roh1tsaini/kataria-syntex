@@ -80,17 +80,23 @@ type Line = {
   denier: string;
   colorId: string | null;
   colorName: string | null;
+  jobWorkerId: string | null;
+  jobWorkerName: string | null;
   kg: string;
   cones: string;
   notes: string;
   status: OrderStatus;
 };
 const EMPTY_MASTER_RECORDS: MasterRecord[] = [];
-const newLine = (): Line => ({
+const newLine = (
+  worker?: Pick<Line, "jobWorkerId" | "jobWorkerName">,
+): Line => ({
   key: randomId(),
   denier: "",
   colorId: null,
   colorName: null,
+  jobWorkerId: worker?.jobWorkerId ?? null,
+  jobWorkerName: worker?.jobWorkerName ?? null,
   kg: "",
   cones: "",
   notes: "",
@@ -107,6 +113,7 @@ function mapOrderIssue(issue: {
 }): string {
   const leaf = issue.path.at(-1);
   if (leaf === "partyId") return "Choose a party";
+  if (leaf === "jobWorkerId") return "Choose a job worker";
   if (leaf === "denier") return "Choose a denier or quality";
   if (leaf === "date") return "Choose a valid order date.";
   if (leaf === "dueDate")
@@ -198,8 +205,11 @@ type LineErrors = {
 type LineOptions = {
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
+  jobWorkerOptions: PickerOption[];
+  jobWorkerNameFor?: (id: string) => string | null;
   onAddQuality?: (name: string) => Promise<string>;
   onAddColor?: (name: string) => Promise<string>;
+  onAddJobWorker?: (name: string) => Promise<string>;
 };
 const lineErrors = (
   errors: Record<string, string>,
@@ -220,8 +230,11 @@ function OrderLineInputs({
   errors,
   qualityOptions,
   colorOptions,
+  jobWorkerOptions,
+  jobWorkerNameFor,
   onAddQuality,
   onAddColor,
+  onAddJobWorker,
 }: LineOptions & {
   line: Line;
   onChange: (change: Partial<Line>) => void;
@@ -258,6 +271,24 @@ function OrderLineInputs({
         }
         addLabel="Add color"
         onAdd={onAddColor}
+      />
+      <PickerField
+        label="Job worker"
+        value={line.jobWorkerId}
+        options={jobWorkerOptions}
+        placeholder="None"
+        optional
+        clearLabel="None"
+        onChange={(jobWorkerId) =>
+          onChange({
+            jobWorkerId,
+            jobWorkerName: jobWorkerId
+              ? (jobWorkerNameFor?.(jobWorkerId) ?? line.jobWorkerName)
+              : null,
+          })
+        }
+        addLabel="Add job worker"
+        onAdd={onAddJobWorker}
       />
       <OrderSuffixField
         label="Target weight"
@@ -300,8 +331,11 @@ const OrderLineRow = memo(function OrderLineRow({
   notesError,
   qualityOptions,
   colorOptions,
+  jobWorkerOptions,
+  jobWorkerNameFor,
   onAddQuality,
   onAddColor,
+  onAddJobWorker,
 }: LineOptions & {
   line: Line;
   index: number;
@@ -366,6 +400,27 @@ const OrderLineRow = memo(function OrderLineRow({
           }
           addLabel="Add color"
           onAdd={onAddColor}
+        />
+      </td>
+      <td>
+        <PickerField
+          label="Job worker"
+          hideLabel
+          value={line.jobWorkerId}
+          options={jobWorkerOptions}
+          placeholder="None"
+          optional
+          clearLabel="None"
+          onChange={(jobWorkerId) =>
+            patch(line.key, {
+              jobWorkerId,
+              jobWorkerName: jobWorkerId
+                ? (jobWorkerNameFor?.(jobWorkerId) ?? line.jobWorkerName)
+                : null,
+            })
+          }
+          addLabel="Add job worker"
+          onAdd={onAddJobWorker}
         />
       </td>
       <td>
@@ -461,6 +516,7 @@ export function OrderForm({
   // selects the new location instead of clearing it.
   const [quickAddAddress, setQuickAddAddress] = useState("");
   const quickAddLocationIds = useRef(new Map<string, string>());
+  const addedJobWorkerNames = useRef(new Map<string, string>());
   const [notes, setNotes] = useState(order?.notes ?? "");
   const [lines, setLines] = useState<Line[]>(() => {
     if (order) {
@@ -470,6 +526,8 @@ export function OrderForm({
         denier: line.denier,
         colorId: line.colorId,
         colorName: line.colorName ?? null,
+        jobWorkerId: line.jobWorkerId,
+        jobWorkerName: line.jobWorkerName,
         kg: line.targetKg?.toString() ?? "",
         cones: line.targetCones?.toString() ?? "",
         notes: line.notes ?? "",
@@ -624,6 +682,21 @@ export function OrderForm({
     }
     return options;
   }, [colors, lines]);
+  const jobWorkerOptions = useMemo<PickerOption[]>(() => {
+    const options = [...parties]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((party) => ({ id: party.id, name: party.name }));
+    for (const line of lines) {
+      if (
+        line.jobWorkerId &&
+        line.jobWorkerName &&
+        !options.some((option) => option.id === line.jobWorkerId)
+      ) {
+        options.unshift({ id: line.jobWorkerId, name: line.jobWorkerName });
+      }
+    }
+    return options;
+  }, [parties, lines]);
   const duplicates = useMemo(
     () => findDuplicateOrderMatches(lines, matches),
     [lines, matches],
@@ -674,6 +747,7 @@ export function OrderForm({
       ...(draft.id ? { id: draft.id } : {}),
       denier: draft.denier,
       colorId: draft.colorId,
+      jobWorkerId: draft.jobWorkerId,
       targetKg: number(draft.kg),
       targetCones: number(draft.cones),
       notes: draft.notes,
@@ -713,11 +787,26 @@ export function OrderForm({
     if (!lineSheet) return;
     // A rejected draft keeps the island and its errors.
     if (!commitLineSheet()) return;
-    setLineSheet({ key: null, draft: newLine(), errors: {} });
+    setLineSheet({ key: null, draft: newLine(lineSheet.draft), errors: {} });
   };
   const addLineQuality = useCallback(
     async (name: string) => (await addQuality(name)).name,
     [addQuality],
+  );
+  const addJobWorker = useCallback(
+    async (name: string) => {
+      const party = await addParty(name);
+      addedJobWorkerNames.current.set(party.id, party.name);
+      return party.id;
+    },
+    [addParty],
+  );
+  const jobWorkerNameFor = useCallback(
+    (id: string) =>
+      jobWorkerOptions.find((option) => option.id === id)?.name ??
+      addedJobWorkerNames.current.get(id) ??
+      null,
+    [jobWorkerOptions],
   );
   const addLineColor = useCallback(
     async (name: string) => {
@@ -777,6 +866,7 @@ export function OrderForm({
         ...(line.id ? { id: line.id } : {}),
         denier: line.denier,
         colorId: line.colorId,
+        jobWorkerId: line.jobWorkerId,
         targetKg: number(line.kg),
         targetCones: number(line.cones),
         notes: line.notes,
@@ -824,9 +914,13 @@ export function OrderForm({
       aria-describedby={errors["lines"] ? linesErrorId : undefined}
       onClick={() => {
         if (phone) {
-          setLineSheet({ key: null, draft: newLine(), errors: {} });
+          setLineSheet({
+            key: null,
+            draft: newLine(lines.at(-1)),
+            errors: {},
+          });
         } else {
-          setLines((current) => [...current, newLine()]);
+          setLines((current) => [...current, newLine(current.at(-1))]);
           clearError("lines");
         }
       }}
@@ -921,6 +1015,8 @@ export function OrderForm({
                             denier: line.denier,
                             colorId: line.colorId,
                             colorName: line.colorName ?? null,
+                            jobWorkerId: line.jobWorkerId,
+                            jobWorkerName: line.jobWorkerName,
                             kg: line.targetKg?.toString() ?? "",
                             cones: line.targetCones?.toString() ?? "",
                             notes: line.notes ?? "",
@@ -1061,6 +1157,7 @@ export function OrderForm({
                   const blank =
                     !line.denier &&
                     !line.colorId &&
+                    !line.jobWorkerId &&
                     !line.kg.trim() &&
                     !line.cones.trim() &&
                     !line.notes.trim();
@@ -1084,6 +1181,9 @@ export function OrderForm({
                                   line.colorName ??
                                   "Color")
                                 : "Undyed / Raw",
+                              line.jobWorkerName
+                                ? `Job worker: ${line.jobWorkerName}`
+                                : "",
                               line.cones.trim() && `${line.cones.trim()} cones`,
                               line.notes.trim()
                                 ? `Note: ${line.notes.trim()}`
@@ -1110,7 +1210,7 @@ export function OrderForm({
               ) : (
                 <div className="entry-table-wrap">
                   <table
-                    className="entry-table"
+                    className="entry-table order-entry-table"
                     aria-label="Items"
                     data-actions={lines.length > 1 ? undefined : "none"}
                   >
@@ -1125,6 +1225,9 @@ export function OrderForm({
                         </th>
                         <th scope="col" className="entry-col-picker">
                           Color
+                        </th>
+                        <th scope="col" className="entry-col-picker">
+                          Job worker
                         </th>
                         <th scope="col" className="entry-th-num entry-col-num">
                           Target weight
@@ -1152,8 +1255,11 @@ export function OrderForm({
                           canRemove={lines.length > 1}
                           qualityOptions={qualityOptions}
                           colorOptions={colorOptions}
+                          jobWorkerOptions={jobWorkerOptions}
+                          jobWorkerNameFor={jobWorkerNameFor}
                           onAddQuality={addLineQuality}
                           onAddColor={addLineColor}
+                          onAddJobWorker={addJobWorker}
                           patch={patch}
                           remove={removeLine}
                           denierError={errors[`lines.${index}.denier`]}
@@ -1198,8 +1304,11 @@ export function OrderForm({
                     errors={lineSheet.errors}
                     qualityOptions={qualityOptions}
                     colorOptions={colorOptions}
+                    jobWorkerOptions={jobWorkerOptions}
+                    jobWorkerNameFor={jobWorkerNameFor}
                     onAddQuality={addLineQuality}
                     onAddColor={addLineColor}
+                    onAddJobWorker={addJobWorker}
                   />
                 )}
                 {lineSheet?.key === null && (

@@ -288,6 +288,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         {
           denier: "150/48",
           colorId: "demo-color",
+          jobWorkerId: "demo-worker",
           targetKg: 100,
           targetCones: null,
           notes: null,
@@ -295,6 +296,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         {
           denier: "75/36",
           colorId: null,
+          jobWorkerId: null,
           targetKg: 200,
           targetCones: null,
           notes: null,
@@ -313,6 +315,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         {
           denier: "150/48",
           colorId: "demo-color",
+          jobWorkerId: "demo-worker",
           targetKg: 100,
           targetCones: null,
           notes: null,
@@ -320,6 +323,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         {
           denier: "75/36",
           colorId: null,
+          jobWorkerId: null,
           targetKg: 200,
           targetCones: null,
           notes: null,
@@ -338,6 +342,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         {
           denier: "300/96",
           colorId: null,
+          jobWorkerId: null,
           targetKg: 100,
           targetCones: null,
           notes: null,
@@ -356,6 +361,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         {
           denier: "300/96",
           colorId: null,
+          jobWorkerId: null,
           targetKg: 100,
           targetCones: null,
           notes: null,

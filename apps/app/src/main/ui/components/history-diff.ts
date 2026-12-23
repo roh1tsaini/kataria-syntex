@@ -277,6 +277,12 @@ export function orderFields(order: OrderRecord): DiffField[] {
           blank: false,
           identity: line.colorId ?? "",
         },
+        diffField(
+          `${prefix}:jobWorker`,
+          `${labelPrefix} job worker`,
+          line.jobWorkerName,
+          line.jobWorkerId ?? "",
+        ),
         {
           key: `${prefix}:targetKg`,
           label: `${labelPrefix} target weight`,

@@ -167,6 +167,7 @@ function matchesSavedEntry(
         saved !== undefined &&
         line.denier === saved.denier &&
         line.colorId === saved.colorId &&
+        line.jobWorkerId === saved.jobWorkerId &&
         line.targetKg === saved.targetKg &&
         line.targetCones === saved.targetCones &&
         line.notes === saved.notes

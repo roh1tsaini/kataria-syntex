@@ -28,6 +28,8 @@ const order: OrderRecord = {
       denier: "150/48",
       colorId: null,
       colorName: null,
+      jobWorkerId: null,
+      jobWorkerName: null,
       targetKg: 125,
       targetCones: 60,
       notes: null,

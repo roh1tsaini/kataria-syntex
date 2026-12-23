@@ -78,6 +78,9 @@ export const orderLines = mysqlTable(
     position: int("position").notNull(),
     denier: varchar("denier", { length: 60 }).notNull(),
     colorId: varchar("color_id", { length: 36 }).references(() => colors.id),
+    jobWorkerId: varchar("job_worker_id", { length: 36 }).references(
+      () => parties.id,
+    ),
     targetKg: double("target_kg"),
     targetCones: bigint("target_cones", { mode: "number" }),
     notes: varchar("notes", { length: 500 }),

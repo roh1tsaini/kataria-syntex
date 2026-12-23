@@ -1014,3 +1014,97 @@
   --receipt-fact-dot-w: 0.923em;
   overflow-x: clip;
 }
+
+/* Order rows carry eight columns including the job worker. Tighter scoped
+   minimums keep every column inside the wide form frame without a sideways
+   rail, while the shared entry table keeps its roomier defaults elsewhere. */
+@media (width >= 768px) {
+  .order-entry-table thead th,
+  .order-entry-table tbody tr > td {
+    padding-inline: 3px;
+  }
+  .order-entry-table thead th:first-child,
+  .order-entry-table tbody tr > td:first-child {
+    padding-inline-start: 5px;
+  }
+  .order-entry-table thead th:last-child,
+  .order-entry-table tbody tr > td:last-child {
+    padding-inline-end: 5px;
+  }
+  .order-entry-table thead th {
+    padding-block: 6px;
+    white-space: normal;
+    line-height: 1.2;
+    vertical-align: bottom;
+  }
+  .order-entry-table thead th.entry-th-required::after {
+    content: "\00a0*";
+  }
+  .order-entry-table td .ui-input,
+  .order-entry-table td .ui-select-trigger,
+  .order-entry-table td [data-slot="combobox-trigger"] {
+    padding-left: 6px;
+    padding-right: 4px;
+    font-size: var(--text-dense);
+  }
+  .order-entry-table td [data-slot="input-group-control"] {
+    padding-left: 4px;
+    padding-right: 2px;
+    font-size: var(--text-dense);
+  }
+  .order-entry-table td [data-slot="input-group-addon"] {
+    padding-right: 0;
+    font-size: var(--text-meta);
+  }
+  .order-entry-table .entry-row-index {
+    justify-content: center;
+  }
+  .order-entry-table thead th.entry-th-actions,
+  .order-entry-table tbody tr > td.entry-cell-actions {
+    padding-inline: 2px 4px;
+  }
+  .order-entry-table th:nth-child(1) {
+    min-width: calc(30px * var(--text-scale));
+  }
+  .order-entry-table th:nth-child(2) {
+    min-width: calc(142px * var(--text-scale));
+  }
+  .order-entry-table th:nth-child(3) {
+    min-width: calc(132px * var(--text-scale));
+  }
+  .order-entry-table th:nth-child(4) {
+    min-width: calc(132px * var(--text-scale));
+  }
+  .order-entry-table th:nth-child(5) {
+    min-width: calc(106px * var(--text-scale));
+  }
+  .order-entry-table th:nth-child(6) {
+    min-width: calc(92px * var(--text-scale));
+  }
+  .order-entry-table th:nth-child(7) {
+    min-width: calc(120px * var(--text-scale));
+  }
+  @container work-page (inline-size < 48rem) {
+    .order-entry-table th:nth-child(1) {
+      min-width: calc(24px * var(--text-scale));
+    }
+    .order-entry-table th:nth-child(2) {
+      min-width: calc(104px * var(--text-scale));
+    }
+    .order-entry-table th:nth-child(3) {
+      min-width: calc(94px * var(--text-scale));
+    }
+    .order-entry-table th:nth-child(4) {
+      min-width: calc(104px * var(--text-scale));
+    }
+    .order-entry-table th:nth-child(5) {
+      min-width: calc(82px * var(--text-scale));
+    }
+    .order-entry-table th:nth-child(6) {
+      min-width: calc(70px * var(--text-scale));
+    }
+    .order-entry-table th:nth-child(7) {
+      min-width: calc(82px * var(--text-scale));
+    }
+  }
+}

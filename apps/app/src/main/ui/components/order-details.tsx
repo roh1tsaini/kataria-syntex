@@ -1134,6 +1134,18 @@ export function OrderDetailsPage({
                 </dd>
               </div>
               <div>
+                <dt>Job worker</dt>
+                <dd
+                  className={
+                    line.jobWorkerId === null
+                      ? "text-muted-foreground"
+                      : undefined
+                  }
+                >
+                  {line.jobWorkerName ?? "Not set"}
+                </dd>
+              </div>
+              <div>
                 <dt>Target weight</dt>
                 <dd
                   className={

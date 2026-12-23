@@ -63,6 +63,34 @@ async function validateColors(
     throw new OrderError("invalid_request", 400, "lines");
   }
 }
+async function validateJobWorkers(
+  tx: Transaction,
+  lines: readonly { jobWorkerId: string | null }[],
+  allowedDeleted: ReadonlySet<string> = new Set(),
+) {
+  const ids = [
+    ...new Set(
+      lines.flatMap((line) =>
+        line.jobWorkerId === null ? [] : [line.jobWorkerId],
+      ),
+    ),
+  ];
+  if (!ids.length) return;
+  const rows = await tx
+    .select({ id: parties.id, deletedAt: parties.deletedAt })
+    .from(parties)
+    .where(inArray(parties.id, ids));
+  const deletedAtById = new Map(rows.map((row) => [row.id, row.deletedAt]));
+  if (
+    ids.some((id) => {
+      if (!deletedAtById.has(id)) return true;
+      const deletedAt = deletedAtById.get(id);
+      return deletedAt != null && !allowedDeleted.has(id);
+    })
+  ) {
+    throw new OrderError("invalid_request", 400, "lines");
+  }
+}
 async function validateParty(
   tx: Transaction,
   partyId: string,
@@ -105,6 +133,7 @@ async function validateInput(
   options: {
     allowedPartyId?: string;
     allowedDeletedColorIds?: ReadonlySet<string>;
+    allowedDeletedJobWorkerIds?: ReadonlySet<string>;
   } = {},
 ) {
   await validateParty(
@@ -128,6 +157,7 @@ async function validateInput(
     deliveryLocationAddress = location.address;
   }
   await validateColors(tx, input.lines, options.allowedDeletedColorIds);
+  await validateJobWorkers(tx, input.lines, options.allowedDeletedJobWorkerIds);
   return {
     date: input.date,
     dueDate: input.dueDate,
@@ -306,9 +336,19 @@ export async function updateOrder(
         return old && old.colorId === line.colorId ? [line.colorId] : [];
       }),
     );
+    const allowedDeletedJobWorkerIds = new Set(
+      input.lines.flatMap((line) => {
+        if (!line.id || !line.jobWorkerId) return [];
+        const old = byId.get(line.id);
+        return old && old.jobWorkerId === line.jobWorkerId
+          ? [line.jobWorkerId]
+          : [];
+      }),
+    );
     const fields = await validateInput(tx, input, {
       allowedPartyId: row.partyId,
       allowedDeletedColorIds,
+      allowedDeletedJobWorkerIds,
     });
     const now = new Date().toISOString();
     const nextLines = input.lines.map((line, position) => {
@@ -598,6 +638,15 @@ export async function restoreOrderVersion(
         snapshot.lines.flatMap((line) => (line.colorId ? [line.colorId] : [])),
       ),
     );
+    await validateJobWorkers(
+      tx,
+      snapshot.lines,
+      new Set(
+        snapshot.lines.flatMap((line) =>
+          line.jobWorkerId ? [line.jobWorkerId] : [],
+        ),
+      ),
+    );
     const before = await hydrated(tx, row);
     await validateDeniers(tx, snapshot.lines, before.lines);
     const [location] =
@@ -640,6 +689,7 @@ export async function restoreOrderVersion(
           position: line.position,
           denier: line.denier,
           colorId: line.colorId,
+          jobWorkerId: line.jobWorkerId,
           targetKg: line.targetKg,
           targetCones: line.targetCones,
           notes: line.notes,

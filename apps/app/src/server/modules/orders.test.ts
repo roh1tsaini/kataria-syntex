@@ -93,6 +93,7 @@ const input = {
     {
       denier: "75D",
       colorId: null,
+      jobWorkerId: null,
       targetKg: null,
       targetCones: null,
       notes: null,
@@ -126,6 +127,43 @@ describe("order transactions", () => {
     ]);
     await expect(
       createOrder(fixture.db, auth, input, operation),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 400,
+      field: "lines",
+    });
+    fixture.done();
+  });
+  test("unknown job worker rolls back before allocating an order number", async () => {
+    const fixture = database([
+      ...start,
+      ...operationStart,
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
+      {
+        query: /^select .* from `parties`.*for update$/,
+        rows: [{ id: "party" }],
+      },
+      {
+        query: /^select .* from `parties`/,
+        inspect: (query) => expect(query).toContain("'missing-worker'"),
+        rows: [],
+      },
+      rollback,
+    ]);
+    await expect(
+      createOrder(
+        fixture.db,
+        auth,
+        {
+          ...input,
+          lines: [{ ...input.lines[0], jobWorkerId: "missing-worker" }],
+        },
+        operation,
+      ),
     ).rejects.toMatchObject({
       code: "invalid_request",
       status: 400,

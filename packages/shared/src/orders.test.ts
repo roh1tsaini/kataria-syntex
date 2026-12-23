@@ -15,6 +15,7 @@ import {
 const line = {
   denier: "30",
   colorId: null,
+  jobWorkerId: null,
   targetKg: null,
   targetCones: null,
   notes: null,
@@ -71,6 +72,16 @@ describe("orders", () => {
       expect(
         orderLineInputSchema.safeParse({ ...line, targetCones }).success,
       ).toBe(false);
+  });
+  test("normalizes an optional row job worker", () => {
+    expect(orderLineInputSchema.parse(line).jobWorkerId).toBeNull();
+    expect(
+      orderLineInputSchema.parse({ ...line, jobWorkerId: " worker " })
+        .jobWorkerId,
+    ).toBe("worker");
+    expect(
+      orderLineInputSchema.safeParse({ ...line, jobWorkerId: "   " }).success,
+    ).toBe(false);
   });
   test("validates dates and unique line ids", () => {
     expect(

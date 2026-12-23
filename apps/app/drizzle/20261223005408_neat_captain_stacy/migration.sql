@@ -1,0 +1,2 @@
+ALTER TABLE `order_lines` ADD `job_worker_id` varchar(36);--> statement-breakpoint
+ALTER TABLE `order_lines` ADD CONSTRAINT `order_lines_job_worker_id_parties_id_fkey` FOREIGN KEY (`job_worker_id`) REFERENCES `parties`(`id`);
