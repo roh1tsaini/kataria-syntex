@@ -35,6 +35,10 @@ import { colorPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { CloseButton } from "@/ui/components/icon-button";
+import {
+  ColorRecipeViewControl,
+  type ColorRecipeView,
+} from "@/ui/components/color-recipe-view-control";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -131,7 +135,7 @@ const SORTS: RegisterSortOption<"name">[] = [
 
 const DEFAULT_SORT: RegisterSort<"name"> = SORTS[0].sort;
 
-/** The tile grid columns the CSS paints at each width. */
+/** The box grid columns the CSS paints at each width. */
 const GRID_COLUMNS_QUERIES = [
   "(min-width: 768px)",
   "(min-width: 1280px)",
@@ -160,7 +164,7 @@ function subscribeGridColumns(onChange: () => void) {
 function gridColumnsSnapshot() {
   if (typeof window === "undefined") return 2;
   const [wide, extraWide] = gridColumnsLists();
-  return extraWide.matches ? 4 : wide.matches ? 3 : 2;
+  return extraWide.matches ? 5 : wide.matches ? 4 : 2;
 }
 
 function useColorRecipeColumns() {
@@ -179,22 +183,24 @@ type ColorRecipeGridRow = {
 function groupRecipeRows(
   records: readonly ColorRecipeRecord[],
   columns: number,
+  keyPrefix: string,
 ): ColorRecipeGridRow[] {
   const rows: ColorRecipeGridRow[] = [];
   for (let index = 0; index < records.length; index += columns) {
     const first = records[index];
     if (!first) break;
     rows.push({
-      id: first.id,
+      id: `${keyPrefix}${first.id}`,
       records: records.slice(index, index + columns),
     });
   }
   return rows;
 }
 
-function gridRowEstimate(columns: number) {
-  if (columns >= 4) return 340;
-  if (columns === 3) return 300;
+function recipeRowEstimate(view: ColorRecipeView, columns: number) {
+  if (view === "list") return 124;
+  if (columns >= 5) return 340;
+  if (columns === 4) return 320;
   return 250;
 }
 
@@ -205,9 +211,9 @@ type ColorRecipeTileProps = {
 };
 
 /**
- * One shade-card tile: the woven yarn band on top, then the denier, color
- * and optional note underneath with the row menu beside them. The title
- * button stretches over the whole tile, so tapping the yarn opens edit too.
+ * One recipe record: a thick row in List view or a shade-card tile in Grid
+ * view. The title button stretches over the whole record, so tapping the
+ * yarn opens edit too. Memo keeps unchanged records still during scrolling.
  */
 const ColorRecipeTile = memo(function ColorRecipeTile({
   record,
@@ -252,12 +258,13 @@ const ColorRecipeTile = memo(function ColorRecipeTile({
 });
 
 /**
- * Owns the grid virtualizer so scrolling never re-renders page chrome. The
- * grid groups records into responsive rows and windows whole rows, keeping
- * 100 or more recipes smooth while every tile stays in DOM order.
+ * Owns both virtualized presentations so scrolling never re-renders page
+ * chrome. List windows one thick row per record; Grid windows responsive
+ * groups of records. Only the visible window mounts, even for large lists.
  */
 const ColorRecipeGrid = memo(function ColorRecipeGrid({
   records,
+  view,
   columns,
   windowKey,
   onOpen,
@@ -265,6 +272,7 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
   footer,
 }: {
   records: readonly ColorRecipeRecord[];
+  view: ColorRecipeView;
   columns: number;
   windowKey: string;
   onOpen: (record: ColorRecipeRecord) => void;
@@ -272,14 +280,18 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
+  const rowColumns = view === "list" ? 1 : columns;
+  // A list row and a grid row with the same first record have different
+  // heights. Prefixing the virtual key keeps one presentation's measurement
+  // from clipping the next presentation while ResizeObserver catches up.
   const rows = useMemo(
-    () => groupRecipeRows(records, columns),
-    [records, columns],
+    () => groupRecipeRows(records, rowColumns, `${view}:${rowColumns}:`),
+    [records, rowColumns, view],
   );
   const gridWindow = useRegisterWindow(
     rows,
     listRef,
-    gridRowEstimate(columns),
+    recipeRowEstimate(view, columns),
     { enabled: true, anchorIsList: true, windowKey },
   );
   const items = gridWindow.getVirtualItems();
@@ -289,6 +301,7 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
       <div
         ref={listRef}
         className="color-recipe-grid register-virtual-list"
+        data-view={view}
         role="list"
         aria-label="Color recipes"
         style={{ height }}
@@ -302,11 +315,14 @@ const ColorRecipeGrid = memo(function ColorRecipeGrid({
               className="color-recipe-grid-row"
               role="none"
               data-index={virtualRow.index}
+              data-last={
+                virtualRow.index === rows.length - 1 ? "true" : undefined
+              }
               ref={gridWindow.measureElement}
               style={
                 {
                   transform: `translateY(${virtualRow.start}px)`,
-                  "--color-recipe-columns": columns,
+                  "--color-recipe-columns": rowColumns,
                 } as CSSProperties
               }
             >
@@ -707,6 +723,8 @@ export function ColorRecipesPage() {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const columns = useColorRecipeColumns();
+  const phone = useFormFactor();
+  const [view, setView] = useState<ColorRecipeView>("list");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<RegisterSort<"name">>(DEFAULT_SORT);
   const deferredSearch = useDeferredValue(search);
@@ -756,7 +774,7 @@ export function ColorRecipesPage() {
   );
   const reveal = useRegisterReveal(filtered, viewKey, "cards");
   const revealEnd = useRegisterRevealEnd(reveal);
-  const gridKey = `${viewKey}|${columns}`;
+  const gridKey = `${viewKey}|${view}|${columns}`;
 
   const openCreate = useCallback(() => {
     setDialog({ record: null });
@@ -874,7 +892,15 @@ export function ColorRecipesPage() {
               filters={[]}
               onClearFilters={() => undefined}
               onClearAll={() => setSearch("")}
+              viewControl={
+                <ColorRecipeViewControl value={view} onChange={setView} />
+              }
             />
+            {phone && (
+              <div className="color-recipe-view-bar">
+                <ColorRecipeViewControl value={view} onChange={setView} />
+              </div>
+            )}
 
             <RegisterCard>
               {failed ? (
@@ -903,6 +929,7 @@ export function ColorRecipesPage() {
                 >
                   <ColorRecipeGridSkeleton
                     rows={6}
+                    view={view}
                     label="Loading color recipes…"
                   />
                 </DelayedSkeleton>
@@ -920,6 +947,7 @@ export function ColorRecipesPage() {
               ) : (
                 <ColorRecipeGrid
                   records={reveal.rows}
+                  view={view}
                   columns={columns}
                   windowKey={gridKey}
                   onOpen={openRecord}

@@ -656,8 +656,8 @@ test("registers hold the List/Board switch on wide only, never in the filter she
     readSource("register-chrome.tsx"),
     "export function PendingRegisterToolbar",
   );
-  expect(pending, "one switch serves the wide toolbar only").toContain(
-    "const viewControl = showViewControl ?",
+  expect(pending, "one switch serves the wide toolbar only").toMatch(
+    /const viewControl = showViewControl\s*\?/,
   );
   expect(pending, "phone keeps the disabled bottom-left circle").toContain(
     "mobile-shell-circle mobile-filter-circle",

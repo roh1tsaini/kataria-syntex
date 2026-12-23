@@ -208,15 +208,16 @@ export function LoadingMoreButton() {
 }
 
 /**
- * Color recipes load as a responsive shade-card tile grid on both phone and
- * wide layouts, so the loading frame wears the same swatch, label and menu
- * boxes the loaded tiles keep.
+ * Color recipes load in the same List or Grid presentation as the loaded
+ * register, so the loading frame keeps the swatch, label and menu geometry.
  */
 export function ColorRecipeGridSkeleton({
   rows = 6,
+  view = "list",
   label = "Loading color recipes…",
 }: {
   rows?: number;
+  view?: "list" | "grid";
   label?: string;
 }) {
   return (
@@ -224,24 +225,50 @@ export function ColorRecipeGridSkeleton({
       <span className="sr-only">{label}</span>
       <div
         aria-hidden
-        className="grid grid-cols-2 gap-x-(--space-1) gap-y-(--space-2) px-(--space-3) py-(--space-1) md:grid-cols-3 md:px-(--space-4) xl:grid-cols-4"
+        className={
+          view === "grid"
+            ? "grid grid-cols-2 gap-x-(--space-1) gap-y-(--space-2) px-(--space-3) py-(--space-1) md:grid-cols-4 md:px-(--space-4) xl:grid-cols-5"
+            : "flex flex-col px-(--space-2) py-(--space-1)"
+        }
       >
-        {Array.from({ length: rows }, (_, index) => (
-          <div key={index} className="flex min-w-0 flex-col p-(--space-1)">
-            <Skeleton className="aspect-[5/4] w-full rounded-(--shape-md)" />
-            <div className="mt-(--space-2) flex items-start justify-between gap-(--space-2)">
-              <div className="flex min-w-0 flex-1 flex-col gap-(--space-0-5)">
-                <Skeleton className="h-[calc(var(--text-meta)*1.3)] w-12" />
-                <Skeleton className="h-[calc(var(--text-body)*1.3)] w-24 max-w-full" />
+        {Array.from({ length: rows }, (_, index) =>
+          view === "grid" ? (
+            <div key={index} className="flex min-w-0 flex-col p-(--space-1)">
+              <Skeleton className="aspect-[5/4] w-full rounded-(--shape-md)" />
+              <div className="mt-(--space-2) flex items-start justify-between gap-(--space-2)">
+                <div className="flex min-w-0 flex-1 flex-col gap-(--space-0-5)">
+                  <Skeleton className="h-[calc(var(--text-meta)*1.3)] w-12" />
+                  <Skeleton className="h-[calc(var(--text-body)*1.3)] w-24 max-w-full" />
+                </div>
+                <Skeleton
+                  className="size-(--control-h) shrink-0"
+                  shape="circle"
+                />
               </div>
-              <Skeleton
-                className="size-(--control-h) shrink-0"
-                shape="circle"
-              />
+              <Skeleton className="mt-(--space-1-5) h-[calc(var(--text-meta)*2.8)] w-4/5" />
             </div>
-            <Skeleton className="mt-(--space-1-5) h-[calc(var(--text-meta)*2.8)] w-4/5" />
-          </div>
-        ))}
+          ) : (
+            <div
+              key={index}
+              className="flex items-center gap-(--space-3) border-b border-border px-(--space-1) py-(--space-3) last:border-0 md:gap-(--space-4) md:px-(--space-2)"
+            >
+              <Skeleton className="h-[72px] w-[76px] shrink-0 rounded-(--radius-control) md:h-[80px] md:w-[120px]" />
+              <div className="flex min-w-0 flex-1 flex-col gap-(--space-1)">
+                <div className="flex items-center justify-between gap-(--space-2)">
+                  <div className="flex min-w-0 flex-1 flex-col gap-(--space-0-5) md:flex-row md:items-baseline md:gap-(--space-3)">
+                    <Skeleton className="h-[calc(var(--text-meta)*1.3)] w-12" />
+                    <Skeleton className="h-[calc(var(--text-body)*1.3)] w-24 max-w-full" />
+                  </div>
+                  <Skeleton
+                    className="size-(--control-h) shrink-0"
+                    shape="circle"
+                  />
+                </div>
+                <Skeleton className="h-[calc(var(--text-meta)*1.4)] w-4/5" />
+              </div>
+            </div>
+          ),
+        )}
       </div>
     </div>
   );

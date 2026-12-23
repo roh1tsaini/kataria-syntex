@@ -1,4 +1,4 @@
-/* Color recipes: the shade-card tile grid and the recipe form swatch readout. */
+/* Color recipes: thick list rows, an optional box grid and the form swatch. */
 
 .color-recipe-grid {
   position: relative;
@@ -166,6 +166,97 @@
   z-index: calc(var(--z-base) + 1);
   flex: 0 0 auto;
   margin-inline-start: auto;
+}
+
+/* List is the default: one substantial horizontal record per virtual row. */
+.color-recipe-grid[data-view="list"] .color-recipe-grid-row {
+  --color-recipe-pad: var(--space-2);
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile {
+  display: grid;
+  grid-template-columns: minmax(88px, 120px) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "swatch head"
+    "swatch note";
+  align-items: center;
+  column-gap: var(--space-4);
+  min-height: 116px;
+  padding: var(--space-3) var(--space-2);
+  border-bottom: var(--border-w) solid var(--register-divider);
+  border-radius: 0;
+}
+
+.color-recipe-grid[data-view="list"]
+  .color-recipe-grid-row[data-last="true"]
+  .color-recipe-tile {
+  border-bottom: 0;
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile-swatch-frame {
+  grid-area: swatch;
+  align-self: center;
+}
+
+.color-recipe-grid[data-view="list"] .yarn-swatch.color-recipe-tile-swatch,
+.color-recipe-grid[data-view="list"] .color-recipe-tile-swatch-empty {
+  block-size: 80px;
+  aspect-ratio: auto;
+  border-radius: var(--radius-control);
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile-head {
+  grid-area: head;
+  align-items: center;
+  margin-top: 0;
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile-title {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile-color {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile-note {
+  grid-area: note;
+  margin-top: var(--space-1);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.color-recipe-grid[data-view="list"] .color-recipe-tile-title::after {
+  border-radius: var(--radius-control);
+}
+
+@media (width < 768px) {
+  .color-recipe-grid[data-view="list"] .color-recipe-tile {
+    grid-template-columns: 76px minmax(0, 1fr);
+    column-gap: var(--space-3);
+    min-height: 104px;
+    padding: var(--space-3) var(--space-1);
+  }
+
+  .color-recipe-grid[data-view="list"] .yarn-swatch.color-recipe-tile-swatch,
+  .color-recipe-grid[data-view="list"] .color-recipe-tile-swatch-empty {
+    block-size: 72px;
+  }
+
+  .color-recipe-grid[data-view="list"] .color-recipe-tile-title {
+    flex-direction: column;
+    gap: var(--space-0-5);
+  }
+
+  .color-recipe-grid[data-view="list"] .color-recipe-tile-color,
+  .color-recipe-grid[data-view="list"] .color-recipe-tile-note {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
 }
 
 .color-recipe-swatch-head {

@@ -44,6 +44,7 @@ import {
   RegisterRowsSkeleton,
   masterListRowLayout,
 } from "@/ui/components/register-loading";
+import { ColorRecipeViewControl } from "@/ui/components/color-recipe-view-control";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import {
   RegisterSectionChips,
@@ -846,6 +847,8 @@ function AnalysisSkeleton() {
 }
 
 function ColorRecipesSkeleton() {
+  const phone = useFormFactor();
+  const viewControl = <ColorRecipeViewControl value="list" disabled />;
   return (
     <PageLayout role="status" aria-label="Loading color recipes…">
       <StaticPageHeader
@@ -854,13 +857,16 @@ function ColorRecipesSkeleton() {
       />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
+          showViewControl
           showFilters={false}
           title="Color recipes"
           srOnlyTitle
           searchLabel="Search color recipes"
           placeholder="Search denier, color or note"
           sortLabel="Denier: A to Z"
+          viewControl={viewControl}
         />
+        {phone && <div className="color-recipe-view-bar">{viewControl}</div>}
         <RegisterCard>
           <ColorRecipeGridSkeleton rows={6} label="Loading color recipes…" />
         </RegisterCard>

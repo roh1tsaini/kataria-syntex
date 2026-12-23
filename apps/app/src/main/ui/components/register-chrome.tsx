@@ -335,6 +335,7 @@ const SORT_TRIGGER_CLASS =
  */
 export function PendingRegisterToolbar({
   showViewControl = false,
+  viewControl: suppliedViewControl,
   showFilters = true,
   description,
   title,
@@ -345,6 +346,8 @@ export function PendingRegisterToolbar({
   view = "list",
 }: {
   showViewControl?: boolean;
+  /** A screen-specific disabled view choice, such as List and Grid. */
+  viewControl?: ReactNode;
   showFilters?: boolean;
   description?: string;
   /** The route's real heading, rendered as the loaded toolbar's real h2. */
@@ -388,8 +391,8 @@ export function PendingRegisterToolbar({
       {showFilters ? <ListFilter aria-hidden /> : <ArrowDownUp aria-hidden />}
     </Button>
   );
-  // The wide toolbar's last control. Phone never draws it.
-  const viewControl = showViewControl ? (
+  // The wide toolbar's last control. Phone never draws it here.
+  const defaultViewControl = (
     <div className="register-view-control">
       <SlidingChoiceGroup
         role="group"
@@ -420,7 +423,10 @@ export function PendingRegisterToolbar({
         </Button>
       </SlidingChoiceGroup>
     </div>
-  ) : null;
+  );
+  const viewControl = showViewControl
+    ? (suppliedViewControl ?? defaultViewControl)
+    : null;
   return (
     <div
       className="register-tools"

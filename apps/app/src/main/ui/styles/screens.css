@@ -1077,6 +1077,17 @@
   flex: 0 0 auto;
 }
 
+/* Color recipes also offer their List / Grid choice above the phone register. */
+.color-recipe-view-bar {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.color-recipe-view-control {
+  flex: 0 0 auto;
+}
+
 .register-filter-menu.ui-menu {
   inline-size: min(20rem, var(--popup-available-inline-size));
 }

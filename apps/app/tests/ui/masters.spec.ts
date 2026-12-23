@@ -224,6 +224,65 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
   );
 });
 
+test("color recipes default to thick rows and keep both layouts virtualized", async ({
+  page,
+  isMobile,
+}) => {
+  const total = 160;
+  const records = Array.from({ length: total }, (_, index) => ({
+    id: `bulk-recipe-${index}`,
+    qualityId: "quality-1",
+    denier: `${100 + (index % 20)}/48`,
+    colorId: `bulk-color-${index}`,
+    colorName: `Bulk shade ${String(index).padStart(3, "0")}`,
+    note: `Bulk recipe note ${index}`,
+    swatchHex: "#3d82b5",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  }));
+  await page.route("**/api/color-recipes", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: records }),
+    });
+  });
+  await page.goto("/color-recipes");
+  const list = page.locator(".color-recipe-grid");
+  await expect(list).toHaveAttribute("data-view", "list");
+  await expect(colorRecipeTiles(page).first()).toBeVisible();
+  const firstHeight = await colorRecipeTiles(page)
+    .first()
+    .evaluate((element) => element.getBoundingClientRect().height);
+  expect(firstHeight).toBeGreaterThanOrEqual(isMobile ? 100 : 110);
+  await expect.poll(() => colorRecipeTiles(page).count()).toBeLessThan(total);
+
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  await expect(list).toHaveAttribute("data-view", "grid");
+  const expectedColumns = await page.evaluate(() =>
+    window.innerWidth >= 1280 ? 5 : window.innerWidth >= 768 ? 4 : 2,
+  );
+  const firstGridRow = page.locator(".color-recipe-grid-row").first();
+  await expect
+    .poll(() =>
+      firstGridRow.evaluate(
+        (element) =>
+          getComputedStyle(element).gridTemplateColumns.split(" ").length,
+      ),
+    )
+    .toBe(expectedColumns);
+  await expect.poll(() => colorRecipeTiles(page).count()).toBeLessThan(total);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+  ).toBe(true);
+
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(list).toHaveAttribute("data-view", "list");
+});
+
 test("seeded color recipes show woven yarn swatches and keep Scan color phone-only", async ({
   page,
   isMobile,
