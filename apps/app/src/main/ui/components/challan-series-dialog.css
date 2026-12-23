@@ -54,6 +54,7 @@
   font-weight: 600;
   letter-spacing: var(--tracking-section);
   line-height: var(--leading-heading);
+  overflow-wrap: anywhere;
 }
 
 .challan-series-fields {
@@ -98,39 +99,69 @@
   }
 }
 
-/* On phone the type list becomes a horizontal strip above the selected form. */
 @media (width < 768px) {
-  .challan-series-dialog .settings-dialog-body {
+  .challan-series-description {
+    margin: 0;
+    padding-inline: var(--overlay-padding);
+    text-align: start;
+  }
+
+  .challan-series-phone-choice {
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
-  }
-
-  .challan-series-dialog .settings-dialog-navigation {
-    flex: 0 0 auto;
-    min-block-size: auto;
-    padding: var(--space-3);
-    border-inline-end: 0;
+    gap: var(--space-3);
+    padding: var(--overlay-padding);
     border-bottom: var(--border-w) solid var(--border);
+    background: var(--popover);
   }
 
-  .challan-series-dialog .settings-nav-list {
-    flex-direction: row;
-    overflow-x: auto;
-    padding-bottom: var(--space-1);
+  .challan-series-phone-choice .challan-series-add {
+    width: 100%;
+    min-height: var(--touch-min);
+    justify-content: center;
   }
 
-  .challan-series-dialog .settings-nav-item {
-    width: auto;
-    flex: 0 0 auto;
-    min-width: max-content;
-  }
-
-  .challan-series-dialog .settings-dialog-main {
+  .challan-series-dialog .settings-dialog-body {
+    display: flex;
+    min-height: 0;
     flex: 1 1 auto;
+    flex-direction: column;
+    overflow-x: clip;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .challan-series-dialog .settings-dialog-main,
+  .challan-series-dialog .settings-dialog-pane {
+    min-width: 0;
   }
 
   .challan-series-dialog .settings-dialog-pane {
+    padding: var(--overlay-padding);
+    overflow: visible;
+  }
+
+  .challan-series-dialog .draft-pair-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .challan-series-dialog .challan-series-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
     padding: var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--muted);
+  }
+
+  .challan-series-preview > span {
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+
+  .challan-series-reset {
+    min-height: var(--touch-min);
   }
 }

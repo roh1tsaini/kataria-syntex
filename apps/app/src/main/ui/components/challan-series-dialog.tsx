@@ -50,6 +50,7 @@ import {
 import { SheetTopBar } from "./ui/sheet-top-bar";
 import { Textarea } from "./ui/textarea";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import "./challan-series-dialog.css";
 
@@ -241,6 +242,20 @@ export function ChallanSeriesDialog({
     }
   }, [adding, pendingSeries, rows, selectedCode, settingsQuery.isPending]);
 
+  const seriesChoices = useMemo(
+    () => [
+      ...rows.map((row) => ({
+        value: row.series,
+        label: `${row.series} ${JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label}`,
+      })),
+      ...pendingSeries.map((draft) => ({
+        value: draft.code,
+        label: `${draft.code} ${draft.label}`,
+      })),
+    ],
+    [rows, pendingSeries],
+  );
+
   const resetValue = (series: string, current: boolean) =>
     series in resetOverrides ? resetOverrides[series] : current;
   const termsValue = (series: string, current: string) =>
@@ -333,6 +348,11 @@ export function ChallanSeriesDialog({
     Object.keys(prefixOverrides).length > 0 ||
     Object.keys(suffixOverrides).length > 0 ||
     pendingSeries.length > 0;
+
+  // This editor holds its own draft controller outside a work-page route.
+  // Keep that controller mounted while the editor is open so a viewport or
+  // history change cannot replace it before Save or Cancel settles the draft.
+  usePendingSaveGuard(true);
 
   const save = async () => {
     if (saving || !rows.length) return;
@@ -504,7 +524,7 @@ export function ChallanSeriesDialog({
                   />
                 </Field>
               </div>
-              <p className="text-(length:--text-meta) text-muted-foreground">
+              <p className="challan-series-preview text-(length:--text-meta) text-muted-foreground">
                 Preview:{" "}
                 <span className="tabular-nums text-foreground">{preview}</span>
               </p>
@@ -632,7 +652,7 @@ export function ChallanSeriesDialog({
             />
           </Field>
         </div>
-        <p className="text-(length:--text-meta) text-muted-foreground">
+        <p className="challan-series-preview text-(length:--text-meta) text-muted-foreground">
           Preview:{" "}
           <span className="tabular-nums text-foreground">
             {formatOperationNumber(
@@ -820,7 +840,7 @@ export function ChallanSeriesDialog({
             />
           </Field>
         </div>
-        <p className="text-(length:--text-meta) text-muted-foreground">
+        <p className="challan-series-preview text-(length:--text-meta) text-muted-foreground">
           Preview:{" "}
           <span className="tabular-nums text-foreground">
             {formatOperationNumber(addDraft.prefix, 1, addDraft.suffix)}
@@ -893,9 +913,53 @@ export function ChallanSeriesDialog({
           </DialogHeader>
         )}
         {phone && (
-          <p className="text-(length:--text-body) text-muted-foreground">
-            {description}
-          </p>
+          <>
+            <p className="challan-series-description text-(length:--text-body) text-muted-foreground">
+              {description}
+            </p>
+            <div className="challan-series-phone-choice">
+              <Field>
+                <FieldLabel id={`${addPanelId}-series-label`}>
+                  Challan series
+                </FieldLabel>
+                <Select
+                  items={seriesChoices}
+                  value={adding ? "" : (selectedCode ?? "")}
+                  onValueChange={(value) => {
+                    setAdding(false);
+                    setSelectedCode(value);
+                  }}
+                  sheetTitle="Challan series"
+                >
+                  <SelectTrigger
+                    aria-labelledby={`${addPanelId}-series-label`}
+                    layout="field"
+                  >
+                    <SelectValue placeholder="Choose a series" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {seriesChoices.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Button
+                type="button"
+                variant="outline"
+                className="challan-series-add"
+                disabled={saving || adding}
+                aria-expanded={adding}
+                aria-controls={addPanelId}
+                onClick={beginAdd}
+              >
+                <Plus aria-hidden />
+                Add custom series
+              </Button>
+            </div>
+          </>
         )}
         <div
           data-slot={phone ? undefined : "dialog-body"}
@@ -943,87 +1007,89 @@ export function ChallanSeriesDialog({
             </DelayedSkeleton>
           ) : (
             <div className="settings-dialog-body">
-              <nav
-                className="settings-dialog-navigation"
-                aria-label="Challan series"
-              >
-                <div className="settings-nav-group">
-                  <p className="settings-nav-category">Challan types</p>
-                  <div className="settings-nav-list">
-                    {rows.map((row) => {
-                      const displayLabel =
-                        JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
-                      const active =
-                        !adding && selectedRow?.series === row.series;
-                      return (
-                        <Button
-                          key={row.series}
-                          type="button"
-                          variant="ghost"
-                          className="settings-nav-item"
-                          aria-current={active ? "page" : undefined}
-                          onClick={() => {
-                            setAdding(false);
-                            setSelectedCode(row.series);
-                          }}
-                        >
-                          <span className="challan-series-nav-copy">
-                            <span className="challan-series-nav-code">
-                              {row.series}
-                            </span>
-                            <span className="challan-series-nav-label">
-                              {displayLabel}
-                            </span>
-                          </span>
-                          {row.isCustom && (
-                            <Badge variant="secondary">Custom</Badge>
-                          )}
-                        </Button>
-                      );
-                    })}
-                    {pendingSeries.map((draft) => {
-                      const active =
-                        !adding && selectedPending?.code === draft.code;
-                      return (
-                        <Button
-                          key={draft.code}
-                          type="button"
-                          variant="ghost"
-                          className="settings-nav-item"
-                          aria-current={active ? "page" : undefined}
-                          onClick={() => {
-                            setAdding(false);
-                            setSelectedCode(draft.code);
-                          }}
-                        >
-                          <span className="challan-series-nav-copy">
-                            <span className="challan-series-nav-code">
-                              {draft.code}
-                            </span>
-                            <span className="challan-series-nav-label">
-                              {draft.label}
-                            </span>
-                          </span>
-                          <Badge variant="secondary">New</Badge>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="challan-series-add"
-                  disabled={saving}
-                  aria-expanded={adding}
-                  aria-controls={addPanelId}
-                  onClick={beginAdd}
+              {!phone && (
+                <nav
+                  className="settings-dialog-navigation"
+                  aria-label="Challan series"
                 >
-                  <Plus aria-hidden />
-                  Add custom series
-                </Button>
-              </nav>
+                  <div className="settings-nav-group">
+                    <p className="settings-nav-category">Challan types</p>
+                    <div className="settings-nav-list">
+                      {rows.map((row) => {
+                        const displayLabel =
+                          JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
+                        const active =
+                          !adding && selectedRow?.series === row.series;
+                        return (
+                          <Button
+                            key={row.series}
+                            type="button"
+                            variant="ghost"
+                            className="settings-nav-item"
+                            aria-current={active ? "page" : undefined}
+                            onClick={() => {
+                              setAdding(false);
+                              setSelectedCode(row.series);
+                            }}
+                          >
+                            <span className="challan-series-nav-copy">
+                              <span className="challan-series-nav-code">
+                                {row.series}
+                              </span>
+                              <span className="challan-series-nav-label">
+                                {displayLabel}
+                              </span>
+                            </span>
+                            {row.isCustom && (
+                              <Badge variant="secondary">Custom</Badge>
+                            )}
+                          </Button>
+                        );
+                      })}
+                      {pendingSeries.map((draft) => {
+                        const active =
+                          !adding && selectedPending?.code === draft.code;
+                        return (
+                          <Button
+                            key={draft.code}
+                            type="button"
+                            variant="ghost"
+                            className="settings-nav-item"
+                            aria-current={active ? "page" : undefined}
+                            onClick={() => {
+                              setAdding(false);
+                              setSelectedCode(draft.code);
+                            }}
+                          >
+                            <span className="challan-series-nav-copy">
+                              <span className="challan-series-nav-code">
+                                {draft.code}
+                              </span>
+                              <span className="challan-series-nav-label">
+                                {draft.label}
+                              </span>
+                            </span>
+                            <Badge variant="secondary">New</Badge>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="challan-series-add"
+                    disabled={saving || adding}
+                    aria-expanded={adding}
+                    aria-controls={addPanelId}
+                    onClick={beginAdd}
+                  >
+                    <Plus aria-hidden />
+                    Add custom series
+                  </Button>
+                </nav>
+              )}
               <section className="settings-dialog-main">
                 <div className="settings-dialog-pane" id={addPanelId}>
                   {adding

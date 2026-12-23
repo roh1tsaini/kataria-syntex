@@ -560,6 +560,7 @@ test("challan saves without reference fields and series FY reset toggles cleanly
 
 test("series settings holds per-series terms and adds a custom numbering series", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/challans");
   await openChallanAction(page, "Series settings");
@@ -574,9 +575,16 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesDialog.getByText("Preview: DC1-3", { exact: true }),
   ).toBeVisible();
-  await seriesDialog
-    .getByRole("button", { name: /CH1 Custom challan/ })
-    .click();
+  if (isMobile) {
+    await seriesDialog
+      .getByRole("combobox", { name: "Challan series", exact: true })
+      .click();
+    await page.getByRole("option", { name: /CH1 Custom challan/ }).click();
+  } else {
+    await seriesDialog
+      .getByRole("button", { name: /CH1 Custom challan/ })
+      .click();
+  }
   await expect(
     seriesDialog.getByLabel("Prefix for CH1", { exact: true }),
   ).toHaveValue("CH1");
@@ -586,9 +594,16 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesDialog.getByText("Preview: CH1-2", { exact: true }),
   ).toBeVisible();
-  await seriesDialog
-    .getByRole("button", { name: /JW1 Job Work Challan/ })
-    .click();
+  if (isMobile) {
+    await seriesDialog
+      .getByRole("combobox", { name: "Challan series", exact: true })
+      .click();
+    await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
+  } else {
+    await seriesDialog
+      .getByRole("button", { name: /JW1 Job Work Challan/ })
+      .click();
+  }
   await expect(
     seriesDialog.getByText("Job Work Challan (JW1)", { exact: true }).first(),
   ).toBeVisible();
@@ -601,9 +616,16 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesDialog.getByText("Preview: JW1-4", { exact: true }),
   ).toBeVisible();
-  await seriesDialog
-    .getByRole("button", { name: /DC1 Delivery challan/ })
-    .click();
+  if (isMobile) {
+    await seriesDialog
+      .getByRole("combobox", { name: "Challan series", exact: true })
+      .click();
+    await page.getByRole("option", { name: /DC1 Delivery challan/ }).click();
+  } else {
+    await seriesDialog
+      .getByRole("button", { name: /DC1 Delivery challan/ })
+      .click();
+  }
   await dcPrefix.fill("KS/");
   await dcSuffix.fill("/26");
   await expect(
@@ -643,8 +665,17 @@ test("series settings holds per-series terms and adds a custom numbering series"
     .getByRole("button", { name: "Add series", exact: true })
     .click();
 
-  // The new series appears in the type list and opens as the selected form.
-  await expect(seriesDialog.getByText("EXP", { exact: true })).toBeVisible();
+  // The new series is selected in the phone picker or the wide list.
+  if (isMobile) {
+    await expect(
+      seriesDialog.getByRole("combobox", {
+        name: "Challan series",
+        exact: true,
+      }),
+    ).toContainText("EXP Export challan");
+  } else {
+    await expect(seriesDialog.getByText("EXP", { exact: true })).toBeVisible();
+  }
   await expect(
     seriesDialog.getByText("Export challan", { exact: true }).first(),
   ).toBeVisible();
@@ -670,8 +701,22 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     reopened.getByLabel("Suffix for DC1", { exact: true }),
   ).toHaveValue("/26");
-  await expect(reopened.getByText("EXP", { exact: true })).toBeVisible();
-  await reopened.getByRole("button", { name: /EXP Export challan/ }).click();
+  if (isMobile) {
+    await expect(
+      reopened.getByRole("combobox", {
+        name: "Challan series",
+        exact: true,
+      }),
+    ).toContainText("DC1 Delivery challan");
+    await reopened
+      .getByRole("combobox", { name: "Challan series", exact: true })
+      .click();
+  }
+  if (isMobile) {
+    await page.getByRole("option", { name: /EXP Export challan/ }).click();
+  } else {
+    await reopened.getByRole("button", { name: /EXP Export challan/ }).click();
+  }
   await expect(
     reopened.getByText("Export challan", { exact: true }).first(),
   ).toBeVisible();

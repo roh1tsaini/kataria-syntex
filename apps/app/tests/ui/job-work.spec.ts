@@ -966,12 +966,20 @@ for (const theme of THEMES) {
 
 test("series settings open from Job Work, preview JW1 prefix and suffix, and save them", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/job-work");
   await chooseMoreAction(page, "More job work actions", "Series settings");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: /JW1 Job Work Challan/ }).click();
+  if (isMobile) {
+    await dialog
+      .getByRole("combobox", { name: "Challan series", exact: true })
+      .click();
+    await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
+  } else {
+    await dialog.getByRole("button", { name: /JW1 Job Work Challan/ }).click();
+  }
   await expect(
     dialog.getByText("Job Work Challan (JW1)", { exact: true }).first(),
   ).toBeVisible();
