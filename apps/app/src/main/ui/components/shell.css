@@ -97,17 +97,18 @@
    between the two is painted on one frame every frame. Inside the track, nav
    icons keep a fixed leading inset while labels fade out and rows narrow into
    centered square-rounded rail buttons. */
-/* The sidebar's top block holds the wordmark row and the company row beneath
-   it, with the toggle parked at the top row's end beside the wordmark while
-   open and centered in the closed rail, so the toggle never moves vertically
-   on a toggle. */
+/* The sidebar's top block holds the wordmark row with the Search and
+   open/close toggle pair on the outer frame: side by side beside the wordmark
+   while open, and stacked vertically (open toggle above Search) when closed. */
 .shell-sidebar-top {
   position: relative;
+  z-index: 1;
   flex: 0 0 auto;
 }
 /* The wordmark row is a three-track grid keeping the wordmark on the start
-   edge while open, with end padding clearing the toggle parked beside it; the
-   row keeps its height when closed so the toggle stays on the top row. */
+   edge while open, with end padding clearing the Search and toggle pair parked
+   beside it; the row keeps its height when closed so the toggle stays on the
+   top row. */
 .shell-brand-row {
   display: grid;
   grid-template-columns: 0fr auto 1fr;
@@ -115,7 +116,8 @@
   align-items: center;
   padding-inline: var(--space-3);
   padding-inline-end: calc(
-    var(--space-3) + var(--sidebar-toggle-size) + var(--space-1-5)
+    var(--space-3) + var(--sidebar-toggle-size) * 2 + var(--space-1) +
+      var(--space-1-5)
   );
 }
 .shell-brand-wordmark {
@@ -143,14 +145,18 @@
   min-height: var(--shell-company-row-h);
   align-items: center;
 }
-/* Open/close is a disclosure, but its expanded state is shown by the sidebar
-   itself, not by a filled button. One button stays mounted across both states
-   and stays parked at the top row's right end beside `threads.` when open and
-   centered in the closed rail when closed. */
-.shell-sidebar-toggle[data-slot="button"] {
+/* Open/close and Search stay mounted on the outer frame: side by side at the
+   top row's right end beside `threads.` when open, and stacked vertically
+   (Open above Search) centered in the closed rail. */
+.shell-sidebar-actions {
   position: absolute;
   top: calc((var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2);
   inset-inline-end: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+:is(.shell-sidebar-toggle, .shell-search-trigger)[data-slot="button"] {
   width: var(--sidebar-toggle-size);
   height: var(--sidebar-toggle-size);
   min-width: var(--sidebar-toggle-size);
@@ -161,7 +167,7 @@
   background: transparent;
   color: var(--muted-foreground);
 }
-.shell-sidebar-toggle[data-slot="button"] svg {
+:is(.shell-sidebar-toggle, .shell-search-trigger)[data-slot="button"] svg {
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
 }
@@ -225,76 +231,25 @@
 /* Shell hover fills follow the shared buttons: only pointers that can really
    hover get them, so a tap on a touch screen never leaves a stuck fill. */
 @media (hover: hover) {
-  .shell-sidebar-toggle[data-slot="button"]:hover {
+  :is(.shell-sidebar-toggle, .shell-search-trigger)[data-slot="button"]:hover {
     background: var(--muted);
     color: var(--foreground);
   }
-  .shell-sidebar .shell-sidebar-toggle[data-slot="button"]:hover {
+  .shell-sidebar
+    :is(
+      .shell-sidebar-toggle,
+      .shell-search-trigger
+    )[data-slot="button"]:hover {
     background: var(--sidebar-hover);
   }
 }
-.shell-sidebar-toggle[data-slot="button"]:active {
+:is(.shell-sidebar-toggle, .shell-search-trigger)[data-slot="button"]:active {
   background: var(--secondary-hover);
   color: var(--foreground);
 }
-.shell-sidebar .shell-sidebar-toggle[data-slot="button"]:active {
+.shell-sidebar
+  :is(.shell-sidebar-toggle, .shell-search-trigger)[data-slot="button"]:active {
   background: var(--sidebar-pressed);
-}
-.shell-search-trigger-wrap {
-  padding: var(--space-1-5) var(--space-3) var(--space-4);
-}
-.shell-search-trigger {
-  display: flex;
-  width: 100%;
-  min-height: var(--control-h);
-  align-items: center;
-  gap: var(--space-2-5);
-  padding: 0 var(--space-2) 0 var(--space-3);
-  border: var(--border-w) solid var(--sidebar-border);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  background-clip: padding-box;
-  color: var(--muted-foreground);
-  font-size: var(--text-sm);
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
-}
-@media (hover: hover) {
-  .shell-search-trigger:hover {
-    border-color: var(--input);
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
-}
-.shell-search-trigger:active {
-  border-color: var(--input-hover);
-  background: var(--surface-active);
-  color: var(--foreground);
-}
-.shell-search-trigger svg {
-  width: var(--sidebar-icon-size);
-  height: var(--sidebar-icon-size);
-  flex-shrink: 0;
-}
-.shell-search-trigger span {
-  flex: 1;
-  text-align: left;
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-.shell-search-trigger kbd {
-  padding: 1px var(--space-1-5);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--background);
-  color: var(--muted-foreground);
-  font-family: inherit;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 .shell-navigation {
   display: flex;
@@ -307,7 +262,7 @@
      would otherwise add a horizontal scrollbar under the rail icons too. */
   overflow-x: hidden;
   overscroll-behavior: contain;
-  padding: 0 var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-4);
   scrollbar-width: thin;
 }
 /* Section labels sit a step behind the links under them. */
@@ -2357,16 +2312,27 @@
     padding-top: max(var(--tl-inset), var(--safe-area-inset-top));
     padding-bottom: 0;
   }
-  .shell-sidebar-toggle[data-slot="button"] {
+  .shell-sidebar-top {
+    padding-bottom: 0;
+    transition: padding-bottom var(--duration-navigation) var(--ease-surface);
+  }
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar-top {
+    padding-bottom: calc(var(--sidebar-toggle-size) + var(--space-1));
+  }
+  .shell-sidebar-actions {
     top: calc(
       max(var(--tl-inset), var(--safe-area-inset-top)) +
         (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
     );
   }
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar-actions {
+    flex-direction: column-reverse;
+  }
   /* The Company switcher through Settings form one opaque sibling of the
-     rounded work area. The brand and toggle stay above it on the outer frame.
-     Its top follows the shared brand or top bar, and both panels end 8px above
-     the window's bottom edge. The opaque fills match without a shadow or blur. */
+     rounded work area. The brand, Search and toggle stay above it on the outer
+     frame. Open, both panels share the same top edge; closed, Search stacks
+     directly beneath Open and the panel starts cleanly below it. Both panels
+     end 8px above the window's bottom edge with no shadow or blur. */
   .shell-sidebar-content {
     display: flex;
     min-width: 0;
@@ -2378,20 +2344,14 @@
     border-radius: var(--radius-surface);
     background: var(--background);
     background-clip: padding-box;
-    /* The toggle keeps its original Company to Search keyboard order, but
-       paints absolutely above the panel on the outer frame. Overflow stays
-       visible for that one control; the opaque fill follows the rounded shape
-       and each scrolling or text-clipping row handles its own contents. */
-    overflow: visible;
+    overflow: hidden;
   }
   .shell-sidebar-content
-    :is(
-      .shell-company-row,
-      .shell-search-trigger-wrap,
-      .shell-navigation,
-      .shell-sidebar-footer
-    ) {
+    :is(.shell-company-row, .shell-navigation, .shell-sidebar-footer) {
     padding-inline: var(--sidebar-row-inset);
+  }
+  .shell-sidebar-content .shell-company-row {
+    padding-top: var(--space-1);
   }
   .shell-sidebar-content .shell-sidebar-footer {
     padding-bottom: var(--space-3);
@@ -2422,13 +2382,6 @@
   .app-shell-col:not([data-topbar="true"]) > .shell-workspace,
   .app-shell-col:not([data-topbar="true"]) > .shell-scroll {
     margin-top: var(--shell-brand-row-h);
-  }
-  .shell-search-trigger {
-    min-height: var(--sidebar-rail-btn);
-    padding-inline: calc((var(--sidebar-rail-btn) - var(--icon-size)) / 2)
-      var(--space-2);
-    overflow: hidden;
-    white-space: nowrap;
   }
   .shell-nav-link {
     min-height: var(--sidebar-rail-btn);
@@ -2463,32 +2416,9 @@
     > .shell-company-control {
     justify-content: center;
   }
-  .app-shell-root[data-sidebar="closed"] .shell-search-trigger-wrap {
-    padding-top: var(--space-1-5);
-    padding-bottom: var(--space-2);
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-search-trigger {
-    width: var(--sidebar-rail-btn);
-    padding-inline: calc((var(--sidebar-rail-btn) - var(--icon-size)) / 2);
-    border-color: transparent;
-    background: transparent;
-    gap: 0;
-  }
   .app-shell-root[data-sidebar="closed"] .shell-nav-link {
     width: var(--sidebar-rail-btn);
   }
-  @media (hover: hover) {
-    .app-shell-root[data-sidebar="closed"] .shell-search-trigger:hover {
-      border-color: transparent;
-      background: var(--sidebar-hover);
-    }
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-search-trigger:active {
-    border-color: transparent;
-    background: var(--sidebar-pressed);
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-search-trigger > span,
-  .app-shell-root[data-sidebar="closed"] .shell-search-trigger > kbd,
   .app-shell-root[data-sidebar="closed"] .shell-nav-link > span {
     opacity: 0;
     pointer-events: none;
@@ -2509,7 +2439,7 @@
   }
   .app-shell-root[data-sidebar="closed"] .shell-navigation {
     gap: var(--space-2);
-    padding: 0 var(--sidebar-row-inset) var(--space-3);
+    padding: var(--space-2) var(--sidebar-row-inset) var(--space-3);
   }
   .app-shell-root[data-sidebar="closed"]
     .shell-nav-section:first-child
@@ -2544,7 +2474,6 @@
     --shell-brand-row-h: max(var(--app-bar-h), var(--control-h-lg));
   }
   .shell-nav-link,
-  .shell-search-trigger,
   .company-switcher-sidebar[data-slot="button"],
   .settings-dialog-navigation .settings-nav-item {
     min-height: var(--control-h-lg);
@@ -3422,11 +3351,10 @@
 @media (prefers-reduced-motion: reduce) {
   .shell-sidebar,
   .app-shell-root[data-sidebar="closed"] .shell-sidebar,
+  .shell-sidebar-top,
   .shell-brand-wordmark,
   .app-shell-root[data-sidebar="closed"] .shell-brand-wordmark,
   .shell-nav-link > span,
-  .shell-search-trigger > span,
-  .shell-search-trigger > kbd,
   .shell-sidebar-panel,
   .shell-page-topic,
   .shell-page-topic-label-leaving,

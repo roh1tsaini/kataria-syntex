@@ -2259,8 +2259,9 @@ function Shell({
                     change. */}
                 {!phone && (
                   <div className="shell-sidebar-panel">
-                    {/* The wordmark and toggle stay on the outer frame.
-                        Everything below their top row sits in the rounded
+                    {/* The wordmark, search icon and toggle stay on the outer
+                        frame. When closed, Search stacks directly below the
+                        open toggle. Everything below sits in the rounded
                         sidebar panel beside the work area. */}
                     <div className="shell-sidebar-top">
                       <div className="shell-brand-row" style={dragStyle}>
@@ -2270,6 +2271,46 @@ function Shell({
                         >
                           <ThreadsWordmark collapsed={!sidebarOpen} />
                         </div>
+                      </div>
+                      <div
+                        className="shell-sidebar-actions"
+                        style={noDragStyle}
+                      >
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          shape="control"
+                          className="shell-search-trigger"
+                          {...searchTooltip}
+                          onClick={(event) => openSearch(event.currentTarget)}
+                          onPointerEnter={(event) => {
+                            preloadSearchDialog();
+                            searchTooltip.onPointerEnter(event);
+                          }}
+                          onFocus={(event) => {
+                            preloadSearchDialog();
+                            searchTooltip.onFocus(event);
+                          }}
+                          aria-label="Search"
+                        >
+                          <Search aria-hidden />
+                        </Button>
+                        <Button
+                          ref={sidebarToggleRef}
+                          variant="ghost"
+                          size="icon"
+                          shape="control"
+                          className="shell-sidebar-toggle"
+                          aria-label={
+                            sidebarOpen ? "Close sidebar" : "Open sidebar"
+                          }
+                          {...sidebarToggleTooltip}
+                          aria-expanded={sidebarOpen}
+                          aria-controls="desktop-sidebar"
+                          onClick={() => toggleWideSidebar(false)}
+                        >
+                          <SidebarIcon open={sidebarOpen} />
+                        </Button>
                       </div>
                     </div>
                     <div className="shell-sidebar-content">
@@ -2282,49 +2323,6 @@ function Shell({
                             variant={sidebarOpen ? "sidebar" : "rail"}
                           />
                         </div>
-                      </div>
-                      {/* Absolutely positioned above the panel. It stays
-                          between Company and Search in keyboard order. */}
-                      <Button
-                        ref={sidebarToggleRef}
-                        variant="ghost"
-                        size="icon"
-                        shape="control"
-                        className="shell-sidebar-toggle"
-                        style={noDragStyle}
-                        aria-label={
-                          sidebarOpen ? "Close sidebar" : "Open sidebar"
-                        }
-                        {...sidebarToggleTooltip}
-                        aria-expanded={sidebarOpen}
-                        aria-controls="desktop-sidebar"
-                        onClick={() => toggleWideSidebar(false)}
-                      >
-                        <SidebarIcon open={sidebarOpen} />
-                      </Button>
-                      <div className="shell-search-trigger-wrap">
-                        <button
-                          type="button"
-                          // The label is spread first so the hover and focus that
-                          // warm the dialog chunk run beside it, not instead of
-                          // it.
-                          {...searchTooltip}
-                          onClick={(event) => openSearch(event.currentTarget)}
-                          onPointerEnter={(event) => {
-                            preloadSearchDialog();
-                            searchTooltip.onPointerEnter(event);
-                          }}
-                          onFocus={(event) => {
-                            preloadSearchDialog();
-                            searchTooltip.onFocus(event);
-                          }}
-                          aria-label="Search"
-                          className="shell-search-trigger"
-                        >
-                          <Search aria-hidden />
-                          <span>Search</span>
-                          <kbd>Ctrl K</kbd>
-                        </button>
                       </div>
                       <Navigation
                         id="desktop-navigation"

@@ -1094,10 +1094,12 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   if (!box) throw new Error("Missing search palette");
   expect(box.width).toBeGreaterThanOrEqual(620);
   expect(box.width).toBeLessThanOrEqual(640);
-  // Anchored toward the upper middle, not vertically centred.
+  // Vertically centered in the middle of the viewport.
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("Missing viewport");
-  expect(box.y).toBeLessThan(viewport.height * 0.25);
+  expect(
+    Math.abs(box.y + box.height / 2 - viewport.height / 2),
+  ).toBeLessThanOrEqual(2);
 
   const chips = palette.locator(".search-chips");
   await expect(chips).toHaveCSS("scrollbar-width", "none");

@@ -1721,10 +1721,18 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     Math.abs(wordmarkOpenBox.x - (brandBox.x + 12)),
     "the wordmark starts on the brand row's own padding edge",
   ).toBeLessThanOrEqual(1);
+  const searchBtn = sidebar.locator(".shell-search-trigger");
+  const searchBox = await searchBtn.boundingBox();
+  if (!searchBox) throw new Error("Missing sidebar search button geometry");
   expect(
     wordmarkOpenBox.x + wordmarkOpenBox.width,
-    "the wordmark clears the parked toggle",
+    "the wordmark clears the Search and toggle pair",
+  ).toBeLessThanOrEqual(searchBox.x);
+  expect(
+    searchBox.x + searchBox.width,
+    "the Search icon sits left of the close toggle on the same row",
   ).toBeLessThanOrEqual(closeBox.x);
+  expect(Math.abs(searchBox.y - closeBox.y)).toBeLessThanOrEqual(1);
   await close.click();
   await expect(root).toHaveAttribute("data-sidebar", "closed");
   await expect(sidebar).toBeVisible();
@@ -1745,9 +1753,11 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   });
   await expect(collapsedLink).toBeVisible();
   const openBox = await open.boundingBox();
-  if (!openBox) throw new Error("Missing open control geometry");
-  // The same toggle stays on the top brand row, never dropping into the
-  // company slot below it.
+  const closedSearchBox = await searchBtn.boundingBox();
+  if (!openBox || !closedSearchBox)
+    throw new Error("Missing open control geometry");
+  // The same toggle stays on the top brand row, and Search sits directly
+  // below it on the closed rail.
   expect(openBox.y).toBeGreaterThanOrEqual(brandBox.y);
   expect(openBox.y + openBox.height).toBeLessThanOrEqual(
     brandBox.y + brandBox.height,
@@ -1760,6 +1770,14 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     Math.abs(openBox.x + openBox.width / 2 - (brandBox.x + 30)),
     "the closed toggle is centered in the 60px rail",
   ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(closedSearchBox.x - openBox.x),
+    "the closed Search icon aligns with the open toggle above it",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    closedSearchBox.y - (openBox.y + openBox.height),
+    "the closed Search icon sits directly below the open toggle",
+  ).toBeCloseTo(4, 0);
   // The closed rail paints no wordmark at all: the brand hides completely and
   // leaves the accessibility tree, so a reader never announces a hidden mark.
   const wordmarkClosed = sidebar.locator(".shell-brand-wordmark");
@@ -1869,6 +1887,8 @@ test("leaving a hovered control keeps another control's visible tooltip", async 
   await expect(tooltip).toHaveText(/^Close sidebar/);
   // Keyboard focus moves to the company pill without touching the pointer, so
   // the toggle's label is replaced while the toggle is still hovered.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(company).toBeFocused();
@@ -2264,11 +2284,15 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   );
   await expect(closedCompany).toBeVisible();
   const closedCompanyBox = await closedCompany.boundingBox();
-  if (!closedCompanyBox) throw new Error("Missing closed company switcher");
+  const closedSearchBox = await sidebar
+    .locator(".shell-search-trigger")
+    .boundingBox();
+  if (!closedCompanyBox || !closedSearchBox)
+    throw new Error("Missing closed sidebar geometry");
   expect(
-    Math.abs(closedCompanyBox.y - openCompanyBox.y),
-    "the company switcher stays at the same y when the sidebar closes",
-  ).toBeLessThanOrEqual(1);
+    closedCompanyBox.y,
+    "the closed company switcher sits below the stacked Search button",
+  ).toBeGreaterThanOrEqual(closedSearchBox.y + closedSearchBox.height);
   await expect(sidebar.locator(".shell-company-control")).not.toHaveAttribute(
     "inert",
     "",

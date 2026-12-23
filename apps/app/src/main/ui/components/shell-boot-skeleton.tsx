@@ -117,8 +117,9 @@ export function ShellBootSkeleton() {
            * phone DOM holds no desktop bars. */}
           {!phone && (
             <div className="shell-sidebar-panel">
-              {/* Mirrors the loaded shell: the wordmark and toggle sit on
-               * the outer frame above one rounded navigation panel. */}
+              {/* Mirrors the loaded shell: the wordmark, search icon and
+               * toggle sit on the outer frame above one rounded navigation
+               * panel. */}
               <div className="shell-sidebar-top">
                 <div className="shell-brand-row" style={dragStyle}>
                   <div
@@ -127,6 +128,29 @@ export function ShellBootSkeleton() {
                   >
                     <ThreadsWordmark collapsed={!sidebarOpen} />
                   </div>
+                </div>
+                <div className="shell-sidebar-actions" style={noDragStyle}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    shape="control"
+                    className="shell-search-trigger"
+                    aria-label="Search"
+                    disabled
+                  >
+                    <Search aria-hidden />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    shape="control"
+                    className="shell-sidebar-toggle"
+                    aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+                    disabled
+                  >
+                    <SidebarIcon open={sidebarOpen} />
+                  </Button>
                 </div>
               </div>
               <div className="shell-sidebar-content">
@@ -169,31 +193,6 @@ export function ShellBootSkeleton() {
                       </Button>
                     )}
                   </div>
-                </div>
-                {/* Keeps the live shell's original keyboard order while the
-                 * absolute button paints above the rounded panel. */}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  shape="control"
-                  className="shell-sidebar-toggle"
-                  style={noDragStyle}
-                  aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
-                  disabled
-                >
-                  <SidebarIcon open={sidebarOpen} />
-                </Button>
-                <div className="shell-search-trigger-wrap">
-                  <button
-                    type="button"
-                    className="shell-search-trigger"
-                    aria-label="Search"
-                    disabled
-                  >
-                    <Search aria-hidden />
-                    <span>Search</span>
-                    <kbd>Ctrl K</kbd>
-                  </button>
                 </div>
                 <nav aria-label="Main navigation" className="shell-navigation">
                   {navSections.map((section) => (

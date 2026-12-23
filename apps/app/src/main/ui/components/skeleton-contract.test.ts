@@ -322,10 +322,11 @@ test("the boot shell paints its real chrome and never a skeleton bar", () => {
     'className="shell-brand-row"',
     'className="shell-brand-wordmark"',
     "<ThreadsWordmark",
+    'className="shell-sidebar-actions"',
+    'className="shell-search-trigger"',
+    'className="shell-sidebar-toggle"',
     'className="shell-company-row"',
     "{COMPANY_DETAILS.name}",
-    'className="shell-search-trigger"',
-    "<span>Search</span>",
     'className="shell-navigation"',
     "shell-nav-link",
     'className="shell-sidebar-footer"',
@@ -462,12 +463,12 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
     "export function ShellBootSkeleton",
   );
   const shell = readSource("app-shell.tsx");
-  // The top block runs from its own wrapper to the search trigger that
-  // follows it in both frames.
+  // The outer top block runs from its own wrapper to the rounded sidebar
+  // panel that follows it in both frames.
   const topBlock = (source: string) => {
     const start = source.indexOf('className="shell-sidebar-top"');
     if (start < 0) return "";
-    const end = source.indexOf("shell-search-trigger-wrap", start);
+    const end = source.indexOf('className="shell-sidebar-content"', start);
     return end < 0 ? "" : source.slice(start, end);
   };
   for (const [label, block] of [
@@ -478,23 +479,28 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
       block.length,
       `the ${label} sidebar top block is still there`,
     ).toBeGreaterThan(0);
-    // One order in both frames: the wordmark row, the company row beneath it,
-    // then the single toggle that glides between them.
+    // One order in both frames: the wordmark row, then the Search and toggle
+    // pair beside it on the outer frame.
     const brandAt = block.indexOf('className="shell-brand-row"');
-    const companyAt = block.indexOf('className="shell-company-row"');
+    const actionsAt = block.indexOf('className="shell-sidebar-actions"');
+    const searchAt = block.indexOf('className="shell-search-trigger"');
     const toggleAt = block.indexOf('className="shell-sidebar-toggle"');
     expect(
       brandAt,
       `the ${label} wordmark row leads the top block`,
     ).toBeGreaterThan(-1);
     expect(
-      companyAt,
-      `the ${label} company row sits right below it`,
+      actionsAt,
+      `the ${label} action pair follows the wordmark row`,
     ).toBeGreaterThan(brandAt);
     expect(
+      searchAt,
+      `the ${label} Search icon sits beside the toggle`,
+    ).toBeGreaterThan(actionsAt);
+    expect(
       toggleAt,
-      `the ${label} toggle closes the top block`,
-    ).toBeGreaterThan(companyAt);
+      `the ${label} toggle closes the top action pair`,
+    ).toBeGreaterThan(searchAt);
     expect(block, `the ${label} top block paints the real wordmark`).toContain(
       "<ThreadsWordmark",
     );
@@ -503,15 +509,29 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
       `the ${label} wordmark collapses on the sidebar state`,
     ).toContain("collapsed={!sidebarOpen}");
   }
-  const bootTop = topBlock(boot);
+  const panelBlock = (source: string) => {
+    const start = source.indexOf('className="shell-sidebar-content"');
+    if (start < 0) return "";
+    const end = source.indexOf('className="shell-sidebar-footer"', start);
+    return end < 0 ? "" : source.slice(start, end);
+  };
+  const bootPanel = panelBlock(boot);
   expect(
-    bootTop.indexOf("company-switcher-rail"),
+    bootPanel.indexOf("company-switcher-rail"),
     "the closed boot keeps the compact company mark in the top company row",
-  ).toBeGreaterThan(bootTop.indexOf('className="shell-company-row"'));
+  ).toBeGreaterThan(bootPanel.indexOf('className="shell-company-row"'));
   expect(
-    bootTop,
+    bootPanel,
     "the boot company row also paints the open company pill",
   ).toContain("company-switcher-sidebar");
+  expect(
+    bootPanel,
+    "the wide Search bar no longer sits inside the rounded panel",
+  ).not.toContain("shell-search-trigger");
+  expect(
+    panelBlock(shell),
+    "the loaded wide Search bar no longer sits inside the rounded panel",
+  ).not.toContain("shell-search-trigger");
   const bootFooterAt = boot.indexOf('className="shell-sidebar-footer"');
   expect(bootFooterAt).toBeGreaterThan(-1);
   expect(

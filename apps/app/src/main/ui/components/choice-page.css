@@ -365,22 +365,18 @@
     display: none;
   }
 }
-/* Wide command palette. The top edge stays fixed so the search field never
-   moves while results arrive or filters change; the list grows downward and
-   scrolls inside the palette. Matches the app's flat surface radius, sidebar
-   row geometry, and calm tonal hierarchy with no nested border soup. */
+/* Wide command palette. Centered like the app's wide dialogs with a fixed
+   clamped height so the search field never jumps while results arrive or
+   filters change; the list scrolls inside the palette. Matches the app's flat
+   surface radius, sidebar row geometry, and calm tonal hierarchy with no
+   nested border soup. */
 .page-launcher.ui-dialog {
   --palette-w: 640px;
   --palette-max-h: 560px;
-  --palette-top: calc(
-    max(var(--safe-area-inset-top), var(--chrome-top-inset)) +
-      max(var(--space-group), 11dvh)
-  );
   --palette-inline: var(--space-4);
   --palette-row-active: var(--accent);
   --palette-row-active-fg: var(--accent-foreground);
   --radius-menu-item: var(--radius-control);
-  top: var(--palette-top);
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -392,10 +388,19 @@
     )
   );
   max-width: none;
+  height: min(
+    var(--palette-max-h),
+    calc(
+      100dvh - var(--space-8) -
+        max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
+        var(--safe-area-inset-bottom)
+    )
+  );
   max-height: min(
     var(--palette-max-h),
     calc(
-      100dvh - var(--palette-top) - var(--space-group) -
+      100dvh - var(--space-8) -
+        max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
         var(--safe-area-inset-bottom)
     )
   );
@@ -405,8 +410,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  translate: -50% 0;
-  transform-origin: top center;
+  transform-origin: center;
 }
 
 /* Dark mode popovers sit above the canvas, so step the active row cleanly
