@@ -5,7 +5,6 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { useLocation } from "react-router-dom";
 import { Search } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -94,31 +93,6 @@ export function useAnchorVisible<T extends HTMLElement>(
 }
 
 /**
- * The workspace areas search covers, in the order the Search filters list
- * them. A route opens the page on its own area, so tapping the circle on
- * Receipts starts on Receipts instead of making the person narrow it by hand.
- */
-const ROUTE_SEARCH_FILTERS: readonly (readonly [string, SearchFilterId])[] = [
-  ["/orders", "orders"],
-  ["/challans", "challans"],
-  ["/masters", "masters"],
-  ["/settings", "settings"],
-];
-
-/**
- * The Search page's starting filter for a route. Everything that is not a
- * workspace area of its own, such as Home or the recycle bin, starts on All so
- * the person sees every match.
- */
-export function routeSearchFilter(pathname: string): SearchFilterId {
-  const path = pathname.replace(/\/+$/, "") || "/";
-  for (const [prefix, filter] of ROUTE_SEARCH_FILTERS) {
-    if (path === prefix || path.startsWith(`${prefix}/`)) return filter;
-  }
-  return "all";
-}
-
-/**
  * The workspace routes whose register mounts a Filter control. The phone
  * Search row shows its Filter circle only on those screens, so Color recipes,
  * Masters, Home and Settings keep a clean pill beside the Close circle with
@@ -143,10 +117,10 @@ export function routeHasFilterControl(pathname: string): boolean {
  * The one phone search on the shell's bottom edge.
  *
  * Below 768px it renders a solid circle with a crisp hairline border at the
- * bottom left, level with the bottom-right primary action. Tapping it opens the dedicated Search page,
- * already narrowed to the area the person is standing in. It lives outside
- * `.shell-scroll` and outside `PageTransitionStage`, so a route transform can
- * never become its containing block.
+ * bottom left, level with the bottom-right primary action. Tapping it opens the
+ * dedicated Search page on All, never narrowed to the page the person left. It
+ * lives outside `.shell-scroll` and outside `PageTransitionStage`, so a route
+ * transform can never become its containing block.
  */
 export function PhoneBottomSearch({
   openSearch,
@@ -161,7 +135,6 @@ export function PhoneBottomSearch({
   occluded?: boolean;
 }) {
   const phone = useFormFactor();
-  const location = useLocation();
   const circleRef = useRef<HTMLButtonElement | null>(null);
   if (!phone) return null;
   return (
@@ -179,9 +152,7 @@ export function PhoneBottomSearch({
         className="mobile-shell-circle mobile-search-circle"
         aria-label="Search"
         inert={occluded}
-        onClick={() =>
-          openSearch(circleRef.current, routeSearchFilter(location.pathname))
-        }
+        onClick={() => openSearch(circleRef.current, "all")}
       >
         <Search aria-hidden />
       </Button>

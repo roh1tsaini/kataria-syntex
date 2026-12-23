@@ -205,9 +205,9 @@ describe("planPageTransition", () => {
     ).toBeNull();
   });
 
-  test("a route change swaps instantly with a scroll reset on wide", () => {
+  test("a route change morphs size with a scroll reset on wide", () => {
     expect(planPageTransition("/orders", "/challans", wide)).toEqual({
-      kind: "instant",
+      kind: "morph",
       resetScroll: true,
     });
   });

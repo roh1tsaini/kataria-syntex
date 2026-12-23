@@ -1,11 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import {
-  isAnchorVisible,
-  routeHasFilterControl,
-  routeSearchFilter,
-} from "./phone-bottom-search";
+import { isAnchorVisible, routeHasFilterControl } from "./phone-bottom-search";
 import { patchSearchState, startingSearch } from "./choice-page";
 
 const here = import.meta.dirname;
@@ -83,38 +79,6 @@ test("a hidden, inert or exiting ancestor takes the anchor away", () => {
   ).toBe(true);
 });
 
-/* ------------------------------------------------------------------ */
-/* Where the Search page starts                                         */
-/* ------------------------------------------------------------------ */
-
-test("a workspace route opens the Search page on its own category", () => {
-  expect(routeSearchFilter("/orders")).toBe("orders");
-  expect(routeSearchFilter("/orders/KS-1")).toBe("orders");
-  expect(routeSearchFilter("/challans")).toBe("challans");
-  expect(routeSearchFilter("/challans/9")).toBe("challans");
-  expect(routeSearchFilter("/masters")).toBe("masters");
-  expect(routeSearchFilter("/masters/parties")).toBe("masters");
-  expect(routeSearchFilter("/settings")).toBe("settings");
-  expect(routeSearchFilter("/settings/account")).toBe("settings");
-});
-
-test("every other route starts on All", () => {
-  // Home and the bin hold no records of one category, so narrowing the
-  // page there would only hide matches. `/devices` forwards to Settings,
-  // whose own route seeds the settings chip.
-  for (const pathname of ["/", "/recycle-bin", "/whatsapp", ""])
-    expect(routeSearchFilter(pathname)).toBe("all");
-  // A trailing slash still names the same page.
-  expect(routeSearchFilter("/orders/")).toBe("orders");
-  expect(routeSearchFilter("/")).toBe("all");
-  // A lookalike segment is not the area itself.
-  expect(routeSearchFilter("/orders-archive")).toBe("all");
-  expect(routeSearchFilter("/mastersheet")).toBe("all");
-  // Color recipes keeps no filter chip of its own, so its route starts on All.
-  expect(routeSearchFilter("/color-recipes")).toBe("all");
-  expect(routeSearchFilter("/color-recipes/shades")).toBe("all");
-});
-
 test("only screens with a register Filter control show the Search Filter circle", () => {
   for (const pathname of [
     "/orders",
@@ -150,9 +114,9 @@ test("only screens with a register Filter control show the Search Filter circle"
 /** The scope's own store before any session has written to it. */
 const NO_SESSION = { id: "", ...startingSearch(false) };
 
-test("a fresh route-seeded session keeps its category as the person types", () => {
-  // Opening Search from Orders seeds Orders. The first keystroke must not
-  // fall back to All, or the page would silently widen under the words.
+test("an explicitly seeded session keeps its category as the person types", () => {
+  // A person can choose Orders in the filter sheet. The first keystroke must
+  // not fall back to All, or the page would silently widen under the words.
   const seed = startingSearch(true, "orders");
   expect(seed.filter).toBe("orders");
   expect(seed.highlighted).toBe(-1);
@@ -221,11 +185,10 @@ test("the bottom search keeps the hooks and labels neighbours rely on", () => {
   expect(source).toContain(
     'className="mobile-shell-circle mobile-search-circle"',
   );
-  // One control, one name: the circle always opens the Search page.
+  // One control, one name: the circle always opens the Search page on All.
   expect(source).toContain('aria-label="Search"');
-  expect(source).toContain(
-    "openSearch(circleRef.current, routeSearchFilter(location.pathname))",
-  );
+  expect(source).toContain('openSearch(circleRef.current, "all")');
+  expect(source).not.toContain("routeSearchFilter");
   // The page underneath is inert while the Search page owns the screen.
   expect(source).toContain("inert={occluded}");
   expect(source).toContain("data-occluded={occluded");

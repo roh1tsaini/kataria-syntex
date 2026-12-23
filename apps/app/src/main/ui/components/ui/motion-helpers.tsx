@@ -37,6 +37,9 @@ const SMALL_VIEW_NODES_WIDE = 1500;
  * the whole list on every frame, for a movement nobody can follow anyway.
  */
 const VIEW_SWITCH_HEIGHT_MORPH_MAX = 72;
+// Route summaries and tables can differ much more than sibling views. Keep a
+// larger but bounded glide for those page changes, while huge jumps stay instant.
+const ROUTE_HEIGHT_MORPH_MAX = 640;
 
 /**
  * The outgoing subtree copied for a transition, or null when it is at or
@@ -76,13 +79,14 @@ function prepareGhostClone(source: HTMLElement): HTMLElement | null {
 type PageTransitionSnapshot =
   | { kind: "instant"; resetScroll: boolean }
   | {
-      kind: "push" | "pop";
+      kind: "push" | "pop" | "morph";
       resetScroll: boolean;
       /** Null for a large outgoing page, which is not copied. */
       clone: HTMLElement | null;
       prevTopOffset: number;
       prevLeftOffset: number;
       prevFrameWidth: number;
+      prevFrameHeight: number;
       viewportWidth: number;
       viewportHeight: number;
     };
@@ -96,9 +100,10 @@ type PageTransitionStageProps = {
 
 /**
  * Coordinates page transitions without unmounting retained route state:
- * - Route change: instant swap at full opacity with a scroll reset. The
- *   outgoing page is never copied, so no synchronous clone stalls the
- *   commit and the incoming page never hides behind a fade.
+ * - Wide route change: crossfade the outgoing page and morph a bounded height
+ *   difference, while the incoming page stays fully opaque. Large pages skip
+ *   the clone so a route commit never stalls on a deep copy.
+ * - Phone route change: instant swap at full opacity with a scroll reset.
  * - Phone `?task=` or Settings `?section=` depth change: iOS push/pop slide
  *   with underlay shift and dim. The incoming page never fades from
  *   transparent.
@@ -115,6 +120,7 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
   private readonly ghostRef = createRef<HTMLDivElement>();
   private animations: Animation[] = [];
   private activeGhost: HTMLElement | null = null;
+  private morphResizeObserver: ResizeObserver | null = null;
   private reducedQuery: MediaQueryList | null = null;
 
   private readonly handleReducedChange = () => {
@@ -132,6 +138,8 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
   }
 
   private clearTransition() {
+    this.morphResizeObserver?.disconnect();
+    this.morphResizeObserver = null;
     for (const animation of this.animations) {
       animation.cancel();
     }
@@ -142,6 +150,11 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     if (frame) {
       frame.classList.remove("shell-page-push-in");
       frame.style.removeProperty("z-index");
+    }
+    const stage = this.stageRef.current;
+    if (stage) {
+      stage.style.removeProperty("height");
+      delete stage.dataset.switchingHeight;
     }
   }
 
@@ -172,6 +185,7 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
       prevTopOffset: scrollRect ? frameRect.top - scrollRect.top : 0,
       prevLeftOffset: scrollRect ? frameRect.left - scrollRect.left : 0,
       prevFrameWidth: frameRect.width,
+      prevFrameHeight: frameRect.height,
       viewportWidth: scrollRect?.width ?? frameRect.width,
       viewportHeight: scrollRect?.height ?? frameRect.height,
     };
@@ -195,6 +209,108 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     const stage = this.stageRef.current;
     const ghostHost = this.ghostRef.current;
     if (!frame || !stage || typeof frame.animate !== "function") return;
+
+    if (snapshot.kind === "morph") {
+      // A large outgoing page was not copied: keep the incoming page instant
+      // rather than paying for a deep clone or hiding it behind a fade.
+      if (!snapshot.clone || !ghostHost) return;
+      const exitTiming = getMotionTiming("exit");
+      const enterTiming = getMotionTiming("enter");
+      if (exitTiming.duration <= 0 && enterTiming.duration <= 0) return;
+
+      const scrollRect = scroll?.getBoundingClientRect();
+      const stageRect = stage.getBoundingClientRect();
+      const ghost = document.createElement("div");
+      ghost.className =
+        "shell-page-frame shell-page-exit shell-transition-ghost shell-route-morph-ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.inert = true;
+      ghost.style.top = `${scrollRect ? scrollRect.top - stageRect.top : 0}px`;
+      ghost.style.left = `${scrollRect ? scrollRect.left - stageRect.left : 0}px`;
+      ghost.style.width = `${scrollRect?.width ?? snapshot.viewportWidth}px`;
+      ghost.style.height = `${scrollRect?.height ?? snapshot.viewportHeight}px`;
+      ghost.style.zIndex = "2";
+      frame.style.zIndex = "1";
+
+      snapshot.clone.style.position = "absolute";
+      snapshot.clone.style.top = `${snapshot.prevTopOffset}px`;
+      snapshot.clone.style.left = `${snapshot.prevLeftOffset}px`;
+      snapshot.clone.style.width = `${snapshot.prevFrameWidth}px`;
+      ghost.appendChild(snapshot.clone);
+      this.activeGhost = ghost;
+      ghostHost.appendChild(ghost);
+
+      const nextHeight = frame.getBoundingClientRect().height;
+      const heightDelta = Math.abs(nextHeight - snapshot.prevFrameHeight);
+      const heightChanged =
+        heightDelta > 0.5 &&
+        heightDelta <= ROUTE_HEIGHT_MORPH_MAX &&
+        enterTiming.duration > 0 &&
+        typeof stage.animate === "function";
+      stage.style.height = `${snapshot.prevFrameHeight}px`;
+      stage.dataset.switchingHeight = "true";
+
+      const ghostAnim = ghost.animate(
+        [
+          { opacity: 1, transform: "scale(1)" },
+          { opacity: 0, transform: "scale(0.985)" },
+        ],
+        { ...exitTiming, fill: "forwards" },
+      );
+      this.animations.push(ghostAnim);
+      let heightAnim: Animation | null = null;
+      if (heightChanged) {
+        let targetHeight = nextHeight;
+        const animateHeight = (from: number, to: number) => {
+          const animation = stage.animate(
+            [{ height: `${from}px` }, { height: `${to}px` }],
+            enterTiming,
+          );
+          this.animations.push(animation);
+          animation.onfinish = () => {
+            if (this.animations.includes(animation)) {
+              stage.style.removeProperty("height");
+              delete stage.dataset.switchingHeight;
+              this.clearTransition();
+            }
+          };
+          return animation;
+        };
+        heightAnim = animateHeight(snapshot.prevFrameHeight, nextHeight);
+        // The animation owns the height while the natural incoming height is
+        // already underneath it, so the next layout never gets a blank frame.
+        stage.style.removeProperty("height");
+        // A destination can replace its skeleton with records during the morph.
+        // Retarget the live height instead of letting that later read jump.
+        this.morphResizeObserver = new ResizeObserver(() => {
+          if (!heightAnim || !stage.dataset.switchingHeight) return;
+          const latestHeight = frame.getBoundingClientRect().height;
+          if (Math.abs(latestHeight - targetHeight) < 0.5) return;
+          const currentHeight = stage.getBoundingClientRect().height;
+          const previous = heightAnim;
+          this.animations = this.animations.filter(
+            (animation) => animation !== previous,
+          );
+          previous.cancel();
+          targetHeight = latestHeight;
+          heightAnim = animateHeight(currentHeight, targetHeight);
+        });
+        this.morphResizeObserver.observe(frame);
+      } else {
+        stage.style.removeProperty("height");
+        delete stage.dataset.switchingHeight;
+      }
+      ghostAnim.onfinish = () => {
+        if (this.activeGhost === ghost) {
+          ghost.remove();
+          this.activeGhost = null;
+        }
+        if (!heightAnim && this.animations.includes(ghostAnim)) {
+          this.clearTransition();
+        }
+      };
+      return;
+    }
 
     // A large outgoing page was not copied: the incoming page slides in at
     // full opacity, with no ghost under it. Fading it from transparent would

@@ -28,6 +28,10 @@ async function expectPhoneActiveFilter(page: Page, label: string | null) {
   const trigger = searchPage.locator(".search-filter-trigger");
   await expect(searchPage.locator(".search-chips")).toHaveCount(0);
   if (label === null) {
+    if ((await trigger.count()) === 0) {
+      await expect(searchPage.locator(".search-active-filter")).toHaveCount(0);
+      return;
+    }
     await expect(trigger).toHaveAttribute("aria-label", "Filters");
     await expect(trigger).not.toHaveAttribute("data-active", "true");
     await expect(trigger.locator(".mobile-filter-badge")).toHaveCount(0);
@@ -50,9 +54,8 @@ async function expectPhoneActiveFilter(page: Page, label: string | null) {
 
 /**
  * Opens the whole-app search. Wide keeps its sidebar trigger. Phone taps the
- * bottom-left circle, which always opens the dedicated Search page; that page
- * starts on the workspace route's own scope, so a generic search test picks
- * All in the filter sheet first. Screens without a register Filter control
+ * bottom-left circle, which always opens the dedicated Search page on All.
+ * Screens without a register Filter control
  * omit the Filter circle, so any route-seeded scope clears from its chip.
  */
 async function openWholeAppSearch(page: Page, isMobile: boolean) {
@@ -611,80 +614,49 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", async (
   ).toBeVisible();
 });
 
-test("phone search opens on the route's own scope and returns to All from the filter sheet", async ({
+test("phone search opens unscoped on every route and lets the person choose a scope", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone controls only");
   await page.setViewportSize({ width: 390, height: 844 });
   const cases = [
-    {
-      path: "/orders",
-      scope: "Orders",
-      placeholder: "Search orders",
-      filter: true,
-    },
-    // Masters only sorts, so its Search row omits the Filter circle and the
-    // route-seeded scope clears from the active chip.
-    {
-      path: "/masters",
-      scope: "Masters",
-      placeholder: "Search masters",
-      filter: false,
-    },
-    // A page without records of one scope starts on everything.
-    {
-      path: "/recycle-bin",
-      scope: null,
-      placeholder: "Search",
-      filter: true,
-    },
+    { path: "/orders", filter: true },
+    // Masters only sorts, so its Search row omits the Filter circle.
+    { path: "/masters", filter: false },
+    { path: "/recycle-bin", filter: true },
   ];
   for (const item of cases) {
     await page.goto(item.path);
     await page.locator(".mobile-search-circle").click();
     const searchPage = page.getByRole("dialog", { name: "Search" });
     const input = searchPage.getByRole("combobox", { name: "Search" });
-    await expect(input).toHaveAttribute("placeholder", item.placeholder);
+    await expect(input).toHaveAttribute("placeholder", "Search");
     await expect(input).toBeFocused();
+    await expectPhoneActiveFilter(page, null);
     if (item.filter) {
-      await expectPhoneActiveFilter(page, item.scope);
+      await expect(searchPage.locator(".search-filter-trigger")).toBeVisible();
     } else {
       await expect(searchPage.locator(".search-filter-trigger")).toHaveCount(0);
-      const chip = searchPage.getByRole("button", {
-        name: `Remove ${item.scope} filter`,
-        exact: true,
-      });
-      await expect(chip).toBeVisible();
     }
     if (item.path === "/orders") {
-      // Typing on a route-seeded session keeps that route's scope: the words
-      // narrow to orders instead of quietly widening the page to All.
+      // Typing never silently narrows the results to the page that opened Search.
       await input.fill("ORD-1");
-      await expectPhoneActiveFilter(page, "Orders");
-      await expect(input).toHaveAttribute("placeholder", "Search orders");
+      await expectPhoneActiveFilter(page, null);
+      await expect(input).toHaveAttribute("placeholder", "Search");
       const order = searchPage
         .getByRole("listbox", { name: "Search results" })
         .getByRole("option")
         .first();
       await expect(order).toBeVisible();
       await expect(order).toContainText("ORD-1");
-      // The sheet hands focus back to the field after choosing a scope.
-      await expect(input).toBeFocused();
+      await pickPhoneFilter(page, "Orders");
+      await expectPhoneActiveFilter(page, "Orders");
+      await expect(input).toHaveAttribute("placeholder", "Search orders");
       await input.fill("");
     }
-    if (item.filter) {
-      await pickPhoneFilter(page, "All");
-      await expectPhoneActiveFilter(page, null);
-    } else {
-      await searchPage
-        .getByRole("button", {
-          name: `Remove ${item.scope} filter`,
-          exact: true,
-        })
-        .click();
-      await expect(searchPage.locator(".search-active-filter")).toHaveCount(0);
-    }
+    if (item.filter) await pickPhoneFilter(page, "All");
+    await expectPhoneActiveFilter(page, null);
     await expect(input).toHaveAttribute("placeholder", "Search");
     await expect(input).toBeFocused();
     await page.getByRole("button", { name: "Close search" }).click();
@@ -1650,7 +1622,7 @@ test("phone search picks a scope in the filter sheet and clears it from the acti
   const input = searchPage.getByRole("combobox", { name: "Search" });
   const trigger = page.locator(".phone-search-overlay .search-filter-trigger");
   await expect(input).toBeFocused();
-  await expectPhoneActiveFilter(page, "Orders");
+  await expectPhoneActiveFilter(page, null);
   // A touch open must not paint its first quick action as chosen.
   const panel = page.locator(".phone-search-results");
   await expect(panel.locator('[data-highlighted="true"]')).toHaveCount(0);
@@ -1670,18 +1642,18 @@ test("phone search picks a scope in the filter sheet and clears it from the acti
   for (const name of SEARCH_CHIPS) {
     await expect(group.getByRole("radio", { name, exact: true })).toBeVisible();
   }
-  const orders = group.getByRole("radio", { name: "Orders", exact: true });
-  await expect(orders).toHaveAttribute("aria-checked", "true");
-  await expect(orders.locator(".search-filter-option-check")).toBeVisible();
+  const all = group.getByRole("radio", { name: "All", exact: true });
+  await expect(all).toHaveAttribute("aria-checked", "true");
+  await expect(all.locator(".search-filter-option-check")).toBeVisible();
   await expect(
-    group.getByRole("radio", { name: "All", exact: true }),
+    group.getByRole("radio", { name: "Orders", exact: true }),
   ).toHaveAttribute("aria-checked", "false");
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(searchPage).toBeVisible();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await expect(input).toBeFocused();
-  await expectPhoneActiveFilter(page, "Orders");
+  await expectPhoneActiveFilter(page, null);
 
   // Choosing a radio row closes the sheet, sets the scope and updates the
   // Filter circle's badge and label plus the single removable chip.

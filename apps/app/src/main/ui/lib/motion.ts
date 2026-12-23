@@ -367,9 +367,9 @@ export function parseTransitionLocation(href: string): TransitionLocation {
   return parseTransitionLocationFallback(href);
 }
 
-/** A planned page transition: an instant swap or a directional phone slide. */
+/** A planned page transition: an instant swap, a size morph or a phone slide. */
 export type PageTransitionPlan = {
-  kind: "instant" | "push" | "pop";
+  kind: "instant" | "push" | "pop" | "morph";
   resetScroll: boolean;
 };
 
@@ -377,15 +377,16 @@ export type PageTransitionPlan = {
  * Plans the transition between two shell hrefs, purely from the layer each
  * one opens:
  * - Same layer (`null`): the same page stays; nothing animates.
- * - Route change: an instant swap with a scroll reset. The incoming page
- *   paints at full opacity right away; copying the outgoing page or fading
- *   the new one in blanks the page and stalls the commit on large registers.
+ * - Wide route change: a size morph with a scroll reset. The incoming page
+ *   paints at full opacity while the outgoing page crossfades and a bounded
+ *   height difference glides. Large pages skip the clone.
+ * - Phone route change: an instant swap with a scroll reset.
  * - Wide `?task=`/`?section=` change: an instant swap without a scroll
  *   reset, so task opens and closes feel crisp and the page frame never
  *   drops below full opacity. A transformed page frame would also become the
  *   containing block for every fixed layer inside it, and a fade from
  *   transparent would show a blank frame, so a page push slides on phone and
- *   on wide a task layer or a route change appears at once.
+ *   on wide a task layer appears at once while a route change uses the morph.
  * - Phone `?task=`/`?section=` depth change: directional `push` and `pop`
  *   slides. A same-depth change swaps instantly.
  * - Reduced motion: always an instant swap.
@@ -399,6 +400,9 @@ export function planPageTransition(
   const next = parseTransitionLocation(nextHref);
   if (prev.layerKey === next.layerKey) return null;
   if (prev.pathname !== next.pathname) {
+    if (!options.phone && !options.reduced) {
+      return { kind: "morph", resetScroll: true };
+    }
     return { kind: "instant", resetScroll: true };
   }
   if (options.reduced) return { kind: "instant", resetScroll: false };

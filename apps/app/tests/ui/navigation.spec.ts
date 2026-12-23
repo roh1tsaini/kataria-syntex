@@ -444,11 +444,15 @@ test("Workspace navigation lists every work area in the wide sidebar, collapsed 
   ).toBeVisible();
 });
 
-test("page navigation runs a sequenced fade without overlapping text", async ({
+test("page navigation morphs size without fading the incoming page", async ({
   page,
   isMobile,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/orders");
+  await expect(
+    page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
+  ).toBeVisible();
   const scroll = page.locator(".shell-scroll");
   await scroll.evaluate((element) => {
     element.scrollTop = 200;
@@ -464,7 +468,8 @@ test("page navigation runs a sequenced fade without overlapping text", async ({
       const stage = document.querySelector(".shell-page-stage");
       if (!stage) throw new Error("Missing page stage");
       let sawExitGhost = false;
-      let doubleExposed = false;
+      let sawHeightMorph = false;
+      let liveFaded = false;
       const checkOverlap = () => {
         const ghost = stage.querySelector<HTMLElement>(
           ".shell-transition-ghost",
@@ -473,10 +478,23 @@ test("page navigation runs a sequenced fade without overlapping text", async ({
           ".shell-page-frame:not(.shell-page-exit)",
         );
         if (ghost) sawExitGhost = true;
+        const transition = stage.querySelector(".shell-page-transition");
+        if (
+          transition
+            ?.getAnimations()
+            .some(
+              (animation) =>
+                animation.effect instanceof KeyframeEffect &&
+                animation.effect
+                  .getKeyframes()
+                  .some((frame) => frame.height !== undefined),
+            )
+        ) {
+          sawHeightMorph = true;
+        }
         if (ghost && live) {
-          const ghostOpacity = Number(getComputedStyle(ghost).opacity);
           const liveOpacity = Number(getComputedStyle(live).opacity);
-          if (ghostOpacity > 0.1 && liveOpacity > 0.1) doubleExposed = true;
+          if (liveOpacity < 0.98) liveFaded = true;
         }
       };
       const observer = new MutationObserver(checkOverlap);
@@ -496,18 +514,33 @@ test("page navigation runs a sequenced fade without overlapping text", async ({
         }
       }
       observer.disconnect();
+      const transition = stage.querySelector(".shell-page-transition");
+      const live = stage.querySelector(
+        ".shell-page-frame:not(.shell-page-exit)",
+      );
+      const heightSettled =
+        transition && live
+          ? Math.abs(
+              transition.getBoundingClientRect().height -
+                live.getBoundingClientRect().height,
+            ) < 1
+          : false;
       return {
         sawExitGhost,
-        doubleExposed,
+        sawHeightMorph,
+        liveFaded,
+        heightSettled,
         reachedDestination: newPageAt !== null,
       };
     });
 
   expect(transition.reachedDestination).toBe(true);
-  // Route changes swap instantly at full opacity (design.md Section 3.2):
-  // no outgoing ghost is copied, so the two pages never paint together.
-  expect(transition.sawExitGhost).toBe(false);
-  expect(transition.doubleExposed).toBe(false);
+  // Wide route changes crossfade the outgoing page while the incoming page
+  // stays fully opaque. Phone route changes remain instant.
+  expect(transition.sawExitGhost).toBe(!isMobile);
+  expect(transition.sawHeightMorph).toBe(!isMobile);
+  expect(transition.liveFaded).toBe(false);
+  expect(transition.heightSettled).toBe(true);
   await expect(
     page.getByRole("heading", { name: "Masters", exact: true }),
   ).toBeVisible();

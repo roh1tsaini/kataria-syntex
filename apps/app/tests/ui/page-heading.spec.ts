@@ -459,6 +459,58 @@ test("phone settings use the open section title and clear it on Back", async ({
   ).toHaveCount(1);
 });
 
+test("phone title fades the old words out before the new words appear", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone title transition");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/orders");
+  const topic = page.locator(".mobile-shell-header .shell-page-topic");
+  await expect(topic).toHaveText("Orders");
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  const result = await page
+    .getByRole("link", { name: "Masters", exact: true })
+    .filter({ visible: true })
+    .evaluate(async (element) => {
+      const topic = document.querySelector(
+        ".mobile-shell-header .shell-page-topic",
+      );
+      if (!topic) throw new Error("Missing phone title");
+      if (!(element instanceof HTMLAnchorElement))
+        throw new Error("Missing Masters link");
+      let overlap = false;
+      let sawLeaving = false;
+      let sawIncoming = false;
+      const start = performance.now();
+      element.click();
+      while (performance.now() - start < 550) {
+        const labels = [
+          ...topic.querySelectorAll(".shell-page-topic-label"),
+        ].map((label) => ({
+          text: label.textContent ?? "",
+          opacity: Number(getComputedStyle(label).opacity),
+        }));
+        if (labels.length === 2) {
+          sawLeaving ||= labels[0].opacity > 0.05;
+          sawIncoming ||= labels[1].opacity > 0.05;
+          if (labels.every((label) => label.opacity > 0.05)) overlap = true;
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      return { overlap, sawLeaving, sawIncoming };
+    });
+  expect(result).toEqual({
+    overlap: false,
+    sawLeaving: true,
+    sawIncoming: true,
+  });
+  await expect(topic).toHaveText("Masters");
+  await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
+});
+
 test("centered phone title fits 390px and 320px including 150% text", async ({
   page,
   isMobile,

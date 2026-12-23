@@ -529,6 +529,12 @@
   position: relative;
   min-width: 0;
 }
+.shell-page-transition[data-switching-height="true"] {
+  overflow: hidden;
+}
+.shell-route-morph-ghost {
+  transform-origin: center top;
+}
 .shell-transition-ghost-host {
   position: absolute;
   inset: 0;

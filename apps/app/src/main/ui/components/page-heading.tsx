@@ -164,8 +164,9 @@ function setHeaderFlag(header: HTMLElement, name: string, on: boolean) {
 
 /**
  * The phone header's centered title. It stays visible whenever the active page
- * registers a title, or when `pinnedTitle` (such as Calculator) takes over, and
- * subtly crossfades in place when the title changes.
+ * registers a title, or when `pinnedTitle` (such as Calculator) takes over. On a
+ * title change the old words leave before the new words arrive, so two labels
+ * never stay readable over one another.
  */
 export function ScrolledPageTitle({
   active,
@@ -216,8 +217,9 @@ export function ScrolledPageTitle({
     setCrossfade({ leaving: previous.text, gen: crossfadeGenRef.current });
   }, [active, title, reduced]);
 
-  // One crossfade at a time: a rapid page or Calculator toggle cancels the
-  // previous pair and its timer so the header settles on one label.
+  // One fade-through at a time: a rapid page or Calculator toggle cancels the
+  // previous pair and its timer so the header settles on one label. The incoming
+  // label waits for the outgoing label's exit, rather than overlapping it.
   useLayoutEffect(() => {
     if (!crossfade) return;
     const incoming = labelRef.current;
@@ -243,6 +245,7 @@ export function ScrolledPageTitle({
         incoming.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: open.duration,
           easing: open.easing,
+          delay: exit.duration,
           fill: "backwards",
         }),
       );
@@ -252,7 +255,7 @@ export function ScrolledPageTitle({
         setCrossfade((current) =>
           current?.gen === crossfade.gen ? null : current,
         ),
-      Math.max(open.duration, exit.duration) + 16,
+      exit.duration + open.duration + 16,
     );
     return () => {
       window.clearTimeout(timer);
