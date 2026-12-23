@@ -1,7 +1,7 @@
 name: Pipeline
 
 # plan -> [checks, web-ci, app-tests, app-build, browser] -> gate
-# gate -> [deploy-web, desktop matrix, android]
+# gate -> [deploy-web, desktop matrix, android (native releases only)]
 # [desktop, android] -> publish-releases -> deploy-app
 #
 # The plan job reads the changed paths and decides which lanes run, so a push
@@ -9,8 +9,11 @@ name: Pipeline
 # skips deploys entirely. `gate` fails when a planned lane did not run or an
 # unplanned lane did, so routing can never hide a broken target. Deploys keep
 # `gate` as an ancestor: nothing reaches Cloudflare or R2 with a failed lane.
-# Routine main pushes deploy the app without native publication; release
-# pushes require successful publication first. See DEPLOY.md Section 4.
+# Routine main pushes deploy the app without publication; a version release
+# publishes a web bundle and desktop installers, and Android packaging runs
+# only for native Android changes, the initial release or explicit native
+# targets. A planned release deploys the app only after publication succeeds.
+# See DEPLOY.md Section 4.
 
 on:
   workflow_dispatch:
@@ -662,6 +665,8 @@ jobs:
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+          UPDATE_KEY_ID: ${{ vars.UPDATE_KEY_ID }}
         run: |
           set -euo pipefail
           if [ -z "$ANDROID_KEY_BASE64" ]; then
@@ -670,6 +675,10 @@ jobs:
           fi
           if [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
             echo "::error::ANDROID_KEY_ALIAS or ANDROID_KEY_PASSWORD secret is missing."
+            exit 1
+          fi
+          if [ -z "$UPDATE_PUBLIC_KEY" ] || [ -z "$UPDATE_KEY_ID" ]; then
+            echo "::error::UPDATE_PUBLIC_KEY and UPDATE_KEY_ID must both be set so the APK pins signed web updates (DEPLOY.md Section 5)."
             exit 1
           fi
           echo "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
@@ -742,6 +751,8 @@ jobs:
         working-directory: apps/android/android
         env:
           APP_URL: ${{ vars.APP_URL }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+          UPDATE_KEY_ID: ${{ vars.UPDATE_KEY_ID }}
         run: |
           # APP_URL may carry a scheme, a port or a path (https://host:8443/x):
           # the manifest's android:host placeholder and BuildConfig.APP_HOST
@@ -753,7 +764,10 @@ jobs:
           APP_HOST="${APP_URL#*://}"
           APP_HOST="${APP_HOST%%:*}"
           APP_HOST="${APP_HOST%%/*}"
-          ./gradlew assembleRelease -PAPP_HOST="$APP_HOST"
+          ./gradlew assembleRelease \
+            -PAPP_HOST="$APP_HOST" \
+            -PUPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY" \
+            -PUPDATE_KEY_ID="$UPDATE_KEY_ID"
 
       - name: Verify the release APK is signed
         working-directory: apps/android/android
@@ -769,26 +783,49 @@ jobs:
           # advertise it, instead of shipping a file every phone rejects.
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
 
+      # Read the native versionName and versionCode from the built APK itself.
+      # Native Android versions are independent of the app/web version, and
+      # publish-releases writes these values into the release manifest.
+      - name: Write Android release metadata
+        working-directory: apps/android/android
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$APK" || { echo "::error::No release APK found under app/build/outputs/apk/release" >&2; exit 1; }
+          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")
+          VERSION_NAME=$(printf '%s\n' "$BADGING" | grep -o "versionName='[^']*'" | head -n 1 | cut -d"'" -f2)
+          VERSION_CODE=$(printf '%s\n' "$BADGING" | grep -o "versionCode='[0-9]*'" | head -n 1 | tr -dc '0-9')
+          if [ -z "$VERSION_NAME" ] || [[ ! "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not read versionName and versionCode from $APK" >&2
+            exit 1
+          fi
+          jq -n --arg version "$VERSION_NAME" --argjson versionCode "$VERSION_CODE" \
+            '{version: $version, versionCode: $versionCode}' > "$(dirname "$APK")/android-meta.json"
+
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ks-biz-app-android
-          path: apps/android/android/app/build/outputs/apk/release/*.apk
+          path: |
+            apps/android/android/app/build/outputs/apk/release/*.apk
+            apps/android/android/app/build/outputs/apk/release/android-meta.json
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
           compression-level: 0
 
   publish-releases:
     name: "Publish releases to R2"
-    # The only writer of release state. Both native legs must succeed:
-    # publishing with a missing installer would advertise an updater feed that
-    # 404s. Routine pushes where the plan saw no new version skip this job;
-    # manual all-target runs publish unconditionally.
+    # The only writer of release state. A release always publishes the web
+    # bundle and desktop installers; the APK is optional and required only
+    # when the plan selected the Android lane. Every planned packaging lane
+    # must succeed before publication starts. Routine pushes where the plan
+    # saw no new version skip this job; manual all/native runs publish.
     needs: [plan, gate, desktop, android]
-    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.publish_releases == 'true' && needs.desktop.result == 'success' && needs.android.result == 'success' }}
-    # Writers of release state take their own fixed group per ref: a queued
-    # publication must never sit in the same group as `deploy-app`, because a
-    # later run's deploy would then cancel it before it published.
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.publish_releases == 'true' && (needs.plan.outputs.run_desktop != 'true' || needs.desktop.result == 'success') && (needs.plan.outputs.run_android != 'true' || needs.android.result == 'success') }}
+    # Writers of release state take their own fixed group per ref: web-only
+    # and native publications serialize here, and a queued publication must
+    # never sit in the same group as `deploy-app`, because a later run's
+    # deploy would then cancel it before it published.
     concurrency:
       group: release-publish-${{ github.ref }}
       cancel-in-progress: false
@@ -811,17 +848,26 @@ jobs:
         run: bun scripts/ci/ensure-r2-bucket.ts
 
       - name: Download release installers only
+        if: ${{ needs.plan.outputs.run_desktop == 'true' || needs.plan.outputs.run_android == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: ks-biz-app-*
           path: dist
           merge-multiple: true
 
-      # latest.json is written last inside the script: a failed artifact or
-      # feed check never moves it, and a cancel before the write leaves the
-      # previous release live. Once it is written the release is complete and
-      # prune is best effort.
-      - name: Generate release info and Electron feeds, publish to R2
+      # The web bundle zips the exact renderer built for this release, so the
+      # published bundle and the deployed Worker assets are the same bytes.
+      - name: Download shared app renderer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ks-app-renderer
+          path: renderer
+
+      # latest.json is written last inside the script: a failed artifact,
+      # feed or signed-envelope check never moves it, and a cancel before the
+      # write leaves the previous release live. Once it is written the
+      # release is complete and prune is best effort.
+      - name: Generate release info, signed web bundle and Electron feeds, publish to R2
         working-directory: apps/app
         env:
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -829,14 +875,22 @@ jobs:
           R2_BUCKET: ks-releases
           VERSION: ${{ needs.plan.outputs.app_version }}
           DIST_DIR: ${{ github.workspace }}/dist
+          RENDERER_DIR: ${{ github.workspace }}/renderer
           RELEASES_ORIGIN: ${{ vars.APP_URL }}
+          PUBLISH_DESKTOP: ${{ needs.plan.outputs.run_desktop == 'true' && '1' || '0' }}
+          PUBLISH_ANDROID: ${{ needs.plan.outputs.run_android == 'true' && '1' || '0' }}
+          MIN_NATIVE_VERSION_CODE: ${{ vars.MIN_NATIVE_VERSION_CODE }}
           ONLY_IF_VERSION_CHANGED: ${{ github.event_name == 'push' && '1' || '0' }}
+          UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+          UPDATE_KEY_ID: ${{ vars.UPDATE_KEY_ID }}
+          UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
         run: bun scripts/publish-releases.ts
 
   deploy-app:
     name: "Deploy app to Cloudflare"
-    # Only a routine push may skip publication. A release with failed native
-    # packaging must not deploy a newer worker against the previous installers.
+    # Only a routine push may skip publication. A release with failed
+    # packaging or publication must not deploy a newer worker against the
+    # previous installers or web bundle.
     needs: [plan, gate, publish-releases]
     if: ${{ !cancelled() && needs.gate.result == 'success' && needs.plan.outputs.deploy_app == 'true' && ((needs.plan.outputs.publish_releases == 'true' && needs['publish-releases'].result == 'success') || (needs.plan.outputs.publish_releases == 'false' && needs['publish-releases'].result == 'skipped')) }}
     # Its own group, separate from `publish-releases`: the `needs` above orders

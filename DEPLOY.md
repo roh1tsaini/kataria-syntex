@@ -85,22 +85,22 @@ Quick setup:
 - `scripts/ci/plan-pipeline.ts` decides every lane from the event and the changed paths. It runs on the pinned Bun with no dependency install, writes the `plan` job outputs and appends the plan summary to the run.
 - Authorized pushes to `main` deploy through the pipeline. Pull request runs execute the same validation lanes without publishing.
 
-| Job                 | Dependency                              | Work                                                                                                 |
-| ------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `plan`              | Checkout with full git history          | Resolve changed paths, versions, cache keys and the live release into lane flags                     |
-| `prune-artifacts`   | `plan`, runs that hand off artifacts    | Delete temporary artifacts from completed Pipeline runs                                              |
-| `checks`            | `plan`                                  | Typecheck and lint affected packages, lint `packages`, check hook scripts, CI scripts and formatting |
-| `web-ci`            | `plan`                                  | Build the website static export, run its tests and keep the export for the deploy                    |
-| `app-tests`         | `plan`                                  | Unit, API and database contracts with coverage                                                       |
-| `app-build`         | `plan`                                  | Build the shared renderer and, when releasing, the Electron bundles                                  |
-| `browser`           | `plan`                                  | Ten concurrent Playwright shards covering all three viewports                                        |
-| `gate`              | All validation lanes                    | Fail unless every planned lane succeeded and every unplanned lane was skipped; write the run summary |
-| `deploy-web`        | `gate`                                  | Download the tested export, ensure the inquiry DB, migrate, deploy the Worker                        |
-| `desktop`           | `gate`, planned native release          | Five concurrent installer targets from the shared renderer and Electron bundles                      |
-| `android`           | `gate`, planned native release          | Sync the shared renderer, sign the APK and verify its signature                                      |
-| `publish-releases`  | `gate`, both native jobs                | Publish installers, feeds and manifest to R2                                                         |
-| `deploy-app`        | `gate`, publication finished or skipped | Check the version floor, set Worker secrets, migrate TiDB, deploy the Worker, register the webhook   |
-| `cleanup-artifacts` | All artifact consumers                  | Delete this run's handoff artifacts and keep the latest 5 Pipeline runs                              |
+| Job                 | Dependency                               | Work                                                                                                 |
+| ------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `plan`              | Checkout with full git history           | Resolve changed paths, versions, cache keys and the live release into lane flags                     |
+| `prune-artifacts`   | `plan`, runs that hand off artifacts     | Delete temporary artifacts from completed Pipeline runs                                              |
+| `checks`            | `plan`                                   | Typecheck and lint affected packages, lint `packages`, check hook scripts, CI scripts and formatting |
+| `web-ci`            | `plan`                                   | Build the website static export, run its tests and keep the export for the deploy                    |
+| `app-tests`         | `plan`                                   | Unit, API and database contracts with coverage                                                       |
+| `app-build`         | `plan`                                   | Build the shared renderer and, when releasing, the Electron bundles                                  |
+| `browser`           | `plan`                                   | Ten concurrent Playwright shards covering all three viewports                                        |
+| `gate`              | All validation lanes                     | Fail unless every planned lane succeeded and every unplanned lane was skipped; write the run summary |
+| `deploy-web`        | `gate`                                   | Download the tested export, ensure the inquiry DB, migrate, deploy the Worker                        |
+| `desktop`           | `gate`, planned release                  | Five concurrent installer targets from the shared renderer and Electron bundles                      |
+| `android`           | `gate`, planned native release           | Sync the shared renderer, sign the APK, verify its signature and record its native version metadata  |
+| `publish-releases`  | `gate`, planned desktop and Android jobs | Publish the signed web bundle, installers, feeds and manifest to R2                                  |
+| `deploy-app`        | `gate`, publication finished or skipped  | Check the version floor, set Worker secrets, migrate TiDB, deploy the Worker, register the webhook   |
+| `cleanup-artifacts` | All artifact consumers                   | Delete this run's handoff artifacts and keep the latest 5 Pipeline runs                              |
 
 - Pushes that change only Markdown, `demos/`, `design-compare/`, `apps/web/design-compare/`, `.gitignore`, `.gitattributes` or `LICENSE` start no run. Pull requests keep every path so the required `gate` check always resolves. `scripts/ci/plan-pipeline.test.ts` fails when that trigger list and the planner's ignored paths disagree, so neither side can drift.
 - A push runs only the lanes its paths reach: `apps/web` builds and deploys the website, app and shared-package changes run the app lanes, and dependency or lockfile changes run everything. `turbo_filters` carries the matching Turbo filters for `checks`.
@@ -115,15 +115,16 @@ Quick setup:
 - `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations and deploys the Worker with `bunx wrangler deploy` from the downloaded export.
 - Each browser shard uses two workers and the built Dev mode bundle that `apps/app/scripts/demo/serve-ui-test.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and commands: [old-spec.md](apps/app/old-spec.md#14-dev--test).
 - Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup, and tolerates artifacts or runs a concurrent job already deleted.
-- Native packaging runs on a planned native release and matching manual dispatch targets, not routine pushes or PRs. Publication downloads only `ks-biz-app-*` installer artifacts.
-- A planned native release deploys the app Worker only after successful `publish-releases`. A routine push deploys it with publication skipped. A failed native release never deploys a newer app Worker.
+- Desktop packaging runs on a planned release and matching manual dispatch targets, not routine pushes or PRs. Android packaging runs only for a release that changes `apps/android/`, the initial release (live manifest returns 404) or explicit `native` and `all` targets; an ordinary app/UI version release publishes its web bundle and desktop installers without forcing an APK. Publication downloads `ks-biz-app-*` installers when desktop or Android ran and `ks-app-renderer` for the web bundle.
+- A planned release deploys the app Worker only after successful `publish-releases`. A routine push deploys it with publication skipped. A failed release or publication never deploys a newer app Worker.
 - Before app migration and deployment, `deploy-app` checks that the live manifest satisfies `minAppVersion` (cache bypassed, two transient-error retries, fails on invalid or insufficient version).
 - `deploy-app` writes the four Worker secrets in one `wrangler secret bulk` call built by `jq` in the pipeline, so no secret reaches a log line or a file on disk.
-- Only `publish-releases` writes R2 release state. Order: upload artifacts, run artifact smoke checks (stored sizes and APK SHA-256), upload Electron feeds, run feed smoke checks, write `latest.json` (activates release), prune old objects (best effort). Failed checks leave the active manifest unchanged; feed-check failure restores active feeds.
+- Only `publish-releases` writes R2 release state. Order: upload versioned immutable artifacts (web bundle zip, APK and desktop installers), run artifact smoke checks (stored sizes and GET SHA-256 for the zip and APK), upload Electron feeds and run feed smoke checks, upload the signed web-bundle envelope and verify its signature and payload with `UPDATE_PUBLIC_KEY`, write `latest.json` (activates release), prune old objects (best effort). A failed check leaves the previous manifest live; failures during activation restore the previous feeds, signed envelope and manifest. Retention keeps the active signed envelope, its referenced bundle, and every artifact referenced by the active manifest (including a carried-forward APK or desktop build) and their blockmaps.
+- `release-publish-*` serializes web-only and native publication so one release cannot overwrite another's metadata or retention; `deploy-app-*` holds a separate fixed group ordered after publication by `needs`.
 - Jobs have explicit timeouts. Temporary handoff artifacts retain for 1 day as a cleanup fallback; R2 remains release distribution.
 - Planned release safeguards:
   - R2 budget: verify account-wide free allowance headroom, bound publication storage/operations (including release overlap and failed-upload cleanup) and refuse over-budget publication while preserving the last working release. Evidence and allowances: [S16](SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance) and [old-spec.md](apps/app/old-spec.md#11-infra-facts).
-  - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Requirements and rollout plan: [old-spec.md](apps/app/old-spec.md#12-updates--versioning) and [backlog.md](apps/app/backlog.md).
+  - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Setup: Update signing below. Requirements: [old-spec.md](apps/app/old-spec.md#12-updates--versioning) and [backlog.md](apps/app/backlog.md).
 
 ## 5. Android signing
 
@@ -143,6 +144,28 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 
 - CI decodes the key into `apps/android/android/keystore.properties` on the runner, builds the release APK with Gradle and verifies its signature with `apksigner`. Missing signing secrets fail the job.
 - Native targets, application ID, permissions and version code: [old-spec.md](apps/app/old-spec.md#52-android-native-project).
+
+### Update signing
+
+- The web bundle envelope is signed with a separate ECDSA P-256 key, never the Android APK keystore or Cloudflare credentials.
+- GitHub settings under **Settings > Secrets and variables > Actions**:
+
+| Setting                      | Kind     | Value                                                                                             |
+| ---------------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `UPDATE_SIGNING_PRIVATE_KEY` | Secret   | ECDSA P-256 private key, PKCS#8 PEM or base64 DER; never printed or committed                     |
+| `UPDATE_KEY_ID`              | Variable | Short stable key identifier embedded in the signed envelope                                       |
+| `UPDATE_PUBLIC_KEY`          | Variable | ECDSA P-256 public key, SPKI PEM or base64 DER; pinned by native clients and used by CI to verify |
+
+- Generate the pair privately, for example with OpenSSL:
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out update-signing-key.pem
+openssl pkcs8 -topk8 -nocrypt -in update-signing-key.pem -out update-signing-key.pkcs8.pem
+openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
+```
+
+- CI signs the exact UTF-8 `payload` JSON string with ECDSA P-256 and SHA-256, encodes the DER signature as base64, and verifies the result with `UPDATE_PUBLIC_KEY` before activation. The Android job passes `UPDATE_PUBLIC_KEY` and `UPDATE_KEY_ID` to Gradle as build properties so the APK pins the same verification key. The private key never reaches a log line, shell argument echo or committed file.
+- Cross-runtime verification: before rollout, verify one CI-produced envelope and a fixed test vector in Node (`crypto.verify("sha256", payloadBytes, { key, dsaEncoding: "der" }, signature)`), OpenSSL (`openssl dgst -sha256 -verify update-public-key.pem -signature signature.der payload.json`) and Android (`Signature.getInstance("SHA256withECDSA")` over the exact UTF-8 payload bytes, DER signature). Keep the public key pinned in native builds; never trust a key fetched only from release hosting.
 
 ## Database setup
 
@@ -186,11 +209,18 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 ## Releases
 
 - Version bumps and pushes follow [AGENTS.md](AGENTS.md) Section 4.0.1.
-- Pushing to `main` with a version above the live manifest, or when the live manifest returns HTTP 404 (first release), plans both native legs, publishes the release and then deploys the app Worker.
+- Pushing to `main` with a version above the live manifest, or when the live manifest returns HTTP 404 (first release), plans a release and then deploys the app Worker. An ordinary app/UI version release publishes the signed web bundle and desktop installers without forcing Android packaging; a release that changes `apps/android/`, the initial release and explicit `native` or `all` targets also package and publish the APK.
 - A transient network error, an exhausted retry, or a manifest error that is not a 404 fails the plan instead of guessing a release, so a broken version check never publishes a downgrade or a duplicate.
-- An unchanged version skips native desktop and Android packaging and records the reason in the plan summary; the rest of the plan still runs, so app changes deploy the app Worker without rebuilding installers. Bump `apps/app` version to rebuild them.
-- A version below the live release fails the plan as a downgrade.
-- Manual dispatch `targets`: `auto` applies the same path routing as a push, `web` and `app` build and deploy that target, `desktop` and `android` package that platform only, `native` releases both native legs, publishes them and deploys the app, `all` runs every lane with full checks and deploys every target, and `validate` runs every validation lane without deploying. `web`, `app`, `native` and `all` must run from `main`.
+- An unchanged version skips desktop, Android and web-bundle publication and records the reason in the plan summary; the rest of the plan still runs, so app changes deploy the app Worker without rebuilding installers. Bump `apps/app` version to publish a release.
+- A version below the live release fails the plan as a downgrade. Publication also refuses an app/web downgrade and an Android `versionCode` below the live manifest.
+- Web bundle and native Android versions are independent. `apps/app` `version` is the app/web version and the top-level manifest `version`; the APK's own `versionName` and `versionCode`, read from the built APK into `android-meta.json`, are published as `android.version` and `android.versionCode`. A web-only release carries forward the previous `android` metadata and APK so phones keep the latest native build.
+- Every web bundle declares `minNativeVersionCode`, read from `minNativeVersionCode` in `apps/app/package.json` (or `MIN_NATIVE_VERSION_CODE` when set). It must be a positive Android versionCode; publication fails when it is missing. Keep it unchanged for ordinary web releases. Raise it only when the web bundle needs a newer native capability, in the same release as the `apps/android/` change that publishes that capability.
+- R2 layout and manifest contract:
+  - `app/android/latest.json`: `version` (app/web), `releasedAt`, `web.manifest` (`/releases/app/android/bundles/latest.json`), optional `android` with `apk`, `sha256`, `size`, `version` and numeric `versionCode`, and `desktop` installer paths. A platform key appears only when published or carried forward from the active manifest.
+  - `app/android/bundles/Threads-<version>.zip`: deterministic zip of the built `apps/app/dist` renderer, including `index.html` and `assets`, served immutable with `application/zip`.
+  - `app/android/bundles/latest.json`: signed envelope `{ "schema": 1, "keyId": "...", "payload": "...", "signature": "..." }`. `payload` is the exact UTF-8 JSON string signed with ECDSA P-256 SHA-256; `signature` is base64 DER. Payload JSON is `{ "schema": 1, "version": "...", "releasedAt": "...", "bundle": "/releases/app/android/bundles/Threads-<version>.zip", "sha256": "...", "size": 123, "minNativeVersionCode": 11000000 }`.
+  - `app/android/Threads-<nativeVersion>.apk`: CI-signed private APK, published only for native Android releases.
+- Manual dispatch `targets`: `auto` applies the same path routing as a push, `web` and `app` build and deploy that target, `desktop` and `android` package that platform only, `native` packages desktop and Android, publishes the web bundle, installers and APK and deploys the app, `all` runs every lane with full checks and deploys every target, and `validate` runs every validation lane without deploying. `web`, `app`, `native` and `all` must run from `main`.
 - Manual `targets: desktop` or `targets: android` builds that target only without publishing a combined release; cleanup removes the temporary artifacts at run end.
 - Installer names, manifest fields, feeds and version floor: [old-spec.md](apps/app/old-spec.md#12-updates--versioning).
 - Windows and Linux packaged installs require `resources/app-update.yml` and a baked feed URL; missing feed config reports `update_feed_missing`.

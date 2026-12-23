@@ -1,7 +1,8 @@
 {
   "name": "@kataria-syntex/biz-app",
-  "version": "1.0",
+  "version": "1.1",
   "minAppVersion": "0.71",
+  "minNativeVersionCode": 1001000,
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -30,6 +31,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@capgo/capacitor-updater": "^8.54.7",
     "@capacitor/app": "^8.1.1",
     "@capacitor/core": "^8.5.2",
     "@capacitor/haptics": "^8.0.0",

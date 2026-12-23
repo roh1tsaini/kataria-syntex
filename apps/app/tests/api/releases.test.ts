@@ -43,9 +43,12 @@ describe("installer and update downloads", () => {
     expect(releaseContentType("setup.EXE")).toBe(
       "application/vnd.microsoft.portable-executable",
     );
+    expect(releaseContentType("Threads-1.0.zip")).toBe("application/zip");
+    expect(releaseContentType("BUNDLE.ZIP")).toBe("application/zip");
   });
   test.each([
     "app/android/latest.json",
+    "app/android/bundles/latest.json",
     "app/desktop/latest.yml",
     "app/desktop/latest-linux.yml",
     "app/desktop/latest-linux-arm64.yml",
@@ -74,6 +77,22 @@ describe("installer and update downloads", () => {
     expect(response.headers.get("accept-ranges")).toBe("bytes");
     expect(response.headers.get("content-length")).toBe("10");
     expect(await response.text()).toBe("0123456789");
+  });
+  test("versioned Android web bundles are immutable zip downloads", async () => {
+    const { env, calls } = bucket();
+    const response = await serveReleases(
+      new Request(
+        "https://app.example.invalid/releases/app/android/bundles/Threads-1.0.zip",
+      ),
+      env,
+    );
+    expect(calls).toEqual(["get:app/android/bundles/Threads-1.0.zip"]);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    expect(response.headers.get("content-type")).toBe("application/zip");
+    expect(response.headers.get("accept-ranges")).toBe("bytes");
   });
   test.each([
     ["bytes=0-3", "0123", "bytes 0-3/10"],

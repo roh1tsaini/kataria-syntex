@@ -9,8 +9,8 @@
  * (`updateAction()` in lib/platform.ts): web reloads (index.html
  * revalidates, so the reload runs the new build), Windows/Linux restart into
  * the silently staged build, macOS downloads the published dmg through the
- * OS browser, Android hands the staged APK to the system installer. Nothing
- * here branches on platform.
+ * OS browser, and Android either restarts into a queued web bundle or hands
+ * a staged APK to the system installer when native code must change.
  *
  * A failed attempt explains itself: the store's `failure` names the step
  * that failed, so a release that is not published yet never reads as "no
@@ -49,7 +49,8 @@ export function UpdateDialog() {
   const checking = useUpdates((s) => s.checking);
   const progress = useUpdates((s) => s.progress);
   const failure = useUpdates((s) => s.failure);
-  const action = updateAction();
+  const androidKind = useUpdates((s) => s.androidKind);
+  const action = androidKind === "web" ? "restart" : updateAction();
   const copy = UPDATE_ACTION_COPY[action];
   const busy = status === "downloading" || status === "installing";
   // The dialog states what it is doing instead of leaving a silent button.
@@ -74,6 +75,7 @@ export function UpdateDialog() {
     failure === "install_blocked" && installAccess === "granted";
   // Android installs only after this app may install updates; ask first.
   const needsInstallAccess =
+    androidKind === "apk" &&
     installEntry !== undefined &&
     (installAccess === "prompt" ||
       installAccess === "denied" ||

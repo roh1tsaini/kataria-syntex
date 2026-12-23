@@ -47,6 +47,24 @@ if (APP_HOST_VALUE =~ /[:\/\\\s]/) {
     )
 }
 
+// Pinned P-256 SPKI key and key id for signed web-bundle metadata. Both are
+// optional so a local build without update keys still compiles and boots; the
+// UpdateSecurity plugin then reports web updates unavailable. PEM headers and
+// whitespace are removed so the same value works from a secret or a property.
+def UPDATE_KEY_ID_VALUE = (project.findProperty('UPDATE_KEY_ID') ?: '').toString().trim()
+def UPDATE_PUBLIC_KEY_VALUE = (project.findProperty('UPDATE_PUBLIC_KEY') ?: '')
+    .toString()
+    .replace('-----BEGIN PUBLIC KEY-----', '')
+    .replace('-----END PUBLIC KEY-----', '')
+    .replace('\\n', '')
+    .replace('\\r', '')
+    .replaceAll(/\s+/, '')
+if (UPDATE_PUBLIC_KEY_VALUE.isEmpty() != UPDATE_KEY_ID_VALUE.isEmpty()) {
+    logger.warn(
+        'UPDATE_PUBLIC_KEY and UPDATE_KEY_ID must both be set for signed web updates; web updates stay unavailable until both are supplied.'
+    )
+}
+
 android {
     namespace = "com.katariasyntex.bizapp"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -66,6 +84,9 @@ android {
         // The same value reaches the installer plugin, which refuses to feed
         // the system installer an APK from any other origin.
         buildConfigField "String", "APP_HOST", "\"${APP_HOST_VALUE}\""
+        // Pinned update metadata verification material. Never log either value.
+        buildConfigField "String", "UPDATE_PUBLIC_KEY", groovy.json.JsonOutput.toJson(UPDATE_PUBLIC_KEY_VALUE)
+        buildConfigField "String", "UPDATE_KEY_ID", groovy.json.JsonOutput.toJson(UPDATE_KEY_ID_VALUE)
         // ARM-only: the app ships to phones, never emulators; dropping x86
         // halves build time and never ships an emulator-only binary.
         ndk {

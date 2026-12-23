@@ -21,6 +21,23 @@ const config: CapacitorConfig = {
     SystemBars: {
       insetsHandling: "disable",
     },
+    // Manual self-hosted web bundle updates: no Capgo Cloud, no automatic
+    // checks and no stats reporting. The app downloads a bundle with
+    // download(), queues it for background or restart with next(), and calls
+    // notifyAppReady() on every launch so a failed startup rolls back.
+    CapacitorUpdater: {
+      autoUpdate: false,
+      updateUrl: "",
+      channelUrl: "",
+      statsUrl: "",
+      allowModifyUrl: false,
+      allowPreview: false,
+      httpsOnly: true,
+      resetWhenUpdate: true,
+      autoDeleteFailed: true,
+      autoDeletePrevious: true,
+      stripShakeMenu: true,
+    },
   },
 };
 

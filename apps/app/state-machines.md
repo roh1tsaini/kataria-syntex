@@ -584,19 +584,22 @@ Invariants:
 
 ### Updates store
 
-`useUpdates` in [updates.ts](src/main/store/updates.ts) holds `status` as `idle`, `checking`, `downloading`, `installing`, `ready` or `error`, plus a `failure` code whose copy lives in `UPDATE_FAILURE_COPY`.
+`useUpdates` in [updates.ts](src/main/store/updates.ts) holds `status` as `idle`, `checking`, `downloading`, `installing`, `ready` or `error`, plus a `failure` code whose copy lives in `UPDATE_FAILURE_COPY`. Android also carries `androidKind`: `web` for a signed web bundle, `apk` for a native package, or null when no compatible artifact is selected.
 
 | From          | To            | Trigger                           | Guard                     |
 | ------------- | ------------- | --------------------------------- | ------------------------- |
 | `idle`        | `checking`    | check tapped, or a required floor | manifest reachable        |
-| `checking`    | `downloading` | newer version found               | not already staged        |
-| `checking`    | `ready`       | a staged file already matches     | version compared          |
+| `checking`    | `downloading` | newer compatible artifact found   | not already staged        |
+| `checking`    | `ready`       | a staged artifact already matches | version and digest match  |
 | `downloading` | `ready`       | bytes written and verified        | checksum and size match   |
 | `downloading` | `error`       | download or verification failed   | failure code set          |
-| `ready`       | `installing`  | install tapped                    | staged file still present |
+| `ready`       | `installing`  | APK install tapped                | staged file still present |
+| `ready`       | reload        | web restart tapped, or background | `next()` bundle is queued |
 | any           | `idle`        | dismissal after a failure         | no install in flight      |
 
-A `downloading` or `installing` status short-circuits a second start, so two taps cannot write the same staged file.
+A `downloading` or `installing` status short-circuits a second start, so two taps cannot write the same staged file. Android chooses a compatible web bundle before considering an APK. APK bytes stage only when the signed web bundle's `minNativeVersionCode` exceeds the installed native build, or when an older manifest has no web pointer. A web `ready` state means `next()` has queued the bundle for backgrounding or restart; only an explicit tap may call `reload()` during the active session. A queued web update and a staged APK both survive a failed later check.
+
+`UpdateSecurityPlugin` verifies the signed envelope and bundle URL in native code before download. `notifyAppReady()` runs on every Android launch before business API requests, and `markWebBundleReady()` advances the native highest-ready version only after that signal. The current ready version may verify again; only an older signed version is rejected as a rollback.
 
 ### Masters store
 
@@ -767,6 +770,7 @@ Failure codes are stable strings (`CODE_*`), never exception text. A failed or c
 
 ### Android supporting plugins
 
+- [UpdateSecurityPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/UpdateSecurityPlugin.kt): verifies the pinned ECDSA signature, exact payload, HTTPS host and bundle path on a background executor, and stores the highest ready web version. Missing local keys disable web updates without blocking app boot or the APK path.
 - [PermissionsPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/PermissionsPlugin.kt): `checkAll`, `check`, `request` and `openSettings`. A settings return is handled with a nullable call.
 - [SecureTokenPlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/SecureTokenPlugin.kt): an encrypted token at rest plus a memory cache. `readToken` and `writeToken` are the only entry points.
 - [LocalCachePlugin.kt](../android/android/app/src/main/kotlin/com/katariasyntex/bizapp/LocalCachePlugin.kt): one background-thread `readAll` over `SharedPreferences.getAll()`, never a per-key round trip.

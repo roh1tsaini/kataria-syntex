@@ -514,16 +514,18 @@ function UpdateRow() {
   const status = useUpdates((s) => s.status);
   const progress = useUpdates((s) => s.progress);
   const failure = useUpdates((s) => s.failure);
+  const androidKind = useUpdates((s) => s.androidKind);
   const [result, setResult] = useState<string | null>(null);
   const [retryInFlight, setRetryInFlight] = useState(false);
 
-  const action = updateAction();
+  const action = androidKind === "web" ? "restart" : updateAction();
   const permissions = useDevicePermissions();
   const installAccess = permissions.supported
     ? (permissions.statuses?.install_packages ?? null)
     : null;
   const needsInstallAccess =
-    installAccess === "prompt" || installAccess === "denied";
+    androidKind === "apk" &&
+    (installAccess === "prompt" || installAccess === "denied");
   // Once Android allows installs, the earlier blocked message is stale.
   const staleInstallBlock =
     failure === "install_blocked" && installAccess === "granted";
@@ -578,7 +580,10 @@ function UpdateRow() {
         hint={
           failure && !staleInstallBlock
             ? UPDATE_FAILURE_COPY[failure]
-            : (result ?? undefined)
+            : (result ??
+              (androidKind === "web" && installable
+                ? "Updates when you leave or reopen the app."
+                : undefined))
         }
       >
         <div className="flex w-full flex-col items-start gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
@@ -590,7 +595,7 @@ function UpdateRow() {
             />
           ) : installable ? (
             <span className="text-(length:--text-meta) tabular-nums text-muted-foreground">
-              v{latestVersion} available
+              v{latestVersion} {androidKind === "web" ? "ready" : "available"}
             </span>
           ) : null}
           {showAction ? (

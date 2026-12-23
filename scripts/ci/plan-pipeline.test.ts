@@ -188,7 +188,7 @@ describe("website and Android changes", () => {
     expect(result.isRelease).toBe(false);
   });
 
-  test("a bumped Android change publishes a native release", () => {
+  test("a bumped Android change publishes a native release with the APK", () => {
     const result = plan(["apps/android/app/src/main/AndroidManifest.xml"], {
       appVersion: "0.72",
       minAppVersion: "0.71",
@@ -198,6 +198,7 @@ describe("website and Android changes", () => {
     expect(result.runDesktop).toBe(true);
     expect(result.publishReleases).toBe(true);
     expect(result.deployApp).toBe(true);
+    expect(deploys(result)).toEqual(["app", "desktop", "android", "releases"]);
     expect(result.turboFilters).toEqual([ANDROID_FILTER, APP_FILTER]);
   });
 });
@@ -304,18 +305,22 @@ describe("business app changes", () => {
     expect(deploys(result)).toEqual(["app"]);
     expect(result.isRelease).toBe(false);
     expect(result.notices).toEqual([
-      "App version 0.71 is already live on R2, so native desktop and Android packaging are skipped. Bump apps/app/package.json version to publish a native release.",
+      "App version 0.71 is already live on R2, so native packaging and web-bundle publication are skipped. Bump apps/app/package.json version to publish a release.",
     ]);
     expect(result.uploadAppRenderer).toBe(true);
   });
 
-  test("an app UI change with a bumped version is a release", () => {
+  test("an app UI change with a bumped version publishes web and desktop without Android packaging", () => {
     const result = plan(["apps/app/src/main/App.tsx"], {
       appVersion: "0.72",
       minAppVersion: "0.71",
     });
     expect(result.isRelease).toBe(true);
-    expect(deploys(result)).toEqual(["app", "desktop", "android", "releases"]);
+    expect(result.runDesktop).toBe(true);
+    expect(result.runAndroid).toBe(false);
+    expect(result.publishReleases).toBe(true);
+    expect(deploys(result)).toEqual(["app", "desktop", "releases"]);
+    expect(result.turboFilters).toEqual([APP_FILTER]);
     expect(result.uploadAppRenderer).toBe(true);
     expect(result.uploadAppElectron).toBe(true);
     expect(result.usesHandoffArtifacts).toBe(true);
@@ -355,16 +360,14 @@ describe("shared packages", () => {
       minAppVersion: "0.71",
     });
     expect(result.checkPackages).toBe(true);
-    expect(result.turboFilters).toEqual([
-      ANDROID_FILTER,
-      APP_FILTER,
-      WEB_FILTER,
-    ]);
+    expect(result.turboFilters).toEqual([APP_FILTER, WEB_FILTER]);
     expect(lanes(result)).toContain("web");
     expect(lanes(result)).toContain("app-browser");
     expect(result.deployWeb).toBe(true);
     expect(result.deployApp).toBe(true);
     expect(result.isRelease).toBe(true);
+    expect(result.runAndroid).toBe(false);
+    expect(result.publishReleases).toBe(true);
   });
 
   test("packages/app-core reaches only the business app", () => {
@@ -373,7 +376,7 @@ describe("shared packages", () => {
       minAppVersion: "0.71",
     });
     expect(result.checkPackages).toBe(true);
-    expect(result.turboFilters).toEqual([ANDROID_FILTER, APP_FILTER]);
+    expect(result.turboFilters).toEqual([APP_FILTER]);
     expect(lanes(result)).toEqual([
       "checks",
       "packages",
@@ -385,6 +388,7 @@ describe("shared packages", () => {
     expect(result.deployWeb).toBe(false);
     expect(result.deployApp).toBe(true);
     expect(result.isRelease).toBe(true);
+    expect(result.runAndroid).toBe(false);
   });
 
   test("an unlisted shared package is treated as shared", () => {
@@ -569,7 +573,7 @@ describe("live release comparison", () => {
     expect(result.deployApp).toBe(true);
   });
 
-  test("a version above the live release publishes", () => {
+  test("a version above the live release publishes a web bundle without Android", () => {
     const result = plan(["apps/app/src/main/App.tsx"], {
       appVersion: "0.72",
       minAppVersion: "0.71",
@@ -577,6 +581,23 @@ describe("live release comparison", () => {
     });
     expect(result.isRelease).toBe(true);
     expect(result.notices).toEqual([]);
+    expect(result.runDesktop).toBe(true);
+    expect(result.runAndroid).toBe(false);
+    expect(result.publishReleases).toBe(true);
+    expect(result.deployApp).toBe(true);
+  });
+
+  test("a version above the live release with an Android change publishes the APK", () => {
+    const result = plan(["apps/android/capacitor.config.ts"], {
+      appVersion: "0.72",
+      minAppVersion: "0.71",
+      liveRelease: { kind: "live", version: "0.71" },
+    });
+    expect(result.isRelease).toBe(true);
+    expect(result.runDesktop).toBe(true);
+    expect(result.runAndroid).toBe(true);
+    expect(result.publishReleases).toBe(true);
+    expect(result.deployApp).toBe(true);
   });
 
   test("a version below the live release refuses to publish a downgrade", () => {

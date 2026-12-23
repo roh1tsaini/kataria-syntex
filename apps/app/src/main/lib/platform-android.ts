@@ -73,15 +73,20 @@ export async function readNativeAndroidVersion(): Promise<string | null> {
 }
 
 /**
- * Android serves the bundle from the APK's assets through synthetic
- * https://localhost responses, and the WebView keeps a cached copy that an APK
- * install does not invalidate, so the app can start up running the build that
- * was just replaced, which also breaks the X-App-Version handshake. Compare
- * the native versionName with the version baked into the bundle that is
- * actually executing; on a mismatch reload once with a version query so the
- * WebView re-reads the new APK's assets.
+ * Only the APK's builtin bundle may need the post-install cache heal. A Capgo
+ * bundle intentionally has a different version from native versionName, so the
+ * old unconditional comparison would reload every web-first update forever.
  */
 export async function reloadOnStaleAndroidBundle(): Promise<void> {
+  try {
+    const { CapacitorUpdater } = await import("@capgo/capacitor-updater");
+    const current = await CapacitorUpdater.current();
+    if (current.bundle.id !== "builtin") return;
+  } catch {
+    // The updater-enabled native shell owns this path. Without it there is no
+    // safe way to distinguish a stale builtin bundle from a live web update.
+    return;
+  }
   const nativeVersion = await readNativeAndroidVersion();
   if (!nativeVersion || nativeVersion === __APP_VERSION__) return;
   if (healAlreadyAttempted(nativeVersion)) return;
@@ -204,6 +209,11 @@ function apkUrl(apiBase: string, manifest: ReleaseManifest): string {
   return `${apiBase}${apk}`;
 }
 
+/** Native APK identity is independent from the top-level web-bundle version. */
+export function androidApkVersion(manifest: ReleaseManifest): string {
+  return manifest.android?.version ?? manifest.version;
+}
+
 /**
  * Background staging: downloads the manifest's APK into app-private cache
  * and verifies its SHA-256 when the manifest carries one. Never opens
@@ -221,7 +231,8 @@ export async function ensureAndroidStaging(
 ): Promise<void> {
   if (detectHost() !== "android") throw new Error("android_only");
   if (!apiBase) throw new Error("manifest_unavailable");
-  if (readStagedApkVersion() === manifest.version) return;
+  const version = androidApkVersion(manifest);
+  if (readStagedApkVersion() === version) return;
   const url = apkUrl(apiBase, manifest);
   const sha256 = manifest.android?.sha256;
   const size = manifest.android?.size;
@@ -239,7 +250,7 @@ export async function ensureAndroidStaging(
       // listener already gone, so the download result stands on its own
     });
   }
-  writeStagedApkVersion(manifest.version);
+  writeStagedApkVersion(version);
 }
 
 /**

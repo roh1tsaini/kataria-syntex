@@ -43,6 +43,8 @@ class MainActivity : BridgeActivity() {
         registerPlugin(AppAppearancePlugin::class.java)
         registerPlugin(LocalCachePlugin::class.java)
         registerPlugin(PermissionsPlugin::class.java)
+        // Signed web-bundle metadata verification and ready-version tracking.
+        registerPlugin(UpdateSecurityPlugin::class.java)
         // IME height and safe areas for the page's keyboard handling: the
         // window draws edge to edge and never resizes for the keyboard.
         registerPlugin(KeyboardInsetsPlugin::class.java)

@@ -125,6 +125,7 @@ export type ChangeEffects = {
   deployWeb: boolean;
   deployApp: boolean;
   needsR2Check: boolean;
+  nativeAndroid: boolean;
 };
 
 /** A failure worth a `::error::` line and a non-zero exit, never a crash dump. */
@@ -289,6 +290,7 @@ function emptyEffects(): EffectsDraft {
     deployWeb: false,
     deployApp: false,
     needsR2Check: false,
+    nativeAndroid: false,
     filters: new Set<string>(),
   };
 }
@@ -322,6 +324,7 @@ function applyFullFallback(draft: EffectsDraft): void {
   draft.deployWeb = true;
   draft.deployApp = true;
   draft.needsR2Check = true;
+  draft.nativeAndroid = true;
 }
 
 export function classifyPaths(changedFiles: string[] | null): ChangeEffects {
@@ -398,6 +401,7 @@ function applyPath(draft: EffectsDraft, file: string): void {
   }
   if (file.startsWith("apps/android/")) {
     draft.needsR2Check = true;
+    draft.nativeAndroid = true;
     addFilters(draft, ANDROID_FILTER);
     return;
   }
@@ -567,6 +571,8 @@ type PlanDraft = PlanFlags & {
   filters: Set<string>;
   allWorkspaces: boolean;
   needsR2Check: boolean;
+  nativeAndroid: boolean;
+  initialRelease: boolean;
 };
 
 function emptyPlan(): PlanDraft {
@@ -590,6 +596,8 @@ function emptyPlan(): PlanDraft {
     filters: new Set<string>(),
     allWorkspaces: false,
     needsR2Check: false,
+    nativeAndroid: false,
+    initialRelease: false,
   };
 }
 
@@ -628,11 +636,17 @@ function applyEffects(draft: PlanDraft, effects: ChangeEffects): void {
   draft.deployWeb = effects.deployWeb;
   draft.deployApp = effects.deployApp;
   draft.needsR2Check = effects.needsR2Check;
+  draft.nativeAndroid = effects.nativeAndroid;
   draft.allWorkspaces = effects.allWorkspaces;
   for (const filter of effects.turboFilters) draft.filters.add(filter);
 }
 
-/** Release pushes package the desktop and Android apps from one version. */
+/**
+ * Release pushes always publish a web bundle and desktop installers. Android
+ * packaging is kept for native Android changes, the initial release and
+ * explicit native targets, so an ordinary app/UI release never waits for an
+ * APK it does not need.
+ */
 function applyRelease(draft: PlanDraft): void {
   draft.runChecks = true;
   draft.runAppTests = true;
@@ -640,11 +654,12 @@ function applyRelease(draft: PlanDraft): void {
   draft.runAppBuild = true;
   draft.runElectronBuild = true;
   draft.runDesktop = true;
-  draft.runAndroid = true;
+  draft.runAndroid =
+    draft.runAndroid || draft.nativeAndroid || draft.initialRelease;
   draft.publishReleases = true;
   draft.deployApp = true;
   draft.filters.add(APP_FILTER);
-  draft.filters.add(ANDROID_FILTER);
+  if (draft.runAndroid) draft.filters.add(ANDROID_FILTER);
 }
 
 function applyDispatchTarget(draft: PlanDraft, target: DispatchTarget): void {
@@ -679,9 +694,11 @@ function applyDispatchTarget(draft: PlanDraft, target: DispatchTarget): void {
       return;
     case "native":
       draft.isRelease = true;
+      draft.runAndroid = true;
       return;
     case "all":
       draft.isRelease = true;
+      draft.runAndroid = true;
       draft.runWeb = true;
       draft.deployWeb = true;
       draft.allWorkspaces = true;
@@ -714,6 +731,7 @@ function applyLiveRelease(
 ): void {
   if (live.kind === "missing") {
     draft.isRelease = true;
+    draft.initialRelease = true;
     notices.push(
       "No live release found (404), so this triggers the initial native release.",
     );
@@ -732,7 +750,7 @@ function applyLiveRelease(
   }
   draft.isRelease = false;
   notices.push(
-    `App version ${version} is already live on R2, so native desktop and Android packaging are skipped. Bump apps/app/package.json version to publish a native release.`,
+    `App version ${version} is already live on R2, so native packaging and web-bundle publication are skipped. Bump apps/app/package.json version to publish a release.`,
   );
 }
 

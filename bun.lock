@@ -31,6 +31,7 @@
         "@capacitor/network": "^8.0.1",
         "@capacitor/preferences": "^8.0.1",
         "@capacitor/splash-screen": "^8.0.2",
+        "@capgo/capacitor-updater": "^8.54.7",
       },
       "devDependencies": {
         "@capacitor/cli": "^8.5.2",
@@ -49,6 +50,7 @@
         "@capacitor/haptics": "^8.0.0",
         "@capacitor/network": "^8.0.1",
         "@capacitor/preferences": "^8.0.1",
+        "@capgo/capacitor-updater": "^8.54.7",
         "@fontsource-variable/comfortaa": "^5.3.1",
         "@fontsource-variable/inter": "^5.3.0",
         "@kataria-syntex/app-core": "*",
@@ -244,6 +246,8 @@
     "@capacitor/preferences": ["@capacitor/preferences@8.0.1", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-T6no3ebi79XJCk91U3Jp/liJUwgBdvHR+s6vhvPkPxSuch7z3zx5Rv1bdWM6sWruNx+pViuEGqZvbfCdyBvcHQ=="],
 
     "@capacitor/splash-screen": ["@capacitor/splash-screen@8.0.2", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-0C6rYScr13WfAE9nPl4ScOQynmjFv9NT3Th+RZkD4ezYHmER6mcl1/lDYsv7jg3Rj3FOvLrlTlmNkUrr83kZzQ=="],
+
+    "@capgo/capacitor-updater": ["@capgo/capacitor-updater@8.54.7", "", { "peerDependencies": { "@capacitor/core": "^8.0.0" } }, "sha512-qQOKIlZCStXTef/cKbbAptXGXckFALQjZi1sHBURRMdxNKSSRPeXsmclelqcYlmcpIIieW41HoOqMg5wwtnhew=="],
 
     "@cloudflare/kv-asset-handler": ["@cloudflare/kv-asset-handler@0.5.0", "", {}, "sha512-jxQYkj8dSIzc0cD6cMMNdOc1UVjqSqu8BZdor5s8cGjW2I8BjODt/kWPVdY+u9zj3ms75Q5qaZgnxUad83+eAg=="],
 

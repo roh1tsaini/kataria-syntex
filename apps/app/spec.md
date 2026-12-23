@@ -88,6 +88,28 @@ flowchart LR
   Settings --> Permissions["Permissions on Android: camera and install"]
 ```
 
+## Android updates
+
+- Android uses web-first updates. Ordinary HTML, CSS, JavaScript and web assets arrive as a signed web bundle from the existing R2 release hosting. Native code, Capacitor plugins, permissions and Android SDK changes require a new CI-signed private APK.
+- The updater-enabled APK is the clean starting point for this development rebuild. No compatibility layer for earlier production installations is required.
+- A downloaded web bundle applies on the next backgrounding or restart. It never reloads an active work session automatically.
+- Each web bundle declares its minimum native Android build. An older installation receives the APK update prompt instead of activating an incompatible bundle. Web-bundle versions and Android `versionCode` values are separate.
+- A failed download or offline check leaves the current working bundle active. A bundle that fails startup rolls back to the last good bundle; no offline work queue is added.
+- Update metadata and artifact digests are verified by native Android code before activation. APK installation remains user-initiated and uses the stable private release key described in [DEPLOY.md](../../DEPLOY.md#5-android-signing).
+- The web updater uses self-hosted manual mode with Capgo statistics disabled. Release publication and retention stay owned by [DEPLOY.md](../../DEPLOY.md#4-pipeline).
+
+```mermaid
+flowchart TD
+  Check["Check signed release metadata"] --> Compatible{"Native build meets bundle floor?"}
+  Compatible -->|"No"| Apk["Offer user-initiated signed APK update"]
+  Compatible -->|"Yes"| Download["Download and verify web bundle"]
+  Download --> Wait["Wait for backgrounding or restart"]
+  Wait --> Ready{"Startup readiness succeeds?"}
+  Ready -->|"Yes"| Current["Keep current working bundle"]
+  Ready -->|"No"| Rollback["Restore last good bundle"]
+  Download -->|"Offline or failure"| Current
+```
+
 ## Firms and money
 
 - Two or more active own firms are allowed at the same time.

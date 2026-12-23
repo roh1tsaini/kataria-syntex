@@ -46,6 +46,14 @@ installWorkShortcuts();
 // Shell boot: adapter (host/token/storage/network seam) + toast sink before
 // the first render, so no store or API call can run unconfigured.
 configureWebCore(__APP_VERSION__);
+// Capgo's readiness deadline starts before application network requests. The
+// Android-only module loads beside route preloading; web and Electron never
+// download its native updater code.
+const androidWebReady = isAndroid()
+  ? import("./lib/platform-android-web")
+      .then(({ notifyAndroidWebBundleReady }) => notifyAndroidWebBundleReady())
+      .catch(() => undefined)
+  : null;
 
 // The entry document is always the "/" route: any shell that hands it a
 // literal /index.html path would land the router on the 404 route.
@@ -81,6 +89,8 @@ if (isAndroid()) {
       <ShellBootSkeleton />
     </BrowserRouter>,
   );
+  // Finish the readiness signal before auth or business API requests start.
+  if (androidWebReady) await androidWebReady;
   await hydrateAndroidStorage();
   // Deep links (kataria:// and the release origin's /login/scan/<id>) hand
   // the app a URL on launch or resume. Wired before the app renders so a

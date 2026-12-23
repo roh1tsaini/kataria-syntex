@@ -4,7 +4,9 @@
  *   routine release stays in Settings; only a live server 426 blocks work.
  * - Electron and Android check on launch, return to the screen, network
  *   return, and every four foreground hours.
- * - Android stages APK bytes in the background; Settings starts installation.
+ * - Android stages a compatible signed web bundle in the background and applies
+ *   it on backgrounding or restart. A native floor switches the flow to the
+ *   existing APK installer; Settings starts any APK installation.
  * - Windows/Linux Electron downloads in the background and installs on quit.
  * - macOS Electron keeps the manual DMG download in Settings.
  *
@@ -31,6 +33,7 @@ import {
   type UpdateAction,
 } from "@/lib/platform";
 import {
+  androidApkVersion,
   clearStagedApkVersion,
   ensureAndroidStaging,
   fetchInstallerManifest,
@@ -40,6 +43,14 @@ import {
   readStagedApkVersion,
   reloadOnStaleAndroidBundle,
 } from "@/lib/platform-android";
+import {
+  fetchVerifiedAndroidWebUpdate,
+  pendingAndroidWebBundle,
+  reloadAndroidWebBundle,
+  stageAndroidWebBundle,
+  type VerifiedAndroidWebUpdate,
+} from "@/lib/platform-android-web";
+import { chooseAndroidUpdate } from "@/lib/android-update-choice";
 
 /**
  * Which step of an update attempt failed. One vocabulary for every shell:
@@ -117,9 +128,13 @@ export const UPDATE_ACTION_COPY: Record<
   },
 };
 
+export type AndroidUpdateKind = "web" | "apk";
+
 type UpdateState = {
   /** Latest version published to /releases, when known. */
   latestVersion: string | null;
+  /** Which Android artifact the current version and action refer to. */
+  androidKind: AndroidUpdateKind | null;
   /** Floor this client is below (live server 426 only). Non-null
    *  ⇒ blocking dialog must show. Never set for a floor the running build
    *  already satisfies (see markRequired). */
@@ -216,16 +231,22 @@ function drainDeferredCheck(): void {
   queueMicrotask(() => void useUpdates.getState().checkNow());
 }
 
-/** Android stages downloaded bytes only; Settings owns the installer tap. */
+/** Verified candidate retained for the explicit restart action. It is never
+ * trusted from unsigned manifest fields or from localStorage. */
+let androidWebCandidate: VerifiedAndroidWebUpdate | null = null;
+
+/** Android stages APK bytes only when native code must change. Settings owns
+ * the installer tap; an ordinary web release never reaches this path. */
 async function stageAndroidInBackground(
   manifest: ReleaseManifest,
 ): Promise<void> {
   const s = useUpdates.getState();
+  const version = androidApkVersion(manifest);
   if (s.status === "downloading" || s.status === "installing") return;
-  if (s.status === "ready" && readStagedApkVersion() === manifest.version) {
-    return;
-  }
+  if (s.status === "ready" && readStagedApkVersion() === version) return;
   useUpdates.setState({
+    latestVersion: version,
+    androidKind: "apk",
     status: "downloading",
     progress: { percent: 0, totalBytes: 0 },
   });
@@ -250,6 +271,45 @@ async function stageAndroidInBackground(
   }
 }
 
+/** Downloaded web bytes queue for backgrounding or restart, never an active
+ * work-session reload. An explicit Settings or required-dialog tap may reload. */
+async function stageAndroidWebInBackground(
+  candidate: VerifiedAndroidWebUpdate,
+): Promise<void> {
+  const s = useUpdates.getState();
+  const { release, url } = candidate;
+  if (s.status === "downloading" || s.status === "installing") return;
+  useUpdates.setState({
+    latestVersion: release.version,
+    androidKind: "web",
+    status: "downloading",
+    progress: { percent: 0, totalBytes: release.size },
+    failure: null,
+  });
+  try {
+    await stageAndroidWebBundle(release, url, (percent) => {
+      useUpdates.setState({
+        progress: { percent, totalBytes: release.size },
+      });
+    });
+    useUpdates.setState({
+      latestVersion: release.version,
+      androidKind: "web",
+      status: "ready",
+      progress: null,
+      failure: null,
+    });
+    drainDeferredCheck();
+  } catch (error) {
+    useUpdates.setState({
+      status: "error",
+      progress: null,
+      failure: androidFailure(error),
+    });
+    drainDeferredCheck();
+  }
+}
+
 /** Native reject codes → the failure vocabulary the dialog renders. The
  *  literal keys keep every code from InstallerPlugin.kt (plus the JS-side
  *  manifest_unavailable) explicit, so a rename on either side fails the
@@ -257,9 +317,31 @@ async function stageAndroidInBackground(
  *  no better name fall through to download_failed. */
 const ANDROID_FAILURES = {
   manifest_unavailable: "manifest_unavailable",
+  invalid_metadata: "integrity_failed",
+  invalid_envelope: "integrity_failed",
+  invalid_payload: "integrity_failed",
+  invalid_signature: "integrity_failed",
+  invalid_version: "integrity_failed",
+  invalid_released_at: "integrity_failed",
+  invalid_bundle_path: "integrity_failed",
+  invalid_bundle_url: "integrity_failed",
+  invalid_sha256: "integrity_failed",
+  invalid_size: "integrity_failed",
+  invalid_min_native_version: "integrity_failed",
+  bundle_path_mismatch: "integrity_failed",
+  signature_failed: "integrity_failed",
+  rollback_blocked: "integrity_failed",
+  version_rollback: "integrity_failed",
+  update_security_failed: "integrity_failed",
+  update_storage_unavailable: "stalled",
+  updates_unavailable: "update_feed_missing",
+  update_key_missing: "update_feed_missing",
+  key_id_mismatch: "build_mismatch",
   host_mismatch: "build_mismatch",
+  build_mismatch: "build_mismatch",
   artifact_missing: "download_failed",
   download_failed: "download_failed",
+  checksum_fail: "integrity_failed",
   storage_full: "storage_full",
   integrity_failed: "integrity_failed",
   not_staged: "download_failed",
@@ -282,15 +364,150 @@ function androidFailure(error: unknown): UpdateFailure {
   return "download_failed";
 }
 
-/** Version of a staged Android APK that is ahead of the running bundle. */
-function stagedAndroidVersion(): string | null {
+/** Restore an already verified next() bundle before any network check. This
+ * keeps a required update installable offline after a restart. */
+async function restorePendingAndroidWebUpdate(): Promise<void> {
+  if (!isAndroid()) return;
+  try {
+    const pending = await pendingAndroidWebBundle();
+    if (pending && compareSemver(pending.version, __APP_VERSION__) > 0) {
+      useUpdates.setState({
+        latestVersion: pending.version,
+        androidKind: "web",
+        status: "ready",
+        progress: null,
+        failure: null,
+      });
+    }
+  } catch {
+    // The existing APK path remains available if this native shell has no
+    // web-updater plugin or its local bundle database cannot be read.
+  }
+}
+
+/** Choose one Android update path from native-verified metadata. A compatible
+ * web bundle always wins; APK bytes stage only when the web bundle's native
+ * floor requires them, or when an older release has no web pointer at all. */
+async function checkAndroidManifest(
+  manifest: ReleaseManifest,
+): Promise<"up-to-date" | "available" | "error"> {
+  let candidate: VerifiedAndroidWebUpdate | null = null;
+  let webUnavailable = false;
+  try {
+    candidate = await fetchVerifiedAndroidWebUpdate(apiOrigin(), manifest);
+  } catch (error) {
+    const code = pluginErrorCode(error);
+    if (code !== "update_key_missing" && code !== "updates_unavailable") {
+      throw error;
+    }
+    // Local development APKs may intentionally have no pinned update key.
+    // Keep their existing native APK update path available.
+    webUnavailable = true;
+  }
+  androidWebCandidate = candidate;
+  const nativeVersion =
+    candidate?.nativeVersion ?? (await readNativeAndroidVersion());
+  const apkVersion = androidApkVersion(manifest);
+  const choice = chooseAndroidUpdate({
+    currentVersion: __APP_VERSION__,
+    manifestVersion: manifest.version,
+    webVersion: candidate?.release.version ?? null,
+    minNativeVersionCode: candidate?.release.minNativeVersionCode ?? null,
+    nativeVersion,
+    nativeVersionCode: candidate?.nativeVersionCode ?? null,
+    apkVersion,
+  });
+
+  if (candidate && choice === "web") {
+    useUpdates.setState({
+      latestVersion: candidate.release.version,
+      androidKind: "web",
+      downloadUrl: null,
+      failure: null,
+    });
+    const pending = await pendingAndroidWebBundle();
+    if (
+      pending?.version === candidate.release.version &&
+      pending.checksum === candidate.release.sha256
+    ) {
+      useUpdates.setState({ status: "ready", progress: null, failure: null });
+    } else {
+      void stageAndroidWebInBackground(candidate);
+    }
+    return "available";
+  }
+
+  if (choice === "apk") {
+    useUpdates.setState({
+      latestVersion: apkVersion,
+      androidKind: "apk",
+      downloadUrl: null,
+      failure: null,
+    });
+    const staged = readStagedApkVersion();
+    if (staged === apkVersion) {
+      useUpdates.setState({ status: "ready", progress: null, failure: null });
+    } else {
+      if (staged) clearStagedApkVersion();
+      void stageAndroidInBackground(manifest);
+    }
+    return "available";
+  }
+
+  if (choice === "publish_pending") {
+    useUpdates.setState({
+      latestVersion: candidate?.release.version ?? manifest.version,
+      androidKind: null,
+      status: "error",
+      progress: null,
+      failure: webUnavailable ? "update_feed_missing" : "publish_pending",
+    });
+    return "error";
+  }
+
+  if (
+    choice === "none" &&
+    useUpdates.getState().status === "ready" &&
+    useUpdates.getState().androidKind === "web"
+  ) {
+    return "available";
+  }
+
+  const staged = readStagedApkVersion();
+  if (staged && nativeVersion && compareSemver(staged, nativeVersion) <= 0) {
+    clearStagedApkVersion();
+  }
+  useUpdates.setState({
+    latestVersion: manifest.version,
+    androidKind: null,
+    status: "idle",
+    progress: null,
+    downloadUrl: null,
+  });
+  const armed = useUpdates.getState().requiredMinVersion;
+  if (armed && floorAppliesTo(armed, __APP_VERSION__)) {
+    useUpdates.setState({
+      status: "error",
+      failure: webUnavailable ? "update_feed_missing" : "publish_pending",
+    });
+    return "error";
+  }
+  useUpdates.setState({ failure: null });
+  return "up-to-date";
+}
+
+/** Version of a staged Android APK that is ahead of the installed native app. */
+async function stagedAndroidVersion(): Promise<string | null> {
   if (!isAndroid()) return null;
   const staged = readStagedApkVersion();
-  return staged && compareSemver(staged, __APP_VERSION__) > 0 ? staged : null;
+  if (!staged) return null;
+  const native = await readNativeAndroidVersion();
+  return native && compareSemver(staged, native) > 0 ? staged : null;
 }
 
 /** Version handed to the Android package installer, awaiting a resume check. */
 let pendingInstallVersion: string | null = null;
+let pendingInstallPreviousNativeVersion: string | null = null;
 
 /** Main's updater error message → the failure vocabulary. */
 function desktopFailure(message: string): UpdateFailure {
@@ -307,6 +524,7 @@ setUpdateRequiredHandler((minVersion) =>
 
 export const useUpdates = create<UpdateState>()((set, get) => ({
   latestVersion: null,
+  androidKind: null,
   requiredMinVersion: null,
   status: "idle",
   progress: null,
@@ -325,6 +543,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
     const run = async (): Promise<"up-to-date" | "available" | "error"> => {
       set({ checking: true, failure: null });
       try {
+        await restorePendingAndroidWebUpdate();
         const desktop = desktopBridge();
         if (desktop && !usesManifestUpdateFlow()) {
           const res = await desktop.checkForUpdate();
@@ -364,7 +583,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
 
         const manifest = await fetchManifest();
         if (!manifest) {
-          if (!preserveReadyUpdate()) {
+          if (!(await preserveReadyUpdate())) {
             set({
               status: "error",
               progress: null,
@@ -373,12 +592,15 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           }
           return "error";
         }
+        if (isAndroid()) return await checkAndroidManifest(manifest);
+        androidWebCandidate = null;
+        set({ androidKind: null });
         const downloadUrl = artifactFor(manifest);
         set({ latestVersion: manifest.version, downloadUrl, failure: null });
         if (compareSemver(manifest.version, __APP_VERSION__) > 0) {
           if (usesManifestUpdateFlow()) {
             if (!downloadUrl) {
-              if (!preserveReadyUpdate()) {
+              if (!(await preserveReadyUpdate())) {
                 set({
                   status: "error",
                   progress: null,
@@ -389,15 +611,6 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             }
             set({ status: "ready" });
           }
-          if (isAndroid()) {
-            const staged = readStagedApkVersion();
-            if (staged === manifest.version) {
-              set({ status: "ready", progress: null, failure: null });
-            } else {
-              if (staged) clearStagedApkVersion();
-              void stageAndroidInBackground(manifest);
-            }
-          }
           if (isPlainBrowser()) {
             // A browser cannot install into itself. "ready" means the reload
             // action is available, not that bytes were staged.
@@ -406,12 +619,6 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           return "available";
         }
 
-        if (isAndroid()) {
-          const staged = readStagedApkVersion();
-          if (staged && compareSemver(staged, __APP_VERSION__) <= 0) {
-            clearStagedApkVersion();
-          }
-        }
         set({ status: "idle", progress: null });
         const armed = get().requiredMinVersion;
         if (armed && floorAppliesTo(armed, __APP_VERSION__)) {
@@ -420,13 +627,14 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         }
         set({ failure: null });
         return "up-to-date";
-      } catch {
-        if (!preserveReadyUpdate()) {
+      } catch (error) {
+        if (!(await preserveReadyUpdate())) {
           set({
             status: "error",
             progress: null,
-            failure:
-              desktopBridge() && !usesManifestUpdateFlow()
+            failure: isAndroid()
+              ? androidFailure(error)
+              : desktopBridge() && !usesManifestUpdateFlow()
                 ? "check_failed"
                 : "manifest_unavailable",
           });
@@ -472,6 +680,81 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
     }
     if (checkInFlight) await checkInFlight;
     if (isAndroid()) {
+      if (!get().androidKind) {
+        const outcome = await get().checkNow();
+        if (outcome === "error") return;
+      }
+      if (get().androidKind === "web") {
+        if (get().status === "downloading" || get().status === "installing") {
+          return;
+        }
+        if (get().status === "ready" && !androidWebCandidate) {
+          try {
+            const pending = await pendingAndroidWebBundle();
+            if (pending?.version === get().latestVersion) {
+              await reloadAndroidWebBundle();
+              return;
+            }
+          } catch (error) {
+            set({
+              status: "error",
+              progress: null,
+              failure: androidFailure(error),
+            });
+            return;
+          }
+        }
+        let candidate = androidWebCandidate;
+        if (!candidate || candidate.release.version !== get().latestVersion) {
+          const outcome = await get().checkNow();
+          if (outcome === "error") return;
+          candidate = androidWebCandidate;
+        }
+        if (!candidate) {
+          set({ status: "error", progress: null, failure: "stalled" });
+          return;
+        }
+        try {
+          const pending = await pendingAndroidWebBundle();
+          if (
+            pending?.version !== candidate.release.version ||
+            pending.checksum !== candidate.release.sha256
+          ) {
+            set({
+              status: "downloading",
+              progress: {
+                percent: 0,
+                totalBytes: candidate.release.size,
+              },
+              failure: null,
+            });
+            await stageAndroidWebBundle(
+              candidate.release,
+              candidate.url,
+              (percent) => {
+                set({
+                  progress: {
+                    percent,
+                    totalBytes: candidate.release.size,
+                  },
+                });
+              },
+            );
+            set({ status: "ready", progress: null, failure: null });
+          }
+          // This is the only immediate web-bundle apply path: an explicit tap.
+          // Background staging uses next() and leaves the active session alone.
+          await reloadAndroidWebBundle();
+        } catch (error) {
+          set({
+            status: "error",
+            progress: null,
+            failure: androidFailure(error),
+          });
+          deferredCheck = false;
+        }
+        return;
+      }
       // Tap-driven: installs the staged APK, staging first when nothing is
       // staged for the known release. A second tap while bytes stream is a
       // no-op, and the native side single-flights too. Only this path can
@@ -481,9 +764,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       }
       const currentLatest = get().latestVersion;
       const needsStage =
-        !currentLatest ||
-        compareSemver(currentLatest, __APP_VERSION__) <= 0 ||
-        readStagedApkVersion() !== currentLatest;
+        !currentLatest || readStagedApkVersion() !== currentLatest;
       set({
         status: needsStage ? "downloading" : "installing",
         progress: needsStage ? { percent: 0, totalBytes: 0 } : null,
@@ -505,22 +786,21 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       };
       try {
         const latest = get().latestVersion;
-        if (
-          !latest ||
-          compareSemver(latest, __APP_VERSION__) <= 0 ||
-          readStagedApkVersion() !== latest
-        ) {
+        if (!latest || readStagedApkVersion() !== latest) {
           const manifest = await fetchInstallerManifest(apiOrigin());
           if (!manifest) throw new Error("manifest_unavailable");
-          if (compareSemver(manifest.version, __APP_VERSION__) <= 0) {
+          const apkVersion = androidApkVersion(manifest);
+          const nativeVersion = await readNativeAndroidVersion();
+          if (!nativeVersion || compareSemver(apkVersion, nativeVersion) <= 0) {
             const armed = get().requiredMinVersion;
             const satisfied = !armed || !floorAppliesTo(armed, __APP_VERSION__);
             set({
-              latestVersion: manifest.version,
+              latestVersion: apkVersion,
               progress: null,
               ...(satisfied
                 ? {
                     status: "idle" as const,
+                    androidKind: null,
                     requiredMinVersion: null,
                     failure: null,
                   }
@@ -532,7 +812,7 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             drainDeferredCheck();
             return;
           }
-          set({ latestVersion: manifest.version });
+          set({ latestVersion: apkVersion, androidKind: "apk" });
           await ensureAndroidStaging(apiOrigin(), manifest, onProgress);
         }
         const expected = get().latestVersion ?? readStagedApkVersion();
@@ -557,7 +837,9 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           clearStagedApkVersion();
           const manifest = await fetchInstallerManifest(apiOrigin());
           if (!manifest) throw new Error("manifest_unavailable");
-          if (compareSemver(manifest.version, __APP_VERSION__) <= 0) {
+          const apkVersion = androidApkVersion(manifest);
+          const nativeVersion = await readNativeAndroidVersion();
+          if (!nativeVersion || compareSemver(apkVersion, nativeVersion) <= 0) {
             set({
               status: "error",
               progress: null,
@@ -566,14 +848,14 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             drainDeferredCheck();
             return;
           }
-          set({ latestVersion: manifest.version });
+          set({ latestVersion: apkVersion, androidKind: "apk" });
           set({
             status: "downloading",
             progress: { percent: 0, totalBytes: 0 },
           });
           await ensureAndroidStaging(apiOrigin(), manifest, onProgress);
           set({ status: "installing", progress: null });
-          await handOffAndroidInstall(manifest.version);
+          await handOffAndroidInstall(apkVersion);
         }
       } catch (error) {
         set({
@@ -689,19 +971,20 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
 /** A routine check that fails must never hide an update already downloaded.
  *  Android gets the same guarantee from its staged marker, because the native
  *  version only changes after the package installer runs. */
-function preserveReadyUpdate(): boolean {
-  const staged = stagedAndroidVersion();
+async function preserveReadyUpdate(): Promise<boolean> {
+  if (useUpdates.getState().status === "ready") {
+    useUpdates.setState({ progress: null, failure: null });
+    return true;
+  }
+  const staged = await stagedAndroidVersion();
   if (staged) {
     useUpdates.setState({
       status: "ready",
+      androidKind: "apk",
       progress: null,
       failure: null,
       latestVersion: staged,
     });
-    return true;
-  }
-  if (useUpdates.getState().status === "ready") {
-    useUpdates.setState({ progress: null, failure: null });
     return true;
   }
   return false;
@@ -713,8 +996,10 @@ function preserveReadyUpdate(): boolean {
  *  caught by the resume counter so the UI cannot stay on "installing". */
 async function handOffAndroidInstall(expected: string): Promise<void> {
   const resumesBefore = androidResumeVersion();
+  const previousNative = await readNativeAndroidVersion();
   await installStagedAndroidApk();
   pendingInstallVersion = expected;
+  pendingInstallPreviousNativeVersion = previousNative;
   useUpdates.setState({ status: "installing", progress: null, failure: null });
   if (androidResumeVersion() !== resumesBefore) {
     // The app already came back while this result was in flight, so no
@@ -732,16 +1017,24 @@ async function handOffAndroidInstall(expected: string): Promise<void> {
 async function verifyAndroidInstall(): Promise<void> {
   const expected = pendingInstallVersion;
   if (!expected) return;
+  const previousNative = pendingInstallPreviousNativeVersion;
   pendingInstallVersion = null;
+  pendingInstallPreviousNativeVersion = null;
   const nativeVersion = await readNativeAndroidVersion();
   if (
     nativeVersion &&
-    compareSemver(nativeVersion, __APP_VERSION__) > 0 &&
+    nativeVersion !== previousNative &&
     compareSemver(nativeVersion, expected) >= 0
   ) {
-    useUpdates.setState({ status: "idle", progress: null, failure: null });
-    // The WebView may still run the replaced bundle; the existing
-    // one-per-native-version heal reloads it.
+    clearStagedApkVersion();
+    useUpdates.setState({
+      status: "idle",
+      androidKind: null,
+      progress: null,
+      failure: null,
+    });
+    // Only a stale builtin bundle may heal. A live web bundle has an
+    // intentionally different version from native versionName.
     void reloadOnStaleAndroidBundle();
     return;
   }
