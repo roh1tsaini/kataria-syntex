@@ -11,7 +11,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const MAX_ORDER_LINES = 100;
 
-/** Live quantities an order traces across job work, already-packed cartons and dispatch. */
+/** Live quantities an order traces across job work and dispatch. */
 export type OrderProgress = {
   orderedKg: number;
   orderedCones: number;
@@ -19,8 +19,6 @@ export type OrderProgress = {
   sentCones: number;
   receivedKg: number;
   receivedCones: number;
-  packedKg: number;
-  packedCones: number;
   dispatchedKg: number;
   dispatchedCones: number;
 };
@@ -33,8 +31,6 @@ export function emptyOrderProgress(): OrderProgress {
     sentCones: 0,
     receivedKg: 0,
     receivedCones: 0,
-    packedKg: 0,
-    packedCones: 0,
     dispatchedKg: 0,
     dispatchedCones: 0,
   };

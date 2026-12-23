@@ -4,7 +4,7 @@
 
 .process-overview .data-table td {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* A numeric cell keeps the shared table contract this overview's own td rule

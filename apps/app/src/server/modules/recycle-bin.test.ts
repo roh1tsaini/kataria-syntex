@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
-import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/packing-challan";
+import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/challan";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -130,7 +130,6 @@ describe("listRecycleBinPage", () => {
           rows: [
             {
               key: "row-1",
-              sourceBatchId: null,
               boxNo: "",
               lotNo: `LOT-${index + 1}`,
               denier: "150D/48",
@@ -204,7 +203,6 @@ describe("listRecycleBinPage", () => {
     expect(page1.summary).toEqual({ count: 60, total: 70 });
     expect(page1.prevCursor).toBeNull();
     expect(page1.nextCursor).not.toBeNull();
-    expect(page1.items[0]?.purgeAt).not.toBeNull();
 
     const orderBatch = queries.find(
       (q) => q.includes("from `orders`") && q.includes("limit 51"),
@@ -239,7 +237,6 @@ describe("job work recycle items", () => {
       rows: [
         {
           key: "row-1",
-          sourceBatchId: null,
           boxNo: "B-1",
           lotNo: "LOT-1",
           denier: "150D/48",
@@ -440,7 +437,6 @@ describe("firm scoping in the recycle bin", () => {
       rows: [
         {
           key: "row-1",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "FIRM-A-LOT",
           denier: "150D/48",

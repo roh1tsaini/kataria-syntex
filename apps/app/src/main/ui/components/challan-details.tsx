@@ -4,10 +4,10 @@ import { Link } from "react-router-dom";
 import {
   challanRowWeights,
   challanTareBreakdown,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
-import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { TareBreakdownTrigger } from "./tare-controls";
@@ -155,8 +155,6 @@ export function ChallanDetailsPage({
                   <dd>
                     {row.boxNo ? (
                       row.boxNo
-                    ) : row.sourceBatchId ? (
-                      <MutedValue>Loose lot</MutedValue>
                     ) : (
                       <MutedValue>Not recorded</MutedValue>
                     )}

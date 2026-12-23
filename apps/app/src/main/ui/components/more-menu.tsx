@@ -4,6 +4,7 @@ import { Ellipsis, type LucideIcon } from "lucide-react";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "./ui/button";
 import { FieldActionSheet } from "./ui/action-sheet";
+import { useTooltip } from "./ui/tooltip";
 
 export type MoreMenuItem = {
   id: string;
@@ -31,6 +32,7 @@ export function MoreMenu({
 }) {
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
+  const tooltip = useTooltip(label);
   if (!items.length) return null;
   const trigger = (
     <Button
@@ -39,7 +41,7 @@ export function MoreMenu({
       size="icon"
       shape="circle"
       aria-label={label}
-      title={label}
+      {...tooltip}
       disabled={disabled}
       onClick={phone ? () => setOpen(true) : undefined}
     >
@@ -84,12 +86,12 @@ export function MoreMenu({
           align="end"
           sideOffset={6}
           collisionPadding={12}
-          className="isolate z-50"
+          className="isolate z-(--z-popover)"
         >
           <Menu.Popup
             aria-label={label}
             data-slot="menu-content"
-            className="ui-menu z-50 flex max-h-(--available-height) min-w-48 flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none"
+            className="ui-menu z-(--z-popover) flex max-h-(--available-height) min-w-48 flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none"
           >
             <div className="ui-popup-scroll">
               {items.map((item) => {

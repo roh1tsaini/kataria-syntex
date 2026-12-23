@@ -1,5 +1,5 @@
 import { tareItemFormulaKg, type TareAppliesTo } from "./master-normalize";
-import type { TareItemSnapshot } from "./packing-challan";
+import type { TareItemSnapshot } from "./challan";
 import { formatKgInput, parseKg, roundKg } from "./weight";
 
 export {
@@ -177,7 +177,6 @@ export type JobWorkReceiveRegisterCriteria = {
 };
 
 export type TareRowInput = {
-  sourceBatchId?: string | null;
   cones: string | number;
   grossKg: string;
   baseTareKg?: string;
@@ -193,7 +192,7 @@ export type TareBreakdownItem = {
 };
 
 export type TareBreakdown = {
-  mode: "packed" | "direct" | "formula" | "zero";
+  mode: "direct" | "formula" | "zero";
   cones: number;
   items: TareBreakdownItem[];
   baseTareKg: number;
@@ -211,11 +210,10 @@ function parseCones(value: string | number): number {
 
 /**
  * One tare calculation for challan rows and receive rows.
- * A packed row (non-empty sourceBatchId) keeps its locked saved lessKg and
- * ignores tareItems and baseTareKg. A direct override (non-null lessKg) uses
- * the typed lessKg but still computes the formula so edit mode can offer
- * "Use formula". Otherwise the header tareItems and the row baseTareKg make
- * the tare. Per-row items count once even with blank or zero cones.
+ * A direct override (non-null lessKg) uses the typed lessKg but still
+ * computes the formula so edit mode can offer "Use formula". Otherwise the
+ * header tareItems and the row baseTareKg make the tare. Per-row items count
+ * once even with blank or zero cones.
  */
 export function tareBreakdown(
   row: TareRowInput,
@@ -223,20 +221,6 @@ export function tareBreakdown(
 ): TareBreakdown {
   const grossKg = parseKg(row.grossKg);
   const cones = parseCones(row.cones);
-  const packed =
-    typeof row.sourceBatchId === "string" && row.sourceBatchId.length > 0;
-  if (packed) {
-    const lessKg = parseKg(row.lessKg);
-    return {
-      mode: "packed",
-      cones,
-      items: [],
-      baseTareKg: 0,
-      formulaLessKg: 0,
-      lessKg,
-      netKg: roundKg(grossKg - lessKg),
-    };
-  }
   const items: TareBreakdownItem[] = tareItems.map((item) => ({
     id: item.id,
     label: item.label,
@@ -319,17 +303,3 @@ export const OPERATION_KINDS = [
   "job_work_receive",
 ] as const;
 export type OperationKind = (typeof OPERATION_KINDS)[number];
-
-export type StockChoice = {
-  id: string;
-  lotNo: string | null;
-  denier: string | null;
-  colorId: string | null;
-  availableKg: number;
-  box: { boxNo: string; grossKg: number; lessKg: number; cones: number } | null;
-  orderId?: string | null;
-  orderNo?: string | null;
-  customerId?: string | null;
-  sourceKind?: "job_work_receive";
-  sourceRecordId?: string;
-};

@@ -92,7 +92,7 @@
   background: var(--muted);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: var(--text-meta);
+  font-size: var(--text-xs);
   font-weight: 500;
   white-space: nowrap;
 }

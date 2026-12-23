@@ -12,13 +12,37 @@ import { RegisterBoardSkeleton } from "@/ui/components/register-board-skeleton";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 export type RegisterKind =
-  "orders" | "overview" | "masters" | "mastersSimple" | "recycle" | "challan";
+  | "orders"
+  | "overview"
+  | "masters"
+  | "mastersSimple"
+  | "recycle"
+  | "challan"
+  | "jobWorkSend"
+  | "jobWorkReceive";
 
 /**
  * The columns each loaded register table paints, label for label, so a
  * skeleton names and sizes the columns its rows will land in. A loaded table
  * resolves its register kind back from these same labels.
  */
+const JOB_WORK_SEND_COLUMNS = [
+  "Challan / Job worker",
+  "Pending",
+  "Date",
+  "Items / Cones",
+  "Net kg",
+  "Actions",
+] as const;
+
+const JOB_WORK_RECEIVE_COLUMNS = [
+  "Receive / Job worker",
+  "Date",
+  "Items / Cones",
+  "Good kg",
+  "Actions",
+] as const;
+
 const COLUMNS: Record<RegisterKind, readonly string[]> = {
   orders: ["Party / order", "Items / targets", "Dates", "Status", "Actions"],
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
@@ -32,6 +56,8 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
     "Net kg",
     "Actions",
   ],
+  jobWorkSend: JOB_WORK_SEND_COLUMNS,
+  jobWorkReceive: JOB_WORK_RECEIVE_COLUMNS,
 };
 
 /**
@@ -45,12 +71,15 @@ const COLUMN_CLASSES: Partial<Record<RegisterKind, Record<string, string>>> = {
     "Items / targets": "register-col-items",
     Dates: "register-col-date",
   },
+  jobWorkSend: { Date: "register-col-date" },
+  jobWorkReceive: { Date: "register-col-date" },
 };
 
 /** Numeric columns right-align; `weight` ones also take the shared kg width. */
 const NUMERIC_COLUMNS = new Map<string, "weight" | "value">([
   ["Quantity", "weight"],
   ["Net kg", "weight"],
+  ["Good kg", "weight"],
 ]);
 
 function numericClass(column: string) {
@@ -271,7 +300,13 @@ export function RegisterRowsSkeleton({
       registerColumnWidths(kind, scroller.getBoundingClientRect().width),
     );
   }, [kind, phone, view]);
-  const hasWeight = kind === "challan";
+  const hasWeight =
+    kind === "challan" || kind === "jobWorkSend" || kind === "jobWorkReceive";
+  const hasStatus =
+    kind === "orders" ||
+    kind === "recycle" ||
+    kind === "jobWorkSend" ||
+    kind === "jobWorkReceive";
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
@@ -329,8 +364,8 @@ export function RegisterRowsSkeleton({
                 )}
                 <RegisterCardActions
                   status={
-                    kind === "orders" ? (
-                      <Skeleton className="h-5 w-16" />
+                    hasStatus ? (
+                      <Skeleton shape="text" className="h-5 w-16" />
                     ) : undefined
                   }
                 >

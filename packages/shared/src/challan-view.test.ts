@@ -8,7 +8,7 @@ import {
   challanRecordSchema,
   type ChallanRecord,
   type JobWorkSendRecord,
-} from "./packing-challan";
+} from "./challan";
 
 const record: JobWorkSendRecord = {
   id: "send-1",
@@ -26,7 +26,6 @@ const record: JobWorkSendRecord = {
   rows: [
     {
       key: "row1",
-      sourceBatchId: "batch1",
       boxNo: "BOX-1596",
       lotNo: "L1",
       denier: "30",
@@ -132,7 +131,6 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
   rows: [
     {
       key: "row1",
-      sourceBatchId: "batch1",
       boxNo: "BOX-1596",
       lotNo: "L1",
       denier: "30",
@@ -206,7 +204,6 @@ describe("delivery challan print view", () => {
       rows: [
         {
           key: "row2",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "L1",
           denier: "30",

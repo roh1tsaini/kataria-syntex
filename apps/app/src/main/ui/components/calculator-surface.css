@@ -211,7 +211,7 @@
   min-block-size: 0;
   flex: 0 1 auto;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
   transition:
     opacity var(--duration-morph-open) var(--ease-morph),
     visibility 0s;
@@ -249,11 +249,13 @@
   min-block-size: 0;
   flex-direction: column;
   gap: var(--space-0-5);
-  margin: 0;
-  padding: 0;
+  /* Keep the focus ring's 2px edge and 3px offset inside the scroller. */
+  margin: calc(-1 * var(--focus-room));
+  padding: var(--focus-room);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  scroll-padding: var(--focus-room);
   /* A hidden scrollbar keeps the figures on the right edge the display and
      the keys share. */
   scrollbar-width: none;
@@ -377,7 +379,7 @@
   }
 
   .calculator-surface[data-variant="page"] {
-    padding-block-end: calc(var(--safe-area-inset-bottom) + var(--space-2));
+    padding-block-end: var(--space-2);
   }
 }
 
@@ -1039,8 +1041,8 @@
    frame with no scroll and no overlap at 911 by 512. */
 @media (height < 600px) and (pointer: coarse) {
   .calculator-surface[data-variant="panel"] {
-    --calc-key-gap: 6px;
-    --calc-readout-max: 1.75rem;
+    --calc-key-gap: var(--space-1-5);
+    --calc-readout-max: var(--space-7);
   }
 
   .calculator-surface[data-variant="panel"] .calculator-display {

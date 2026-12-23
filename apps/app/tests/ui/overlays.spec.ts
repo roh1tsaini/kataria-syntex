@@ -166,7 +166,7 @@ test("discard confirmation opens as a bottom action sheet on phone and stays cen
     form.getByRole("combobox", { name: "Color", exact: true }),
   ).toBeVisible();
   await form.getByLabel("Note", { exact: true }).fill("Navy 42");
-  await form.getByRole("button", { name: "Close", exact: true }).click();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
 
   const sheet = page.getByRole("alertdialog", {
     name: "Discard unsaved changes?",

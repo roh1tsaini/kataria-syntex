@@ -29,6 +29,19 @@ async function skipGuidedSetup(page: Page) {
   );
 }
 
+/** Permission actions live in a wide menu or a phone action sheet. */
+async function choosePermissionAction(
+  page: Page,
+  trigger: string,
+  action: string,
+) {
+  await page.getByRole("button", { name: trigger, exact: true }).click();
+  const item = page
+    .getByRole("menuitem", { name: action, exact: true })
+    .or(page.getByRole("button", { name: action, exact: true }));
+  await item.first().click();
+}
+
 test("guided setup walks one permission at a time, then enters the app", async ({
   page,
 }) => {
@@ -119,16 +132,16 @@ test("Settings lists permissions with live actions and reopens guided setup", as
   ).toBeVisible();
   await expect(
     updates.getByRole("button", {
-      name: "Open update settings: Install app updates",
+      name: "Actions for Install app updates",
     }),
   ).toHaveAttribute("data-variant", "outline");
-  await camera
-    .getByRole("button", { name: "Open Android settings: Camera" })
-    .click();
+  await choosePermissionAction(
+    page,
+    "Actions for Camera",
+    "Open Android settings",
+  );
   await expect(camera.getByText("Allowed", { exact: true })).toBeVisible();
-  await expect(
-    camera.getByRole("button", { name: "Manage Camera in Android settings" }),
-  ).toBeVisible();
+  await choosePermissionAction(page, "Actions for Camera", "Manage");
 
   await page.getByRole("button", { name: "Guided setup" }).click();
   await expect(page).toHaveURL(/\/permissions\/setup$/);

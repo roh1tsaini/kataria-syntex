@@ -3,17 +3,17 @@ import {
   boxWeights,
   challanRowWeights,
   roundKg3,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { analysisResponseSchema } from "@kataria-syntex/shared/analysis";
 import type {
   AnalysisAlertRow,
@@ -340,8 +340,6 @@ async function orderFlows(
       sentCones: trace?.sentCones ?? 0,
       receivedKg: trace?.receivedKg ?? 0,
       receivedCones: trace?.receivedCones ?? 0,
-      packedKg: trace?.packedKg ?? 0,
-      packedCones: trace?.packedCones ?? 0,
       dispatchedKg: trace?.dispatchedKg ?? 0,
       dispatchedCones: trace?.dispatchedCones ?? 0,
       pendingKg: roundKg3((trace?.orderedKg ?? 0) - (trace?.dispatchedKg ?? 0)),
@@ -368,12 +366,11 @@ async function alerts(
   }
   for (const challan of decoded.challans) {
     if (challan.orderId) continue;
-    if (challan.rows.some((row) => row.sourceBatchId !== null)) continue;
     result.push({
       kind: "unmatched_challan",
       refId: challan.id,
       refNo: challan.challanNo,
-      message: `Challan ${challan.challanNo} has no box or order link.`,
+      message: `Challan ${challan.challanNo} has no order link.`,
       netKg: roundKg3(challan.totalNetKg),
     });
   }
@@ -451,10 +448,6 @@ function totals(decoded: Decoded) {
     (sum, record) => sum + record.totalRejectKg,
     0,
   );
-  const packedKg = decoded.receives.reduce(
-    (sum, record) => sum + (record.alreadyPacked ? record.totalGoodKg : 0),
-    0,
-  );
   const dispatchedKg = decoded.challans.reduce(
     (sum, record) => sum + record.totalNetKg,
     0,
@@ -463,7 +456,6 @@ function totals(decoded: Decoded) {
     sentKg: roundKg3(sentKg),
     receivedKg: roundKg3(receivedKg),
     pendingKg: roundKg3(Math.max(0, sentKg - (receivedKg + receivedRejectKg))),
-    packedKg: roundKg3(packedKg),
     dispatchedKg: roundKg3(dispatchedKg),
   };
 }

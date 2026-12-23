@@ -59,9 +59,11 @@ export type PickerOption = {
   keywords?: readonly string[];
 };
 
-/** Every option row is one line of the same height; a stable reference keeps
-    the virtualizer from treating the estimate as changed on each render. */
-const PICKER_OPTION_SIZE = () => 44;
+/** Every option row is one line of the same height, matching --row-h-menu:
+    36px wide and 48px on a phone. Stable references keep the virtualizer from
+    treating the estimate as changed on each render. */
+const PICKER_OPTION_SIZE = () => 36;
+const PICKER_OPTION_SIZE_PHONE = () => 48;
 
 /** Group shape handed to Combobox: leaves are ids, labels come from the map. */
 type PickerComboboxGroup = {
@@ -209,6 +211,7 @@ type PickerRow = {
 function VirtualPickerList({
   ids,
   groups,
+  phone,
   search,
   scrollToOption,
   renderOption,
@@ -216,6 +219,7 @@ function VirtualPickerList({
 }: {
   ids: string[];
   groups: PickerComboboxGroup[] | null;
+  phone: boolean;
   search: string;
   scrollToOption: RefObject<ScrollToOption | null>;
   renderOption: (id: string, index: number) => React.ReactNode;
@@ -252,7 +256,7 @@ function VirtualPickerList({
     count: rows.length,
     getScrollElement: () => list.current,
     getItemKey,
-    estimateSize: PICKER_OPTION_SIZE,
+    estimateSize: phone ? PICKER_OPTION_SIZE_PHONE : PICKER_OPTION_SIZE,
     overscan: 6,
   });
   useImperativeHandle(
@@ -538,6 +542,7 @@ export function PickerField({
     <VirtualPickerList
       ids={ids}
       groups={groups}
+      phone={phone}
       search={search}
       scrollToOption={scrollToOption}
       renderOption={renderOption}

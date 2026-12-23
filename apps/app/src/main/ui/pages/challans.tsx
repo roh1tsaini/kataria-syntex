@@ -28,7 +28,7 @@ import {
   CHALLAN_SERIES,
   type ChallanSortKey,
   type ChallanType,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   deleteChallanDraft,
@@ -78,14 +78,18 @@ const JobWorkSendForm = lazyRoute(() =>
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { CountPillSkeleton } from "@/ui/components/register-chrome";
+import { Skeleton } from "@/ui/components/motion";
+import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useMasters } from "@/store/masters";
 import type { ChallanDraft } from "@/store/draft-workspaces";
 import { CHALLAN_TYPE_ITEMS, ChallanForm } from "@/ui/components/challan-form";
-import type { ChallanDraftRecord } from "@kataria-syntex/shared/packing-challan";
+import type { ChallanDraftRecord } from "@kataria-syntex/shared/challan";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
+  CountPill,
   RegisterActions,
   RegisterCard,
   RegisterCardActions,
@@ -609,13 +613,12 @@ export function ChallansPage() {
   // The new-entry form captures its link prefill on mount; drop it from the
   // address afterwards so a later New challan starts clean.
   useEffect(() => {
-    if (!params.has("orderId") && !params.has("receiveId")) return;
+    if (!params.has("orderId")) return;
     if (!layers.some((layer) => layer.kind === "new")) return;
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         next.delete("orderId");
-        next.delete("receiveId");
         return next;
       },
       { replace: true },
@@ -754,7 +757,7 @@ export function ChallansPage() {
     void confirm({
       title: "Delete this challan entry?",
       description:
-        "The entry moves to the Recycle bin and its stock movement is reversed.",
+        "The entry moves to the Recycle bin and its order effects are reversed.",
       confirmLabel: "Delete",
       destructive: true,
       onConfirm: async () => {
@@ -931,59 +934,111 @@ export function ChallansPage() {
             ]}
           />
 
-          {companyId && drafts.length > 0 && (
-            <section
-              className="register-section"
-              aria-labelledby="challan-drafts-title"
-            >
-              <div className="register-heading">
-                <h2 id="challan-drafts-title" className="page-section-title">
-                  Drafts
-                </h2>
-                <span className="count-pill">{fmtInt(drafts.length)}</span>
-              </div>
-              <RegisterCard>
-                <ul className="draft-list">
-                  {drafts.map((draft) => (
-                    <li key={draft.id} className="draft-row">
-                      <div className="register-record draft-row-text">
-                        <button
-                          type="button"
-                          className="record-link draft-row-title text-left"
-                          onClick={() => openDraft(draft)}
+          {companyId && (
+            <>
+              {(draftsQuery.isPending ||
+                draftsQuery.isError ||
+                drafts.length > 0) && (
+                <section
+                  className="register-section"
+                  aria-labelledby="challan-drafts-title"
+                >
+                  <div className="register-heading">
+                    <h2
+                      id="challan-drafts-title"
+                      className="page-section-title"
+                    >
+                      Drafts
+                    </h2>
+                    {draftsQuery.isPending ? (
+                      <CountPillSkeleton />
+                    ) : draftsQuery.isError ? null : (
+                      <CountPill>{fmtInt(drafts.length)}</CountPill>
+                    )}
+                  </div>
+                  {draftsQuery.isError ? (
+                    <LoadErrorNotice
+                      message={friendlyError(
+                        draftsQuery.error,
+                        "Could not load drafts.",
+                      )}
+                      busy={draftsQuery.isFetching}
+                      onRetry={() => void draftsQuery.refetch()}
+                    />
+                  ) : draftsQuery.isPending ? (
+                    <DelayedSkeleton
+                      reserve={
+                        <div className="register-loading-reserve" aria-hidden />
+                      }
+                    >
+                      <RegisterCard>
+                        <div
+                          role="status"
+                          aria-label="Loading drafts…"
+                          className="register-loading"
                         >
-                          {draftTitle(draft)}
-                        </button>
-                        <p className="register-record-secondary">
-                          {draftTypeLabel(draft)} ·{" "}
-                          {draft.date ? fmtDay(draft.date) : "No date"} · Last
-                          saved {fmtDay(draft.updatedAt.slice(0, 10))}
-                        </p>
-                      </div>
-                      <div className="draft-row-actions">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openDraft(draft)}
-                        >
-                          Open
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Delete draft ${draftTitle(draft)}`}
-                          onClick={() => deleteDraft(draft)}
-                        >
-                          <Trash aria-hidden />
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </RegisterCard>
-            </section>
+                          <span className="sr-only">Loading drafts…</span>
+                          <ul className="draft-list" aria-hidden>
+                            {Array.from({ length: 2 }, (_, index) => (
+                              <li key={index} className="draft-row">
+                                <div className="draft-row-text">
+                                  <Skeleton className="h-4 w-40 max-w-full" />
+                                  <Skeleton className="mt-2 h-3 w-56 max-w-full" />
+                                </div>
+                                <Skeleton className="h-(--control-h-sm) w-20 rounded-(--radius-full)" />
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </RegisterCard>
+                    </DelayedSkeleton>
+                  ) : (
+                    <RegisterCard>
+                      <ul className="draft-list">
+                        {drafts.map((draft) => (
+                          <li key={draft.id} className="draft-row">
+                            <div className="register-record draft-row-text">
+                              <button
+                                type="button"
+                                className="record-link draft-row-title text-left"
+                                onClick={() => openDraft(draft)}
+                              >
+                                {draftTitle(draft)}
+                              </button>
+                              <p className="register-record-secondary">
+                                {draftTypeLabel(draft)} ·{" "}
+                                {draft.date ? fmtDay(draft.date) : "No date"} ·
+                                Last saved{" "}
+                                {fmtDay(draft.updatedAt.slice(0, 10))}
+                              </p>
+                            </div>
+                            <div className="draft-row-actions">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => openDraft(draft)}
+                              >
+                                Open
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Delete draft ${draftTitle(draft)}`}
+                                onClick={() => deleteDraft(draft)}
+                              >
+                                <Trash aria-hidden />
+                              </Button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </RegisterCard>
+                  )}
+                </section>
+              )}
+            </>
           )}
 
           <section ref={registerSectionRef} className="register-section">
@@ -1215,7 +1270,6 @@ export function ChallansPage() {
                 companyId={companyId}
                 initialDraft={null}
                 prefillOrderId={params.get("orderId")}
-                prefillReceiveId={params.get("receiveId")}
                 onBack={back}
                 onSaved={() => closeLayers(index)}
                 onPrintSaved={printSavedChallan}

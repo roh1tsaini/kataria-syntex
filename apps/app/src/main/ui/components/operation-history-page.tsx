@@ -7,8 +7,8 @@ import {
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastUpdate } from "@kataria-syntex/app-core/toast";
-import { challanRecordSchema } from "@kataria-syntex/shared/packing-challan";
-import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
+import { challanRecordSchema } from "@kataria-syntex/shared/challan";
+import type { OperationKind } from "@kataria-syntex/shared/challan-core";
 import type { HistoryKind } from "@kataria-syntex/shared/business";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
@@ -78,8 +78,7 @@ export function OperationHistoryPage({
       restorePending.current = true;
       const approved = await confirm({
         title: `Restore version ${version}?`,
-        description:
-          "These saved details will become a new change and adjust linked stock if available.",
+        description: "These saved details will be restored as a new change.",
         confirmLabel: "Restore version",
       });
       if (!approved) {

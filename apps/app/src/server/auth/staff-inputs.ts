@@ -70,10 +70,6 @@ export const userUpdateInputSchema = object({
   .strict()
   .refine((value) => Object.values(value).some((item) => item !== undefined));
 
-export const userCursorSchema = object({
-  cursor: userIdSchema.optional(),
-}).strict();
-
 function inputError(error: ZodError): AuthFlowError {
   const identifier = error.issues.some(
     (issue) => issue.message === invalidIdentifier.message,

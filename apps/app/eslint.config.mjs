@@ -90,10 +90,10 @@ const eslintConfig = [
     ],
     rules: {
       "react/prop-types": "off",
-      // App-owned Checkbox and Radio render a native input inside the label.
+      // App-owned Checkbox renders a native input inside the label.
       "jsx-a11y/label-has-associated-control": [
         "error",
-        { controlComponents: ["Checkbox", "Radio"], depth: 3 },
+        { controlComponents: ["Checkbox"], depth: 3 },
       ],
     },
   }),
@@ -134,8 +134,7 @@ const eslintConfig = [
         },
         {
           property: "toLocaleTimeString",
-          message:
-            "Use hoisted time formatters (fmtTime) instead of per-call toLocaleTimeString.",
+          message: "Use fmtDateTime instead of per-call toLocaleTimeString.",
         },
         {
           property: "toLocaleLowerCase",

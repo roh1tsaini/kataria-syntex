@@ -85,33 +85,6 @@ async function pickOption(
   }
 }
 
-/** The packed-box checklist: a phone island or a wide popover. */
-function packedChecklist(page: Page, isMobile: boolean) {
-  return isMobile
-    ? page.getByRole("dialog", { name: "Pick packed boxes", exact: true })
-    : page.locator('[data-slot="popover-content"]:visible');
-}
-
-/** Picks one packed box by box number through the bulk "Pick packed boxes" checklist. */
-async function pickPackedBoxByBoxNo(
-  page: Page,
-  challanForm: ReturnType<Page["locator"]>,
-  boxNo: string,
-  isMobile: boolean,
-) {
-  await challanForm
-    .getByRole("button", { name: "Pick packed boxes", exact: true })
-    .click();
-  const checklist = packedChecklist(page, isMobile);
-  await checklist
-    .getByRole("searchbox", { name: "Search packed boxes", exact: true })
-    .fill(boxNo);
-  await checklist.getByRole("checkbox", { name: new RegExp(boxNo) }).click();
-  await checklist
-    .getByRole("button", { name: "Add 1 box", exact: true })
-    .click();
-}
-
 async function demoParties() {
   const companiesRes = await demoApi.request("http://localhost/api/companies");
   const { companies } = (await companiesRes.json()) as {
@@ -131,8 +104,8 @@ async function demoParties() {
   };
 }
 
-/** Fills the starting wide row or adds one loose row through the phone sheet. */
-async function fillLooseChallanRow(
+/** Fills the starting wide row or adds one direct row through the phone sheet. */
+async function fillChallanRow(
   page: Page,
   challanForm: ReturnType<Page["locator"]>,
   isMobile: boolean,
@@ -216,7 +189,7 @@ test("delivery challan saves, reloads, edits with history and persists across re
     [/^Paper tube · 0\.025 kg · Per cone$/],
     isMobile,
   );
-  await fillLooseChallanRow(page, challanForm, isMobile, {
+  await fillChallanRow(page, challanForm, isMobile, {
     lotNo: "KS-LOCK-1",
     gross: "10",
     cones: "10",
@@ -389,7 +362,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
     "A recipe already uses this denier and color. Open it or choose another color.",
   );
   await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Close", exact: true }).click();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   const discard = page.getByRole("alertdialog", {
     name: "Discard unsaved changes?",
   });
@@ -558,7 +531,7 @@ test("challan saves without reference fields and series FY reset toggles cleanly
     new RegExp(partyName),
     isMobile,
   );
-  await fillLooseChallanRow(page, challanForm, isMobile, {
+  await fillChallanRow(page, challanForm, isMobile, {
     lotNo: "KS-FIELDS-1",
     gross: "10",
     cones: "10",
@@ -786,19 +759,23 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await expect(item1).toContainText("12.5 kg net");
 });
 
-test("a delivery challan takes several packed boxes in one pick", async ({
+test("a delivery challan offers direct rows, Order link and no Packaging import", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await expect(challanForm).toBeVisible();
-  // Loose stock keeps its own action beside the packed-box pick.
   await expect(
     challanForm.getByRole("button", { name: "Add item", exact: true }),
   ).toBeVisible();
-  // Delivery challans offer the packed-box pick and Order link; Custom
-  // challans are standalone and hide both.
+  await expect(
+    challanForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
+  ).toHaveCount(0);
+  await expect(challanForm.getByText(/Packaging/i)).toHaveCount(0);
+
+  // Delivery challans offer the Order link; Custom challans are standalone
+  // and hide it. Neither offers a Packaging import.
   const typeField = challanForm.getByRole("combobox", {
     name: "Challan type",
     exact: true,
@@ -810,21 +787,12 @@ test("a delivery challan takes several packed boxes in one pick", async ({
   await expect(
     challanForm.getByRole("combobox", { name: "Order", exact: true }),
   ).toBeVisible();
-  await expect(
-    challanForm.getByRole("button", {
-      name: "Pick packed boxes",
-      exact: true,
-    }),
-  ).toBeVisible();
   await chooseType("Custom challan");
   await expect(
     challanForm.getByRole("combobox", { name: "Order", exact: true }),
   ).toHaveCount(0);
   await expect(
-    challanForm.getByRole("button", {
-      name: "Pick packed boxes",
-      exact: true,
-    }),
+    challanForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
   ).toHaveCount(0);
   await expect(
     challanForm.getByLabel("Custom heading", { exact: true }),
@@ -840,52 +808,24 @@ test("a delivery challan takes several packed boxes in one pick", async ({
     challanForm.getByRole("combobox", { name: "Order", exact: true }),
   ).toBeVisible();
   await expect(
-    challanForm.getByRole("button", {
-      name: "Pick packed boxes",
-      exact: true,
-    }),
-  ).toBeVisible();
+    challanForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
+  ).toHaveCount(0);
 
-  // The seeded workspace holds two free cartons from a Job Work Receive.
-  const stockResponse = await demoApi.request(
-    "http://localhost/api/challans/stock?company=demo-company",
-  );
-  const { stock } = (await stockResponse.json()) as {
-    stock: {
-      id: string;
-      lotNo: string | null;
-      box: { boxNo: string } | null;
-    }[];
-  };
-  const pickable = stock.filter((item) => item.box);
-  expect(pickable.length).toBeGreaterThanOrEqual(2);
-  const picked = pickable.slice(0, 2);
-  const pickedBoxNos = picked.map((item) => item.box?.boxNo ?? "");
-  await challanForm
-    .getByRole("button", { name: "Pick packed boxes", exact: true })
-    .click();
-  const checklist = packedChecklist(page, isMobile);
-  const boxes = checklist.getByRole("checkbox");
-  await expect(boxes).toHaveCount(pickable.length);
-  for (const boxNo of pickedBoxNos) {
-    await checklist.getByRole("checkbox", { name: new RegExp(boxNo) }).click();
-  }
-  await checklist
-    .getByRole("button", { name: "Add 2 boxes", exact: true })
-    .click();
-
-  // One whole-box row each, and the untouched starting row made way.
-  // Phone shows summary-card regions; wide shows entry-table rows.
-  const itemRow = (name: string) =>
-    isMobile
-      ? challanForm.getByRole("region", { name, exact: true })
-      : challanForm.getByRole("row", { name, exact: true });
-  await expect(itemRow("Item 1")).toContainText(pickedBoxNos[0] ?? "");
-  await expect(itemRow("Item 2")).toContainText(pickedBoxNos[1] ?? "");
-  await expect(itemRow("Item 3")).toHaveCount(0);
+  // A direct row accepts a plain optional box number.
+  const rowScope = isMobile
+    ? await openRowSheet(
+        page,
+        challanForm.getByRole("button", { name: "Add item", exact: true }),
+        "Add item",
+      )
+    : challanForm.locator("tr.entry-row").first();
+  const boxNumber = rowScope.getByLabel(/^Box number/);
+  await expect(boxNumber).toBeVisible();
+  await boxNumber.fill("BOX-77");
+  await expect(boxNumber).toHaveValue("BOX-77");
 });
 
-test("challan tare items drive loose rows while picked packed boxes keep their own tare", async ({
+test("challan tare items drive direct rows with formula and direct overrides", async ({
   page,
   isMobile,
 }) => {
@@ -908,7 +848,7 @@ test("challan tare items drive loose rows while picked packed boxes keep their o
     challanForm.getByRole("button", { name: /^Tare items/ }),
   ).toContainText("2 items");
 
-  // Loose row: 10 x 0.042 + 1.86 + 0.5 base = 2.78 kg tare, 7.22 kg net.
+  // Direct row: 10 x 0.042 + 1.86 + 0.5 base = 2.78 kg tare, 7.22 kg net.
   let rowScope: Locator;
   if (isMobile) {
     rowScope = await openRowSheet(
@@ -969,50 +909,6 @@ test("challan tare items drive loose rows while picked packed boxes keep their o
   await expect(net).toContainText("7.22");
 
   if (isMobile) await saveRowSheet(rowScope, "Add item");
-
-  // A picked packed box keeps its saved 0.4 kg tare and ignores the header
-  // tare items and its own base tare (which stays hidden).
-  await pickPackedBoxByBoxNo(page, challanForm, "BOX-401", isMobile);
-  let packedScope: Locator;
-  if (isMobile) {
-    const packedCard = challanForm.getByRole("region", {
-      name: "Item 2",
-      exact: true,
-    });
-    await expect(packedCard).toContainText("BOX-401");
-    packedScope = await openRowSheet(
-      page,
-      packedCard.getByRole("button", { name: "Edit item 2", exact: true }),
-      "Edit item 2",
-    );
-  } else {
-    packedScope = challanForm.locator("tr.entry-row").nth(1);
-  }
-  const packedSuffix = isMobile ? "" : ", Item 2";
-  const packedTare = packedScope.getByLabel(`Tare weight${packedSuffix}`, {
-    exact: true,
-  });
-  await expect(packedTare).toHaveValue("0.4");
-  await expect(packedTare).toHaveAttribute("readonly", "");
-  await expect(
-    packedScope.getByLabel(`Base tare${packedSuffix}`, { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    packedScope.getByLabel(`Gross weight${packedSuffix}`, { exact: true }),
-  ).toHaveAttribute("readonly", "");
-  const packedNet = isMobile
-    ? packedScope.locator("output.draft-derived-value").last()
-    : packedScope.locator("div.entry-cell-derived");
-  await expectLockedMutedNet(packedNet, "12.6");
-  const packedBreakdown = packedScope.getByRole("button", {
-    name: `Tare breakdown${packedSuffix}`,
-    exact: true,
-  });
-  popover = await openTareBreakdown(page, packedBreakdown, isMobile);
-  await expect(popover).toContainText("From packed box: 0.4 kg");
-  await expect(popover).not.toContainText("PVC tube");
-  await expect(popover).not.toContainText("Base tare");
-  await closeTareBreakdown(page, packedBreakdown, popover, isMobile);
 });
 
 test("the phone challan island offers Add & next on a new item and keeps an invalid draft open", async ({

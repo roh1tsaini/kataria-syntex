@@ -691,7 +691,6 @@ export function OrderDetailsPage({
       kg: progress.receivedKg,
       cones: progress.receivedCones,
     },
-    { label: "Packed", kg: progress.packedKg, cones: progress.packedCones },
     {
       label: "Dispatched",
       kg: progress.dispatchedKg,

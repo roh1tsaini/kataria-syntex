@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-export async function cardDragOrigin(handle: Locator) {
+async function cardDragOrigin(handle: Locator) {
   await handle.scrollIntoViewIfNeeded();
   const bounds = await handle.boundingBox();
   if (!bounds) throw new Error("The drag handle is outside the viewport.");

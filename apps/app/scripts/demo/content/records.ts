@@ -12,12 +12,12 @@ import type {
   JobWorkReceiveRecord,
   JobWorkSendRecord,
   TareItemSnapshot,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import {
   boxWeights,
   challanRowWeights,
   roundKg3,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type { OrderInput } from "@kataria-syntex/shared/orders";
 import type { ColorRecipeRecord } from "@kataria-syntex/shared/color-recipes";
@@ -41,10 +41,10 @@ export const DEMO_CODE = "12345678";
 export const DEMO_TOKEN = "demo-session-token-0123456789abcdefghij0123";
 
 /** A seeded order; its fixed id lets job work and challans link to it. */
-export type DemoOrderSeed = OrderInput & { id: string; companyId: string };
+type DemoOrderSeed = OrderInput & { id: string; companyId: string };
 
 /** A seeded operation record loaded into the demo registers on startup. */
-export type DemoOperationSeed =
+type DemoOperationSeed =
   | { kind: "challan"; record: ChallanRecord }
   | { kind: "job_work_send"; record: JobWorkSendRecord }
   | { kind: "job_work_receive"; record: JobWorkReceiveRecord };
@@ -370,18 +370,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     },
   ];
 
-  const paperTube: TareItemSnapshot = {
-    id: "demo-tube",
-    label: "Paper tube",
-    weightKg: 0.025,
-    appliesTo: "cone",
-  };
-  const carton: TareItemSnapshot = {
-    id: "demo-carton",
-    label: "Carton",
-    weightKg: 1.86,
-    appliesTo: "row",
-  };
   const totals = (
     rows: ReadonlyArray<{ grossKg: number; lessKg: number }>,
     sourceRows: ReadonlyArray<{ cones: string }>,
@@ -408,7 +396,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     baseTareKg?: string;
   }) => ({
     ...input,
-    sourceBatchId: null,
     boxNo: "",
     bags: "1",
   });
@@ -450,7 +437,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     };
   };
   const receiveRow = (input: {
-    batchId: string;
+    key: string;
     boxNo: string;
     lotNo: string;
     denier: string;
@@ -464,7 +451,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     rejectNote?: string;
     bags?: string;
   }) => ({
-    key: input.batchId,
+    key: input.key,
     boxNo: input.boxNo,
     lotNo: input.lotNo,
     denier: input.denier,
@@ -477,7 +464,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     lessKg: input.lessKg ?? null,
     isReject: input.isReject ?? false,
     rejectNote: input.rejectNote ?? "",
-    batchId: input.batchId,
   });
   type ReceiveRow = ReturnType<typeof receiveRow>;
   const buildReceive = (input: {
@@ -491,7 +477,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderNo?: string;
     sendLinks?: Array<{ sendId: string; sendNo: string }>;
     closeLinkedSends?: boolean;
-    alreadyPacked?: boolean;
     tareItems?: TareItemSnapshot[];
     remarks?: string;
     rows: ReceiveRow[];
@@ -522,7 +507,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       orderNo: input.orderNo ?? "",
       sendLinks: input.sendLinks ?? [],
       closeLinkedSends: input.closeLinkedSends ?? false,
-      alreadyPacked: input.alreadyPacked ?? false,
       tareItems,
       remarks: input.remarks ?? "",
       rows: input.rows,
@@ -692,7 +676,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     sendLinks: [{ sendId: sendPartial.id, sendNo: sendPartial.sendNo }],
     rows: [
       receiveRow({
-        batchId: "f1000000-0000-4000-8000-000000000001",
+        key: "f1000000-0000-4000-8000-000000000001",
         boxNo: "BOX-102",
         lotNo: "KS-JW-150",
         denier: "150/48",
@@ -703,7 +687,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         lessKg: "0.4",
       }),
       receiveRow({
-        batchId: "f1000000-0000-4000-8000-000000000002",
+        key: "f1000000-0000-4000-8000-000000000002",
         boxNo: "BOX-102",
         lotNo: "KS-JW-150",
         denier: "150/48",
@@ -717,7 +701,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       }),
     ],
   });
-  const receivePacked = buildReceive({
+  const receiveFinished = buildReceive({
     id: "e1000000-0000-4000-8000-000000000002",
     receiveNo: "JWR-2",
     date: isoDay(-2),
@@ -727,11 +711,10 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderNo: "ORD-2",
     sendLinks: [{ sendId: sendFinished.id, sendNo: sendFinished.sendNo }],
     closeLinkedSends: true,
-    alreadyPacked: true,
     remarks: "Returned finished cartons.",
     rows: [
       receiveRow({
-        batchId: "f2000000-0000-4000-8000-000000000011",
+        key: "f2000000-0000-4000-8000-000000000011",
         boxNo: "BOX-401",
         lotNo: "KS-JW-300",
         denier: "300/96",
@@ -742,7 +725,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         lessKg: "0.4",
       }),
       receiveRow({
-        batchId: "f2000000-0000-4000-8000-000000000012",
+        key: "f2000000-0000-4000-8000-000000000012",
         boxNo: "BOX-402",
         lotNo: "KS-JW-300",
         denier: "300/96",
@@ -829,7 +812,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     { kind: "job_work_send", record: sendPartial },
     { kind: "job_work_send", record: sendFinished },
     { kind: "job_work_receive", record: receivePartial },
-    { kind: "job_work_receive", record: receivePacked },
+    { kind: "job_work_receive", record: receiveFinished },
     { kind: "challan", record: challanSale },
     { kind: "challan", record: challanCustom },
     { kind: "challan", record: challanToday },

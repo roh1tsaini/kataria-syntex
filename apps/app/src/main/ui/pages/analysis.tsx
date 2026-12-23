@@ -188,7 +188,6 @@ const FLOW_STAGES = [
   { key: "ordered", label: "Ordered" },
   { key: "sent", label: "Sent" },
   { key: "received", label: "Received" },
-  { key: "packed", label: "Packed" },
   { key: "dispatched", label: "Dispatched" },
   { key: "pending", label: "Pending" },
 ] as const;
@@ -345,6 +344,7 @@ function AnalysisCards<T extends { id: string }>({
  * `head` is the tab's own header row and `renderRow` its body row.
  */
 function AnalysisTableWindow<T extends { id: string }>({
+  tab,
   label,
   criteriaKey,
   rows,
@@ -353,6 +353,7 @@ function AnalysisTableWindow<T extends { id: string }>({
   head,
   renderRow,
 }: {
+  tab: AnalysisTab;
   label: string;
   criteriaKey: string;
   rows: readonly T[];
@@ -371,7 +372,7 @@ function AnalysisTableWindow<T extends { id: string }>({
   const bottom = virtual.getTotalSize() - (items.at(-1)?.end ?? 0);
   return (
     <RegisterTable label={label} criteriaKey={criteriaKey}>
-      <table className="data-table analysis-table">
+      <table className="data-table analysis-table" data-analysis-tab={tab}>
         <thead>{head}</thead>
         <tbody ref={bodyRef}>
           <RegisterWindowRows
@@ -417,7 +418,6 @@ function OrderFlow({ row, compact }: { row: OrderFlowRow; compact?: boolean }) {
     ordered: { kg: row.orderedKg, cones: row.orderedCones },
     sent: { kg: row.sentKg, cones: row.sentCones },
     received: { kg: row.receivedKg, cones: row.receivedCones },
-    packed: { kg: row.packedKg, cones: row.packedCones },
     dispatched: { kg: row.dispatchedKg, cones: row.dispatchedCones },
     pending: { kg: row.pendingKg, cones: row.pendingCones },
   };
@@ -723,11 +723,6 @@ export function AnalysisPage() {
                 .length,
             )
           : undefined,
-      },
-      {
-        label: "Packed stock",
-        value: data ? fmtKg(data.totals.packedKg) : undefined,
-        unit: "kg",
       },
       {
         label: "Unmatched alerts",
@@ -1140,6 +1135,7 @@ export function AnalysisPage() {
                 />
               ) : (
                 <AnalysisTableWindow
+                  tab={tab}
                   label="Match and analysis records"
                   criteriaKey={windowKey}
                   rows={rows}
@@ -1160,5 +1156,3 @@ export function AnalysisPage() {
     </PageLayout>
   );
 }
-
-export default AnalysisPage;

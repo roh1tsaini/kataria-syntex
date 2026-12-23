@@ -1,17 +1,9 @@
-import {
-  FileSpreadsheet,
-  PencilLine,
-  RotateCcwClock,
-  Trash,
-} from "lucide-react";
+import { PencilLine, RotateCcwClock, Trash } from "lucide-react";
 import { Link } from "react-router-dom";
 import { fmtCount, fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import {
-  boxWeights,
-  tareBreakdown,
-} from "@kataria-syntex/shared/packing-challan-core";
-import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/packing-challan";
+import { boxWeights, tareBreakdown } from "@kataria-syntex/shared/challan-core";
+import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/challan";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { KgValue, MutedValue } from "./detail-values";
@@ -23,7 +15,6 @@ import "@/ui/styles/job-work.css";
 
 export function JobWorkReceiveDetails({
   record,
-  lockedBoxIds,
   linkedSendSentKg,
   linkedSendCumulativeReceivedKg,
   onBack,
@@ -32,7 +23,6 @@ export function JobWorkReceiveDetails({
   onDelete,
 }: {
   record: JobWorkReceiveRecord;
-  lockedBoxIds: readonly string[];
   /** Total sent weight of the linked sends, when the detail response has it. */
   linkedSendSentKg?: number;
   /** Cumulative received weight across every live receive on those sends. */
@@ -43,7 +33,6 @@ export function JobWorkReceiveDetails({
   onDelete: (record: JobWorkReceiveRecord) => void;
 }) {
   const financialYear = record.financialYear || financialYearLabel(record.date);
-  const locked = new Set(lockedBoxIds);
   const sentKg = typeof linkedSendSentKg === "number" ? linkedSendSentKg : null;
   const cumulativeReceivedKg =
     typeof linkedSendCumulativeReceivedKg === "number"
@@ -65,28 +54,14 @@ export function JobWorkReceiveDetails({
       onSelect: onHistory,
     },
   ];
-  const packAction = record.alreadyPacked ? (
-    <Button
-      nativeButton={false}
-      render={
-        <Link
-          to={`/challans?task=new&receiveId=${encodeURIComponent(record.id)}`}
-        />
-      }
-    >
-      <FileSpreadsheet aria-hidden="true" />
-      Make challan
-    </Button>
-  ) : null;
   const primary = (
-    <Button variant="outline" onClick={onEdit}>
+    <Button onClick={onEdit}>
       <PencilLine aria-hidden="true" />
       Edit receive
     </Button>
   );
   const actions = (
     <>
-      {packAction}
       <MoreMenu items={moreItems} label="More receive actions" />
       {primary}
     </>
@@ -118,9 +93,6 @@ export function JobWorkReceiveDetails({
                 · {fmtInt(record.totalRows)}{" "}
                 {record.totalRows === 1 ? "row" : "rows"}
               </span>
-              {record.alreadyPacked && (
-                <Badge variant="success">Already packed</Badge>
-              )}
             </div>
             <p className="text-(length:--text-meta) text-muted-foreground">
               Reject <KgValue kg={record.totalRejectKg} /> · Net{" "}
@@ -198,7 +170,6 @@ export function JobWorkReceiveDetails({
           const weights = boxWeights(row, record.tareItems);
           const breakdown = tareBreakdown(row, record.tareItems);
           const rowLabel = row.boxNo || `Row ${index + 1}`;
-          const used = row.batchId ? locked.has(row.batchId) : false;
           return (
             <section
               className="job-batch"
@@ -206,18 +177,13 @@ export function JobWorkReceiveDetails({
               aria-label={row.boxNo ? `Box ${row.boxNo}` : `Row ${index + 1}`}
             >
               <div className="draft-row-head">
-                <div className="draft-row-title">
+                <div className="draft-row-title-group">
                   <h3 className="form-section-title">
                     {row.boxNo || `Row ${index + 1}`}
                   </h3>
                   {row.isReject && (
                     <Badge variant="warning" className="status-badge">
                       Reject
-                    </Badge>
-                  )}
-                  {used && (
-                    <Badge variant="secondary" className="status-badge">
-                      Used on a challan
                     </Badge>
                   )}
                 </div>
@@ -309,5 +275,3 @@ export function JobWorkReceiveDetails({
     </WorkPage>
   );
 }
-
-export default JobWorkReceiveDetails;

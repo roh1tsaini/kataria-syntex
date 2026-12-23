@@ -1014,8 +1014,6 @@ test("phone corner circle keeps its solid surface in flight and lands without a 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/orders");
   const menu = page.locator(".mobile-nav-trigger");
-  const drawer = page.getByRole("dialog", { name: "Main navigation" });
-  const close = drawer.locator(".shell-drawer-close");
   await expect(menu).toHaveCSS("opacity", "1");
   // Sample every frame from the tap through the landing and back to a closed
   // page: the circle that owns the corner keeps its solid surface while the
@@ -1604,14 +1602,14 @@ test("sidebar scroll edges stay crisp with no fade or shadow", async ({
     "the column still scrolls",
   ).toBeGreaterThan(0);
 });
-test("the wide sidebar starts closed below 1024px until a choice is saved", async ({
+test("the wide sidebar starts open at 768px until a choice is saved", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Wide navigation");
   const root = page.locator(".app-shell-root");
-  await page.setViewportSize({ width: 900, height: 700 });
-  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await page.setViewportSize({ width: 768, height: 700 });
+  await expect(root).toHaveAttribute("data-sidebar", "open");
   await expect(page.locator(".shell-sidebar")).toBeVisible();
   await expect
     .poll(() =>
@@ -1619,9 +1617,7 @@ test("the wide sidebar starts closed below 1024px until a choice is saved", asyn
         .locator(".shell-sidebar")
         .evaluate((element) => element.getBoundingClientRect().width),
     )
-    .toBe(60);
-  await page.setViewportSize({ width: 1024, height: 700 });
-  await expect(root).toHaveAttribute("data-sidebar", "open");
+    .toBe(252);
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
     .click();

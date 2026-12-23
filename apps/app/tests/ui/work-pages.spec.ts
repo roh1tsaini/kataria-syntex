@@ -892,7 +892,7 @@ test("wide work pages keep Back, title and actions on the sticky top row", async
 
   await expect
     .poll(async () => {
-      const metrics = await heading.evaluate((element) => {
+      const metrics = await heading.evaluate(() => {
         const root = document.querySelector<HTMLElement>(".app-shell-root");
         return Number.parseFloat(
           root
@@ -954,8 +954,11 @@ test("narrow wide action groups keep full labels on one line", async ({
   const detail = page.locator('[data-work-page="challan-form"]');
   await expect(detail).toBeVisible();
   await expect(
-    detail.getByRole("button", { name: "Pick packed boxes", exact: true }),
+    detail.getByRole("button", { name: "Save draft", exact: true }),
   ).toBeVisible();
+  await expect(
+    detail.getByRole("button", { name: "Pick packed boxes", exact: true }),
+  ).toHaveCount(0);
   await page.evaluate(() => {
     document.documentElement.dataset.textSize = "150";
     document.documentElement.setAttribute("data-text-large", "");

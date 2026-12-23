@@ -1,15 +1,13 @@
 import type {
-  ChallanDraftRecord,
   ChallanFields,
   ChallanRecord,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 
-export { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
-export type { ChallanType } from "@kataria-syntex/shared/packing-challan-core";
+export { roundKg3 } from "@kataria-syntex/shared/challan-core";
+export type { ChallanType } from "@kataria-syntex/shared/challan-core";
 
 export type ChallanItemDraft = ChallanFields["rows"][number];
 export type ChallanDraft = ChallanRecord;
-export type ChallanDraftRecordData = ChallanDraftRecord;
 
 /** Parse a finite number from a numeric text field, or null when blank. */
 export function parseNumberField(value: string): number | null {

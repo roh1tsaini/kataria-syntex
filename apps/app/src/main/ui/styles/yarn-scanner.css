@@ -7,7 +7,8 @@
   display: flex;
   flex-shrink: 0;
   justify-content: center;
-  padding: var(--space-2) max(var(--gutter), var(--safe-area-inset-left));
+  padding: var(--space-2) max(var(--gutter), var(--safe-area-inset-right))
+    var(--space-2) max(var(--gutter), var(--safe-area-inset-left));
   border-bottom: var(--border-w) solid var(--border);
   background: var(--background);
 }
@@ -145,7 +146,7 @@
   flex: 0 0 auto;
   color: var(--foreground);
   font-size: var(--text-meta);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
 }
 
@@ -162,8 +163,9 @@
 }
 
 .yarn-scanner-slider {
-  --slider-thumb: 20px;
-  --slider-track-h: 8px;
+  --slider-thumb: var(--space-5);
+  --slider-track-h: var(--space-2);
+  --slider-thumb-border: calc(var(--border-w) * 2);
   display: block;
   width: 100%;
   min-width: 0;
@@ -203,7 +205,7 @@
   height: var(--slider-thumb);
   margin-top: calc((var(--slider-track-h) - var(--slider-thumb)) / 2);
   appearance: none;
-  border: 2px solid var(--primary);
+  border: var(--slider-thumb-border) solid var(--primary);
   border-radius: var(--radius-full);
   background: var(--card);
 }
@@ -212,7 +214,7 @@
   box-sizing: border-box;
   width: var(--slider-thumb);
   height: var(--slider-thumb);
-  border: 2px solid var(--primary);
+  border: var(--slider-thumb-border) solid var(--primary);
   border-radius: var(--radius-full);
   background: var(--card);
 }
@@ -248,8 +250,8 @@
   gap: var(--space-2);
   margin-top: calc(-1 * var(--space-1-5));
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: 1.1;
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
 }
 
 .yarn-scanner-result-meta {
@@ -310,11 +312,11 @@
     background: Canvas;
   }
   .yarn-scanner-slider::-webkit-slider-thumb {
-    border: 2px solid ButtonText;
+    border: var(--slider-thumb-border) solid ButtonText;
     background: Highlight;
   }
   .yarn-scanner-slider::-moz-range-thumb {
-    border: 2px solid ButtonText;
+    border: var(--slider-thumb-border) solid ButtonText;
     background: Highlight;
   }
   .yarn-scanner-slider:focus-visible::-webkit-slider-thumb {

@@ -1,7 +1,6 @@
 import { expect, registerRows, test } from "./fixtures/app";
 import { choose } from "./fixtures/choose";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
-import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 const THEMES = ["light", "dark"] as const;
 
@@ -17,8 +16,8 @@ for (const theme of THEMES) {
     const summary = page.getByLabel("Analysis summary", { exact: true });
     await expect(summary).toContainText("Pending at job workers");
     await expect(summary).toContainText("Overdue sends");
-    await expect(summary).toContainText("Packed stock");
     await expect(summary).toContainText("Unmatched alerts");
+    await expect(summary).not.toContainText("Packed stock");
     const alerts = page.locator("a.analysis-alert");
     await expect(alerts.first()).toBeVisible();
     await expect(
@@ -74,17 +73,16 @@ for (const theme of THEMES) {
       "Ordered",
       "Sent",
       "Received",
-      "Packed",
       "Dispatched",
       "Pending",
     ]) {
       await expect(firstFlow.getByText(stage, { exact: true })).toBeVisible();
     }
+    await expect(firstFlow.getByText("Packed", { exact: true })).toHaveCount(0);
   });
 
   test(`${theme}: each analysis alert opens the record it names`, async ({
     page,
-    isMobile,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/analysis");
@@ -284,4 +282,33 @@ test("each analysis tab sorts its rows by the chosen field", async ({
   }
   // ORD-1 predates ORD-2, so oldest first puts ORD-1 first.
   await expect(flowRows.first()).toContainText("ORD-1");
+});
+
+test("a narrow wide analysis table scrolls instead of crushing its action cells", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide analysis table");
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.goto("/analysis");
+  const table = page.locator(".analysis-table");
+  const scroller = page.locator(".register-table-scroll");
+  await expect(table).toBeVisible();
+  await expect(scroller).toBeVisible();
+  const widths = await scroller.evaluate((element) => ({
+    client: element.clientWidth,
+    scroll: element.scrollWidth,
+  }));
+  expect(widths.scroll).toBeGreaterThan(widths.client);
+  const overflowingActions = await table
+    .locator(".register-col-actions")
+    .evaluateAll((cells) =>
+      cells
+        .filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
+        .map((cell) => cell.textContent?.trim() ?? ""),
+    );
+  expect(overflowingActions).toEqual([]);
+  await expect(table.locator("thead .register-col-actions").first()).toHaveText(
+    "Actions",
+  );
 });

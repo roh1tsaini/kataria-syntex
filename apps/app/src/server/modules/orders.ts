@@ -27,25 +27,23 @@ import {
   emptyOrderProgress,
   type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
-import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
+import { roundKg3 } from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
   colors,
-  operationBatchAllocations,
   operationRecords,
   orderLines,
   orders,
-  operationBoxLinks,
   parties,
 } from "../db/schema";
 import type { Database, Db } from "../lib/db";
@@ -187,7 +185,6 @@ type LinkedOperation =
 
 type OrderLink = {
   records: Map<string, LinkedOperation>;
-  batches: Set<string>;
   sends: Set<string>;
   receives: Set<string>;
   /** Per-send receive credits, so a shared receive is never counted whole
@@ -235,17 +232,6 @@ function decodeLinkedOperation(
   return null;
 }
 
-/** Packed boxes a record consumed, or the batches a document produced. */
-function linkedBatchIds(item: LinkedOperation): string[] {
-  if (item.kind === "job_work_receive")
-    return item.record.rows.flatMap((row) =>
-      row.batchId ? [row.batchId] : [],
-    );
-  return item.record.rows.flatMap((row) =>
-    row.sourceBatchId ? [row.sourceBatchId] : [],
-  );
-}
-
 function addOwner(
   owners: Map<string, Set<string>>,
   key: string,
@@ -258,9 +244,7 @@ function addOwner(
 
 /**
  * Every non-deleted document an order traces, directly by its stored order
- * link and then through the boxes and send links that connect the documents.
- * The expansion stops after three rounds because a longer chain would have to
- * revisit a document already found.
+ * link and then through the send links that connect receives to sends.
  */
 async function readOrderLinks(
   db: Database,
@@ -272,7 +256,6 @@ async function readOrderLinks(
       id,
       {
         records: new Map(),
-        batches: new Set(),
         sends: new Set(),
         receives: new Set(),
         sendCredits: new Map(),
@@ -314,9 +297,7 @@ async function readOrderLinks(
   }
 
   for (let round = 0; round < 3; round++) {
-    const batchOwners = new Map<string, Set<string>>();
     const sendOwners = new Map<string, Set<string>>();
-    const receiveOwners = new Map<string, Set<string>>();
     for (const [orderId, link] of links) {
       for (const [recordId, item] of link.records) {
         if (item.kind === "job_work_send") {
@@ -329,67 +310,33 @@ async function readOrderLinks(
           !link.receives.has(recordId)
         ) {
           link.receives.add(recordId);
-          addOwner(receiveOwners, recordId, orderId);
-        }
-        for (const batchId of linkedBatchIds(item)) {
-          if (link.batches.has(batchId)) continue;
-          link.batches.add(batchId);
-          addOwner(batchOwners, batchId, orderId);
         }
       }
     }
-    const batchIds = [...batchOwners.keys()];
     const sendIds = [...sendOwners.keys()];
-    const receiveIds = [...receiveOwners.keys()];
-    if (!batchIds.length && !sendIds.length && !receiveIds.length) break;
+    if (!sendIds.length) break;
 
     const discovered = new Map<string, Set<string>>();
     const discover = (recordId: string, owners: Set<string> | undefined) => {
       if (!owners) return;
       for (const owner of owners) addOwner(discovered, recordId, owner);
     };
-    const [allocations, boxLinks, receives] = await Promise.all([
-      batchIds.length
-        ? db
-            .select({
-              batchId: operationBatchAllocations.batchId,
-              recordId: operationBatchAllocations.recordId,
-            })
-            .from(operationBatchAllocations)
-            .where(inArray(operationBatchAllocations.batchId, batchIds))
-        : Promise.resolve([]),
-      batchIds.length
-        ? db
-            .select({
-              batchId: operationBoxLinks.batchId,
-              recordId: operationBoxLinks.recordId,
-            })
-            .from(operationBoxLinks)
-            .where(inArray(operationBoxLinks.batchId, batchIds))
-        : Promise.resolve([]),
-      sendIds.length
-        ? db
-            .select({ id: operationRecords.id, sendIds: sendLinkIdsField })
-            .from(operationRecords)
-            .where(
-              and(
-                eq(operationRecords.companyId, companyId),
-                eq(operationRecords.kind, "job_work_receive"),
-                isNull(operationRecords.deletedAt),
-                or(
-                  ...sendIds.map(
-                    (sendId) =>
-                      sql`json_contains(json_extract(${operationRecords.data}, '$.sendLinks[*].sendId'), json_quote(${sendId}))`,
-                  ),
-                ),
-              ),
-            )
-        : Promise.resolve([]),
-    ]);
-    for (const row of allocations)
-      discover(row.recordId, batchOwners.get(row.batchId));
-    for (const row of boxLinks)
-      discover(row.recordId, batchOwners.get(row.batchId));
+    const receives = await db
+      .select({ id: operationRecords.id, sendIds: sendLinkIdsField })
+      .from(operationRecords)
+      .where(
+        and(
+          eq(operationRecords.companyId, companyId),
+          eq(operationRecords.kind, "job_work_receive"),
+          isNull(operationRecords.deletedAt),
+          or(
+            ...sendIds.map(
+              (sendId) =>
+                sql`json_contains(json_extract(${operationRecords.data}, '$.sendLinks[*].sendId'), json_quote(${sendId}))`,
+            ),
+          ),
+        ),
+      );
     for (const row of receives) {
       let ids: unknown = [];
       try {
@@ -473,10 +420,6 @@ function progressOf(
         progress.receivedCones += credit.receivedCones;
       }
     } else if (item.kind === "job_work_receive") {
-      if (item.record.alreadyPacked) {
-        progress.packedKg += item.record.totalGoodKg;
-        progress.packedCones += item.record.totalCones;
-      }
       // Only a receive with no send links counts here in full; one linked to
       // sends is already counted through each send's credit above.
       if (item.record.sendLinks.length) continue;
@@ -495,8 +438,6 @@ function progressOf(
     sentCones: Math.round(progress.sentCones),
     receivedKg: roundKg3(progress.receivedKg),
     receivedCones: Math.round(progress.receivedCones),
-    packedKg: roundKg3(progress.packedKg),
-    packedCones: Math.round(progress.packedCones),
     dispatchedKg: roundKg3(progress.dispatchedKg),
     dispatchedCones: Math.round(progress.dispatchedCones),
   };
@@ -542,7 +483,7 @@ function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
       number: item.record.receiveNo,
       partyName: item.record.jobWorkerName,
       netKg: roundKg3(Math.max(0, item.record.totalGoodKg)),
-      status: item.record.alreadyPacked ? "Already packed" : "Received",
+      status: "Received",
     };
   return {
     ...base,

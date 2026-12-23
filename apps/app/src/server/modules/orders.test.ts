@@ -1571,7 +1571,7 @@ import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 
 function linkedRow(id: string, kind: string, orderId: string, data: unknown) {
   return {
@@ -1591,7 +1591,6 @@ test("order detail carries live progress and every linked document", async () =>
     rows: [
       {
         key: "row-1",
-        sourceBatchId: "batch-pack",
         boxNo: "B-1",
         lotNo: "LOT-1",
         denier: "75D",
@@ -1618,7 +1617,6 @@ test("order detail carries live progress and every linked document", async () =>
   const receive = jobWorkReceiveRecordSchema.parse({
     companyId: "company",
     date: "2026-11-04",
-    alreadyPacked: true,
     jobWorkerId: "worker",
     jobWorkerName: "Shree Dyers",
     rows: [
@@ -1666,7 +1664,6 @@ test("order detail carries live progress and every linked document", async () =>
     rows: [
       {
         key: "row-1",
-        sourceBatchId: "batch-pack",
         boxNo: "B-1",
         lotNo: "LOT-1",
         denier: "75D",
@@ -1706,7 +1703,6 @@ test("order detail carries live progress and every linked document", async () =>
     rows: [
       {
         key: "row-1",
-        sourceBatchId: null,
         boxNo: "",
         lotNo: "LOT-1",
         denier: "75D",
@@ -1752,11 +1748,13 @@ test("order detail carries live progress and every linked document", async () =>
         linkedRow("challan-custom", "challan", "order", customChallan),
       ],
     },
-    { query: /^select .* from `operation_batch_allocations`/ },
-    { query: /^select .* from `operation_box_links`/ },
-    { query: /^select .* from `operation_records`/ },
     // Send hydration reads the receives naming the linked sends; the test
     // receive carries no send links, so the read comes back empty.
+    {
+      query:
+        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
+      rows: [],
+    },
     {
       query:
         /^select .* from `operation_records`.*job_work_receive.*json_contains/,
@@ -1771,8 +1769,6 @@ test("order detail carries live progress and every linked document", async () =>
     sentCones: 5,
     receivedKg: 19,
     receivedCones: 5,
-    packedKg: 19,
-    packedCones: 5,
     dispatchedKg: 18,
     dispatchedCones: 5,
   });

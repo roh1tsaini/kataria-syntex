@@ -1,7 +1,7 @@
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
 
-export const token = "A".repeat(43);
+const token = "A".repeat(43);
 export const headers = {
   Authorization: `Bearer ${token}`,
   "X-App-Version": APP_VERSION,

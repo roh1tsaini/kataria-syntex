@@ -1545,12 +1545,6 @@ function Shell({
     }
   });
   const settingsWide = !phone && location.pathname === "/settings";
-  // One parse per address: the shell re-renders for the drawer, the calculator
-  // and the sidebar, and none of those may allocate it again.
-  const params = useMemo(
-    () => new URLSearchParams(location.search),
-    [location.search],
-  );
   const firstPath = firstWorkPath();
   const fallbackPath = firstPath === "/settings" ? "/" : firstPath;
   const lastWorkHref = useRef(fallbackPath);

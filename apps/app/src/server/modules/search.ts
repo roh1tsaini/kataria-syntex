@@ -16,8 +16,8 @@ import type {
   SearchHit,
   ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
-import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
-import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/challan";
+import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/challan";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   colors,

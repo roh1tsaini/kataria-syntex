@@ -241,40 +241,22 @@ export function demoOrdersApi(
     );
 
   /**
-   * One index per company resolves an order from a record's own link, its
-   * imported boxes and the sends or receive it came through.
+   * One index per company resolves an order from a record's own link and the
+   * sends a receive came through.
    */
   function orderIndex(company: string) {
     const sends = registers.listActiveRecords("job_work_send", company);
     const receives = registers.listActiveRecords("job_work_receive", company);
-    // Only delivery challans dispatch stock; custom challans are standalone.
+    // Only delivery challans dispatch; custom challans are standalone.
     const challans = registers
       .listActiveRecords("challan", company)
       .filter((row) => row.challanType === "delivery");
     const sendById = new Map(sends.map((row) => [row.id, row]));
-    const receiveById = new Map(receives.map((row) => [row.id, row]));
-    const batchOrders = new Map<string, Set<string>>();
-    const add = (batchId: string, ids: Iterable<string | null>) => {
-      const set = batchOrders.get(batchId) ?? new Set<string>();
-      for (const id of ids) if (id) set.add(id);
-      batchOrders.set(batchId, set);
-    };
-    for (const receive of receives) {
-      const ids = [
-        receive.orderId,
-        ...receive.sendLinks.map(
-          (link) => sendById.get(link.sendId)?.orderId ?? null,
-        ),
-      ];
-      for (const row of receive.rows) if (row.batchId) add(row.batchId, ids);
-    }
     return {
       sends,
       receives,
       challans,
       sendById,
-      receiveById,
-      batchOrders,
     };
   }
   type OrderIndex = ReturnType<typeof orderIndex>;
@@ -288,15 +270,6 @@ export function demoOrdersApi(
       for (const link of record.sendLinks) {
         const send = index.sendById.get(link.sendId);
         if (send?.orderId) ids.add(send.orderId);
-      }
-    }
-    for (const row of "rows" in record ? record.rows : []) {
-      if ("sourceBatchId" in row && row.sourceBatchId) {
-        for (const id of index.batchOrders.get(row.sourceBatchId) ?? [])
-          ids.add(id);
-      }
-      if ("batchId" in row && row.batchId) {
-        for (const id of index.batchOrders.get(row.batchId) ?? []) ids.add(id);
       }
     }
     return ids;
@@ -322,8 +295,6 @@ export function demoOrdersApi(
     let sentCones = 0;
     let receivedKg = 0;
     let receivedCones = 0;
-    let packedKg = 0;
-    let packedCones = 0;
     let dispatchedKg = 0;
     let dispatchedCones = 0;
     for (const send of sends) {
@@ -337,10 +308,6 @@ export function demoOrdersApi(
       }
     }
     for (const receive of receives) {
-      if (receive.alreadyPacked) {
-        packedKg += receive.totalGoodKg;
-        packedCones += receive.totalCones;
-      }
       // Only a receive with no send links counts here in full; one linked to
       // sends is already counted through each send's credit above.
       if (receive.sendLinks.length) continue;
@@ -365,8 +332,6 @@ export function demoOrdersApi(
       sentCones: Math.round(sentCones),
       receivedKg: roundKg3(receivedKg),
       receivedCones: Math.round(receivedCones),
-      packedKg: roundKg3(packedKg),
-      packedCones: Math.round(packedCones),
       dispatchedKg: roundKg3(dispatchedKg),
       dispatchedCones: Math.round(dispatchedCones),
     };
@@ -400,7 +365,7 @@ export function demoOrdersApi(
         partyName: row.jobWorkerName,
         netKg: row.totalGoodKg,
         cones: row.totalCones,
-        status: row.alreadyPacked ? "Already packed" : "Received",
+        status: "Received",
       })),
       ...linked(index.challans).map((row) => ({
         kind: "challan" as const,

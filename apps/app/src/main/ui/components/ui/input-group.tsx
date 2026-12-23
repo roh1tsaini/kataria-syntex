@@ -67,8 +67,8 @@ const inputGroupButtonVariants = cva(
   {
     variants: {
       size: {
-        xs: "min-h-(--touch-min) gap-1 px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
-        sm: "min-h-(--touch-min) gap-1.5 px-2 [&>svg:not([class*='size-'])]:size-3.5",
+        xs: "min-h-(--touch-min) gap-1 px-1.5 [&>svg:not([class*='size-'])]:size-(--icon-size-sm)",
+        sm: "min-h-(--touch-min) gap-1.5 px-2 [&>svg:not([class*='size-'])]:size-(--icon-size-sm)",
         "icon-xs": "size-(--touch-min) min-h-0 p-0 has-[>svg]:p-0",
         "icon-sm": "size-(--touch-min) min-h-0 p-0 has-[>svg]:p-0",
       },

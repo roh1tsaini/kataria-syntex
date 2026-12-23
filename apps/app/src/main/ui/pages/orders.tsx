@@ -176,7 +176,7 @@ const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
 
 /**
  * One compact line of the stages an order has actually reached, so a row says
- * `Sent 12 kg · Packed 10 kg` only once something moved downstream. A stage
+ * `Sent 12 kg · Dispatched 10 kg` only once something moved downstream. A stage
  * with cones but no kilograms reads in cones instead of a bare zero.
  */
 function orderProgressSummary(row: OrderRecord): string | null {
@@ -185,7 +185,6 @@ function orderProgressSummary(row: OrderRecord): string | null {
   const stages: readonly [string, number, number][] = [
     ["Sent", progress.sentKg, progress.sentCones],
     ["Received", progress.receivedKg, progress.receivedCones],
-    ["Packed", progress.packedKg, progress.packedCones],
     ["Dispatched", progress.dispatchedKg, progress.dispatchedCones],
   ];
   const parts = stages

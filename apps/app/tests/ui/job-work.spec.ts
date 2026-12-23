@@ -39,13 +39,6 @@ async function pickOption(
   else await option.click();
 }
 
-/** The packed-box checklist: a phone island or a wide popover. */
-function packedChecklist(page: Page, mobile: boolean): Locator {
-  return mobile
-    ? page.getByRole("dialog", { name: "Pick packed boxes", exact: true })
-    : page.locator('[data-slot="popover-content"]:visible');
-}
-
 /** Rare row or page actions: a wide menu or a phone action sheet. */
 async function chooseMoreAction(page: Page, trigger: string, action: string) {
   await page.getByRole("button", { name: trigger, exact: true }).click();
@@ -194,76 +187,6 @@ function readCapturedPrints(page: Page): Promise<string[]> {
   );
 }
 
-/** Puts already-packed receive cartons on a delivery challan so their rows lock. */
-async function lockBoxesOnDeliveryChallan(
-  demoApi: ReturnType<typeof createDemoApi>,
-  boxNos: readonly string[],
-) {
-  const stockResponse = await demoApi.request(
-    "http://localhost/api/challans/stock?company=demo-company",
-  );
-  const { stock } = (await stockResponse.json()) as {
-    stock: {
-      id: string;
-      lotNo: string | null;
-      denier: string | null;
-      colorId: string | null;
-      box: {
-        boxNo: string;
-        grossKg: number;
-        lessKg: number;
-        cones: number;
-      } | null;
-    }[];
-  };
-  const rows = boxNos.map((boxNo) => {
-    const item = stock.find((row) => row.box?.boxNo === boxNo);
-    if (!item || !item.box) throw new Error(`Missing packed box ${boxNo}`);
-    return {
-      key: crypto.randomUUID(),
-      sourceBatchId: item.id,
-      boxNo: item.box.boxNo,
-      lotNo: item.lotNo ?? "",
-      denier: item.denier ?? "",
-      colorId: item.colorId,
-      colorLabel: "",
-      bags: "1",
-      cones: String(item.box.cones),
-      grossKg: String(item.box.grossKg),
-      baseTareKg: "",
-      lessKg: String(item.box.lessKg),
-    };
-  });
-  const response = await demoApi.request("http://localhost/api/challans", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Operation-Id": crypto.randomUUID(),
-      "X-Operation-Created-At": new Date().toISOString(),
-    },
-    body: JSON.stringify({
-      revision: null,
-      reason: "",
-      fields: {
-        companyId: "demo-company",
-        challanType: "delivery",
-        seriesCode: "DC1",
-        customHeading: "",
-        date: "2026-12-17",
-        partyId: "demo-owner",
-        partyName: "Shah Textiles",
-        deliveryLocationId: null,
-        deliveryLocationLabel: "",
-        tareItems: [],
-        remarks: "",
-        rows,
-      },
-    }),
-  });
-  if (response.status !== 201)
-    throw new Error(`Could not seed delivery challan (${response.status})`);
-}
-
 /** Operation headers for a direct demo API write from a UI test. */
 function operationHeaders() {
   return {
@@ -273,7 +196,7 @@ function operationHeaders() {
   };
 }
 
-/** Creates a loose 150/48 job work send and returns its id. */
+/** Creates a direct 150/48 job work send and returns its id. */
 async function createJobWorkSend(
   demoApi: ReturnType<typeof createDemoApi>,
   grossKg: string,
@@ -300,7 +223,6 @@ async function createJobWorkSend(
           rows: [
             {
               key: crypto.randomUUID(),
-              sourceBatchId: null,
               boxNo: "",
               lotNo,
               denier: "150/48",
@@ -321,7 +243,7 @@ async function createJobWorkSend(
   return (await response.json()) as { id: string };
 }
 
-/** Creates a loose receive linked to one send and returns its id. */
+/** Creates a direct receive linked to one send and returns its id. */
 async function createLinkedReceive(
   demoApi: ReturnType<typeof createDemoApi>,
   sendId: string,
@@ -346,7 +268,6 @@ async function createLinkedReceive(
           orderNo: "",
           sendLinks: [{ sendId, sendNo: "" }],
           closeLinkedSends: false,
-          alreadyPacked: false,
           tareItems: [],
           remarks: "",
           rows: [
@@ -436,9 +357,12 @@ for (const theme of THEMES) {
     await expect(
       page.getByRole("button", { name: "Details for JWR-2", exact: true }),
     ).toBeVisible();
-    await expect(rows.filter({ hasText: "JWR-2" })).toContainText(
-      "Already packed",
-    );
+    await expect(page.getByText("Already packed")).toHaveCount(0);
+    if (!isMobile) {
+      await expect(
+        page.locator(".data-table thead th").filter({ hasText: "Type" }),
+      ).toHaveCount(0);
+    }
     await expect(
       page.getByRole("button", {
         name: "Receive from job worker",
@@ -452,29 +376,29 @@ for (const theme of THEMES) {
     ).toBe(true);
   });
 
-  test(`${theme}: a send imports a packed box, locks it and leaves the challan picker`, async ({
+  test(`${theme}: a Job Work Challan saves direct rows and links an order without Packaging import`, async ({
     page,
     isMobile,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
-    // BOX-401 is free from the seeded JWR-2 packed receive.
     await page.goto("/challans?task=new");
     const challanForm = page.locator('[data-work-page="challan-form"]');
     await expect(challanForm).toBeVisible();
-    await challanForm
-      .getByRole("button", { name: "Pick packed boxes", exact: true })
-      .click();
-    let checklist = packedChecklist(page, isMobile);
     await expect(
-      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-401" }),
-    ).toBeVisible();
-    await checklist
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
+      challanForm.getByRole("button", {
+        name: "Pick packed boxes",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(challanForm.getByText(/Packaging/i)).toHaveCount(0);
 
     await page.goto("/job-work?task=new");
     const form = page.locator('[data-work-page="job-work-send-form"]');
     await expect(form).toBeVisible();
+    await expect(
+      form.getByRole("button", { name: "Pick packed boxes", exact: true }),
+    ).toHaveCount(0);
+    await expect(form.getByText(/Packaging/i)).toHaveCount(0);
     await pickOption(
       page,
       form,
@@ -485,26 +409,14 @@ for (const theme of THEMES) {
     );
     await pickOption(page, form, "Order", "ORD-2", /ORD-2/, isMobile);
 
-    await form
-      .getByRole("button", { name: "Pick packed boxes", exact: true })
-      .click();
-    checklist = packedChecklist(page, isMobile);
-    await checklist
-      .locator(".draft-pick-row")
-      .filter({ hasText: "BOX-401" })
-      .getByRole("checkbox")
-      .click();
-    await checklist
-      .getByRole("button", { name: "Add 1 box", exact: true })
-      .click();
-
     if (isMobile) {
       const sheet = await openRowSheet(
         page,
-        form.getByRole("button", { name: "Add loose row", exact: true }),
+        form.getByRole("button", { name: "Add row", exact: true }),
         "Add row",
       );
       await sheet.getByLabel("Lot number", { exact: true }).fill("KS-LOOSE-1");
+      await sheet.getByLabel("Box number", { exact: true }).fill("BOX-701");
       await pickOption(
         page,
         sheet,
@@ -517,14 +429,14 @@ for (const theme of THEMES) {
       await sheet.getByLabel("Cones", { exact: true }).fill("2");
       await saveRowSheet(sheet, "Add row");
     } else {
-      await form
-        .getByRole("button", { name: "Add loose row", exact: true })
-        .click();
-      // Wide entry-table controls carry the row name in their aria-label.
-      const row = form.locator("tr.entry-row").nth(1);
+      // Wide starts with one ready row; fill it directly.
+      const row = form.locator("tr.entry-row").first();
       await row
-        .getByLabel("Lot number, Row 2", { exact: true })
+        .getByLabel("Lot number, Row 1", { exact: true })
         .fill("KS-LOOSE-1");
+      await row
+        .getByLabel("Box number, Row 1", { exact: true })
+        .fill("BOX-701");
       const denierCombo = row.getByRole("combobox", {
         name: /^Denier \/ quality/,
       });
@@ -534,8 +446,8 @@ for (const theme of THEMES) {
         .getByRole("option", { name: /150\/48/ })
         .first()
         .click();
-      await row.getByLabel("Gross weight, Row 2", { exact: true }).fill("4");
-      await row.getByLabel("Cones, Row 2", { exact: true }).fill("2");
+      await row.getByLabel("Gross weight, Row 1", { exact: true }).fill("4");
+      await row.getByLabel("Cones, Row 1", { exact: true }).fill("2");
     }
 
     await expect(form.getByLabel("Send totals")).toContainText("Total net");
@@ -550,32 +462,20 @@ for (const theme of THEMES) {
     await expect(
       page.locator(".register-result-count span").first(),
     ).toHaveText("4");
-
-    await page.goto("/challans?task=new");
-    await expect(challanForm).toBeVisible();
-    await challanForm
-      .getByRole("button", { name: "Pick packed boxes", exact: true })
-      .click();
-    checklist = packedChecklist(page, isMobile);
-    await expect(checklist.getByText("BOX-402", { exact: true })).toBeVisible();
-    await expect(checklist.getByText("BOX-401", { exact: true })).toHaveCount(
-      0,
-    );
-    await checklist
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
   });
 
-  test(`${theme}: Receive back links the send, records shades and packs boxes for a challan`, async ({
+  test(`${theme}: Receive back links the send, records shades and saves a direct receive`, async ({
     page,
     isMobile,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/job-work");
-    const sendDetail = await openSendDetail(page, "JW1-2");
-    await sendDetail
-      .getByRole("button", { name: "Receive back", exact: true })
-      .click();
+    await openSendDetail(page, "JW1-2");
+    await chooseMoreAction(
+      page,
+      "More Job Work Challan actions",
+      "Receive back",
+    );
 
     const form = page.locator('[data-work-page="job-work-receive-form"]');
     await expect(form).toBeVisible();
@@ -586,8 +486,10 @@ for (const theme of THEMES) {
       form.getByRole("list", { name: "Linked sends" }).getByText("JW1-2"),
     ).toBeVisible();
 
-    await form.getByLabel("Already packed for sale", { exact: true }).click();
-    await expect(form.getByText(/Packed cartons get a Box No\./)).toBeVisible();
+    await expect(
+      form.getByLabel("Already packed for sale", { exact: true }),
+    ).toHaveCount(0);
+    await expect(form.getByText(/Packaging/i)).toHaveCount(0);
 
     if (isMobile) {
       const sheet = await openRowSheet(
@@ -695,51 +597,19 @@ for (const theme of THEMES) {
     ).toBeVisible();
     await expect(
       detail.getByLabel("Receive summary", { exact: true }),
-    ).toContainText("Already packed");
+    ).not.toContainText("Already packed");
+    await expect(
+      detail.getByRole("button", { name: "Edit receive", exact: true }),
+    ).toBeVisible();
+    await expect(
+      detail.getByRole("button", { name: "Make challan", exact: true }),
+    ).toHaveCount(0);
     await expect(
       detail.getByText("Shade patch", { exact: true }),
     ).toBeVisible();
     await expect(
       detail.getByRole("link", { name: "JW1-2", exact: true }),
     ).toBeVisible();
-
-    await detail
-      .getByRole("button", { name: "Make challan", exact: true })
-      .click();
-    const challanForm = page.locator('[data-work-page="challan-form"]');
-    await expect(challanForm).toBeVisible();
-
-    // Make challan prefills the receive's good packed box as a challan row
-    // and skips the reject box, so the form holds BOX-601 and never BOX-602.
-    if (isMobile) {
-      const rowCard = challanForm.locator("section.row-summary").first();
-      await expect(rowCard).toContainText("Box BOX-601");
-      await expect(challanForm.locator("section.row-summary")).toHaveCount(1);
-    } else {
-      const row1 = challanForm.locator("tr.entry-row").first();
-      // A stock-linked row shows the box number as a read-only cell value.
-      await expect(row1.getByText("BOX-601", { exact: true })).toBeVisible();
-      await expect(challanForm.locator("tr.entry-row")).toHaveCount(1);
-    }
-    await expect(challanForm.getByText("BOX-602", { exact: true })).toHaveCount(
-      0,
-    );
-
-    // The picker offers only boxes this challan does not already hold, so
-    // neither the prefilled good box nor the reject box is listed.
-    await challanForm
-      .getByRole("button", { name: "Pick packed boxes", exact: true })
-      .click();
-    const checklist = packedChecklist(page, isMobile);
-    await expect(
-      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-601" }),
-    ).toHaveCount(0);
-    await expect(
-      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-602" }),
-    ).toHaveCount(0);
-    await checklist
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
   });
 
   test(`${theme}: receive detail warns on cumulative over-receipt across linked receives`, async ({
@@ -1039,22 +909,23 @@ for (const theme of THEMES) {
     );
   });
 
-  test(`${theme}: a receive row whose packed box is on a challan stays locked`, async ({
+  test(`${theme}: receive rows expose a plain optional Box number and stay editable`, async ({
     page,
     isMobile,
-    demoApi,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
-
-    // JWR-2 is an already-packed receive. Put both its cartons on a delivery
-    // challan so both rows stay locked.
-    await lockBoxesOnDeliveryChallan(demoApi, ["BOX-401", "BOX-402"]);
     await page.goto("/job-work?tab=received");
     await page
       .getByRole("button", { name: "Details for JWR-2", exact: true })
       .click();
     const detail = page.locator('[data-work-page="job-work-receive-detail"]');
     await expect(detail).toBeVisible();
+    await expect(
+      detail.getByText("Already packed", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      detail.getByText("Used on a challan", { exact: true }),
+    ).toHaveCount(0);
     await detail
       .getByRole("button", { name: "Edit receive", exact: true })
       .click();
@@ -1062,110 +933,33 @@ for (const theme of THEMES) {
     const form = page.locator('[data-work-page="job-work-receive-form"]');
     await expect(form).toBeVisible();
     await expect(
+      form.getByLabel("Already packed for sale", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
       form.getByRole("button", { name: /^Tare items/ }),
-    ).toBeDisabled();
-
-    // The Already packed for sale switch is disabled while locked rows exist.
-    const alreadyPacked = form.getByLabel("Already packed for sale", {
-      exact: true,
-    });
-    await expect(alreadyPacked).toBeDisabled();
-    await expect(alreadyPacked).toBeChecked();
+    ).toBeEnabled();
+    await expect(form.getByText(/Packaging/i)).toHaveCount(0);
 
     if (isMobile) {
-      // Phone shows each row as a RowSummaryCard (section.row-summary) that
-      // opens a bottom island. The locked row shows a Used on a challan badge
-      // and read-only fields.
       const rowCard = form.locator("section.row-summary").first();
-      await expect(rowCard.getByText("Used on a challan")).toBeVisible();
-      // The remove control is hidden on the card for a locked row.
-      await expect(
-        rowCard.getByRole("button", { name: "Remove row 1", exact: true }),
-      ).toHaveCount(0);
       const sheet = await openRowSheet(
         page,
         rowCard.getByRole("button", { name: "Edit row 1", exact: true }),
         "Edit row 1",
       );
-      await expect(
-        sheet.getByLabel("Gross weight", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(sheet.getByLabel("Cones", { exact: true })).toHaveAttribute(
-        "readonly",
-        "",
-      );
-      await expect(
-        sheet.getByLabel("Box number", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        sheet.getByLabel("Lot number", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
-      ).toBeDisabled();
-      await expect(
-        sheet.getByRole("combobox", { name: "Color", exact: true }),
-      ).toBeDisabled();
-      await expect(
-        sheet.getByLabel("Base tare", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        sheet.getByLabel("Tare weight", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      // A locked row's sheet commits with Done, not Save changes.
-      await expect(
-        sheet.getByRole("button", { name: "Done", exact: true }),
-      ).toBeVisible();
-      await expect(
-        sheet.getByRole("button", { name: "Save changes", exact: true }),
-      ).toHaveCount(0);
+      const boxNumber = sheet.getByLabel("Box number", { exact: true });
+      await expect(boxNumber).toBeVisible();
+      await expect(boxNumber).not.toHaveAttribute("readonly", "");
+      await boxNumber.fill("BOX-801");
+      await expect(boxNumber).toHaveValue("BOX-801");
       await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-      // The second locked row shows the same badge and no Remove control.
-      const rowCard2 = form.locator("section.row-summary").nth(1);
-      await expect(rowCard2.getByText("Used on a challan")).toBeVisible();
-      await expect(
-        rowCard2.getByRole("button", { name: "Remove row 2", exact: true }),
-      ).toHaveCount(0);
     } else {
-      // Wide shows the rows inline with read-only fields and the badge.
       const row1 = form.locator("tr.entry-row").first();
-      await expect(row1.getByText("Used on a challan")).toBeVisible();
-      await expect(
-        row1.getByLabel("Gross weight, Row 1", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        row1.getByLabel("Cones, Row 1", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        row1.getByLabel("Box number, Row 1", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        row1.getByLabel("Lot number, Row 1", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        row1.getByRole("combobox", {
-          name: "Denier / quality, Row 1",
-          exact: true,
-        }),
-      ).toBeDisabled();
-      await expect(
-        row1.getByRole("combobox", { name: "Color, Row 1", exact: true }),
-      ).toBeDisabled();
-      await expect(
-        row1.getByLabel("Base tare, Row 1", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        row1.getByLabel("Tare weight, Row 1", { exact: true }),
-      ).toHaveAttribute("readonly", "");
-      await expect(
-        row1.getByRole("button", { name: /^Remove row/ }),
-      ).toHaveCount(0);
-
-      const row2 = form.locator("tr.entry-row").nth(1);
-      await expect(row2.getByText("Used on a challan")).toBeVisible();
-      await expect(
-        row2.getByLabel("Gross weight, Row 2", { exact: true }),
-      ).toHaveAttribute("readonly", "");
+      const boxNumber = row1.getByLabel("Box number, Row 1", { exact: true });
+      await expect(boxNumber).toBeVisible();
+      await expect(boxNumber).not.toHaveAttribute("readonly", "");
+      await boxNumber.fill("BOX-801");
+      await expect(boxNumber).toHaveValue("BOX-801");
     }
   });
 }
@@ -1205,7 +999,7 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
   await expect(form.getByText("Next: KS/4/26", { exact: true })).toBeVisible();
 });
 
-test("the phone send island offers Add & next on a new loose row and keeps an invalid draft open", async ({
+test("the phone send island offers Add & next on a new direct row and keeps an invalid draft open", async ({
   page,
   isMobile,
 }) => {
@@ -1218,7 +1012,7 @@ test("the phone send island offers Add & next on a new loose row and keeps an in
     form.getByRole("button", { name: "Edit row 1", exact: true }),
   ).toHaveCount(0);
   await expect(form.locator("section.row-summary")).toHaveCount(0);
-  await form.getByRole("button", { name: "Add loose row", exact: true }).tap();
+  await form.getByRole("button", { name: "Add row", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Add row", exact: true });
   await expect(sheet).toBeVisible();
   // The island offers Add & next beside the Add row submit.
@@ -1250,7 +1044,7 @@ test("Job Work Challan keeps simple Gross, Tare and locked Net without tare item
   if (isMobile) {
     rowScope = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add loose row", exact: true }),
+      form.getByRole("button", { name: "Add row", exact: true }),
       "Add row",
     );
   } else {

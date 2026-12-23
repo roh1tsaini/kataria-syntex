@@ -238,7 +238,7 @@ export function ScanApprovePage() {
                           if (ready && !busy) void approve();
                         }}
                       >
-                        <Field>
+                        <Field data-invalid={Boolean(submitError)}>
                           <FieldLabel htmlFor="code-suffix">
                             Code ends in
                           </FieldLabel>
@@ -252,16 +252,16 @@ export function ScanApprovePage() {
                             error={submitError}
                             describedBy="code-suffix-error"
                           />
+                          {submitError && (
+                            <FieldError id="code-suffix-error">
+                              {submitError}
+                            </FieldError>
+                          )}
                           <FieldDescription>
                             The last 4 characters of the code shown on the other
                             device.
                           </FieldDescription>
                         </Field>
-                        {submitError && (
-                          <FieldError id="code-suffix-error">
-                            {submitError}
-                          </FieldError>
-                        )}
                         <LoadingButton
                           type="submit"
                           size="lg"

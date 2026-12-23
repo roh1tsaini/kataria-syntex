@@ -9,7 +9,6 @@ const totals = {
   sentKg: 0,
   receivedKg: 0,
   pendingKg: 0,
-  packedKg: 0,
   dispatchedKg: 0,
 };
 

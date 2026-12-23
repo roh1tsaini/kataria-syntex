@@ -685,12 +685,11 @@ describe("demo orders", () => {
     expect(first.progress?.orderedKg).toBe(300);
     expect(first.progress?.sentKg).toBeGreaterThan(0);
     expect(first.progress?.receivedKg).toBeGreaterThan(0);
-    expect(first.progress?.packedKg).toBe(0);
+    expect("packedKg" in (first.progress ?? {})).toBe(false);
     // Custom challans are standalone and never link to an order or dispatch.
     expect(first.progress?.dispatchedKg).toBe(0);
     const second = page.orders.find((order) => order.number === 2);
     if (!second) throw new Error("Missing second sample order");
-    expect(second.progress?.packedKg).toBeGreaterThan(0);
     expect(second.progress?.dispatchedKg).toBeGreaterThan(0);
     const detail = orderEnvelopeSchema.parse(
       await (
@@ -722,7 +721,7 @@ describe("demo orders", () => {
     expect(first.progress?.orderedKg).toBe(300);
     expect(first.progress?.sentKg).toBeGreaterThan(0);
     expect(first.progress?.receivedKg).toBeGreaterThan(0);
-    expect(first.progress?.packedKg).toBe(0);
+    expect("packedKg" in (first.progress ?? {})).toBe(false);
     expect(first.progress?.dispatchedKg).toBe(0);
   });
 });

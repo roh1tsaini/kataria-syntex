@@ -5,13 +5,13 @@ import {
   directRowWeights,
   formatTareAppliesTo,
   parseKg,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type { MasterInput } from "@kataria-syntex/shared/masters";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
@@ -168,9 +168,7 @@ export function challanFields(data: ChallanRecord): DiffField[] {
           row.bags ? `${row.bags} bags` : null,
           row.cones ? `${row.cones} cones` : null,
           `Gross ${fmtKg(weights.grossKg)} kg`,
-          !row.sourceBatchId &&
-            baseTareKg > 0 &&
-            `Base tare ${fmtKg(baseTareKg)} kg`,
+          baseTareKg > 0 && `Base tare ${fmtKg(baseTareKg)} kg`,
           `Tare ${fmtKg(weights.lessKg)} kg`,
           `Net ${fmtKg(weights.netKg)} kg`,
         ]
@@ -319,10 +317,7 @@ export function orderFields(order: OrderRecord): DiffField[] {
   ];
 }
 
-/**
- * One send's saved facts. Imported packed boxes and loose rows share the row
- * line, with the box source named first when the row came from stock.
- */
+/** One send's saved facts, one line per direct row. */
 export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
   return [
     { key: "sendNo", label: "Challan no", value: data.sendNo },
@@ -365,7 +360,6 @@ export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
         key: `row:${row.key}`,
         label: `Row ${index + 1}`,
         value: [
-          row.sourceBatchId ? "From packed box" : null,
           row.boxNo ? `Box ${row.boxNo}` : null,
           row.lotNo ? `Lot ${row.lotNo}` : null,
           row.denier || null,
@@ -383,7 +377,7 @@ export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
   ];
 }
 
-/** One receive's saved facts, including its send links and carton state. */
+/** One receive's saved facts, including its send links. */
 export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
   return [
     { key: "receiveNo", label: "Receive no", value: data.receiveNo },
@@ -408,7 +402,6 @@ export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
       data.sendLinks.map((link) => link.sendNo || link.sendId).join(", "),
     ),
     diffField("closeLinkedSends", "Closed linked sends", data.closeLinkedSends),
-    diffField("alreadyPacked", "Already packed for sale", data.alreadyPacked),
     tareItemsField(data.tareItems),
     diffField("remarks", "Remarks", data.remarks),
     diffField("reason", "Change reason", data.reason),

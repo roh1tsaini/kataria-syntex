@@ -15,7 +15,8 @@
   width: 100%;
   grid-template-columns: repeat(var(--color-recipe-columns), minmax(0, 1fr));
   column-gap: var(--space-1);
-  padding: var(--space-1) var(--color-recipe-pad);
+  /* The row keeps room for the tile's 2px focus ring and its 3px offset. */
+  padding: var(--focus-room) var(--color-recipe-pad);
 }
 
 @media (width >= 768px) {
@@ -25,12 +26,16 @@
 }
 
 .color-recipe-tile {
+  --color-recipe-tile-inner: max(
+    0px,
+    calc(var(--radius-surface) - var(--space-1))
+  );
   position: relative;
   display: flex;
   min-width: 0;
   flex-direction: column;
   padding: var(--space-1);
-  border-radius: var(--shape-md);
+  border-radius: var(--radius-surface);
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
@@ -55,7 +60,7 @@
 .yarn-swatch.color-recipe-tile-swatch {
   width: 100%;
   aspect-ratio: 5 / 4;
-  border-radius: var(--shape-md);
+  border-radius: var(--color-recipe-tile-inner);
 }
 
 .color-recipe-tile-swatch-empty {
@@ -66,7 +71,7 @@
   justify-content: center;
   border: var(--border-w) dashed
     color-mix(in srgb, var(--muted-foreground) 45%, transparent);
-  border-radius: var(--shape-md);
+  border-radius: var(--color-recipe-tile-inner);
   background: var(--muted);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
@@ -102,7 +107,7 @@
   position: absolute;
   inset: 0;
   z-index: var(--z-base);
-  border-radius: var(--shape-md);
+  border-radius: var(--radius-surface);
   content: "";
 }
 
@@ -111,14 +116,14 @@
 }
 
 .color-recipe-tile-title:focus-visible::after {
-  box-shadow: inset 0 0 0 var(--focus-outline-w) var(--ring);
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
 }
 
 @media (forced-colors: active) {
   .color-recipe-tile-title:focus-visible::after {
-    box-shadow: none;
     outline: var(--focus-outline-w) solid;
-    outline-offset: calc(-1 * var(--focus-outline-w));
+    outline-offset: var(--focus-outline-offset);
   }
 }
 
@@ -188,9 +193,14 @@
 
 .yarn-swatch.color-recipe-form-swatch {
   width: 100%;
-  height: clamp(6.5rem, 22vw, 8.5rem);
-  border-radius: var(--shape-xs) var(--shape-xs) calc(var(--shape-3xl) * 1.5)
-    calc(var(--shape-3xl) * 1.5);
+  block-size: calc(var(--space-16) * 2);
+  border-radius: var(--radius-overlay-inner);
+}
+
+/* The phone form island uses the shared top bar, whose edge-to-edge margins
+   cancel the dialog padding this form dialog does not carry. */
+.master-dialog[data-work-page="color-recipe-form"] > .sheet-top-bar {
+  margin-inline: 0;
 }
 
 .color-recipe-swatch-actions {

@@ -1,15 +1,15 @@
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
-import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
-import type { JobWorkPendingStatus } from "@kataria-syntex/shared/packing-challan-core";
+import { roundKg3 } from "@kataria-syntex/shared/challan-core";
+import type { JobWorkPendingStatus } from "@kataria-syntex/shared/challan-core";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type { AuthContext } from "../auth/session";
 import { businessTransaction } from "../auth/permissions";
 import { companies, operationRecords, orders, parties } from "../db/schema";
@@ -17,7 +17,6 @@ import type { Database, Db, Transaction } from "../lib/db";
 import { caseRowValues } from "../lib/case-row-values";
 import { appendVersion, appendVersions } from "../lib/history";
 import { bulkRowBytes, chunkBounded } from "../lib/history-counters";
-import { containsWord, registerWords } from "../lib/register-read";
 import { RegisterError } from "./operation-register-rules";
 
 /**
@@ -244,7 +243,6 @@ function sameSendRows(
     const next = nextByKey.get(row.key);
     return (
       next !== undefined &&
-      next.sourceBatchId === row.sourceBatchId &&
       next.boxNo === row.boxNo &&
       next.lotNo === row.lotNo &&
       next.denier === row.denier &&
@@ -505,15 +503,6 @@ export async function hydrateJobWorkSends(
     ...send,
     ...jobWorkSendProgress(send, credits.get(send.id)),
   }));
-}
-
-/** Job-work receives carry their packed rows directly; keep the hydration
- * seam as a pass-through for register and detail readers. */
-export async function hydrateJobWorkReceives(
-  _db: Db,
-  records: JobWorkReceiveRecord[],
-): Promise<JobWorkReceiveRecord[]> {
-  return records;
 }
 
 async function lockCompany(tx: Transaction, company: string): Promise<void> {

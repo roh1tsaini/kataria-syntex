@@ -177,6 +177,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
       },
     },
   ];
+  const purgeAt = item.purgeAt;
   if (start !== undefined) {
     return (
       <li
@@ -206,9 +207,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
             // Wraps under enlarged text instead of pushing the row action
             // out of the footer.
             <span className="tabular-nums text-(length:--text-meta) text-muted-foreground">
-              {item.purgeAt === null
-                ? "Retained for stock evidence"
-                : `Restore until ${fmtDay(item.purgeAt)}`}
+              {`Restore until ${fmtDay(purgeAt)}`}
             </span>
           }
         >
@@ -231,13 +230,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
         {deletedLabel}
       </td>
       <td className="text-(length:--text-dense) whitespace-nowrap tabular-nums text-foreground">
-        {item.purgeAt === null ? (
-          <span className="text-muted-foreground">
-            Retained for stock evidence
-          </span>
-        ) : (
-          fmtDay(item.purgeAt)
-        )}
+        {fmtDay(purgeAt)}
       </td>
       <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
@@ -413,10 +406,7 @@ function periodIsoBounds(period: RecycleFilters["period"]) {
   };
 }
 
-/**
- * Scheduled cleanup expires ordinary records after 30 days. Referenced stock
- * protects its source; the page shows that retention without an expiry date.
- */
+/** Scheduled cleanup expires ordinary records after 30 days. */
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
@@ -659,11 +649,7 @@ export function RecycleBinPage() {
               {(query.isPending || (summary?.total ?? 0) > 0) && (
                 <div className="register-note" role="note">
                   <Info aria-hidden />
-                  <p>
-                    Deleted records stay here for 30 days. A challan or challan
-                    used by another saved record stays until that record is
-                    removed.
-                  </p>
+                  <p>Deleted records stay here for 30 days.</p>
                 </div>
               )}
               <RegisterCard>

@@ -16,7 +16,6 @@ const TIME_FORMAT = new Intl.DateTimeFormat("en-IN", {
 
 const CACHE_MAX = 512;
 const dayCache = new Map<string, string>();
-const timeCache = new Map<string, string>();
 const dateTimeCache = new Map<string, string>();
 
 function setBounded(
@@ -64,21 +63,6 @@ export function fmtDay(value: string | Date): string {
   }
   if (Number.isNaN(value.getTime())) return "Unknown";
   return DAY_FORMAT.format(value);
-}
-
-/** Formats a timestamp as 12-hour local time, e.g. `"6:58 pm"`. */
-export function fmtTime(value: string | Date): string {
-  if (typeof value === "string") {
-    const cached = timeCache.get(value);
-    if (cached !== undefined) return cached;
-    const parsed = toDate(value);
-    if (!parsed) return value;
-    const formatted = formatTimeDate(parsed);
-    setBounded(timeCache, value, formatted);
-    return formatted;
-  }
-  if (Number.isNaN(value.getTime())) return "Unknown";
-  return formatTimeDate(value);
 }
 
 /** Formats a timestamp as `"24 Nov 2026, 6:58 pm"`. */

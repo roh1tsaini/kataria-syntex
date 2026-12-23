@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fmtDateTime, fmtDay, fmtRelativeTime, fmtTime } from "./format-date";
+import { fmtDateTime, fmtDay, fmtRelativeTime } from "./format-date";
 
 describe("format-date", () => {
   test("formats calendar days without timezone shift", () => {
@@ -8,7 +8,6 @@ describe("format-date", () => {
 
   test("formats local time in lowercase 12-hour form", () => {
     const sample = new Date(2026, 10, 24, 18, 58, 0);
-    expect(fmtTime(sample)).toBe("6:58 pm");
     expect(fmtDateTime(sample)).toBe("24 Nov 2026, 6:58 pm");
   });
 

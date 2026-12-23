@@ -12,8 +12,8 @@ import {
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
-import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
-import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/packing-challan-core";
+import type { ChallanRecord } from "@kataria-syntex/shared/challan";
+import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/challan-core";
 import { useMasters } from "@/store/masters";
 import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
 import { dispatchReportHtml } from "./dispatch-report-html";

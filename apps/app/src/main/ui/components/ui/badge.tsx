@@ -5,7 +5,7 @@ import { cn } from "@/ui/lib/utils";
 import "./primitives.css";
 
 const badgeVariants = cva(
-  "group/badge inline-flex min-h-5 w-fit max-w-full shrink-0 items-center justify-center gap-1 rounded-(--radius-full) border border-transparent bg-clip-padding px-2 py-0.5 text-(length:--text-meta) leading-tight font-medium whitespace-normal wrap-anywhere has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive [&>svg]:pointer-events-none [&>svg]:size-3 [&>svg]:shrink-0",
+  "group/badge inline-flex min-h-5 w-fit max-w-full shrink-0 items-center justify-center gap-1 rounded-(--radius-full) border border-transparent bg-clip-padding px-2 py-0.5 text-(length:--text-meta) leading-tight font-medium whitespace-normal wrap-anywhere has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive [&>svg]:pointer-events-none [&>svg]:size-(--icon-size-sm) [&>svg]:shrink-0",
   {
     variants: {
       variant: {

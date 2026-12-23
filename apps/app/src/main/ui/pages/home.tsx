@@ -15,7 +15,7 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import {
   overviewInitialQuery,
   overviewKeys,

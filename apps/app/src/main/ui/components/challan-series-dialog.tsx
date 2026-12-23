@@ -17,7 +17,7 @@ import {
   formatOperationNumber,
   type ChallanSeriesSetting,
   type ChallanType,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import { financialYearDisplay } from "@kataria-syntex/shared/print-format";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
@@ -71,7 +71,6 @@ const RESERVED_SERIES_CODES: ReadonlySet<string> = new Set([
   CHALLAN_SERIES.custom,
   JOB_WORK_SERIES.send,
   JOB_WORK_SERIES.receive,
-  "BOX",
   "RT1",
 ]);
 
@@ -691,7 +690,7 @@ export function ChallanSeriesDialog({
                   className="rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
                 >
                   <div className="grid gap-(--space-3)">
-                    <div className="grid gap-(--space-3) sm:grid-cols-2">
+                    <div className="grid gap-(--space-3) md:grid-cols-2">
                       <Field data-invalid={Boolean(addError) || undefined}>
                         <FieldLabel htmlFor={`${addPanelId}-code`} required>
                           Series code
@@ -733,7 +732,7 @@ export function ChallanSeriesDialog({
                         />
                       </Field>
                     </div>
-                    <div className="grid gap-(--space-3) sm:grid-cols-2">
+                    <div className="grid gap-(--space-3) md:grid-cols-2">
                       <Field>
                         <FieldLabel id={`${addPanelId}-type-label`}>
                           Type

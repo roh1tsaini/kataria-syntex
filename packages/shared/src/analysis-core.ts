@@ -37,7 +37,7 @@ export type JobWorkerBalanceRow = {
   rejectCones: number;
 };
 
-/** Ordered to sent, received, packed, dispatched, with the pending balance. */
+/** Ordered to sent, received, dispatched, with the pending balance. */
 export type OrderFlowRow = {
   orderId: string;
   orderNumber: number;
@@ -50,8 +50,6 @@ export type OrderFlowRow = {
   sentCones: number;
   receivedKg: number;
   receivedCones: number;
-  packedKg: number;
-  packedCones: number;
   dispatchedKg: number;
   dispatchedCones: number;
   pendingKg: number;
@@ -80,7 +78,6 @@ export type AnalysisTotals = {
   sentKg: number;
   receivedKg: number;
   pendingKg: number;
-  packedKg: number;
   dispatchedKg: number;
 };
 

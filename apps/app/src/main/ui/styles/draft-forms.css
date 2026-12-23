@@ -80,26 +80,6 @@
   padding: 0.15lh;
 }
 
-/* Reject boxes are in-app information only, kept out of the packed totals. */
-.draft-totals-note {
-  display: flex;
-  flex: 1 1 100%;
-  align-items: flex-start;
-  gap: var(--space-1-5);
-  color: var(--foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  line-height: var(--leading-body);
-}
-
-.draft-totals-note > svg {
-  flex-shrink: 0;
-  inline-size: 1lh;
-  block-size: 1lh;
-  padding: 0.15lh;
-  color: var(--warning);
-}
-
 .draft-field-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -191,7 +171,7 @@
   min-width: 0;
 }
 
-.draft-row-title {
+.draft-row-title-group {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
@@ -199,8 +179,8 @@
   gap: var(--space-inline);
 }
 
-/* Pick packed boxes: one checklist of whole boxes for a delivery challan. The
-   same list fills the wide popover and the phone island. */
+/* Checklist rows shared by the Tare items picker and pending-send picker.
+   The same list fills the wide popover and the phone island. */
 .draft-pick-list {
   display: grid;
   gap: var(--space-unit);
@@ -264,7 +244,7 @@
   line-height: var(--leading-body);
 }
 
-/* Room for a box's facts, and it outranks the popover's own utility width. */
+/* Room for checklist facts, and it outranks the popover's own utility width. */
 .draft-pick-popover.ui-popover {
   width: min(24rem, calc(100vw - 2 * var(--gutter)));
 }
@@ -387,110 +367,114 @@
   }
 }
 
-/* The challan items table carries ten data columns plus the row actions. On a
-   1280px wide window the form column is about 59.5rem, so the shared entry
-   table minimums overflowed the frame and clipped the Tare and Net cells.
-   These scoped minimums and tighter insets keep every column inside the frame
-   at that width while the shared entry table stays unchanged for other forms.
-   The minimums scale with the text-size setting. */
+/* Challan rows carry eleven data columns plus the row actions. The shared
+   entry table minimums multiplied by the text scale overflowed the frame at
+   every wide width. A fixed table layout with percentage tracks and
+   density-token insets keeps every column inside the frame at every wide
+   width and text size, while inputs keep the body type size. */
+.receipt-details-grid.challan-header-grid {
+  grid-template-columns: minmax(0, 12rem) minmax(0, 12rem) minmax(0, 1fr);
+}
+
+@container work-page (inline-size < 36rem) {
+  .receipt-details-grid.challan-header-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 768px) {
+  .receipt-details-grid.challan-header-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (width >= 768px) {
-  .challan-entry-table thead th,
-  .challan-entry-table tbody tr > td {
-    padding-inline: 3px;
+  .challan-entry-table {
+    table-layout: fixed;
   }
-  .challan-entry-table thead th:first-child,
-  .challan-entry-table tbody tr > td:first-child {
-    padding-inline-start: 5px;
+  .entry-table.challan-entry-table thead th,
+  .entry-table.challan-entry-table tbody tr > td {
+    padding-inline: var(--space-1);
   }
-  .challan-entry-table thead th:last-child,
-  .challan-entry-table tbody tr > td:last-child {
-    padding-inline-end: 5px;
-  }
-  .challan-entry-table thead th {
-    padding-block: 6px;
+  .entry-table.challan-entry-table thead th {
+    padding-inline: var(--space-0-5);
+    padding-block: var(--space-1-5);
     white-space: normal;
-    line-height: 1.2;
+    line-height: var(--leading-heading);
     vertical-align: bottom;
+    overflow-wrap: break-word;
   }
   /* Keep the required asterisk attached to the last word when a header wraps. */
   .challan-entry-table thead th.entry-th-required::after {
     content: "\00a0*";
   }
-  .challan-entry-table td .ui-input {
-    padding-left: 6px;
-    padding-right: 4px;
-    font-size: var(--text-dense);
+  .challan-entry-table td .ui-input,
+  .challan-entry-table td .ui-select-trigger,
+  .challan-entry-table td [data-slot="combobox-trigger"] {
+    padding-inline: var(--space-1-5) var(--space-1);
+    font-size: var(--text-body);
   }
   .challan-entry-table td [data-slot="input-group-control"] {
-    padding-left: 4px;
-    padding-right: 2px;
-    font-size: var(--text-dense);
+    padding-inline: var(--space-1) var(--space-0-5);
+    font-size: var(--text-body);
   }
   .challan-entry-table td [data-slot="input-group-addon"] {
-    padding-right: 0;
+    padding-inline-end: 0;
     font-size: var(--text-meta);
   }
   .challan-entry-table td .ui-input-group-button {
     margin-inline-end: 0;
   }
   .challan-entry-table .entry-cell-derived {
-    padding-inline: 2px;
-    gap: 2px;
-    font-size: var(--text-dense);
+    padding-inline: var(--space-1);
+    gap: var(--space-0-5);
+    font-size: var(--text-body);
+    white-space: normal;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
   }
   .challan-entry-table td .tare-input-wrap {
-    gap: 2px;
-  }
-  /* A packed row stacks its badge under the row number so the index column
-     stays compact instead of pushing the weight columns out of the frame. */
-  .challan-entry-table .entry-row-index {
-    justify-content: center;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    white-space: normal;
-  }
-  .challan-entry-table .entry-row-index [data-slot="badge"] {
-    min-height: 16px;
-    padding: 0 2px;
-    font-size: var(--text-xs);
-    line-height: 1.2;
+    gap: var(--space-0-5);
   }
   .challan-entry-table thead th.entry-th-actions,
   .challan-entry-table tbody tr > td.entry-cell-actions {
-    padding-inline: 2px 4px;
+    width: 6.1%;
+    padding-inline: var(--space-0-5) var(--space-1);
   }
   .challan-entry-table th:nth-child(1) {
-    min-width: calc(30px * var(--text-scale));
+    width: 3.4%;
   }
   .challan-entry-table th:nth-child(2) {
-    min-width: calc(73px * var(--text-scale));
+    width: 6.2%;
   }
   .challan-entry-table th:nth-child(3) {
-    min-width: calc(99px * var(--text-scale));
+    width: 5.9%;
   }
   .challan-entry-table th:nth-child(4) {
-    min-width: calc(94px * var(--text-scale));
+    width: 10.2%;
   }
   .challan-entry-table th:nth-child(5) {
-    min-width: calc(133px * var(--text-scale));
+    width: 8.8%;
   }
   .challan-entry-table th:nth-child(6) {
-    min-width: calc(88px * var(--text-scale));
+    width: 9.8%;
   }
   .challan-entry-table th:nth-child(7) {
-    min-width: calc(88px * var(--text-scale));
+    width: 8%;
   }
   .challan-entry-table th:nth-child(8) {
-    min-width: calc(114px * var(--text-scale));
+    width: 11.5%;
   }
   .challan-entry-table th:nth-child(9) {
-    min-width: calc(90px * var(--text-scale));
+    width: 9.8%;
   }
   .challan-entry-table th:nth-child(10) {
-    min-width: calc(76px * var(--text-scale));
+    width: 9.5%;
   }
   .challan-entry-table th:nth-child(11) {
-    min-width: calc(85px * var(--text-scale));
+    width: 10.8%;
+  }
+  .challan-entry-table th:nth-child(12) {
+    width: 6.1%;
   }
 }

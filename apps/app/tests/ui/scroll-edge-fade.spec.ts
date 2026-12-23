@@ -432,7 +432,7 @@ test("a register table marks its cut edge with a crisp hairline, never a shade",
   expect(fittedEdge.borderAlpha, "a fitted table marks no edge").toBe(0);
 });
 
-/** The wide sidebar starts closed below 1024 pixels, so a narrow window opens it. */
+/** Opens the wide sidebar when a saved choice leaves it closed. */
 async function openWideSidebar(page: Page) {
   const open = page.getByRole("button", { name: "Open sidebar", exact: true });
   const close = page.getByRole("button", {

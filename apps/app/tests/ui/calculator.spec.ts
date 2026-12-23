@@ -198,9 +198,9 @@ async function sidebarCalculatorRow(page: Page) {
     name: "Open sidebar",
     exact: true,
   });
-  // Between 768px and 1023px the wide sidebar starts closed, so the row only
-  // exists once the rail is open. The row itself is in the DOM either way, so
-  // the shell has to be up before this decides which of the two it clicks.
+  // A saved choice can leave the wide sidebar closed, so open the rail before
+  // using its row. The row itself is in the DOM either way, so the shell has
+  // to be up before this decides which of the two it clicks.
   await expect
     .poll(
       async () => (await row.isVisible()) || (await openSidebar.isVisible()),
@@ -931,7 +931,6 @@ test("phone: reduced motion swaps the Calculator title with no hold or crossfade
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/orders");
-  const topic = topicPill(page);
   await scrollBackPageAway(page);
 
   const opening = await samplePillToggle(page, calculatorOpenTrigger);

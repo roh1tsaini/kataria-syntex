@@ -145,8 +145,6 @@ export const orderProgressSchema = strictObject({
   sentCones: number().int().nonnegative(),
   receivedKg: number().nonnegative(),
   receivedCones: number().int().nonnegative(),
-  packedKg: number().nonnegative(),
-  packedCones: number().int().nonnegative(),
   dispatchedKg: number().nonnegative(),
   dispatchedCones: number().int().nonnegative(),
 }) satisfies ZodType<OrderProgress>;

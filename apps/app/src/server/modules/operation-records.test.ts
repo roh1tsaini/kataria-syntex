@@ -6,12 +6,12 @@ import {
   jobWorkReceiveSaveSchema,
   jobWorkSendRecordSchema,
   jobWorkSendSaveSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
-import type { JobWorkSendRegisterCriteria } from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan";
+import type { JobWorkSendRegisterCriteria } from "@kataria-syntex/shared/challan-core";
 import { listOperationRecords } from "./operation-records";
 
 const company = "company";
@@ -32,7 +32,6 @@ function makeSend(
       rows: [
         {
           key: "row-1",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "LOT-1",
           denier: "150D/48",
@@ -103,7 +102,7 @@ function makeReceive(
     financialYear: "FY 2026-27",
     reason: "",
     sendLinks,
-    rows: fields.rows.map((row) => ({ ...row, batchId: null, boxNo: "BOX-1" })),
+    rows: fields.rows.map((row) => ({ ...row, boxNo: "BOX-1" })),
     totalRows: 1,
     totalBags: 1,
     totalCones: 5,

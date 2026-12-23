@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { isPlainBrowser } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
+import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   AndroidGlyph,
   AppleGlyph,
@@ -66,48 +67,89 @@ function PublicHeaderSkeleton() {
 /**
  * The sign-in loading frame. One screen for everyone: the brand row, the
  * card heading and the waiting block the loaded page paints while settings
- * load. No step tabs: the copy is the same for everyone.
+ * load. Phone holds the single card; wide holds the unified split card, so
+ * the handoff keeps the same geometry. No step tabs: the copy is the same
+ * for everyone.
  */
 export function AuthSkeleton() {
   const devMode = import.meta.env.MODE === "dev-mode";
+  const wide = useWideLayout();
+  const signInFields = (
+    <div className="flex flex-col gap-4">
+      <div className="auth-step">
+        {/* The page's own waiting block. The frame's `main` already
+         * announces the load, so this copy holds no second live region that
+         * would re-announce it. */}
+        <div className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground">
+          <Spinner aria-hidden />
+          <p className="text-(length:--text-body)">Loading sign-in settings…</p>
+        </div>
+      </div>
+      {devMode && (
+        <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <Button variant="outline" disabled>
+            Open dev mode
+          </Button>
+        </div>
+      )}
+    </div>
+  );
   return (
-    <main className="auth-page" role="status" aria-label="Loading sign-in…">
+    <main
+      className="auth-page"
+      data-layout={wide ? "split" : "single"}
+      role="status"
+      aria-label="Loading sign-in…"
+    >
       <PublicHeaderSkeleton />
       <div className="auth-body">
-        <div className="auth-frame">
-          <Card className="auth-card">
-            <CardHeader>
-              <CardTitle className="auth-title" role="heading" aria-level={1}>
-                Sign in
-              </CardTitle>
-              <CardDescription>
-                Enter your email or phone to get a sign-in code.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col gap-4">
-                <div className="auth-step">
-                  {/* The page's own waiting block. The frame's `main` already
-                   * announces the load, so this copy holds no second live
-                   * region that would re-announce it. */}
+        {wide ? (
+          <Card className="auth-card auth-card-wide">
+            <div className="auth-split">
+              <section className="auth-split-form auth-pane">
+                <div className="auth-pane-inner">
+                  <header className="auth-pane-head">
+                    <h1 className="auth-title">Sign in</h1>
+                    <p className="auth-subtitle">
+                      Enter your email or phone to get a sign-in code.
+                    </p>
+                  </header>
+                  {signInFields}
+                </div>
+              </section>
+              <aside className="auth-split-qr auth-pane">
+                <div className="auth-pane-inner">
+                  <header className="auth-pane-head">
+                    <h2 className="auth-title auth-title-section">
+                      Log in via QR
+                    </h2>
+                    <p className="auth-subtitle">
+                      Scan with a device that is already signed in.
+                    </p>
+                  </header>
                   <div className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground">
                     <Spinner aria-hidden />
-                    <p className="text-(length:--text-body)">
-                      Loading sign-in settings…
-                    </p>
+                    <p className="text-(length:--text-body)">Starting…</p>
                   </div>
                 </div>
-                {devMode && (
-                  <div className="flex flex-col gap-2 border-t border-border pt-4">
-                    <Button variant="outline" disabled>
-                      Open dev mode
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </CardContent>
+              </aside>
+            </div>
           </Card>
-        </div>
+        ) : (
+          <div className="auth-frame">
+            <Card className="auth-card">
+              <CardHeader>
+                <CardTitle className="auth-title" role="heading" aria-level={1}>
+                  Sign in
+                </CardTitle>
+                <CardDescription>
+                  Enter your email or phone to get a sign-in code.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>{signInFields}</CardContent>
+            </Card>
+          </div>
+        )}
       </div>
       {isPlainBrowser() && (
         <footer className="public-page-footer">

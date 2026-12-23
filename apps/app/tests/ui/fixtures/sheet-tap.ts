@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 /** The keyboard adjustments the sheet controller writes on the island. */
-export type SheetKeyboardState = {
+type SheetKeyboardState = {
   lift: string;
   pad: string;
   covered: string;

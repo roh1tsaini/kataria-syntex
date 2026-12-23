@@ -278,6 +278,7 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
   await page.goto("/");
   const links = page.getByRole("link", { name: "Packing", exact: true });
   await expect(links).toHaveCount(0);
+  await expect(page.getByText(/Packaging/i)).toHaveCount(0);
 
   await page.goto("/job-work?tab=sent");
   await expect(registerRows(page).first()).toBeVisible();
@@ -286,6 +287,10 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
     .click();
   const sendForm = page.locator('[data-work-page="job-work-send-form"]');
   await expect(sendForm).toBeVisible();
+  await expect(
+    sendForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
+  ).toHaveCount(0);
+  await expect(sendForm.getByText(/Packaging/i)).toHaveCount(0);
   await pickOption(
     page,
     sendForm,
@@ -297,7 +302,7 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
-      sendForm.getByRole("button", { name: "Add loose row", exact: true }),
+      sendForm.getByRole("button", { name: "Add row", exact: true }),
       "Add row",
     );
     await sheet.getByLabel("Lot number", { exact: true }).fill("JW-DRAFT-UI");

@@ -71,8 +71,8 @@ export function financialYearDisplay(label: string): string {
 }
 
 /**
- * Box numbers come from one global sequence stored as `BOX-1596`. Paper
- * prints the plain running number (`1596`), the way cartons are marked.
+ * Legacy box numbers may be stored with a `BOX-` prefix such as `BOX-1596`.
+ * Paper prints the plain number (`1596`), the way cartons are marked.
  */
 export function printBoxNo(boxNo: string): string {
   return boxNo.replace(/^BOX-/i, "");

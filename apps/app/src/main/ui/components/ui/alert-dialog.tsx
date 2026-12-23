@@ -112,7 +112,7 @@ function AlertDialogFooter({
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        "ui-dialog-footer ui-alert-dialog-footer gap-(--space-2) bg-popover pt-(--space-1) sm:flex-row sm:flex-nowrap sm:justify-end",
+        "ui-dialog-footer ui-alert-dialog-footer gap-(--space-2) bg-popover pt-(--space-1) md:flex-row md:flex-nowrap md:justify-end",
         className,
       )}
       {...props}

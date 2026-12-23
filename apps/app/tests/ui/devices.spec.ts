@@ -59,7 +59,6 @@ async function expectFits(page: Page) {
         ".settings-section-header",
         ".settings-section-heading",
         ".settings-section-title",
-        ".settings-section-hint",
         ".settings-list",
         ".settings-list-row",
         ".settings-list-main",

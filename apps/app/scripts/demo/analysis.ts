@@ -287,8 +287,6 @@ export function demoAnalysisApi({
           sentCones: progress.sentCones,
           receivedKg: progress.receivedKg,
           receivedCones: progress.receivedCones,
-          packedKg: progress.packedKg,
-          packedCones: progress.packedCones,
           dispatchedKg: progress.dispatchedKg,
           dispatchedCones: progress.dispatchedCones,
           pendingKg: roundKg3(progress.orderedKg - progress.dispatchedKg),
@@ -314,12 +312,11 @@ export function demoAnalysisApi({
     }
     for (const challan of challans) {
       if (challan.orderId) continue;
-      if (challan.rows.some((row) => row.sourceBatchId !== null)) continue;
       alerts.push({
         kind: "unmatched_challan",
         refId: challan.id,
         refNo: challan.challanNo,
-        message: `Challan ${challan.challanNo} has no box or order link.`,
+        message: `Challan ${challan.challanNo} has no order link.`,
         netKg: roundKg3(challan.totalNetKg),
       });
     }
@@ -387,12 +384,6 @@ export function demoAnalysisApi({
         receivedKg: roundKg3(receivedKg),
         pendingKg: roundKg3(
           Math.max(0, sentKg - (receivedKg + receivedRejectKg)),
-        ),
-        packedKg: roundKg3(
-          receives.reduce(
-            (sum, row) => sum + (row.alreadyPacked ? row.totalGoodKg : 0),
-            0,
-          ),
         ),
         dispatchedKg: roundKg3(
           challans.reduce((sum, row) => sum + row.totalNetKg, 0),

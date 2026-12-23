@@ -44,7 +44,7 @@
    tab, a lifted tab, a hovered slot and a slot entering or leaving. */
 .work-tab-slot:not(:first-child)::after {
   position: absolute;
-  inset-block: 10px;
+  inset-block: calc((var(--work-tab-h) - 16px) / 2);
   inset-inline-start: calc(-1 * var(--work-tab-gap) / 2 - 0.5px);
   width: 1px;
   background: var(--sidebar-border);
@@ -760,7 +760,7 @@
 .whatsapp-pane-failed-text {
   margin: 0 0 var(--space-1);
   color: var(--muted-foreground);
-  font-size: var(--text-dense);
+  font-size: var(--text-body);
   line-height: var(--leading-body);
 }
 @keyframes whatsapp-pane-cue-in {

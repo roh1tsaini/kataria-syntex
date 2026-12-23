@@ -234,7 +234,7 @@ export function FieldActionSheet({
             event.stopPropagation();
             choice.close();
           }}
-          className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
+          className="ui-field-sheet fixed z-(--z-overlay) flex flex-col overflow-hidden border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
         >
           <SheetTopBar
             className="field-sheet-top-bar"

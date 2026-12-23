@@ -64,18 +64,6 @@ export function colorRecipeLabel(
   return `${record.denier} · ${record.colorName}`;
 }
 
-/** Register order: Denier first, then Color. */
-export function compareColorRecipes(
-  a: Pick<ColorRecipeRecord, "denier" | "colorName"> & { id?: string },
-  b: Pick<ColorRecipeRecord, "denier" | "colorName"> & { id?: string },
-): number {
-  return (
-    colorRecipeCollator.compare(a.denier, b.denier) ||
-    colorRecipeCollator.compare(a.colorName, b.colorName) ||
-    colorRecipeCollator.compare(a.id ?? "", b.id ?? "")
-  );
-}
-
 /** Returns a new list sorted by Denier, then Color. */
 export function sortColorRecipes<
   T extends Pick<ColorRecipeRecord, "denier" | "colorName"> & { id?: string },

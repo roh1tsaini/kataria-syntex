@@ -5,16 +5,13 @@ import {
   longtext,
   int,
   double,
-  bigint,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
 export {
-  operationBatchAllocations,
   operationRecords,
   operationSequences,
   operationSeriesSettings,
-  operationBoxLinks,
   challanDrafts,
 } from "./operation-registers";
 export { colorRecipes } from "./color-recipes";
@@ -232,49 +229,6 @@ export const tareItems = mysqlTable(
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [index("idx_tare_items_name").on(t.deletedAt, t.name)],
-);
-
-// ── Business: stock ────────────────────────────────────────────────────────
-
-export const batches = mysqlTable(
-  "batches",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    // Typed by hand at every stage; blank is allowed (spec.md Lot numbers).
-    lotNo: varchar("lot_no", { length: 40 }),
-    // The firm whose register the batch was created in.
-    companyId: varchar("company_id", { length: 36 })
-      .notNull()
-      .references(() => companies.id),
-    // Who owns the yarn: a company or a party.
-    ownerId: varchar("owner_id", { length: 36 }).notNull(),
-    ownerType: varchar("owner_type", { length: 10 }).notNull(),
-    // Where the stock sits, such as our factory or a party's premises.
-    holderId: varchar("holder_id", { length: 36 }).notNull(),
-    holderType: varchar("holder_type", { length: 10 }).notNull(),
-    stage: varchar("stage", { length: 12 }).notNull(),
-    denier: varchar("denier", { length: 60 }),
-    colorId: varchar("color_id", { length: 36 }),
-    cones: bigint("cones", { mode: "number" }),
-    // Stored stock weight; always kg.
-    kg: double("kg"),
-    allocatedKg: double("allocated_kg").notNull().default(0),
-    stockRevision: bigint("stock_revision", { mode: "number" })
-      .notNull()
-      .default(1),
-    quantityReviewRequired: int("quantity_review_required")
-      .notNull()
-      .default(0),
-    // Explicitly closes an unknown-weight source batch after its final measured send.
-    allMaterialMoved: int("all_material_moved").notNull().default(0),
-    createdAt: varchar("created_at", { length: 24 }).notNull(),
-    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-    deletedAt: varchar("deleted_at", { length: 24 }),
-  },
-  (t) => [
-    index("idx_batches_company").on(t.companyId),
-    index("idx_batches_owner").on(t.ownerId),
-  ],
 );
 
 // ── Business: version history ──────────────────────────────────────────────

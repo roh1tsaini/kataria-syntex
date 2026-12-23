@@ -4,8 +4,8 @@ import { fmtKg } from "@kataria-syntex/shared/format";
 import {
   TARE_APPLIES_TO_LABELS,
   type TareItemSnapshot,
-} from "@kataria-syntex/shared/packing-challan";
-import type { ChallanTareBreakdown } from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan";
+import type { ChallanTareBreakdown } from "@kataria-syntex/shared/challan-core";
 import { Button } from "@/ui/components/ui/button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/ui/components/ui/dialog";
@@ -172,7 +172,6 @@ export function TareBreakdownTrigger({
   const phone = useFormFactor();
   const [open, setOpen] = useState(false);
   const meaningful =
-    breakdown.mode === "packed" ||
     (breakdown.mode === "direct" &&
       (breakdown.lessKg > 0 || breakdown.formulaLessKg > 0)) ||
     (breakdown.mode === "formula" &&
@@ -260,11 +259,6 @@ export function TareBreakdownTrigger({
               </Button>
             )}
           </>
-        )}
-        {breakdown.mode === "packed" && (
-          <p className="tare-breakdown-line">
-            {`From packed box: ${fmtKg(breakdown.lessKg)} kg`}
-          </p>
         )}
       </PopoverContent>
     </Popover>

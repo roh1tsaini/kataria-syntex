@@ -2256,7 +2256,7 @@ test("the color book searches by name alone, and the party form drops role chips
   await expect(
     color.getByRole("combobox", { name: "Depth", exact: true }),
   ).toHaveCount(0);
-  await color.getByRole("button", { name: "Cancel", exact: true }).click();
+  await color.getByRole("button", { name: "Close", exact: true }).click();
   await expect(color).toBeHidden();
 
   await page.goto("/masters?list=party");

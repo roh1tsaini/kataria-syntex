@@ -26,12 +26,6 @@ const SERVER_MESSAGES = {
     "Change history is being prepared. Your form is kept; try again shortly.",
   history_version_exhausted:
     "This record has reached its change limit. Ask the owner to check it.",
-  operation_stock_unavailable:
-    "That stock is no longer available in this quantity. Reload the entry and check the amount.",
-  operation_stock_changed:
-    "The stock details changed. Choose the source again.",
-  operation_stock_in_use:
-    "A saved movement already uses one or more of these boxes. Keep their source, lot, color, denier and weights.",
   operation_number_unavailable:
     "This numbering series has run out. Ask the owner to check the numbering settings.",
   operation_revision_changed:

@@ -2,18 +2,20 @@ import { describe, expect, test } from "bun:test";
 import {
   MASTER_NAME_MAX_LENGTH,
   masterInputSchema,
-  masterNameKey,
+  normalizeMasterNameKey,
   TARE_APPLIES_TO_LABELS,
   tareItemFormulaKg,
 } from "@kataria-syntex/shared";
 
 describe("master name keys", () => {
   test("trims, folds case and collapses spaces for duplicate checks", () => {
-    expect(masterNameKey("  2/40   Spun ")).toBe("2/40 spun");
-    expect(masterNameKey("2/40 SPUN")).toBe("2/40 spun");
-    expect(masterNameKey("300D Lichi")).toBe("300d lichi");
-    expect(masterNameKey("COFFEE")).toBe(masterNameKey(" coffee "));
-    expect(masterNameKey("42g PVC tube")).toBe("42g pvc tube");
+    expect(normalizeMasterNameKey("  2/40   Spun ")).toBe("2/40 spun");
+    expect(normalizeMasterNameKey("2/40 SPUN")).toBe("2/40 spun");
+    expect(normalizeMasterNameKey("300D Lichi")).toBe("300d lichi");
+    expect(normalizeMasterNameKey("COFFEE")).toBe(
+      normalizeMasterNameKey(" coffee "),
+    );
+    expect(normalizeMasterNameKey("42g PVC tube")).toBe("42g pvc tube");
   });
 });
 

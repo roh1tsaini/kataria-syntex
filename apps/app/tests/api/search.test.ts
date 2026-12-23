@@ -3,7 +3,7 @@ import type { SearchResponse } from "@kataria-syntex/shared";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
@@ -103,7 +103,6 @@ function mockRegisterRows() {
     rows: [
       {
         key: "row-1",
-        sourceBatchId: null,
         boxNo: "B-1",
         lotNo: "L1",
         denier: "150D/48",

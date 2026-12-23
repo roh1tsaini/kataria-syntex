@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
-import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+import { openRowSheet } from "./fixtures/row-sheet";
 
 /** One measured element box: its offset from the viewport top and height. */
 type Box = { top: number; height: number };

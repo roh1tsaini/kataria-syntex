@@ -576,10 +576,7 @@ function RecycleBinSkeleton() {
          * when data lands. */}
         <div className="register-note">
           <Info aria-hidden />
-          <p>
-            Deleted records stay here for 30 days. A challan used by another
-            saved record stays until that record is removed.
-          </p>
+          <p>Deleted records stay here for 30 days.</p>
         </div>
         <RegisterCard>
           <RegisterRowsSkeleton
@@ -722,7 +719,7 @@ function JobWorkSkeleton() {
         />
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="challan"
+            kind="jobWorkSend"
             rows={3}
             label="Loading Job Work Challans…"
           />
@@ -805,7 +802,6 @@ function AnalysisSkeleton() {
         metrics={[
           { label: "Pending at job workers", value: undefined, unit: "kg" },
           { label: "Overdue sends", value: undefined },
-          { label: "Packed stock", value: undefined, unit: "kg" },
           { label: "Unmatched alerts", value: undefined },
         ]}
       />

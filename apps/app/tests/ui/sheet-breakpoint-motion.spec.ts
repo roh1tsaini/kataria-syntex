@@ -56,8 +56,6 @@ type Frame = {
   scrimDurations: number[];
 };
 
-const round = (value: number) => Math.round(value * 10) / 10;
-
 async function open(page: Page, kind: Kind) {
   await page.goto(`/tests/ui/fixtures/overlays.html?kind=${kind}`);
   await page.getByTestId("toggle").click();

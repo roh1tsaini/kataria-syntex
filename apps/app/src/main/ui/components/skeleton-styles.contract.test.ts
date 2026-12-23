@@ -1850,7 +1850,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   expect(
     tight(darkScrim),
     "dark mode deepens the same flat dim instead of lighting it",
-  ).toContain("background:color-mix(insrgb,black44%,transparent)");
+  ).toContain("background:color-mix(insrgb,var(--background)44%,transparent)");
   // The dimming layer cannot read the swipe token: Base UI registers
   // `--drawer-swipe-progress` at runtime without inheritance
   // (`CSS.registerProperty`), so its pseudo-element always saw `0` and a
@@ -2882,7 +2882,6 @@ test("MetricStrip keeps its phone geometry fixed between loading and loaded figu
 
 test("phone board column tabs keep their gap above the board card", () => {
   const board = readSource("register-board.css");
-  const screens = readSource("..", "styles", "screens.css");
 
   // The tabs only render on phone: the loaded board and its skeleton both
   // mount them behind `phone`, so no wide rule may carry their margin and
@@ -3097,8 +3096,6 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   const registerControls = readSource("register-controls.tsx");
   /** Whitespace away: the formatter wraps these declarations. */
   const tight = (css: string) => css.replace(/\s+/g, "");
-  const phoneBlocks = mediaBlocks(shell, "@media (width < 768px)");
-  const print = mediaBlocks(shell, "@media print").join("\n");
 
   /* Phone header title stays centered and crossfades in place without morph flights. */
   expect(shell, "no heading morph ghost remains").not.toContain(

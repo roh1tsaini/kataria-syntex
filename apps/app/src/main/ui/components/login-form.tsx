@@ -137,6 +137,11 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
             // eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the code after the user requests sign-in.
             autoFocus
           />
+          {error && (
+            <FieldError id="login-error" className="break-words">
+              {error}
+            </FieldError>
+          )}
           <FieldDescription id="login-code-description">
             It works once and stops working after 5 minutes.
           </FieldDescription>
@@ -158,11 +163,6 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
         >
           Start over
         </Button>
-        {error && (
-          <FieldError id="login-error" className="break-words">
-            {error}
-          </FieldError>
-        )}
       </form>
     );
   }
@@ -195,6 +195,11 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
           // eslint-disable-next-line jsx-a11y/no-autofocus -- Restore focus to the sign-in field on the form.
           autoFocus
         />
+        {error && (
+          <FieldError id="login-error" className="break-words">
+            {error}
+          </FieldError>
+        )}
       </Field>
       {needsChallenge && (
         <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
@@ -208,11 +213,6 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
       >
         Continue
       </LoadingButton>
-      {error && (
-        <FieldError id="login-error" className="break-words">
-          {error}
-        </FieldError>
-      )}
     </form>
   );
 }

@@ -21,23 +21,3 @@ export async function saveRowSheet(sheet: Locator, action: string) {
   await sheet.getByRole("button", { name: action, exact: true }).click();
   await expect(sheet).toBeHidden();
 }
-
-/**
- * Where a row's fields live: the phone island opened from `editName`
- * (such as "Edit portion 2"), or the page form itself on wide layouts.
- * On phone every committed row is a summary card that opens the island,
- * so no row stays inline on the page form, not even the first one.
- */
-export async function rowFields(
-  page: Page,
-  form: Locator,
-  isMobile: boolean,
-  editName: string,
-) {
-  if (!isMobile) return form;
-  return openRowSheet(
-    page,
-    form.getByRole("button", { name: editName, exact: true }),
-    editName,
-  );
-}

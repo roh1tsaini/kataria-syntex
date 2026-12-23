@@ -1142,15 +1142,6 @@ test("every register page holds its card open through the loading delay", () => 
   }
 });
 
-/** The quoted items of a `const NAME = [ … ] as const` list, in file order. */
-function constList(source: string, name: string): string[] {
-  const start = source.indexOf(`const ${name} = [`);
-  if (start < 0) return [];
-  const end = source.indexOf("] as const;", start);
-  const region = source.slice(start, end < 0 ? undefined : end);
-  return [...region.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
-}
-
 test("the pending toolbar's phone control follows the register's filters", () => {
   const chrome = readSource("register-chrome.tsx");
   const toolbar = componentSource(

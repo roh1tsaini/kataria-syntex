@@ -91,6 +91,7 @@ import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { CloseButton } from "@/ui/components/icon-button";
 import { Skeleton } from "@/ui/components/motion";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import {
   Dialog,
   DialogClose,
@@ -460,6 +461,7 @@ function MasterLoadingDialog({
   title: string;
   onBack: () => void;
 }) {
+  const phone = useFormFactor();
   return (
     <Dialog
       open
@@ -472,12 +474,19 @@ function MasterLoadingDialog({
         className="master-dialog"
         showCloseButton={false}
       >
-        <div className="master-dialog-header">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogClose
-            render={<CloseButton className="master-dialog-close" />}
+        {phone ? (
+          <SheetTopBar
+            title={title}
+            back={{ label: "Close", onClick: onBack }}
           />
-        </div>
+        ) : (
+          <div className="master-dialog-header">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogClose
+              render={<CloseButton className="master-dialog-close" />}
+            />
+          </div>
+        )}
         <div className="master-dialog-body" role="status" aria-label="Loading…">
           <div className="work-loading-fields" aria-hidden>
             {[0, 1, 2, 3].map((field) => (
@@ -507,6 +516,7 @@ function MasterErrorDialog({
   onBack: () => void;
   onRetry: () => void;
 }) {
+  const phone = useFormFactor();
   return (
     <Dialog
       open
@@ -520,12 +530,19 @@ function MasterErrorDialog({
         showCloseButton={false}
         data-work-page="master-error"
       >
-        <div className="master-dialog-header">
-          <DialogTitle>Master record</DialogTitle>
-          <DialogClose
-            render={<CloseButton className="master-dialog-close" />}
+        {phone ? (
+          <SheetTopBar
+            title="Master record"
+            back={{ label: "Close", onClick: onBack }}
           />
-        </div>
+        ) : (
+          <div className="master-dialog-header">
+            <DialogTitle>Master record</DialogTitle>
+            <DialogClose
+              render={<CloseButton className="master-dialog-close" />}
+            />
+          </div>
+        )}
         <div className="master-dialog-body">
           <ScreenNotice
             tone="error"

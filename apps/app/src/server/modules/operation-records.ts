@@ -27,16 +27,15 @@ import {
   JOB_WORK_SERIES_LABELS,
   formatOperationNumber,
   roundKg3,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
   challanSeriesSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
   operationRequestResultSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
-  ChallanDraftRecord,
   ChallanSave,
   ChallanSeriesSettingsSave,
   JobWorkReceiveRecord,
@@ -44,7 +43,7 @@ import type {
   JobWorkSendRecord,
   JobWorkSendSave,
   OperationRecords,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
   ChallanRegisterCriteria,
   ChallanSeriesSetting,
@@ -54,7 +53,7 @@ import type {
   OperationCursor,
   OperationKind,
   OperationSummary,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
@@ -62,7 +61,6 @@ import {
   companies,
   locations,
   challanDrafts,
-  operationBoxLinks,
   operationRecords,
   operationSequences,
   operationSeriesSettings,
@@ -87,14 +85,12 @@ import {
   assertSendEditSafe,
   assertSendLinksClear,
   closeSends,
-  hydrateJobWorkReceives,
   hydrateJobWorkSends,
   receiveLinkedSendTotals,
   validateJobWorker,
   validateOrderReference,
   validateSendLinks,
 } from "./job-work";
-import { applyOperationStock, lockedBatchIds } from "./operation-stock";
 import {
   assertCustomChallanStandalone,
   assertSeriesCodeAvailable,
@@ -479,11 +475,6 @@ export async function listOperationRecords<K extends OperationKind>(
           (send) => pendingPass.hydratedById.get(send.id) ?? send,
         )
       : await hydrateJobWorkSends(db, records as JobWorkSendRecord[]);
-  } else if (records.length && kind === "job_work_receive") {
-    records = await hydrateJobWorkReceives(
-      db,
-      records as JobWorkReceiveRecord[],
-    );
   }
   return {
     records: records as OperationRecords[K][],
@@ -564,7 +555,6 @@ export async function getOperationRecordDetail<K extends OperationKind>(
   id: string,
 ) {
   let record: OperationRecord = await getOperationRecord(db, kind, company, id);
-  let lockedBoxIds: string[] | undefined;
   let cumulative:
     | {
         linkedSendSentKg: number;
@@ -573,11 +563,6 @@ export async function getOperationRecordDetail<K extends OperationKind>(
     | undefined;
   if (kind === "job_work_receive") {
     const receive = record as JobWorkReceiveRecord;
-    lockedBoxIds = await lockedBatchIds(
-      db,
-      receive.rows.flatMap((row) => (row.batchId ? [row.batchId] : [])),
-    );
-    record = (await hydrateJobWorkReceives(db, [receive]))[0] ?? receive;
     cumulative = await receiveLinkedSendTotals(
       db,
       company,
@@ -590,7 +575,6 @@ export async function getOperationRecordDetail<K extends OperationKind>(
   }
   return {
     record: record as OperationRecords[K],
-    ...(lockedBoxIds !== undefined ? { lockedBoxIds } : {}),
     ...(cumulative ?? {}),
   };
 }
@@ -807,48 +791,6 @@ async function nextSequenceForSeries(
   return maxSeq + 1;
 }
 
-/**
- * BOX numbers draw on one counter per firm, but legacy cartons may exist
- * without a counter row. Like nextSequenceForSeries, a missing row seeds from
- * the highest BOX-<n> already linked in that firm instead of restarting at 1,
- * so a live box number is never reissued.
- */
-async function nextBoxSequence(
-  tx: Transaction,
-  company: string,
-  lock = false,
-): Promise<number> {
-  const counter = tx
-    .select({ next: operationSequences.nextNumber })
-    .from(operationSequences)
-    .where(
-      and(
-        eq(operationSequences.scope, company),
-        eq(operationSequences.series, "BOX"),
-        eq(operationSequences.financialYear, ""),
-      ),
-    )
-    .limit(1);
-  const [row] = await (lock ? counter.for("update") : counter);
-  if (row) return row.next;
-  const issued = tx
-    .select({ boxNo: operationBoxLinks.boxNo })
-    .from(operationBoxLinks)
-    .innerJoin(
-      operationRecords,
-      eq(operationRecords.id, operationBoxLinks.recordId),
-    )
-    .where(eq(operationRecords.companyId, company));
-  const existing = await (lock ? issued.for("update") : issued);
-  let maxSeq = 0;
-  for (const item of existing) {
-    const match = /^BOX-(\d+)$/.exec(item.boxNo);
-    const number = match ? Number(match[1]) : 0;
-    if (Number.isSafeInteger(number) && number > maxSeq) maxSeq = number;
-  }
-  return maxSeq + 1;
-}
-
 export async function nextOperationNumber(
   db: Db,
   company: string,
@@ -1024,7 +966,6 @@ export async function listChallanSeriesSettings(
   }
   for (const row of sequenceRows) {
     if (
-      row.series !== "BOX" &&
       row.series !== "RT1" &&
       !meta.has(row.series) &&
       challanSeriesSchema.safeParse(row.series).success
@@ -1362,31 +1303,6 @@ async function lockOperationCompany(tx: Transaction, company: string) {
   if (!knownCompany) throw new RegisterError("not_found", 404);
 }
 
-/**
- * Restoring job work can collide with a box or send taken meanwhile. That is a
- * job-work conflict, not a generic stock shortage.
- */
-async function applyRestoredOperationStock(
-  tx: Transaction,
-  kind: OperationKind,
-  before: OperationRecord | null,
-  after: OperationRecord | null,
-  now: string,
-) {
-  try {
-    await applyOperationStock(tx, before, after, now);
-  } catch (error) {
-    if (
-      (kind === "job_work_send" || kind === "job_work_receive") &&
-      error instanceof RegisterError &&
-      error.code === "operation_stock_unavailable"
-    ) {
-      throw new RegisterError("operation_job_work_unavailable");
-    }
-    throw error;
-  }
-}
-
 export function saveOperationRecord(
   db: Database,
   auth: AuthContext,
@@ -1625,7 +1541,7 @@ export function saveOperationRecord(
               config.suffix,
             );
           }
-          record = await buildJobWorkReceiveRecord(
+          record = buildJobWorkReceiveRecord(
             {
               ...save.input,
               fields: {
@@ -1642,21 +1558,11 @@ export function saveOperationRecord(
             recordId,
             now,
             number,
-            async (boxCount) =>
-              allocate(
-                tx,
-                company,
-                "BOX",
-                boxCount,
-                "",
-                await nextBoxSequence(tx, company, true),
-              ),
           );
           if (fields.closeLinkedSends) {
             await closeSends(tx, auth.userId, linkedSends, now);
           }
         }
-        await applyOperationStock(tx, previous, record, now);
         const values = {
           date: record.date,
           data: JSON.stringify(record),
@@ -1806,13 +1712,6 @@ export function changeOperationDeletion(
         updatedAt: now,
       };
     }
-    await applyRestoredOperationStock(
-      tx,
-      kind,
-      edit ? previous : null,
-      edit ? null : record,
-      now,
-    );
     await tx
       .update(operationRecords)
       .set({
@@ -1902,7 +1801,6 @@ export function restoreOperationVersion(
         })),
       };
     }
-    await applyRestoredOperationStock(tx, kind, previous, restored, now);
     await tx
       .update(operationRecords)
       .set({

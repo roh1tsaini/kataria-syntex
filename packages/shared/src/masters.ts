@@ -10,11 +10,7 @@ import {
 import type { infer as ZodInfer } from "zod";
 import type { HistoryKind } from "./business";
 import type { MasterKind } from "./master-kinds";
-import {
-  MASTER_NAME_MAX_LENGTH,
-  TARE_APPLIES_TO,
-  TARE_APPLIES_TO_LABELS,
-} from "./master-normalize";
+import { MASTER_NAME_MAX_LENGTH, TARE_APPLIES_TO } from "./master-normalize";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
 /**
@@ -206,40 +202,4 @@ export function newMaster(kind: MasterKind): MasterInput {
       website: "",
     });
   return masterInputSchema.parse({ kind, name: "Untitled" });
-}
-
-/** Search fields shared by phone and wide master lists. */
-export function masterSearchText(record: MasterRecord): string[] {
-  switch (record.kind) {
-    case "company":
-      return [
-        record.name,
-        record.address,
-        record.gstin,
-        record.pan,
-        ...record.phones,
-        record.email,
-        record.website,
-      ];
-    case "party":
-      return [
-        record.name,
-        record.address,
-        record.gstin,
-        record.mobile,
-        record.city,
-        record.state,
-        ...record.locations.flatMap((row) => [row.address]),
-      ];
-    case "color":
-      return [record.name];
-    case "tare_item":
-      return [
-        record.name,
-        `${record.weightKg ?? 0} kg`,
-        TARE_APPLIES_TO_LABELS[record.appliesTo],
-      ];
-    case "quality":
-      return [record.name];
-  }
 }

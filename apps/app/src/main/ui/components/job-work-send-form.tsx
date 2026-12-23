@@ -8,23 +8,22 @@ import {
   useState,
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
+import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
   JOB_WORK_SERIES,
   directRowWeights,
   roundKg3,
-  type StockChoice,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import {
   challanDraftFieldsSchema,
   jobWorkSendFieldsSchema,
   type ChallanDraftRecord,
   type JobWorkSendFields,
   type JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
 import { colorMap, jobWorkSendView } from "@kataria-syntex/shared/challan-view";
-import { fmtKg, foldSearch } from "@kataria-syntex/shared/format";
+import { fmtKg } from "@kataria-syntex/shared/format";
 import {
   formatKgInput,
   isTooPreciseWeight,
@@ -47,7 +46,6 @@ import {
   invalidateOperations,
   storeChallanDraft,
   useNextJobWorkSendNumber,
-  useOperationStock,
 } from "@/lib/operation-queries";
 import { orderOptionsQuery, orderDetailQuery } from "@/lib/orders-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
@@ -59,31 +57,17 @@ import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
-import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { Checkbox } from "@/ui/components/ui/checkbox";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-} from "@/ui/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/ui/components/ui/popover";
 import {
   focusFirstInvalid,
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
-import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
@@ -91,7 +75,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
-import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
@@ -126,7 +110,6 @@ const EMPTY_ROW_ERRORS: RowErrors = {};
 function createSendRow(): SendRowDraft {
   return {
     key: randomId(),
-    sourceBatchId: null,
     boxNo: "",
     lotNo: "",
     denier: "",
@@ -188,13 +171,11 @@ function computeRowMetrics(row: SendRowDraft): RowMetrics {
 function validateSendRow(row: SendRowDraft): RowErrors {
   const issues: RowErrors = {};
   const metrics = computeRowMetrics(row);
-  if (!row.sourceBatchId) {
-    if (!row.lotNo.trim() && !row.boxNo.trim()) {
-      issues.lotNo = "Enter a lot number or box number.";
-    }
-    if (!row.denier.trim()) {
-      issues.denier = "Choose a denier or quality.";
-    }
+  if (!row.lotNo.trim() && !row.boxNo.trim()) {
+    issues.lotNo = "Enter a lot number or box number.";
+  }
+  if (!row.denier.trim()) {
+    issues.denier = "Choose a denier or quality.";
   }
   const rawBags = parseNumberField(row.bags);
   if (rawBags !== null && (!Number.isInteger(rawBags) || rawBags < 0)) {
@@ -316,8 +297,6 @@ function SendRowInputs({
 }) {
   const boxNoId = useId();
   const lotNoId = useId();
-  const denierDisplayId = useId();
-  const colorDisplayId = useId();
   const bagsId = useId();
   const conesId = useId();
   const grossId = useId();
@@ -325,124 +304,69 @@ function SendRowInputs({
   const netId = useId();
   const netErrorId = useId();
   const metrics = computeRowMetrics(row);
-  const packed = Boolean(row.sourceBatchId);
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
-  const selectedColorName = row.colorId
-    ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
-      (row.colorLabel || "Selected shade"))
-    : "Undyed / Raw";
 
   return (
     <div className="grid gap-(--space-grid)">
       <div className="job-field-grid">
         <Field>
           <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-          {packed ? (
-            <output
-              id={boxNoId}
-              className="draft-derived-value"
-              data-placeholder={!row.boxNo ? "" : undefined}
-            >
-              <span>{row.boxNo || "Loose lot"}</span>
-            </output>
-          ) : (
-            <Input
-              id={boxNoId}
-              value={row.boxNo}
-              enterKeyHint="next"
-              maxLength={32}
-              placeholder="Blank for loose lot"
-              className="tabular-nums"
-              onChange={(event) => onChange({ boxNo: event.target.value })}
-            />
-          )}
+          <Input
+            id={boxNoId}
+            value={row.boxNo}
+            enterKeyHint="next"
+            maxLength={32}
+            placeholder="Optional"
+            className="tabular-nums"
+            onChange={(event) => onChange({ boxNo: event.target.value })}
+          />
         </Field>
         <Field data-invalid={Boolean(errors.lotNo) || undefined}>
           <FieldLabel htmlFor={lotNoId} required={!row.boxNo.trim()}>
             Lot number
           </FieldLabel>
-          {packed ? (
-            <output
-              id={lotNoId}
-              className="draft-derived-value"
-              data-placeholder={!row.lotNo ? "" : undefined}
-            >
-              <span>{row.lotNo || "-"}</span>
-            </output>
-          ) : (
-            <>
-              <Input
-                id={lotNoId}
-                value={row.lotNo}
-                required={!row.boxNo.trim()}
-                enterKeyHint="next"
-                maxLength={60}
-                placeholder="e.g. KS-1048"
-                className="tabular-nums"
-                aria-invalid={Boolean(errors.lotNo) || undefined}
-                aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
-                onChange={(event) => onChange({ lotNo: event.target.value })}
-              />
-              {errors.lotNo && (
-                <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-              )}
-            </>
+          <Input
+            id={lotNoId}
+            value={row.lotNo}
+            required={!row.boxNo.trim()}
+            enterKeyHint="next"
+            maxLength={60}
+            placeholder="e.g. KS-1048"
+            className="tabular-nums"
+            aria-invalid={Boolean(errors.lotNo) || undefined}
+            aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+            onChange={(event) => onChange({ lotNo: event.target.value })}
+          />
+          {errors.lotNo && (
+            <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
           )}
         </Field>
-        {packed ? (
-          <Field>
-            <FieldLabel htmlFor={denierDisplayId}>Denier / quality</FieldLabel>
-            <output
-              id={denierDisplayId}
-              className="draft-derived-value"
-              data-placeholder={!row.denier ? "" : undefined}
-            >
-              <span>{row.denier || "Not specified"}</span>
-            </output>
-          </Field>
-        ) : (
-          <PickerField
-            label="Denier / quality"
-            value={row.denier || null}
-            options={qualityOptions}
-            placeholder="Choose denier"
-            error={errors.denier}
-            required
-            onChange={(denier) => onChange({ denier: denier ?? "" })}
-          />
-        )}
-        {packed ? (
-          <Field>
-            <FieldLabel htmlFor={colorDisplayId}>Color</FieldLabel>
-            <output
-              id={colorDisplayId}
-              className="draft-derived-value"
-              data-placeholder={
-                !row.colorId && !row.colorLabel ? "" : undefined
-              }
-            >
-              <span>{selectedColorName}</span>
-            </output>
-          </Field>
-        ) : (
-          <PickerField
-            label="Color"
-            value={row.colorId}
-            options={colorOptions}
-            placeholder="Undyed / Raw"
-            optional
-            clearLabel="Undyed / Raw"
-            onChange={(colorId) =>
-              onChange({
-                colorId,
-                colorLabel: colorId
-                  ? (colorOptions.find((option) => option.id === colorId)
-                      ?.name ?? "")
-                  : "",
-              })
-            }
-          />
-        )}
+        <PickerField
+          label="Denier / quality"
+          value={row.denier || null}
+          options={qualityOptions}
+          placeholder="Choose denier"
+          error={errors.denier}
+          required
+          onChange={(denier) => onChange({ denier: denier ?? "" })}
+        />
+        <PickerField
+          label="Color"
+          value={row.colorId}
+          options={colorOptions}
+          placeholder="Undyed / Raw"
+          optional
+          clearLabel="Undyed / Raw"
+          onChange={(colorId) =>
+            onChange({
+              colorId,
+              colorLabel: colorId
+                ? (colorOptions.find((option) => option.id === colorId)?.name ??
+                  "")
+                : "",
+            })
+          }
+        />
       </div>
 
       <div className="draft-field-grid-3">
@@ -454,8 +378,6 @@ function SendRowInputs({
             id={grossId}
             label="Gross weight"
             showUnit
-            readOnly={packed}
-            data-readonly={packed ? "" : undefined}
             required
             value={row.grossKg}
             aria-invalid={Boolean(errors.grossKg) || undefined}
@@ -473,8 +395,6 @@ function SendRowInputs({
             suffix="kg"
             inputMode="decimal"
             placeholder="0"
-            readOnly={packed}
-            data-readonly={packed ? "" : undefined}
             value={row.lessKg}
             aria-invalid={lessInvalid || undefined}
             aria-describedby={
@@ -528,8 +448,6 @@ function SendRowInputs({
             id={conesId}
             suffix="cones"
             inputMode="numeric"
-            readOnly={packed}
-            data-readonly={packed ? "" : undefined}
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
             aria-describedby={errors.cones ? `${conesId}-error` : undefined}
@@ -549,8 +467,7 @@ function SendRowInputs({
  * wide the Rows section reads as a single shared .entry-table, so the column
  * headers name each field and every control carries its full name plus the
  * row as an aria-label, with its FieldError directly beneath it in the cell.
- * The business logic matches SendRowInputs exactly: a packed box locks its
- * box, lot, denier, color, gross, tare and cones, while bags stays editable.
+ * The business logic matches SendRowInputs exactly.
  */
 const SendRowTableRow = memo(function SendRowTableRow({
   row,
@@ -573,8 +490,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
 }) {
   const boxNoId = useId();
   const lotNoId = useId();
-  const denierId = useId();
-  const colorId = useId();
   const bagsId = useId();
   const conesId = useId();
   const grossId = useId();
@@ -582,117 +497,83 @@ const SendRowTableRow = memo(function SendRowTableRow({
   const netId = useId();
   const netErrorId = useId();
   const metrics = computeRowMetrics(row);
-  const packed = Boolean(row.sourceBatchId);
   // A negative net is fixed in the tare weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const lessDescribedBy =
     [errors.lessKg && `${lessId}-error`, errors.netKg && netErrorId]
       .filter(Boolean)
       .join(" ") || undefined;
-  const selectedColorName = row.colorId
-    ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
-      (row.colorLabel || "Selected shade"))
-    : "Undyed / Raw";
   const rowLabel = `Row ${index + 1}`;
   const patch = (change: Partial<SendRowDraft>) => onPatch(row.key, change);
 
   return (
     <tr className="entry-row" aria-label={rowLabel}>
       <td>
-        <div className="entry-row-index">
-          {index + 1}
-          {packed && <Badge variant="secondary">Packed</Badge>}
-        </div>
+        <div className="entry-row-index">{index + 1}</div>
       </td>
       <td>
-        {packed ? (
-          <div className="entry-cell-readonly" id={boxNoId}>
-            {row.boxNo || "Loose lot"}
-          </div>
-        ) : (
-          <Input
-            id={boxNoId}
-            aria-label={`Box number, ${rowLabel}`}
-            value={row.boxNo}
-            enterKeyHint="next"
-            maxLength={32}
-            placeholder="Blank for loose lot"
-            className="tabular-nums"
-            onChange={(event) => patch({ boxNo: event.target.value })}
-          />
+        <Input
+          id={boxNoId}
+          aria-label={`Box number, ${rowLabel}`}
+          value={row.boxNo}
+          enterKeyHint="next"
+          maxLength={32}
+          placeholder="Optional"
+          className="tabular-nums"
+          onChange={(event) => patch({ boxNo: event.target.value })}
+        />
+      </td>
+      <td>
+        <Input
+          id={lotNoId}
+          aria-label={`Lot number, ${rowLabel}`}
+          value={row.lotNo}
+          required={!row.boxNo.trim()}
+          enterKeyHint="next"
+          maxLength={60}
+          placeholder="e.g. KS-1048"
+          className="tabular-nums"
+          aria-invalid={Boolean(errors.lotNo) || undefined}
+          aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+          onChange={(event) => patch({ lotNo: event.target.value })}
+        />
+        {errors.lotNo && (
+          <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
         )}
       </td>
       <td>
-        {packed ? (
-          <div className="entry-cell-readonly" id={lotNoId}>
-            {row.lotNo || "-"}
-          </div>
-        ) : (
-          <>
-            <Input
-              id={lotNoId}
-              aria-label={`Lot number, ${rowLabel}`}
-              value={row.lotNo}
-              required={!row.boxNo.trim()}
-              enterKeyHint="next"
-              maxLength={60}
-              placeholder="e.g. KS-1048"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.lotNo) || undefined}
-              aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
-              onChange={(event) => patch({ lotNo: event.target.value })}
-            />
-            {errors.lotNo && (
-              <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-            )}
-          </>
-        )}
+        <PickerField
+          label="Denier / quality"
+          accessibleLabel={`Denier / quality, ${rowLabel}`}
+          hideLabel
+          value={row.denier || null}
+          options={qualityOptions}
+          placeholder="Choose denier"
+          error={errors.denier}
+          required
+          onChange={(denier) => patch({ denier: denier ?? "" })}
+        />
       </td>
       <td>
-        {packed ? (
-          <div className="entry-cell-readonly" id={denierId}>
-            {row.denier || "Not specified"}
-          </div>
-        ) : (
-          <PickerField
-            label="Denier / quality"
-            accessibleLabel={`Denier / quality, ${rowLabel}`}
-            hideLabel
-            value={row.denier || null}
-            options={qualityOptions}
-            placeholder="Choose denier"
-            error={errors.denier}
-            required
-            onChange={(denier) => patch({ denier: denier ?? "" })}
-          />
-        )}
-      </td>
-      <td>
-        {packed ? (
-          <div className="entry-cell-readonly" id={colorId}>
-            {selectedColorName}
-          </div>
-        ) : (
-          <PickerField
-            label="Color"
-            accessibleLabel={`Color, ${rowLabel}`}
-            hideLabel
-            value={row.colorId}
-            options={colorOptions}
-            placeholder="Undyed / Raw"
-            optional
-            clearLabel="Undyed / Raw"
-            onChange={(colorId) =>
-              patch({
-                colorId,
-                colorLabel: colorId
-                  ? (colorOptions.find((option) => option.id === colorId)
-                      ?.name ?? "")
-                  : "",
-              })
-            }
-          />
-        )}
+        <PickerField
+          label="Color"
+          accessibleLabel={`Color, ${rowLabel}`}
+          hideLabel
+          value={row.colorId}
+          options={colorOptions}
+          placeholder="Undyed / Raw"
+          optional
+          clearLabel="Undyed / Raw"
+          onChange={(colorId) =>
+            patch({
+              colorId,
+              colorLabel: colorId
+                ? (colorOptions.find((option) => option.id === colorId)?.name ??
+                  "")
+                : "",
+            })
+          }
+        />
       </td>
       <td className="entry-cell-num">
         <WeightInput
@@ -700,8 +581,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
           label="Gross weight"
           aria-label={`Gross weight, ${rowLabel}`}
           showUnit
-          readOnly={packed}
-          data-readonly={packed ? "" : undefined}
           required
           value={row.grossKg}
           aria-invalid={Boolean(errors.grossKg) || undefined}
@@ -719,8 +598,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
           suffix="kg"
           inputMode="decimal"
           placeholder="0"
-          readOnly={packed}
-          data-readonly={packed ? "" : undefined}
           value={row.lessKg}
           aria-invalid={lessInvalid || undefined}
           aria-describedby={lessDescribedBy}
@@ -766,8 +643,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
           aria-label={`Cones, ${rowLabel}`}
           suffix="cones"
           inputMode="numeric"
-          readOnly={packed}
-          data-readonly={packed ? "" : undefined}
           value={row.cones}
           aria-invalid={Boolean(errors.cones) || undefined}
           aria-describedby={errors.cones ? `${conesId}-error` : undefined}
@@ -804,202 +679,6 @@ type RowSheetState = {
   errors: RowErrors;
 };
 
-/**
- * Picks several unused packed boxes at once. Wide places the launcher on the
- * page's top action row beside Save and keeps the checklist in a popover;
- * phone keeps it beside Add loose row and opens the same checklist as a
- * bottom island.
- */
-function PackedBoxPicker({
-  boxes,
-  colorNameById,
-  onPick,
-  disabled,
-  wide,
-}: {
-  boxes: readonly StockChoice[];
-  colorNameById: ReadonlyMap<string, string>;
-  onPick: (ids: readonly string[]) => void;
-  disabled?: boolean;
-  /** Page action row: the trigger matches the header buttons. */
-  wide?: boolean;
-}) {
-  const phone = useFormFactor();
-  const [open, setOpen] = useState(false);
-  const [checked, setChecked] = useState<readonly string[]>([]);
-  const [search, setSearch] = useState("");
-  const count = checked.length;
-  const change = (next: boolean) => {
-    if (!next) {
-      setChecked([]);
-      setSearch("");
-    }
-    setOpen(next);
-  };
-  const toggle = (id: string) =>
-    setChecked((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id],
-    );
-  // Typing narrows the list locally; every loaded box stays pickable.
-  const filteredBoxes = useMemo(() => {
-    const needle = foldSearch(search.trim());
-    if (!needle) return boxes;
-    return boxes.filter((item) => {
-      const box = item.box;
-      if (!box) return false;
-      return foldSearch(
-        [
-          box.boxNo,
-          item.lotNo ?? "",
-          item.denier ?? "",
-          item.colorId ? (colorNameById.get(item.colorId) ?? "") : "",
-        ].join(" "),
-      ).includes(needle);
-    });
-  }, [boxes, search, colorNameById]);
-  const confirm = () => {
-    if (!checked.length) return;
-    onPick(
-      boxes.filter((item) => checked.includes(item.id)).map((item) => item.id),
-    );
-    change(false);
-  };
-  const confirmLabel = count
-    ? `Add ${count} ${count === 1 ? "box" : "boxes"}`
-    : "Add boxes";
-  const trigger = (
-    <Button
-      type="button"
-      variant="outline"
-      size={wide ? "default" : "sm"}
-      disabled={disabled}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={phone ? () => setOpen(true) : undefined}
-    >
-      <Boxes aria-hidden />
-      Pick packed boxes
-    </Button>
-  );
-  const searchField = (
-    <Input
-      type="search"
-      value={search}
-      placeholder="Search box, lot or denier"
-      aria-label="Search packed boxes"
-      autoComplete="off"
-      enterKeyHint="search"
-      maxLength={160}
-      onChange={(event) => setSearch(event.target.value)}
-    />
-  );
-  const list = (
-    <ul className="draft-pick-list">
-      {filteredBoxes.map((item) => {
-        const box = item.box;
-        if (!box) return null;
-        const facts = [
-          item.lotNo || "No lot",
-          item.denier,
-          box.cones > 0 && `${box.cones} cones`,
-          `${fmtKg(box.grossKg)} kg gross`,
-          item.colorId
-            ? (colorNameById.get(item.colorId) ?? "Selected shade")
-            : "Undyed / Raw",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <li key={item.id}>
-            <label className="draft-pick-row">
-              <Checkbox
-                checked={checked.includes(item.id)}
-                onChange={() => toggle(item.id)}
-              />
-              <span className="draft-pick-text">
-                <span className="draft-pick-name">{box.boxNo}</span>
-                <span className="draft-pick-facts">{facts}</span>
-              </span>
-            </label>
-          </li>
-        );
-      })}
-    </ul>
-  );
-
-  if (phone) {
-    return (
-      <>
-        {trigger}
-        <Dialog open={open} onOpenChange={change}>
-          <DialogContent
-            presentation="form"
-            showCloseButton={false}
-            className="row-sheet"
-          >
-            <SheetTopBar
-              title="Pick packed boxes"
-              back={{ label: "Cancel", onClick: () => change(false) }}
-              action={{
-                label: confirmLabel,
-                onClick: confirm,
-                disabled: count === 0,
-              }}
-            />
-            <div className="row-sheet-body">
-              <DialogDescription className="row-sheet-intro">
-                Boxes already on this send are not listed.
-              </DialogDescription>
-              <div className="row-sheet-fields ring-room">
-                {searchField}
-                {list}
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </>
-    );
-  }
-
-  return (
-    <Popover open={open} onOpenChange={change}>
-      <PopoverTrigger render={trigger} />
-      <PopoverContent
-        align="start"
-        collisionPadding={12}
-        className="draft-pick-popover"
-      >
-        <PopoverTitle className="sr-only">Pick packed boxes</PopoverTitle>
-        <p className="draft-pick-hint">
-          Boxes already on this send are not listed.
-        </p>
-        {searchField}
-        {list}
-        <div className="draft-pick-actions">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => change(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={count === 0}
-            onClick={confirm}
-          >
-            {confirmLabel}
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 export function JobWorkSendForm({
   companyId,
   initialDraft,
@@ -1033,18 +712,6 @@ export function JobWorkSendForm({
     enabled: Boolean(account),
   });
   const orderPicker = useOrderOptions(companyId);
-  // Editing reads the stock against this send, so the boxes its rows already
-  // carry stay visible to them.
-  const stockQuery = useOperationStock(
-    "job_work_send",
-    companyId,
-    true,
-    initialDraft?.id,
-  );
-  const stock = useMemo(
-    () => (stockQuery.data?.stock ?? []).filter((item) => item.box),
-    [stockQuery.data?.stock],
-  );
 
   const jobWorkerOptions = useMemo<PickerOption[]>(() => {
     const options = [...parties]
@@ -1140,7 +807,6 @@ export function JobWorkSendForm({
         return phoneAtMount() ? [] : [createSendRow()];
       return draftFields.rows.map((row) => ({
         key: row.key || randomId(),
-        sourceBatchId: row.sourceBatchId,
         boxNo: row.boxNo,
         lotNo: row.lotNo,
         denier: row.denier,
@@ -1167,61 +833,12 @@ export function JobWorkSendForm({
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
 
-  // A packed box cannot go to the same worker twice, so the pick-list offers
-  // only the stock boxes no row on this send holds yet.
-  const usedSourceBatchIds = useMemo(() => {
-    const used = new Set<string>();
-    for (const row of rows) {
-      if (row.sourceBatchId) used.add(row.sourceBatchId);
-    }
-    return used;
-  }, [rows]);
-  const pickableStock = useMemo(
-    () => stock.filter((item) => !usedSourceBatchIds.has(item.id)),
-    [stock, usedSourceBatchIds],
-  );
-
   const nextNumber = useNextJobWorkSendNumber(companyId, date);
 
   // Set when a deep-link prefill changes the draft, so the discard guard can
   // take the settled draft as its baseline instead of calling it unsaved.
   const prefillBaseline = useRef(false);
-  const addPackedBoxRows = useCallback(
-    (ids: readonly string[]) => {
-      const picked: SendRowDraft[] = [];
-      for (const id of ids) {
-        const item = stock.find((entry) => entry.id === id);
-        if (!item?.box) continue;
-        picked.push({
-          ...createSendRow(),
-          sourceBatchId: item.id,
-          boxNo: item.box.boxNo,
-          lotNo: item.lotNo ?? "",
-          denier: item.denier ?? "",
-          colorId: item.colorId,
-          colorLabel: item.colorId
-            ? (colorNameById.get(item.colorId) ?? "")
-            : "",
-          cones: String(item.box.cones),
-          grossKg: formatKgInput(item.box.grossKg),
-          lessKg: formatKgInput(item.box.lessKg),
-        });
-      }
-      if (!picked.length) return;
-      setRowsError(null);
-      setRows((current) => {
-        const first = current.length === 1 ? current[0] : undefined;
-        const blankKey = first && isBlankSendRow(first) ? first.key : null;
-        return [
-          ...(blankKey
-            ? current.filter((row) => row.key !== blankKey)
-            : current),
-          ...picked,
-        ];
-      });
-    },
-    [stock, colorNameById],
-  );
+
   // A deep-linked order fills its number once the first order page or its
   // by-id detail arrives.
   useEffect(() => {
@@ -1257,7 +874,6 @@ export function JobWorkSendForm({
   );
 
   const phone = useFormFactor();
-  const wide = useWideLayout();
   const formRef = useRef<HTMLFormElement>(null);
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
@@ -1483,7 +1099,6 @@ export function JobWorkSendForm({
       closedManually: initialDraft?.closedManually ?? false,
       rows: rows.map((row) => ({
         key: row.key,
-        sourceBatchId: row.sourceBatchId,
         boxNo: row.boxNo.trim(),
         lotNo: row.lotNo.trim(),
         denier: row.denier.trim(),
@@ -1563,17 +1178,6 @@ export function JobWorkSendForm({
           <OperationSaveRecovery {...operationSave} />
           {!recovery && (
             <>
-              {/* Wide leads with the packed-box launcher; phones keep it
-                    beside Add loose row and the pinned bar holds saves only. */}
-              {wide && pickableStock.length > 0 && (
-                <PackedBoxPicker
-                  boxes={pickableStock}
-                  colorNameById={colorNameById}
-                  onPick={addPackedBoxRows}
-                  disabled={locked}
-                  wide
-                />
-              )}
               {!initialDraft && (
                 <Button
                   type="button"
@@ -1625,7 +1229,7 @@ export function JobWorkSendForm({
           handleSubmit();
         }}
       >
-        <div className="receipt-details-grid">
+        <div className="receipt-details-grid job-work-send-header-grid">
           <DateField
             label="Send date"
             value={date}
@@ -1788,7 +1392,7 @@ export function JobWorkSendForm({
                     blank
                       ? []
                       : [
-                          row.sourceBatchId && row.boxNo && `Box ${row.boxNo}`,
+                          row.boxNo && `Box ${row.boxNo}`,
                           row.lotNo && `Lot ${row.lotNo}`,
                           row.denier || "No denier",
                           colorText,
@@ -1901,17 +1505,8 @@ export function JobWorkSendForm({
               }}
             >
               <Plus aria-hidden />
-              Add loose row
+              Add row
             </Button>
-            {/* Phones keep the launcher beside Add loose row; wide shows it on
-                the page's top action row instead. */}
-            {!wide && pickableStock.length > 0 && (
-              <PackedBoxPicker
-                boxes={pickableStock}
-                colorNameById={colorNameById}
-                onPick={addPackedBoxRows}
-              />
-            )}
           </div>
         </div>
 
@@ -1989,10 +1584,9 @@ export function JobWorkSendForm({
   );
 }
 
-/** True while a row still holds nothing staff typed or picked. */
+/** True while a row still holds nothing staff typed. */
 function isBlankSendRow(row: SendRowDraft): boolean {
   return !(
-    row.sourceBatchId ||
     row.boxNo.trim() ||
     row.lotNo.trim() ||
     row.denier.trim() ||
@@ -2003,5 +1597,3 @@ function isBlankSendRow(row: SendRowDraft): boolean {
     row.lessKg.trim()
   );
 }
-
-export default JobWorkSendForm;

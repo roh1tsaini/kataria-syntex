@@ -64,17 +64,3 @@ export function DisclosureRow({
     </div>
   );
 }
-
-/**
- * Groups consecutive `DisclosureRow` items so they stack without inheriting
- * the surrounding form's section gap and keep symmetric hairlines.
- */
-export function DisclosureGroup({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return <div className={cn("disclosure-group", className)}>{children}</div>;
-}

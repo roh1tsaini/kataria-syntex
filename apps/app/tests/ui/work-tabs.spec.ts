@@ -880,9 +880,14 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
   ).toBeVisible();
   for (const width of [1440, 1024, 768]) {
     await page.setViewportSize({ width, height: 700 });
-    // Without a saved choice the sidebar is open from 1024px and collapsed to
-    // the 60px icon rail below it.
-    const sidebarOpen = width >= 1024;
+    // The default is open at every wide width. Close it explicitly at 768px
+    // so this geometry pass also covers the 60px icon rail.
+    const sidebarOpen = width > 768;
+    if (!sidebarOpen) {
+      await page
+        .getByRole("button", { name: "Close sidebar", exact: true })
+        .click();
+    }
     await expect(page.locator(".app-shell-root")).toHaveAttribute(
       "data-sidebar",
       sidebarOpen ? "open" : "closed",
@@ -1025,6 +1030,7 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
     }
   }
   await page.setViewportSize({ width: 1440, height: 700 });
+  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await expect(company).toHaveAccessibleName(/^Company: /);
   await expect(company).toHaveClass(/company-switcher-sidebar/);
   await expect(company.locator(".company-switcher-label")).toBeVisible();

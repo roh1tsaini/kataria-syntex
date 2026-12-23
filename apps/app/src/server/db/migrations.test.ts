@@ -687,6 +687,32 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
     );
   });
 
+  test("remove packing stock migration drops stock tables, removes BOX series and strips packed fields from JSON", () => {
+    const folder = "20261223022832_remove_packing_stock";
+    const sqlText = readFileSync(
+      join(DRIZZLE_FOLDER, folder, "migration.sql"),
+      "utf8",
+    );
+    expect(sqlText).toContain("DROP TABLE `batches`");
+    expect(sqlText).toContain("DROP TABLE `operation_batch_allocations`");
+    expect(sqlText).toContain("DROP TABLE `operation_box_links`");
+    expect(sqlText).toContain(
+      "DELETE FROM `operation_series_settings` WHERE `series` = 'BOX'",
+    );
+    expect(sqlText).toContain(
+      "DELETE FROM `operation_sequences` WHERE `series` = 'BOX'",
+    );
+    expect(sqlText).toContain("UPDATE `operation_records`");
+    expect(sqlText).toContain("UPDATE `challan_drafts`");
+    expect(sqlText.match(/UPDATE `history`/g)).toHaveLength(2);
+    expect(sqlText).toContain("JSON_REMOVE(`data`, '$.alreadyPacked')");
+    expect(sqlText).toContain("JSON_REMOVE(`before_data`, '$.alreadyPacked')");
+    expect(sqlText).toContain('"(sourceBatchId|batchId)"');
+    expect(sqlText).toContain("`data` LIKE '%sourceBatchId%'");
+    expect(sqlText).toContain("`data` LIKE '%batchId%'");
+    expect(sqlText).not.toContain("DROP TABLE `challan_drafts`");
+  });
+
   test("tare weight migration backfills kilograms from grams and adds applies_to", () => {
     const folder = "20261222094850_tare_weight_kg_applies_to";
     const sqlText = readFileSync(

@@ -2,10 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
-  challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { readAnalysis } from "./analysis";
 
 type Row = Record<string, string | number | null>;
@@ -96,7 +95,6 @@ function sendRow(overrides: Record<string, unknown> = {}) {
     rows: [
       {
         key: "row-1",
-        sourceBatchId: null,
         boxNo: "B-1",
         lotNo: "L1",
         denier: "100D",
@@ -164,47 +162,6 @@ function receiveRow(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function challanRow() {
-  return challanRecordSchema.parse({
-    companyId: "company",
-    challanType: "delivery",
-    seriesCode: "DC1",
-    customHeading: "",
-    date: "2026-12-17",
-    partyId: "party-1",
-    partyName: "Customer",
-    deliveryLocationId: null,
-    deliveryLocationLabel: "",
-    remarks: "",
-    rows: [
-      {
-        key: "row-1",
-        sourceBatchId: "batch-1",
-        boxNo: "B-1",
-        lotNo: "L1",
-        denier: "100D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "8",
-        lessKg: "0",
-      },
-    ],
-    id: "challan-1",
-    revision: 1,
-    updatedAt: timestamp,
-    challanNo: "DC1-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGrossKg: 8,
-    totalLessKg: 0,
-    totalNetKg: 8,
-  });
-}
-
 function operationRecord(id: string, kind: string, data: unknown): Row {
   return { id, kind, date: "2026-12-10", data: JSON.stringify(data) };
 }
@@ -261,7 +218,6 @@ describe("readAnalysis", () => {
       sentKg: 20,
       receivedKg: 19,
       pendingKg: 1,
-      packedKg: 0,
       dispatchedKg: 0,
     });
     fixture.done();
@@ -395,7 +351,6 @@ describe("readAnalysis", () => {
               rows: [
                 {
                   key: "row-1",
-                  sourceBatchId: null,
                   boxNo: "B-1",
                   lotNo: "L1",
                   denier: "100D",

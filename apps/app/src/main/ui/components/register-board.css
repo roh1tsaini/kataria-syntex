@@ -45,7 +45,6 @@
   --board-card-radius: calc(
     var(--radius-surface) - var(--board-column-padding)
   );
-  --board-action-h: var(--space-6);
   --board-drop-line: color-mix(in srgb, var(--primary) 45%, transparent);
   --board-drop-tint: color-mix(in srgb, var(--primary) 7%, transparent);
   --board-drop-tint-strong: color-mix(in srgb, var(--primary) 13%, transparent);
@@ -603,7 +602,7 @@
   display: contents;
 }
 
-.register-board-status [data-slot="badge"] {
+.register-board-card .register-board-status [data-slot="badge"] {
   display: inline-flex;
   max-width: 100%;
   overflow: hidden;
@@ -617,11 +616,10 @@
   white-space: nowrap;
 }
 
-/* Actions are quiet until the card is hovered or focused, then match the
- * foreground. Each keeps a full touch target through an invisible hit area.
- * The group ends on the card's inner edge: the foot wraps it onto a line of
- * its own when it cannot sit beside the chips, so a narrow column never pushes
- * the action past that edge. */
+/* Actions stay one quiet outline circle at every width, matching the shared
+ * row action trigger. The group ends on the card's inner edge: the foot wraps
+ * it onto a line of its own when it cannot sit beside the chips, so a narrow
+ * column never pushes the action past that edge. */
 .register-board-actions {
   display: flex;
   min-width: 0;
@@ -635,61 +633,44 @@
 }
 
 .register-board-card .register-board-actions > .ui-button {
-  position: relative;
-  min-height: var(--board-action-h);
-  height: var(--board-action-h);
-  gap: var(--space-unit);
-  padding-inline: var(--space-2);
-  border-color: transparent;
-  border-radius: var(--radius-full);
+  border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
   background: transparent;
+  box-shadow: none;
   color: var(--muted-foreground);
-  font-size: var(--text-dense);
-  font-weight: 500;
-  white-space: nowrap;
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
-/* The visible pill stays compact; on coarse pointers it keeps its own height
-   (this rule outranks the global touch minimum) and the hit area below grows
-   to the touch minimum instead. */
-.register-board-card .register-board-actions > .ui-button::after {
-  position: absolute;
-  inset-block: calc((var(--board-action-h) - var(--touch-min)) / 2);
-  inset-inline: calc(-1 * var(--space-0-5));
-  content: "";
+.register-board-card:focus-within .register-board-actions > .ui-button {
+  border-color: var(--control-border-hover);
+  color: var(--foreground);
 }
 
-/* Wide only: quiet actions light up on the accent. Phone pills keep the
-   secondary steps below, so a tap or keyboard focus never flashes accent. */
-@media (width >= 768px) {
-  .register-board-card:focus-within .register-board-actions > .ui-button {
+.register-board-card .register-board-actions > .ui-button:focus-visible {
+  border-color: var(--control-border);
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .register-board-card:hover .register-board-actions > .ui-button {
+    border-color: var(--control-border-hover);
     color: var(--foreground);
   }
 
-  .register-board-card .register-board-actions > .ui-button:focus-visible {
-    background: var(--accent);
-    color: var(--accent-foreground);
+  .register-board-card .register-board-actions > .ui-button:hover {
+    border-color: var(--control-border-hover);
+    background: var(--surface-hover);
+    color: var(--foreground);
   }
+}
 
-  @media (hover: hover) {
-    .register-board-card:hover .register-board-actions > .ui-button {
-      color: var(--foreground);
-    }
-
-    .register-board-card .register-board-actions > .ui-button:hover {
-      background: var(--accent);
-      color: var(--accent-foreground);
-    }
-  }
-
-  .register-board-card .register-board-actions > .ui-button:active {
-    background: color-mix(in srgb, var(--accent), var(--foreground) 8%);
-    color: var(--accent-foreground);
-  }
+.register-board-card .register-board-actions > .ui-button:active {
+  border-color: var(--control-border-hover);
+  background: var(--secondary-hover);
+  color: var(--foreground);
 }
 
 @media (width < 768px) {
@@ -732,43 +713,6 @@
     position: relative;
     z-index: calc(var(--z-base) + 1);
     gap: var(--space-1-5);
-  }
-
-  .register-board-card .register-board-actions > .ui-button {
-    min-height: var(--touch-min);
-    height: auto;
-    gap: var(--space-1);
-    /* The same inline padding a phone list card gives its action, so Send
-     * reads as one pill in both places. */
-    padding: var(--space-1-5) var(--space-3);
-    background: var(--secondary);
-    color: var(--foreground);
-    font-size: var(--text-meta);
-  }
-
-  /* The pill carries the quieter glyph step so its label stays on one line
-     beside the card's status chips. */
-  .register-board-card .register-board-actions > .ui-button > svg {
-    width: var(--icon-size-sm);
-    height: var(--icon-size-sm);
-  }
-
-  /* Same soft capsule feedback as the secondary button variant. */
-  @media (hover: hover) {
-    .register-board-card .register-board-actions > .ui-button:hover {
-      background: var(--secondary-hover);
-      color: var(--foreground);
-    }
-  }
-
-  .register-board-card .register-board-actions > .ui-button:focus-visible {
-    background: var(--secondary-hover);
-    color: var(--foreground);
-  }
-
-  .register-board-card .register-board-actions > .ui-button:active {
-    background: var(--secondary-active);
-    color: var(--foreground);
   }
 }
 

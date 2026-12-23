@@ -25,10 +25,21 @@
   display: flex;
   width: 100%;
   max-width: var(--content-max);
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-grid);
   margin: 0 auto;
+}
+
+/* The lockup keeps its full width, so a narrow header wraps the appearance
+   control instead of letting the wordmark shrink and clip. */
+.public-page-header > * {
+  flex-shrink: 0;
+}
+
+.public-page-header > :last-child {
+  margin-inline-start: auto;
 }
 
 /* The mark and the appearance control sit on the card's own edges, so the
@@ -501,7 +512,7 @@
 .qr-code-frame {
   position: relative;
   display: flex;
-  width: 216px;
+  width: min(100%, calc(var(--content-max-auth) / 2 - var(--space-2)));
   max-width: 100%;
   aspect-ratio: 1;
   align-items: center;
@@ -646,5 +657,10 @@
   .download-row-action {
     width: 100%;
     margin-inline-start: 0;
+  }
+
+  .download-unavailable [data-slot="button"] {
+    align-self: stretch;
+    width: 100%;
   }
 }

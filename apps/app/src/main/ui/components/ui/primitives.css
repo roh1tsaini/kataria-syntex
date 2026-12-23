@@ -221,19 +221,6 @@
   outline-offset: var(--focus-outline-offset);
 }
 
-/* A filled primary or destructive button is the same tone as the ring, so the
-   ring sits one clear step out over a canvas-colored gap: the two read as ring
-   then button instead of one thicker blurred edge. Forced colors drop the
-   `box-shadow` and keep the system outline on its own. */
-.ui-button:is(
-    [data-variant="default"],
-    [data-variant="destructive-solid"]
-  ):focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--background);
-}
-
 /* A segmented List/Board choice is one capsule inside a shared pill, so its
    focus ring tucks two pixels inside its own box: the three-pixel outside ring
    would cross the divider and paint over the neighbouring segment. */
@@ -933,8 +920,7 @@
      words, so a label over a white dialog reads as a dark chip instead of
      white on white. Both tokens follow every skin and color mode, so the pair
      stays opposite wherever the app is painted. */
-  border: var(--border-w) solid
-    color-mix(in srgb, var(--background) 14%, transparent);
+  border: var(--border-w) solid var(--foreground);
   border-radius: var(--radius-control);
   background: var(--foreground);
   color: var(--background);
@@ -1259,10 +1245,10 @@
   }
 }
 
-/* At the smallest phone width, seven 44px days and six zero gaps leave room
-   for the two sheet borders inside a four-pixel island. Every day stays
-   visible without forcing document overflow or a horizontal swipe. */
-@media (width <= 340px) {
+/* At 360px and below, seven 44px days and six zero gaps leave room for the
+   two sheet borders inside a four-pixel island. Every day stays visible
+   without forcing document overflow or a horizontal swipe. */
+@media (width <= 360px) {
   .ui-field-sheet:has(.date-picker) {
     --calendar-gap: 0px;
     inset-inline: 4px;
@@ -1871,8 +1857,8 @@
   background: var(--popover);
 }
 
-/* App-owned checkbox and radio: a drawn box under a transparent native input
-   that still receives clicks, keyboard focus and form state. */
+/* App-owned checkbox: a drawn box under a transparent native input that still
+   receives clicks, keyboard focus and form state. */
 .ui-check {
   position: relative;
   display: inline-grid;
@@ -1913,10 +1899,6 @@
     border-color var(--duration-fast) var(--ease-out);
 }
 
-[data-slot="radio"] > .ui-check-box {
-  border-radius: var(--radius-full);
-}
-
 @media (hover: hover) {
   :is(label:hover, .ui-check:hover)
     .ui-check-input:not(:disabled, :checked, :active)
@@ -1945,7 +1927,7 @@
 
 .ui-check-input:focus-visible + .ui-check-box {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--space-0-5);
+  outline-offset: var(--focus-outline-offset);
 }
 
 .ui-check-input:disabled + .ui-check-box {
@@ -1969,20 +1951,6 @@
 
 .ui-check-input:checked + .ui-check-box .ui-check-mark path {
   stroke-dashoffset: 0;
-  transition-duration: var(--duration-morph-open);
-}
-
-.ui-radio-dot {
-  width: 40%;
-  height: 40%;
-  border-radius: var(--radius-full);
-  background: var(--primary-foreground);
-  transform: scale(0);
-  transition: transform var(--duration-morph-exit) var(--ease-morph);
-}
-
-.ui-check-input:checked + .ui-check-box .ui-radio-dot {
-  transform: scale(1);
   transition-duration: var(--duration-morph-open);
 }
 

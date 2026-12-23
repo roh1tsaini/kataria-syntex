@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ChallanSeriesSetting } from "@kataria-syntex/shared/packing-challan-core";
+import type { ChallanSeriesSetting } from "@kataria-syntex/shared/challan-core";
 import { configureCore } from "./adapter";
 import {
   listChallanSeriesSettings,

@@ -71,8 +71,8 @@ export type RecycleItem = {
   /** Null for records that are not tied to one company, such as shared masters. */
   companyName: string | null;
   deletedAt: string;
-  /** Null when retained evidence protects the item from scheduled purge. */
-  purgeAt: string | null;
+  /** ISO timestamp when the item is removed by 30-day retention. */
+  purgeAt: string;
   /** Yarn swatch color for color recipes, null when none is saved. */
   swatchHex?: string | null;
 };

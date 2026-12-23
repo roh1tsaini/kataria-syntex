@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/packing-challan-core";
+import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/challan-core";
 import { listOperationRecords } from "./operation-records";
 
 /**

@@ -14,7 +14,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
+import { roundKg3 } from "@kataria-syntex/shared/challan-core";
 import { emptyOrderProgress } from "@kataria-syntex/shared/orders-core";
 import {
   OVERVIEW_INITIAL_BATCH,
@@ -29,12 +29,12 @@ import type {
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
   JobWorkReceiveRecord,
   JobWorkSendRecord,
   OperationRecords,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import {
   colors,
   jobWorkers,

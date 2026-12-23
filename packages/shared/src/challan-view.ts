@@ -9,12 +9,9 @@ import type {
   ChallanRecord,
   JobWorkSendRecord,
   TareItemSnapshot,
-} from "./packing-challan";
-import {
-  JOB_WORK_SERIES_LABELS,
-  challanRowWeights,
-} from "./packing-challan-core";
-import type { TareRowInput } from "./packing-challan-core";
+} from "./challan";
+import { JOB_WORK_SERIES_LABELS, challanRowWeights } from "./challan-core";
+import type { TareRowInput } from "./challan-core";
 import { financialYearLabel, printBoxNo } from "./print-format";
 
 type CompanyMaster = Extract<MasterRecord, { kind: "company" }>;

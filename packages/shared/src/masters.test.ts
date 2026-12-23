@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   companySchema,
   masterInputSchema,
-  masterSearchText,
   newMaster,
   normalizeMasterNameKey,
   quickAddPartyInput,
@@ -104,7 +103,7 @@ describe("company master details", () => {
     ).toBe(true);
   });
 
-  test("newMaster and search text include the company detail fields", () => {
+  test("newMaster includes the company detail fields", () => {
     const fresh = newMaster("company");
     expect(fresh).toMatchObject({
       kind: "company",
@@ -114,20 +113,6 @@ describe("company master details", () => {
       website: "",
     });
     expect("mobile" in fresh).toBe(false);
-
-    const company = masterInputSchema.parse({
-      kind: "company",
-      name: "Kataria Syntex",
-      address: "Ring road",
-      phones: ["+91 98765 43210", "+91 90000 00000"],
-      email: "office@katariastex.example",
-      website: "katariastex.example",
-    });
-    if (company.kind !== "company") throw new Error("Expected company");
-    const text = masterSearchText({ ...company, id: "company-1" }).join(" ");
-    expect(text).toContain("+91 90000 00000");
-    expect(text).toContain("office@katariastex.example");
-    expect(text).toContain("katariastex.example");
   });
 
   test("firmFromMaster prints every company phone and has no mobile fallback", () => {
@@ -191,11 +176,6 @@ describe("tare item weights", () => {
     if (omitted.kind !== "tare_item") throw new Error("Expected tare item");
     expect(omitted.weightKg).toBeNull();
     expect(omitted.appliesTo).toBe("cone");
-    expect(masterSearchText({ ...omitted, id: "tare-1" })).toEqual([
-      "Paper tube",
-      "0 kg",
-      "Per cone",
-    ]);
 
     const blank = masterInputSchema.parse({
       kind: "tare_item",
@@ -222,11 +202,6 @@ describe("tare item weights", () => {
     if (weighted.kind !== "tare_item") throw new Error("Expected tare item");
     expect(weighted.weightKg).toBe(0.042);
     expect(weighted.appliesTo).toBe("row");
-    expect(masterSearchText({ ...weighted, id: "tare-2" })).toEqual([
-      "Weighted tube",
-      "0.042 kg",
-      "Per row",
-    ]);
 
     expect(
       masterInputSchema.safeParse({

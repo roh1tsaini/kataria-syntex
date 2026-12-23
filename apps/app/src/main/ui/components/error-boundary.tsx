@@ -89,7 +89,7 @@ function ErrorFallback({
             ref={titleRef}
             tabIndex={-1}
             level={1}
-            className="text-(length:--text-page)"
+            className="text-(length:--text-page) tracking-(--tracking-page)"
           >
             {stale ? "App needs a reload" : "This page could not open"}
           </EmptyTitle>

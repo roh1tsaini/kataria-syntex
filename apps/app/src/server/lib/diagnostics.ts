@@ -119,7 +119,6 @@ const FRAME_MODULE_NAMES = [
   "operation-records",
   "operation-register-rules",
   "operation-registers",
-  "operation-stock",
   "orders",
   "orders-actions",
   "otp-login",
@@ -155,7 +154,6 @@ const FRAME_MODULE_NAMES = [
   "telegram-owner",
   "token",
   "validate",
-  "validate-colors",
   "version-gate",
   "worker",
 ];

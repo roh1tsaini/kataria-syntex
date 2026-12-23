@@ -21,7 +21,7 @@ import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type {
   RecycleBinCriteria,
   RecycleBinCursor,
@@ -58,8 +58,8 @@ const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * Code-unit comparison, mirroring the SQL side: titles order by
  * `lower(title)` and cursors compare that same lowered value, so the JS merge
- * of the table batches must not use locale-aware ordering, which would
- * disagree with SQL at page boundaries.
+ * of the table pages must not use locale-aware ordering, which would disagree
+ * with SQL at page boundaries.
  */
 function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -74,10 +74,7 @@ function compareRecycleItems(
   const dir = direction === "asc" ? 1 : -1;
   let compared = 0;
   if (sort === "purgeAt") {
-    if (a.purgeAt !== b.purgeAt && (a.purgeAt === null || b.purgeAt === null)) {
-      return a.purgeAt === null ? 1 : -1;
-    }
-    compared = compareText(a.purgeAt ?? "", b.purgeAt ?? "");
+    compared = compareText(a.purgeAt, b.purgeAt);
   } else if (sort === "title") {
     compared = compareText(a.title.toLowerCase(), b.title.toLowerCase());
   } else {
@@ -597,7 +594,7 @@ export async function listRecycleBinPage(
     : candidates.slice(0, REGISTER_BATCH);
   const first = items[0];
   const last = items.at(-1);
-  const cursorValue = (item: RecycleItem): string | null | undefined => {
+  const cursorValue = (item: RecycleItem): string | undefined => {
     if (criteria.sort === "deletedAt") return undefined;
     if (criteria.sort === "title") return item.title.toLowerCase();
     return item.purgeAt;

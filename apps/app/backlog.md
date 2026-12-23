@@ -45,7 +45,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
 - **Reports:** decide party report remarks meaning and relation to delivery address.
-- **Mixed-lot packed boxes (unreviewed):** confirm whether two source lots may share one box number across two rows and how partial boxes affect tare allocations before treating that inventory behavior as approved.
 - **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
 - **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
 - **Money features and records outside the app:** zero money, price, rate, GST amount or invoicing appears anywhere in the app ([spec.md](spec.md#firms-and-money)). Real business records outside the app show rates in these places:
@@ -56,7 +55,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Assumptions awaiting owner confirmation**
 
-- Edit, cancellation and restore behavior for packed boxes, job-work sends and challans when linked stock has already moved onward.
+- Edit, cancellation and restore behavior for job-work sends and challans with explicit Order and linked-send relationships.
 
 **Deferred database cleanup**
 
@@ -73,7 +72,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 **Orders, job work and challans**
 
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed ([old-spec.md](old-spec.md#orders)).
-- **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`), differences between packed and source weights, and additional dispatch and return movements after their rules are confirmed.
+- **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`) and additional dispatch and return movements after their rules are confirmed.
 
 **UI and shell follow-ups**
 
@@ -83,7 +82,6 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **Full-history bounded reads:** make retained-history reads bounded across the full history rather than loading unbounded evidence into one response. Preserve 30-day visibility, restore checks and authorization.
 - **History JSON indexing:** evaluate and implement indexable history JSON queries with verified query plans and migration acceptance instead of repeated full scans.
-- **`operationStock` pagination:** paginate and search the packed-stock chooser server-side while preserving current-record selections, firm scope and stable ordering.
 - **Master-data-plane consolidation:** consolidate related master reads behind bounded screen endpoints without combining unrelated scopes or returning data outside the requested screen.
 
 **Tests, tooling and release preparation**
@@ -95,7 +93,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
 - **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, job work and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production ([old-spec.md](old-spec.md#6-database)).
-- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes`, `20261221172618_drop_company_terms`, `20261221203156_cleanup_auth_management`, `20261221211652_blue_kronos`, `20261221214945_spotty_prowler` and `20261222234348_remove_packing_add_challan_drafts`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes). The last migration deletes legacy Packing records, their box links, batch allocations, batches and retained history snapshots; confirm the backup before applying it.
+- **Live migration backup check:** take and verify a database backup before applying pending `apps/app/drizzle/` migrations on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes). Confirm the backup before any migration that deletes legacy records, Packaging stock tables or retained history snapshots.
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify live locks, revocation, persistent sessions and a 50-user shared-office burst against the current 30 starts per IP per 15 minutes limit.
 - **Telegram control:** verify `/setup`, `/users`, `/add_user`, `/edit_user`, `/disable_user`, `/enable_user`, `/reset_user`, `/devices`, `/revoke_device`, `/codes`, `/code`, `/events`, `/logs`, `/status`, `/whoami`, `/help` and `/start`, single-use 5-minute confirmation buttons, event audit, webhook and replay guards, and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.

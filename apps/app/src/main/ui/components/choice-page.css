@@ -169,17 +169,27 @@
   font-weight: 500;
 }
 .search-badge {
+  display: inline-flex;
+  min-height: var(--space-5);
+  width: fit-content;
+  max-width: 100%;
   flex-shrink: 0;
   align-self: center;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-unit);
   margin-inline-start: auto;
   padding: var(--space-0-5) var(--space-2);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-full);
-  background: var(--card);
+  background: transparent;
   background-clip: padding-box;
-  color: var(--muted-foreground);
+  color: var(--foreground);
   font-size: var(--text-meta);
-  white-space: nowrap;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 /* The phone Search page's active scope is one removable capsule above the
@@ -648,6 +658,7 @@
   font-size: var(--text-meta);
   font-weight: 600;
   letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-body);
 }
 
 .phone-search-results .choice-option {

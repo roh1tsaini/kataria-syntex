@@ -22,10 +22,31 @@
 .job-facts > * {
   min-width: 0;
 }
+
+/* The two dates share one fixed track width, while the job worker picker
+   takes the flexible remaining track instead of a fixed 12rem column. */
+.receipt-details-grid.job-work-send-header-grid {
+  grid-template-columns: minmax(0, 12rem) minmax(0, 12rem) minmax(0, 1fr);
+}
+
+@container work-page (inline-size < 36rem) {
+  .receipt-details-grid.job-work-send-header-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 768px) {
+  .receipt-details-grid.job-work-send-header-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* A detail page whose form body is narrower than three readable fact columns
  * (a 768px window with the sidebar open leaves about 28rem) takes two, with an
  * odd last fact spanning the row, the same shape phone uses. */
 @container work-page (inline-size < 36rem) {
+  .job-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .job-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -223,7 +244,7 @@
   font-size: var(--text-section);
   font-weight: 600;
   letter-spacing: var(--tracking-section);
-  line-height: 1.3;
+  line-height: var(--leading-heading);
 }
 .job-list {
   display: grid;
@@ -285,40 +306,16 @@
 .job-field-hint {
   margin: 0;
   color: var(--muted-foreground);
-  font-size: var(--text-body);
+  font-size: var(--text-meta);
   line-height: var(--leading-body);
 }
 
 /* App-drawn disclosure row (replaces native <details>) */
-.disclosure-group {
-  display: grid;
-  min-width: 0;
-  border-top: var(--border-w) solid var(--border);
-  border-bottom: var(--border-w) solid var(--border);
-}
-.disclosure-group + .disclosure-group {
-  border-top: 0;
-}
-.work-page-form > .disclosure-group + .disclosure-group {
-  margin-block-start: calc(-1 * var(--space-group));
-}
 .disclosure-row {
   border-top: var(--border-w) solid var(--border);
 }
 .disclosure-row:first-child {
   border-top: 0;
-}
-/* The phone actions bar pins to the window bottom and paints its own top
-   hairline. A closing disclosure therefore drops its own bottom edge when the
-   bar follows, leaving exactly one hairline between the two. The wrapper
-   depths cover every form shape, including job work and challans. */
-.work-page-form:has(~ .work-page-actions) > .disclosure-group:last-child,
-.work-page-form:has(~ .work-page-actions) > * > .disclosure-group:last-child,
-.work-page-form:has(~ .work-page-actions)
-  > *
-  > *
-  > .disclosure-group:last-child {
-  border-bottom: 0;
 }
 .disclosure-row-trigger {
   display: flex;
@@ -526,6 +523,10 @@
   .job-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .tare-breakdown-anchor {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+  }
   .job-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -631,7 +632,8 @@
      * fill and hairline would not travel with it. */
     border-collapse: separate;
     border-spacing: 0;
-    font-size: var(--text-sm);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
     text-align: left;
   }
 
@@ -651,13 +653,16 @@
   }
 
   .entry-table thead th {
-    padding: var(--space-2) var(--space-2-5);
+    height: var(--table-head-h);
+    padding: var(--space-1-5) var(--space-2-5);
     border-bottom: var(--border-w) solid var(--border);
     background: var(--table-head-surface);
-    color: var(--secondary-foreground);
+    color: var(--muted-foreground);
     font-size: var(--text-dense);
     font-weight: 500;
+    letter-spacing: normal;
     text-align: left;
+    text-transform: none;
     white-space: nowrap;
   }
   .entry-table thead th:first-child {
@@ -739,7 +744,7 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  /* A badge beside the row number (a Challan packed state) never wraps
+  /* A badge beside the row number (such as a Reject state) never wraps
    * mid-word or shrinks under pressure. */
   .entry-row-index [data-slot="badge"] {
     white-space: nowrap;
@@ -794,16 +799,6 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border-width: 0;
-  }
-
-  /* A read-only plain value (a packed box's denier, color or lot) aligns to
-   * the control height exactly like an input would. */
-  .entry-cell-readonly {
-    display: flex;
-    align-items: center;
-    min-height: var(--control-h);
-    color: var(--foreground);
-    overflow-wrap: anywhere;
   }
 
   /* A centered checkbox cell. */
@@ -975,8 +970,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* The toolbar directly under the frame: + Add item, Pick packed boxes and
-   * an optional unit hint share one quiet row. */
+  /* The toolbar directly under the frame: + Add item or Add row and an
+   * optional unit hint share one quiet row. */
   .entry-table-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -1015,27 +1010,26 @@
   overflow-x: clip;
 }
 
-/* Order rows carry eight columns including the job worker. Tighter scoped
-   minimums keep every column inside the wide form frame without a sideways
-   rail, while the shared entry table keeps its roomier defaults elsewhere. */
+/* Order rows carry eight columns including the job worker. The fixed layout
+   keeps the table inside its frame at every wide width and text size: the
+   shared entry table keeps its roomier defaults elsewhere, while these scoped
+   widths and density-token insets let the columns share the frame instead of
+   multiplying minimums by the text scale. */
 @media (width >= 768px) {
-  .order-entry-table thead th,
-  .order-entry-table tbody tr > td {
-    padding-inline: 3px;
+  .order-entry-table {
+    table-layout: fixed;
   }
-  .order-entry-table thead th:first-child,
-  .order-entry-table tbody tr > td:first-child {
-    padding-inline-start: 5px;
+  .entry-table.order-entry-table thead th,
+  .entry-table.order-entry-table tbody tr > td {
+    padding-inline: var(--space-1);
   }
-  .order-entry-table thead th:last-child,
-  .order-entry-table tbody tr > td:last-child {
-    padding-inline-end: 5px;
-  }
-  .order-entry-table thead th {
-    padding-block: 6px;
+  .entry-table.order-entry-table thead th {
+    padding-inline: var(--space-0-5);
+    padding-block: var(--space-1-5);
     white-space: normal;
-    line-height: 1.2;
+    line-height: var(--leading-heading);
     vertical-align: bottom;
+    overflow-wrap: break-word;
   }
   .order-entry-table thead th.entry-th-required::after {
     content: "\00a0*";
@@ -1043,68 +1037,50 @@
   .order-entry-table td .ui-input,
   .order-entry-table td .ui-select-trigger,
   .order-entry-table td [data-slot="combobox-trigger"] {
-    padding-left: 6px;
-    padding-right: 4px;
-    font-size: var(--text-dense);
+    padding-inline: var(--space-1-5) var(--space-1);
+    font-size: var(--text-body);
   }
   .order-entry-table td [data-slot="input-group-control"] {
-    padding-left: 4px;
-    padding-right: 2px;
-    font-size: var(--text-dense);
+    padding-inline: var(--space-1) var(--space-0-5);
+    font-size: var(--text-body);
   }
   .order-entry-table td [data-slot="input-group-addon"] {
-    padding-right: 0;
+    padding-inline-end: 0;
     font-size: var(--text-meta);
+  }
+  .order-entry-table td .ui-input-group-button {
+    margin-inline-end: 0;
   }
   .order-entry-table .entry-row-index {
     justify-content: center;
   }
   .order-entry-table thead th.entry-th-actions,
   .order-entry-table tbody tr > td.entry-cell-actions {
-    padding-inline: 2px 4px;
+    width: calc(var(--control-h-sm) + var(--space-1-5));
+    padding-inline: var(--space-0-5) var(--space-1);
   }
   .order-entry-table th:nth-child(1) {
-    min-width: calc(30px * var(--text-scale));
+    width: 4.5%;
   }
   .order-entry-table th:nth-child(2) {
-    min-width: calc(142px * var(--text-scale));
+    width: 16.5%;
   }
   .order-entry-table th:nth-child(3) {
-    min-width: calc(132px * var(--text-scale));
+    width: 14.5%;
   }
   .order-entry-table th:nth-child(4) {
-    min-width: calc(132px * var(--text-scale));
+    width: 16.5%;
   }
   .order-entry-table th:nth-child(5) {
-    min-width: calc(106px * var(--text-scale));
+    width: 13.5%;
   }
   .order-entry-table th:nth-child(6) {
-    min-width: calc(92px * var(--text-scale));
+    width: 13%;
   }
   .order-entry-table th:nth-child(7) {
-    min-width: calc(120px * var(--text-scale));
+    width: 13%;
   }
-  @container work-page (inline-size < 48rem) {
-    .order-entry-table th:nth-child(1) {
-      min-width: calc(24px * var(--text-scale));
-    }
-    .order-entry-table th:nth-child(2) {
-      min-width: calc(104px * var(--text-scale));
-    }
-    .order-entry-table th:nth-child(3) {
-      min-width: calc(94px * var(--text-scale));
-    }
-    .order-entry-table th:nth-child(4) {
-      min-width: calc(104px * var(--text-scale));
-    }
-    .order-entry-table th:nth-child(5) {
-      min-width: calc(82px * var(--text-scale));
-    }
-    .order-entry-table th:nth-child(6) {
-      min-width: calc(70px * var(--text-scale));
-    }
-    .order-entry-table th:nth-child(7) {
-      min-width: calc(82px * var(--text-scale));
-    }
+  .order-entry-table th:nth-child(8) {
+    width: 7%;
   }
 }

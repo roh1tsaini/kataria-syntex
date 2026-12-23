@@ -156,7 +156,6 @@ describe("demo overview endpoint", () => {
       rows: delivery.record.rows.map((row) => ({
         ...row,
         key: crypto.randomUUID(),
-        sourceBatchId: null,
         boxNo: "",
         lotNo: "OV-LEGACY-RETURN",
       })),

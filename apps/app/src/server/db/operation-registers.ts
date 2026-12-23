@@ -1,5 +1,4 @@
 import {
-  double,
   index,
   int,
   longtext,
@@ -63,15 +62,6 @@ export const operationSeriesSettings = mysqlTable(
   (table) => [primaryKey({ columns: [table.companyId, table.series] })],
 );
 
-export const operationBoxLinks = mysqlTable("operation_box_links", {
-  batchId: varchar("batch_id", { length: 36 }).primaryKey(),
-  recordId: varchar("record_id", { length: 36 }).notNull(),
-  boxNo: varchar("box_no", { length: 32 }).notNull(),
-  grossKg: double("gross_kg").notNull(),
-  lessKg: double("less_kg").notNull(),
-  cones: int("cones").notNull(),
-});
-
 export const challanDrafts = mysqlTable(
   "challan_drafts",
   {
@@ -89,17 +79,5 @@ export const challanDrafts = mysqlTable(
       table.updatedAt,
       table.id,
     ),
-  ],
-);
-
-export const operationBatchAllocations = mysqlTable(
-  "operation_batch_allocations",
-  {
-    recordId: varchar("record_id", { length: 36 }).notNull(),
-    batchId: varchar("batch_id", { length: 36 }).notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.recordId, table.batchId] }),
-    index("idx_operation_batch_allocations_batch").on(table.batchId),
   ],
 );

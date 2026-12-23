@@ -467,7 +467,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
               {
                 // Small form primitives the dialog and form screens mount.
                 name: "ui-forms",
-                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|query-more|screen-notice|sliding-choice|suffix-input|ui[\\/](?:badge|checkbox|textarea))))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|screen-notice|sliding-choice|suffix-input|ui[\\/](?:badge|checkbox|textarea))))\./,
               },
               {
                 // The register query modules a route prefetches as soon as it

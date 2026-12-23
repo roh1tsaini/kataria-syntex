@@ -79,7 +79,7 @@
   padding: var(--space-3) var(--space-4);
   border: var(--border-w) solid
     color-mix(in srgb, var(--success) var(--status-edge-mix), var(--border));
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-surface);
   background: var(--success-soft);
   color: var(--success);
   font-size: var(--text-dense);
@@ -98,40 +98,151 @@
 
 /* ---- Register table --------------------------------------------------- */
 
-.analysis-ledger {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-unit) var(--space-grid);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: var(--border-w) solid var(--border);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
+/* The table fits the standard content column without a forced width. Headers
+   and figures wrap instead of pushing it into a sideways scroll, and a
+   narrower wide container tightens the cell inset and gives the flow column
+   a stable share. */
+.analysis-table thead th {
+  white-space: normal;
 }
 
-.analysis-ledger strong {
-  color: var(--foreground);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.analysis-table th.register-col-actions {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
-.analysis-table {
-  min-width: 72rem;
+.analysis-table td.analysis-num,
+.analysis-table td.register-col-date,
+.analysis-table td [data-slot="badge"] {
+  white-space: normal;
 }
 
-.analysis-flow-cell {
-  min-width: 30rem;
+.analysis-table :is(th, td):first-child {
+  min-width: 0;
+}
+
+.analysis-table thead th,
+.analysis-table tbody td,
+.analysis-table td.analysis-num .analysis-figure,
+.analysis-table td.analysis-num .analysis-figure-note,
+.analysis-table .analysis-flow-label,
+.analysis-table .analysis-flow-note {
+  overflow-wrap: anywhere;
+}
+
+.analysis-table td.analysis-num .analysis-figure,
+.analysis-table td.analysis-num .analysis-figure-note {
+  max-height: none;
+  overflow: visible;
+}
+
+@container register-table (width >= 62rem) {
+  .analysis-flow-cell {
+    width: 55%;
+  }
 }
 
 @container register-table (width < 62rem) {
   .analysis-table {
-    min-width: 56rem;
+    --table-px: var(--space-1);
+    table-layout: fixed;
+    font-size: var(--text-dense);
   }
 
-  .analysis-flow-cell {
-    min-width: 24rem;
+  .analysis-table :is(th, td).register-col-actions {
+    width: 10%;
+    min-width: 0;
+    padding-inline: var(--space-1);
+  }
+
+  .analysis-table[data-analysis-tab="job_worker"]
+    :is(thead th, tbody td):nth-child(1),
+  .analysis-table[data-analysis-tab="job_worker"]
+    :is(thead th, tbody td):nth-child(2) {
+    width: 12%;
+  }
+
+  .analysis-table[data-analysis-tab="job_worker"]
+    :is(thead th, tbody td):nth-child(n + 3):nth-child(-n + 8) {
+    width: 11%;
+  }
+
+  .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(1) {
+    width: 15%;
+  }
+
+  .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(2),
+  .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(3) {
+    width: 19%;
+  }
+
+  .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(4) {
+    width: 37%;
+  }
+
+  .analysis-table .analysis-flow {
+    gap: var(--space-1);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.6em), 1fr));
+  }
+
+  .analysis-table .analysis-flow-step {
+    padding-inline-start: var(--space-0-5);
+  }
+
+  :root[data-text-large] .analysis-table :is(th, td).register-col-actions {
+    width: 15%;
+  }
+
+  :root[data-text-large]
+    .analysis-table[data-analysis-tab="job_worker"]
+    :is(thead th, tbody td):nth-child(1),
+  :root[data-text-large]
+    .analysis-table[data-analysis-tab="job_worker"]
+    :is(thead th, tbody td):nth-child(2) {
+    width: 12%;
+  }
+
+  :root[data-text-large]
+    .analysis-table[data-analysis-tab="job_worker"]
+    :is(thead th, tbody td):nth-child(n + 3):nth-child(-n + 8) {
+    width: 10.166%;
+  }
+
+  :root[data-text-large]
+    .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(1) {
+    width: 13%;
+  }
+
+  :root[data-text-large]
+    .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(2) {
+    width: 16%;
+  }
+
+  :root[data-text-large]
+    .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(3) {
+    width: 17%;
+  }
+
+  :root[data-text-large]
+    .analysis-table[data-analysis-tab="order_flow"]
+    :is(thead th, tbody td):nth-child(4) {
+    width: 39%;
+  }
+}
+
+/* A narrow wide container cannot hold every analysis column legibly. Scroll
+   the table inside its own frame instead of crushing headers and the action
+   cell into a few characters. */
+@container register-table (width < 40rem) {
+  .analysis-table {
+    min-width: 60rem;
   }
 }
 
@@ -173,7 +284,7 @@ td.analysis-num {
 
 .analysis-flow {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5em), 1fr));
   gap: var(--space-inline);
   margin: 0;
   padding: 0;
@@ -200,6 +311,7 @@ td.analysis-num {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: var(--leading-body);
+  overflow-wrap: anywhere;
 }
 
 .analysis-flow-value {
@@ -213,6 +325,7 @@ td.analysis-num {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .analysis-flow-card {
@@ -251,37 +364,6 @@ td.analysis-num {
   font-variant-numeric: tabular-nums;
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
-}
-
-.analysis-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-inline) var(--space-grid);
-  margin: var(--space-inline) 0 0;
-}
-
-.analysis-fact {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-0-5);
-}
-
-.analysis-fact-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-
-.analysis-fact-value {
-  margin: 0;
-  font-size: var(--text-dense);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.analysis-fact-value[data-negative] {
-  color: var(--destructive);
 }
 
 /* ---- Loading frame ---------------------------------------------------- */

@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
-import { createDemoApi } from "../../scripts/demo/api";
 
 /** Opens the phone Search filter sheet from the row's Filter circle. */
 async function openPhoneFilterSheet(page: Page) {

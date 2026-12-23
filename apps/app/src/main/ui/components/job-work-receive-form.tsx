@@ -14,14 +14,14 @@ import {
   roundKg3,
   tareBreakdown,
   type TareBreakdown,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import {
   jobWorkReceiveFieldsSchema,
   type JobWorkReceiveFields,
   type JobWorkReceiveRecord,
   type JobWorkSendRecord,
   type TareItemSnapshot,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import {
   formatKgInput,
   isTooPreciseWeight,
@@ -87,10 +87,7 @@ import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 
-type ReceiveRowDraft = JobWorkReceiveFields["rows"][number] & {
-  /** Stock batch behind a packed row, carried from the record being edited. */
-  batchId?: string | null;
-};
+type ReceiveRowDraft = JobWorkReceiveFields["rows"][number];
 
 type RowErrors = {
   boxNo?: string;
@@ -188,7 +185,6 @@ function tareInputValue(row: ReceiveRowDraft, breakdown: TareBreakdown) {
 function validateReceiveRow(
   row: ReceiveRowDraft,
   tareItems: readonly TareItemSnapshot[],
-  alreadyPacked: boolean,
 ): RowErrors {
   const issues: RowErrors = {};
   if (!row.denier.trim()) {
@@ -228,9 +224,6 @@ function validateReceiveRow(
   const cones = row.cones.trim();
   if (cones && (!Number.isInteger(Number(cones)) || Number(cones) < 0)) {
     issues.cones = "Enter a whole number of cones.";
-  }
-  if (alreadyPacked && !cones) {
-    issues.cones = "Packed cartons need a cone count.";
   }
   const bags = row.bags.trim();
   if (bags && (!Number.isInteger(Number(bags)) || Number(bags) < 0)) {
@@ -327,8 +320,6 @@ function PendingSendOption({
 function ReceiveRowInputs({
   row,
   tareItems,
-  alreadyPacked,
-  locked = false,
   qualityOptions,
   colorOptions,
   errors,
@@ -336,9 +327,6 @@ function ReceiveRowInputs({
 }: {
   row: ReceiveRowDraft;
   tareItems: readonly TareItemSnapshot[];
-  alreadyPacked: boolean;
-  /** True when the row's packed box is already used on a challan. */
-  locked?: boolean;
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
@@ -371,29 +359,23 @@ function ReceiveRowInputs({
   return (
     <div className="grid gap-(--space-grid)">
       <div className="job-field-grid">
-        {alreadyPacked && (
-          <Field>
-            <FieldLabel htmlFor={boxId}>Box number</FieldLabel>
-            <Input
-              id={boxId}
-              value={row.boxNo}
-              readOnly={locked}
-              data-readonly={locked ? "" : undefined}
-              enterKeyHint="next"
-              maxLength={32}
-              placeholder="Auto when blank"
-              className="tabular-nums"
-              onChange={(event) => onChange({ boxNo: event.target.value })}
-            />
-          </Field>
-        )}
+        <Field>
+          <FieldLabel htmlFor={boxId}>Box number</FieldLabel>
+          <Input
+            id={boxId}
+            value={row.boxNo}
+            enterKeyHint="next"
+            maxLength={32}
+            placeholder="Optional"
+            className="tabular-nums"
+            onChange={(event) => onChange({ boxNo: event.target.value })}
+          />
+        </Field>
         <Field data-invalid={Boolean(errors.lotNo) || undefined}>
           <FieldLabel htmlFor={lotId}>Lot number</FieldLabel>
           <Input
             id={lotId}
             value={row.lotNo}
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             enterKeyHint="next"
             maxLength={60}
             placeholder="e.g. KS-1048"
@@ -409,7 +391,6 @@ function ReceiveRowInputs({
           placeholder="Choose denier"
           error={errors.denier}
           required
-          disabled={locked}
           onChange={(denier) => onChange({ denier: denier ?? "" })}
         />
         <PickerField
@@ -418,7 +399,6 @@ function ReceiveRowInputs({
           options={colorOptions}
           placeholder="Undyed / Raw"
           optional
-          disabled={locked}
           clearLabel="Undyed / Raw"
           onChange={(colorId) =>
             onChange({
@@ -441,8 +421,6 @@ function ReceiveRowInputs({
             id={grossId}
             label="Gross weight"
             showUnit
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             required
             value={row.grossKg}
             aria-invalid={grossInvalid || undefined}
@@ -463,8 +441,6 @@ function ReceiveRowInputs({
             suffix="kg"
             inputMode="decimal"
             placeholder="0"
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             value={row.baseTareKg}
             aria-invalid={baseInvalid || undefined}
             aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
@@ -482,8 +458,6 @@ function ReceiveRowInputs({
               suffix="kg"
               inputMode="decimal"
               placeholder="0"
-              readOnly={locked}
-              data-readonly={locked ? "" : undefined}
               value={tareValue}
               aria-invalid={lessInvalid || undefined}
               aria-describedby={describe(
@@ -496,9 +470,7 @@ function ReceiveRowInputs({
               breakdown={breakdown}
               label="Tare breakdown"
               onResetFormula={
-                !locked &&
-                breakdown.mode === "direct" &&
-                breakdown.formulaLessKg > 0
+                breakdown.mode === "direct" && breakdown.formulaLessKg > 0
                   ? () => onChange({ lessKg: null })
                   : undefined
               }
@@ -533,8 +505,6 @@ function ReceiveRowInputs({
             id={bagsId}
             suffix="bags"
             inputMode="numeric"
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             value={row.bags}
             aria-invalid={Boolean(errors.bags) || undefined}
             onChange={(bags) => onChange({ bags })}
@@ -542,15 +512,11 @@ function ReceiveRowInputs({
           {errors.bags && <FieldError>{errors.bags}</FieldError>}
         </Field>
         <Field data-invalid={Boolean(errors.cones) || undefined}>
-          <FieldLabel htmlFor={conesId} required={alreadyPacked}>
-            Cones
-          </FieldLabel>
+          <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
           <UnitSuffixInput
             id={conesId}
             suffix="cones"
             inputMode="numeric"
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
             onChange={(cones) => onChange({ cones })}
@@ -563,7 +529,6 @@ function ReceiveRowInputs({
         <label className="job-check">
           <Checkbox
             checked={row.isReject}
-            disabled={locked}
             onChange={(event) => onChange({ isReject: event.target.checked })}
           />
           Mark as reject
@@ -574,8 +539,6 @@ function ReceiveRowInputs({
             <Input
               id={rejectId}
               value={row.rejectNote}
-              readOnly={locked}
-              data-readonly={locked ? "" : undefined}
               enterKeyHint="next"
               maxLength={160}
               placeholder="e.g. oil stain"
@@ -598,9 +561,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
   row,
   index,
   canRemove,
-  locked = false,
   tareItems,
-  alreadyPacked,
   qualityOptions,
   colorOptions,
   errors,
@@ -610,10 +571,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
   row: ReceiveRowDraft;
   index: number;
   canRemove: boolean;
-  /** True when the row's packed box is already used on a challan. */
-  locked?: boolean;
   tareItems: readonly TareItemSnapshot[];
-  alreadyPacked: boolean;
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
@@ -647,11 +605,10 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
   const rowLabel = `Row ${index + 1}`;
   const onChange = (change: Partial<ReceiveRowDraft>) =>
     onPatch(row.key, change);
-  // Base columns plus the conditional Box # column, for the reject-note
-  // sub-row. A lone row cannot be removed, so the table drops its trailing
-  // actions column (data-actions="none") and the sub-row spans one column
-  // fewer to match.
-  const colSpan = (alreadyPacked ? 13 : 12) - (canRemove ? 0 : 1);
+  // Base columns including Box #, for the reject-note sub-row. A lone row
+  // cannot be removed, so the table drops its trailing actions column
+  // (data-actions="none") and the sub-row spans one column fewer to match.
+  const colSpan = 13 - (canRemove ? 0 : 1);
   return (
     <Fragment>
       <tr className="entry-row" aria-label={rowLabel}>
@@ -663,36 +620,25 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
                 Reject
               </Badge>
             )}
-            {locked && (
-              <Badge variant="secondary" className="status-badge">
-                Used on a challan
-              </Badge>
-            )}
           </div>
         </td>
-        {alreadyPacked && (
-          <td>
-            <Input
-              id={boxId}
-              aria-label={`Box number, ${rowLabel}`}
-              value={row.boxNo}
-              readOnly={locked}
-              data-readonly={locked ? "" : undefined}
-              enterKeyHint="next"
-              maxLength={32}
-              placeholder="Auto when blank"
-              className="tabular-nums"
-              onChange={(event) => onChange({ boxNo: event.target.value })}
-            />
-          </td>
-        )}
+        <td>
+          <Input
+            id={boxId}
+            aria-label={`Box number, ${rowLabel}`}
+            value={row.boxNo}
+            enterKeyHint="next"
+            maxLength={32}
+            placeholder="Optional"
+            className="tabular-nums"
+            onChange={(event) => onChange({ boxNo: event.target.value })}
+          />
+        </td>
         <td>
           <Input
             id={lotId}
             aria-label={`Lot number, ${rowLabel}`}
             value={row.lotNo}
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             enterKeyHint="next"
             maxLength={60}
             placeholder="e.g. KS-1048"
@@ -715,7 +661,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             placeholder="Choose denier"
             error={errors.denier}
             required
-            disabled={locked}
             onChange={(denier) => onChange({ denier: denier ?? "" })}
           />
         </td>
@@ -728,7 +673,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             options={colorOptions}
             placeholder="Undyed / Raw"
             optional
-            disabled={locked}
             clearLabel="Undyed / Raw"
             onChange={(colorId) =>
               onChange({
@@ -747,8 +691,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             label="Gross weight"
             aria-label={`Gross weight, ${rowLabel}`}
             showUnit
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             required
             value={row.grossKg}
             aria-invalid={grossInvalid || undefined}
@@ -769,8 +711,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             suffix="kg"
             inputMode="decimal"
             placeholder="0"
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             value={row.baseTareKg}
             aria-invalid={baseInvalid || undefined}
             aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
@@ -788,8 +728,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
               suffix="kg"
               inputMode="decimal"
               placeholder="0"
-              readOnly={locked}
-              data-readonly={locked ? "" : undefined}
               value={tareValue}
               aria-invalid={lessInvalid || undefined}
               aria-describedby={describe(
@@ -802,9 +740,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
               breakdown={breakdown}
               label={`Tare breakdown, ${rowLabel}`}
               onResetFormula={
-                !locked &&
-                breakdown.mode === "direct" &&
-                breakdown.formulaLessKg > 0
+                breakdown.mode === "direct" && breakdown.formulaLessKg > 0
                   ? () => onChange({ lessKg: null })
                   : undefined
               }
@@ -839,8 +775,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             aria-label={`Bags, ${rowLabel}`}
             suffix="bags"
             inputMode="numeric"
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
             value={row.bags}
             aria-invalid={Boolean(errors.bags) || undefined}
             aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
@@ -856,10 +790,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             aria-label={`Cones, ${rowLabel}`}
             suffix="cones"
             inputMode="numeric"
-            readOnly={locked}
-            data-readonly={locked ? "" : undefined}
-            required={alreadyPacked}
-            aria-required={alreadyPacked}
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
             aria-describedby={errors.cones ? `${conesId}-error` : undefined}
@@ -873,14 +803,13 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
           <div className="entry-cell-check">
             <Checkbox
               checked={row.isReject}
-              disabled={locked}
               aria-label="Mark as reject"
               onChange={(event) => onChange({ isReject: event.target.checked })}
             />
           </div>
         </td>
         <td className="entry-cell-actions">
-          {canRemove && !locked && (
+          {canRemove && (
             <button
               type="button"
               className="entry-row-remove"
@@ -905,8 +834,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
               <Input
                 id={rejectId}
                 value={row.rejectNote}
-                readOnly={locked}
-                data-readonly={locked ? "" : undefined}
                 enterKeyHint="next"
                 maxLength={160}
                 placeholder="e.g. oil stain"
@@ -940,15 +867,12 @@ type RowSheetState = {
 export function JobWorkReceiveForm({
   companyId,
   initialDraft,
-  lockedBoxIds = [],
   initialSendId = null,
   onBack,
   onSaved,
 }: {
   companyId: string;
   initialDraft: JobWorkReceiveRecord | null;
-  /** Batch ids of packed boxes already used on a challan; their rows lock. */
-  lockedBoxIds?: readonly string[];
   /** `?sendId` from a deep link or a send's Receive back action. */
   initialSendId?: string | null;
   onBack: () => void;
@@ -1045,9 +969,6 @@ export function JobWorkReceiveForm({
   const [closeLinkedSends, setCloseLinkedSends] = useState(
     initialDraft?.closeLinkedSends ?? false,
   );
-  const [alreadyPacked, setAlreadyPacked] = useState(
-    initialDraft?.alreadyPacked ?? false,
-  );
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
   const [reason, setReason] = useState("");
   const [tareItems, setTareItems] = useState<TareItemSnapshot[]>(
@@ -1067,18 +988,6 @@ export function JobWorkReceiveForm({
   const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({});
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
-
-  // A packed box already used on a challan keeps its row read-only: the
-  // challan reads the same batch, so editing here would desync the two.
-  const lockedSet = useMemo(() => new Set(lockedBoxIds), [lockedBoxIds]);
-  const isRowLocked = useCallback(
-    (row: ReceiveRowDraft) => row.batchId != null && lockedSet.has(row.batchId),
-    [lockedSet],
-  );
-  const hasLockedRows = useMemo(
-    () => rows.some(isRowLocked),
-    [rows, isRowLocked],
-  );
 
   // Pending sends at the chosen worker, newest first. The link checklist and
   // the difference summary read the same records.
@@ -1173,8 +1082,8 @@ export function JobWorkReceiveForm({
             denier: row.denier || first.denier,
             colorId: row.colorId ?? first.colorId,
             colorLabel: row.colorLabel || first.colorLabel,
-            // The send's box number stays behind: an already-packed receive
-            // leaves boxNo blank so the server assigns a fresh unique one.
+            // The send's box number is not copied; each receive row keeps its
+            // own optional box number.
           },
         ];
       });
@@ -1219,7 +1128,6 @@ export function JobWorkReceiveForm({
       orderNo,
       sendLinks,
       closeLinkedSends,
-      alreadyPacked,
       tareItems,
       remarks,
       rows,
@@ -1233,7 +1141,6 @@ export function JobWorkReceiveForm({
       orderNo,
       sendLinks,
       closeLinkedSends,
-      alreadyPacked,
       tareItems,
       remarks,
       rows,
@@ -1363,9 +1270,7 @@ export function JobWorkReceiveForm({
   const patchRow = useCallback(
     (key: string, change: Partial<ReceiveRowDraft>) => {
       setRows((current) =>
-        current.map((row) =>
-          row.key === key && !isRowLocked(row) ? { ...row, ...change } : row,
-        ),
+        current.map((row) => (row.key === key ? { ...row, ...change } : row)),
       );
       setRowErrors((current) => {
         if (!current[key]) return current;
@@ -1374,62 +1279,52 @@ export function JobWorkReceiveForm({
         return next;
       });
     },
-    [isRowLocked],
+    [],
   );
 
-  const removeRow = useCallback(
-    (key: string) => {
-      setRows((current) =>
-        current.filter((row) => row.key !== key || isRowLocked(row)),
-      );
-      setRowErrors((current) => {
-        if (!current[key]) return current;
-        const next = { ...current };
-        delete next[key];
-        return next;
-      });
-    },
-    [isRowLocked],
-  );
+  const removeRow = useCallback((key: string) => {
+    setRows((current) => current.filter((row) => row.key !== key));
+    setRowErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }, []);
 
-  const patchSheetDraft = useCallback(
-    (change: Partial<ReceiveRowDraft>) => {
-      setRowSheet((current) => {
-        if (!current || isRowLocked(current.draft)) return current;
-        const cleared = { ...current.errors };
-        if ("boxNo" in change) cleared.boxNo = undefined;
-        if ("lotNo" in change) cleared.lotNo = undefined;
-        if ("denier" in change) cleared.denier = undefined;
-        if ("bags" in change) cleared.bags = undefined;
-        if ("cones" in change) cleared.cones = undefined;
-        if ("grossKg" in change) {
-          cleared.grossKg = undefined;
-          cleared.netKg = undefined;
-        }
-        if ("baseTareKg" in change) {
-          cleared.baseTareKg = undefined;
-          cleared.netKg = undefined;
-        }
-        if ("lessKg" in change) {
-          cleared.lessKg = undefined;
-          cleared.netKg = undefined;
-        }
-        if ("rejectNote" in change) cleared.rejectNote = undefined;
-        return {
-          ...current,
-          draft: { ...current.draft, ...change },
-          errors: cleared,
-        };
-      });
-    },
-    [isRowLocked],
-  );
+  const patchSheetDraft = useCallback((change: Partial<ReceiveRowDraft>) => {
+    setRowSheet((current) => {
+      if (!current) return current;
+      const cleared = { ...current.errors };
+      if ("boxNo" in change) cleared.boxNo = undefined;
+      if ("lotNo" in change) cleared.lotNo = undefined;
+      if ("denier" in change) cleared.denier = undefined;
+      if ("bags" in change) cleared.bags = undefined;
+      if ("cones" in change) cleared.cones = undefined;
+      if ("grossKg" in change) {
+        cleared.grossKg = undefined;
+        cleared.netKg = undefined;
+      }
+      if ("baseTareKg" in change) {
+        cleared.baseTareKg = undefined;
+        cleared.netKg = undefined;
+      }
+      if ("lessKg" in change) {
+        cleared.lessKg = undefined;
+        cleared.netKg = undefined;
+      }
+      if ("rejectNote" in change) cleared.rejectNote = undefined;
+      return {
+        ...current,
+        draft: { ...current.draft, ...change },
+        errors: cleared,
+      };
+    });
+  }, []);
 
   const commitRowSheet = () => {
     if (!rowSheet) return false;
-    // A locked row keeps its saved values; the sheet just closes.
-    if (isRowLocked(rowSheet.draft)) return true;
-    const issues = validateReceiveRow(rowSheet.draft, tareItems, alreadyPacked);
+    const issues = validateReceiveRow(rowSheet.draft, tareItems);
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
       return false;
@@ -1458,8 +1353,7 @@ export function JobWorkReceiveForm({
    */
   const commitRowAndNext = () => {
     if (!rowSheet) return;
-    // A rejected draft keeps the island and its errors; a locked row only
-    // closes the island, so it never reaches this button.
+    // A rejected draft keeps the island and its errors.
     if (!commitRowSheet()) return;
     setRowSheet({ key: null, draft: createReceiveRow(), errors: {} });
   };
@@ -1473,7 +1367,7 @@ export function JobWorkReceiveForm({
     if (!jobWorkerId) nextHeader.jobWorkerId = "Choose a job worker.";
     const nextRows: Record<string, RowErrors> = {};
     for (const row of rows) {
-      const issues = validateReceiveRow(row, tareItems, alreadyPacked);
+      const issues = validateReceiveRow(row, tareItems);
       if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
     }
     const nextRowsError = rows.length === 0 ? "Add at least one row." : null;
@@ -1520,7 +1414,6 @@ export function JobWorkReceiveForm({
         sendNo: link.sendNo || recordById.get(link.sendId)?.sendNo || "",
       })),
       closeLinkedSends,
-      alreadyPacked,
       tareItems,
       remarks: remarks.trim(),
       rows: rows.map((row) => ({
@@ -1636,7 +1529,6 @@ export function JobWorkReceiveForm({
               type="submit"
               form="job-work-receive-fields"
               loading={operationSave.busy === "write"}
-              disabled={locked}
             >
               {initialDraft ? "Save changes" : "Save receive"}
             </LoadingButton>
@@ -1858,26 +1750,10 @@ export function JobWorkReceiveForm({
             )}
           </DisclosureRow>
 
-          <label className="job-check">
-            <Checkbox
-              checked={alreadyPacked}
-              disabled={alreadyPacked && hasLockedRows}
-              onChange={(event) => setAlreadyPacked(event.target.checked)}
-            />
-            Already packed for sale
-          </label>
-          {alreadyPacked && (
-            <ScreenNotice tone="info">
-              Packed cartons get a Box No. and can go straight to a challan from
-              the receive page.
-            </ScreenNotice>
-          )}
-
           <TareHeaderStrip
             options={tareOptions}
             selected={tareItems}
             onChangeItems={setTareItems}
-            disabled={hasLockedRows}
           />
         </div>
 
@@ -1989,7 +1865,6 @@ export function JobWorkReceiveForm({
                 rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
               ).find(Boolean);
               const blank = isBlankReceiveRow(row);
-              const locked = isRowLocked(row);
               const colorText = row.colorId
                 ? (colorOptions.find((option) => option.id === row.colorId)
                     ?.name ?? row.colorLabel)
@@ -2000,19 +1875,10 @@ export function JobWorkReceiveForm({
                   title={`Row ${index + 1}`}
                   label={`Row ${index + 1}`}
                   status={
-                    locked || row.isReject ? (
-                      <>
-                        {row.isReject && (
-                          <Badge variant="warning" className="status-badge">
-                            Reject
-                          </Badge>
-                        )}
-                        {locked && (
-                          <Badge variant="secondary" className="status-badge">
-                            Used on a challan
-                          </Badge>
-                        )}
-                      </>
+                    row.isReject ? (
+                      <Badge variant="warning" className="status-badge">
+                        Reject
+                      </Badge>
                     ) : undefined
                   }
                   quantity={
@@ -2045,7 +1911,7 @@ export function JobWorkReceiveForm({
                     })
                   }
                   removeLabel={`Remove row ${index + 1}`}
-                  onRemove={locked ? undefined : () => removeRow(row.key)}
+                  onRemove={() => removeRow(row.key)}
                 />
               );
             })
@@ -2059,11 +1925,9 @@ export function JobWorkReceiveForm({
                 <thead>
                   <tr>
                     <th scope="col">#</th>
-                    {alreadyPacked && (
-                      <th scope="col" className="entry-col-code">
-                        Box #
-                      </th>
-                    )}
+                    <th scope="col" className="entry-col-code">
+                      Box #
+                    </th>
                     <th scope="col" className="entry-col-code">
                       Lot #
                     </th>
@@ -2094,14 +1958,7 @@ export function JobWorkReceiveForm({
                     <th scope="col" className="entry-th-num entry-col-count">
                       Bags
                     </th>
-                    <th
-                      scope="col"
-                      className={
-                        alreadyPacked
-                          ? "entry-th-num entry-th-required entry-col-count"
-                          : "entry-th-num entry-col-count"
-                      }
-                    >
+                    <th scope="col" className="entry-th-num entry-col-count">
                       Cones
                     </th>
                     <th scope="col">Reject</th>
@@ -2117,9 +1974,7 @@ export function JobWorkReceiveForm({
                       row={row}
                       index={index}
                       canRemove={rows.length > 1}
-                      locked={isRowLocked(row)}
                       tareItems={tareItems}
-                      alreadyPacked={alreadyPacked}
                       qualityOptions={qualityOptions}
                       colorOptions={colorOptions}
                       errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
@@ -2177,28 +2032,20 @@ export function JobWorkReceiveForm({
                 ? "Add row"
                 : `Edit row ${rows.findIndex((row) => row.key === rowSheet.key) + 1}`
             }
-            submitLabel={
-              rowSheet && isRowLocked(rowSheet.draft)
-                ? "Done"
-                : rowSheet?.key == null
-                  ? "Add row"
-                  : "Save changes"
-            }
+            submitLabel={rowSheet?.key == null ? "Add row" : "Save changes"}
             onSubmit={commitRowSheet}
           >
             {rowSheet && (
               <ReceiveRowInputs
                 row={rowSheet.draft}
                 tareItems={tareItems}
-                alreadyPacked={alreadyPacked}
-                locked={isRowLocked(rowSheet.draft)}
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}
                 errors={rowSheet.errors}
                 onChange={patchSheetDraft}
               />
             )}
-            {rowSheet?.key === null && !isRowLocked(rowSheet.draft) && (
+            {rowSheet?.key === null && (
               <Button
                 type="button"
                 variant="outline"
@@ -2234,5 +2081,3 @@ function isBlankReceiveRow(row: ReceiveRowDraft): boolean {
     row.rejectNote.trim()
   );
 }
-
-export default JobWorkReceiveForm;

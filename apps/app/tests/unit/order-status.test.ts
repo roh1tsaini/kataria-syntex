@@ -45,8 +45,6 @@ const order: OrderRecord = {
     sentCones: 0,
     receivedKg: 0,
     receivedCones: 0,
-    packedKg: 0,
-    packedCones: 0,
     dispatchedKg: 80,
     dispatchedCones: 40,
   },

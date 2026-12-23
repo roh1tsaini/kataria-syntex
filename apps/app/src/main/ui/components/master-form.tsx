@@ -28,6 +28,8 @@ import {
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import "@/ui/styles/masters.css";
 
 /** Company snapshot for dirty checks: blank rows, spacing and duplicates do not count. */
@@ -57,6 +59,7 @@ export function MasterFormPage({
   onBack: () => void;
   onSaved: (record: MasterRecord) => void;
 }) {
+  const phone = useFormFactor();
   const [draft, setDraft] = useState(
     () => editing ?? { ...newMaster(kind), name: "" },
   );
@@ -142,14 +145,30 @@ export function MasterFormPage({
         aria-describedby={undefined}
       >
         {dialog}
-        <div className="master-dialog-header">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogClose
-            render={
-              <CloseButton className="master-dialog-close" disabled={saving} />
-            }
+        {phone ? (
+          <SheetTopBar
+            title={title}
+            back={{ label: "Close", onClick: requestBack, disabled: saving }}
+            action={{
+              label: editing ? "Save changes" : `Add ${label}`,
+              form: formId,
+              loading: saving,
+              disabled: saving,
+            }}
           />
-        </div>
+        ) : (
+          <div className="master-dialog-header">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogClose
+              render={
+                <CloseButton
+                  className="master-dialog-close"
+                  disabled={saving}
+                />
+              }
+            />
+          </div>
+        )}
         <div className="master-dialog-body">
           <form
             ref={formRef}
@@ -172,23 +191,25 @@ export function MasterFormPage({
             </fieldset>
           </form>
         </div>
-        <div className="master-dialog-footer">
-          <DialogClose
-            render={
-              <Button variant="outline" disabled={saving}>
-                Cancel
-              </Button>
-            }
-          />
-          <LoadingButton
-            type="submit"
-            form={formId}
-            loading={saving}
-            disabled={saving}
-          >
-            {editing ? "Save changes" : `Add ${label}`}
-          </LoadingButton>
-        </div>
+        {!phone && (
+          <div className="master-dialog-footer">
+            <DialogClose
+              render={
+                <Button variant="outline" disabled={saving}>
+                  Cancel
+                </Button>
+              }
+            />
+            <LoadingButton
+              type="submit"
+              form={formId}
+              loading={saving}
+              disabled={saving}
+            >
+              {editing ? "Save changes" : `Add ${label}`}
+            </LoadingButton>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

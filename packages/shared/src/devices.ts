@@ -11,12 +11,6 @@ export const DEVICE_LABELS = {
   desktop: "Desktop app",
 } as const;
 
-/**
- * The kind of a QR sign-in request. QR sign-in is self-only: a signed-in user
- * approves their own new device.
- */
-export type QrLoginPurpose = "self";
-
 /** Approve-screen lookup: by request id (the QR URL carries it) or by full code. */
 export type QrLoginInfoQuery = { id: string } | { code: string };
 

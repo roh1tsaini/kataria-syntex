@@ -343,12 +343,7 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
       const dir = direction === "asc" ? 1 : -1;
       let cmp = 0;
       if (sort === "purgeAt") {
-        if (
-          a.purgeAt !== b.purgeAt &&
-          (a.purgeAt === null || b.purgeAt === null)
-        )
-          return a.purgeAt === null ? 1 : -1;
-        cmp = (a.purgeAt ?? "").localeCompare(b.purgeAt ?? "");
+        cmp = a.purgeAt.localeCompare(b.purgeAt);
       } else if (sort === "title") {
         cmp = a.title.toLowerCase().localeCompare(b.title.toLowerCase());
       } else {
@@ -369,8 +364,7 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
           return false;
         if (
           criteria.deadline === "week" &&
-          (item.purgeAt === null ||
-            Date.parse(item.deletedAt) <= cutoff ||
+          (Date.parse(item.deletedAt) <= cutoff ||
             Date.parse(item.deletedAt) > weekUpper)
         ) {
           return false;
@@ -392,7 +386,7 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
           description: "",
           companyName: null,
           deletedAt: cursor.deletedAt,
-          purgeAt: criteria.sort === "purgeAt" ? (cursor.value ?? null) : null,
+          purgeAt: typeof cursor.value === "string" ? cursor.value : "",
         }
       : null;
     const windowItems = cursorRef

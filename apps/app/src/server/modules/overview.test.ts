@@ -5,7 +5,7 @@ import { overviewCriteriaSchema } from "@kataria-syntex/shared/overview";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { readOverview } from "./overview";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -104,7 +104,6 @@ function sendFixture(
     rows: [
       {
         key: "row-1",
-        sourceBatchId: null,
         boxNo: "B-1",
         lotNo: "L1",
         denier: "100D",
@@ -440,7 +439,6 @@ describe("readOverview", () => {
       rows: [
         {
           key: "row-1",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "L1",
           denier: "100D",

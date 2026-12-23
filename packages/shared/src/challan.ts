@@ -25,15 +25,11 @@ import {
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
   boxWeights,
-} from "./packing-challan-core";
-import type { ChallanType } from "./packing-challan-core";
+} from "./challan-core";
+import type { ChallanType } from "./challan-core";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
-export {
-  directRowWeights,
-  formatKgInput,
-  tareBreakdown,
-} from "./packing-challan-core";
+export { directRowWeights, formatKgInput, tareBreakdown } from "./challan-core";
 export {
   formatTareAppliesTo,
   TARE_APPLIES_TO,
@@ -72,7 +68,6 @@ export type TareItemSnapshot = ZodInfer<typeof tareItemSnapshotSchema>;
 
 const item = object({
   key: id,
-  sourceBatchId: id.nullable(),
   boxNo: text(32),
   lotNo: text(60),
   denier: text(60),
@@ -86,7 +81,6 @@ const item = object({
 
 const challanItem = object({
   key: id,
-  sourceBatchId: id.nullable(),
   boxNo: text(32),
   lotNo: text(60),
   denier: text(60),
@@ -127,8 +121,6 @@ export const challanFieldsSchema = challan.refine((value) => {
       !value.customHeading ||
       value.orderId !== null ||
       value.orderNo !== "" ||
-      value.rows.some((row) => row.sourceBatchId !== null) ||
-      value.seriesCode === "BOX" ||
       Object.values(JOB_WORK_SERIES).some(
         (code) => code === value.seriesCode,
       ) ||
@@ -139,8 +131,7 @@ export const challanFieldsSchema = challan.refine((value) => {
       return false;
   } else if (
     value.seriesCode !== CHALLAN_SERIES[value.challanType] &&
-    (value.seriesCode === "BOX" ||
-      Object.values(CHALLAN_SERIES).some((code) => code === value.seriesCode) ||
+    (Object.values(CHALLAN_SERIES).some((code) => code === value.seriesCode) ||
       Object.values(JOB_WORK_SERIES).some((code) => code === value.seriesCode))
   ) {
     // A delivery challan takes its own built-in code or a custom series code,
@@ -151,8 +142,8 @@ export const challanFieldsSchema = challan.refine((value) => {
     new Set(value.rows.map((row) => row.key)).size === value.rows.length &&
     value.rows.every(
       (row) =>
-        (row.sourceBatchId !== null ||
-          (Boolean(row.lotNo || row.boxNo) && Boolean(row.denier))) &&
+        Boolean(row.lotNo || row.boxNo) &&
+        Boolean(row.denier) &&
         challanRowWeights(row, value.tareItems).netKg > 0,
     )
   );
@@ -221,14 +212,11 @@ export const jobWorkSendFieldsSchema = jobWorkSend.superRefine((value, ctx) => {
       message: "Each row reference must be unique.",
     });
   value.rows.forEach((row, index) => {
-    if (
-      row.sourceBatchId === null &&
-      (!(row.lotNo || row.boxNo) || !row.denier)
-    )
+    if (!(row.lotNo || row.boxNo) || !row.denier)
       ctx.addIssue({
         code: "custom",
         path: ["rows", index],
-        message: "A loose row needs a lot or box number and a denier.",
+        message: "A row needs a lot or box number and a denier.",
       });
     if (challanRowWeights(row).netKg <= 0)
       ctx.addIssue({
@@ -311,7 +299,6 @@ const jobWorkReceive = object({
   orderNo: text(32).default(""),
   sendLinks: array(sendLinkSchema).max(50).default([]),
   closeLinkedSends: boolean().default(false),
-  alreadyPacked: boolean().default(false),
   tareItems: array(tareItemSnapshotSchema).max(50).default([]),
   remarks: text(1000).default(""),
   rows: array(jobWorkReceiveRowSchema).min(1).max(100),
@@ -334,12 +321,6 @@ export const jobWorkReceiveFieldsSchema = jobWorkReceive.superRefine(
         message: "Each send can be linked once.",
       });
     value.rows.forEach((row, index) => {
-      if (value.alreadyPacked && row.cones === "")
-        ctx.addIssue({
-          code: "custom",
-          path: ["rows", index, "cones"],
-          message: "Packed cartons need a cone count.",
-        });
       if (boxWeights(row, value.tareItems).netKg <= 0)
         ctx.addIssue({
           code: "custom",
@@ -356,9 +337,7 @@ export const jobWorkReceiveSaveSchema = object({
   fields: jobWorkReceiveFieldsSchema,
 });
 
-export const jobWorkReceiveRecordRowSchema = jobWorkReceiveRow.extend({
-  batchId: id.nullable().default(null),
-});
+export const jobWorkReceiveRecordRowSchema = jobWorkReceiveRow;
 
 export const jobWorkReceiveRecordSchema = jobWorkReceive.extend({
   ...record,
@@ -386,9 +365,8 @@ const BUILT_IN_SERIES_TYPES: ReadonlyMap<string, ChallanType> = new Map([
 ]);
 
 export const challanSeriesSettingInputSchema = object({
-  // JW1 and JWR are job-work series and keep their own settings; BOX is the
-  // permanent carton sequence and can never be reconfigured.
-  series: challanSeriesSchema.refine((value) => value !== "BOX"),
+  // JW1 and JWR are job-work series and keep their own settings.
+  series: challanSeriesSchema,
   resetOnFinancialYear: boolean(),
   label: optionalText(80),
   challanType: zEnum(["delivery", "custom"]).optional(),
@@ -487,7 +465,6 @@ export const CHALLAN_DRAFT_TYPES = [
   "custom",
   "job_work_send",
 ] as const;
-export type ChallanDraftType = (typeof CHALLAN_DRAFT_TYPES)[number];
 
 const draftText = (max: number) => string().trim().max(max).default("");
 const draftNullableId = string()
@@ -499,7 +476,6 @@ const draftNullableId = string()
 
 const draftRow = object({
   key: string().trim().max(36).default(""),
-  sourceBatchId: draftNullableId,
   boxNo: draftText(32),
   lotNo: draftText(60),
   denier: draftText(60),
@@ -511,7 +487,6 @@ const draftRow = object({
   baseTareKg: draftText(24),
   lessKg: string().trim().max(24).nullable().default(null),
 });
-export type ChallanDraftRow = ZodInfer<typeof draftRow>;
 
 export const challanDraftFieldsSchema = object({
   companyId: id.optional(),
@@ -570,7 +545,6 @@ export function draftToChallanFields(draft: ChallanDraftRecord): ChallanFields {
     remarks: draft.remarks,
     rows: draft.rows.map((row) => ({
       key: row.key,
-      sourceBatchId: row.sourceBatchId,
       boxNo: row.boxNo,
       lotNo: row.lotNo,
       denier: row.denier,
@@ -601,7 +575,6 @@ export function draftToJobWorkSendFields(
     closedManually: draft.closedManually,
     rows: draft.rows.map((row) => ({
       key: row.key,
-      sourceBatchId: row.sourceBatchId,
       boxNo: row.boxNo,
       lotNo: row.lotNo,
       denier: row.denier,

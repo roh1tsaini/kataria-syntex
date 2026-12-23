@@ -16,14 +16,9 @@ import {
   buildChallanRecord,
   RegisterError,
   restoreOperationSnapshot,
-  stockAllocation,
-  stockNeeds,
-  stockNeedsForRelease,
 } from "../../src/server/modules/operation-register-rules";
 
-const UUID_1 = "11111111-1111-4111-8111-111111111111";
 const UUID_2 = "22222222-2222-4222-8222-222222222222";
-const UUID_3 = "33333333-3333-4333-8333-333333333333";
 const COMPANY = "comp-1";
 
 function baseChallanSave() {
@@ -45,7 +40,6 @@ function baseChallanSave() {
       rows: [
         {
           key: "row-1",
-          sourceBatchId: "packed-batch-1",
           boxNo: "BOX-1",
           lotNo: "KS-101",
           denier: "150D/48",
@@ -111,7 +105,6 @@ describe("operation register domain helpers", () => {
     expect(
       challanRowWeights(
         {
-          sourceBatchId: null,
           cones: "10",
           grossKg: "12.345",
           baseTareKg: "",
@@ -124,7 +117,6 @@ describe("operation register domain helpers", () => {
 
   test("computes challan tare from the header formula and row overrides", () => {
     const row = {
-      sourceBatchId: null,
       cones: "20",
       grossKg: "25",
       baseTareKg: "0.2",
@@ -155,19 +147,18 @@ describe("operation register domain helpers", () => {
       netKg: 22.5,
     });
     expect(challanRowWeights({ ...row, lessKg: "" }, tareItems).lessKg).toBe(0);
-    expect(
-      challanRowWeights(
-        { ...row, sourceBatchId: "batch-1", lessKg: "0.6" },
-        tareItems,
-      ),
-    ).toEqual({ grossKg: 25, lessKg: 0.6, netKg: 24.4 });
+    expect(challanRowWeights({ ...row, lessKg: "0.6" }, tareItems)).toEqual({
+      grossKg: 25,
+      lessKg: 0.6,
+      netKg: 24.4,
+    });
     expect(challanRowWeights({ ...row, baseTareKg: "" }, []).lessKg).toBe(0);
   });
 
   test("validates challan input schemas strictly", () => {
     expect(challanSeriesSchema.parse(" dc1 ")).toBe("DC1");
     expect(challanSeriesSchema.safeParse("ß".repeat(16)).success).toBe(false);
-    for (const reserved of ["DC1", "JW1", "JWR", "BOX"]) {
+    for (const reserved of ["DC1", "JW1", "JWR"]) {
       const badCustom = {
         ...baseChallanSave().fields,
         challanType: "custom" as const,
@@ -181,7 +172,7 @@ describe("operation register domain helpers", () => {
       challanType: "custom" as const,
       customHeading: "Sample Gate Pass",
       seriesCode: "SMP/26",
-      rows: [{ ...baseChallanSave().fields.rows[0]!, sourceBatchId: null }],
+      rows: [{ ...baseChallanSave().fields.rows[0]! }],
     };
     expect(challanFieldsSchema.safeParse(validCustom).success).toBe(true);
   });
@@ -232,81 +223,6 @@ describe("operation register domain helpers", () => {
     expect(created.totalBags).toBe(1);
     expect(created.totalCones).toBe(10);
     expect(created.totalNetKg).toBe(10);
-    const legacyCustom: ChallanRecord = {
-      ...baseChallanSave().fields,
-      id: UUID_2,
-      updatedAt: "2026-11-26T10:00:00.000Z",
-      revision: 1,
-      reason: "",
-      challanNo: "RT1-1",
-      financialYear: "FY 2026-27",
-      totalRows: 1,
-      totalBags: 1,
-      totalCones: 10,
-      totalGrossKg: 10.6,
-      totalLessKg: 0.6,
-      totalNetKg: 10,
-      challanType: "custom",
-      seriesCode: "RT1",
-      customHeading: "Legacy return",
-    };
-    expect(stockNeeds(legacyCustom).size).toBe(0);
-    expect(stockNeedsForRelease(legacyCustom).get("packed-batch-1")).toBe(10);
-  });
-
-  test("stockNeeds and stockAllocation enforce measured ceiling and delta math", () => {
-    const delivery: ChallanRecord = {
-      ...baseChallanSave().fields,
-      financialYear: "FY 2026-27",
-      id: UUID_2,
-      updatedAt: "2026-11-26T10:00:00.000Z",
-      revision: 1,
-      reason: "",
-      challanNo: "DC1-1",
-      totalRows: 1,
-      totalBags: 1,
-      totalCones: 10,
-      totalGrossKg: 10.6,
-      totalLessKg: 0.6,
-      totalNetKg: 10,
-    };
-    expect(stockNeeds(delivery).get("packed-batch-1")).toBe(10);
-    expect(
-      stockAllocation(
-        {
-          kg: 50,
-          allocatedKg: 20,
-          quantityReviewRequired: 0,
-          allMaterialMoved: 0,
-        },
-        15,
-        25,
-      ),
-    ).toBe(30);
-    expect(() =>
-      stockAllocation(
-        {
-          kg: 50,
-          allocatedKg: 45,
-          quantityReviewRequired: 0,
-          allMaterialMoved: 0,
-        },
-        0,
-        6,
-      ),
-    ).toThrow(RegisterError);
-    expect(() =>
-      stockAllocation(
-        {
-          kg: null,
-          allocatedKg: 0,
-          quantityReviewRequired: 1,
-          allMaterialMoved: 0,
-        },
-        0,
-        5,
-      ),
-    ).toThrow(RegisterError);
   });
 
   test("restoreOperationSnapshot keeps live identity/series and increments revision", () => {
@@ -362,7 +278,6 @@ describe("operation register domain helpers", () => {
       rows: [
         {
           key: "r1",
-          sourceBatchId: UUID_3,
           boxNo: "BOX-1",
           lotNo: "KS-10",
           denier: "150D",
@@ -398,7 +313,7 @@ describe("operation register domain helpers", () => {
           },
         ],
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(() => assertSeriesCodeAvailable("RT1")).toThrow(RegisterError);
   });
 });

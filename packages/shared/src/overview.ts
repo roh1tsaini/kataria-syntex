@@ -12,10 +12,7 @@ import {
 } from "zod";
 import type { output as ZodOutput } from "zod";
 import { orderRecordSchema } from "./orders";
-import {
-  challanRecordSchema,
-  jobWorkSendRecordSchema,
-} from "./packing-challan";
+import { challanRecordSchema, jobWorkSendRecordSchema } from "./challan";
 
 export const OVERVIEW_INITIAL_BATCH = 20;
 export const OVERVIEW_LANE_BATCH = 50;

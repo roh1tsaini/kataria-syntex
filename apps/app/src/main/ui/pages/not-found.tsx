@@ -36,7 +36,7 @@ export function NotFoundPage() {
                so the in-page heading stays a screen-reader label there (and
                paints in full again in print), exactly like the shared
                .page-title rule; wide layouts keep it visible in the stage. */
-            className="text-(length:--text-page) max-md:sr-only print:not-sr-only"
+            className="text-(length:--text-page) tracking-(--tracking-page) max-md:sr-only print:not-sr-only"
           >
             Page not found
           </EmptyTitle>

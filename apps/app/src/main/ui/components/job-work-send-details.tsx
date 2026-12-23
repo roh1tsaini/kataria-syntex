@@ -7,15 +7,15 @@ import {
   RotateCcwClock,
   Trash,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
   directRowWeights,
   roundKg3,
-} from "@kataria-syntex/shared/packing-challan-core";
-import type { JobWorkSendRecord } from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan-core";
+import type { JobWorkSendRecord } from "@kataria-syntex/shared/challan";
 import { useCloseJobWorkSend } from "@/lib/operation-queries";
 import { useConfirm } from "./confirm-dialog";
 import { Badge } from "./ui/badge";
@@ -70,6 +70,7 @@ export function JobWorkSendDetails({
   onHistory: () => void;
   onDelete: (record: JobWorkSendRecord) => void;
 }) {
+  const navigate = useNavigate();
   const closeSend = useCloseJobWorkSend(record.companyId);
   const { confirm, dialog } = useConfirm();
   const status = sendStatus(record);
@@ -127,6 +128,13 @@ export function JobWorkSendDetails({
 
   const moreItems: MoreMenuItem[] = [
     {
+      id: "receive-back",
+      label: "Receive back",
+      icon: ArrowLeftRight,
+      onSelect: () =>
+        navigate(`/job-work?tab=received&task=new&sendId=${record.id}`),
+    },
+    {
       id: "print",
       label: "Print Job Work Challan",
       icon: Printer,
@@ -156,16 +164,6 @@ export function JobWorkSendDetails({
   );
   const actions = (
     <>
-      <Button
-        variant="outline"
-        nativeButton={false}
-        render={
-          <Link to={`/job-work?tab=received&task=new&sendId=${record.id}`} />
-        }
-      >
-        <ArrowLeftRight aria-hidden="true" />
-        Receive back
-      </Button>
       <MoreMenu items={moreItems} label="More Job Work Challan actions" />
       {primary}
     </>
@@ -275,9 +273,6 @@ export function JobWorkSendDetails({
             >
               <div className="draft-row-head">
                 <h3 className="form-section-title">Row {index + 1}</h3>
-                <Badge variant="secondary" className="status-badge">
-                  {row.sourceBatchId ? "From packed box" : "Loose row"}
-                </Badge>
               </div>
               <dl className="job-facts">
                 <div>
@@ -356,5 +351,3 @@ export function JobWorkSendDetails({
     </WorkPage>
   );
 }
-
-export default JobWorkSendDetails;

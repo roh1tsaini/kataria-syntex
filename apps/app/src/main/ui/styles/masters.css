@@ -173,6 +173,11 @@
 }
 
 @media (width < 768px) {
+  .master-dialog > .sheet-top-bar {
+    /* The master sheet has no outer padding of its own, so the top bar stays
+       inside the island edge while keeping its own inset padding. */
+    margin-inline: 0;
+  }
   .master-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }

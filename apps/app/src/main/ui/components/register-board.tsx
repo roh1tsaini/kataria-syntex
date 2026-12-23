@@ -608,7 +608,7 @@ export function RegisterBoard<T extends { id: string }>({
                         <Skeleton className="h-3 w-24 max-w-full" />
                         <Skeleton className="h-[1lh] w-28 max-w-full" />
                         <div className="register-board-foot">
-                          <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
+                          <Skeleton shape="pill" className="h-5 w-16" />
                           {/* The loaded card foot holds one three-dot trigger,
                               so loading holds the same disabled control and
                               wrapper at its exact wide and phone geometry. */}

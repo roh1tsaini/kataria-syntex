@@ -4,7 +4,7 @@ import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import {
   challanRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import {
   BLANK_FIELD_VALUE,
   challanFields,
@@ -344,7 +344,6 @@ test("challan diffs cover Delivery and Custom types with no Return type", () => 
     rows: [
       {
         key: "r1",
-        sourceBatchId: null,
         boxNo: "",
         lotNo: "L1",
         denier: "150D",
@@ -425,7 +424,6 @@ test("challan diffs include header tare items even when row net stays the same",
     rows: [
       {
         key: "r1",
-        sourceBatchId: null,
         boxNo: "",
         lotNo: "L1",
         denier: "150D",

@@ -35,6 +35,7 @@ import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
 import { DialogIconButton } from "@/ui/components/dialog-icon-button";
 import { BackButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
 import { Skeleton } from "@/ui/components/motion";
@@ -611,6 +612,26 @@ function PermissionRow({
   // The row already names the permission, so a runtime ask needs one word.
   const actionLabel =
     status === "prompt" && entry.kind === "runtime" ? "Allow" : action?.label;
+  const menuItems: MoreMenuItem[] = [];
+  if (action && actionLabel) {
+    menuItems.push({
+      id: "action",
+      label: actionLabel,
+      disabled: busy,
+      onSelect: () => {
+        void action.run();
+      },
+    });
+  } else if (status === "granted") {
+    menuItems.push({
+      id: "manage",
+      label: "Manage",
+      disabled: busy,
+      onSelect: () => {
+        void permissions.openPermissionSettings(entry.key);
+      },
+    });
+  }
   return (
     <div
       className="settings-list-row perm-row"
@@ -644,32 +665,14 @@ function PermissionRow({
           </p>
         )}
       </div>
-      {action && actionLabel ? (
+      {menuItems.length > 0 && (
         <div className="settings-list-actions">
-          <LoadingButton
-            size="sm"
-            variant="outline"
-            loading={busy}
-            aria-label={`${actionLabel}: ${entry.title}`}
-            onClick={() => void action.run()}
-          >
-            {actionLabel}
-          </LoadingButton>
+          <MoreMenu
+            items={menuItems}
+            label={`Actions for ${entry.title}`}
+            disabled={busy}
+          />
         </div>
-      ) : (
-        status === "granted" && (
-          <div className="settings-list-actions">
-            <LoadingButton
-              size="sm"
-              variant="ghost"
-              loading={busy}
-              aria-label={`Manage ${entry.title} in Android settings`}
-              onClick={() => void permissions.openPermissionSettings(entry.key)}
-            >
-              Manage
-            </LoadingButton>
-          </div>
-        )
       )}
     </div>
   );

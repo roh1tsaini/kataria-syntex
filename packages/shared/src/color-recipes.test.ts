@@ -3,7 +3,6 @@ import {
   SWATCH_HEX_REGEX,
   colorRecipeInputSchema,
   colorRecipeLabel,
-  compareColorRecipes,
   normalizeSwatchHex,
   sortColorRecipes,
   type ColorRecipeRecord,
@@ -150,9 +149,6 @@ describe("color recipe labels and order", () => {
       "2",
       "3",
     ]);
-    expect(compareColorRecipes(rows[0], rows[1])).toBeGreaterThan(0);
-    expect(compareColorRecipes(rows[1], rows[2])).toBeGreaterThan(0);
-    expect(compareColorRecipes(rows[2], rows[1])).toBeLessThan(0);
     expect(rows.map((row) => row.id)).toEqual(["1", "2", "3", "4"]);
   });
 });

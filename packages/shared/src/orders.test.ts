@@ -125,11 +125,13 @@ describe("orders", () => {
     const empty = emptyOrderProgress();
     expect(orderProgressSchema.parse(empty)).toEqual(empty);
     expect(Object.values(empty).every((value) => value === 0)).toBe(true);
+    expect("packedKg" in empty).toBe(false);
+    expect("packedCones" in empty).toBe(false);
     expect(
       orderProgressSchema.safeParse({ ...empty, sentKg: -1 }).success,
     ).toBe(false);
     expect(
-      orderProgressSchema.safeParse({ ...empty, packedCones: 1.5 }).success,
+      orderProgressSchema.safeParse({ ...empty, dispatchedCones: 1.5 }).success,
     ).toBe(false);
   });
   test("validates one linked downstream record", () => {

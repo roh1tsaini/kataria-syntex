@@ -22,7 +22,7 @@ const buttonVariants = cva(
           "border-(--destructive-edge) bg-card text-destructive hover:border-(--destructive-edge-hover) hover:bg-(--destructive-soft) active:border-(--destructive-edge-hover) active:bg-(--destructive-hover) aria-expanded:bg-(--destructive-soft)",
         "destructive-solid":
           "bg-destructive text-(--destructive-foreground) hover:bg-(--destructive-solid-hover) active:bg-(--destructive-solid-active)",
-        link: "text-primary underline-offset-4 hover:underline active:opacity-75",
+        link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "min-h-(--control-h) gap-2 px-4 py-1",

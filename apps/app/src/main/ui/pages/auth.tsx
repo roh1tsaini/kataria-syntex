@@ -152,7 +152,7 @@ export function AuthPage() {
     </Card>
   );
 
-  const showSplit = isWide && config !== null;
+  const showSplit = isWide;
 
   return (
     <main className="auth-page" data-layout={showSplit ? "split" : "single"}>
@@ -194,7 +194,14 @@ export function AuthPage() {
                       Scan with a device that is already signed in.
                     </p>
                   </header>
-                  <QrLoginPanel siteKey={siteKey} />
+                  {config ? (
+                    <QrLoginPanel siteKey={siteKey} />
+                  ) : error ? null : (
+                    <div className="flex flex-col items-center justify-center gap-(--space-3) py-(--space-6) text-center text-muted-foreground">
+                      <Spinner aria-hidden />
+                      <p className="text-(length:--text-body)">Starting…</p>
+                    </div>
+                  )}
                 </div>
               </aside>
             </div>

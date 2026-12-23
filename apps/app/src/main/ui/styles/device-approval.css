@@ -1,7 +1,18 @@
 .device-approval-dialog {
-  --form-dialog-w: var(--approval-dialog-w);
   gap: 0;
   padding: 0;
+}
+
+/* Wide code entry is content-sized instead of borrowing the fixed approval
+   width used by the phone sheet and device details popup. */
+@media (width >= 768px) {
+  .ui-form-dialog.device-approval-dialog {
+    width: fit-content;
+    max-width: calc(
+      100vw - var(--space-group) * 2 - var(--safe-area-inset-left) -
+        var(--safe-area-inset-right)
+    );
+  }
 }
 
 /* This island has no padding for the bar to cancel, so it stays inside. */
@@ -110,7 +121,7 @@
 }
 
 .device-approval-code {
-  height: var(--control-h-lg);
+  height: var(--control-h);
   font-family: var(--font-code);
   font-variant-numeric: tabular-nums slashed-zero;
   letter-spacing: var(--tracking-code);

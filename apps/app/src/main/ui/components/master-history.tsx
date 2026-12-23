@@ -21,6 +21,8 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import "@/ui/styles/masters.css";
 
 export function MasterHistoryPage({
@@ -32,6 +34,7 @@ export function MasterHistoryPage({
   onBack: () => void;
   onRestored: (record: MasterRecord) => void;
 }) {
+  const phone = useFormFactor();
   const [versions, setVersions] = useState<MasterVersion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -138,14 +141,24 @@ export function MasterHistoryPage({
         aria-describedby={undefined}
       >
         {dialog}
-        <div className="master-dialog-header">
-          <DialogTitle>Change history</DialogTitle>
-          <DialogClose
-            render={
-              <CloseButton className="master-dialog-close" disabled={saving} />
-            }
+        {phone ? (
+          <SheetTopBar
+            title="Change history"
+            back={{ label: "Close", onClick: requestBack, disabled: saving }}
           />
-        </div>
+        ) : (
+          <div className="master-dialog-header">
+            <DialogTitle>Change history</DialogTitle>
+            <DialogClose
+              render={
+                <CloseButton
+                  className="master-dialog-close"
+                  disabled={saving}
+                />
+              }
+            />
+          </div>
+        )}
         <div className="master-dialog-body">
           <div className="history-page-body">
             <p className="mb-3 text-(length:--text-meta) text-muted-foreground">

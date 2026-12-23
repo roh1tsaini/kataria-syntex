@@ -10,20 +10,18 @@ import type {
   OperationCursor,
   OperationKind,
   OperationSummary,
-  StockChoice,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import {
   operationSaveStatusSchema,
   type ChallanDraftRecord,
   type ChallanDraftSave,
-  type ChallanDraftType,
   type ChallanSave,
   type ChallanSeriesSettingsSave,
   type JobWorkReceiveSave,
   type JobWorkSendClose,
   type JobWorkSendSave,
   type OperationRecords,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { api } from "./api";
 
@@ -60,7 +58,6 @@ export type OperationPage<K extends OperationKind> = {
 
 export type OperationRecordDetail<K extends OperationKind> = {
   record: OperationRecords[K];
-  lockedBoxIds?: string[];
   /** Job Work Receive detail: total sent weight of its linked sends. */
   linkedSendSentKg?: number;
   /** Job Work Receive detail: cumulative received weight on those sends. */
@@ -138,23 +135,6 @@ export function restoreOperationVersionEntry(
   return api<{ id: string }>(
     `${OPERATION_PATHS[kind]}/${encodeURIComponent(id)}/versions/${version}/restore?${scope(company)}`,
     { method: "POST" },
-  );
-}
-
-/** Packed stock choices; `recordId` keeps the edited record's own boxes. */
-export function listOperationStock(
-  kind: OperationKind,
-  company: string,
-  search?: string,
-  recordId?: string,
-  signal?: AbortSignal,
-) {
-  const params = scope(company);
-  if (search) params.set("q", search);
-  if (recordId) params.set("recordId", recordId);
-  return api<{ stock: StockChoice[] }>(
-    `${OPERATION_PATHS[kind]}/stock?${params.toString()}`,
-    { signal },
   );
 }
 
@@ -260,14 +240,6 @@ export function deleteChallanDraft(company: string, id: string) {
     { method: "DELETE" },
   );
 }
-
-export function draftKindOf(
-  fields: Pick<ChallanDraftRecord, "challanType">,
-): "challan" | "job_work_send" {
-  return fields.challanType === "job_work_send" ? "job_work_send" : "challan";
-}
-
-export type { ChallanDraftType };
 
 export function saveChallanSeriesSettings(body: ChallanSeriesSettingsSave) {
   return api<{ settings: ChallanSeriesSetting[] }>(

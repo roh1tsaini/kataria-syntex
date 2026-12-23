@@ -382,10 +382,10 @@
   white-space: nowrap;
 }
 
-/* A cancelled status and a passive metadata tag (`secondary`: Opening stock,
- * Balance unknown) read in the muted ink, so neither competes with a live
- * status beside it or with the secondary action pill on the same row. The
- * hairline edge mixes that quieter ink, so it steps back with it. */
+/* A cancelled status and a passive metadata tag (`secondary`) read in the
+ * muted ink, so neither competes with a live status beside it or with the
+ * secondary action pill on the same row. The hairline edge mixes that quieter
+ * ink, so it steps back with it. */
 .status-badge:is([data-status="cancelled"], [data-variant="secondary"]),
 .register-badges [data-slot="badge"][data-variant="secondary"],
 .receipt-status [data-slot="badge"][data-variant="secondary"] {
@@ -415,6 +415,7 @@
 .register-board-card
   .register-board-actions
   > .register-more-button[aria-expanded="true"] {
+  border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
 }
@@ -599,45 +600,6 @@
       color: var(--foreground);
     }
   }
-}
-
-.query-more {
-  position: relative;
-}
-
-.query-more[data-loading],
-.query-more:has(.query-more-button:focus-visible) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-inline);
-  padding: var(--surface-padding) var(--table-cell-padding);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-}
-
-.query-more-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-inline);
-}
-
-.query-more-status:empty {
-  display: none;
-}
-
-.query-more-button:not(:focus-visible) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border-width: 0;
 }
 
 .register-loading {
@@ -1029,6 +991,16 @@
     flex-basis: 100%;
     max-inline-size: none;
   }
+
+  /* Keep the view switch beside Filters and sort on the second row. The
+   * sort control takes the leftover row width and keeps its natural width
+   * when there is room, wrapping only at the narrowest wide layout. */
+  .register-toolbar:has(> .register-sort-picker):has(> .register-view-control)
+    > .register-sort-picker {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    max-inline-size: max-content;
+  }
 }
 
 .register-search,
@@ -1043,7 +1015,7 @@
 /* WebKit draws its own cancel button inside a search input, which would sit
  * beside the app-drawn .ui-search-clear and read as a second X. The native one
  * stays hidden wherever a field offers the shared clear button, including
- * search fields outside the register toolbars (Stock by quality). */
+ * search fields outside the register toolbars. */
 .register-search input::-webkit-search-cancel-button,
 .ui-input-group:has(.ui-search-clear) input::-webkit-search-cancel-button {
   display: none;
@@ -1193,11 +1165,17 @@
 
 .register-filter-option[aria-checked="true"]:is(
     [data-highlighted],
-    :hover,
     :focus-visible
   ) {
   background: var(--accent);
   color: var(--accent-foreground);
+}
+
+@media (hover: hover) {
+  .register-filter-option[aria-checked="true"]:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
 }
 
 .register-filter-option-check {
@@ -1655,21 +1633,6 @@
  * separator dot never opens a line, and a longer summary clamps to two. */
 .register-col-items {
   min-width: 11rem;
-}
-
-/* A color recipe note wraps inside its column and stops at two lines instead
- * of inflating the row; the full text stays readable on the phone card and
- * in the record's form. */
-.register-col-note {
-  min-width: 10rem;
-}
-
-.data-table td.register-col-note > p {
-  display: block;
-  min-width: 0;
-  max-height: 2lh;
-  overflow: hidden;
-  overflow-wrap: break-word;
 }
 
 .register-col-weight {
@@ -2539,16 +2502,6 @@ button.receipt-title {
   background: var(--card);
 }
 
-@media (width < 30rem) {
-  /* Home's job-work and challan notes take two lines on narrow phones. Hold
-     both lines before the figures arrive so the records below keep their
-     position. */
-  .home-summary.register-summary
-    :is(.metric-strip-notes, .metric-strip-notes-empty) {
-    min-height: calc(2 * 1lh + 2 * var(--space-1-5) + var(--border-w));
-  }
-}
-
 @media (width < 768px) {
   /* Phone states the summary as a raised card of its own instead of figures
      floating on the page canvas: one rounded surface, one hairline grid. */
@@ -2765,7 +2718,10 @@ button.receipt-title {
   .register-reveal-end {
     /* The band spans the full card width so a loading or error line is never
        squeezed into a sliver; the clearance it needs above the floating action
-       pill is vertical, so it takes that as bottom padding. */
+       pill is vertical, so it takes that as bottom padding. The floating
+       action grows with the text-size setting, so the band's bottom clearance
+       follows --control-h as well. */
+    --control-h-lg: max(48px, var(--control-h));
     padding: var(--space-grid);
     padding-bottom: calc(var(--control-h-lg) + var(--space-grid));
     justify-content: flex-start;

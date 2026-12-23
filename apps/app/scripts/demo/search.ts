@@ -188,7 +188,7 @@ export function demoSearchApi({
             subtitle:
               [r.jobWorkerName, r.date].filter(Boolean).join(" · ") ||
               undefined,
-            badge: r.alreadyPacked ? "Already packed" : "Received",
+            badge: "Received",
             href: `/job-work?task=view:${r.id}`,
           },
         }));

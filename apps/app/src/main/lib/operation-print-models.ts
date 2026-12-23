@@ -5,13 +5,10 @@
  */
 import { shadeText } from "@kataria-syntex/shared/challan-view";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
-import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
-import { challanRowWeights } from "@kataria-syntex/shared/packing-challan-core";
+import type { ChallanRecord } from "@kataria-syntex/shared/challan";
+import { challanRowWeights } from "@kataria-syntex/shared/challan-core";
 import type { DispatchReportView } from "./dispatch-report-html";
-import {
-  financialYearLabel,
-  printBoxNo,
-} from "@kataria-syntex/shared/print-format";
+import { printBoxNo } from "@kataria-syntex/shared/print-format";
 
 export {
   challanTitle,

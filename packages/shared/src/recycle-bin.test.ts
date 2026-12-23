@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   OPERATIONAL_RECYCLE_BIN_ENTITIES,
   RECYCLE_BIN_ENTITIES,
-  SHARED_RECYCLE_BIN_ENTITIES,
   recycleBinEntitySchema,
   recycleBinItemSchema,
 } from "./recycle-bin";
@@ -27,27 +26,13 @@ describe("recycle bin entities", () => {
     expect(recycleBinEntitySchema.safeParse("unknown").success).toBe(false);
   });
 
-  test("splits operational records from shared masters and recipes", () => {
+  test("scopes operational records to one active firm", () => {
     expect([...OPERATIONAL_RECYCLE_BIN_ENTITIES]).toEqual([
       "order",
       "challan",
       "job_work_send",
       "job_work_receive",
     ]);
-    expect([...SHARED_RECYCLE_BIN_ENTITIES]).toEqual([
-      "company",
-      "party",
-      "quality",
-      "color",
-      "tare_item",
-      "color_recipe",
-    ]);
-    expect(
-      [
-        ...OPERATIONAL_RECYCLE_BIN_ENTITIES,
-        ...SHARED_RECYCLE_BIN_ENTITIES,
-      ].sort(),
-    ).toEqual([...RECYCLE_BIN_ENTITIES].sort());
   });
 
   test("a shared master item carries a null company name", () => {

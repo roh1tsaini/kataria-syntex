@@ -4,8 +4,6 @@ import viteConfig from "../../vite.config.ts";
 import { createDemoApi } from "./api.ts";
 import { createDemoRecords, DEMO_CODE, DEMO_LOGIN } from "./content/records.ts";
 import { demoOperationRegisters } from "./operation-registers.ts";
-import { demoOrdersApi } from "./orders.ts";
-import { demoOverviewApi } from "./overview.ts";
 
 const jsonHeaders = { "Content-Type": "application/json" };
 const postJson = (
@@ -378,7 +376,6 @@ describe("local UI demo", () => {
 
   test("masters register endpoints paginate forward and backward across full datasets", async () => {
     const api = createDemoApi();
-    let lastNumber = 0;
     for (let index = 0; index < 55; index += 1) {
       const color = await api.request("/api/masters/color", {
         method: "POST",
@@ -485,7 +482,7 @@ describe("local UI demo", () => {
         id: string;
         entity: string;
         title: string;
-        purgeAt: string | null;
+        purgeAt: string;
       }>;
       summary: { count: number; total: number };
       nextCursor: unknown;
@@ -520,7 +517,6 @@ describe("local UI demo", () => {
       )
     ).json()) as typeof binPage1;
     expect(filteredBin.summary.count).toBe(1);
-    expect(filteredBin.items[0]?.purgeAt).not.toBeNull();
 
     // Sign-out cookie gates protected API routes while health/config remain reachable
     const logoutRes = await api.request("/api/auth/logout", { method: "POST" });
@@ -556,7 +552,6 @@ const operationHeaders = () => ({
 });
 const looseRow = (lotNo: string) => ({
   key: crypto.randomUUID(),
-  sourceBatchId: null,
   boxNo: "",
   lotNo,
   denier: "150/48",
@@ -606,7 +601,6 @@ const receiveFields = (overrides: object = {}) => ({
   orderNo: "",
   sendLinks: [],
   closeLinkedSends: false,
-  alreadyPacked: false,
   tareItems: [],
   remarks: "",
   rows: [receiveRow()],
@@ -736,16 +730,15 @@ describe("demo job work and linked operations", () => {
     ).toBe(200);
   });
 
-  test("already-packed receives feed challans", async () => {
+  test("receives close linked sends without creating packed stock", async () => {
     const api = createDemoApi();
-    const packed = await api.request("/api/job-work/receives", {
+    const created = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: operationHeaders(),
       body: JSON.stringify({
         revision: null,
         reason: "",
         fields: receiveFields({
-          alreadyPacked: true,
           sendLinks: [
             { sendId: "d1000000-0000-4000-8000-000000000001", sendNo: "JW1-1" },
           ],
@@ -753,7 +746,7 @@ describe("demo job work and linked operations", () => {
           rows: [
             receiveRow({
               boxNo: "BOX-901",
-              lotNo: "TEST-PACKED",
+              lotNo: "TEST-DIRECT",
               cones: "5",
               grossKg: "6",
               lessKg: "0.3",
@@ -762,7 +755,7 @@ describe("demo job work and linked operations", () => {
         }),
       }),
     });
-    expect(packed.status).toBe(201);
+    expect(created.status).toBe(201);
     const send = (await (
       await api.request(
         "/api/job-work/sends/d1000000-0000-4000-8000-000000000001?company=demo-company",
@@ -770,47 +763,20 @@ describe("demo job work and linked operations", () => {
     ).json()) as { record: { pendingStatus: string; closedManually: boolean } };
     expect(send.record.closedManually).toBe(true);
     expect(send.record.pendingStatus).toBe("completed");
-
-    const challanStock = (await (
-      await api.request("/api/challans/stock?company=demo-company")
-    ).json()) as {
-      stock: Array<{
-        id: string;
-        lotNo: string | null;
-        denier: string | null;
-        colorId: string | null;
-        availableKg: number;
-        box: { boxNo: string; grossKg: number; lessKg: number; cones: number };
-      }>;
-    };
-    expect(challanStock.stock).toContainEqual(
-      expect.objectContaining({ lotNo: "TEST-PACKED", availableKg: 5.7 }),
-    );
+    expect(
+      (await api.request("/api/challans/stock?company=demo-company")).status,
+    ).toBe(404);
+    expect(
+      (await api.request("/api/job-work/sends/stock?company=demo-company"))
+        .status,
+    ).toBe(404);
   });
 
-  test("delivery challans import a packed box and lock it until deleted", async () => {
+  test("delivery challans save direct rows and the stock route is gone", async () => {
     const api = createDemoApi();
-    const readStock = async () =>
-      (
-        (await (
-          await api.request("/api/challans/stock?company=demo-company")
-        ).json()) as {
-          stock: Array<{
-            id: string;
-            lotNo: string | null;
-            denier: string | null;
-            colorId: string | null;
-            box: {
-              boxNo: string;
-              grossKg: number;
-              lessKg: number;
-              cones: number;
-            };
-          }>;
-        }
-      ).stock;
-    const box = (await readStock())[0];
-    if (!box) throw new Error("Missing packed stock");
+    expect(
+      (await api.request("/api/challans/stock?company=demo-company")).status,
+    ).toBe(404);
     const response = await api.request("/api/challans", {
       method: "POST",
       headers: operationHeaders(),
@@ -831,16 +797,15 @@ describe("demo job work and linked operations", () => {
           rows: [
             {
               key: crypto.randomUUID(),
-              sourceBatchId: box.id,
-              boxNo: box.box.boxNo,
-              lotNo: box.lotNo ?? "",
-              denier: box.denier ?? "",
-              colorId: box.colorId,
+              boxNo: "BOX-DIRECT",
+              lotNo: "DIRECT-LOT",
+              denier: "150/48",
+              colorId: null,
               colorLabel: "",
               bags: "1",
-              cones: String(box.box.cones),
-              grossKg: String(box.box.grossKg),
-              lessKg: String(box.box.lessKg),
+              cones: "5",
+              grossKg: "5",
+              lessKg: "0.2",
             },
           ],
         },
@@ -848,10 +813,12 @@ describe("demo job work and linked operations", () => {
     });
     expect(response.status).toBe(201);
     const { id } = (await response.json()) as { id: string };
-    expect((await readStock()).some((row) => row.id === box.id)).toBe(false);
     const detail = (await (
       await api.request(`/api/challans/${id}?company=demo-company`)
-    ).json()) as { record: { revision: number } };
+    ).json()) as {
+      record: { revision: number; rows: Array<{ boxNo: string }> };
+    };
+    expect(detail.record.rows[0]?.boxNo).toBe("BOX-DIRECT");
     expect(
       (
         await api.request(`/api/challans/${id}?company=demo-company`, {
@@ -861,16 +828,10 @@ describe("demo job work and linked operations", () => {
         })
       ).status,
     ).toBe(204);
-    expect((await readStock()).some((row) => row.id === box.id)).toBe(true);
   });
 
-  test("custom challans stay standalone and reject return, order and packed box links", async () => {
+  test("custom challans stay standalone and reject return and order links", async () => {
     const api = createDemoApi();
-    const stock = (
-      (await (
-        await api.request("/api/challans/stock?company=demo-company")
-      ).json()) as { stock: Array<{ id: string }> }
-    ).stock;
     const readOverview = async () =>
       (await (
         await api.request("/api/overview?company=demo-company")
@@ -915,7 +876,6 @@ describe("demo job work and linked operations", () => {
         headers: operationHeaders(),
         body: JSON.stringify({ revision: null, reason: "", fields }),
       });
-    // The removed return type and RT1 series are rejected outright.
     expect(
       (
         await postChallan({
@@ -925,14 +885,8 @@ describe("demo job work and linked operations", () => {
         })
       ).status,
     ).toBe(400);
-    // RT1 stays reserved: neither custom nor delivery can create it.
     expect(
-      (
-        await postChallan({
-          ...customFields,
-          seriesCode: "RT1",
-        })
-      ).status,
+      (await postChallan({ ...customFields, seriesCode: "RT1" })).status,
     ).toBe(400);
     expect(
       (
@@ -943,29 +897,12 @@ describe("demo job work and linked operations", () => {
         })
       ).status,
     ).toBe(400);
-    // Custom challans reject order links and packed boxes.
     expect(
       (
         await postChallan({
           ...customFields,
           orderId: "0a000000-0000-4000-8000-000000000001",
           orderNo: "ORD-1",
-        })
-      ).status,
-    ).toBe(400);
-    const firstBox = stock[0];
-    if (!firstBox) throw new Error("Missing packed stock");
-    expect(
-      (
-        await postChallan({
-          ...customFields,
-          rows: [
-            {
-              ...looseRow("CUSTOM-LOT"),
-              sourceBatchId: firstBox.id,
-              boxNo: "BOX-1",
-            },
-          ],
         })
       ).status,
     ).toBe(400);
@@ -979,22 +916,21 @@ describe("demo job work and linked operations", () => {
         challanNo: string;
         orderId: string | null;
         orderNo: string;
-        rows: Array<{ sourceBatchId: string | null }>;
+        rows: Array<{ boxNo: string }>;
       };
     };
     expect(detail.record.challanNo).toBe("CH1-2");
     expect(detail.record.orderId).toBeNull();
     expect(detail.record.orderNo).toBe("");
-    expect(detail.record.rows.every((row) => row.sourceBatchId === null)).toBe(
-      true,
-    );
     expect(
-      (
-        (await (
-          await api.request("/api/challans/stock?company=demo-company")
-        ).json()) as { stock: Array<{ id: string }> }
-      ).stock.map((row) => row.id),
-    ).toEqual(stock.map((row) => row.id));
+      detail.record.rows[0] && "sourceBatchId" in detail.record.rows[0],
+    ).toBe(false);
+    const boxSeries = await postChallan({
+      ...customFields,
+      seriesCode: "BOX",
+      customHeading: "Box series",
+    });
+    expect(boxSeries.status).toBe(201);
     expect(await readOverview()).toEqual(before.overview);
     expect(await readAnalysis()).toEqual(before.analysis);
     expect(await readOrder()).toEqual(before.order);
@@ -1037,7 +973,6 @@ describe("demo job work and linked operations", () => {
       rows: [
         {
           key: crypto.randomUUID(),
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "LEGACY-RT1",
           denier: "150/48",
@@ -1472,7 +1407,6 @@ describe("demo job work and linked operations", () => {
         totals: {
           sentKg: number;
           receivedKg: number;
-          packedKg: number;
           dispatchedKg: number;
         };
       };
@@ -1846,7 +1780,7 @@ describe("demo job work and linked operations", () => {
     });
   });
 
-  test("allows deleting a loose receive and locks already-packed cartons", async () => {
+  test("allows deleting a receive and saves direct rows without batch ids or box conflicts", async () => {
     const api = createDemoApi();
     const loose = await api.request("/api/job-work/receives", {
       method: "POST",
@@ -1854,7 +1788,7 @@ describe("demo job work and linked operations", () => {
       body: JSON.stringify({
         revision: null,
         reason: "",
-        fields: receiveFields(),
+        fields: receiveFields({ rows: [receiveRow({ boxNo: "" })] }),
       }),
     });
     expect(loose.status).toBe(201);
@@ -1864,14 +1798,11 @@ describe("demo job work and linked operations", () => {
         `/api/job-work/receives/${looseId}?company=demo-company`,
       )
     ).json()) as {
-      record: { revision: number; rows: Array<{ batchId: string | null }> };
-      lockedBoxIds: string[];
+      record: { revision: number; rows: Array<{ boxNo: string }> };
     };
-    // Loose rows carry no batch id, and the detail answers lockedBoxIds.
-    expect(looseDetail.record.rows.every((row) => row.batchId === null)).toBe(
-      true,
-    );
-    expect(looseDetail.lockedBoxIds).toEqual([]);
+    expect(looseDetail.record.rows[0]?.boxNo).toBe("");
+    expect("batchId" in (looseDetail.record.rows[0] ?? {})).toBe(false);
+    expect("lockedBoxIds" in looseDetail).toBe(false);
     const deleted = await api.request(
       `/api/job-work/receives/${looseId}?company=demo-company`,
       {
@@ -1882,39 +1813,27 @@ describe("demo job work and linked operations", () => {
     );
     expect(deleted.status).toBe(204);
 
-    // An already-packed receive with a blank carton number takes the next
-    // BOX sequence number and owns a batch id.
-    const packed = await api.request("/api/job-work/receives", {
+    const explicit = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: operationHeaders(),
       body: JSON.stringify({
         revision: null,
         reason: "",
         fields: receiveFields({
-          alreadyPacked: true,
-          rows: [receiveRow({ boxNo: "", grossKg: "4", lessKg: "0.1" })],
+          rows: [
+            receiveRow({ boxNo: "BOX-CUSTOM", grossKg: "4", lessKg: "0.1" }),
+          ],
         }),
       }),
     });
-    expect(packed.status).toBe(201);
-    const packedId = ((await packed.json()) as { id: string }).id;
-    const packedDetail = (await (
+    expect(explicit.status).toBe(201);
+    const explicitId = ((await explicit.json()) as { id: string }).id;
+    const explicitDetail = (await (
       await api.request(
-        `/api/job-work/receives/${packedId}?company=demo-company`,
+        `/api/job-work/receives/${explicitId}?company=demo-company`,
       )
-    ).json()) as {
-      record: {
-        revision: number;
-        rows: Array<{ batchId: string | null; boxNo: string }>;
-      };
-      lockedBoxIds: string[];
-    };
-    const packedRow = packedDetail.record.rows[0];
-    expect(packedRow?.boxNo).toMatch(/^BOX-\d+$/);
-    expect(typeof packedRow?.batchId).toBe("string");
-    const boxNo = packedRow?.boxNo ?? "";
-
-    // A carton number names one physical box across the whole pool.
+    ).json()) as { record: { rows: Array<{ boxNo: string }> } };
+    expect(explicitDetail.record.rows[0]?.boxNo).toBe("BOX-CUSTOM");
     const dupe = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: operationHeaders(),
@@ -1922,85 +1841,13 @@ describe("demo job work and linked operations", () => {
         revision: null,
         reason: "",
         fields: receiveFields({
-          alreadyPacked: true,
-          rows: [receiveRow({ boxNo, grossKg: "4", lessKg: "0.1" })],
-        }),
-      }),
-    });
-    expect(dupe.status).toBe(409);
-    expect(await dupe.json()).toEqual({ error: "operation_conflict" });
-
-    // Once a send holds the carton, the receive cannot drop or delete it.
-    const stock = (await (
-      await api.request("/api/challans/stock?company=demo-company")
-    ).json()) as {
-      stock: Array<{ id: string; box: { boxNo: string } }>;
-    };
-    const held = stock.stock.find((row) => row.box.boxNo === boxNo);
-    expect(held).toBeTruthy();
-    if (!held) throw new Error("Missing packed box");
-    const send = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields({
           rows: [
-            {
-              key: crypto.randomUUID(),
-              sourceBatchId: held.id,
-              boxNo,
-              lotNo: "TEST-RCV",
-              denier: "150/48",
-              colorId: null,
-              colorLabel: "",
-              bags: "1",
-              cones: "5",
-              grossKg: "4",
-              lessKg: "0.1",
-            },
+            receiveRow({ boxNo: "BOX-CUSTOM", grossKg: "4", lessKg: "0.1" }),
           ],
         }),
       }),
     });
-    expect(send.status).toBe(201);
-    const lockedDetail = (await (
-      await api.request(
-        `/api/job-work/receives/${packedId}?company=demo-company`,
-      )
-    ).json()) as { lockedBoxIds: string[]; record: { revision: number } };
-    expect(lockedDetail.lockedBoxIds).toContain(held.id);
-    const editLocked = await api.request(`/api/job-work/receives/${packedId}`, {
-      method: "PUT",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: lockedDetail.record.revision,
-        reason: "drop locked row",
-        fields: receiveFields({
-          alreadyPacked: true,
-          rows: [
-            receiveRow({ boxNo: "BOX-9998", grossKg: "2", lessKg: "0.1" }),
-          ],
-        }),
-      }),
-    });
-    expect(editLocked.status).toBe(409);
-    expect(await editLocked.json()).toEqual({
-      error: "operation_job_work_unavailable",
-    });
-    const deleteLocked = await api.request(
-      `/api/job-work/receives/${packedId}?company=demo-company`,
-      {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: lockedDetail.record.revision }),
-      },
-    );
-    expect(deleteLocked.status).toBe(409);
-    expect(await deleteLocked.json()).toEqual({
-      error: "operation_job_work_unavailable",
-    });
+    expect(dupe.status).toBe(201);
   });
 
   test("scopes send close by company and badges sends in search", async () => {
@@ -2128,9 +1975,6 @@ describe("challan drafts", () => {
     const beforeOverview = (await (
       await api.request("/api/overview?company=demo-company")
     ).json()) as { summary: Record<string, unknown> };
-    const beforeStock = (await (
-      await api.request("/api/challans/stock?company=demo-company")
-    ).json()) as { stock: Array<{ id: string }> };
     const beforeNumber = (await (
       await api.request(
         "/api/challans/next-number?company=demo-company&series=DC1&date=2026-12-22",
@@ -2230,10 +2074,6 @@ describe("challan drafts", () => {
       await api.request("/api/overview?company=demo-company")
     ).json()) as { summary: Record<string, unknown> };
     expect(afterOverview.summary).toEqual(beforeOverview.summary);
-    const afterStock = (await (
-      await api.request("/api/challans/stock?company=demo-company")
-    ).json()) as { stock: Array<{ id: string }> };
-    expect(afterStock.stock).toEqual(beforeStock.stock);
     expect(
       await (
         await api.request(
@@ -2293,7 +2133,6 @@ describe("challan drafts", () => {
       rows: [
         {
           key: "draft-row-1",
-          sourceBatchId: null,
           boxNo: "BOX-77",
           lotNo: "DRAFT-LOT-2",
           denier: "150/48",
@@ -2678,7 +2517,6 @@ describe("blank Dev mode", () => {
           jobWorkerName: worker.name,
           orderId: order.id,
           orderNo: "",
-          alreadyPacked: true,
           tareItems: [
             {
               id: tare.id,
@@ -2710,28 +2548,6 @@ describe("blank Dev mode", () => {
     });
     expect(receiveResponse.status).toBe(201);
 
-    const stockResponse = await api.request(
-      `/api/challans/stock?company=${company.id}`,
-    );
-    expect(stockResponse.status).toBe(200);
-    const stock = (
-      (await stockResponse.json()) as {
-        stock: Array<{
-          id: string;
-          lotNo: string | null;
-          denier: string | null;
-          colorId: string | null;
-          box: {
-            boxNo: string;
-            grossKg: number;
-            lessKg: number;
-            cones: number;
-          };
-        }>;
-      }
-    ).stock;
-    const box = stock[0];
-    if (!box) throw new Error("Missing first packed box");
     const challanResponse = await api.request("/api/challans", {
       method: "POST",
       headers: opHeaders(),
@@ -2752,22 +2568,24 @@ describe("blank Dev mode", () => {
           rows: [
             {
               key: crypto.randomUUID(),
-              sourceBatchId: box.id,
-              boxNo: box.box.boxNo,
-              lotNo: box.lotNo ?? "",
-              denier: box.denier ?? "",
-              colorId: box.colorId,
+              boxNo: "BOX-1",
+              lotNo: "FIRST-LOT",
+              denier: quality.name,
+              colorId: color.id,
               colorLabel: color.name,
               bags: "1",
-              cones: String(box.box.cones),
-              grossKg: String(box.box.grossKg),
-              lessKg: String(box.box.lessKg),
+              cones: "1",
+              grossKg: "5",
+              lessKg: "0.2",
             },
           ],
         },
       }),
     });
     expect(challanResponse.status).toBe(201);
+    expect(
+      (await api.request(`/api/challans/stock?company=${company.id}`)).status,
+    ).toBe(404);
 
     const sendResponse = await api.request("/api/job-work/sends", {
       method: "POST",
@@ -2788,7 +2606,6 @@ describe("blank Dev mode", () => {
           rows: [
             {
               key: crypto.randomUUID(),
-              sourceBatchId: null,
               boxNo: "",
               lotNo: "FIRST-LOT",
               denier: quality.name,

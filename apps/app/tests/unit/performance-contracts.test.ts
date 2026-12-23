@@ -412,7 +412,7 @@ test("formatters and calendar day labels hoist Intl instances to module scope", 
   expect(coreFormatDate).not.toMatch(
     /\.toLocale(?:DateString|TimeString|String)\(/,
   );
-  for (const fn of ["fmtDay", "fmtTime", "fmtDateTime", "fmtRelativeTime"]) {
+  for (const fn of ["fmtDay", "fmtDateTime", "fmtRelativeTime"]) {
     const body = blockAfter(coreFormatDate, `export function ${fn}`);
     expect(body.length).toBeGreaterThan(0);
     expect(body).not.toContain("new Intl.");
@@ -972,16 +972,6 @@ test("UI state, root selectors and picker options stay allocation-free", () => {
   expect(
     stripJsComments(readApp("src/main/ui/components/choice-page.tsx")),
   ).toContain("const SearchRow = memo(");
-
-  const registers = stripJsComments(
-    readRepo("packages/app-core/src/registers.ts"),
-  );
-  const matchesSearch = blockAfter(registers, "function matchesSearch(");
-  expect(matchesSearch).toContain("foldSearch(value)");
-  expect(matchesSearch).toContain(
-    'if (typeof value !== "string" || value.length === 0) continue;',
-  );
-  expect(matchesSearch).not.toContain(".join(");
 });
 
 test("desktop and Android keep lazy overlays, atomic state and null-safe teardown", () => {

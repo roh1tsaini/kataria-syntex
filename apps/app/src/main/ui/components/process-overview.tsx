@@ -19,15 +19,14 @@ import {
   X,
 } from "lucide-react";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import { financialYearDisplay } from "@kataria-syntex/shared/print-format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import type { OverviewLane } from "@kataria-syntex/shared/overview";
 import type {
   ChallanRecord,
   JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
-import { CHALLAN_SERIES_LABELS } from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan";
+import { CHALLAN_SERIES_LABELS } from "@kataria-syntex/shared/challan-core";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   orderLineSummary,

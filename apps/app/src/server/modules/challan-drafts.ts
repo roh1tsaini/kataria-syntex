@@ -5,7 +5,7 @@ import {
   type ChallanDraftFields,
   type ChallanDraftRecord,
   type ChallanDraftSave,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import { challanDrafts, companies } from "../db/schema";

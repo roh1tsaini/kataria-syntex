@@ -8,7 +8,6 @@ import {
   closeJobWorkSend,
   listChallanDrafts,
   listOperationRegister,
-  listOperationStock,
   readChallanDraft,
   readNextJobWorkSendNumber,
   readOperationRecord,
@@ -19,8 +18,8 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type {
   ChallanDraftRecord,
   JobWorkSendClose,
-} from "@kataria-syntex/shared/packing-challan";
-import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan";
+import type { OperationKind } from "@kataria-syntex/shared/challan-core";
 import { invalidateAnalysisQueries } from "./analysis-queries";
 import { appQueryClient, registerAccountKey } from "./query";
 
@@ -72,37 +71,6 @@ export function useOperationRecord<K extends OperationKind>(
     enabled: Boolean(account && company && id),
     queryFn: ({ signal }) =>
       readOperationRecord(kind, company ?? "", id ?? "", signal),
-  });
-}
-
-/**
- * Stock choices for one operation kind. The third argument is the stock
- * search text, or a boolean `enabled` flag for callers that only switch the
- * read on and off; `recordId` keeps the edited record's own boxes in the pool.
- */
-export function useOperationStock(
-  kind: OperationKind,
-  company: string,
-  searchOrEnabled: string | boolean = true,
-  recordId?: string,
-) {
-  const account = useAuth((state) => registerAccountKey(state.user));
-  const search =
-    typeof searchOrEnabled === "string" ? searchOrEnabled.trim() : "";
-  const enabled = typeof searchOrEnabled === "boolean" ? searchOrEnabled : true;
-  return useQuery({
-    queryKey: [
-      "operations",
-      account,
-      company,
-      kind,
-      "stock",
-      search,
-      recordId ?? "",
-    ],
-    enabled: Boolean(account && company && enabled),
-    queryFn: ({ signal }) =>
-      listOperationStock(kind, company, search || undefined, recordId, signal),
   });
 }
 
@@ -180,7 +148,7 @@ export function useNextJobWorkSendNumber(
   });
 }
 
-/** Close or reopen a send, then refresh every view that reads its stock. */
+/** Close or reopen a send, then refresh every affected view. */
 export function useCloseJobWorkSend(company: string) {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: JobWorkSendClose }) =>
@@ -191,18 +159,17 @@ export function useCloseJobWorkSend(company: string) {
   });
 }
 
-/** Datasets a stock write makes stale; `operations` owns every kind and stock facet. */
-const stockDatasets: ReadonlySet<string> = new Set([
+/** Datasets an operation write makes stale. */
+const operationDatasets: ReadonlySet<string> = new Set([
   "operations",
   "overview",
   "orders",
 ]);
 
 /**
- * Marks every cached view a stock write can change stale: the operation
- * registers (all kinds, stock choices, receive stock and next numbers), Home
- * overview lanes, order progress and Match & Analysis, plus the recycle bin.
- * Pass a company to keep the refresh to one firm.
+ * Marks every cached view an operation write can change stale: the operation
+ * registers, Home overview lanes, order progress and Match & Analysis, plus
+ * the recycle bin. Pass a company to keep the refresh to one firm.
  */
 export async function invalidateOperations(company?: string) {
   const account = registerAccountKey(useAuth.getState().user);
@@ -210,7 +177,7 @@ export async function invalidateOperations(company?: string) {
     appQueryClient.invalidateQueries({
       predicate: ({ queryKey: [dataset, owner, firm] }) =>
         typeof dataset === "string" &&
-        stockDatasets.has(dataset) &&
+        operationDatasets.has(dataset) &&
         owner === account &&
         (!company || firm === company),
     }),

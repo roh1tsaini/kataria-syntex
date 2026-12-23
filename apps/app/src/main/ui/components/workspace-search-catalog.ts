@@ -128,7 +128,7 @@ const entries: CatalogEntry[] = [
     category: "actions",
     title: "Open Match & Analysis",
     href: "/analysis",
-    keywords: "analysis match balance order flow godown",
+    keywords: "analysis match balance order flow",
   },
 ];
 

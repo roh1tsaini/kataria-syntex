@@ -2,8 +2,8 @@ import { type ReactNode } from "react";
 import { FileQuestionMark } from "lucide-react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
-import type { OperationRecords } from "@kataria-syntex/shared/packing-challan";
+import type { OperationKind } from "@kataria-syntex/shared/challan-core";
+import type { OperationRecords } from "@kataria-syntex/shared/challan";
 import { useOperationRecord } from "@/lib/operation-queries";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
@@ -44,14 +44,11 @@ export function OperationRecordPage<K extends OperationKind>({
   skeletonTitle?: string;
   /** Real static placeholder submit label, e.g., "Save changes". */
   skeletonActionLabel?: string;
-  children: (
-    record: OperationRecords[K],
-    lockedBoxIds: readonly string[],
-  ) => ReactNode;
+  children: (record: OperationRecords[K]) => ReactNode;
 }) {
   const query = useOperationRecord(kind, company, id);
   if (query.data) {
-    return children(query.data.record, query.data.lockedBoxIds ?? []);
+    return children(query.data.record);
   }
   if (!query.isError)
     return (

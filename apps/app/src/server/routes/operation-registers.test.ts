@@ -9,9 +9,7 @@ const env = {} as Env;
 const guarded = [
   ["GET", "/sends"],
   ["GET", "/sends/next-number"],
-  ["GET", "/sends/stock"],
   ["GET", "/receives"],
-  ["GET", "/receives/stock"],
   ["POST", "/sends"],
   ["PUT", "/sends/send-1"],
   ["DELETE", "/sends/send-1"],

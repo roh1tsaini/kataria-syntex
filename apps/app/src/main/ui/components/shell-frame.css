@@ -225,6 +225,7 @@
    drops the transitions for an instant swap. */
 .threads-wordmark {
   display: inline-flex;
+  flex: none;
   align-items: baseline;
   white-space: nowrap;
   font-family: var(--font-brand);
@@ -291,7 +292,8 @@
 /* The signed-out lockup is the wordmark alone, with no mark box beside it. */
 .brand-lockup {
   display: flex;
-  min-width: 0;
+  min-width: max-content;
+  flex: 0 0 auto;
   align-items: center;
 }
 .brand-lockup-name {

@@ -32,7 +32,6 @@ export const RECYCLE_BIN_ENTITIES = [
   "color",
   "tare_item",
 ] as const;
-export type RecycleBinEntity = (typeof RECYCLE_BIN_ENTITIES)[number];
 
 /** Entities scoped to one active firm through `criteria.company`. */
 export const OPERATIONAL_RECYCLE_BIN_ENTITIES = [
@@ -40,16 +39,6 @@ export const OPERATIONAL_RECYCLE_BIN_ENTITIES = [
   "challan",
   "job_work_send",
   "job_work_receive",
-] as const;
-
-/** Entities shared across firms, always listed with `companyName: null`. */
-export const SHARED_RECYCLE_BIN_ENTITIES = [
-  "company",
-  "party",
-  "quality",
-  "color",
-  "tare_item",
-  "color_recipe",
 ] as const;
 
 export const recycleBinEntitySchema = zEnum(RECYCLE_BIN_ENTITIES);
@@ -61,7 +50,7 @@ export const recycleBinItemSchema = object({
   description: string(),
   companyName: string().nullable(),
   deletedAt: string(),
-  purgeAt: string().nullable(),
+  purgeAt: string(),
   swatchHex: string().regex(SWATCH_HEX_REGEX).nullable().optional(),
 }) satisfies ZodType<RecycleItem>;
 

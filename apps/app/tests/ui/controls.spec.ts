@@ -5,7 +5,6 @@ import {
   type Page,
 } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
-import { createDemoRecords } from "../../scripts/demo/content/records";
 import { serveDemoApi } from "./fixtures/demo-api";
 
 const test = base.extend<{ demoApi: ReturnType<typeof createDemoApi> }>({

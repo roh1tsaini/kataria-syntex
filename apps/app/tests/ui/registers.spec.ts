@@ -302,8 +302,25 @@ test("wide submenus clear the parent on right, left and bottom", async ({
   await expect(submenu).toBeVisible();
   await checkPlacement({ width: 1280, height: 720 }, "left");
 
-  // A fresh document clears the forced position before the breakpoint check.
+  // A fresh document clears the forced position. With the sidebar open at
+  // 768px the parent menu sits far enough left for the submenu to fit on its
+  // right, so the natural placement stays right.
   await openJobWorker(768, 1024);
+  await checkPlacement({ width: 768, height: 1024 }, "right");
+
+  // Park the trigger near the middle so neither side has room; the submenu
+  // falls below the parent instead of covering it or leaving the viewport.
+  await closeFilters(page);
+  await filterTrigger(page).evaluate((element) => {
+    const button = element as HTMLElement;
+    button.style.position = "fixed";
+    button.style.left = "440px";
+    button.style.top = "318px";
+    button.style.zIndex = "45";
+  });
+  await filterTrigger(page).click();
+  const bottomSubmenu = await openRegisterFilterChoice(page, "Job worker");
+  await expect(bottomSubmenu).toBeVisible();
   await checkPlacement({ width: 768, height: 1024 }, "bottom");
 });
 
@@ -624,11 +641,11 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   if (initialViewport && initialViewport.width >= 768) {
     for (const width of [768, 820, 1024]) {
       await page.setViewportSize({ ...initialViewport, width });
-      // The wide sidebar defaults open from 1024px and closed below it; wait
-      // for the shell to commit that layout before measuring the toolbar.
+      // The wide sidebar defaults open at every wide width; wait for the
+      // shell to commit that layout before measuring the toolbar.
       await expect(page.locator(".app-shell-root")).toHaveAttribute(
         "data-sidebar",
-        width >= 1024 ? "open" : "closed",
+        "open",
       );
       const toolbar = page.locator(".register-toolbar");
       const centers = await toolbar
@@ -641,7 +658,17 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
             return Math.round(bounds.top + bounds.height / 2);
           }),
         );
-      expect(new Set(centers).size).toBe(1);
+      const [searchCenter, ...otherCenters] = centers;
+      if (width < 1024) {
+        // With the sidebar open, 768px and 820px leave the tools container
+        // below the 34rem breakpoint: search takes its own line and Filters,
+        // sort and List or board stay together on the next.
+        expect(new Set(centers).size).toBe(2);
+        expect(new Set(otherCenters).size).toBe(1);
+        expect(searchCenter).not.toBe(otherCenters[0]);
+      } else {
+        expect(new Set(centers).size).toBe(1);
+      }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);

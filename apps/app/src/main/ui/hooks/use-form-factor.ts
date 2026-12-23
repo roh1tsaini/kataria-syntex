@@ -73,21 +73,11 @@ function subscribeWide(onChange: () => void) {
   return subscribe(WIDE_QUERY, onChange);
 }
 
-// Without a saved choice the wide sidebar starts open from 1024px and closed
-// between 768px and 1023px, leaving room for the page.
-const SIDEBAR_OPEN_QUERY = "(min-width: 1024px)";
-
-function subscribeSidebar(onChange: () => void) {
-  return subscribe(SIDEBAR_OPEN_QUERY, onChange);
-}
-
+// Without a saved choice the wide sidebar follows the two width bands: open
+// on wide layouts and closed on phones.
 /** The wide sidebar's effective state: the saved choice, else the default. */
 export function useSidebarOpen() {
   const preference = useShell((state) => state.sidebar);
-  const defaultOpen = useSyncExternalStore(
-    subscribeSidebar,
-    () => mediaList(SIDEBAR_OPEN_QUERY).matches,
-    () => true,
-  );
+  const defaultOpen = useWideLayout();
   return preference ? preference === "open" : defaultOpen;
 }

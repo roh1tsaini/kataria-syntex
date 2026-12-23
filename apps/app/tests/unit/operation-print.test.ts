@@ -89,7 +89,6 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
     rows: [
       {
         key: "r1",
-        sourceBatchId: "b1",
         boxNo: "BOX-1596",
         lotNo: "246",
         denier: "225 RESAM SILK",
@@ -102,7 +101,6 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
       },
       {
         key: "r2",
-        sourceBatchId: "b2",
         boxNo: "BOX-1597",
         lotNo: "246",
         denier: "225 RESAM SILK",

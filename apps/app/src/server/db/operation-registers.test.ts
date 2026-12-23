@@ -6,7 +6,7 @@ import {
   challanSaveSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { OperationError } from "../lib/stock-operation";
 import {
   createColorRecipe,
@@ -395,28 +395,6 @@ function colorRecipeMockDatabase(options: {
 }
 
 const companyId = "comp-1";
-const sourceBatchRow: Row = {
-  id: "batch-source-1",
-  company_id: companyId,
-  stage: "packed",
-  owner_id: companyId,
-  owner_type: "company",
-  holder_id: companyId,
-  holder_type: "factory",
-  kg: 40,
-  allocated_kg: 5,
-  cones: 40,
-  lot_no: "KS-104",
-  color_id: null,
-  denier: "150D/48",
-  stock_revision: 2,
-  quantity_review_required: 0,
-  all_material_moved: 0,
-  created_at: "2026-11-20T09:00:00.000Z",
-  updated_at: "2026-11-20T09:00:00.000Z",
-  deleted_at: null,
-};
-
 const opRef = {
   id: "11111111-1111-4111-8111-111111111111",
   createdAt: new Date().toISOString(),
@@ -449,7 +427,6 @@ describe("TiDB operation register transactions", () => {
       rows: [
         {
           key: "r-1",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "KS-104",
           denier: "150D/48",
@@ -510,7 +487,6 @@ describe("TiDB operation register transactions", () => {
       rows: [
         {
           key: "r-1",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "KS-104",
           denier: "150D/48",
@@ -625,7 +601,6 @@ describe("TiDB operation register transactions", () => {
         rows: [
           {
             key: "r-1",
-            sourceBatchId: null,
             boxNo: "",
             lotNo: "KS-1",
             denier: "150D",
@@ -727,7 +702,7 @@ describe("TiDB operation register transactions", () => {
     conflictDb.done();
   });
 
-  test("delivery challan validates packed box weights, allocates stock, resolves location address", async () => {
+  test("delivery challan validates direct row weights and resolves location address", async () => {
     const challanInput = challanSaveSchema.parse({
       revision: null,
       reason: "",
@@ -745,7 +720,6 @@ describe("TiDB operation register transactions", () => {
         rows: [
           {
             key: "r-1",
-            sourceBatchId: "pbox-1",
             boxNo: "BOX-1",
             lotNo: "KS-104",
             denier: "150D/48",
@@ -792,29 +766,6 @@ describe("TiDB operation register transactions", () => {
         inspect: (query) => expect(query).toContain("2026-27"),
       },
       {
-        query: /^select .* from `batches`.*for update$/,
-        row: {
-          ...sourceBatchRow,
-          id: "pbox-1",
-          stage: "packed",
-          kg: 10,
-          allocated_kg: 0,
-          cones: 10,
-        },
-      },
-      {
-        query: /^select .* from `operation_box_links`/,
-        row: {
-          batch_id: "pbox-1",
-          box_no: "BOX-1",
-          gross_kg: 10,
-          less_kg: 0,
-          cones: 10,
-        },
-      },
-      { query: /^update `batches`.*`allocated_kg`/ },
-      { query: /^insert into `operation_batch_allocations`/ },
-      {
         query: /^insert into `operation_records`/,
         inspect: (q) => {
           expect(q).toContain("DC1-4");
@@ -853,7 +804,6 @@ describe("TiDB operation register transactions", () => {
       rows: [
         {
           key: "r-1",
-          sourceBatchId: null,
           boxNo: "S-1",
           lotNo: "KS-1",
           denier: "150D",
@@ -921,12 +871,6 @@ describe("TiDB operation register transactions", () => {
       {
         query: /^select `id`, `name` from `parties`.*for update$/,
         row: { id: "party-1", name: "Shree Textiles" },
-      },
-      {
-        query: /^select `batch_id` from `operation_batch_allocations`/,
-      },
-      {
-        query: /^select `batch_id` from `operation_box_links`/,
       },
       {
         query: /^update `operation_records`/,
@@ -1490,7 +1434,6 @@ describe("operation reference validation after master deletion", () => {
       rows: [
         {
           key: "r-1",
-          sourceBatchId: null,
           boxNo: "S-1",
           lotNo: "KS-1",
           denier: "150D",
@@ -1565,12 +1508,6 @@ describe("operation reference validation after master deletion", () => {
         inspect: (query) => expect(query).not.toContain("is null"),
       },
       {
-        query: /^select `batch_id` from `operation_batch_allocations`/,
-      },
-      {
-        query: /^select `batch_id` from `operation_box_links`/,
-      },
-      {
         query: /^update `operation_records`/,
         inspect: (query) => expect(query).toContain("Old gate note"),
       },
@@ -1583,7 +1520,7 @@ describe("operation reference validation after master deletion", () => {
     db.done();
   });
 
-  test("restoring a binned legacy custom challan releases stale allocations and box links", async () => {
+  test("restoring a binned legacy custom challan validates its party and restores it", async () => {
     const recent = new Date(Date.now() - 86_400_000).toISOString();
     const legacyCustom = {
       companyId,
@@ -1601,7 +1538,6 @@ describe("operation reference validation after master deletion", () => {
       rows: [
         {
           key: "r-1",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "KS-1",
           denier: "150D",
@@ -1649,28 +1585,6 @@ describe("operation reference validation after master deletion", () => {
         row: { id: "party-1", name: "Shree Textiles" },
       },
       {
-        query: /^select `batch_id` from `operation_batch_allocations`/,
-        row: { batch_id: "pbox-1" },
-      },
-      {
-        query: /^select `batch_id` from `operation_box_links`/,
-        row: { batch_id: "pbox-1" },
-      },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        row: {
-          ...sourceBatchRow,
-          id: "pbox-1",
-          stage: "packed",
-          kg: 10,
-          allocated_kg: 10,
-          cones: 10,
-        },
-      },
-      { query: /^update `batches`.*`allocated_kg`/ },
-      { query: /^delete from `operation_box_links`/ },
-      { query: /^delete from `operation_batch_allocations`/ },
-      {
         query: /^update `operation_records`/,
         inspect: (query) => expect(query).toContain("`deleted_at` = null"),
       },
@@ -1715,7 +1629,6 @@ describe("operation reference validation after master deletion", () => {
             lessKg: null,
             isReject: false,
             rejectNote: "",
-            batchId: null,
           },
         ],
         id,
@@ -1741,7 +1654,6 @@ describe("operation reference validation after master deletion", () => {
       rows: [
         {
           key: "row-1",
-          sourceBatchId: null,
           boxNo: "",
           lotNo: "LOT-1",
           denier: "150D/48",
@@ -1801,7 +1713,6 @@ describe("operation reference validation after master deletion", () => {
       companyId,
       "receive-current",
     );
-    expect(detail.lockedBoxIds).toEqual([]);
     expect(detail).toMatchObject({
       linkedSendSentKg: 100,
       linkedSendCumulativeReceivedKg: 110,

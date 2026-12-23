@@ -25,7 +25,6 @@ export {
   fmtDateTime,
   fmtDay,
   fmtRelativeTime,
-  fmtTime,
   type RelativeTime,
 } from "./format-date";
 export {
@@ -51,7 +50,6 @@ export {
   registerPeriodActive,
   registerPeriodParts,
   makeCustomRegisterPeriod,
-  selectRecycleItems,
   type RegisterSort,
   type RegisterPeriod,
   type RecycleFilters,

@@ -238,8 +238,8 @@
   -webkit-line-clamp: 3;
   font-size: var(--text-body);
   font-weight: 600;
-  letter-spacing: -0.005em;
-  line-height: 1.35;
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
 }
 
 .toast-count {
@@ -264,7 +264,8 @@
   -webkit-line-clamp: 3;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
-  line-height: 1.45;
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-body);
 }
 
 .toast-actions {

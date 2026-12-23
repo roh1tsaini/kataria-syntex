@@ -71,9 +71,11 @@ import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { YarnColorScannerDialog } from "@/ui/components/yarn-color-scanner-dialog";
 import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -359,6 +361,7 @@ function ColorRecipeFormDialog({
     record?.swatchHex ?? null,
   );
   const [scannerOpen, setScannerOpen] = useState(false);
+  const phone = useFormFactor();
   const scanSupported = useCameraScanSupported();
   const [fieldErrors, setFieldErrors] = useState<RecipeFieldErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -518,17 +521,34 @@ function ColorRecipeFormDialog({
           aria-describedby={undefined}
         >
           {dialog}
-          <div className="master-dialog-header">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogClose
-              render={
-                <CloseButton
-                  className="master-dialog-close"
-                  disabled={saving}
-                />
-              }
+          {phone ? (
+            <SheetTopBar
+              title={title}
+              back={{
+                label: "Cancel",
+                onClick: requestBack,
+                disabled: saving,
+              }}
+              action={{
+                label: record ? "Save changes" : "Add recipe",
+                form: formId,
+                loading: saving,
+                disabled: saving,
+              }}
             />
-          </div>
+          ) : (
+            <div className="master-dialog-header">
+              <DialogTitle>{title}</DialogTitle>
+              <DialogClose
+                render={
+                  <CloseButton
+                    className="master-dialog-close"
+                    disabled={saving}
+                  />
+                }
+              />
+            </div>
+          )}
           <div className="master-dialog-body">
             <form
               ref={formRef}
@@ -647,23 +667,25 @@ function ColorRecipeFormDialog({
               </fieldset>
             </form>
           </div>
-          <div className="master-dialog-footer">
-            <DialogClose
-              render={
-                <Button variant="outline" disabled={saving}>
-                  Cancel
-                </Button>
-              }
-            />
-            <LoadingButton
-              type="submit"
-              form={formId}
-              loading={saving}
-              disabled={saving}
-            >
-              {record ? "Save changes" : "Add recipe"}
-            </LoadingButton>
-          </div>
+          {!phone && (
+            <div className="master-dialog-footer">
+              <DialogClose
+                render={
+                  <Button variant="outline" disabled={saving}>
+                    Cancel
+                  </Button>
+                }
+              />
+              <LoadingButton
+                type="submit"
+                form={formId}
+                loading={saving}
+                disabled={saving}
+              >
+                {record ? "Save changes" : "Add recipe"}
+              </LoadingButton>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
       {scannerOpen && scanSupported && (

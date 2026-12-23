@@ -320,7 +320,7 @@ export function CalculatorSurface({
               : {
                   // Fit ordinary long values on one line. Extremely small exact
                   // decimals can wrap instead of shrinking below a readable size.
-                  fontSize: `clamp(calc(var(--text-meta) / var(--text-scale)), calc(100cqi / ${readoutWidth(display).toFixed(2)}), var(--calc-readout-max))`,
+                  fontSize: `clamp(var(--text-meta), calc(100cqi / ${readoutWidth(display).toFixed(2)}), var(--calc-readout-max))`,
                 }
           }
         >

@@ -1,8 +1,8 @@
 export { cn } from "./cn";
 export * from "./errors";
 export * from "./business";
-export * from "./packing-challan-core";
-export * from "./packing-challan";
+export * from "./challan-core";
+export * from "./challan";
 export * from "./color-recipes";
 export * from "./recycle-bin";
 export * from "./register-page";

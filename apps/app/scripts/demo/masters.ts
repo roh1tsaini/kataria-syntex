@@ -17,7 +17,6 @@ import type { createDemoRecords } from "./content/records.ts";
 import {
   masterRegisterCriteriaSchema,
   masterRegisterCursorSchema,
-  masterSearchText,
 } from "@kataria-syntex/shared";
 import {
   REGISTER_BATCH,
@@ -70,6 +69,41 @@ function masterDescription(record: MasterRecord): string {
       return "Master record";
     case "tare_item":
       return `${record.weightKg ?? 0} kg · ${TARE_APPLIES_TO_LABELS[record.appliesTo]}`;
+  }
+}
+
+function masterSearchText(record: MasterRecord): string[] {
+  switch (record.kind) {
+    case "company":
+      return [
+        record.name,
+        record.address,
+        record.gstin,
+        record.pan,
+        ...record.phones,
+        record.email,
+        record.website,
+      ];
+    case "party":
+      return [
+        record.name,
+        record.address,
+        record.gstin,
+        record.mobile,
+        record.city,
+        record.state,
+        ...record.locations.flatMap((row) => [row.address]),
+      ];
+    case "color":
+      return [record.name];
+    case "tare_item":
+      return [
+        record.name,
+        `${record.weightKg ?? 0} kg`,
+        TARE_APPLIES_TO_LABELS[record.appliesTo],
+      ];
+    case "quality":
+      return [record.name];
   }
 }
 

@@ -20,9 +20,6 @@ export function normalizeMasterNameKey(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** Alias for `normalizeMasterNameKey`. */
-export const masterNameKey = normalizeMasterNameKey;
-
 /** How a tare item's kilogram weight applies to a challan row. */
 export const TARE_APPLIES_TO = ["cone", "row"] as const;
 export type TareAppliesTo = (typeof TARE_APPLIES_TO)[number];

@@ -4,12 +4,12 @@ import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import {
   boxWeights,
   challanRowWeights,
   roundKg3,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import type {
   ChallanFields,
   ChallanRecord,
@@ -18,8 +18,8 @@ import type {
   JobWorkReceiveSave,
   JobWorkSendRecord,
   JobWorkSendSave,
-} from "@kataria-syntex/shared/packing-challan";
-import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan";
+import type { OperationKind } from "@kataria-syntex/shared/challan-core";
 
 export class RegisterError extends Error {
   constructor(
@@ -33,25 +33,13 @@ export class RegisterError extends Error {
 export type OperationRecord =
   ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
 
-/** Custom challans are standalone documents with no stock or order links. */
-export function isStandaloneCustomChallan(record: unknown): boolean {
-  return (
-    typeof record === "object" &&
-    record !== null &&
-    "challanType" in record &&
-    record.challanType === "custom"
-  );
-}
-
-/** Rejects any custom challan payload that tries to link stock or an order. */
+/** Rejects any custom challan payload that tries to link an order. */
 export function assertCustomChallanStandalone(
-  fields: Pick<ChallanFields, "challanType" | "orderId" | "orderNo" | "rows">,
+  fields: Pick<ChallanFields, "challanType" | "orderId" | "orderNo">,
 ) {
   if (
     fields.challanType === "custom" &&
-    ((fields.orderId ?? null) !== null ||
-      (fields.orderNo ?? "") !== "" ||
-      fields.rows.some((row) => row.sourceBatchId !== null))
+    ((fields.orderId ?? null) !== null || (fields.orderNo ?? "") !== "")
   ) {
     throw new RegisterError("invalid_request", 400);
   }
@@ -73,62 +61,6 @@ export function assertSeriesCodeAvailable(
   ) {
     throw new RegisterError("invalid_request", 400);
   }
-}
-
-/**
- * Which locked batches one document consumes, including legacy custom challan
- * rows so a stale custom allocation can be released.
- */
-export function stockNeedsForRelease(record: OperationRecord | null) {
-  const needs = new Map<string, number>();
-  if (!record) return needs;
-  const rows = "challanType" in record || "sendNo" in record ? record.rows : [];
-  const tareItems = "challanType" in record ? record.tareItems : undefined;
-  for (const row of rows) {
-    if (!row.sourceBatchId) continue;
-    needs.set(
-      row.sourceBatchId,
-      roundKg3(
-        (needs.get(row.sourceBatchId) ?? 0) +
-          challanRowWeights(row, tareItems).netKg,
-      ),
-    );
-  }
-  return needs;
-}
-
-/**
- * Which locked batches one document consumes. Packed boxes are outputs, not
- * allocations, so only delivery challan rows and job-work send rows count
- * here. Custom challans are standalone and consume no stock.
- */
-export function stockNeeds(record: OperationRecord | null) {
-  if (isStandaloneCustomChallan(record)) return new Map<string, number>();
-  return stockNeedsForRelease(record);
-}
-
-export function stockAllocation(
-  batch: {
-    kg: number | null;
-    allocatedKg: number;
-    quantityReviewRequired: number;
-    allMaterialMoved: number;
-  },
-  previous: number,
-  next: number,
-) {
-  const allocation = roundKg3(batch.allocatedKg - previous + next);
-  if (
-    allocation < 0 ||
-    (next > previous &&
-      (batch.kg === null ||
-        batch.quantityReviewRequired ||
-        batch.allMaterialMoved ||
-        allocation > batch.kg))
-  ) {
-    throw new RegisterError("operation_stock_unavailable");
-  }
-  return allocation;
 }
 
 export function buildChallanRecord(
@@ -213,41 +145,16 @@ export function buildJobWorkSendRecord(
   });
 }
 
-export async function buildJobWorkReceiveRecord(
+export function buildJobWorkReceiveRecord(
   input: JobWorkReceiveSave,
   previous: JobWorkReceiveRecord | null,
   id: string,
   now: string,
   number: string,
-  nextBoxNo: (count: number) => Promise<number>,
-): Promise<JobWorkReceiveRecord> {
+): JobWorkReceiveRecord {
   const fields = input.fields;
-  const previousRows = new Map(previous?.rows.map((row) => [row.key, row]));
-  const missingBoxNo = fields.rows.filter(
-    (row) =>
-      fields.alreadyPacked && !row.boxNo && !previousRows.get(row.key)?.boxNo,
-  ).length;
-  let sequence = missingBoxNo ? await nextBoxNo(missingBoxNo) : 0;
-  const rows = fields.rows.map((row) => {
-    const old = previousRows.get(row.key);
-    return {
-      ...row,
-      boxNo:
-        row.boxNo ||
-        old?.boxNo ||
-        (fields.alreadyPacked ? `BOX-${sequence++}` : ""),
-      batchId: fields.alreadyPacked
-        ? (old?.batchId ?? crypto.randomUUID())
-        : null,
-    };
-  });
+  const rows = fields.rows;
   const weights = rows.map((row) => boxWeights(row, fields.tareItems));
-  if (fields.alreadyPacked) {
-    const boxNos = rows.flatMap((row) => (row.boxNo ? [row.boxNo] : []));
-    if (new Set(boxNos).size !== boxNos.length) {
-      throw new RegisterError("invalid_request", 400);
-    }
-  }
   return jobWorkReceiveRecordSchema.parse({
     ...fields,
     rows,

@@ -9,12 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   ArrowLeftRight,
   Building2,
   CheckCircle2,
-  FileSpreadsheet,
   Plus,
   Printer,
   Repeat,
@@ -29,13 +28,13 @@ import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type {
   JobWorkReceiveSortKey,
   JobWorkSendSortKey,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
   type JobWorkReceiveRecord,
   type JobWorkSendRecord,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   deleteOperationEntry,
@@ -113,7 +112,9 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import { toast } from "@/ui/components/toast";
+import { HistoryEmpty } from "@/ui/components/history-empty";
 import { HistoryVersionCard } from "@/ui/components/history-version-card";
+import { Skeleton } from "@/ui/components/motion";
 import {
   jobWorkReceiveFields,
   jobWorkSendFields,
@@ -291,15 +292,6 @@ function jobWorkerFilterOptions(parties: readonly Party[]) {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((party) => ({ value: party.id, label: party.name })),
   ];
-}
-
-function receivePackedStatus(record: JobWorkReceiveRecord): {
-  label: string;
-  variant: "info" | "warning" | "success" | "secondary";
-} {
-  if (record.alreadyPacked)
-    return { label: "Already packed", variant: "success" };
-  return { label: "Loose", variant: "secondary" };
 }
 
 /** Owns the phone send-card virtualizer so scrolling never re-renders the page. */
@@ -576,7 +568,6 @@ const ReceiveCardList = memo(function ReceiveCardList({
         {cardsItems.map((virtualRow) => {
           const row = records[virtualRow.index];
           if (!row) return null;
-          const status = receivePackedStatus(row);
           return (
             <li
               key={row.id}
@@ -623,9 +614,7 @@ const ReceiveCardList = memo(function ReceiveCardList({
                     : null,
                 ]}
               />
-              <RegisterCardActions
-                status={<Badge variant={status.variant}>{status.label}</Badge>}
-              >
+              <RegisterCardActions>
                 <RegisterActions
                   record={row.receiveNo}
                   actions={actionsFor(row)}
@@ -683,11 +672,6 @@ const ReceiveTableList = memo(function ReceiveTableList({
             >
               Receive / Job worker
             </SortableHeading>
-            {/* The status badge sits beside the record name, not at the
-                trailing edge: at a narrow container the table scrolls under
-                the pinned action column, and a badge travelling there would
-                be painted over mid-word at rest. */}
-            <th scope="col">Type</th>
             <SortableHeading
               column="date"
               sort={sort}
@@ -714,11 +698,10 @@ const ReceiveTableList = memo(function ReceiveTableList({
         <tbody ref={listRef}>
           <RegisterWindowRows
             items={tableItems}
-            colSpan={6}
+            colSpan={5}
             renderRow={(virtualRow) => {
               const row = records[virtualRow.index];
               if (!row) return null;
-              const status = receivePackedStatus(row);
               return (
                 <tr
                   key={row.id}
@@ -754,9 +737,6 @@ const ReceiveTableList = memo(function ReceiveTableList({
                       )}
                     </div>
                   </td>
-                  <td>
-                    <Badge variant={status.variant}>{status.label}</Badge>
-                  </td>
                   <td className="whitespace-nowrap tabular-nums text-muted-foreground">
                     <div>{fmtDay(row.date)}</div>
                     <div className="table-secondary">
@@ -787,7 +767,7 @@ const ReceiveTableList = memo(function ReceiveTableList({
               );
             }}
           />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={6} />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
         </tbody>
       </table>
     </RegisterTable>
@@ -815,10 +795,8 @@ function JobWorkHistoryLayer({
     queryKey: ["operations", account, company, kind, id, "history"],
     queryFn: ({ signal }) => readOperationHistory(kind, company, id, signal),
   });
-  const cards = useMemo(() => {
-    const versions = query.data?.versions;
-    if (!versions) return [];
-    const fields = (value: unknown): DiffField[] | null => {
+  const fields = useCallback(
+    (value: unknown): DiffField[] | null => {
       if (value === null || value === undefined) return null;
       if (kind === "job_work_send") {
         const parsed = jobWorkSendRecordSchema.safeParse(value);
@@ -826,7 +804,12 @@ function JobWorkHistoryLayer({
       }
       const parsed = jobWorkReceiveRecordSchema.safeParse(value);
       return parsed.success ? jobWorkReceiveFields(parsed.data) : null;
-    };
+    },
+    [kind],
+  );
+  const cards = useMemo(() => {
+    const versions = query.data?.versions;
+    if (!versions) return [];
     return versions.flatMap((version, index) => {
       const after = fields(version.data);
       if (!after) return [];
@@ -843,13 +826,28 @@ function JobWorkHistoryLayer({
         },
       ];
     });
-  }, [kind, query.data]);
+  }, [fields, query.data]);
+  const latest = query.data?.versions[0];
+  const description = useMemo(() => {
+    if (!latest) return undefined;
+    if (kind === "job_work_send") {
+      const parsed = jobWorkSendRecordSchema.safeParse(latest.data);
+      return parsed.success
+        ? `${parsed.data.sendNo} · ${parsed.data.jobWorkerName}`
+        : undefined;
+    }
+    const parsed = jobWorkReceiveRecordSchema.safeParse(latest.data);
+    return parsed.success
+      ? `${parsed.data.receiveNo} · ${parsed.data.jobWorkerName}`
+      : undefined;
+  }, [kind, latest]);
 
   return (
     <WorkPage
       id="job-work-history"
       width="form"
       title="Change history"
+      description={description}
       onBack={onBack}
     >
       <div className="history-page-body">
@@ -872,13 +870,22 @@ function JobWorkHistoryLayer({
             {friendlyError(query.error, "Could not load history.")}
           </ScreenNotice>
         ) : query.isPending ? (
-          <p className="job-detail-empty" role="status">
-            Loading change history…
-          </p>
+          <div role="status" aria-live="polite" className="flex flex-col gap-3">
+            <span className="sr-only">Loading change history…</span>
+            {Array.from({ length: 3 }, (_, index) => (
+              <div key={index} aria-hidden className="history-version">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="ml-auto h-3 w-16" />
+                </div>
+                <Skeleton className="mt-2 h-3 w-28" />
+                <Skeleton className="mt-3 h-12 w-full" />
+              </div>
+            ))}
+          </div>
         ) : cards.length === 0 ? (
-          <p className="job-detail-empty">
-            No saved changes for this entry yet.
-          </p>
+          <HistoryEmpty />
         ) : (
           <ol className="flex flex-col gap-3">
             {cards.map((card) => (
@@ -910,7 +917,6 @@ export function JobWorkPage() {
   const noCompany = companiesLoaded && !companyId;
   const parties = useMasters((state) => state.parties);
   const phone = useFormFactor();
-  const navigate = useNavigate();
   const { confirm, dialog } = useConfirm();
   const closeSend = useCloseJobWorkSend(companyId ?? "");
   const [seriesDialogOpen, setSeriesDialogOpen] = useState(false);
@@ -1179,13 +1185,6 @@ export function JobWorkPage() {
     [setParams],
   );
 
-  const makeChallan = useCallback(
-    (row: JobWorkReceiveRecord) => {
-      navigate(`/challans?task=new&receiveId=${encodeURIComponent(row.id)}`);
-    },
-    [navigate],
-  );
-
   const deleteOperation = useCallback(
     (
       kind: "job_work_send" | "job_work_receive",
@@ -1195,7 +1194,7 @@ export function JobWorkPage() {
       void confirm({
         title: "Delete this job work entry?",
         description:
-          "The entry moves to the Recycle bin and its stock movement is reversed.",
+          "The entry moves to the Recycle bin and its linked order effects are reversed.",
         confirmLabel: "Delete",
         destructive: true,
         onConfirm: async () => {
@@ -1292,16 +1291,6 @@ export function JobWorkPage() {
     },
   ];
   const receiveActions = (row: JobWorkReceiveRecord): RegisterAction[] => [
-    ...(row.alreadyPacked
-      ? [
-          {
-            label: "Make challan",
-            name: `Make a challan from ${row.receiveNo}`,
-            icon: FileSpreadsheet,
-            onSelect: () => makeChallan(row),
-          },
-        ]
-      : []),
     {
       label: "History",
       name: `Change history for ${row.receiveNo}`,
@@ -1581,7 +1570,7 @@ export function JobWorkPage() {
                       }
                     >
                       <RegisterRowsSkeleton
-                        kind="challan"
+                        kind="jobWorkSend"
                         rows={3}
                         label="Loading Job Work Challans…"
                       />
@@ -1760,7 +1749,7 @@ export function JobWorkPage() {
                       }
                     >
                       <RegisterRowsSkeleton
-                        kind="challan"
+                        kind="jobWorkReceive"
                         rows={3}
                         label="Loading job work receives…"
                       />
@@ -1927,10 +1916,9 @@ export function JobWorkPage() {
                 skeletonWidth="compact"
                 skeletonHasDescription
               >
-                {(record, lockedBoxIds) => (
+                {(record) => (
                   <JobWorkReceiveDetails
                     record={record}
-                    lockedBoxIds={lockedBoxIds}
                     linkedSendSentKg={receiveDetailQuery.data?.linkedSendSentKg}
                     linkedSendCumulativeReceivedKg={
                       receiveDetailQuery.data?.linkedSendCumulativeReceivedKg
@@ -1952,11 +1940,10 @@ export function JobWorkPage() {
                 onBack={back}
                 skeletonActionLabel="Save changes"
               >
-                {(record, lockedBoxIds) => (
+                {(record) => (
                   <JobWorkReceiveForm
                     companyId={companyId}
                     initialDraft={record}
-                    lockedBoxIds={lockedBoxIds}
                     onBack={back}
                     onSaved={close}
                   />
@@ -2013,5 +2000,3 @@ export function JobWorkPage() {
     </>
   );
 }
-
-export default JobWorkPage;

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { coerce, iso, object, string } from "zod";
+import { coerce, iso, object } from "zod";
 import {
   jobWorkReceiveRegisterCriteriaSchema,
   jobWorkReceiveSaveSchema,
@@ -10,7 +10,7 @@ import {
   operationCursorSchema,
   operationDeleteSchema,
   operationIdSchema,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { readScopedCursor, registerScope } from "../lib/register-read";
@@ -26,17 +26,12 @@ import {
   restoreOperationVersion,
   saveOperationRecord,
 } from "../modules/operation-records";
-import { operationStock } from "../modules/operation-stock";
 import { registerRoute, registerSaveLookup } from "./operation-registers";
 import type { AuthEnv } from "./auth-shared";
 
 const companyQuery = object({ company: operationIdSchema });
 const datedCompanyQuery = companyQuery.extend({
   date: iso.date().optional(),
-});
-const stockQuery = companyQuery.extend({
-  recordId: operationIdSchema.optional(),
-  q: string().trim().max(200).optional(),
 });
 const versionParam = coerce.number().int().positive().max(2_147_483_647);
 
@@ -94,19 +89,6 @@ sends.get("/next-number", async (c) => {
       getDb(c.env),
       query.data.company,
       query.data.date,
-    ),
-  });
-});
-
-sends.get("/stock", async (c) => {
-  const query = stockQuery.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request", 400);
-  return c.json({
-    stock: await operationStock(
-      getDb(c.env),
-      query.data.company,
-      query.data.recordId,
-      query.data.q,
     ),
   });
 });

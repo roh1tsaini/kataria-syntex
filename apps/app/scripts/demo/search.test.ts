@@ -134,7 +134,6 @@ test("finds a challan number with its series and row box number", async () => {
         rows: [
           {
             key: crypto.randomUUID(),
-            sourceBatchId: null,
             boxNo: "BX-401",
             lotNo: "KS-SEARCH-LOT",
             denier: "150D/48",
@@ -373,7 +372,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
       title: string;
       description: string;
       companyName: string | null;
-      purgeAt: string | null;
+      purgeAt: string;
       swatchHex?: string | null;
     }[];
     summary: { count: number; total: number };
@@ -440,7 +439,7 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
   expect(await missing.json()).toEqual({ error: "not_found" });
 });
 
-test("BOX numbers use a separate counter for each firm", async () => {
+test("plain box numbers stay as entered and BOX works as a custom series", async () => {
   const api = createDemoApi();
   const json = { "Content-Type": "application/json" };
   const operationHeaders = () => ({
@@ -448,19 +447,18 @@ test("BOX numbers use a separate counter for each firm", async () => {
     "X-Operation-Id": crypto.randomUUID(),
     "X-Operation-Created-At": new Date().toISOString(),
   });
-  const receiveBody = (companyId: string) => ({
+  const receiveBody = (boxNo: string) => ({
     revision: null,
     reason: "",
     fields: {
-      companyId,
+      companyId: "demo-company",
       date: "2026-11-26",
       jobWorkerId: "demo-worker",
       jobWorkerName: "Surat Dye Works",
-      alreadyPacked: true,
       rows: [
         {
           key: crypto.randomUUID(),
-          boxNo: "",
+          boxNo,
           lotNo: "BOX-FIRM-LOT",
           denier: "150D/48",
           colorId: null,
@@ -476,28 +474,58 @@ test("BOX numbers use a separate counter for each firm", async () => {
       ],
     },
   });
-  for (const name of ["Firm A", "Firm B"]) {
-    const companyResponse = await api.request("/api/masters/company", {
-      method: "POST",
-      headers: json,
-      body: JSON.stringify({ kind: "company", name }),
-    });
-    expect(companyResponse.status).toBe(201);
-    const { record } = (await companyResponse.json()) as {
-      record: { id: string };
-    };
+  for (const boxNo of ["", "CUSTOM-7"]) {
     const created = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: operationHeaders(),
-      body: JSON.stringify(receiveBody(record.id)),
+      body: JSON.stringify(receiveBody(boxNo)),
     });
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: string };
     const detail = (await (
-      await api.request(`/api/job-work/receives/${id}?company=${record.id}`)
+      await api.request(`/api/job-work/receives/${id}?company=demo-company`)
     ).json()) as { record: { rows: Array<{ boxNo: string }> } };
-    expect(detail.record.rows[0]?.boxNo).toBe("BOX-1");
+    expect(detail.record.rows[0]?.boxNo).toBe(boxNo);
   }
+  const customBox = await api.request("/api/challans", {
+    method: "POST",
+    headers: operationHeaders(),
+    body: JSON.stringify({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: "demo-company",
+        challanType: "custom",
+        seriesCode: "BOX",
+        customHeading: "Box series pass",
+        date: "2026-11-26",
+        partyId: "demo-owner",
+        partyName: "Shah Textiles",
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        tareItems: [],
+        remarks: "",
+        rows: [
+          {
+            key: crypto.randomUUID(),
+            boxNo: "CUSTOM-7",
+            lotNo: "BOX-SERIES-LOT",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "10",
+            grossKg: "10",
+            baseTareKg: "",
+            lessKg: "",
+          },
+        ],
+      },
+    }),
+  });
+  expect(customBox.status).toBe(201);
+  const detail = (await customBox.json()) as { id: string };
+  expect(detail.id).toBeTruthy();
 });
 
 test("recycle bin scopes deleted orders and operations by firm while sharing color recipes", async () => {
@@ -569,7 +597,6 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
         rows: [
           {
             key: crypto.randomUUID(),
-            sourceBatchId: null,
             boxNo: "BIN-BOX-1",
             lotNo: "BIN-CHALLAN-LOT",
             denier: "150D/48",
@@ -656,11 +683,13 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
   ).toBe(200);
 });
 
-test("packing routes are gone in the demo API", async () => {
+test("packing and stock routes are gone in the demo API", async () => {
   const api = createDemoApi();
   for (const path of [
     "/api/packing?company=demo-company",
     "/api/packing/stock?company=demo-company",
+    "/api/challans/stock?company=demo-company",
+    "/api/job-work/sends/stock?company=demo-company",
   ]) {
     const response = await api.request(path);
     expect(response.status).toBe(404);

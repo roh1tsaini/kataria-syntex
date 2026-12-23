@@ -40,14 +40,14 @@ The order is written as a comment on the function and is load-bearing: account r
 
 ### Company-row and record-row serialization
 
-Two writes that touch the same firm's stock must not interleave, so firm-scoped writes take a `companies` row lock first. The lock is not universal; the table below records what each path actually locks, verified against the code.
+Two writes that touch the same firm's operations must not interleave, so firm-scoped writes take a `companies` row lock first. The lock is not universal; the table below records what each path actually locks, verified against the code.
 
-| Write path               | First lock                                                                                                    | Then                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Operation register write | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`, stock, history |
-| Order create             | `companies` row, then `order_sequences` in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`, `order_lines`             |
-| Order update and status  | `orders` row via `lockedOrder`                                                                                | `order_lines`, history              |
-| Master save              | the master row, when editing an existing record                                                               | children, history                   |
+| Write path               | First lock                                                                                                    | Then                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Operation register write | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`, history |
+| Order create             | `companies` row, then `order_sequences` in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`, `order_lines`      |
+| Order update and status  | `orders` row via `lockedOrder`                                                                                | `order_lines`, history       |
+| Master save              | the master row, when editing an existing record                                                               | children, history            |
 
 Order edits therefore serialize on the order row rather than the firm row. That is correct for its own invariant, and no path may assume a firm lock it did not take.
 
@@ -82,7 +82,6 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 3      | Job Work Challan close        | implicit | `job_work_send` record `closedManually`                                                                            | open, closed                                                                      |
 | 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
 | 3      | Challan draft                 | explicit | `challan_drafts` (`company_id`, `challan_type`, `data`, `revision`, `created_at`, `updated_at`)                    | saved, converted, deleted                                                         |
-| 3      | Packed box allocation         | implicit | `operation_box_links`, `operation_batch_allocations`                                                               | free, allocated, released                                                         |
 | 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items` (`deleted_at`)                                         | live, edited, binned, restored                                                    |
 | 3      | Color recipe record           | explicit | `color_recipes` (linked Denier `quality_id`, linked color, optional note, nullable `swatch_hex`, `deleted_at`)     | live, edited, binned, restored                                                    |
 | 3      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
@@ -342,7 +341,7 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 
 | From      | To        | Trigger                              | Guard                                                                                        |
 | --------- | --------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| live      | binned    | delete                               | row and its stock move in one transaction; master delete sets `deleted_at`                   |
+| live      | binned    | delete                               | row and its history in one transaction; master delete sets `deleted_at`                      |
 | binned    | live      | restore                              | signed-in account, row locked and 30-day cutoff checked; active firm for firm-scoped entries |
 | binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                                                                          |
 | purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked                                                              |
@@ -404,23 +403,23 @@ Challan, Job Work Challan and Job Work Receive records share `operation_records`
 
 | From   | To     | Trigger                         | Guard                                                                |
 | ------ | ------ | ------------------------------- | -------------------------------------------------------------------- |
-| live   | binned | `changeOperationDeletion`       | stock released in it; active firm checked                            |
+| live   | binned | `changeOperationDeletion`       | active firm checked                                                  |
 | binned | live   | Recycle bin restore             | signed-in account, active firm, row locked and 30-day cutoff checked |
 | live   | edited | save, with a reason when issued | revision matches and active firm checked                             |
 
-- Delivery Challans may link an Order and allocate packed boxes, which takes them out of stock and counts toward Order dispatched; Custom Challans write no stock allocations, box links, Order links or Job Work links ([spec.md](spec.md#orders-job-work-and-challans)).
-- Reject rows stay in-app information only and never enter printed challan rows or packed totals ([spec.md](spec.md#orders-job-work-and-challans)).
+- Delivery Challans may link an Order, and their direct rows count toward Order dispatched. Custom Challans write no Order links or Job Work links ([spec.md](spec.md#orders-job-work-and-challans)).
+- Reject rows stay in-app information only and never enter printed challan rows or good receive totals ([spec.md](spec.md#orders-job-work-and-challans)).
 
 ### Challan drafts
 
 `challan_drafts` stores server-side drafts per firm in [challan-drafts.ts](src/server/modules/challan-drafts.ts): one row per draft with `id`, `company_id`, `challan_type`, JSON `data`, `revision`, `created_at` and `updated_at`. A draft stores `delivery`, `custom` or `job_work_send` fields; any field may be empty within schema limits. Saving a draft takes no number and writes no stock, allocation, order or report effect.
 
-| From  | To               | Trigger                                                | Guard                                                                                                                                                                                                                                                                             |
-| ----- | ---------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none  | saved            | create draft                                           | signed-in active account, active firm, fields within limits; `revision` 1 and a generated id                                                                                                                                                                                      |
-| saved | saved            | edit draft                                             | active firm, draft row locked for update, supplied revision matches, `revision` increments by 1                                                                                                                                                                                   |
-| saved | gone (converted) | normal challan or Job Work Challan save with `draftId` | active firm, draft locked for conversion in the same transaction, kind matches the record kind, normal validation and numbering run, stock and history apply, then the draft row is deleted; a failed save rolls back and leaves the draft; converting again finds no draft (404) |
-| saved | gone (deleted)   | delete draft                                           | active firm, draft row locked and deleted directly; drafts never enter the Recycle bin                                                                                                                                                                                            |
+| From  | To               | Trigger                                                | Guard                                                                                                                                                                                                                                                                                     |
+| ----- | ---------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none  | saved            | create draft                                           | signed-in active account, active firm, fields within limits; `revision` 1 and a generated id                                                                                                                                                                                              |
+| saved | saved            | edit draft                                             | active firm, draft row locked for update, supplied revision matches, `revision` increments by 1                                                                                                                                                                                           |
+| saved | gone (converted) | normal challan or Job Work Challan save with `draftId` | active firm, draft locked for conversion in the same transaction, kind matches the record kind, normal validation and numbering run, order effects and history apply, then the draft row is deleted; a failed save rolls back and leaves the draft; converting again finds no draft (404) |
+| saved | gone (deleted)   | delete draft                                           | active firm, draft row locked and deleted directly; drafts never enter the Recycle bin                                                                                                                                                                                                    |
 
 ```mermaid
 stateDiagram-v2
@@ -445,24 +444,17 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 
 ### Challan series numbering
 
-- Series are `DC1`, `JW1`, `CH1`, `JWR` and user-added custom series; `RT1` is not a series and its settings row is deleted by migration.
+- Series are `DC1`, `JW1`, `CH1`, `JWR` and user-added custom series; `RT1` is not a series and its settings row is deleted by migration. `BOX` may be a custom series and has no carton-numbering meaning.
 - `operation_series_settings.reset_on_financial_year` decides whether a series restarts each financial year.
-- `operation_series_settings` stores nullable `prefix` and `suffix` values beside each series. `formatOperationNumber` in [packing-challan-core.ts](../../packages/shared/src/packing-challan-core.ts) formats the printed number from the prefix, running number and suffix; blank prefix prints plain numbers and null defaults to the series code ([spec.md](spec.md#orders-job-work-and-challans)).
+- `operation_series_settings` stores nullable `prefix` and `suffix` values beside each series. `formatOperationNumber` in [challan-core.ts](../../packages/shared/src/challan-core.ts) formats the printed number from the prefix, running number and suffix; blank prefix prints plain numbers and null defaults to the series code ([spec.md](spec.md#orders-job-work-and-challans)).
 - Issued numbers stay stored on the record; editing series settings applies to later numbers.
 - `operation_sequences` is keyed by scope, series and financial year. `financialYearKey` produces the bucket, and an empty bucket is used when the series does not reset.
 - The bucket is mirrored on both sides: the settings row says whether to reset, the sequence row says which bucket it belongs to. Both are written from the same key, so they cannot disagree.
 
-### Packed box stock and allocations
+### Direct operation rows
 
-| From      | To        | Trigger                                              | Guard                                                                                 |
-| --------- | --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| free      | allocated | a Delivery Challan or Job Work Challan references it | `operation_batch_allocations` written with the record; box belongs to the active firm |
-| allocated | free      | the record is binned                                 | allocations removed in the same transaction                                           |
-| none      | packed    | an already-packed Job Work Receive saves a row       | `operation_box_links` row with box facts; `BOX-<n>` number unique in the firm         |
-
-- Packed boxes come from already-packed Job Work Receive rows, which store carton facts in `operation_box_links` keyed by `record_id`. There is no Packing record or Packing box table.
-- `nextBoxSequence` in [operation-records.ts](src/server/modules/operation-records.ts) reads `operation_sequences` with `scope = company`, `series = "BOX"` and `financial_year = ""`, and seeds from the highest `BOX-<n>` already linked in that firm. A draft does not reserve a box number or consume this sequence.
-- `applyOperationStock` in [operation-stock.ts](src/server/modules/operation-stock.ts) rejects a `BOX-<n>` already used by another live record of the same firm; another firm may use the same number.
+- Challan, Job Work Challan and Job Work Receive rows are direct entries. Box numbers are optional plain text with no sequence, stock reservation, allocation or conflict check.
+- There is no Packaging record, stock pool, box-link table or batch-allocation table. Saving, binning, restoring and converting drafts changes only the operation, its explicit Order links and its history.
 
 ### Masters
 
@@ -795,7 +787,7 @@ These guards describe current source behavior. Live-load, provider and device ac
 | Property                                                | Where                                                                                                      | Why it holds                                                                                          |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Operation reference writes are serialized per user      | `executeStockOperation` inside `businessTransaction`                                                       | the caller holds the `users` row lock for the whole transaction                                       |
-| Firm stock writes are serialized per firm               | `companies` row lock in operation registers and order create                                               | one row, one order, first lock                                                                        |
+| Firm operation writes are serialized per firm           | `companies` row lock in operation registers and order create                                               | one row, one order, first lock                                                                        |
 | Order mutations are firm-checked                        | order routes and `lockedOrder` in [orders-actions.ts](src/server/modules/orders-actions.ts)                | active firm id matches `orders.company_id` before the order lock                                      |
 | Order edits serialize on the order                      | `lockedOrder`                                                                                              | revision compare-and-set under `for("update")`                                                        |
 | Account reset and disable revoke everything             | `resetUserAccess` and `updateUser` in [staff.ts](src/server/auth/staff.ts)                                 | users, devices, sessions and pending `login_codes` update in one transaction; `auth_version` advances |

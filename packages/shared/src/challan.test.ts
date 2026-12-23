@@ -10,7 +10,7 @@ import {
   jobWorkSendCloseSchema,
   jobWorkSendFieldsSchema,
   jobWorkSendRecordSchema,
-} from "./packing-challan";
+} from "./challan";
 import {
   CHALLAN_SERIES,
   CHALLAN_SERIES_LABELS,
@@ -23,11 +23,10 @@ import {
   directRowWeights,
   formatOperationNumber,
   boxWeights,
-} from "./packing-challan-core";
+} from "./challan-core";
 
 const challanRow = {
   key: "row1",
-  sourceBatchId: "batch1",
   boxNo: "BOX-1",
   lotNo: "",
   denier: "30",
@@ -56,7 +55,6 @@ const challan = {
 
 const looseChallanRow = {
   ...challanRow,
-  sourceBatchId: null,
   boxNo: "",
   lotNo: "L1",
 };
@@ -95,7 +93,7 @@ const receive = {
   rows: [receiveRow],
 };
 
-describe("packing and challan links", () => {
+describe("challan and job work links", () => {
   test("only delivery and custom challan types exist", () => {
     expect(CHALLAN_SERIES).toEqual({ delivery: "DC1", custom: "CH1" });
     expect(CHALLAN_SERIES_LABELS).toEqual({
@@ -134,11 +132,17 @@ describe("packing and challan links", () => {
     ).toBe(true);
   });
 
-  test("delivery challans may import packed boxes", () => {
+  test("delivery challans accept direct rows with optional box numbers", () => {
     expect(challanFieldsSchema.safeParse(challan).success).toBe(true);
+    const parsed = challanFieldsSchema.parse({
+      ...challan,
+      rows: [{ ...challanRow, sourceBatchId: "batch1" }],
+    });
+    expect(parsed.rows[0]?.boxNo).toBe("BOX-1");
+    expect(parsed.rows[0] && "sourceBatchId" in parsed.rows[0]).toBe(false);
   });
 
-  test("custom challans print loose rows only without stock or order links", () => {
+  test("custom challans stay standalone without order links", () => {
     const custom = {
       ...challan,
       challanType: "custom" as const,
@@ -152,7 +156,7 @@ describe("packing and challan links", () => {
         ...custom,
         rows: [challanRow],
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       challanFieldsSchema.safeParse({
         ...custom,
@@ -175,8 +179,8 @@ describe("packing and challan links", () => {
     expect(parsed.orderNo).toBe("");
   });
 
-  test("a custom challan never takes a job-work or reserved series", () => {
-    for (const seriesCode of ["JW1", "JWR", "DC1", "BOX"]) {
+  test("a custom challan never takes a job-work or built-in series, but may use BOX", () => {
+    for (const seriesCode of ["JW1", "JWR", "DC1"]) {
       expect(
         challanFieldsSchema.safeParse({
           ...challan,
@@ -187,9 +191,18 @@ describe("packing and challan links", () => {
         }).success,
       ).toBe(false);
     }
+    expect(
+      challanFieldsSchema.safeParse({
+        ...challan,
+        challanType: "custom",
+        customHeading: "Custom",
+        seriesCode: "BOX",
+        rows: [looseChallanRow],
+      }).success,
+    ).toBe(true);
   });
 
-  test("series settings allow JW1 but never BOX", () => {
+  test("series settings allow JW1 and BOX as custom series", () => {
     expect(
       challanSeriesSettingInputSchema.parse({
         series: "jw1",
@@ -207,7 +220,7 @@ describe("packing and challan links", () => {
         series: "BOX",
         resetOnFinancialYear: true,
       }).success,
-    ).toBe(false);
+    ).toBe(true);
   });
 
   test("built-in series keep their type and label, custom series set their own", () => {
@@ -476,7 +489,6 @@ describe("packing and challan links", () => {
 describe("challan tare formula", () => {
   const looseRow = {
     key: "loose1",
-    sourceBatchId: null,
     boxNo: "",
     lotNo: "L1",
     denier: "30",
@@ -637,33 +649,6 @@ describe("challan tare formula", () => {
     expect(zeroBreakdown.lessKg).toBe(0);
   });
 
-  test("a packed box row keeps its saved tare and ignores header items and row base tare", () => {
-    const packedRow = {
-      ...looseRow,
-      sourceBatchId: "batch1",
-      boxNo: "BOX-1",
-      baseTareKg: "5",
-      lessKg: "0.6",
-    };
-    expect(challanRowWeights(packedRow, tareItems)).toEqual({
-      grossKg: 25,
-      lessKg: 0.6,
-      netKg: 24.4,
-    });
-    const breakdown = challanTareBreakdown(packedRow, tareItems);
-    expect(breakdown.mode).toBe("packed");
-    expect(breakdown.items).toEqual([]);
-    expect(breakdown.baseTareKg).toBe(0);
-    expect(breakdown.formulaLessKg).toBe(0);
-    expect(breakdown.lessKg).toBe(0.6);
-    expect(
-      challanRowWeights({ ...packedRow, lessKg: null }, tareItems).lessKg,
-    ).toBe(0);
-    expect(
-      challanRowWeights({ ...packedRow, lessKg: "" }, tareItems).lessKg,
-    ).toBe(0);
-  });
-
   test("challan schema defaults header tare and applies formula to null rows", () => {
     const parsed = challanFieldsSchema.parse({
       ...challan,
@@ -706,17 +691,17 @@ describe("job work send", () => {
     expect(parsed.closedManually).toBe(false);
   });
 
-  test("a loose row needs a lot or box number and a denier", () => {
+  test("a row needs a lot or box number and a denier", () => {
     expect(
       jobWorkSendFieldsSchema.safeParse({
         ...send,
-        rows: [{ ...sendRow, sourceBatchId: null, lotNo: "", boxNo: "" }],
+        rows: [{ ...sendRow, lotNo: "", boxNo: "" }],
       }).success,
     ).toBe(false);
     expect(
       jobWorkSendFieldsSchema.safeParse({
         ...send,
-        rows: [{ ...sendRow, sourceBatchId: null, lotNo: "L1" }],
+        rows: [{ ...sendRow, lotNo: "L1" }],
       }).success,
     ).toBe(true);
   });
@@ -796,22 +781,16 @@ describe("job work send", () => {
 });
 
 describe("job work receive", () => {
-  test("defaults tares, links and switches", () => {
-    const parsed = jobWorkReceiveFieldsSchema.parse(receive);
+  test("defaults tares, links and switches and drops legacy packed flags", () => {
+    const parsed = jobWorkReceiveFieldsSchema.parse({
+      ...receive,
+      alreadyPacked: true,
+      rows: [{ ...receiveRow, cones: "" }],
+    });
     expect(parsed.sendLinks).toEqual([]);
     expect(parsed.closeLinkedSends).toBe(false);
-    expect(parsed.alreadyPacked).toBe(false);
+    expect("alreadyPacked" in parsed).toBe(false);
     expect(parsed.tareItems).toEqual([]);
-  });
-
-  test("already packed cartons need a cone count", () => {
-    expect(
-      jobWorkReceiveFieldsSchema.safeParse({
-        ...receive,
-        alreadyPacked: true,
-        rows: [{ ...receiveRow, cones: "" }],
-      }).success,
-    ).toBe(false);
   });
 
   test("a blank direct tare reads as zero and formula tare uses header items", () => {
@@ -884,9 +863,10 @@ describe("job work receive", () => {
     ).toBe(false);
   });
 
-  test("reads a saved receive with box batch ids", () => {
+  test("reads a saved receive and strips legacy batch ids", () => {
     const parsed = jobWorkReceiveRecordSchema.parse({
       ...receive,
+      alreadyPacked: true,
       id: "receive-1",
       revision: 1,
       updatedAt: "2026-01-02T00:00:00.000Z",
@@ -903,6 +883,8 @@ describe("job work receive", () => {
       totalGoodKg: 10,
       totalRejectKg: 0,
     });
-    expect(parsed.rows[0]?.batchId).toBe("batch-1");
+    expect(parsed.rows[0]?.boxNo).toBe("BOX-1");
+    expect(parsed.rows[0] && "batchId" in parsed.rows[0]).toBe(false);
+    expect("alreadyPacked" in parsed).toBe(false);
   });
 });

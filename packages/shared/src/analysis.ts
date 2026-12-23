@@ -63,8 +63,6 @@ export const orderFlowRowSchema = strictObject({
   sentCones: cones,
   receivedKg: kg,
   receivedCones: cones,
-  packedKg: kg,
-  packedCones: cones,
   dispatchedKg: kg,
   dispatchedCones: cones,
   pendingKg: number(),
@@ -83,7 +81,6 @@ export const analysisTotalsSchema = strictObject({
   sentKg: kg,
   receivedKg: kg,
   pendingKg: number(),
-  packedKg: kg,
   dispatchedKg: kg,
 });
 

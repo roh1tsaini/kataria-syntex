@@ -34,7 +34,7 @@ export {
 
 /** One thing a record lets the user do, named by its real action. */
 export type RegisterAction = {
-  /** Short visible name: "Send", "Receive", "Check stock", "History". */
+  /** Short visible name: "Send", "Receive", "History", "Delete". */
   label: string;
   /** Full accessible name, such as "Send Lot 12". */
   name: string;
@@ -280,12 +280,12 @@ function RegisterMoreMenu({
           align="end"
           sideOffset={6}
           collisionPadding={12}
-          className="isolate z-50"
+          className="isolate z-(--z-popover)"
         >
           <Menu.Popup
             aria-label={label}
             data-slot="menu-content"
-            className="register-menu-popover z-50"
+            className="register-menu-popover z-(--z-popover)"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="register-menu">{renderMenuItems()}</div>

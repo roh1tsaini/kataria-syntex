@@ -61,7 +61,6 @@ const sampleChallanRecord = {
   rows: [
     {
       key: "r1",
-      sourceBatchId: null,
       boxNo: "",
       lotNo: "KS-101",
       denier: "150D/48",
@@ -87,8 +86,6 @@ const sampleChallanRecord = {
 
 function mockSql(
   options: {
-    operationKind?: "challan";
-    lockedAlloc?: boolean;
     operationScope?: string;
   } = {},
 ) {
@@ -127,27 +124,6 @@ function mockSql(
       updated_at: nowIso,
       deleted_at: null,
     },
-    batches: {
-      id: "source-1",
-      company_id: companyId,
-      stage: "packed",
-      owner_id: companyId,
-      owner_type: "company",
-      holder_id: companyId,
-      holder_type: "factory",
-      kg: 50,
-      allocated_kg: 0,
-      cones: 50,
-      lot_no: "KS-101",
-      color_id: null,
-      denier: "150D/48",
-      stock_revision: 1,
-      quantity_review_required: 0,
-      all_material_moved: 0,
-      created_at: nowIso,
-      updated_at: nowIso,
-      deleted_at: null,
-    },
     operation_sequences: {
       scope: companyId,
       series: "DC1",
@@ -182,7 +158,6 @@ function mockSql(
       by_name: "Staff",
     },
     history_version_counters: { key: "k", last_version: 1 },
-    operation_batch_allocations: { batch_id: "pbox-1" },
     ...(options.operationScope && {
       stock_operations: {
         user_id: "staff-1",
@@ -223,26 +198,6 @@ function mockSql(
               ),
             ],
             types: fields.map((field) => ({ name: field.name, type: "INT" })),
-            rowsAffected: 0,
-          },
-          { headers: { "TiDB-Session": "api-test-session" } },
-        );
-      }
-      if (fromTable === "operation_batch_allocations" && !options.lockedAlloc) {
-        return Response.json(
-          {
-            rows: [],
-            types: fields.map((f) => ({ name: f.name, type: "VARCHAR" })),
-            rowsAffected: 0,
-          },
-          { headers: { "TiDB-Session": "api-test-session" } },
-        );
-      }
-      if (fromTable === "batches" && query.includes("`allocated_kg` <> 0")) {
-        return Response.json(
-          {
-            rows: [],
-            types: fields.map((f) => ({ name: f.name, type: "VARCHAR" })),
             rowsAffected: 0,
           },
           { headers: { "TiDB-Session": "api-test-session" } },
@@ -332,7 +287,6 @@ const validChallanBody = {
     rows: [
       {
         key: "r1",
-        sourceBatchId: null,
         boxNo: "",
         lotNo: "KS-101",
         denier: "150D/48",
@@ -377,7 +331,7 @@ describe("operation register HTTP routes", () => {
   });
 
   test("any signed-in user can read and write challan registers", async () => {
-    mockSql({ operationKind: "challan" });
+    mockSql();
 
     const readChallanList = await app.request(
       `/api/challans?company=${companyId}`,
@@ -407,7 +361,7 @@ describe("operation register HTTP routes", () => {
   });
 
   test("challan detail and routes validate request headers, cursor scope, and restore", async () => {
-    mockSql({ operationKind: "challan", lockedAlloc: true });
+    mockSql();
 
     const detailRes = await app.request(
       `/api/challans/ch-1?company=${companyId}`,
@@ -456,7 +410,7 @@ describe("operation register HTTP routes", () => {
   });
 
   test("challan update rejects blank edit reason with 400", async () => {
-    mockSql({ operationKind: "challan" });
+    mockSql();
 
     const res = await app.request(
       "/api/challans/ch-1",
@@ -477,7 +431,7 @@ describe("operation register HTTP routes", () => {
     });
   });
 
-  test("return challans and custom order or packed box links are rejected", async () => {
+  test("return challans and custom order links are rejected", async () => {
     mockSql();
     const attempt = (fields: object) =>
       app.request(
@@ -506,23 +460,10 @@ describe("operation register HTTP routes", () => {
     expect(
       (await attempt({ orderId: "order-1", orderNo: "ORD-1" })).status,
     ).toBe(400);
-    expect(
-      (
-        await attempt({
-          rows: [
-            {
-              ...validChallanBody.fields.rows[0],
-              sourceBatchId: "source-1",
-              boxNo: "BOX-1",
-            },
-          ],
-        })
-      ).status,
-    ).toBe(400);
   });
 
   test("series settings are available to any signed-in user", async () => {
-    const queries = mockSql({ operationKind: "challan" });
+    const queries = mockSql();
 
     const getSettings = await app.request(
       `/api/challans/series-settings?company=${companyId}&date=2026-11-26`,

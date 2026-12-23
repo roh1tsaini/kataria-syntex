@@ -1044,7 +1044,7 @@ export function SortableHeading<Key extends string>({
     : ChevronsUpDown;
   const sortIcon = (
     <Icon
-      className="sort-icon size-3.5"
+      className="sort-icon size-(--icon-size-sm)"
       data-idle={active ? undefined : ""}
       aria-hidden
     />

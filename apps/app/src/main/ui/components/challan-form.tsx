@@ -8,22 +8,21 @@ import {
   useState,
 } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
+import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
   CHALLAN_SERIES,
   JOB_WORK_SERIES,
   challanTareBreakdown,
   type ChallanTareBreakdown,
-  type StockChoice,
-} from "@kataria-syntex/shared/packing-challan-core";
+} from "@kataria-syntex/shared/challan-core";
 import {
   challanDraftFieldsSchema,
   challanFieldsSchema,
   type ChallanDraftRecord,
   type TareItemSnapshot,
-} from "@kataria-syntex/shared/packing-challan";
+} from "@kataria-syntex/shared/challan";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import { fmtKg, foldSearch } from "@kataria-syntex/shared/format";
+import { fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import {
@@ -43,8 +42,6 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateOperations,
   storeChallanDraft,
-  useOperationRecord,
-  useOperationStock,
 } from "@/lib/operation-queries";
 import { orderDetailQuery, orderOptionsQuery } from "@/lib/orders-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
@@ -68,16 +65,9 @@ import {
   type ChallanType,
 } from "@/store/draft-workspaces";
 import { toast } from "@/ui/components/toast";
-import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { Checkbox } from "@/ui/components/ui/checkbox";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-} from "@/ui/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -86,12 +76,6 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/ui/components/ui/popover";
 import {
   focusFirstInvalid,
   RowSheetDialog,
@@ -104,7 +88,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/ui/components/ui/select";
-import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
@@ -112,7 +95,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
-import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import { fmtInt } from "@kataria-syntex/shared/format";
@@ -127,7 +110,6 @@ const RESERVED_SERIES_CODES = new Set<string>([
   JOB_WORK_SERIES.send,
   JOB_WORK_SERIES.receive,
   LEGACY_RETURN_SERIES,
-  "BOX",
 ]);
 
 export const CHALLAN_TYPE_ITEMS: {
@@ -164,15 +146,13 @@ type RowMetrics = {
   breakdown: ChallanTareBreakdown;
 };
 
-/** Clean rows share one empty errors object and one empty batch set, so a
-    keystroke never hands a memoized row card a fresh reference. */
+/** Clean rows share one empty errors object, so a keystroke never hands a
+    memoized row card a fresh reference. */
 const EMPTY_ROW_ERRORS: RowErrors = {};
-const EMPTY_BATCH_IDS: ReadonlySet<string> = new Set<string>();
 
 function createItemRow(): ChallanItemDraft {
   return {
     key: randomId(),
-    sourceBatchId: null,
     boxNo: "",
     lotNo: "",
     denier: "",
@@ -253,15 +233,12 @@ function validateChallanRow(
 ): RowErrors {
   const issues: RowErrors = {};
   const metrics = computeRowMetrics(row, tareItems);
-  // A row either sends one picked box, or carries its own lot or box number
-  // and denier, so a loose lot can go out by weight.
-  if (!row.sourceBatchId) {
-    if (!row.lotNo.trim() && !row.boxNo.trim()) {
-      issues.lotNo = "Enter a lot number or box number.";
-    }
-    if (!row.denier.trim()) {
-      issues.denier = "Choose a denier or quality.";
-    }
+  // A row carries its own lot or box number and denier.
+  if (!row.lotNo.trim() && !row.boxNo.trim()) {
+    issues.lotNo = "Enter a lot number or box number.";
+  }
+  if (!row.denier.trim()) {
+    issues.denier = "Choose a denier or quality.";
   }
   const rawBags = parseNumberField(row.bags);
   if (rawBags !== null && (!Number.isInteger(rawBags) || rawBags < 0)) {
@@ -303,7 +280,6 @@ function validateChallanRow(
 /** Shared challan row fields for both wide inline cards and phone RowSheetDialog. */
 function ChallanRowInputs({
   row,
-  stock,
   qualityOptions,
   colorOptions,
   errors,
@@ -311,7 +287,6 @@ function ChallanRowInputs({
   onChange,
 }: {
   row: ChallanItemDraft;
-  stock?: StockChoice[];
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
@@ -320,8 +295,6 @@ function ChallanRowInputs({
 }) {
   const boxNoId = useId();
   const lotNoId = useId();
-  const denierId = useId();
-  const colorId = useId();
   const bagsId = useId();
   const conesId = useId();
   const grossId = useId();
@@ -337,13 +310,6 @@ function ChallanRowInputs({
       : breakdown.mode === "formula" && breakdown.formulaLessKg > 0
         ? formatKgInput(breakdown.formulaLessKg)
         : "";
-  const hasStock = Boolean(stock);
-  // A picked packed box keeps its saved weights and ignores the header tare.
-  const isPackedRow = Boolean(row.sourceBatchId);
-  const selectedColorName = row.colorId
-    ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
-      (row.colorLabel || "Selected shade"))
-    : "Undyed / Raw";
   // A negative net is fixed in the less weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const baseInvalid = Boolean(errors.baseTareKg);
@@ -354,124 +320,66 @@ function ChallanRowInputs({
 
   return (
     <div className="grid gap-(--space-grid)">
-      {
-        <div className="job-field-grid">
-          {hasStock && row.sourceBatchId ? (
-            <Field>
-              <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-              <output
-                id={boxNoId}
-                className="draft-derived-value"
-                data-placeholder={!row.boxNo ? "" : undefined}
-              >
-                <span>
-                  {row.boxNo || (row.sourceBatchId ? "Loose lot" : "-")}
-                </span>
-              </output>
-            </Field>
-          ) : (
-            <Field>
-              <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-              <Input
-                id={boxNoId}
-                value={row.boxNo}
-                enterKeyHint="next"
-                maxLength={32}
-                placeholder="Blank for loose lot"
-                className="tabular-nums"
-                onChange={(event) => onChange({ boxNo: event.target.value })}
-              />
-            </Field>
+      <div className="job-field-grid">
+        <Field>
+          <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
+          <Input
+            id={boxNoId}
+            value={row.boxNo}
+            enterKeyHint="next"
+            maxLength={32}
+            placeholder="Optional"
+            className="tabular-nums"
+            onChange={(event) => onChange({ boxNo: event.target.value })}
+          />
+        </Field>
+        <Field data-invalid={Boolean(errors.lotNo) || undefined}>
+          <FieldLabel htmlFor={lotNoId} required={!row.boxNo.trim()}>
+            Lot number
+          </FieldLabel>
+          <Input
+            id={lotNoId}
+            value={row.lotNo}
+            required={!row.boxNo.trim()}
+            enterKeyHint="next"
+            maxLength={60}
+            placeholder="e.g. KS-1048"
+            className="tabular-nums"
+            aria-invalid={Boolean(errors.lotNo) || undefined}
+            aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+            onChange={(event) => onChange({ lotNo: event.target.value })}
+          />
+          {errors.lotNo && (
+            <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
           )}
-          {hasStock && row.sourceBatchId ? (
-            <Field>
-              <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
-              <output
-                id={lotNoId}
-                className="draft-derived-value"
-                data-placeholder={!row.lotNo ? "" : undefined}
-              >
-                <span>{row.lotNo || "-"}</span>
-              </output>
-            </Field>
-          ) : (
-            <Field data-invalid={Boolean(errors.lotNo) || undefined}>
-              <FieldLabel htmlFor={lotNoId} required={!row.boxNo.trim()}>
-                Lot number
-              </FieldLabel>
-              <Input
-                id={lotNoId}
-                value={row.lotNo}
-                required={!row.boxNo.trim()}
-                enterKeyHint="next"
-                maxLength={60}
-                placeholder="e.g. KS-1048"
-                className="tabular-nums"
-                aria-invalid={Boolean(errors.lotNo) || undefined}
-                aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
-                onChange={(event) => onChange({ lotNo: event.target.value })}
-              />
-              {errors.lotNo && (
-                <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-              )}
-            </Field>
-          )}
-          {hasStock && row.sourceBatchId ? (
-            <Field>
-              <FieldLabel htmlFor={denierId}>Denier / quality</FieldLabel>
-              <output
-                id={denierId}
-                className="draft-derived-value"
-                data-placeholder={!row.denier ? "" : undefined}
-              >
-                <span>{row.denier || "Not specified"}</span>
-              </output>
-            </Field>
-          ) : (
-            <PickerField
-              label="Denier / quality"
-              value={row.denier || null}
-              options={qualityOptions}
-              placeholder="Choose denier"
-              error={errors.denier}
-              required
-              onChange={(denier) => onChange({ denier: denier ?? "" })}
-            />
-          )}
-          {hasStock && row.sourceBatchId ? (
-            <Field>
-              <FieldLabel htmlFor={colorId}>Color</FieldLabel>
-              <output
-                id={colorId}
-                className="draft-derived-value"
-                data-placeholder={
-                  !row.colorId && !row.colorLabel ? "" : undefined
-                }
-              >
-                <span>{selectedColorName}</span>
-              </output>
-            </Field>
-          ) : (
-            <PickerField
-              label="Color"
-              value={row.colorId}
-              options={colorOptions}
-              placeholder="Undyed / Raw"
-              optional
-              clearLabel="Undyed / Raw"
-              onChange={(colorId) =>
-                onChange({
-                  colorId,
-                  colorLabel: colorId
-                    ? (colorOptions.find((option) => option.id === colorId)
-                        ?.name ?? "")
-                    : "",
-                })
-              }
-            />
-          )}
-        </div>
-      }
+        </Field>
+        <PickerField
+          label="Denier / quality"
+          value={row.denier || null}
+          options={qualityOptions}
+          placeholder="Choose denier"
+          error={errors.denier}
+          required
+          onChange={(denier) => onChange({ denier: denier ?? "" })}
+        />
+        <PickerField
+          label="Color"
+          value={row.colorId}
+          options={colorOptions}
+          placeholder="Undyed / Raw"
+          optional
+          clearLabel="Undyed / Raw"
+          onChange={(colorId) =>
+            onChange({
+              colorId,
+              colorLabel: colorId
+                ? (colorOptions.find((option) => option.id === colorId)?.name ??
+                  "")
+                : "",
+            })
+          }
+        />
+      </div>
 
       <div className="draft-field-grid-3">
         <Field data-invalid={Boolean(errors.grossKg) || undefined}>
@@ -482,8 +390,6 @@ function ChallanRowInputs({
             id={grossId}
             label="Gross weight"
             showUnit
-            readOnly={isPackedRow}
-            data-readonly={isPackedRow ? "" : undefined}
             required
             value={row.grossKg}
             aria-invalid={Boolean(errors.grossKg) || undefined}
@@ -494,28 +400,22 @@ function ChallanRowInputs({
             <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
           )}
         </Field>
-        {!isPackedRow && (
-          <Field data-invalid={baseInvalid || undefined}>
-            <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
-            <UnitSuffixInput
-              id={baseId}
-              suffix="kg"
-              inputMode="decimal"
-              placeholder="0"
-              value={row.baseTareKg}
-              aria-invalid={baseInvalid || undefined}
-              aria-describedby={
-                errors.baseTareKg ? `${baseId}-error` : undefined
-              }
-              onChange={(baseTareKg) => onChange({ baseTareKg })}
-            />
-            {errors.baseTareKg && (
-              <FieldError id={`${baseId}-error`}>
-                {errors.baseTareKg}
-              </FieldError>
-            )}
-          </Field>
-        )}
+        <Field data-invalid={baseInvalid || undefined}>
+          <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
+          <UnitSuffixInput
+            id={baseId}
+            suffix="kg"
+            inputMode="decimal"
+            placeholder="0"
+            value={row.baseTareKg}
+            aria-invalid={baseInvalid || undefined}
+            aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
+            onChange={(baseTareKg) => onChange({ baseTareKg })}
+          />
+          {errors.baseTareKg && (
+            <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
+          )}
+        </Field>
         <Field data-invalid={lessInvalid || undefined}>
           <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
           <div className="tare-input-wrap">
@@ -524,8 +424,6 @@ function ChallanRowInputs({
               suffix="kg"
               inputMode="decimal"
               placeholder="0"
-              readOnly={isPackedRow}
-              data-readonly={isPackedRow ? "" : undefined}
               value={tareValue}
               aria-invalid={lessInvalid || undefined}
               aria-describedby={lessDescribedBy}
@@ -585,8 +483,6 @@ function ChallanRowInputs({
             id={conesId}
             suffix="cones"
             inputMode="numeric"
-            readOnly={isPackedRow}
-            data-readonly={isPackedRow ? "" : undefined}
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
             aria-describedby={errors.cones ? `${conesId}-error` : undefined}
@@ -603,7 +499,6 @@ function ChallanRowInputs({
 
 const ChallanEntryRow = memo(function ChallanEntryRow({
   row,
-  stock,
   index,
   canRemove,
   qualityOptions,
@@ -614,7 +509,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
   onRemove,
 }: {
   row: ChallanItemDraft;
-  stock?: StockChoice[];
   index: number;
   canRemove: boolean;
   qualityOptions: PickerOption[];
@@ -626,8 +520,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
 }) {
   const boxNoId = useId();
   const lotNoId = useId();
-  const denierId = useId();
-  const colorId = useId();
   const bagsId = useId();
   const conesId = useId();
   const grossId = useId();
@@ -643,14 +535,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
       : breakdown.mode === "formula" && breakdown.formulaLessKg > 0
         ? formatKgInput(breakdown.formulaLessKg)
         : "";
-  const hasStock = Boolean(stock);
-  // A picked packed box keeps its saved weights and ignores the header tare.
-  const isPackedRow = Boolean(row.sourceBatchId);
-  const stockLinked = hasStock && Boolean(row.sourceBatchId);
-  const selectedColorName = row.colorId
-    ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
-      (row.colorLabel || "Selected shade"))
-    : "Undyed / Raw";
   // A negative net is fixed in the less weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const baseInvalid = Boolean(errors.baseTareKg);
@@ -665,100 +549,71 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
   return (
     <tr className="entry-row" aria-label={itemLabel}>
       <td>
-        <div className="entry-row-index">
-          {index + 1}
-          {row.sourceBatchId && <Badge variant="secondary">Packed</Badge>}
-        </div>
+        <div className="entry-row-index">{index + 1}</div>
       </td>
       <td>
-        {stockLinked ? (
-          <div className="entry-cell-readonly" id={boxNoId}>
-            {row.boxNo || (row.sourceBatchId ? "Loose lot" : "-")}
-          </div>
-        ) : (
-          <Input
-            id={boxNoId}
-            aria-label={`Box number, ${itemLabel}`}
-            value={row.boxNo}
-            enterKeyHint="next"
-            maxLength={32}
-            placeholder="Optional"
-            className="tabular-nums"
-            onChange={(event) => patch({ boxNo: event.target.value })}
-          />
+        <Input
+          id={boxNoId}
+          aria-label={`Box number, ${itemLabel}`}
+          value={row.boxNo}
+          enterKeyHint="next"
+          maxLength={32}
+          placeholder="Optional"
+          className="tabular-nums"
+          onChange={(event) => patch({ boxNo: event.target.value })}
+        />
+      </td>
+      <td>
+        <Input
+          id={lotNoId}
+          aria-label={`Lot number, ${itemLabel}`}
+          value={row.lotNo}
+          required={!row.boxNo.trim()}
+          enterKeyHint="next"
+          maxLength={60}
+          placeholder="e.g. KS-1048"
+          className="tabular-nums"
+          aria-invalid={Boolean(errors.lotNo) || undefined}
+          aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+          onChange={(event) => patch({ lotNo: event.target.value })}
+        />
+        {errors.lotNo && (
+          <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
         )}
       </td>
       <td>
-        {stockLinked ? (
-          <div className="entry-cell-readonly" id={lotNoId}>
-            {row.lotNo || "-"}
-          </div>
-        ) : (
-          <>
-            <Input
-              id={lotNoId}
-              aria-label={`Lot number, ${itemLabel}`}
-              value={row.lotNo}
-              required={!row.boxNo.trim()}
-              enterKeyHint="next"
-              maxLength={60}
-              placeholder="e.g. KS-1048"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.lotNo) || undefined}
-              aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
-              onChange={(event) => patch({ lotNo: event.target.value })}
-            />
-            {errors.lotNo && (
-              <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-            )}
-          </>
-        )}
+        <PickerField
+          label="Denier / quality"
+          accessibleLabel={`Denier / quality, ${itemLabel}`}
+          hideLabel
+          value={row.denier || null}
+          options={qualityOptions}
+          placeholder="Choose"
+          error={errors.denier}
+          required
+          onChange={(denier) => patch({ denier: denier ?? "" })}
+        />
       </td>
       <td>
-        {stockLinked ? (
-          <div className="entry-cell-readonly" id={denierId}>
-            {row.denier || "Not specified"}
-          </div>
-        ) : (
-          <PickerField
-            label="Denier / quality"
-            accessibleLabel={`Denier / quality, ${itemLabel}`}
-            hideLabel
-            value={row.denier || null}
-            options={qualityOptions}
-            placeholder="Choose"
-            error={errors.denier}
-            required
-            onChange={(denier) => patch({ denier: denier ?? "" })}
-          />
-        )}
-      </td>
-      <td>
-        {stockLinked ? (
-          <div className="entry-cell-readonly" id={colorId}>
-            {selectedColorName}
-          </div>
-        ) : (
-          <PickerField
-            label="Color"
-            accessibleLabel={`Color, ${itemLabel}`}
-            hideLabel
-            value={row.colorId}
-            options={colorOptions}
-            placeholder="Undyed / Raw"
-            optional
-            clearLabel="Undyed / Raw"
-            onChange={(colorId) =>
-              patch({
-                colorId,
-                colorLabel: colorId
-                  ? (colorOptions.find((option) => option.id === colorId)
-                      ?.name ?? "")
-                  : "",
-              })
-            }
-          />
-        )}
+        <PickerField
+          label="Color"
+          accessibleLabel={`Color, ${itemLabel}`}
+          hideLabel
+          value={row.colorId}
+          options={colorOptions}
+          placeholder="Undyed / Raw"
+          optional
+          clearLabel="Undyed / Raw"
+          onChange={(colorId) =>
+            patch({
+              colorId,
+              colorLabel: colorId
+                ? (colorOptions.find((option) => option.id === colorId)?.name ??
+                  "")
+                : "",
+            })
+          }
+        />
       </td>
       <td className="entry-cell-num">
         <WeightInput
@@ -766,8 +621,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           label="Gross weight"
           aria-label={`Gross weight, ${itemLabel}`}
           showUnit
-          readOnly={isPackedRow}
-          data-readonly={isPackedRow ? "" : undefined}
           required
           value={row.grossKg}
           aria-invalid={Boolean(errors.grossKg) || undefined}
@@ -779,29 +632,19 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
         )}
       </td>
       <td className="entry-cell-num">
-        {isPackedRow ? (
-          <div className="entry-cell-readonly">-</div>
-        ) : (
-          <>
-            <UnitSuffixInput
-              id={baseId}
-              aria-label={`Base tare, ${itemLabel}`}
-              suffix="kg"
-              inputMode="decimal"
-              placeholder="0"
-              value={row.baseTareKg}
-              aria-invalid={baseInvalid || undefined}
-              aria-describedby={
-                errors.baseTareKg ? `${baseId}-error` : undefined
-              }
-              onChange={(baseTareKg) => patch({ baseTareKg })}
-            />
-            {errors.baseTareKg && (
-              <FieldError id={`${baseId}-error`}>
-                {errors.baseTareKg}
-              </FieldError>
-            )}
-          </>
+        <UnitSuffixInput
+          id={baseId}
+          aria-label={`Base tare, ${itemLabel}`}
+          suffix="kg"
+          inputMode="decimal"
+          placeholder="0"
+          value={row.baseTareKg}
+          aria-invalid={baseInvalid || undefined}
+          aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
+          onChange={(baseTareKg) => patch({ baseTareKg })}
+        />
+        {errors.baseTareKg && (
+          <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
         )}
       </td>
       <td className="entry-cell-num">
@@ -812,8 +655,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
             suffix="kg"
             inputMode="decimal"
             placeholder="0"
-            readOnly={isPackedRow}
-            data-readonly={isPackedRow ? "" : undefined}
             value={tareValue}
             aria-invalid={lessInvalid || undefined}
             aria-describedby={lessDescribedBy}
@@ -869,8 +710,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           aria-label={`Cones, ${itemLabel}`}
           suffix="cones"
           inputMode="numeric"
-          readOnly={isPackedRow}
-          data-readonly={isPackedRow ? "" : undefined}
           value={row.cones}
           aria-invalid={Boolean(errors.cones) || undefined}
           aria-describedby={errors.cones ? `${conesId}-error` : undefined}
@@ -907,245 +746,11 @@ type RowSheetState = {
   errors: RowErrors;
 };
 
-/** A row that sends one whole packed box, filled from its stock batch. */
-function createPackedBoxRow(
-  item: StockChoice,
-  colorLabel: string,
-): ChallanItemDraft {
-  const box = item.box;
-  return {
-    ...createItemRow(),
-    sourceBatchId: item.id,
-    boxNo: box?.boxNo ?? "",
-    lotNo: item.lotNo ?? "",
-    denier: item.denier ?? "",
-    colorId: item.colorId,
-    colorLabel,
-    cones: box ? String(box.cones) : "",
-    grossKg: box ? formatKgInput(box.grossKg) : "",
-    lessKg: box ? formatKgInput(box.lessKg) : "",
-  };
-}
-
-/** True while a row still holds nothing staff typed or picked. */
-function isBlankRow(row: ChallanItemDraft): boolean {
-  return !(
-    row.sourceBatchId ||
-    row.boxNo.trim() ||
-    row.lotNo.trim() ||
-    row.denier.trim() ||
-    row.colorId ||
-    row.bags.trim() ||
-    row.cones.trim() ||
-    row.grossKg.trim() ||
-    row.baseTareKg.trim() ||
-    row.lessKg?.trim()
-  );
-}
-
-/**
- * Picks several unused packed boxes at once, one checklist for the whole
- * challan. Wide places the launcher on the page's top action row beside Save
- * and opens a popover; phone keeps it beside Add item and opens the same
- * checklist as a bottom island.
- */
-function PackedBoxPicker({
-  boxes,
-  colorNameById,
-  onPick,
-  disabled,
-  wide,
-}: {
-  boxes: readonly StockChoice[];
-  colorNameById: ReadonlyMap<string, string>;
-  onPick: (ids: readonly string[]) => void;
-  disabled?: boolean;
-  /** Page action row: the trigger matches the header buttons. */
-  wide?: boolean;
-}) {
-  const phone = useFormFactor();
-  const [open, setOpen] = useState(false);
-  const [checked, setChecked] = useState<readonly string[]>([]);
-  const [search, setSearch] = useState("");
-  const count = checked.length;
-  const change = (next: boolean) => {
-    if (!next) {
-      setChecked([]);
-      setSearch("");
-    }
-    setOpen(next);
-  };
-  const toggle = (id: string) =>
-    setChecked((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id],
-    );
-  // Typing narrows the list locally; every loaded box stays pickable.
-  const filteredBoxes = useMemo(() => {
-    const needle = foldSearch(search.trim());
-    if (!needle) return boxes;
-    return boxes.filter((item) => {
-      const box = item.box;
-      if (!box) return false;
-      return foldSearch(
-        [
-          box.boxNo,
-          item.lotNo ?? "",
-          item.denier ?? "",
-          item.colorId ? (colorNameById.get(item.colorId) ?? "") : "",
-        ].join(" "),
-      ).includes(needle);
-    });
-  }, [boxes, search, colorNameById]);
-  const confirm = () => {
-    if (!checked.length) return;
-    // Rows land in checklist order, not the order boxes were ticked in.
-    onPick(
-      boxes.filter((item) => checked.includes(item.id)).map((item) => item.id),
-    );
-    change(false);
-  };
-  const confirmLabel = count
-    ? `Add ${count} ${count === 1 ? "box" : "boxes"}`
-    : "Add boxes";
-  const trigger = (
-    <Button
-      type="button"
-      variant="outline"
-      size={wide ? "default" : "sm"}
-      disabled={disabled}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={phone ? () => setOpen(true) : undefined}
-    >
-      <Boxes aria-hidden />
-      Pick packed boxes
-    </Button>
-  );
-  const searchField = (
-    <Input
-      type="search"
-      value={search}
-      placeholder="Search box, lot or denier"
-      aria-label="Search packed boxes"
-      autoComplete="off"
-      enterKeyHint="search"
-      maxLength={160}
-      onChange={(event) => setSearch(event.target.value)}
-    />
-  );
-  const list = (
-    <ul className="draft-pick-list">
-      {filteredBoxes.map((item) => {
-        const box = item.box;
-        if (!box) return null;
-        const facts = [
-          item.lotNo || "No lot",
-          item.denier,
-          box.cones > 0 && `${box.cones} cones`,
-          `${fmtKg(box.grossKg)} kg gross`,
-          item.colorId
-            ? (colorNameById.get(item.colorId) ?? "Selected shade")
-            : "Undyed / Raw",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <li key={item.id}>
-            <label className="draft-pick-row">
-              <Checkbox
-                checked={checked.includes(item.id)}
-                onChange={() => toggle(item.id)}
-              />
-              <span className="draft-pick-text">
-                <span className="draft-pick-name">{box.boxNo}</span>
-                <span className="draft-pick-facts">{facts}</span>
-              </span>
-            </label>
-          </li>
-        );
-      })}
-    </ul>
-  );
-
-  if (phone) {
-    return (
-      <>
-        {trigger}
-        <Dialog open={open} onOpenChange={change}>
-          <DialogContent
-            presentation="form"
-            showCloseButton={false}
-            className="row-sheet"
-          >
-            <SheetTopBar
-              title="Pick packed boxes"
-              back={{ label: "Cancel", onClick: () => change(false) }}
-              action={{
-                label: confirmLabel,
-                onClick: confirm,
-                disabled: count === 0,
-              }}
-            />
-            <div className="row-sheet-body">
-              <DialogDescription className="row-sheet-intro">
-                Boxes already on this challan are not listed.
-              </DialogDescription>
-              <div className="row-sheet-fields ring-room">
-                {searchField}
-                {list}
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </>
-    );
-  }
-
-  return (
-    <Popover open={open} onOpenChange={change}>
-      <PopoverTrigger render={trigger} />
-      <PopoverContent
-        align="start"
-        collisionPadding={12}
-        className="draft-pick-popover"
-      >
-        <PopoverTitle className="sr-only">Pick packed boxes</PopoverTitle>
-        <p className="draft-pick-hint">
-          Boxes already on this challan are not listed.
-        </p>
-        {searchField}
-        {list}
-        <div className="draft-pick-actions">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => change(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={count === 0}
-            onClick={confirm}
-          >
-            {confirmLabel}
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 export function ChallanForm({
   companyId,
   initialDraft,
   draft = null,
   prefillOrderId = null,
-  prefillReceiveId = null,
   onBack,
   onSaved,
   onPrintSaved,
@@ -1156,9 +761,6 @@ export function ChallanForm({
   draft?: ChallanDraftRecord | null;
   /** Order a link opened this new challan with (`?orderId=`). */
   prefillOrderId?: string | null;
-  /** Job-work receive whose available packed boxes a link opened this challan
-   *  with (`?receiveId=`). */
-  prefillReceiveId?: string | null;
   onBack: () => void;
   onSaved: () => void;
   /** Prints the challan a save just confirmed, by its saved id. */
@@ -1292,16 +894,6 @@ export function ChallanForm({
     if (code === LEGACY_RETURN_SERIES) return code;
     return code && !RESERVED_SERIES_CODES.has(code) ? code : null;
   });
-  // Delivery challans can send packed boxes; Custom challans keep loose rows
-  // only. Editing reads the stock against this challan, so its own boxes stay
-  // visible to the rows that already send them.
-  const stockQuery = useOperationStock(
-    "challan",
-    companyId,
-    challanType !== "custom",
-    initialDraft?.id,
-  );
-  const stock = stockQuery.data?.stock;
   const [customHeading, setCustomHeading] = useState(
     draftFields?.customHeading ?? initialDraft?.customHeading ?? "",
   );
@@ -1330,7 +922,6 @@ export function ChallanForm({
   // address after mount so the next New challan starts clean.
   const [prefill] = useState(() => ({
     orderId: prefillOrderId,
-    receiveId: prefillReceiveId,
   }));
   const [orderId, setOrderId] = useState<string | null>(
     draftFields?.orderId ?? initialDraft?.orderId ?? prefill.orderId,
@@ -1347,7 +938,6 @@ export function ChallanForm({
         return phoneAtMount() ? [] : [createItemRow()];
       return draftFields.rows.map((row) => ({
         key: row.key || randomId(),
-        sourceBatchId: row.sourceBatchId,
         boxNo: row.boxNo,
         lotNo: row.lotNo,
         denier: row.denier,
@@ -1380,13 +970,6 @@ export function ChallanForm({
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
 
-  // A receive link reads its record by id, so boxes past the first stock page
-  // still prefill.
-  const receivePrefillQuery = useOperationRecord(
-    "job_work_receive",
-    companyId,
-    prefill.receiveId ?? null,
-  );
   const [orderSearch, setOrderSearch] = useState("");
   const orderSearchDebounced = useDebouncedValue(orderSearch);
   const ordersQuery = useInfiniteQuery({
@@ -1406,11 +989,11 @@ export function ChallanForm({
     ...orderDetailQuery(account, companyId, orderId ?? ""),
     enabled: Boolean(account && companyId && orderId),
   });
-  // A link can open this form already pointed at an order or job-work receive.
-  // Its prefill lands before the discard baseline, so following a link never
-  // reads as unsaved typing.
+  // A link can open this form already pointed at an order. Its prefill lands
+  // before the discard baseline, so following a link never reads as unsaved
+  // typing.
   const prefillActive = Boolean(
-    !initialDraft && !draftRecord && (prefill.orderId || prefill.receiveId),
+    !initialDraft && !draftRecord && prefill.orderId,
   );
   const [prefillDone, setPrefillDone] = useState(!prefillActive);
 
@@ -1458,7 +1041,6 @@ export function ChallanForm({
   );
 
   const phone = useFormFactor();
-  const wide = useWideLayout();
   const typeLabelId = useId();
   const typeNoteId = `${typeLabelId}-note`;
   const rowsErrorId = useId();
@@ -1472,44 +1054,6 @@ export function ChallanForm({
   // for: the record the server confirmed and whether to print it afterwards.
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
-
-  const stockById = useMemo(
-    () => new Map((stock ?? []).map((item) => [item.id, item])),
-    [stock],
-  );
-  // Batches this challan already sends. A packed box cannot go twice, so a
-  // primitive key freezes every sibling row's set unless a packed choice changes.
-  const packedBatchKey = useMemo(() => {
-    const entries: string[] = [];
-    for (const item of rows) {
-      if (!item.sourceBatchId) continue;
-      const match = stockById.get(item.sourceBatchId);
-      if (match?.box || item.boxNo.trim()) {
-        entries.push(`${item.key}:${item.sourceBatchId}`);
-      }
-    }
-    return entries.join("\n");
-  }, [rows, stockById]);
-  const packedBatchIds = useMemo<ReadonlySet<string>>(() => {
-    if (!packedBatchKey) return EMPTY_BATCH_IDS;
-    const used = new Set<string>();
-    for (const entry of packedBatchKey.split("\n")) {
-      const sep = entry.indexOf(":");
-      if (sep >= 0) used.add(entry.slice(sep + 1));
-    }
-    return used;
-  }, [packedBatchKey]);
-  // Packed boxes this challan does not already send, ready to add in one go.
-  // Custom challans never offer packed boxes.
-  const unusedPackedBoxes = useMemo(
-    () =>
-      challanType === "custom"
-        ? []
-        : (stock ?? []).filter(
-            (item) => item.box && !packedBatchIds.has(item.id),
-          ),
-    [stock, packedBatchIds, challanType],
-  );
 
   const selectedPartyRecord = useMemo(
     () =>
@@ -1613,19 +1157,10 @@ export function ChallanForm({
     applyOrderFields(order);
   };
 
-  // Custom challans are standalone: drop any Order link and packed-box rows,
-  // keeping the loose weight rows staff typed.
+  // Custom challans are standalone: drop any Order link.
   const clearCustomLinks = useCallback(() => {
     setOrderId(null);
     setOrderNo("");
-    setRows((current) => {
-      const loose = current.filter((row) => !row.sourceBatchId);
-      if (loose.length === current.length) return current;
-      return loose.length ? loose : [createItemRow()];
-    });
-    setRowSheet(null);
-    setRowErrors({});
-    setRowsError(null);
   }, []);
 
   // A deep-linked order fills its blanks once its detail arrives. Orders
@@ -1640,53 +1175,15 @@ export function ChallanForm({
     applyOrderFields(order);
   }, [orderDetail.data, orderId, applyOrderFields]);
 
-  // A link can prefill the order or the packed boxes of one job-work
-  // receive. It lands before the discard baseline, so it never reads as typing.
+  // A deep-linked order settles before the discard baseline is captured, so
+  // following a link never reads as unsaved typing.
   useEffect(() => {
     if (prefillDone) return;
     const linkedOrderId = prefill.orderId;
-    const linkedReceiveId = prefill.receiveId;
     const custom = challanType === "custom";
     const orderSettled =
       custom || !linkedOrderId || orderDetail.isSuccess || orderDetail.isError;
-    const receiveSettled =
-      custom ||
-      !linkedReceiveId ||
-      receivePrefillQuery.isSuccess ||
-      receivePrefillQuery.isError;
-    const stockSettled =
-      custom || !linkedReceiveId || stockQuery.isSuccess || stockQuery.isError;
-    if (!orderSettled || !receiveSettled || !stockSettled) return;
-    const receive = custom ? undefined : receivePrefillQuery.data?.record;
-    if (receive) {
-      setOrderId((current) => current ?? receive.orderId);
-      setOrderNo((current) => current || receive.orderNo);
-      if (receive.orderId) linkedOrderRef.current = receive.orderId;
-      // The receive's own packed boxes carry its id as their source record.
-      const picked = (stockQuery.data?.stock ?? []).flatMap((item) => {
-        if (!item.box || item.sourceRecordId !== linkedReceiveId) return [];
-        return [
-          createPackedBoxRow(
-            item,
-            item.colorId ? (colorNameById.get(item.colorId) ?? "") : "",
-          ),
-        ];
-      });
-      if (picked.length) {
-        setRows((current) => {
-          const blankKey =
-            current.length === 1 && current[0] && isBlankRow(current[0])
-              ? current[0].key
-              : null;
-          return [
-            ...(blankKey
-              ? current.filter((row) => row.key !== blankKey)
-              : current),
-            ...picked,
-          ];
-        });
-      }
-    }
+    if (!orderSettled) return;
     setPrefillDone(true);
   }, [
     prefillDone,
@@ -1694,13 +1191,6 @@ export function ChallanForm({
     challanType,
     orderDetail.isSuccess,
     orderDetail.isError,
-    receivePrefillQuery.isSuccess,
-    receivePrefillQuery.isError,
-    receivePrefillQuery.data,
-    stockQuery.isSuccess,
-    stockQuery.isError,
-    stockQuery.data,
-    colorNameById,
   ]);
 
   /** Built-in types plus every custom numbering series from Challan
@@ -1787,7 +1277,6 @@ export function ChallanForm({
     () =>
       rows.some((row) =>
         Boolean(
-          row.sourceBatchId ||
           row.boxNo.trim() ||
           row.lotNo.trim() ||
           row.denier.trim() ||
@@ -1889,38 +1378,6 @@ export function ChallanForm({
     // A rejected draft keeps the island and its errors.
     if (!commitRowSheet()) return;
     setRowSheet({ key: null, draft: createItemRow(), errors: {} });
-  };
-
-  // Several packed boxes land as one whole-box row each. The challan's one
-  // untouched starting row makes way for them instead of leaving a blank item.
-  const addPackedBoxRows = (ids: readonly string[]) => {
-    const picked: ChallanItemDraft[] = [];
-    for (const id of ids) {
-      const item = stockById.get(id);
-      if (!item?.box) continue;
-      picked.push(
-        createPackedBoxRow(
-          item,
-          item.colorId ? (colorNameById.get(item.colorId) ?? "") : "",
-        ),
-      );
-    }
-    if (!picked.length) return;
-    setRowsError(null);
-    const blankKey =
-      rows.length === 1 && rows[0] && isBlankRow(rows[0]) ? rows[0].key : null;
-    setRows((current) => [
-      ...(blankKey ? current.filter((row) => row.key !== blankKey) : current),
-      ...picked,
-    ]);
-    if (blankKey) {
-      setRowErrors((current) => {
-        if (!current[blankKey]) return current;
-        const next = { ...current };
-        delete next[blankKey];
-        return next;
-      });
-    }
   };
 
   const handleSaveDraft = () => {
@@ -2078,14 +1535,13 @@ export function ChallanForm({
             : row.lessKg.trim() === ""
               ? ""
               : formatKgInput(typedKg(row.lessKg) ?? 0),
-        sourceBatchId: challanType === "custom" ? null : row.sourceBatchId,
         colorLabel: row.colorId
           ? (colorNameById.get(row.colorId) ?? row.colorLabel)
           : "",
       })),
     });
     if (!parsed.success) {
-      toast.error("Check the challan series, stock and item weights");
+      toast.error("Check the challan series and item weights");
       return;
     }
     save(
@@ -2147,19 +1603,6 @@ export function ChallanForm({
           <OperationSaveRecovery {...operationSave} />
           {!recovery && (
             <>
-              {/* Wide leads with the packed-box launcher; phones keep it
-                    beside Add item and the pinned bar holds saves only. */}
-              {wide &&
-                challanType !== "custom" &&
-                unusedPackedBoxes.length > 0 && (
-                  <PackedBoxPicker
-                    boxes={unusedPackedBoxes}
-                    colorNameById={colorNameById}
-                    onPick={addPackedBoxRows}
-                    disabled={locked}
-                    wide
-                  />
-                )}
               {!initialDraft && (
                 <Button
                   type="button"
@@ -2211,7 +1654,7 @@ export function ChallanForm({
           handleSubmit();
         }}
       >
-        <div className="receipt-details-grid">
+        <div className="receipt-details-grid challan-header-grid">
           <DateField
             label="Challan date"
             value={date}
@@ -2498,8 +1941,8 @@ export function ChallanForm({
               const colorText = row.colorId
                 ? (colorNameById.get(row.colorId) ?? row.colorLabel)
                 : "Undyed / Raw";
-              // Picked packed boxes and loose rows both keep their saved
-              // box, lot, denier and colour facts in the row itself.
+              // Each row keeps its entered box, lot, denier and colour facts
+              // in the row itself.
               const blank =
                 !row.boxNo.trim() &&
                 !row.lotNo.trim() &&
@@ -2599,7 +2042,6 @@ export function ChallanForm({
                       <ChallanEntryRow
                         key={row.key}
                         row={row}
-                        stock={stock}
                         index={index}
                         canRemove={rows.length > 1}
                         qualityOptions={qualityOptions}
@@ -2629,17 +2071,6 @@ export function ChallanForm({
                   <Plus aria-hidden />
                   Add item
                 </Button>
-                {/* Phones keep the launcher beside Add item; wide shows it on
-                    the page's top action row instead. */}
-                {!wide &&
-                  challanType !== "custom" &&
-                  unusedPackedBoxes.length > 0 && (
-                    <PackedBoxPicker
-                      boxes={unusedPackedBoxes}
-                      colorNameById={colorNameById}
-                      onPick={addPackedBoxRows}
-                    />
-                  )}
               </div>
             </>
           )}
@@ -2660,13 +2091,6 @@ export function ChallanForm({
                 <Plus aria-hidden />
                 Add item
               </Button>
-              {challanType !== "custom" && unusedPackedBoxes.length > 0 && (
-                <PackedBoxPicker
-                  boxes={unusedPackedBoxes}
-                  colorNameById={colorNameById}
-                  onPick={addPackedBoxRows}
-                />
-              )}
             </div>
           )}
         </div>
@@ -2733,7 +2157,6 @@ export function ChallanForm({
             {rowSheet && (
               <ChallanRowInputs
                 row={rowSheet.draft}
-                stock={stock}
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}
                 errors={rowSheet.errors}
