@@ -83,11 +83,11 @@
 - For whole-app UI polish, proceed with minor consistency fixes without asking first, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and three-dot row action menus listing all row options are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
-- Read `AI-MODELS.md` before starting work; it owns coordinator and sub-agent roles, model selection, sub-agent count, local compute and per-task thinking levels.
-- One capable agent handles a cohesive task end-to-end by default (research, edits, review, self-check, build, tests, visual inspection); do not over-divide a task into many tiny agents for speed.
-- Split work across multiple sub-agents working in parallel when the work is genuinely large or covers different independent tasks, keeping each agent's scope whole, without overlapping edits, and with each sub-agent reviewing and verifying its own work end-to-end.
+- Read `AI-MODELS.md` before starting work; it names the model for sub-agents.
+- The coordinator can perform work directly. It guides sub-agents, reviews their results and integrates finished work.
+- When work has multiple independent parts, summon sub-agents to handle them in parallel. Keep each scope whole, avoid overlapping edits, and have each sub-agent review and verify its own work end-to-end.
 - Honor explicit single-agent requests, skipping separate audit and final-check agents when Rohit asks for one agent.
-- Brief sub-agents to act with full agency, carry their whole scope to done, and review and verify their own work end-to-end, rather than asking the controller at every step.
+- Brief sub-agents clearly so they can act with full agency and carry their whole scope to done without asking the coordinator at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
 
@@ -291,22 +291,22 @@
 
 ## 5. Working agreement and doc ownership
 
-| File                         | Owns                                                                              |
-| ---------------------------- | --------------------------------------------------------------------------------- |
-| `AGENTS.md`                  | Agent rules and business context                                                  |
-| `AI-MODELS.md`               | Coordinator and sub-agent roles, model selection, concurrency and thinking levels |
-| `README.md`                  | Workspace map and doc index                                                       |
-| `SECURITY-REVIEW.md`         | Security controls, exposure analysis, residual risks and accepted tradeoffs       |
-| `SECURITY-DEPENDENCIES.md`   | Lockfile advisory inventory and runtime applicability                             |
-| `apps/app/spec.md`           | Business contract and technical behavior                                          |
-| `apps/app/design.md`         | Business-app UI values and screen recipes                                         |
-| `apps/app/state-machines.md` | App state machines, invariants, transition tables and concurrency/retry findings  |
-| `apps/app/backlog.md`        | Planned work and open decisions                                                   |
-| `ASSUMPTIONS.md`             | Unresolved decisions awaiting Rohit's review                                      |
-| `apps/web/APP.md`            | Website routes, content, inquiry flow and SEO                                     |
-| `apps/web/design.md`         | Website UI values and identity                                                    |
-| `design-compare/README.md`   | Scratch identity, visiting-card and print galleries                               |
-| `DEPLOY.md`                  | Operations, CI, secrets setup and backups                                         |
+| File                         | Owns                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| `AGENTS.md`                  | Agent rules and business context                                                 |
+| `AI-MODELS.md`               | Sub-agent model                                                                  |
+| `README.md`                  | Workspace map and doc index                                                      |
+| `SECURITY-REVIEW.md`         | Security controls, exposure analysis, residual risks and accepted tradeoffs      |
+| `SECURITY-DEPENDENCIES.md`   | Lockfile advisory inventory and runtime applicability                            |
+| `apps/app/spec.md`           | Business contract and technical behavior                                         |
+| `apps/app/design.md`         | Business-app UI values and screen recipes                                        |
+| `apps/app/state-machines.md` | App state machines, invariants, transition tables and concurrency/retry findings |
+| `apps/app/backlog.md`        | Planned work and open decisions                                                  |
+| `ASSUMPTIONS.md`             | Unresolved decisions awaiting Rohit's review                                     |
+| `apps/web/APP.md`            | Website routes, content, inquiry flow and SEO                                    |
+| `apps/web/design.md`         | Website UI values and identity                                                   |
+| `design-compare/README.md`   | Scratch identity, visiting-card and print galleries                              |
+| `DEPLOY.md`                  | Operations, CI, secrets setup and backups                                        |
 
 - Finish each task before starting dependent work. Keep docs and behavior aligned.
 - Never read, open, echo, copy or commit `.env*` or `.dev.vars` files.

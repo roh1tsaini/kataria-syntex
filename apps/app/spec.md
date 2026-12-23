@@ -8,7 +8,7 @@
 
 ## Working method
 
-- Parallel helper agents handle build and review work. Roles and rules are owned by [AI-MODELS.md](../../AI-MODELS.md) and [AGENTS.md](../../AGENTS.md).
+- Agent working rules are owned by [AGENTS.md](../../AGENTS.md), and the sub-agent model is named in [AI-MODELS.md](../../AI-MODELS.md).
 
 ## People, access and Telegram control
 
