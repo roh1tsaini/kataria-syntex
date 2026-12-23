@@ -1,10 +1,12 @@
-/* Series settings uses the same master-detail frame as Settings: the type
-   list stays on the left on PC, with the selected series on the right. */
-.challan-series-dialog .settings-dialog-navigation {
+/* Series settings is a dedicated work page. Wide keeps the Settings
+   master-detail frame: the series list stays on the left, with the selected
+   series on the right. A phone keeps the series picker above the editor and
+   Save in the pinned bottom action bar. */
+.challan-series-navigation {
   gap: var(--space-4);
 }
 
-.challan-series-dialog .settings-nav-item {
+.challan-series-layout .settings-nav-item {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -71,81 +73,55 @@
   font-size: var(--text-body);
 }
 
-/* Only Series settings has explicit form actions below a scrolling rail and
-   pane. Keep its two-line heading left aligned and its actions inset, without
-   changing the general Settings dialog. */
 @media (min-width: 768px) {
-  .challan-series-dialog .settings-dialog-header {
-    align-items: flex-start;
-    gap: var(--space-1-5);
-    text-align: start;
+  /* The rail holds the series list beside the pane and stays put while the
+     page scrolls, so the selected series never slides out of reach. */
+  .challan-series-layout {
+    display: grid;
+    align-items: start;
+    grid-template-columns: fit-content(260px) minmax(0, 1fr);
   }
 
-  .challan-series-dialog .settings-dialog-header > * {
-    align-self: flex-start;
+  .challan-series-layout .settings-dialog-navigation {
+    position: sticky;
+    top: 0;
   }
 
-  .challan-series-add {
+  .challan-series-layout .challan-series-add {
     align-self: stretch;
     justify-content: flex-start;
   }
 
-  .challan-series-footer {
-    flex: 0 0 auto;
-    align-items: center;
-    padding: var(--space-grid) var(--overlay-padding);
-    border-top: var(--border-w) solid var(--border);
-    background: var(--popover);
+  .challan-series-pane {
+    min-width: 0;
+    padding-block: var(--space-4) var(--space-8);
+    padding-inline-start: var(--overlay-padding);
   }
 }
 
 @media (width < 768px) {
-  .challan-series-description {
-    margin: 0;
-    padding-inline: var(--overlay-padding);
-    text-align: start;
+  .challan-series-phone {
+    display: grid;
+    gap: var(--space-4);
   }
 
-  .challan-series-phone-choice {
+  .challan-series-picker {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--overlay-padding);
-    border-bottom: var(--border-w) solid var(--border);
-    background: var(--popover);
   }
 
-  .challan-series-phone-choice .challan-series-add {
+  .challan-series-picker .challan-series-add {
     width: 100%;
     min-height: var(--touch-min);
     justify-content: center;
   }
 
-  .challan-series-dialog .settings-dialog-body {
-    display: flex;
-    min-height: 0;
-    flex: 1 1 auto;
-    flex-direction: column;
-    overflow-x: clip;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .challan-series-dialog .settings-dialog-main,
-  .challan-series-dialog .settings-dialog-pane {
-    min-width: 0;
-  }
-
-  .challan-series-dialog .settings-dialog-pane {
-    padding: var(--overlay-padding);
-    overflow: visible;
-  }
-
-  .challan-series-dialog .draft-pair-grid {
+  .challan-series-phone .draft-pair-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .challan-series-dialog .challan-series-preview {
+  .challan-series-phone .challan-series-preview {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -156,12 +132,12 @@
     background: var(--muted);
   }
 
-  .challan-series-preview > span {
+  .challan-series-phone .challan-series-preview > span {
     overflow-wrap: anywhere;
     text-align: end;
   }
 
-  .challan-series-reset {
+  .challan-series-phone .challan-series-reset {
     min-height: var(--touch-min);
   }
 }

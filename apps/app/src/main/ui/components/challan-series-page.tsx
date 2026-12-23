@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -30,14 +30,6 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { todayIso } from "./ui/date-field";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "./ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import {
@@ -47,12 +39,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import { SheetTopBar } from "./ui/sheet-top-bar";
 import { Textarea } from "./ui/textarea";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { WorkPage } from "./work-page";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
-import "./challan-series-dialog.css";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "./challan-series-page.css";
 
 /** The job-work series offered beside the challan series even before the
  *  server has issued them, so their annual reset is configurable too. */
@@ -132,11 +125,11 @@ function sequenceFromNextNumber(
 }
 
 /**
- * A dialog meta line joins its facts with the register-card clipped-dot
+ * A page meta line joins its facts with the register-card clipped-dot
  * pattern: every fact carries its separator dot in a fixed-width box at the
  * inline start, the row shifts left by that width and the clip hides the dot
  * hanging at the start of every line, so a wrapped line begins with a word,
- * never a dot. Unlike a register card the dialog meta keeps every line
+ * never a dot. Unlike a register card the page meta keeps every line
  * visible, so it carries no two-line clamp, and no fact takes the nowrap
  * shortcut: the meta column beside the row actions is narrow, and a nowrap
  * fact wider than it would clip away text.
@@ -159,18 +152,22 @@ function SeriesMetaFacts({ facts }: { facts: readonly string[] }) {
 }
 
 /**
- * Per-company challan series settings: custom numbering series with their own
- * labels, 1 April financial-year resets and printed terms per series.
+ * Per-company challan series settings as a dedicated work page: custom
+ * numbering series with their own labels, 1 April financial-year resets and
+ * printed terms per series. Wide uses a rail-and-pane frame with the series
+ * list beside the editor; a phone puts the series picker above the editor.
+ * Cancel and Save settings share the page action bar.
  */
-export function ChallanSeriesDialog({
+export function ChallanSeriesPage({
   companyId,
-  onClose,
+  onBack,
+  onSaved,
 }: {
   companyId: string;
-  onClose: () => void;
+  onBack: () => void;
+  onSaved: () => void;
 }) {
-  const phone = useFormFactor();
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const wide = useWideLayout();
   const account = useAuth((state) => registerAccountKey(state.user));
   const today = useMemo(() => todayIso(), []);
   const settingsQuery = useQuery({
@@ -342,59 +339,60 @@ export function ChallanSeriesDialog({
     );
   };
 
-  const hasChanges =
-    Object.keys(resetOverrides).length > 0 ||
-    Object.keys(termsOverrides).length > 0 ||
-    Object.keys(prefixOverrides).length > 0 ||
-    Object.keys(suffixOverrides).length > 0 ||
-    pendingSeries.length > 0;
+  const changedRows = rows.filter((row) => {
+    const resetChanged =
+      resetValue(row.series, row.resetOnFinancialYear) !==
+      row.resetOnFinancialYear;
+    const termsChanged = termsValue(row.series, row.terms) !== row.terms;
+    const prefixChanged =
+      prefixValue(row.series, row.prefix ?? row.series) !==
+      (row.prefix ?? row.series);
+    const suffixChanged =
+      suffixValue(row.series, row.suffix ?? "") !== (row.suffix ?? "");
+    return resetChanged || termsChanged || prefixChanged || suffixChanged;
+  });
+  const hasChanges = changedRows.length > 0 || pendingSeries.length > 0;
+  // A half-filled new series panel is a draft too: leaving asks before it is
+  // thrown away, exactly like the saved series edits above it.
+  const addDraftDirty =
+    adding &&
+    (addDraft.code.trim() !== "" ||
+      addDraft.label.trim() !== "" ||
+      addDraft.prefix.trim() !== "" ||
+      addDraft.suffix.trim() !== "" ||
+      addDraft.terms.trim() !== "");
 
-  // This editor holds its own draft controller outside a work-page route.
-  // Keep that controller mounted while the editor is open so a viewport or
-  // history change cannot replace it before Save or Cancel settles the draft.
-  usePendingSaveGuard(true);
+  const { requestBack, dialog } = useDiscardGuard(
+    hasChanges || addDraftDirty,
+    onBack,
+  );
+  usePendingSaveGuard(saving);
 
   const save = async () => {
-    if (saving || !rows.length) return;
+    if (saving || !companyId || !hasChanges) return;
     // Send only series staff actually changed, so saving one toggle never
     // overwrites a concurrent edit to another series. Built-in series keep
     // their own type and label; a custom series sends its existing label and
     // type back so a terms-only edit never wipes them.
-    const changed = rows
-      .filter((row) => {
-        const resetChanged =
-          resetValue(row.series, row.resetOnFinancialYear) !==
-          row.resetOnFinancialYear;
-        const termsChanged = termsValue(row.series, row.terms) !== row.terms;
-        const prefixChanged =
-          prefixValue(row.series, row.prefix ?? row.series) !==
-          (row.prefix ?? row.series);
-        const suffixChanged =
-          suffixValue(row.series, row.suffix ?? "") !== (row.suffix ?? "");
-        return resetChanged || termsChanged || prefixChanged || suffixChanged;
-      })
-      .map((row) => {
-        const originalPrefix = row.prefix ?? row.series;
-        const prefix = prefixValue(row.series, originalPrefix);
-        return {
-          series: row.series,
-          resetOnFinancialYear: resetValue(
-            row.series,
-            row.resetOnFinancialYear,
-          ),
-          // Built-in series keep their own label, so the label goes as blank;
-          // a custom series keeps the label and type it already has.
-          label: row.isCustom ? row.label : "",
-          ...(row.isCustom && row.challanType
-            ? { challanType: row.challanType }
-            : {}),
-          terms: termsValue(row.series, row.terms),
-          // Leave an untouched default null so it keeps following the series
-          // code; a typed value, including blank, is sent as the new prefix.
-          ...(prefix !== originalPrefix ? { prefix: prefix.trim() } : {}),
-          suffix: suffixValue(row.series, row.suffix ?? "").trim(),
-        };
-      });
+    const changed = changedRows.map((row) => {
+      const originalPrefix = row.prefix ?? row.series;
+      const prefix = prefixValue(row.series, originalPrefix);
+      return {
+        series: row.series,
+        resetOnFinancialYear: resetValue(row.series, row.resetOnFinancialYear),
+        // Built-in series keep their own label, so the label goes as blank;
+        // a custom series keeps the label and type it already has.
+        label: row.isCustom ? row.label : "",
+        ...(row.isCustom && row.challanType
+          ? { challanType: row.challanType }
+          : {}),
+        terms: termsValue(row.series, row.terms),
+        // Leave an untouched default null so it keeps following the series
+        // code; a typed value, including blank, is sent as the new prefix.
+        ...(prefix !== originalPrefix ? { prefix: prefix.trim() } : {}),
+        suffix: suffixValue(row.series, row.suffix ?? "").trim(),
+      };
+    });
     const added = pendingSeries.map((draft) => ({
       series: draft.code,
       resetOnFinancialYear: draft.resetOnFinancialYear,
@@ -407,7 +405,7 @@ export function ChallanSeriesDialog({
     const payload = [...changed, ...added];
     if (!payload.length) {
       toast.info("No changes to save");
-      onClose();
+      onSaved();
       return;
     }
     setSaving(true);
@@ -419,7 +417,7 @@ export function ChallanSeriesDialog({
       });
       await invalidateOperations(companyId);
       toast.success("Series settings saved");
-      onClose();
+      onSaved();
     } catch (error) {
       setSaveError(
         friendlyError(error, "Could not save challan series settings."),
@@ -729,6 +727,7 @@ export function ChallanSeriesDialog({
               spellCheck={false}
               placeholder="e.g. EXP"
               className="tabular-nums"
+              disabled={saving}
               aria-invalid={Boolean(addError) || undefined}
               onChange={(event) => {
                 setAddDraft((current) => ({
@@ -748,6 +747,7 @@ export function ChallanSeriesDialog({
               value={addDraft.label}
               maxLength={80}
               placeholder="e.g. Export challan"
+              disabled={saving}
               onChange={(event) => {
                 setAddDraft((current) => ({
                   ...current,
@@ -796,6 +796,7 @@ export function ChallanSeriesDialog({
             <Checkbox
               id={`${addPanelId}-reset`}
               checked={addDraft.resetOnFinancialYear}
+              disabled={saving}
               onChange={(event) =>
                 setAddDraft((current) => ({
                   ...current,
@@ -815,6 +816,7 @@ export function ChallanSeriesDialog({
               maxLength={MAX_SERIES_PREFIX_LENGTH}
               placeholder="e.g. KS/"
               className="tabular-nums"
+              disabled={saving}
               onChange={(event) =>
                 setAddDraft((current) => ({
                   ...current,
@@ -831,6 +833,7 @@ export function ChallanSeriesDialog({
               maxLength={MAX_SERIES_SUFFIX_LENGTH}
               placeholder="e.g. /26"
               className="tabular-nums"
+              disabled={saving}
               onChange={(event) =>
                 setAddDraft((current) => ({
                   ...current,
@@ -854,6 +857,7 @@ export function ChallanSeriesDialog({
             value={addDraft.terms}
             rows={4}
             maxLength={4000}
+            disabled={saving}
             onChange={(event) =>
               setAddDraft((current) => ({
                 ...current,
@@ -865,11 +869,17 @@ export function ChallanSeriesDialog({
         </Field>
         {addError && <FieldError>{addError}</FieldError>}
         <div className="flex flex-wrap gap-(--space-2)">
-          <Button type="button" size="sm" onClick={addSeries}>
+          <Button type="button" size="sm" disabled={saving} onClick={addSeries}>
             <Plus aria-hidden />
             Add series
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={cancelAdd}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={saving}
+            onClick={cancelAdd}
+          >
             Cancel
           </Button>
         </div>
@@ -877,78 +887,177 @@ export function ChallanSeriesDialog({
     </section>
   );
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next && !saving) onClose();
-      }}
-    >
-      <DialogContent
-        presentation="form"
-        className="settings-dialog challan-series-dialog"
-        showCloseButton={!phone}
-        initialFocus={phone ? titleRef : undefined}
+  const seriesPicker = (
+    <div className="challan-series-picker">
+      <Field>
+        <FieldLabel id={`${addPanelId}-series-label`}>
+          Challan series
+        </FieldLabel>
+        <Select
+          items={seriesChoices}
+          value={adding ? "" : (selectedCode ?? "")}
+          onValueChange={(value) => {
+            setAdding(false);
+            setSelectedCode(value);
+          }}
+          sheetTitle="Challan series"
+        >
+          <SelectTrigger
+            aria-labelledby={`${addPanelId}-series-label`}
+            layout="field"
+          >
+            <SelectValue placeholder="Choose a series" />
+          </SelectTrigger>
+          <SelectContent>
+            {seriesChoices.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Button
+        type="button"
+        variant="outline"
+        className="challan-series-add"
+        disabled={saving || adding}
+        aria-expanded={adding}
+        aria-controls={addPanelId}
+        onClick={beginAdd}
       >
-        {phone ? (
-          <SheetTopBar
-            titleRef={titleRef}
-            title="Series settings"
-            hint={rows[0]?.financialYear}
-            back={{ label: "Cancel", onClick: onClose, disabled: saving }}
-            action={{
-              label: "Save settings",
-              onClick: () => void save(),
-              loading: saving,
-              disabled:
-                settingsQuery.isPending || rows.length === 0 || !hasChanges,
-            }}
-          />
-        ) : (
-          <DialogHeader className="settings-dialog-header">
-            <DialogTitle className="settings-dialog-section-title">
-              Series settings
-            </DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </DialogHeader>
-        )}
-        {phone && (
-          <>
-            <p className="challan-series-description text-(length:--text-body) text-muted-foreground">
-              {description}
-            </p>
-            <div className="challan-series-phone-choice">
-              <Field>
-                <FieldLabel id={`${addPanelId}-series-label`}>
-                  Challan series
-                </FieldLabel>
-                <Select
-                  items={seriesChoices}
-                  value={adding ? "" : (selectedCode ?? "")}
-                  onValueChange={(value) => {
-                    setAdding(false);
-                    setSelectedCode(value);
-                  }}
-                  sheetTitle="Challan series"
-                >
-                  <SelectTrigger
-                    aria-labelledby={`${addPanelId}-series-label`}
-                    layout="field"
-                  >
-                    <SelectValue placeholder="Choose a series" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {seriesChoices.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
+        <Plus aria-hidden />
+        Add custom series
+      </Button>
+    </div>
+  );
+
+  const loadingSkeleton = (
+    <DelayedSkeleton>
+      <div
+        role="status"
+        aria-label="Loading series…"
+        className="flex flex-col gap-(--space-2-5)"
+      >
+        {Array.from({ length: 3 }, (_, row) => (
+          <div
+            key={row}
+            aria-hidden
+            className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
+          >
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-40 max-w-full" />
+              <Skeleton className="h-3 w-56 max-w-full" />
+            </div>
+            <Skeleton className="size-5 rounded-(--shape-sm)" />
+          </div>
+        ))}
+      </div>
+    </DelayedSkeleton>
+  );
+
+  const body = (() => {
+    if (!companyId) {
+      return (
+        <ScreenNotice>Pick a company to manage challan numbering.</ScreenNotice>
+      );
+    }
+    if (settingsQuery.isError) {
+      return (
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={settingsQuery.isFetching}
+              onClick={() => void settingsQuery.refetch()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          Could not load series settings. Check your connection.
+        </ScreenNotice>
+      );
+    }
+    if (settingsQuery.isPending) return loadingSkeleton;
+    return (
+      <>
+        {saveError && <ScreenNotice tone="error">{saveError}</ScreenNotice>}
+        {wide ? (
+          <div className="challan-series-layout">
+            <nav
+              className="settings-dialog-navigation challan-series-navigation"
+              aria-label="Challan series"
+            >
+              <div className="settings-nav-group">
+                <p className="settings-nav-category">Challan types</p>
+                <div className="settings-nav-list">
+                  {rows.map((row) => {
+                    const displayLabel =
+                      JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
+                    const active =
+                      !adding && selectedRow?.series === row.series;
+                    return (
+                      <Button
+                        key={row.series}
+                        type="button"
+                        variant="ghost"
+                        className="settings-nav-item"
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => {
+                          setAdding(false);
+                          setSelectedCode(row.series);
+                        }}
+                      >
+                        <span className="challan-series-nav-copy">
+                          <span className="challan-series-nav-code">
+                            {row.series}
+                          </span>
+                          <span className="challan-series-nav-label">
+                            {displayLabel}
+                          </span>
+                        </span>
+                        {row.isCustom && (
+                          <Badge variant="secondary">Custom</Badge>
+                        )}
+                      </Button>
+                    );
+                  })}
+                  {pendingSeries.map((draft) => {
+                    const active =
+                      !adding && selectedPending?.code === draft.code;
+                    return (
+                      <Button
+                        key={draft.code}
+                        type="button"
+                        variant="ghost"
+                        className="settings-nav-item"
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => {
+                          setAdding(false);
+                          setSelectedCode(draft.code);
+                        }}
+                      >
+                        <span className="challan-series-nav-copy">
+                          <span className="challan-series-nav-code">
+                            {draft.code}
+                          </span>
+                          <span className="challan-series-nav-label">
+                            {draft.label}
+                          </span>
+                        </span>
+                        <Badge variant="secondary">New</Badge>
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
                 className="challan-series-add"
                 disabled={saving || adding}
                 aria-expanded={adding}
@@ -958,165 +1067,61 @@ export function ChallanSeriesDialog({
                 <Plus aria-hidden />
                 Add custom series
               </Button>
-            </div>
-          </>
-        )}
-        <div
-          data-slot={phone ? undefined : "dialog-body"}
-          className={phone ? "contents" : "ui-dialog-body flex-1"}
-        >
-          {settingsQuery.isError && (
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={settingsQuery.isFetching}
-                  onClick={() => void settingsQuery.refetch()}
-                >
-                  Try again
-                </Button>
-              }
+            </nav>
+            <section
+              className="challan-series-pane"
+              id={addPanelId}
+              aria-label="Selected series"
             >
-              Could not load series settings. Check your connection.
-            </ScreenNotice>
-          )}
-          {saveError && <ScreenNotice tone="error">{saveError}</ScreenNotice>}
-          {settingsQuery.isPending ? (
-            <DelayedSkeleton>
-              <div
-                role="status"
-                aria-label="Loading series…"
-                className="flex flex-col gap-(--space-2-5)"
-              >
-                {Array.from({ length: 3 }, (_, row) => (
-                  <div
-                    key={row}
-                    aria-hidden
-                    className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
-                  >
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <Skeleton className="h-4 w-40 max-w-full" />
-                      <Skeleton className="h-3 w-56 max-w-full" />
-                    </div>
-                    <Skeleton className="size-5 rounded-(--shape-sm)" />
-                  </div>
-                ))}
-              </div>
-            </DelayedSkeleton>
-          ) : (
-            <div className="settings-dialog-body">
-              {!phone && (
-                <nav
-                  className="settings-dialog-navigation"
-                  aria-label="Challan series"
-                >
-                  <div className="settings-nav-group">
-                    <p className="settings-nav-category">Challan types</p>
-                    <div className="settings-nav-list">
-                      {rows.map((row) => {
-                        const displayLabel =
-                          JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
-                        const active =
-                          !adding && selectedRow?.series === row.series;
-                        return (
-                          <Button
-                            key={row.series}
-                            type="button"
-                            variant="ghost"
-                            className="settings-nav-item"
-                            aria-current={active ? "page" : undefined}
-                            onClick={() => {
-                              setAdding(false);
-                              setSelectedCode(row.series);
-                            }}
-                          >
-                            <span className="challan-series-nav-copy">
-                              <span className="challan-series-nav-code">
-                                {row.series}
-                              </span>
-                              <span className="challan-series-nav-label">
-                                {displayLabel}
-                              </span>
-                            </span>
-                            {row.isCustom && (
-                              <Badge variant="secondary">Custom</Badge>
-                            )}
-                          </Button>
-                        );
-                      })}
-                      {pendingSeries.map((draft) => {
-                        const active =
-                          !adding && selectedPending?.code === draft.code;
-                        return (
-                          <Button
-                            key={draft.code}
-                            type="button"
-                            variant="ghost"
-                            className="settings-nav-item"
-                            aria-current={active ? "page" : undefined}
-                            onClick={() => {
-                              setAdding(false);
-                              setSelectedCode(draft.code);
-                            }}
-                          >
-                            <span className="challan-series-nav-copy">
-                              <span className="challan-series-nav-code">
-                                {draft.code}
-                              </span>
-                              <span className="challan-series-nav-label">
-                                {draft.label}
-                              </span>
-                            </span>
-                            <Badge variant="secondary">New</Badge>
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="challan-series-add"
-                    disabled={saving || adding}
-                    aria-expanded={adding}
-                    aria-controls={addPanelId}
-                    onClick={beginAdd}
-                  >
-                    <Plus aria-hidden />
-                    Add custom series
-                  </Button>
-                </nav>
-              )}
-              <section className="settings-dialog-main">
-                <div className="settings-dialog-pane" id={addPanelId}>
-                  {adding
-                    ? addForm
-                    : (selectedPendingForm ?? selectedExistingForm)}
-                </div>
-              </section>
-            </div>
-          )}
-        </div>
-        {!phone && (
-          <DialogFooter className="challan-series-footer">
-            <Button variant="outline" disabled={saving} onClick={onClose}>
-              Cancel
-            </Button>
-            <LoadingButton
-              loading={saving}
-              disabled={
-                settingsQuery.isPending || rows.length === 0 || !hasChanges
-              }
-              onClick={() => void save()}
-            >
-              Save settings
-            </LoadingButton>
-          </DialogFooter>
+              {adding ? addForm : (selectedPendingForm ?? selectedExistingForm)}
+            </section>
+          </div>
+        ) : (
+          <div className="challan-series-phone" id={addPanelId}>
+            {!adding && seriesPicker}
+            {adding ? addForm : (selectedPendingForm ?? selectedExistingForm)}
+          </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </>
+    );
+  })();
+
+  return (
+    <WorkPage
+      id="challan-series"
+      width="compact"
+      title="Series settings"
+      description={description}
+      onBack={requestBack}
+      backDisabled={saving}
+      actions={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={requestBack}
+          >
+            Cancel
+          </Button>
+          <LoadingButton
+            type="button"
+            loading={saving}
+            disabled={
+              !companyId ||
+              settingsQuery.isPending ||
+              rows.length === 0 ||
+              !hasChanges
+            }
+            onClick={() => void save()}
+          >
+            Save settings
+          </LoadingButton>
+        </>
+      }
+    >
+      {dialog}
+      {body}
+    </WorkPage>
   );
 }

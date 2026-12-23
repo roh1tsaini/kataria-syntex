@@ -424,11 +424,10 @@ const OrderLineRow = memo(function OrderLineRow({
         />
       </td>
       <td>
-        <UnitSuffixInput
-          suffix="kg"
+        <Input
           inputMode="decimal"
           value={line.kg}
-          onChange={(kg) => patch(line.key, { kg })}
+          onChange={(event) => patch(line.key, { kg: event.target.value })}
           aria-label="Target weight"
           aria-invalid={kgError ? true : undefined}
           aria-describedby={kgError ? kgErrorId : undefined}
@@ -437,11 +436,10 @@ const OrderLineRow = memo(function OrderLineRow({
         <FieldError id={kgErrorId}>{kgError}</FieldError>
       </td>
       <td>
-        <UnitSuffixInput
-          suffix="cones"
+        <Input
           inputMode="numeric"
           value={line.cones}
-          onChange={(cones) => patch(line.key, { cones })}
+          onChange={(event) => patch(line.key, { cones: event.target.value })}
           aria-label="Target cones"
           aria-invalid={conesError ? true : undefined}
           aria-describedby={conesError ? conesErrorId : undefined}
@@ -1230,7 +1228,7 @@ export function OrderForm({
                           Job worker
                         </th>
                         <th scope="col" className="entry-th-num entry-col-num">
-                          Target weight
+                          Target weight (kg)
                         </th>
                         <th
                           scope="col"

@@ -691,6 +691,53 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   await closeFilters(page);
 });
 
+test("pending register toolbar uses the loaded sort trigger geometry", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide register toolbar only");
+  const gate: { release?: () => void } = {};
+  const held = new Promise<void>((resolve) => {
+    gate.release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/orders",
+    async (route) => {
+      await held;
+      await route.fallback();
+    },
+  );
+  await page.goto("/orders");
+  const sort = page.locator(".register-sort-picker");
+  await expect(sort).toBeVisible();
+  await expect(sort).toHaveClass(/ui-select-trigger/);
+  const pending = await sort.evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const filter = button
+      .closest(".register-toolbar")
+      ?.querySelector(".register-filter-button")
+      ?.getBoundingClientRect();
+    return {
+      top: box.top,
+      bottom: box.bottom,
+      height: box.height,
+      filterTop: filter?.top,
+      filterBottom: filter?.bottom,
+      value: button.querySelector('[data-slot="select-value"]')?.className,
+      whiteSpace: getComputedStyle(button).whiteSpace,
+    };
+  });
+  expect(pending.value).toContain("ui-select-value");
+  expect(pending.top).toBeCloseTo(pending.filterTop ?? -1, 0);
+  expect(pending.bottom).toBeCloseTo(pending.filterBottom ?? -1, 0);
+  expect(pending.height).toBeGreaterThanOrEqual(36);
+  expect(pending.whiteSpace).toBe("nowrap");
+  gate.release?.();
+  await expect(
+    page.getByRole("searchbox", { name: "Search orders" }),
+  ).toBeEnabled();
+});
+
 test("recycle bin bounds cache to five pages and restores earlier rows on upward scroll", async ({
   page,
 }) => {

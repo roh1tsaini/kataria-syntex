@@ -487,21 +487,21 @@ test("challan saves without reference fields and series FY reset toggles cleanly
   // Configure DC1 financial-year reset in Series settings.
   await page.goto("/challans");
   await openChallanAction(page, "Series settings");
-  const seriesDialog = page.getByRole("dialog");
-  await expect(seriesDialog).toBeVisible();
-  const dcReset = seriesDialog.getByLabel("Reset DC1 every 1 April", {
+  const seriesPage = page.locator('[data-work-page="challan-series"]');
+  await expect(seriesPage).toBeVisible();
+  const dcReset = seriesPage.getByLabel("Reset DC1 every 1 April", {
     exact: true,
   });
   await expect(dcReset).not.toBeChecked();
   await dcReset.click();
   await expect(dcReset).toBeChecked();
-  await seriesDialog
+  await seriesPage
     .getByRole("button", {
       name: "Save settings",
       exact: true,
     })
     .click();
-  await expect(seriesDialog).toBeHidden();
+  await expect(seriesPage).toBeHidden();
 
   // Create a challan without reference fields, then save and reopen it.
   await page.goto("/challans");
@@ -564,136 +564,136 @@ test("series settings holds per-series terms and adds a custom numbering series"
 }) => {
   await page.goto("/challans");
   await openChallanAction(page, "Series settings");
-  const seriesDialog = page.getByRole("dialog");
-  await expect(seriesDialog).toBeVisible();
+  const seriesPage = page.locator('[data-work-page="challan-series"]');
+  await expect(seriesPage).toBeVisible();
 
   // Every series row carries Prefix and Suffix inputs with a live preview.
-  const dcPrefix = seriesDialog.getByLabel("Prefix for DC1", { exact: true });
-  const dcSuffix = seriesDialog.getByLabel("Suffix for DC1", { exact: true });
+  const dcPrefix = seriesPage.getByLabel("Prefix for DC1", { exact: true });
+  const dcSuffix = seriesPage.getByLabel("Suffix for DC1", { exact: true });
   await expect(dcPrefix).toHaveValue("DC1");
   await expect(dcSuffix).toHaveValue("");
   await expect(
-    seriesDialog.getByText("Preview: DC1-3", { exact: true }),
+    seriesPage.getByText("Preview: DC1-3", { exact: true }),
   ).toBeVisible();
   if (isMobile) {
-    await seriesDialog
+    await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
       .click();
     await page.getByRole("option", { name: /CH1 Custom challan/ }).click();
   } else {
-    await seriesDialog
+    await seriesPage
       .getByRole("button", { name: /CH1 Custom challan/ })
       .click();
   }
   await expect(
-    seriesDialog.getByLabel("Prefix for CH1", { exact: true }),
+    seriesPage.getByLabel("Prefix for CH1", { exact: true }),
   ).toHaveValue("CH1");
   await expect(
-    seriesDialog.getByLabel("Suffix for CH1", { exact: true }),
+    seriesPage.getByLabel("Suffix for CH1", { exact: true }),
   ).toHaveValue("");
   await expect(
-    seriesDialog.getByText("Preview: CH1-2", { exact: true }),
+    seriesPage.getByText("Preview: CH1-2", { exact: true }),
   ).toBeVisible();
   if (isMobile) {
-    await seriesDialog
+    await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
       .click();
     await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
   } else {
-    await seriesDialog
+    await seriesPage
       .getByRole("button", { name: /JW1 Job Work Challan/ })
       .click();
   }
   await expect(
-    seriesDialog.getByText("Job Work Challan (JW1)", { exact: true }).first(),
+    seriesPage.getByText("Job Work Challan (JW1)", { exact: true }).first(),
   ).toBeVisible();
   await expect(
-    seriesDialog.getByLabel("Prefix for JW1", { exact: true }),
+    seriesPage.getByLabel("Prefix for JW1", { exact: true }),
   ).toHaveValue("JW1");
   await expect(
-    seriesDialog.getByLabel("Suffix for JW1", { exact: true }),
+    seriesPage.getByLabel("Suffix for JW1", { exact: true }),
   ).toHaveValue("");
   await expect(
-    seriesDialog.getByText("Preview: JW1-4", { exact: true }),
+    seriesPage.getByText("Preview: JW1-4", { exact: true }),
   ).toBeVisible();
   if (isMobile) {
-    await seriesDialog
+    await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
       .click();
     await page.getByRole("option", { name: /DC1 Delivery challan/ }).click();
   } else {
-    await seriesDialog
+    await seriesPage
       .getByRole("button", { name: /DC1 Delivery challan/ })
       .click();
   }
   await dcPrefix.fill("KS/");
   await dcSuffix.fill("/26");
   await expect(
-    seriesDialog.getByText("Preview: KS/3/26", { exact: true }),
+    seriesPage.getByText("Preview: KS/3/26", { exact: true }),
   ).toBeVisible();
 
   // The selected series keeps its terms field beside the numbering controls.
-  const termsHint = seriesDialog.getByText(
+  const termsHint = seriesPage.getByText(
     "Printed on challans using this numbering. Leave blank to print no terms on this series.",
     { exact: true },
   );
   await expect(termsHint).toBeVisible();
   await expect(termsHint).not.toContainText("Surat");
-  await expect(seriesDialog.getByText(/Surat/)).toHaveCount(0);
-  const dcTerms = seriesDialog.getByLabel("Terms for DC1", { exact: true });
+  await expect(seriesPage.getByText(/Surat/)).toHaveCount(0);
+  const dcTerms = seriesPage.getByLabel("Terms for DC1", { exact: true });
   await expect(dcTerms).toBeVisible();
   await dcTerms.fill("1. Check material on receipt.\n2. Surat jurisdiction.");
 
   // Add a custom numbering series with its own prefix, suffix and terms.
-  await seriesDialog
+  await seriesPage
     .getByRole("button", { name: "Add custom series", exact: true })
     .click();
-  await seriesDialog.getByLabel("Series code", { exact: true }).fill("EXP");
-  await seriesDialog
+  await seriesPage.getByLabel("Series code", { exact: true }).fill("EXP");
+  await seriesPage
     .getByLabel("Name / heading", { exact: true })
     .fill("Export challan");
-  await seriesDialog.getByLabel("Prefix", { exact: true }).last().fill("EXP/");
-  await seriesDialog.getByLabel("Suffix", { exact: true }).last().fill("/26");
+  await seriesPage.getByLabel("Prefix", { exact: true }).last().fill("EXP/");
+  await seriesPage.getByLabel("Suffix", { exact: true }).last().fill("/26");
   await expect(
-    seriesDialog.getByText("Preview: EXP/1/26", { exact: true }),
+    seriesPage.getByText("Preview: EXP/1/26", { exact: true }),
   ).toBeVisible();
-  await seriesDialog
+  await seriesPage
     .getByLabel("Terms", { exact: true })
     .last()
     .fill("Export terms line.");
-  await seriesDialog
+  await seriesPage
     .getByRole("button", { name: "Add series", exact: true })
     .click();
 
   // The new series is selected in the phone picker or the wide list.
   if (isMobile) {
     await expect(
-      seriesDialog.getByRole("combobox", {
+      seriesPage.getByRole("combobox", {
         name: "Challan series",
         exact: true,
       }),
     ).toContainText("EXP Export challan");
   } else {
-    await expect(seriesDialog.getByText("EXP", { exact: true })).toBeVisible();
+    await expect(seriesPage.getByText("EXP", { exact: true })).toBeVisible();
   }
   await expect(
-    seriesDialog.getByText("Export challan", { exact: true }).first(),
+    seriesPage.getByText("Export challan", { exact: true }).first(),
   ).toBeVisible();
   await expect(
-    seriesDialog.getByText("Preview: EXP/1/26", { exact: true }).first(),
+    seriesPage.getByText("Preview: EXP/1/26", { exact: true }).first(),
   ).toBeVisible();
   await expect(
-    seriesDialog.getByText("New", { exact: true }).first(),
+    seriesPage.getByText("New", { exact: true }).first(),
   ).toBeVisible();
 
-  await seriesDialog
+  await seriesPage
     .getByRole("button", { name: "Save settings", exact: true })
     .click();
-  await expect(seriesDialog).toBeHidden();
+  await expect(seriesPage).toBeHidden();
 
   // Reopening shows the saved numbering and the custom series persisted.
   await openChallanAction(page, "Series settings");
-  const reopened = page.getByRole("dialog");
+  const reopened = page.locator('[data-work-page="challan-series"]');
   await expect(reopened).toBeVisible();
   await expect(
     reopened.getByLabel("Prefix for DC1", { exact: true }),

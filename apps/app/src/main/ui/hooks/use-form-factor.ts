@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { useShell } from "@/store/shell";
 import { hasPendingSave, subscribePendingSave } from "@/ui/lib/save-guard";
+import {
+  anyTabHasUnsavedWork,
+  subscribeWorkTabDirty,
+} from "@/ui/lib/tab-work-state";
 
 /** The one breakpoint both the CSS layout and this module read. */
 const WIDE_QUERY = "(min-width: 768px)";
@@ -21,7 +25,10 @@ function mediaList(query: string) {
 function phoneSnapshot() {
   // CSS still reflows, but swapping the shell's React tree mid-save would
   // discard its controller. Apply that presentation change once it settles.
-  if (phonePresentation === undefined || !hasPendingSave())
+  if (
+    phonePresentation === undefined ||
+    (!hasPendingSave() && !anyTabHasUnsavedWork())
+  )
     phonePresentation = !mediaList(WIDE_QUERY).matches;
   return phonePresentation;
 }
@@ -37,9 +44,11 @@ export function useFormFactor() {
 function subscribePhone(onChange: () => void) {
   const media = subscribe(WIDE_QUERY, onChange);
   const pending = subscribePendingSave(onChange);
+  const tabDirty = subscribeWorkTabDirty(onChange);
   return () => {
     media();
     pending();
+    tabDirty();
   };
 }
 

@@ -44,7 +44,7 @@ import {
   type WhatsAppCommand,
 } from "@/lib/platform-whatsapp";
 import { useShell } from "@/store/shell";
-import { WHATSAPP_TAB_PATH, useWorkTabs } from "@/store/work-tabs";
+import { WHATSAPP_TAB_PATH, hasWorkTabs, useWorkTabs } from "@/store/work-tabs";
 import { ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
@@ -99,11 +99,16 @@ import { hasOpenDialog, hasVisibleWorkPage } from "@/ui/lib/overlay-registry";
 import {
   blockWorkNavigation,
   hasPendingSave,
+  reestablishSaveTrap,
   subscribePendingSave,
   PENDING_SAVE_BLOCK_COPY,
   OPEN_WORK_PAGE_BLOCK_COPY,
 } from "@/ui/lib/save-guard";
 import { useCloseOnChoiceOpen } from "@/ui/lib/choice-open";
+import {
+  anyTabHasUnsavedWork,
+  subscribeWorkTabDirty,
+} from "@/ui/lib/tab-work-state";
 import {
   ChoiceScope,
   PageLauncher,
@@ -217,7 +222,13 @@ const NavItemLink = memo(function NavItemLink({
         tooltip.onBlur();
       }}
       onClick={(event) => {
-        if (blockWorkNavigation()) {
+        const allowTabbedTask =
+          !phone && item.to === "/settings" && hasWorkTabs();
+        if (
+          blockWorkNavigation(
+            allowTabbedTask ? { allowTabbedTask: true } : undefined,
+          )
+        ) {
           event.preventDefault();
           return;
         }
@@ -363,8 +374,12 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   // breakpoint: the hold freezes the last settled form factor instead of
   // writing state during render, which re-rendered the whole shell twice for
   // one breakpoint change.
+  const tabDirty = useSyncExternalStore(
+    subscribeWorkTabDirty,
+    anyTabHasUnsavedWork,
+  );
   const [heldPhone, setHeldPhone] = useState(phone);
-  const holdingPhone = pendingSave || hasTask;
+  const holdingPhone = pendingSave || hasTask || tabDirty;
   const workspacePhone = holdingPhone ? heldPhone : phone;
   useLayoutEffect(() => {
     if (!holdingPhone && heldPhone !== phone) setHeldPhone(phone);
@@ -1545,6 +1560,13 @@ function Shell({
     }
   });
   const settingsWide = !phone && location.pathname === "/settings";
+  const workspaceOccluded = settingsWide || choice.current !== null;
+  const previousSettingsWide = useRef(settingsWide);
+  useEffect(() => {
+    const previous = previousSettingsWide.current;
+    previousSettingsWide.current = settingsWide;
+    if (previous && !settingsWide) reestablishSaveTrap();
+  }, [settingsWide]);
   const firstPath = firstWorkPath();
   const fallbackPath = firstPath === "/settings" ? "/" : firstPath;
   const lastWorkHref = useRef(fallbackPath);
@@ -2175,7 +2197,14 @@ function Shell({
         toggleWideSidebar(false);
         return true;
       }
-      if (blockWorkNavigation()) return false;
+      const allowTabbedTask =
+        shortcut === "settings" && !phone && hasWorkTabs();
+      if (
+        blockWorkNavigation(
+          allowTabbedTask ? { allowTabbedTask: true } : undefined,
+        )
+      )
+        return false;
       if (shortcut === "search") {
         if (drawerOpenRef.current) {
           choiceOpeningRef.current = true;
@@ -2580,15 +2609,19 @@ function Shell({
                                   ? "settings-retained-workspace"
                                   : undefined
                               }
+                              inert={
+                                tabbed && workspaceOccluded ? true : undefined
+                              }
+                              aria-hidden={
+                                tabbed && workspaceOccluded ? "true" : undefined
+                              }
                             >
                               {tabbed && renderPage ? (
                                 <WorkTabPages
                                   tabs={workTabs.tabs}
                                   activeId={workTabs.activeId}
                                   renderPage={renderPage}
-                                  occluded={
-                                    settingsWide || choice.current !== null
-                                  }
+                                  occluded={workspaceOccluded}
                                 />
                               ) : (
                                 <Suspense

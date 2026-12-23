@@ -2,11 +2,8 @@
 
 import { toastError } from "@kataria-syntex/app-core/toast";
 
-import {
-  hasVisibleWorkPage,
-  isLiveElement,
-  visibleWorkPages,
-} from "@/ui/lib/overlay-registry";
+import { hasVisibleWorkPage, isLiveElement } from "@/ui/lib/overlay-registry";
+import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 
 let depth = 0;
 const listeners = new Set<() => void>();
@@ -150,6 +147,13 @@ function onPopState(event: PopStateEvent) {
     return;
   }
   const { owner, trap } = picked;
+  // Returning through an identical URL entry (for example after opening and
+  // closing a wide Settings overlay) does not leave the form, so it must not
+  // ask to discard the draft the person still has.
+  if (trap.location.href === window.location.href) {
+    refreshDiscardLocations();
+    return;
+  }
   const index = historyIndex(window.history.state);
   const delta =
     trap.location.index !== null && index !== null
@@ -254,19 +258,28 @@ export const PENDING_SAVE_BLOCK_COPY =
 /** Toast copy shown when navigation is refused under an open work page. */
 export const OPEN_WORK_PAGE_BLOCK_COPY = "Finish or close the open page first.";
 
+/** Toast copy shown when leaving would drop another tab's unsaved work. */
+export const UNSAVED_TAB_BLOCK_COPY =
+  "Finish or discard unsaved changes in the other work tab first.";
+
 /**
  * Refuses the navigation when a save is unresolved, or when a work page is
  * visible and the navigation would close it over an unfinished draft.
  * Returns true when the caller must stop (and the user was told why).
  * Dialog confirmations are handled silently by the callers' own checks.
  */
-export function blockWorkNavigation() {
+export function blockWorkNavigation(options?: { allowTabbedTask?: boolean }) {
   if (hasPendingSave()) {
     toastError(PENDING_SAVE_BLOCK_COPY);
     return true;
   }
+  if (options?.allowTabbedTask) return false;
   if (hasVisibleWorkPage()) {
     toastError(OPEN_WORK_PAGE_BLOCK_COPY);
+    return true;
+  }
+  if (anyTabHasUnsavedWork()) {
+    toastError(UNSAVED_TAB_BLOCK_COPY);
     return true;
   }
   return false;
@@ -282,10 +295,6 @@ export function blockWorkNavigation() {
 export function blockTabNavigation() {
   if (hasPendingSave()) {
     toastError(PENDING_SAVE_BLOCK_COPY);
-    return true;
-  }
-  if (visibleWorkPages().some((page) => page.querySelector("form") !== null)) {
-    toastError(OPEN_WORK_PAGE_BLOCK_COPY);
     return true;
   }
   return false;

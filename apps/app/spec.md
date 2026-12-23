@@ -140,6 +140,12 @@ flowchart TB
 - On PC, collapsing the sidebar keeps the company switcher in the top company row. It never moves down to the footer.
 - One visible title per screen and section app-wide. Anti-slop micro-copy and minimal scrollbar rules live in [design.md](design.md).
 - The phone sliding drawer uses the seamless sidebar canvas with one floating rounded app card. The phone floating primary button shrinks on scroll.
+- **Wide work tabs multitask.** On layouts with work tabs, staff can switch, open, reorder and close tabs while another tab has an open task page or unsaved form. Each tab keeps its own page, task layers, scroll position and unsaved form state, and switching tabs never turns an open task into a blocking overlay. Phone and Android layouts without work tabs keep the single-page blocking behaviour.
+- **Unsaved tab close.** Closing a tab with unsaved work first shows that tab and warns that its changes will be discarded. Cancel keeps the tab active with its draft, and confirming discards the draft and moves to the neighbouring tab. A pending or uncertain save and an open modal dialog still block tab changes until finished or closed.
+- **One editor per record.** A record or saved draft can be open for editing in only one work tab at a time. Trying to edit the same record in another tab returns to the existing editor tab and keeps the other tab's previous page. Separate new blank forms and different records may stay open in separate tabs. Server revision checks remain the final guard across windows and devices.
+- **Settings from a task.** On tabbed wide layouts, Settings opens while a task form or read-only task page is open and keeps all tabs and drafts. Closing Settings returns to the same task page and draft. A pending save or open modal dialog still blocks Settings.
+- **Protect all tabs.** Switching company is refused while any tab has unsaved work or a visible task page blocks navigation. Signing out asks before discarding unsaved work from any tab. Shrinking the window below the tabbed presentation keeps the wide workspace while any tab has unsaved work, so hidden drafts are not lost.
+- **Floating calculator and modal editors.** The floating calculator remains available beside the tabbed workspace. Masters and Color recipes edit in modal dialogs, and an open modal dialog keeps tab changes blocked so its overlay and focus stay intact.
 
 ## Masters and Color recipes
 

@@ -13,6 +13,7 @@ import {
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
 import { Button } from "@/ui/components/ui/button";
+import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import {
   InputGroup,
@@ -318,10 +319,6 @@ export function RegisterBar({
   );
 }
 
-/** `SelectTrigger`'s classes (ui/select), for the static sort trigger. */
-const SORT_TRIGGER_CLASS =
-  "flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-clip-padding bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon-size)";
-
 /**
  * The register toolbar's loading state: the route's real toolbar chrome with
  * only the fetched count still unknown. Every control is the loaded
@@ -496,7 +493,7 @@ export function PendingRegisterToolbar({
             data-slot="select-trigger"
             data-size="default"
             data-layout="content"
-            className={cn(SORT_TRIGGER_CLASS, "register-sort-picker")}
+            className={cn(SELECT_TRIGGER_CLASS, "register-sort-picker")}
             aria-label="Sort records"
             disabled
           >
@@ -504,7 +501,12 @@ export function PendingRegisterToolbar({
               className="size-(--icon-size) text-muted-foreground"
               aria-hidden
             />
-            <span data-slot="select-value">{sortLabel}</span>
+            <span
+              data-slot="select-value"
+              className="ui-select-value flex flex-1 text-left"
+            >
+              {sortLabel}
+            </span>
             <ChevronDown
               className="ui-trigger-chevron text-muted-foreground size-(--icon-size)"
               aria-hidden

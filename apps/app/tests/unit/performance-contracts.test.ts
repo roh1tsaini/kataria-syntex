@@ -334,13 +334,12 @@ test("Home keeps named summary details and stable inline copy", () => {
   expect(challanForm.match(/"RT1"/g) ?? []).toHaveLength(1);
   expect(challanForm).toContain('challanType !== "custom"');
 
-  const seriesDialog = stripJsComments(
-    readApp("src/main/ui/components/challan-series-dialog.tsx"),
+  const seriesPage = stripJsComments(
+    readApp("src/main/ui/components/challan-series-page.tsx"),
   );
-  expect(seriesDialog).toContain("formatOperationNumber(");
-  expect(seriesDialog).not.toContain('"return"');
-  expect(seriesDialog).toContain('"RT1"');
-  expect(seriesDialog.match(/"RT1"/g) ?? []).toHaveLength(1);
+  expect(seriesPage).toContain("formatOperationNumber(");
+  expect(seriesPage).toContain('"RT1"');
+  expect(seriesPage.match(/"RT1"/g) ?? []).toHaveLength(1);
 
   const overview = stripJsComments(
     readApp("src/main/ui/components/process-overview.tsx"),

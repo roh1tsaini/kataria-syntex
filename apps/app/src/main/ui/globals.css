@@ -455,6 +455,7 @@
       .work-tab,
       .work-tab-add,
       .work-tab-close,
+      .wc,
       .text-size-preset,
       .register-board-tab,
       .search-filter-option,
@@ -480,7 +481,8 @@
      `::-moz-range-thumb` in Chromium) is dropped whole, so each of these keeps
      its own rule. */
   :root[data-mode-transition] .appearance-switch::before,
-  :root[data-mode-transition] .perm-progress-segment::after {
+  :root[data-mode-transition] .perm-progress-segment::after,
+  :root[data-mode-transition] .wc::before {
     transition-property: none !important;
   }
 
@@ -603,9 +605,9 @@
      dim, with no blur behind it. */
   --overlay-scrim: var(--overlay-scrim-solid);
   --overlay-scrim-solid: rgb(15 17 28 / 46%);
-  --wc-icon: var(--foreground);
-  --wc-hover: var(--muted);
-  --wc-active: var(--secondary-hover);
+  --wc-icon: var(--muted-foreground);
+  --wc-hover: color-mix(in srgb, var(--sidebar), var(--foreground) 10%);
+  --wc-active: color-mix(in srgb, var(--sidebar), var(--foreground) 16%);
 }
 
 .dark {
@@ -1386,14 +1388,90 @@
   :is(button, input, select, textarea, [role="combobox"]) {
     forced-color-adjust: auto;
   }
+}
+
+/* Desktop caption controls (Windows and Linux). The outer button fills the
+   native hit slot; the inset pill inside carries hover, press and focus so
+   the window edge stays quiet at rest. On the wide tabbed top bar the 36px
+   pill lines up with the work tab row. */
+.wc {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: var(--wc-btn-w);
+  height: var(--wc-btn-h);
+  min-height: var(--touch-min);
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--wc-icon);
+  transition: color var(--duration-fast) var(--ease-out);
+  user-select: none;
+}
+.wc::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: calc(100% - 2 * var(--space-1));
+  height: min(var(--control-h), calc(100% - var(--space-2)));
+  border-radius: var(--radius-control);
+  background: transparent;
+  content: "";
+  translate: -50% -50%;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .wc:hover {
+    color: var(--foreground);
+  }
+  .wc:hover::before {
+    background: var(--wc-hover);
+  }
+  .wc-close:hover {
+    color: var(--wc-close-foreground);
+  }
+  .wc-close:hover::before {
+    background: var(--wc-close-hover);
+  }
+}
+.wc:active {
+  color: var(--foreground);
+}
+.wc:active::before {
+  background: var(--wc-active);
+}
+.wc-close:active {
+  color: var(--wc-close-foreground);
+}
+.wc-close:active::before {
+  background: var(--wc-close-active);
+}
+.wc:focus-visible {
+  outline: none;
+}
+.wc:focus-visible::before {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(var(--focus-outline-offset) - var(--focus-outline-w));
+}
+@media (forced-colors: active) {
   /* Desktop caption buttons keep visible glyphs and a system highlight. */
   .wc {
     color: ButtonText;
   }
-  .wc:is(:hover, :focus-visible) {
+  .wc:is(:hover, :focus-visible, :active) {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+  .wc:is(:hover, :focus-visible, :active)::before {
     forced-color-adjust: none;
     background: Highlight;
-    color: HighlightText;
+  }
+  .wc:focus-visible::before {
+    outline-color: Highlight;
   }
 }
 

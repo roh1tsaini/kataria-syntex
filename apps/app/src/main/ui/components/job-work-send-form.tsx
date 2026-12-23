@@ -77,6 +77,7 @@ import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { fmtInt } from "@kataria-syntex/shared/format";
@@ -518,7 +519,7 @@ const SendRowTableRow = memo(function SendRowTableRow({
           value={row.boxNo}
           enterKeyHint="next"
           maxLength={32}
-          placeholder="Optional"
+          placeholder="No. e.g. 12"
           className="tabular-nums"
           onChange={(event) => patch({ boxNo: event.target.value })}
         />
@@ -531,7 +532,7 @@ const SendRowTableRow = memo(function SendRowTableRow({
           required={!row.boxNo.trim()}
           enterKeyHint="next"
           maxLength={60}
-          placeholder="e.g. KS-1048"
+          placeholder="e.g. KS-1"
           className="tabular-nums"
           aria-invalid={Boolean(errors.lotNo) || undefined}
           aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
@@ -548,7 +549,7 @@ const SendRowTableRow = memo(function SendRowTableRow({
           hideLabel
           value={row.denier || null}
           options={qualityOptions}
-          placeholder="Choose denier"
+          placeholder="Choose"
           error={errors.denier}
           required
           onChange={(denier) => patch({ denier: denier ?? "" })}
@@ -561,7 +562,7 @@ const SendRowTableRow = memo(function SendRowTableRow({
           hideLabel
           value={row.colorId}
           options={colorOptions}
-          placeholder="Undyed / Raw"
+          placeholder="Undyed"
           optional
           clearLabel="Undyed / Raw"
           onChange={(colorId) =>
@@ -576,77 +577,76 @@ const SendRowTableRow = memo(function SendRowTableRow({
         />
       </td>
       <td className="entry-cell-num">
-        <WeightInput
+        <Input
           id={grossId}
-          label="Gross weight"
           aria-label={`Gross weight, ${rowLabel}`}
-          showUnit
+          inputMode="decimal"
           required
           value={row.grossKg}
           aria-invalid={Boolean(errors.grossKg) || undefined}
           aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
-          onChange={(grossKg) => patch({ grossKg })}
+          onChange={(event) => patch({ grossKg: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.grossKg && (
           <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
         )}
       </td>
       <td className="entry-cell-num">
-        <UnitSuffixInput
+        <Input
           id={lessId}
           aria-label={`Tare weight, ${rowLabel}`}
-          suffix="kg"
           inputMode="decimal"
           placeholder="0"
           value={row.lessKg}
           aria-invalid={lessInvalid || undefined}
           aria-describedby={lessDescribedBy}
-          onChange={(lessKg) => patch({ lessKg })}
+          onChange={(event) => patch({ lessKg: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.lessKg && (
           <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
         )}
       </td>
-      <td>
+      <td className="entry-cell-num">
         <div
-          className="entry-cell-derived gap-(--space-1)"
+          className="entry-cell-derived"
           id={netId}
           data-invalid={metrics.negativeNet || errors.netKg ? "" : undefined}
           data-placeholder={metrics.netKg === null ? "" : undefined}
           aria-live="polite"
         >
           <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
-          <span className="draft-derived-unit">kg</span>
         </div>
         {errors.netKg && (
           <FieldError id={netErrorId}>{errors.netKg}</FieldError>
         )}
       </td>
       <td className="entry-cell-num">
-        <UnitSuffixInput
+        <Input
           id={bagsId}
           aria-label={`Bags, ${rowLabel}`}
-          suffix="bags"
           inputMode="numeric"
           value={row.bags}
           aria-invalid={Boolean(errors.bags) || undefined}
           aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
-          onChange={(bags) => patch({ bags })}
+          onChange={(event) => patch({ bags: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.bags && (
           <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
         )}
       </td>
       <td className="entry-cell-num">
-        <UnitSuffixInput
+        <Input
           id={conesId}
           aria-label={`Cones, ${rowLabel}`}
-          suffix="cones"
           inputMode="numeric"
           value={row.cones}
           aria-invalid={Boolean(errors.cones) || undefined}
           aria-describedby={errors.cones ? `${conesId}-error` : undefined}
-          onChange={(cones) => patch({ cones })}
+          onChange={(event) => patch({ cones: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.cones && (
           <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
@@ -703,6 +703,7 @@ export function JobWorkSendForm({
   const draftRecord = draft;
   const draftFields = draftRecord;
   const [draftSaving, setDraftSaving] = useState(false);
+  usePendingSaveGuard(draftSaving);
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
   const qualities = useMasters((state) => state.qualities);
@@ -1443,13 +1444,13 @@ export function JobWorkSendForm({
                       scope="col"
                       className="entry-th-required entry-th-num entry-col-num"
                     >
-                      Gross weight
+                      Gross weight (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">
-                      Tare weight
+                      Tare weight (kg)
                     </th>
                     <th scope="col" className="entry-th-num">
-                      Net weight
+                      Net weight (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-count">
                       Bags

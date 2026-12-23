@@ -8,7 +8,6 @@ import {
 import { desktopWindow } from "@/lib/platform";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { toastError } from "@kataria-syntex/app-core/toast";
-import { cn } from "@/ui/lib/cn";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 
 /** Electron resolves overlapping drag regions in DOM order. Keep the root
@@ -18,7 +17,9 @@ import { useTooltip } from "@/ui/components/ui/tooltip";
 export const dragStyle = { WebkitAppRegion: "drag" } as CSSProperties;
 export const noDragStyle = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
-/** Caption glyphs use the same native window-control geometry on every route. */
+/** Caption glyphs share one centered 16px box with rounded 1.25px strokes,
+ * so minimize, maximize, restore and close read as one balanced family on
+ * every route and stay aligned when maximize swaps to restore. */
 function CaptionGlyph({ children }: { children: ReactNode }) {
   return (
     <svg
@@ -26,7 +27,9 @@ function CaptionGlyph({ children }: { children: ReactNode }) {
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1}
+      strokeWidth={1.25}
+      strokeLinecap="round"
+      strokeLinejoin="round"
       className="size-(--icon-size)"
     >
       {children}
@@ -45,9 +48,10 @@ function ControlButton({
   onClick: () => Promise<unknown>;
   children: ReactNode;
 }) {
-  // Caption controls meet the window edge and use the native chrome tokens.
-  // The label rides the app's own tooltip on hover and keyboard focus, never
-  // the browser's native bubble; the aria-label already names the button.
+  // Caption controls fill their hit slot while the inset pill inside carries
+  // the hover, press and focus states (globals.css). The label rides the app's
+  // own tooltip on hover and keyboard focus, never the browser's native
+  // bubble; the aria-label already names the button.
   const tooltip = useTooltip(label);
   return (
     <button
@@ -59,18 +63,7 @@ function ControlButton({
           toastError("Window action failed", friendlyError(error)),
         )
       }
-      className={cn(
-        // Caption geometry: 36px tall at the window edge; the
-        // coarse-pointer 44px floor grows the touch target from below.
-        "wc grid h-(--wc-btn-h) w-(--wc-btn-w) touch-44 shrink-0 place-items-center",
-        "text-[var(--wc-icon)] transition-colors duration-(--duration-fast) ease-(--ease-out)",
-        "focus-visible:outline-solid focus-visible:outline-(length:--focus-outline-w) focus-visible:-outline-offset-(length:--focus-outline-w) focus-visible:outline-ring",
-        // One hover color per button, so the close red never competes with
-        // the neutral hover; Windows close-button red bleeds to the corner.
-        destructive
-          ? "hover:bg-wc-close-hover hover:text-wc-close-foreground active:bg-wc-close-active active:text-wc-close-foreground"
-          : "hover:bg-[var(--wc-hover)] active:bg-[var(--wc-active)]",
-      )}
+      className={destructive ? "wc wc-close" : "wc"}
     >
       {children}
     </button>
@@ -114,12 +107,14 @@ export function WindowControls() {
 
   return (
     <div
+      role="group"
+      aria-label="Window controls"
       className="fixed top-0 right-0 z-[60] flex print:hidden"
       style={noDragStyle}
     >
       <ControlButton label="Minimize" onClick={() => win.minimize()}>
         <CaptionGlyph>
-          <path d="M3 8.5h10" />
+          <path d="M3.5 8h9" />
         </CaptionGlyph>
       </ControlButton>
       <ControlButton
@@ -128,12 +123,12 @@ export function WindowControls() {
       >
         {maximized ? (
           <CaptionGlyph>
-            <path d="M5.5 2.5h8v8" />
-            <rect x="2.5" y="5.5" width="8" height="8" />
+            <path d="M5.5 5.5V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 12.5 5v4a1.5 1.5 0 0 1-1.5 1.5h-.5" />
+            <rect x="3.5" y="5.5" width="7" height="7" rx="1.4" />
           </CaptionGlyph>
         ) : (
           <CaptionGlyph>
-            <rect x="3.5" y="3.5" width="9" height="9" />
+            <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
           </CaptionGlyph>
         )}
       </ControlButton>

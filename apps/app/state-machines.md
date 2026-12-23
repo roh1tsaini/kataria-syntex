@@ -618,6 +618,10 @@ A `downloading` or `installing` status short-circuits a second start, so two tap
 
 The store holds local workspace only: no business data and no drafts. `reconcile` returns the surviving active href, or null when the active tab survived, and `useWorkTabs` replaces the route with it, so the header and the address bar never disagree.
 
+- **Switch and close:** tab selection, opening and reordering are blocked only by a pending or uncertain save or an open work dialog. Closing a clean tab removes it and selects its neighbour. Closing a dirty tab first selects it and shows a discard confirmation; Cancel keeps the tab and draft, and Close tab discards it and selects the neighbour. Dirty state is tracked per tab in [tab-work-state.ts](src/main/ui/lib/tab-work-state.ts), outside `Activity` effects, so hidden tabs stay protected.
+- **Editor ownership:** [work-tab-editor.ts](src/main/lib/work-tab-editor.ts) derives editor keys from `edit`, `draft`, `form` and `series` task layers in every tab's href. When a tab's committed URL would edit a record another tab already owns, the shell activates the owner, restores its href, and shows a notice instead of adding a second editor.
+- **Settings and workspace reset:** wide Settings opens over the retained `.settings-retained-workspace`, which is inert while covered, and returns to the exact active tab href and draft. Company switch is refused while any tab is dirty, sign out confirms discarding dirty tabs, and the phone breakpoint is held while a tab is dirty so drafts are not unmounted.
+
 ### Form state and shell preferences
 
 - In-progress form edits stay in the mounted form state; [draft-workspaces.ts](src/main/store/draft-workspaces.ts) holds the shared challan form types and numeric parser. Unsaved changes are guarded by [use-discard-guard.tsx](src/main/ui/hooks/use-discard-guard.tsx). Server-stored challan drafts live in `challan_drafts` (Challan drafts above) and are cleared on conversion, deletion or sign-out with the account query cache.

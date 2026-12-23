@@ -654,7 +654,7 @@
 
   .entry-table thead th {
     height: var(--table-head-h);
-    padding: var(--space-1-5) var(--space-2-5);
+    padding: var(--space-1-5) var(--space-2);
     border-bottom: var(--border-w) solid var(--border);
     background: var(--table-head-surface);
     color: var(--muted-foreground);
@@ -669,7 +669,7 @@
     padding-inline-start: var(--space-3);
   }
   .entry-table thead th:last-child {
-    padding-inline-end: var(--space-3);
+    padding-inline-end: var(--space-2);
   }
   /* Numeric columns read right-aligned, directly over their figures. */
   .entry-table thead th.entry-th-num {
@@ -686,19 +686,19 @@
    * Pickers need the most room for their placeholder text, counts the
    * least. */
   .entry-col-code {
-    min-width: calc(176px * var(--text-scale));
+    min-width: calc(88px * var(--text-scale));
   }
   .entry-col-picker {
-    min-width: calc(184px * var(--text-scale));
+    min-width: calc(141px * var(--text-scale));
   }
   .entry-col-num {
-    min-width: calc(144px * var(--text-scale));
+    min-width: calc(100px * var(--text-scale));
   }
   .entry-col-count {
-    min-width: calc(128px * var(--text-scale));
+    min-width: calc(76px * var(--text-scale));
   }
   .entry-col-note {
-    min-width: calc(160px * var(--text-scale));
+    min-width: calc(150px * var(--text-scale));
   }
   /* A quiet asterisk marks a required column; the header text already names
    * the field, so the mark stays decorative. */
@@ -714,13 +714,13 @@
   .entry-table tbody tr > td {
     vertical-align: top;
     overflow: visible;
-    padding: var(--space-2) var(--space-2-5);
+    padding: var(--space-2);
   }
   .entry-table tbody tr > td:first-child {
     padding-inline-start: var(--space-3);
   }
   .entry-table tbody tr > td:last-child {
-    padding-inline-end: var(--space-3);
+    padding-inline-end: var(--space-2);
   }
   /* One hairline between rows, never around individual cells. */
   .entry-table tbody tr + tr > td {
@@ -944,6 +944,14 @@
     width: 100%;
     min-width: 0;
   }
+  .entry-table
+    td
+    :is(.ui-input, .ui-select-trigger, [data-slot="combobox-trigger"]) {
+    padding-inline: var(--space-2);
+  }
+  .entry-table td [data-slot="input-group-control"] {
+    padding-inline: var(--space-2);
+  }
 
   /* A textarea inside a table cell keeps flat row edges: no drag handle
    * that would break the column width or the row height. */
@@ -1010,26 +1018,34 @@
   overflow-x: clip;
 }
 
-/* Order rows carry eight columns including the job worker. The fixed layout
-   keeps the table inside its frame at every wide width and text size: the
-   shared entry table keeps its roomier defaults elsewhere, while these scoped
-   widths and density-token insets let the columns share the frame instead of
-   multiplying minimums by the text scale. */
+/* Order rows carry eight columns including the job worker. A fixed layout
+   with balanced tracks keeps every column header over its control with clean
+   gutters, while the wrap keeps its horizontal scroll on smaller PC windows.
+   The minimum keeps names, units and numbers readable instead of crushing
+   eight columns into the narrowest wide width. */
 @media (width >= 768px) {
   .order-entry-table {
     table-layout: fixed;
+    min-inline-size: 940px;
   }
   .entry-table.order-entry-table thead th,
   .entry-table.order-entry-table tbody tr > td {
-    padding-inline: var(--space-1);
+    padding-inline: var(--space-2);
   }
   .entry-table.order-entry-table thead th {
-    padding-inline: var(--space-0-5);
-    padding-block: var(--space-1-5);
+    padding-block: var(--space-2);
     white-space: normal;
     line-height: var(--leading-heading);
     vertical-align: bottom;
     overflow-wrap: break-word;
+  }
+  .entry-table.order-entry-table thead th:first-child,
+  .entry-table.order-entry-table tbody tr > td:first-child {
+    padding-inline-start: var(--space-3);
+  }
+  .entry-table.order-entry-table thead th:last-child,
+  .entry-table.order-entry-table tbody tr > td:last-child {
+    padding-inline-end: var(--space-2);
   }
   .order-entry-table thead th.entry-th-required::after {
     content: "\00a0*";
@@ -1037,50 +1053,39 @@
   .order-entry-table td .ui-input,
   .order-entry-table td .ui-select-trigger,
   .order-entry-table td [data-slot="combobox-trigger"] {
-    padding-inline: var(--space-1-5) var(--space-1);
+    padding-inline: var(--space-2);
     font-size: var(--text-body);
   }
   .order-entry-table td [data-slot="input-group-control"] {
-    padding-inline: var(--space-1) var(--space-0-5);
-    font-size: var(--text-body);
-  }
-  .order-entry-table td [data-slot="input-group-addon"] {
-    padding-inline-end: 0;
-    font-size: var(--text-meta);
-  }
-  .order-entry-table td .ui-input-group-button {
-    margin-inline-end: 0;
+    padding-inline: var(--space-2);
   }
   .order-entry-table .entry-row-index {
     justify-content: center;
   }
   .order-entry-table thead th.entry-th-actions,
   .order-entry-table tbody tr > td.entry-cell-actions {
-    width: calc(var(--control-h-sm) + var(--space-1-5));
-    padding-inline: var(--space-0-5) var(--space-1);
+    width: calc(var(--control-h-sm) + 2 * var(--space-2));
+    padding-inline: var(--space-2);
   }
   .order-entry-table th:nth-child(1) {
-    width: 4.5%;
+    width: 4%;
   }
   .order-entry-table th:nth-child(2) {
-    width: 16.5%;
+    width: 18%;
   }
   .order-entry-table th:nth-child(3) {
-    width: 14.5%;
+    width: 16%;
   }
   .order-entry-table th:nth-child(4) {
-    width: 16.5%;
+    width: 16%;
   }
   .order-entry-table th:nth-child(5) {
-    width: 13.5%;
+    width: 12%;
   }
   .order-entry-table th:nth-child(6) {
-    width: 13%;
+    width: 10%;
   }
   .order-entry-table th:nth-child(7) {
-    width: 13%;
-  }
-  .order-entry-table th:nth-child(8) {
-    width: 7%;
+    width: auto;
   }
 }

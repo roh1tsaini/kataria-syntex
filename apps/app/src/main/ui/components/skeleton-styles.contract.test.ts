@@ -477,7 +477,9 @@ const INERT_MARKER_CLASSES: readonly string[] = [
 const GROUP_MARKER = /^(?:group|peer)\/[\w-]+$/;
 
 test("the eager static closure ships every stylesheet the skeletons wear", () => {
-  const closure = eagerCssFiles(ENTRY).map((path) => relative(MAIN_DIR, path));
+  const closure = eagerCssFiles(ENTRY).map((path) =>
+    relative(MAIN_DIR, path).replaceAll("\\", "/"),
+  );
   for (const required of REQUIRED_EAGER_CSS) {
     expect(
       closure,

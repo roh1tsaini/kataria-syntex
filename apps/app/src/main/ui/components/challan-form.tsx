@@ -48,6 +48,7 @@ import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
@@ -558,7 +559,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           value={row.boxNo}
           enterKeyHint="next"
           maxLength={32}
-          placeholder="Optional"
+          placeholder="No. e.g. 12"
           className="tabular-nums"
           onChange={(event) => patch({ boxNo: event.target.value })}
         />
@@ -571,7 +572,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           required={!row.boxNo.trim()}
           enterKeyHint="next"
           maxLength={60}
-          placeholder="e.g. KS-1048"
+          placeholder="e.g. KS-1"
           className="tabular-nums"
           aria-invalid={Boolean(errors.lotNo) || undefined}
           aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
@@ -601,7 +602,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           hideLabel
           value={row.colorId}
           options={colorOptions}
-          placeholder="Undyed / Raw"
+          placeholder="Undyed"
           optional
           clearLabel="Undyed / Raw"
           onChange={(colorId) =>
@@ -616,32 +617,32 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
         />
       </td>
       <td className="entry-cell-num">
-        <WeightInput
+        <Input
           id={grossId}
-          label="Gross weight"
           aria-label={`Gross weight, ${itemLabel}`}
-          showUnit
+          inputMode="decimal"
           required
           value={row.grossKg}
           aria-invalid={Boolean(errors.grossKg) || undefined}
           aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
-          onChange={(grossKg) => patch({ grossKg })}
+          onChange={(event) => patch({ grossKg: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.grossKg && (
           <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
         )}
       </td>
       <td className="entry-cell-num">
-        <UnitSuffixInput
+        <Input
           id={baseId}
           aria-label={`Base tare, ${itemLabel}`}
-          suffix="kg"
           inputMode="decimal"
           placeholder="0"
           value={row.baseTareKg}
           aria-invalid={baseInvalid || undefined}
           aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
-          onChange={(baseTareKg) => patch({ baseTareKg })}
+          onChange={(event) => patch({ baseTareKg: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.baseTareKg && (
           <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
@@ -649,16 +650,16 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
       </td>
       <td className="entry-cell-num">
         <div className="tare-input-wrap">
-          <UnitSuffixInput
+          <Input
             id={lessId}
             aria-label={`Tare weight, ${itemLabel}`}
-            suffix="kg"
             inputMode="decimal"
             placeholder="0"
             value={tareValue}
             aria-invalid={lessInvalid || undefined}
             aria-describedby={lessDescribedBy}
-            onChange={(lessKg) => patch({ lessKg })}
+            onChange={(event) => patch({ lessKg: event.target.value })}
+            className="entry-cell-num"
           />
           <TareBreakdownTrigger
             breakdown={breakdown}
@@ -674,7 +675,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
         )}
       </td>
-      <td>
+      <td className="entry-cell-num">
         <div
           className="entry-cell-derived"
           id={netId}
@@ -683,37 +684,36 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           aria-live="polite"
         >
           <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
-          <span className="draft-derived-unit">kg</span>
         </div>
         {errors.netKg && (
           <FieldError id={netErrorId}>{errors.netKg}</FieldError>
         )}
       </td>
       <td className="entry-cell-num">
-        <UnitSuffixInput
+        <Input
           id={bagsId}
           aria-label={`Bags, ${itemLabel}`}
-          suffix="bags"
           inputMode="numeric"
           value={row.bags}
           aria-invalid={Boolean(errors.bags) || undefined}
           aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
-          onChange={(bags) => patch({ bags })}
+          onChange={(event) => patch({ bags: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.bags && (
           <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
         )}
       </td>
       <td className="entry-cell-num">
-        <UnitSuffixInput
+        <Input
           id={conesId}
           aria-label={`Cones, ${itemLabel}`}
-          suffix="cones"
           inputMode="numeric"
           value={row.cones}
           aria-invalid={Boolean(errors.cones) || undefined}
           aria-describedby={errors.cones ? `${conesId}-error` : undefined}
-          onChange={(cones) => patch({ cones })}
+          onChange={(event) => patch({ cones: event.target.value })}
+          className="entry-cell-num"
         />
         {errors.cones && (
           <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
@@ -777,6 +777,7 @@ export function ChallanForm({
   const draftFields = draftRecord;
   const [reason, setReason] = useState("");
   const [draftSaving, setDraftSaving] = useState(false);
+  usePendingSaveGuard(draftSaving);
   const partyMastersQuery = useQuery({
     ...masterListQuery(account, "party"),
     enabled: Boolean(account),
@@ -2015,16 +2016,16 @@ export function ChallanForm({
                         scope="col"
                         className="entry-th-required entry-th-num entry-col-num"
                       >
-                        Gross weight
+                        Gross weight (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-num">
-                        Base tare
+                        Base tare (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-num">
-                        Tare weight
+                        Tare weight (kg)
                       </th>
                       <th scope="col" className="entry-th-num">
-                        Net weight
+                        Net weight (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-count">
                         Bags

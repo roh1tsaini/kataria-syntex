@@ -43,16 +43,17 @@ import {
 import { fmtCount, fmtInt } from "@kataria-syntex/shared/format";
 import { lazyRoute } from "@/lib/lazy-route";
 
-const loadChallanSeriesDialog = () =>
-  import("@/ui/components/challan-series-dialog").then((module) => ({
-    default: module.ChallanSeriesDialog,
+const loadChallanSeriesPage = () =>
+  import("@/ui/components/challan-series-page").then((module) => ({
+    default: module.ChallanSeriesPage,
   }));
-const ChallanSeriesDialog = lazyRoute(loadChallanSeriesDialog);
-// The series dialog opens from the header menu, so the chunk warms on the
+const ChallanSeriesPage = lazyRoute(loadChallanSeriesPage);
+// The series page opens from the header menu, so the chunk warms on the
 // menu trigger's hover instead of the tap that opens it.
-const prefetchChallanSeriesDialog = () => {
-  void ChallanSeriesDialog.preload().catch(() => {});
+const prefetchChallanSeriesPage = () => {
+  void ChallanSeriesPage.preload().catch(() => {});
 };
+
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 import {
   forgetChallanDraft,
@@ -139,11 +140,14 @@ import {
 } from "@/ui/lib/work-layers";
 
 type ChallanLayer =
-  { kind: "new" } | { kind: "view" | "edit" | "history" | "draft"; id: string };
+  | { kind: "new" }
+  | { kind: "series" }
+  | { kind: "view" | "edit" | "history" | "draft"; id: string };
 
 const challanLayers = createWorkLayers<ChallanLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
+    if (part === "series") return { kind: "series" };
     const match = /^(view|edit|history|draft):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
     const [, kind, id] = match;
@@ -156,7 +160,10 @@ const challanLayers = createWorkLayers<ChallanLayer>(
       return null;
     return { kind, id };
   },
-  (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
+  (layer) =>
+    layer.kind === "new" || layer.kind === "series"
+      ? layer.kind
+      : `${layer.kind}:${layer.id}`,
 );
 
 function draftTitle(draft: ChallanDraftRecord): string {
@@ -599,7 +606,14 @@ export function ChallansPage() {
         const next = new URLSearchParams(current);
         next.delete("record");
         const stack = challanLayers.parse(next.get(WORK_LAYER_PARAM));
-        if (stack.some((layer) => layer.kind !== "new" && layer.id === record))
+        if (
+          stack.some(
+            (layer) =>
+              layer.kind !== "new" &&
+              layer.kind !== "series" &&
+              layer.id === record,
+          )
+        )
           return next;
         return challanLayers.withLayers(next, [
           ...stack,
@@ -708,7 +722,6 @@ export function ChallansPage() {
   );
 
   // Print code loads on first use, keeping it out of the register chunk.
-  const [seriesDialogOpen, setSeriesDialogOpen] = useState(false);
   const printChallan = (row: ChallanDraft, triplicate: boolean) => {
     void import("@/lib/operation-print")
       .then(({ printChallanRecord }) => printChallanRecord(row, { triplicate }))
@@ -859,14 +872,14 @@ export function ChallansPage() {
             title="Challans"
             action={
               <>
-                {/* Hover intent on the menu trigger warms the series dialog's
+                {/* Hover intent on the menu trigger warms the series page's
                  * chunk. A focus handler would trip the accessibility rule
                  * for static elements, so the span tracks the pointer only.
                  * `contents` keeps the span out of the flex geometry, so the
                  * header action's child rules see the same shapes as before. */}
                 <span
                   className="contents"
-                  onPointerEnter={prefetchChallanSeriesDialog}
+                  onPointerEnter={prefetchChallanSeriesPage}
                 >
                   <MoreMenu
                     label="More challan actions"
@@ -876,7 +889,7 @@ export function ChallansPage() {
                         label: "Series settings",
                         icon: Settings,
                         disabled: !companyId,
-                        onSelect: () => setSeriesDialogOpen(true),
+                        onSelect: () => appendLayer({ kind: "series" }),
                       },
                       {
                         id: "sales-report",
@@ -1178,7 +1191,7 @@ export function ChallansPage() {
         const back = () => closeLayers(index);
         return (
           <div
-            key={`${layer.kind}-${layer.kind === "new" ? index : layer.id}`}
+            key={`${layer.kind}-${layer.kind === "new" || layer.kind === "series" ? index : layer.id}`}
             data-work-layer={index}
             hidden={!visible}
             inert={!visible}
@@ -1197,6 +1210,46 @@ export function ChallansPage() {
                     : "Pick a company in the company switcher, then start again."}
                 </ScreenNotice>
               </WorkPage>
+            ) : layer.kind === "series" ? (
+              <LazyLoadBoundary
+                fallback={
+                  <WorkPage
+                    id="challan-series"
+                    width="compact"
+                    title="Series settings"
+                    onBack={back}
+                  >
+                    <ScreenNotice
+                      tone="error"
+                      action={
+                        <Button variant="outline" size="sm" onClick={back}>
+                          Close
+                        </Button>
+                      }
+                    >
+                      This page could not load. Close it and try again.
+                    </ScreenNotice>
+                  </WorkPage>
+                }
+              >
+                <Suspense
+                  fallback={
+                    <WorkLayerSkeleton
+                      width="compact"
+                      hasDescription
+                      title="Series settings"
+                      actionLabel="Save settings"
+                      onBack={back}
+                    />
+                  }
+                >
+                  <ChallanSeriesPage
+                    companyId={companyId}
+                    onBack={back}
+                    onSaved={() => closeLayers(index)}
+                  />
+                </Suspense>
+              </LazyLoadBoundary>
             ) : layer.kind === "history" ? (
               <Suspense
                 fallback={
@@ -1278,42 +1331,6 @@ export function ChallansPage() {
           </div>
         );
       })}
-      {seriesDialogOpen && companyId && (
-        <LazyLoadBoundary
-          fallback={
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSeriesDialogOpen(false)}
-                >
-                  Close
-                </Button>
-              }
-            >
-              This dialog could not load. Close it and try again.
-            </ScreenNotice>
-          }
-        >
-          <Suspense
-            fallback={
-              <p
-                role="status"
-                className="p-(--space-4) text-(length:--text-meta) text-muted-foreground"
-              >
-                Loading dialog...
-              </p>
-            }
-          >
-            <ChallanSeriesDialog
-              companyId={companyId}
-              onClose={() => setSeriesDialogOpen(false)}
-            />
-          </Suspense>
-        </LazyLoadBoundary>
-      )}
     </>
   );
 }

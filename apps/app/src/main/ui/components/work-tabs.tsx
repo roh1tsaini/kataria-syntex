@@ -31,6 +31,7 @@ import {
   WHATSAPP_TAB_PATH,
   isWhatsAppTab,
   useWorkTabs,
+  workTabEditingConflict,
   type WorkTab,
 } from "@/store/work-tabs";
 import {
@@ -43,6 +44,12 @@ import {
   type WhatsAppTabBounds,
 } from "@/lib/platform-whatsapp";
 import { toast } from "@/ui/components/toast";
+import { useConfirm } from "@/ui/components/confirm-dialog";
+import {
+  clearWorkTabDirtyForTab,
+  tabHasUnsavedWork,
+  WorkTabIdContext,
+} from "@/ui/lib/tab-work-state";
 import { setToastsDocked } from "@/ui/components/toast-store";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -215,7 +222,17 @@ export function useCurrentWorkTabs(enabled: boolean) {
     }
     // Only a committed URL change replaces page content. Selecting or opening a
     // tab updates its identity first and must not sync the outgoing URL into it.
-    useWorkTabs.getState().navigate({ path, href });
+    const state = useWorkTabs.getState();
+    const owner = workTabEditingConflict(href, state.activeId);
+    if (owner) {
+      state.select(owner.id);
+      if (owner.href !== href) navigate(owner.href, { replace: true });
+      toast.info("This record is already open in another tab", {
+        description: "Continue editing there. This tab kept its previous page.",
+      });
+      return;
+    }
+    state.navigate({ path, href });
   }, [href, location.pathname, navigate, path, permitted]);
 
   return {
@@ -248,6 +265,8 @@ export function WorkTabBar({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { confirm: confirmTabClose, dialog: closeTabDialog } = useConfirm();
+  const closingTab = useRef(false);
   const currentHref = `${location.pathname}${location.search}${location.hash}`;
   const reducedMotion = useLiveReducedMotion();
   const stripRef = useRef<HTMLDivElement>(null);
@@ -675,8 +694,36 @@ export function WorkTabBar({
     if (tab.href !== currentHref) navigate(tab.href);
   }
 
-  function close(id: string, restoreFocus = false) {
-    if (tabWorkBlocked()) return;
+  async function close(id: string, restoreFocus = false) {
+    if (tabWorkBlocked() || closingTab.current) return;
+    const tab = tabs.find((item) => item.id === id);
+    if (!tab) return;
+    if (tabHasUnsavedWork(id)) {
+      closingTab.current = true;
+      try {
+        if (useWorkTabs.getState().activeId !== id) {
+          useWorkTabs.getState().select(id);
+          if (tab.href !== currentHref) navigate(tab.href);
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          );
+        }
+        const discard = await confirmTabClose({
+          title: "Close tab with unsaved changes?",
+          description:
+            "This tab has unsaved work. Closing it will discard those changes.",
+          confirmLabel: "Close tab",
+          destructive: true,
+        });
+        if (!discard) return;
+      } finally {
+        closingTab.current = false;
+      }
+    }
+    finishClose(id, restoreFocus);
+  }
+
+  function finishClose(id: string, restoreFocus = false) {
     const closingLoneTab = tabs.length === 1;
     if (!reducedMotion && !closingLoneTab) {
       const closingIndex = tabs.findIndex((tab) => tab.id === id);
@@ -714,6 +761,7 @@ export function WorkTabBar({
     const wasActive = useWorkTabs.getState().activeId === id;
     focusAfterClose.current = restoreFocus;
     useWorkTabs.getState().close(id);
+    clearWorkTabDirtyForTab(id);
     if (!wasActive) return;
     const next = useWorkTabs.getState();
     const target = next.tabs.find((tab) => tab.id === next.activeId);
@@ -836,7 +884,7 @@ export function WorkTabBar({
                   onAuxClick={(event) => {
                     if (event.button === 1) {
                       event.preventDefault();
-                      close(tab.id, false);
+                      void close(tab.id, false);
                     }
                   }}
                   onKeyDown={(event) => {
@@ -854,7 +902,7 @@ export function WorkTabBar({
                       !event.shiftKey
                     ) {
                       event.preventDefault();
-                      close(tab.id, true);
+                      void close(tab.id, true);
                       return;
                     }
                     if (
@@ -913,7 +961,7 @@ export function WorkTabBar({
                   tabIndex={-1}
                   aria-label={`Close ${item.label} tab`}
                   onClick={(event) =>
-                    close(
+                    void close(
                       tab.id,
                       event.detail === 0 ||
                         event.currentTarget.matches(":focus-visible"),
@@ -1019,6 +1067,7 @@ export function WorkTabBar({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+      {closeTabDialog}
     </div>
   );
 }
@@ -1065,6 +1114,7 @@ export function WorkTabPages({
             key={tab.id}
             tab={tab}
             visible={tab.id === activeId}
+            occluded={occluded}
             renderPage={renderPage}
           />
         ),
@@ -1652,10 +1702,13 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
 const WorkTabPage = memo(function WorkTabPage({
   tab,
   visible,
+  occluded = false,
   renderPage,
 }: {
   tab: WorkTab;
   visible: boolean;
+  /** Settings or Search covers the retained workspace. */
+  occluded?: boolean;
   renderPage: (href: string) => ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -1673,38 +1726,41 @@ const WorkTabPage = memo(function WorkTabPage({
     if (scroll.current) scroll.current.scrollTop = 0;
   }, [pathname]);
   return (
-    <div
-      ref={scroll}
-      id={paneId(tab.id)}
-      role="tabpanel"
-      aria-labelledby={tabId(tab.id)}
-      tabIndex={0}
-      hidden={!visible}
-      inert={!visible}
-      onScroll={(event) => {
-        if (visible) position.current = event.currentTarget.scrollTop;
-      }}
-      className={`shell-tab-pane${visible ? " shell-scroll" : ""}`}
-    >
-      <Activity mode={visible ? "visible" : "hidden"}>
-        <div className="shell-tab-page">
-          <Suspense
-            fallback={
-              <DelayedSkeleton>{routeSkeleton(pathname)}</DelayedSkeleton>
-            }
-          >
-            <PageTransitionStage
-              href={deferredHref}
-              phone={false}
-              scrollRef={scroll}
+    <WorkTabIdContext.Provider value={tab.id}>
+      <div
+        ref={scroll}
+        id={paneId(tab.id)}
+        role="tabpanel"
+        aria-labelledby={tabId(tab.id)}
+        tabIndex={0}
+        hidden={!visible}
+        inert={!visible || occluded}
+        aria-hidden={occluded ? "true" : undefined}
+        onScroll={(event) => {
+          if (visible) position.current = event.currentTarget.scrollTop;
+        }}
+        className={`shell-tab-pane${visible ? " shell-scroll" : ""}`}
+      >
+        <Activity mode={visible ? "visible" : "hidden"}>
+          <div className="shell-tab-page">
+            <Suspense
+              fallback={
+                <DelayedSkeleton>{routeSkeleton(pathname)}</DelayedSkeleton>
+              }
             >
-              <ErrorBoundary resetOn={deferredHref}>
-                {renderPage(deferredHref)}
-              </ErrorBoundary>
-            </PageTransitionStage>
-          </Suspense>
-        </div>
-      </Activity>
-    </div>
+              <PageTransitionStage
+                href={deferredHref}
+                phone={false}
+                scrollRef={scroll}
+              >
+                <ErrorBoundary resetOn={deferredHref}>
+                  {renderPage(deferredHref)}
+                </ErrorBoundary>
+              </PageTransitionStage>
+            </Suspense>
+          </div>
+        </Activity>
+      </div>
+    </WorkTabIdContext.Provider>
   );
 });

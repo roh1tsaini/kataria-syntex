@@ -702,7 +702,7 @@ test("workspace shows one page with floating tabs and no split actions", async (
   expect(Math.abs(connected.topbarBottom - paneTop)).toBeLessThanOrEqual(1);
 });
 
-test("open forms block tab changes and keep the entered draft", async ({
+test("open forms allow tab switching and keep each tab's draft", async ({
   page,
   isMobile,
 }) => {
@@ -713,31 +713,195 @@ test("open forms block tab changes and keep the entered draft", async ({
     name: "Open work pages",
     includeHidden: true,
   });
-  await strip.getByRole("tab", { name: "Orders", exact: true }).click();
+  const ordersTab = strip.getByRole("tab", { name: "Orders", exact: true });
+  const mastersTab = strip.getByRole("tab", { name: "Masters", exact: true });
+  await ordersTab.click();
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator(`[data-work-page="order-form"]`);
   await form.getByLabel("Target weight", { exact: false }).first().fill("42");
-  await strip
-    .getByRole("tab", { name: "Masters", exact: true, includeHidden: true })
-    .evaluate((element) => (element as HTMLButtonElement).click());
-  await expect(page).toHaveURL(/\/orders\?task=new/);
-  await page
-    .getByRole("link", { name: "Masters", exact: true, includeHidden: true })
-    .evaluate((element) => (element as HTMLAnchorElement).click());
+  await mastersTab.click();
+  await expect(page).toHaveURL(/\/masters$/);
+  await expect(form).toBeHidden();
+  await ordersTab.click();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   await expect(
     form.getByLabel("Target weight", { exact: false }).first(),
   ).toHaveValue("42");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  // A sidebar page link still replaces the open task only after closing it.
   await page
-    .getByRole("alertdialog", { name: "Discard unsaved changes?" })
-    .getByRole("button", { name: "Discard", exact: true })
-    .click();
-  await expect(form).toBeHidden();
+    .getByRole("link", { name: "Masters", exact: true, includeHidden: true })
+    .evaluate((element) => (element as HTMLAnchorElement).click());
+  await expect(page).toHaveURL(/\/orders\?task=new/);
+  await expect(form).toBeVisible();
+});
+
+test("closing a dirty inactive tab focuses it and warns before discard", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await startWork(page);
+  await openTab(page, "Masters");
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  await strip.getByRole("tab", { name: "Orders", exact: true }).click();
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = page.locator(`[data-work-page="order-form"]`);
+  await form.getByLabel("Target weight", { exact: false }).first().fill("42");
   await strip.getByRole("tab", { name: "Masters", exact: true }).click();
+  await expect(page).toHaveURL(/\/masters$/);
+  await strip
+    .getByRole("button", { name: "Close Orders tab", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/orders\?task=new/);
+  const warning = page.getByRole("alertdialog", {
+    name: "Close tab with unsaved changes?",
+  });
+  await expect(warning).toBeVisible();
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByLabel("Target weight", { exact: false }).first(),
+  ).toHaveValue("42");
+  await warning.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(warning).toBeHidden();
+  await expect(page).toHaveURL(/\/orders\?task=new/);
+  await expect(
+    form.getByLabel("Target weight", { exact: false }).first(),
+  ).toHaveValue("42");
+  await strip
+    .getByRole("button", { name: "Close Orders tab", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Close tab with unsaved changes?" })
+    .getByRole("button", { name: "Close tab", exact: true })
+    .click();
+  await expect(
+    strip.getByRole("tab", { name: "Orders", exact: true }),
+  ).toHaveCount(0);
   await expect(page).toHaveURL(/\/masters$/);
 });
 
+test("Settings opens over a dirty tab and returns to its exact task", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await startWork(page);
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = page.locator(`[data-work-page="order-form"]`);
+  const target = form.getByLabel("Target weight", { exact: false }).first();
+  await target.fill("42");
+  await page
+    .locator(".shell-sidebar-footer")
+    .getByRole("link", { name: "Settings", exact: true })
+    .click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "Close settings" }).click();
+  await expect(settings).toBeHidden();
+  await expect(page).toHaveURL(/\/orders\?task=new/);
+  await expect(
+    form.getByLabel("Target weight", { exact: false }).first(),
+  ).toHaveValue("42");
+});
+
+test("another tab cannot open the record already being edited", async ({
+  page,
+  isMobile,
+  demoApi,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  const result = (await (
+    await demoApi.request("/api/orders?company=demo-company")
+  ).json()) as { orders: { id: string; number: number }[] };
+  const order = result.orders.find((item) => item.number === 1);
+  expect(order).toBeDefined();
+  if (!order) return;
+  await page.goto(`/orders?task=detail:${order.id}`);
+  const detail = page.locator('[data-work-page="order-details"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "More order actions" }).click();
+  await page
+    .getByRole("menuitem", { name: "Edit order", exact: true })
+    .or(page.getByRole("button", { name: "Edit order", exact: true }))
+    .first()
+    .click();
+  const form = page.locator('[data-work-page="order-form"]');
+  await expect(form).toBeVisible();
+  await openTab(page, "Orders");
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  const tabs = strip.getByRole("tab", { name: "Orders", exact: true });
+  await expect(tabs).toHaveCount(2);
+  const firstTabId = await tabs.first().getAttribute("id");
+  const row = page
+    .locator(".data-table tbody tr:not(.register-virtual-spacer):visible")
+    .filter({ hasText: "ORD-1" })
+    .first();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: /^Details for / }).click();
+  const secondDetail = page.locator('[data-work-page="order-details"]:visible');
+  await expect(secondDetail).toBeVisible();
+  await secondDetail
+    .getByRole("button", { name: "More order actions" })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Edit order", exact: true })
+    .or(page.getByRole("button", { name: "Edit order", exact: true }))
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("task"))
+    .toBe(`detail:${order.id},edit:${order.id}`);
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  expect(await tabs.first().getAttribute("id")).toBe(firstTabId);
+  await expect(
+    page.locator(".toast-title").filter({
+      hasText: "This record is already open in another tab",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-work-page="order-form"]:visible'),
+  ).toHaveCount(1);
+});
+
+test("hidden dirty tabs block company changes and survive a narrow resize", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await startWork(page);
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const form = page.locator(`[data-work-page="order-form"]`);
+  await form.getByLabel("Target weight", { exact: false }).first().fill("42");
+  await openTab(page, "Masters");
+  await expect(page).toHaveURL(/\/masters$/);
+  const company = page.getByRole("combobox", { name: /^Company:/ }).first();
+  await company.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page
+    .getByRole("option", { name: "Second demo company", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/masters$/);
+  await expect(company).toContainText("Kataria Syntex");
+  await expect(
+    page.locator(".toast-title").filter({
+      hasText: "Finish or discard unsaved changes in the other work tab first.",
+    }),
+  ).toBeVisible();
+  const original = page.viewportSize();
+  if (!original) throw new Error("Missing viewport");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.locator(".work-tab").filter({ hasText: "Orders" }),
+  ).toBeHidden();
+  await page.setViewportSize(original);
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  await strip.getByRole("tab", { name: "Orders", exact: true }).click();
+  await expect(page).toHaveURL(/\/orders\?task=new/);
+  await expect(
+    form.getByLabel("Target weight", { exact: false }).first(),
+  ).toHaveValue("42");
+});
 test("closing the last default tab replaces its page DOM", async ({
   page,
   isMobile,

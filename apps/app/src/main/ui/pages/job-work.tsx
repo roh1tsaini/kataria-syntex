@@ -100,6 +100,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
+import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
@@ -133,30 +134,36 @@ import {
   sendStatus,
 } from "@/ui/components/job-work-send-details";
 
-const loadChallanSeriesDialog = () =>
-  import("@/ui/components/challan-series-dialog").then((module) => ({
-    default: module.ChallanSeriesDialog,
+const loadChallanSeriesPage = () =>
+  import("@/ui/components/challan-series-page").then((module) => ({
+    default: module.ChallanSeriesPage,
   }));
-const ChallanSeriesDialog = lazyRoute(loadChallanSeriesDialog);
-const prefetchChallanSeriesDialog = () => {
-  void ChallanSeriesDialog.preload().catch(() => {});
+const ChallanSeriesPage = lazyRoute(loadChallanSeriesPage);
+const prefetchChallanSeriesPage = () => {
+  void ChallanSeriesPage.preload().catch(() => {});
 };
 
 type JobWorkTab = "sent" | "received";
 
 type JobWorkLayer =
-  { kind: "new" } | { kind: "view" | "edit" | "history"; id: string };
+  | { kind: "new" }
+  | { kind: "series" }
+  | { kind: "view" | "edit" | "history"; id: string };
 
 const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
+    if (part === "series") return { kind: "series" };
     const match = /^(view|edit|history):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
     const [, kind, id] = match;
     if (kind !== "view" && kind !== "edit" && kind !== "history") return null;
     return { kind, id };
   },
-  (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
+  (layer) =>
+    layer.kind === "new" || layer.kind === "series"
+      ? layer.kind
+      : `${layer.kind}:${layer.id}`,
 );
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
@@ -919,7 +926,6 @@ export function JobWorkPage() {
   const phone = useFormFactor();
   const { confirm, dialog } = useConfirm();
   const closeSend = useCloseJobWorkSend(companyId ?? "");
-  const [seriesDialogOpen, setSeriesDialogOpen] = useState(false);
   const [params, setParams] = useLiveSearchParams();
   const tab = tabFromParams(params);
   const layers = useMemo(
@@ -1046,7 +1052,14 @@ export function JobWorkPage() {
         const next = new URLSearchParams(current);
         next.delete("record");
         const stack = jobWorkLayers.parse(next.get(WORK_LAYER_PARAM));
-        if (stack.some((layer) => layer.kind !== "new" && layer.id === record))
+        if (
+          stack.some(
+            (layer) =>
+              layer.kind !== "new" &&
+              layer.kind !== "series" &&
+              layer.id === record,
+          )
+        )
           return next;
         return jobWorkLayers.withLayers(next, [
           ...stack,
@@ -1402,7 +1415,7 @@ export function JobWorkPage() {
               <>
                 <span
                   className="contents"
-                  onPointerEnter={prefetchChallanSeriesDialog}
+                  onPointerEnter={prefetchChallanSeriesPage}
                 >
                   <MoreMenu
                     label="More job work actions"
@@ -1412,7 +1425,7 @@ export function JobWorkPage() {
                         label: "Series settings",
                         icon: Settings,
                         disabled: !companyId,
-                        onSelect: () => setSeriesDialogOpen(true),
+                        onSelect: () => appendLayer({ kind: "series" }),
                       },
                     ]}
                   />
@@ -1824,7 +1837,7 @@ export function JobWorkPage() {
         const close = () => closeLayers(index);
         return (
           <div
-            key={`${layer.kind}-${layer.kind === "new" ? index : layer.id}`}
+            key={`${layer.kind}-${layer.kind === "new" || layer.kind === "series" ? index : layer.id}`}
             data-work-layer={index}
             hidden={!visible}
             inert={!visible}
@@ -1843,6 +1856,46 @@ export function JobWorkPage() {
                     : "Pick a company in the company switcher, then start again."}
                 </ScreenNotice>
               </WorkPage>
+            ) : layer.kind === "series" ? (
+              <LazyLoadBoundary
+                fallback={
+                  <WorkPage
+                    id="challan-series"
+                    width="compact"
+                    title="Series settings"
+                    onBack={back}
+                  >
+                    <ScreenNotice
+                      tone="error"
+                      action={
+                        <Button variant="outline" size="sm" onClick={back}>
+                          Close
+                        </Button>
+                      }
+                    >
+                      This page could not load. Close it and try again.
+                    </ScreenNotice>
+                  </WorkPage>
+                }
+              >
+                <Suspense
+                  fallback={
+                    <WorkLayerSkeleton
+                      width="compact"
+                      hasDescription
+                      title="Series settings"
+                      actionLabel="Save settings"
+                      onBack={back}
+                    />
+                  }
+                >
+                  <ChallanSeriesPage
+                    companyId={companyId}
+                    onBack={back}
+                    onSaved={close}
+                  />
+                </Suspense>
+              </LazyLoadBoundary>
             ) : tab === "sent" ? (
               layer.kind === "history" ? (
                 <JobWorkHistoryLayer
@@ -1961,42 +2014,6 @@ export function JobWorkPage() {
           </div>
         );
       })}
-      {seriesDialogOpen && companyId && (
-        <LazyLoadBoundary
-          fallback={
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSeriesDialogOpen(false)}
-                >
-                  Close
-                </Button>
-              }
-            >
-              This dialog could not load. Close it and try again.
-            </ScreenNotice>
-          }
-        >
-          <Suspense
-            fallback={
-              <p
-                role="status"
-                className="p-(--space-4) text-(length:--text-meta) text-muted-foreground"
-              >
-                Loading dialog...
-              </p>
-            }
-          >
-            <ChallanSeriesDialog
-              companyId={companyId}
-              onClose={() => setSeriesDialogOpen(false)}
-            />
-          </Suspense>
-        </LazyLoadBoundary>
-      )}
     </>
   );
 }

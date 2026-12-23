@@ -4,6 +4,11 @@ import {
   useOverlayOwner,
   WorkPageElementRefContext,
 } from "@/ui/lib/overlay-registry";
+import {
+  clearWorkTabDirty,
+  setWorkTabDirty,
+  WorkTabIdContext,
+} from "@/ui/lib/tab-work-state";
 import { retainDiscardTrap } from "@/ui/lib/save-guard";
 
 /**
@@ -31,6 +36,7 @@ export function useDiscardGuard(
   const { confirm, dialog } = useConfirm();
   const asking = useRef(false);
   const owner = useOverlayOwner();
+  const tabId = useContext(WorkTabIdContext);
   const pageRef = useContext(WorkPageElementRefContext);
   // Callers call this hook in the component that renders their WorkPage, so
   // the hook sits above the page it guards and the context above reads null.
@@ -88,6 +94,19 @@ export function useDiscardGuard(
         markerRef.current,
     );
   }, [askOnBrowserBack, confirmDiscard, dirty, owner, pageRef]);
+
+  // Activity hides a tab by destroying its effects but keeping the DOM
+  // connected. Keep the dirty claim outside that lifecycle so a hidden tab
+  // can still be protected before it is closed or the workspace is reset.
+  useEffect(() => {
+    if (!tabId) return;
+    const marker = markerRef.current;
+    if (!marker) return;
+    setWorkTabDirty(tabId, owner, marker, dirty);
+    return () => {
+      if (!marker.isConnected) clearWorkTabDirty(tabId, owner);
+    };
+  }, [dirty, owner, tabId]);
 
   return {
     requestBack,

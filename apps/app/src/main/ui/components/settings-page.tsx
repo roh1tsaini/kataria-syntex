@@ -49,11 +49,13 @@ import {
   useUpdates,
 } from "@/store/updates";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { nearestScrollContainer } from "@/ui/components/work-page";
+import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 import {
   Dialog,
   DialogClose,
@@ -672,10 +674,21 @@ function AccountPane() {
   const logout = useAuth((state) => state.logout);
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
+  const { confirm, dialog } = useConfirm();
   if (!user) return null;
   const contact = [user.phone, user.email].filter(Boolean).join(" · ");
   async function signOut() {
     if (signingOut) return;
+    if (anyTabHasUnsavedWork()) {
+      const discard = await confirm({
+        title: "Sign out with unsaved changes?",
+        description:
+          "Open work tabs have unsaved changes. Signing out will discard them.",
+        confirmLabel: "Sign out",
+        destructive: true,
+      });
+      if (!discard) return;
+    }
     setSigningOut(true);
     try {
       await logout();
@@ -707,6 +720,7 @@ function AccountPane() {
           Sign out
         </LoadingButton>
       </div>
+      {dialog}
     </div>
   );
 }

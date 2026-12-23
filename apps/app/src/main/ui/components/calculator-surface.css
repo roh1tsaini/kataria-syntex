@@ -279,7 +279,9 @@
 }
 
 /* One finished line: the expression in muted ink, the result at medium weight
-   with tabular figures, the pair right aligned on the display's own edge. */
+   with tabular figures, the pair right aligned on the display's own edge. The
+   row spans the full width with no horizontal padding, so the figures line up
+   with the display and the keypad below. */
 .calculator-tape-line {
   display: grid;
   width: 100%;
@@ -287,7 +289,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   align-items: baseline;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) 0;
   border: var(--border-w) solid transparent;
   border-radius: var(--radius-full);
   background: transparent;
@@ -499,6 +501,12 @@
 
 .calculator-history-toggle > span {
   flex: 0 0 auto;
+}
+
+/* A tight line box keeps the count inside the compact capsule: otherwise its
+   line height alone makes History taller than Copy beside it. */
+.calculator-history-toggle .calculator-history-count {
+  line-height: 1;
 }
 
 /* The live preview is one fixed line wherever it sits: its own line under the

@@ -629,7 +629,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             value={row.boxNo}
             enterKeyHint="next"
             maxLength={32}
-            placeholder="Optional"
+            placeholder="No. e.g. 12"
             className="tabular-nums"
             onChange={(event) => onChange({ boxNo: event.target.value })}
           />
@@ -641,7 +641,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             value={row.lotNo}
             enterKeyHint="next"
             maxLength={60}
-            placeholder="e.g. KS-1048"
+            placeholder="e.g. KS-1"
             className="tabular-nums"
             aria-invalid={Boolean(errors.lotNo) || undefined}
             aria-describedby={errors.lotNo ? `${lotId}-error` : undefined}
@@ -658,7 +658,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             hideLabel
             value={row.denier || null}
             options={qualityOptions}
-            placeholder="Choose denier"
+            placeholder="Choose"
             error={errors.denier}
             required
             onChange={(denier) => onChange({ denier: denier ?? "" })}
@@ -671,7 +671,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             hideLabel
             value={row.colorId}
             options={colorOptions}
-            placeholder="Undyed / Raw"
+            placeholder="Undyed"
             optional
             clearLabel="Undyed / Raw"
             onChange={(colorId) =>
@@ -686,11 +686,10 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
           />
         </td>
         <td className="entry-cell-num">
-          <WeightInput
+          <Input
             id={grossId}
-            label="Gross weight"
             aria-label={`Gross weight, ${rowLabel}`}
-            showUnit
+            inputMode="decimal"
             required
             value={row.grossKg}
             aria-invalid={grossInvalid || undefined}
@@ -698,23 +697,24 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
               Boolean(errors.grossKg) && `${grossId}-error`,
               netProblem && row.lessKg === null && netErrorId,
             )}
-            onChange={(grossKg) => onChange({ grossKg })}
+            onChange={(event) => onChange({ grossKg: event.target.value })}
+            className="entry-cell-num"
           />
           {errors.grossKg && (
             <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
           )}
         </td>
         <td className="entry-cell-num">
-          <UnitSuffixInput
+          <Input
             id={baseId}
             aria-label={`Base tare, ${rowLabel}`}
-            suffix="kg"
             inputMode="decimal"
             placeholder="0"
             value={row.baseTareKg}
             aria-invalid={baseInvalid || undefined}
             aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
-            onChange={(baseTareKg) => onChange({ baseTareKg })}
+            onChange={(event) => onChange({ baseTareKg: event.target.value })}
+            className="entry-cell-num"
           />
           {errors.baseTareKg && (
             <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
@@ -722,10 +722,9 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
         </td>
         <td className="entry-cell-num">
           <div className="tare-input-wrap">
-            <UnitSuffixInput
+            <Input
               id={lessId}
               aria-label={`Tare weight, ${rowLabel}`}
-              suffix="kg"
               inputMode="decimal"
               placeholder="0"
               value={tareValue}
@@ -734,7 +733,8 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
                 Boolean(errors.lessKg) && `${lessId}-error`,
                 netProblem && row.lessKg !== null && netErrorId,
               )}
-              onChange={(lessKg) => onChange({ lessKg })}
+              onChange={(event) => onChange({ lessKg: event.target.value })}
+              className="entry-cell-num"
             />
             <TareBreakdownTrigger
               breakdown={breakdown}
@@ -750,11 +750,11 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
           )}
         </td>
-        <td>
+        <td className="entry-cell-num">
           <output
             id={netId}
             className={cn(
-              "entry-cell-derived gap-(--space-1)",
+              "entry-cell-derived",
               weights.netKg === null && "text-muted-foreground",
               netInvalid && "text-destructive",
             )}
@@ -763,37 +763,36 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             aria-live="polite"
           >
             <span>{weights.netKg === null ? "-" : fmtKg(weights.netKg)}</span>
-            <span className="draft-derived-unit">kg</span>
           </output>
           {errors.netKg && (
             <FieldError id={netErrorId}>{errors.netKg}</FieldError>
           )}
         </td>
         <td className="entry-cell-num">
-          <UnitSuffixInput
+          <Input
             id={bagsId}
             aria-label={`Bags, ${rowLabel}`}
-            suffix="bags"
             inputMode="numeric"
             value={row.bags}
             aria-invalid={Boolean(errors.bags) || undefined}
             aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
-            onChange={(bags) => onChange({ bags })}
+            onChange={(event) => onChange({ bags: event.target.value })}
+            className="entry-cell-num"
           />
           {errors.bags && (
             <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
           )}
         </td>
         <td className="entry-cell-num">
-          <UnitSuffixInput
+          <Input
             id={conesId}
             aria-label={`Cones, ${rowLabel}`}
-            suffix="cones"
             inputMode="numeric"
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
             aria-describedby={errors.cones ? `${conesId}-error` : undefined}
-            onChange={(cones) => onChange({ cones })}
+            onChange={(event) => onChange({ cones: event.target.value })}
+            className="entry-cell-num"
           />
           {errors.cones && (
             <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
@@ -1944,16 +1943,16 @@ export function JobWorkReceiveForm({
                       scope="col"
                       className="entry-th-required entry-th-num entry-col-num"
                     >
-                      Gross weight
+                      Gross weight (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">
-                      Base tare
+                      Base tare (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">
-                      Tare weight
+                      Tare weight (kg)
                     </th>
                     <th scope="col" className="entry-th-num">
-                      Net weight
+                      Net weight (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-count">
                       Bags

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { workTabPath } from "@/lib/work-route";
+import { workTabEditorsConflict } from "@/lib/work-tab-editor";
 
 /** A retained work tab keeps its own identity; its page may be replaced. */
 export type WorkTab = { id: string; path: string; href: string };
@@ -13,6 +14,29 @@ export const WHATSAPP_TAB_PATH = "/whatsapp-tab";
 /** True for the dedicated Desktop WhatsApp tab, whatever its id. */
 export function isWhatsAppTab(tab: Pick<WorkTab, "path">): boolean {
   return tab.path === WHATSAPP_TAB_PATH;
+}
+
+/**
+ * Another open tab that is already editing the same record, if any.
+ * `href` is the address a tab is about to show, and `exceptId` is the tab
+ * making the request, so a tab never conflicts with its own stack.
+ */
+export function workTabEditingConflict(
+  href: string,
+  exceptId: string | null,
+): WorkTab | null {
+  return (
+    useWorkTabs
+      .getState()
+      .tabs.find(
+        (tab) => tab.id !== exceptId && workTabEditorsConflict(tab.href, href),
+      ) ?? null
+  );
+}
+
+/** True only on wide layouts that currently show the work tab strip. */
+export function hasWorkTabs(): boolean {
+  return useWorkTabs.getState().activeId !== null;
 }
 
 type WorkTabs = {

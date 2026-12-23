@@ -389,33 +389,27 @@
 }
 
 @media (width >= 768px) {
-  .challan-entry-table {
-    table-layout: fixed;
-  }
+  /* Challan rows share the compact entry-table geometry. Auto layout uses
+     the shared column minimums and lets the frame scroll sideways on narrow
+     PC windows instead of squeezing controls or breaking headers apart. */
   .entry-table.challan-entry-table thead th,
   .entry-table.challan-entry-table tbody tr > td {
-    padding-inline: var(--space-1);
+    padding-inline: var(--space-2);
   }
   .entry-table.challan-entry-table thead th {
-    padding-inline: var(--space-0-5);
-    padding-block: var(--space-1-5);
-    white-space: normal;
-    line-height: var(--leading-heading);
-    vertical-align: bottom;
-    overflow-wrap: break-word;
+    padding-block: var(--space-2);
   }
-  /* Keep the required asterisk attached to the last word when a header wraps. */
   .challan-entry-table thead th.entry-th-required::after {
     content: "\00a0*";
   }
   .challan-entry-table td .ui-input,
   .challan-entry-table td .ui-select-trigger,
   .challan-entry-table td [data-slot="combobox-trigger"] {
-    padding-inline: var(--space-1-5) var(--space-1);
+    padding-inline: var(--space-2);
     font-size: var(--text-body);
   }
   .challan-entry-table td [data-slot="input-group-control"] {
-    padding-inline: var(--space-1) var(--space-0-5);
+    padding-inline: var(--space-2);
     font-size: var(--text-body);
   }
   .challan-entry-table td [data-slot="input-group-addon"] {
@@ -426,55 +420,19 @@
     margin-inline-end: 0;
   }
   .challan-entry-table .entry-cell-derived {
-    padding-inline: var(--space-1);
-    gap: var(--space-0-5);
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
     font-size: var(--text-body);
     white-space: normal;
     flex-wrap: wrap;
     overflow-wrap: anywhere;
   }
   .challan-entry-table td .tare-input-wrap {
-    gap: var(--space-0-5);
+    gap: var(--space-1);
   }
   .challan-entry-table thead th.entry-th-actions,
   .challan-entry-table tbody tr > td.entry-cell-actions {
-    width: 6.1%;
-    padding-inline: var(--space-0-5) var(--space-1);
-  }
-  .challan-entry-table th:nth-child(1) {
-    width: 3.4%;
-  }
-  .challan-entry-table th:nth-child(2) {
-    width: 6.2%;
-  }
-  .challan-entry-table th:nth-child(3) {
-    width: 5.9%;
-  }
-  .challan-entry-table th:nth-child(4) {
-    width: 10.2%;
-  }
-  .challan-entry-table th:nth-child(5) {
-    width: 8.8%;
-  }
-  .challan-entry-table th:nth-child(6) {
-    width: 9.8%;
-  }
-  .challan-entry-table th:nth-child(7) {
-    width: 8%;
-  }
-  .challan-entry-table th:nth-child(8) {
-    width: 11.5%;
-  }
-  .challan-entry-table th:nth-child(9) {
-    width: 9.8%;
-  }
-  .challan-entry-table th:nth-child(10) {
-    width: 9.5%;
-  }
-  .challan-entry-table th:nth-child(11) {
-    width: 10.8%;
-  }
-  .challan-entry-table th:nth-child(12) {
-    width: 6.1%;
+    width: 1%;
+    padding-inline: var(--space-2);
   }
 }

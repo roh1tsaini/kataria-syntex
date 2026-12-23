@@ -970,35 +970,40 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
 }) => {
   await page.goto("/job-work");
   await chooseMoreAction(page, "More job work actions", "Series settings");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
+  // Both layouts open the dedicated work page.
+  const seriesPage = page.locator('[data-work-page="challan-series"]');
+  await expect(seriesPage).toBeVisible();
+  await expect(page).toHaveURL(/task=series/);
   if (isMobile) {
-    await dialog
+    await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
       .click();
     await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
   } else {
-    await dialog.getByRole("button", { name: /JW1 Job Work Challan/ }).click();
+    await seriesPage
+      .getByRole("button", { name: /^JW1 Job Work Challan/ })
+      .click();
   }
   await expect(
-    dialog.getByText("Job Work Challan (JW1)", { exact: true }).first(),
+    seriesPage.getByText("Job Work Challan (JW1)", { exact: true }).first(),
   ).toBeVisible();
-  const prefix = dialog.getByLabel("Prefix for JW1", { exact: true });
-  const suffix = dialog.getByLabel("Suffix for JW1", { exact: true });
+  const prefix = seriesPage.getByLabel("Prefix for JW1", { exact: true });
+  const suffix = seriesPage.getByLabel("Suffix for JW1", { exact: true });
   await expect(prefix).toHaveValue("JW1");
   await expect(suffix).toHaveValue("");
   await expect(
-    dialog.getByText("Preview: JW1-4", { exact: true }),
+    seriesPage.getByText("Preview: JW1-4", { exact: true }),
   ).toBeVisible();
   await prefix.fill("KS/");
   await suffix.fill("/26");
   await expect(
-    dialog.getByText("Preview: KS/4/26", { exact: true }),
+    seriesPage.getByText("Preview: KS/4/26", { exact: true }),
   ).toBeVisible();
-  await dialog
+  await seriesPage
     .getByRole("button", { name: "Save settings", exact: true })
     .click();
-  await expect(dialog).toBeHidden();
+  await expect(seriesPage).toBeHidden();
+  await expect(page).not.toHaveURL(/task=series/);
 
   await page
     .getByRole("button", { name: "New Job Work Challan", exact: true })

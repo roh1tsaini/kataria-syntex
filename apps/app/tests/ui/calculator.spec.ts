@@ -1730,6 +1730,14 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   await row.click();
   const dialog = calculatorPanel(page);
   await expect(dialog).toBeVisible();
+  // The panel takes focus when it opens and wears the shared thin ring while
+  // it itself holds focus.
+  const shared = await sharedFocusRing(page);
+  await expect(dialog).toBeFocused();
+  expect(
+    await outlineOf(dialog),
+    "the opened panel shows the shared focus ring",
+  ).toEqual(shared);
   // The panel floats with no scrim, so the form beside it stays readable and
   // clickable while a figure is worked out.
   const search = page.getByRole("searchbox", {
@@ -1750,13 +1758,19 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   await expect(dialog).toBeVisible();
   await expect(result(dialog)).toHaveText("0");
 
-  // The panel never draws an outer ring of its own, whichever part of it holds
-  // focus: opened, clicked directly, or with a control inside it focused.
-  // Typing follows the focus, so a ring would be the only thing to lie.
+  // Only the panel's own focus paints the outer ring. A focused control
+  // inside replaces it with the control's own ring, and page focus leaves the
+  // panel unringed.
   const ringStyle = async () => (await panelFit(dialog)).ringStyle;
-  expect(await ringStyle(), "the open panel draws no outer ring").toBe("none");
+  expect(await ringStyle(), "page focus leaves the panel unringed").toBe(
+    "none",
+  );
   await dialog.click();
-  expect(await ringStyle(), "a clicked panel draws no outer ring").toBe("none");
+  await expect(dialog).toBeFocused();
+  expect(
+    await outlineOf(dialog),
+    "a panel pressed on its blank canvas shows the shared ring",
+  ).toEqual(shared);
   await focusReading(dialog);
   // Clear whatever the click above may have typed, so the sum is exact.
   await page.keyboard.press("Delete");
@@ -1766,7 +1780,9 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
     "typing reaches the focused calculator",
   ).toHaveText("9");
   await key(dialog, "4").focus();
-  expect(await ringStyle(), "a focused key never rings the panel").toBe("none");
+  expect(await ringStyle(), "a focused control replaces the panel ring").toBe(
+    "none",
+  );
   await page.keyboard.type("1");
   await expect(
     result(dialog),
@@ -2895,4 +2911,623 @@ test("wide: the panel arrives on the surface curve and stays painted through its
   });
   expect(reduced?.display).toBe("none");
   expect(reduced?.running).toBe(0);
+});
+
+/** The app's shared non-field focus ring, resolved from its own tokens. */
+async function sharedFocusRing(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.outline = "var(--focus-outline-w) solid var(--ring)";
+    probe.style.outlineOffset = "var(--focus-outline-offset)";
+    document.body.append(probe);
+    const style = getComputedStyle(probe);
+    const ring = {
+      style: style.outlineStyle,
+      width: Number.parseFloat(style.outlineWidth),
+      color: style.outlineColor,
+      offset: Number.parseFloat(style.outlineOffset),
+    };
+    probe.remove();
+    return ring;
+  });
+}
+
+/** One element's computed outline as a comparable ring record. */
+async function outlineOf(scope: Locator) {
+  return scope.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      style: style.outlineStyle,
+      width: Number.parseFloat(style.outlineWidth),
+      color: style.outlineColor,
+      offset: Number.parseFloat(style.outlineOffset),
+    };
+  });
+}
+
+/** The active element's ring and the panel ring state around it. */
+async function activeRing(page: Page, scope: Locator) {
+  const active = await page.evaluate(() => {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement)) return null;
+    const style = getComputedStyle(element);
+    return {
+      label:
+        element.getAttribute("aria-label") ||
+        (element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40),
+      focusVisible: element.matches(":focus-visible"),
+      inScope: false,
+      ring: {
+        style: style.outlineStyle,
+        width: Number.parseFloat(style.outlineWidth),
+        color: style.outlineColor,
+        offset: Number.parseFloat(style.outlineOffset),
+      },
+    };
+  });
+  if (!active) return null;
+  active.inScope = await scope.evaluate((root) =>
+    root.contains(document.activeElement),
+  );
+  return active;
+}
+
+/**
+ * The painted content of every visible button against its own box. Copy,
+ * History, Clear, Back to keypad, the title control, Close and every key are
+ * centred on both axes; right-aligned tape and history rows are measured
+ * separately.
+ */
+async function centredControls(scope: Locator) {
+  return scope.evaluate((root) => {
+    const centre = (
+      left: number,
+      right: number,
+      top: number,
+      bottom: number,
+    ) => ({
+      cx: (left + right) / 2,
+      cy: (top + bottom) / 2,
+    });
+    const out: Array<{
+      label: string;
+      dx: number;
+      dy: number;
+      width: number;
+      height: number;
+    }> = [];
+    for (const button of Array.from(root.querySelectorAll("button"))) {
+      if (
+        button.classList.contains("calculator-tape-line") ||
+        button.classList.contains("calculator-history-row")
+      )
+        continue;
+      const box = button.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) continue;
+      const boxes: Array<{
+        left: number;
+        right: number;
+        top: number;
+        bottom: number;
+      }> = [];
+      for (const node of Array.from(
+        button.querySelectorAll("svg, .calculator-history-count"),
+      )) {
+        if (node.closest(".sr-only")) continue;
+        const b = node.getBoundingClientRect();
+        if (b.width > 0 && b.height > 0)
+          boxes.push({
+            left: b.left,
+            right: b.right,
+            top: b.top,
+            bottom: b.bottom,
+          });
+      }
+      const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        if (!text.trim()) continue;
+        if (
+          node.parentElement?.closest(".sr-only") ||
+          node.parentElement?.closest(".calculator-history-count")
+        )
+          continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of Array.from(range.getClientRects())) {
+          if (rect.width === 0 && rect.height === 0) continue;
+          boxes.push({
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+          });
+        }
+      }
+      if (boxes.length === 0) continue;
+      const content = centre(
+        Math.min(...boxes.map((b) => b.left)),
+        Math.max(...boxes.map((b) => b.right)),
+        Math.min(...boxes.map((b) => b.top)),
+        Math.max(...boxes.map((b) => b.bottom)),
+      );
+      const buttonCentre = centre(box.left, box.right, box.top, box.bottom);
+      out.push({
+        label:
+          button.getAttribute("aria-label") ||
+          (button.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 32),
+        dx: content.cx - buttonCentre.cx,
+        dy: content.cy - buttonCentre.cy,
+        width: box.width,
+        height: box.height,
+      });
+    }
+    return out;
+  });
+}
+
+/** Readout, keypad, tape figures and the two utility capsules. */
+async function readoutAnchors(scope: Locator) {
+  return scope.evaluate((root) => {
+    const box = (element: Element) => {
+      const b = element.getBoundingClientRect();
+      return {
+        left: b.left,
+        right: b.right,
+        top: b.top,
+        bottom: b.bottom,
+        width: b.width,
+        height: b.height,
+        cx: b.left + b.width / 2,
+        cy: b.top + b.height / 2,
+      };
+    };
+    const textBox = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const b = range.getBoundingClientRect();
+      return {
+        left: b.left,
+        right: b.right,
+        top: b.top,
+        bottom: b.bottom,
+        cx: b.left + b.width / 2,
+        cy: b.top + b.height / 2,
+      };
+    };
+    const readout = root.querySelector(".calculator-readout");
+    const keypad = root.querySelector(".calculator-keypad");
+    const tapeResult = root.querySelector(".calculator-tape-result");
+    const tapeLine = root.querySelector(".calculator-tape-line");
+    const copy = root.querySelector(".calculator-copy");
+    const history = root.querySelector(".calculator-history-toggle");
+    if (!readout || !keypad || !copy)
+      throw new Error("The instrument needs its readout, keypad and Copy.");
+    return {
+      readoutBox: box(readout),
+      readoutText: textBox(readout),
+      keypad: box(keypad),
+      tapeResultText: tapeResult ? textBox(tapeResult) : null,
+      tapeLine: tapeLine ? box(tapeLine) : null,
+      copy: box(copy),
+      history: history ? box(history) : null,
+    };
+  });
+}
+
+/** The title cell, close circle and header band against the panel frame. */
+async function headerGeometry(scope: Locator) {
+  return scope.evaluate((root) => {
+    const rectOf = (element: Element) => {
+      const b = element.getBoundingClientRect();
+      return {
+        left: b.left,
+        right: b.right,
+        top: b.top,
+        bottom: b.bottom,
+        width: b.width,
+        height: b.height,
+        cx: b.left + b.width / 2,
+        cy: b.top + b.height / 2,
+      };
+    };
+    const box = (selector: string) => {
+      const element = root.querySelector(selector);
+      if (!element) throw new Error(`Missing ${selector}`);
+      return rectOf(element);
+    };
+    const close = root.querySelector('[aria-label="Close Calculator"]');
+    const header = root.querySelector(".calculator-panel-header");
+    const title = root.querySelector(".calculator-panel-move > span");
+    if (!close || !header || !title)
+      throw new Error("The panel needs its header, title and close circle.");
+    const headerStyle = getComputedStyle(header);
+    const closeStyle = getComputedStyle(close);
+    const titleRange = document.createRange();
+    titleRange.selectNodeContents(title);
+    const titleText = titleRange.getBoundingClientRect();
+    return {
+      panel: rectOf(root),
+      header: box(".calculator-panel-header"),
+      close: box('[aria-label="Close Calculator"]'),
+      closeGlyph: box('[aria-label="Close Calculator"] svg'),
+      title: box(".calculator-panel-move"),
+      titleText: {
+        left: titleText.left,
+        right: titleText.right,
+        top: titleText.top,
+        bottom: titleText.bottom,
+        cx: titleText.left + titleText.width / 2,
+        cy: titleText.top + titleText.height / 2,
+      },
+      keypad: box(".calculator-keypad"),
+      headerPadding: {
+        top: Number.parseFloat(headerStyle.paddingTop),
+        bottom: Number.parseFloat(headerStyle.paddingBottom),
+        left: Number.parseFloat(headerStyle.paddingLeft),
+        right: Number.parseFloat(headerStyle.paddingRight),
+      },
+      closeStyle: {
+        display: closeStyle.display,
+        alignItems: closeStyle.alignItems,
+        justifyContent: closeStyle.justifyContent,
+      },
+    };
+  });
+}
+
+test("wide: the panel ring, keyboard rings and every control stay true in Light and Dark", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide layouts open the movable panel");
+  await page.goto("/orders");
+  const scope = await openCalculator(page, false);
+
+  // Type two sums so the tape rows and the History capsule take part too.
+  await page.keyboard.type("7+2=");
+  await page.keyboard.type("3*4=");
+  await expect(result(scope)).toHaveText("12");
+
+  for (const scheme of ["light", "dark"] as const) {
+    await applyAppearance(page, scheme, "tokyo");
+    const standard = await sharedFocusRing(page);
+
+    // The panel owns focus on open (and after a press on its blank canvas),
+    // so its frame wears the shared thin ring.
+    await scope.evaluate((element) =>
+      (element as HTMLElement).focus({ preventScroll: true }),
+    );
+    expect(
+      await outlineOf(scope),
+      `the panel frame shows the shared ring in ${scheme}`,
+    ).toEqual(standard);
+
+    // Close: glyph centred in its circle, circle vertically centred in the
+    // header beside the title, its right edge on the keypad edge, and enough
+    // top inset that the focus ring never crosses the panel border.
+    const header = await headerGeometry(scope);
+    expect(
+      header.closeStyle.alignItems,
+      "the close circle centres its glyph",
+    ).toBe("center");
+    expect(
+      header.closeStyle.justifyContent,
+      "the close circle centres its glyph",
+    ).toBe("center");
+    expect(
+      Math.abs(header.closeGlyph.cx - header.close.cx),
+      `the X sits centred horizontally in ${scheme}`,
+    ).toBeLessThanOrEqual(0.75);
+    expect(
+      Math.abs(header.closeGlyph.cy - header.close.cy),
+      `the X sits centred vertically in ${scheme}`,
+    ).toBeLessThanOrEqual(0.75);
+    expect(
+      Math.abs(header.close.cy - header.title.cy),
+      `close and title share one centre line in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(header.close.cy - header.titleText.cy),
+      `close and title text share one centre line in ${scheme}`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(
+        header.close.top -
+          header.header.top -
+          (header.header.bottom - header.close.bottom),
+      ),
+      `the close circle keeps equal header insets in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(header.close.right - header.keypad.right),
+      `the close circle ends on the keypad edge in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      header.close.top - header.panel.top,
+      `the close circle clears the panel corner for its focus ring in ${scheme}`,
+    ).toBeGreaterThanOrEqual(8);
+    expect(header.headerPadding.top).toBeGreaterThanOrEqual(8);
+    expect(
+      Math.abs(header.headerPadding.top - header.headerPadding.bottom),
+      "the header keeps symmetric vertical padding",
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(header.titleText.cx - header.panel.cx),
+      `the title stays on the panel centre line in ${scheme}`,
+    ).toBeLessThanOrEqual(0.75);
+
+    // Copy and History share one capsule height and centre line, and the tape
+    // figures end on the display and keypad edge instead of sitting inset.
+    const anchors = await readoutAnchors(scope);
+    expect(
+      anchors.history,
+      "the History capsule is shown once a sum exists",
+    ).not.toBeNull();
+    expect(
+      Math.abs(anchors.copy.height - anchors.history!.height),
+      `Copy and History share one height in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(anchors.copy.cy - anchors.history!.cy),
+      `Copy and History share one centre line in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(anchors.copy.left - anchors.keypad.left),
+      `Copy starts on the keypad edge in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      anchors.tapeResultText,
+      `a finished sum draws a tape row in ${scheme}`,
+    ).not.toBeNull();
+    expect(
+      Math.abs(anchors.tapeResultText!.right - anchors.readoutText.right),
+      `tape figures end on the display edge in ${scheme}`,
+    ).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(anchors.tapeResultText!.right - anchors.keypad.right),
+      `tape figures end on the keypad edge in ${scheme}`,
+    ).toBeLessThanOrEqual(1.5);
+
+    // Every centred control's painted content sits on its own centre.
+    for (const control of await centredControls(scope)) {
+      expect(
+        Math.abs(control.dx),
+        `${control.label}: horizontal centre in ${scheme}`,
+      ).toBeLessThanOrEqual(0.75);
+      expect(
+        Math.abs(control.dy),
+        `${control.label}: vertical centre in ${scheme}`,
+      ).toBeLessThanOrEqual(1);
+    }
+
+    // Keyboard traversal: each stop keeps the shared ring and takes the panel
+    // frame's ring away while it holds focus.
+    const visited: string[] = [];
+    for (let stop = 0; stop < 40; stop += 1) {
+      await page.keyboard.press("Tab");
+      const active = await activeRing(page, scope);
+      if (!active || !active.inScope) break;
+      expect(
+        active.focusVisible,
+        `${active.label} is focus-visible in ${scheme}`,
+      ).toBe(true);
+      expect(
+        active.ring,
+        `${active.label} wears the shared ring in ${scheme}`,
+      ).toEqual(standard);
+      expect(
+        (await outlineOf(scope)).style,
+        `the panel frame drops its ring while ${active.label} holds focus`,
+      ).toBe("none");
+      visited.push(active.label);
+    }
+    expect(visited[0]).toBe("Calculator");
+    expect(visited[1]).toBe("Close Calculator");
+    expect(visited).toContain("Copy");
+    expect(visited.some((label) => label.startsWith("History"))).toBe(true);
+    expect(visited).toContain("7");
+    expect(visited).toContain("Equals");
+  }
+
+  // History view: its Clear action, rows and Back to keypad align on the card
+  // and every stop rings.
+  await applyAppearance(page, "light", "tokyo");
+  const standard = await sharedFocusRing(page);
+  const toggle = scope.locator(".calculator-history-toggle");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(scope.locator(".calculator-history-view")).toHaveAttribute(
+    "data-open",
+    "true",
+  );
+  await expect(scope.locator(".calculator-history-view")).toBeFocused();
+  expect(
+    (await outlineOf(scope.locator(".calculator-history-view"))).style,
+    "the programmatically focused history card paints no ring",
+  ).toBe("none");
+  expect(
+    (await outlineOf(scope)).style,
+    "focus inside History leaves the panel frame unringed",
+  ).toBe("none");
+
+  const history = await scope.evaluate((root) => {
+    const box = (element: Element | null) => {
+      if (!element) return null;
+      const b = element.getBoundingClientRect();
+      return {
+        left: b.left,
+        right: b.right,
+        top: b.top,
+        bottom: b.bottom,
+        width: b.width,
+        height: b.height,
+        cx: b.left + b.width / 2,
+        cy: b.top + b.height / 2,
+      };
+    };
+    const textBox = (element: Element | null) => {
+      if (!element) return null;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const b = range.getBoundingClientRect();
+      return {
+        left: b.left,
+        right: b.right,
+        top: b.top,
+        bottom: b.bottom,
+        cx: b.left + b.width / 2,
+        cy: b.top + b.height / 2,
+      };
+    };
+    const card = root.querySelector(
+      ".calculator-history-view .calculator-history-panel",
+    );
+    const clear = root.querySelector(".calculator-history-clear");
+    const title = root.querySelector(".calculator-history-title");
+    const count = root.querySelector(
+      ".calculator-history-head .calculator-history-count",
+    );
+    const row = root.querySelector(".calculator-history-row");
+    const value = root.querySelector(".calculator-history-value");
+    const back = root.querySelector(".calculator-history-foot .ui-button");
+    if (!card || !clear || !title || !count || !row || !value || !back)
+      throw new Error("The History view needs its head, row and footer.");
+    const rowStyle = getComputedStyle(row);
+    return {
+      card: box(card)!,
+      clear: box(clear)!,
+      titleText: textBox(title)!,
+      count: box(count)!,
+      row: box(row)!,
+      valueText: textBox(value)!,
+      rowPadRight:
+        Number.parseFloat(rowStyle.paddingRight) +
+        Number.parseFloat(rowStyle.borderRightWidth),
+      back: box(back)!,
+      backText: textBox(back)!,
+    };
+  });
+  expect(
+    Math.abs(history.clear.right - history.row.right),
+    "Clear ends on the row edge",
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(history.back.right - history.row.right),
+    "Back to keypad ends on the row edge",
+  ).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(history.clear.cy - history.titleText.cy),
+    "Clear shares the History heading centre line",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(history.clear.cy - history.count.cy),
+    "Clear shares the count pill centre line",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(
+      history.valueText.right - (history.row.right - history.rowPadRight),
+    ),
+    "history figures end on the row content edge",
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(history.backText.cx - history.back.cx),
+    "Back to keypad centres its label horizontally",
+  ).toBeLessThanOrEqual(0.75);
+  expect(
+    Math.abs(history.backText.cy - history.back.cy),
+    "Back to keypad centres its label vertically",
+  ).toBeLessThanOrEqual(1);
+
+  const historyVisited: string[] = [];
+  for (let stop = 0; stop < 8; stop += 1) {
+    await page.keyboard.press("Tab");
+    const active = await activeRing(page, scope);
+    if (!active || !active.inScope) break;
+    expect(
+      active.focusVisible,
+      `${active.label} is focus-visible inside History`,
+    ).toBe(true);
+    expect(
+      active.ring,
+      `${active.label} wears the shared ring in History`,
+    ).toEqual(standard);
+    historyVisited.push(active.label);
+  }
+  expect(historyVisited[0]).toBe("Clear");
+  expect(historyVisited).toContain("3 × 4 = 12. Use this result");
+  expect(historyVisited).toContain("7 + 2 = 9. Use this result");
+  expect(historyVisited).toContain("Back to keypad");
+});
+
+test("phone: every calculator control stays centred and rings with the shared token", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone presentation");
+  await page.goto("/orders");
+  const scope = await openCalculator(page, true);
+  await focusReading(scope);
+  await page.keyboard.type("7+2=");
+  await page.keyboard.type("3*4=");
+  await expect(result(scope)).toHaveText("12");
+
+  for (const scheme of ["light", "dark"] as const) {
+    await applyAppearance(page, scheme, "tokyo");
+    const standard = await sharedFocusRing(page);
+    const anchors = await readoutAnchors(scope);
+    expect(anchors.history).not.toBeNull();
+    expect(
+      Math.abs(anchors.copy.height - anchors.history!.height),
+      `Copy and History share one height on phone in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(anchors.copy.cy - anchors.history!.cy),
+      `Copy and History share one centre line on phone in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(anchors.tapeResultText).not.toBeNull();
+    expect(
+      Math.abs(anchors.tapeResultText!.right - anchors.readoutText.right),
+      `phone tape figures end on the display edge in ${scheme}`,
+    ).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(anchors.tapeResultText!.right - anchors.keypad.right),
+      `phone tape figures end on the keypad edge in ${scheme}`,
+    ).toBeLessThanOrEqual(1.5);
+
+    for (const control of await centredControls(scope)) {
+      expect(
+        Math.abs(control.dx),
+        `${control.label}: phone horizontal centre in ${scheme}`,
+      ).toBeLessThanOrEqual(0.75);
+      expect(
+        Math.abs(control.dy),
+        `${control.label}: phone vertical centre in ${scheme}`,
+      ).toBeLessThanOrEqual(1);
+    }
+
+    // Start at the page root so the keyboard reaches the calculator controls.
+    await scope.evaluate((element) =>
+      (element as HTMLElement).focus({ preventScroll: true }),
+    );
+    const visited: string[] = [];
+    for (let stop = 0; stop < 40; stop += 1) {
+      await page.keyboard.press("Tab");
+      const active = await activeRing(page, scope);
+      if (!active || !active.inScope) break;
+      expect(
+        active.focusVisible,
+        `${active.label} is focus-visible on phone in ${scheme}`,
+      ).toBe(true);
+      expect(
+        active.ring,
+        `${active.label} wears the shared ring on phone in ${scheme}`,
+      ).toEqual(standard);
+      visited.push(active.label);
+    }
+    expect(visited).toContain("Copy");
+    expect(visited.some((label) => label.startsWith("History"))).toBe(true);
+    expect(visited).toContain("7");
+    expect(visited).toContain("Equals");
+  }
 });
