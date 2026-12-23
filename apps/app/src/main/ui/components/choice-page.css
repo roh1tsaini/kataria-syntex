@@ -108,15 +108,15 @@
   flex-direction: column;
   min-height: 0;
 }
-/* The wide palette keeps its categories on one scrolling strip. Shared
-   `.section-chip` buttons carry the visual recipe; this strip only lays them
-   out, clips the overflow and snaps each capsule whole into view. */
+/* The wide palette keeps its categories as soft rounded-rectangle buttons on
+   one single row beneath the search input, separated from results by one quiet
+   hairline. Narrow windows or enlarged text scroll sideways with a hidden rail. */
 .search-chips {
   display: flex;
   min-width: 0;
   flex-shrink: 0;
   flex-wrap: nowrap;
-  gap: var(--space-inline);
+  gap: var(--space-1);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -125,13 +125,74 @@
   display: none;
 }
 .page-launcher .search-chips {
-  padding: var(--space-3) var(--palette-inline) var(--space-2);
+  padding: 0 var(--palette-inline) var(--space-2-5);
+  border-bottom: var(--border-w) solid var(--border);
   scroll-padding-inline: var(--palette-inline);
   scroll-snap-type: x proximity;
 }
-.page-launcher .search-chips > .section-chip {
+.search-scope-tab {
+  display: inline-flex;
   flex: none;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-1) var(--space-2-5);
+  border: 0;
+  border-radius: var(--shape-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
   scroll-snap-align: start;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+@media (pointer: coarse) {
+  .search-scope-tab {
+    min-height: var(--touch-min);
+  }
+}
+@media (hover: hover) {
+  .search-scope-tab:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+}
+.search-scope-tab:active {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+}
+.search-scope-tab[aria-pressed="true"] {
+  background: var(--palette-row-active);
+  color: var(--palette-row-active-fg);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .search-scope-tab[aria-pressed="true"]:hover {
+    background: var(--palette-row-active);
+    color: var(--palette-row-active-fg);
+  }
+}
+.search-scope-tab:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-outline-w));
+}
+@media (forced-colors: active) {
+  .search-scope-tab[aria-pressed="true"],
+  .search-scope-tab[aria-pressed="true"]:is(:hover, :active) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-scope-tab {
+    transition: none;
+  }
 }
 .search-group-heading {
   padding: var(--space-inline) var(--surface-padding);
@@ -306,15 +367,18 @@
 }
 /* Wide command palette. The top edge stays fixed so the search field never
    moves while results arrive or filters change; the list grows downward and
-   scrolls inside the palette. */
+   scrolls inside the palette. Matches the app's flat surface radius, sidebar
+   row geometry, and calm tonal hierarchy with no nested border soup. */
 .page-launcher.ui-dialog {
-  --palette-w: 680px;
-  --palette-max-h: 600px;
+  --palette-w: 640px;
+  --palette-max-h: 560px;
   --palette-top: calc(
     max(var(--safe-area-inset-top), var(--chrome-top-inset)) +
-      max(var(--space-group), 10dvh)
+      max(var(--space-group), 11dvh)
   );
   --palette-inline: var(--space-4);
+  --palette-row-active: var(--accent);
+  --palette-row-active-fg: var(--accent-foreground);
   --radius-menu-item: var(--radius-control);
   top: var(--palette-top);
   display: flex;
@@ -336,9 +400,7 @@
     )
   );
   padding: 0;
-  /* Header, chips and footer keep their size and the results pane scrolls.
-     On a tiny viewport or very large text the palette scrolls as a whole
-     instead of squeezing the results pane shut. */
+  border-radius: var(--radius-surface);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -347,105 +409,158 @@
   transform-origin: top center;
 }
 
+/* Dark mode popovers sit above the canvas, so step the active row cleanly
+   forward from the popover fill instead of merging into it. */
+.dark .page-launcher.ui-dialog {
+  --palette-row-active: color-mix(in srgb, var(--primary) 18%, var(--popover));
+  --palette-row-active-fg: var(--foreground);
+}
+
+/* The shared Dialog primitive wraps its children in `.ui-dialog-body` with a
+   20px overlay gap. Zero it out here so the palette owns its exact spacing
+   between input, scope buttons, results and footer. */
+.page-launcher.ui-dialog > .ui-dialog-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  overflow: clip;
+}
+
 .page-launcher.ui-dialog::-webkit-scrollbar {
   display: none;
 }
 
-/* One field owns the whole search band: its leading glyph and trailing
-   controls sit inside the shared edge rather than floating as separate
-   buttons beside it. */
+/* Seamless full-width command input sitting snugly above the scope buttons
+   with no divider bar or focus stripe between them. */
 .command-palette-header {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  padding: var(--space-3) var(--palette-inline);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.command-palette-field {
-  position: relative;
-  min-width: 0;
-  flex: 1;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--palette-inline) var(--space-1-5);
 }
 
 .command-palette-search-icon {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  inset-inline-start: var(--space-3);
+  flex: none;
   width: var(--icon-size);
   height: var(--icon-size);
   color: var(--muted-foreground);
   pointer-events: none;
-  translate: 0 -50%;
   transition: color var(--duration-fast) var(--ease-out);
 }
 
-.command-palette-field:has(> input:focus-visible) .command-palette-search-icon {
+.command-palette-header:has(> .command-palette-input:focus-visible)
+  .command-palette-search-icon {
   color: var(--primary);
 }
 
-/* The shared input paints one balanced focus edge with no halo. Its own
-   padding reserves room for the decorations, so text and the caret never run
-   beneath the magnifier, Clear or Esc. */
-.command-palette-header input.ui-input {
+.command-palette-input {
   width: 100%;
   min-width: 0;
-  min-height: var(--control-h);
-  padding-inline: calc(var(--space-3) + var(--icon-size) + var(--space-2))
-    calc(var(--space-16) + var(--space-6));
-  border: var(--border-w) solid var(--input);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  background-clip: padding-box;
+  flex: 1 1 auto;
+  min-height: calc(28px * var(--text-scale));
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--foreground);
-  font-size: var(--text-body);
+  font-family: var(--font-sans);
+  font-size: var(--text-section);
+  font-weight: 400;
+  line-height: var(--leading-heading);
+  outline: none;
+  box-shadow: none;
 }
 
-@media (hover: hover) {
-  .command-palette-header input.ui-input:hover {
-    border-color: var(--input-hover);
-  }
-}
-
-.command-palette-header input::placeholder {
+.command-palette-input::placeholder {
   color: var(--muted-foreground);
 }
 
-.command-palette-field-actions {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  inset-inline-end: var(--space-2);
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  translate: 0 -50%;
-}
-
-/* One keycap recipe for the field's Esc, the footer's keys and the active
-   row's Enter: a hairline card key on the small text step. */
-.command-palette-field-escape,
-.choice-option-enter,
-.command-palette-key kbd {
-  min-width: var(--space-6);
-  min-height: var(--space-6);
+.command-palette-close-btn {
+  display: inline-flex;
+  flex: none;
+  width: var(--space-7);
+  height: var(--space-7);
+  margin-inline-end: calc(-1 * var(--space-1-5));
   align-items: center;
   justify-content: center;
-  padding-inline: var(--space-1-5);
+  border: 0;
+  border-radius: var(--shape-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.command-palette-clear {
+  display: inline-flex;
+  flex: none;
+  min-height: var(--space-7);
+  margin-inline-end: calc(-1 * var(--space-2));
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--shape-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-dense);
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+@media (pointer: coarse) {
+  .command-palette-close-btn,
+  .command-palette-clear {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+  }
+}
+
+@media (hover: hover) {
+  .command-palette-close-btn:hover,
+  .command-palette-clear:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+}
+
+.command-palette-close-btn:active,
+.command-palette-clear:active {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+}
+
+.command-palette-close-btn:focus-visible,
+.command-palette-clear:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* One compact keycap recipe for footer hints and the active row's Enter key. */
+.choice-option-enter,
+.command-palette-key kbd {
+  min-width: var(--space-5);
+  min-height: var(--space-5);
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-1);
   border: var(--border-w) solid var(--border);
   border-radius: var(--shape-sm);
-  background: var(--card);
+  background: var(--muted);
   color: var(--muted-foreground);
   font-family: var(--font-sans);
   font-size: var(--text-xs);
   font-weight: 500;
   line-height: 1;
-}
-
-.command-palette-field-escape {
-  display: inline-flex;
-  pointer-events: none;
 }
 
 .command-palette-key kbd {
@@ -454,6 +569,14 @@
 
 .choice-option-enter {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command-palette-search-icon,
+  .command-palette-close-btn,
+  .command-palette-clear {
+    transition: none;
+  }
 }
 
 /* The launcher arrives with the wide dialog step. Its content is a lazy chunk,
@@ -494,8 +617,8 @@
   flex: none;
   min-height: auto;
   overflow: visible;
-  gap: var(--space-2);
-  padding: var(--space-1-5) var(--palette-inline) var(--space-3);
+  gap: var(--space-1-5);
+  padding: var(--space-2);
   scroll-padding-block: var(--space-2);
 }
 
@@ -506,7 +629,7 @@
 .page-launcher .choice-options > [role="group"] {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-0-5);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -524,24 +647,37 @@
 }
 
 .page-launcher .search-group-heading {
-  padding: var(--space-2) 0 var(--space-1);
+  padding: var(--space-1-5) var(--space-2) var(--space-1);
+  color: var(--muted-foreground);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: var(--tracking-heading);
-  line-height: var(--leading-heading);
+  line-height: 1.4;
 }
 
 .page-launcher .choice-option {
-  min-height: var(--row-h-data);
-  gap: var(--space-3);
+  min-height: calc(40px * var(--text-scale));
+  gap: var(--space-2-5);
   padding: var(--space-1-5) var(--space-2);
-  border: var(--border-w) solid transparent;
-  border-inline-start-width: calc(var(--border-w) * 3);
+  border: 0;
+  border-radius: var(--radius-control);
   background: transparent;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+@media (pointer: coarse) {
+  .page-launcher .choice-option {
+    min-height: var(--touch-min);
+  }
 }
 
 .page-launcher .choice-option-main {
   flex-wrap: nowrap;
+  gap: var(--space-2);
 }
 
 .page-launcher .choice-option-text {
@@ -555,24 +691,52 @@
 
 .choice-option-title {
   font-weight: 500;
-  line-height: var(--leading-heading);
+  line-height: 1.35;
 }
 
 .choice-option-subtitle {
   margin-block-start: var(--space-0-5);
   color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-heading);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.35;
 }
 
-/* The active row steps one tonal notch above the pane, wears a crisp leading
-   accent bar and shows its Enter keycap, so the keyboard row reads without
-   relying on hue alone. */
+/* Match the sidebar active row: flat soft tonal fill with primary icon and
+   semibold title, paired with the trailing Enter keycap so selection never
+   relies on color alone. Zero border soup and zero thick left stripe. */
 .page-launcher
   .choice-option:is([data-highlighted="true"], :focus-visible, :active) {
-  background: var(--accent);
-  border-color: var(--chip-active-border);
-  border-inline-start-color: var(--primary);
+  background: var(--palette-row-active);
+  color: var(--palette-row-active-fg);
+}
+
+.page-launcher
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
+  .choice-option-title {
+  font-weight: 600;
+}
+
+.page-launcher
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
+  .choice-option-subtitle {
+  color: var(--palette-row-active-fg);
+  opacity: 0.78;
+}
+
+.page-launcher .search-badge {
+  border: 0;
+  background: var(--muted);
+  color: var(--secondary-foreground);
+  font-size: var(--text-xs);
+  padding: var(--space-0-5) var(--space-2);
+}
+
+.page-launcher
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
+  .search-badge {
+  background: var(--card);
+  color: var(--foreground);
 }
 
 .page-launcher
@@ -581,9 +745,22 @@
   pointer-events: none;
 }
 
-/* Phone results and the wide palette share one bordered icon tile, so a quick
-   action names its area at a glance instead of repeating one bare plus. */
-:is(.page-launcher, .phone-search-results) .choice-row-icon {
+/* Wide palette matches the sidebar's bare 16px icons with no bordered tile;
+   phone keeps its bordered icon tile inside grouped card rows. */
+.page-launcher .choice-row-icon {
+  width: var(--space-5);
+  height: var(--space-5);
+  color: var(--muted-foreground);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.page-launcher
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
+  .choice-row-icon {
+  color: var(--primary);
+}
+
+.phone-search-results .choice-row-icon {
   width: var(--space-8);
   height: var(--space-8);
   border: var(--border-w) solid var(--control-border);
@@ -595,19 +772,19 @@
     border-color var(--duration-fast) var(--ease-out);
 }
 
-:is(.page-launcher, .phone-search-results)
+.phone-search-results
   .choice-option:is([data-highlighted="true"], :focus-visible, :active)
   .choice-row-icon {
   border-color: var(--chip-active-border);
   color: var(--primary);
 }
 
-/* A fixed trailing slot stacks the idle arrow and the active Enter keycap in
-   the same grid cell, so moving the highlight never changes the row width. */
+/* A fixed trailing slot holds the active row's Enter keycap so moving the
+   highlight never shifts row layout. Idle rows stay quiet with no arrows. */
 .choice-option-trailing {
   display: grid;
-  width: var(--space-7);
-  height: var(--space-7);
+  width: var(--space-6);
+  height: var(--space-6);
   flex-shrink: 0;
   place-items: center;
 }
@@ -616,32 +793,28 @@
 }
 
 .page-launcher .choice-option-arrow {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
+  display: none;
 }
 
 .page-launcher .choice-option-enter {
   display: inline-flex;
+  min-width: var(--space-6);
+  min-height: var(--space-5);
   opacity: 0;
-  transform: scale(0.96);
+  transform: scale(0.94);
+  border-color: var(--chip-active-border);
+  background: var(--card);
+  color: var(--primary);
   transition:
     opacity var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
 
-.page-launcher .choice-option[data-highlighted="true"] .choice-option-arrow {
-  opacity: 0;
-  transform: scale(0.96);
-}
-
-.page-launcher .choice-option[data-highlighted="true"] .choice-option-enter {
+.page-launcher
+  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
+  .choice-option-enter {
   opacity: 1;
   transform: scale(1);
-  border-color: var(--chip-active-border);
-  color: var(--primary);
 }
 
 /* Phone Search page. Each record group is one grouped card: its heading sits
@@ -764,12 +937,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  min-height: var(--row-h-data);
+  min-height: calc(36px * var(--text-scale));
   padding: var(--space-1-5) var(--palette-inline);
   border-top: var(--border-w) solid var(--border);
   background: var(--popover);
   color: var(--muted-foreground);
-  font-size: var(--text-meta);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .command-palette-status {
@@ -782,54 +956,24 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-1) var(--space-3);
   margin-inline-start: auto;
 }
 
 .command-palette-key {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
   white-space: nowrap;
 }
 
 .command-palette-key kbd + kbd {
-  margin-inline-start: calc(var(--space-1) * -0.5);
+  margin-inline-start: calc(var(--space-1) * -0.75);
 }
 
-/* Esc Close is a keycap row, not a capsule, but it shares the Button press
-   feedback, focus outline and forced-colors edge. */
-.command-palette-close {
-  min-height: var(--touch-min);
-  padding: var(--space-1) var(--space-1-5);
-  border: var(--border-w) solid transparent;
-  border-radius: var(--radius-full);
-  color: var(--muted-foreground);
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-
-@media (hover: hover) {
-  .command-palette-close:hover {
-    background: var(--surface-hover);
-    color: var(--foreground);
-  }
-}
-
-.command-palette-close:active {
-  background: var(--surface-active);
-  color: var(--foreground);
-}
-
-.command-palette-close:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-
-/* Touch screens have no arrow keys or Enter to hint at; keep only Close. */
+/* Touch screens have no arrow keys or Enter to hint at. */
 @media (pointer: coarse) {
-  .command-palette-key:not(.command-palette-close) {
+  .command-palette-keys {
     display: none;
   }
 }

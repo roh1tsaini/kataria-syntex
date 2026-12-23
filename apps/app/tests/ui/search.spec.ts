@@ -1092,8 +1092,8 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   await expect(input).toBeFocused();
   const box = await palette.boundingBox();
   if (!box) throw new Error("Missing search palette");
-  expect(box.width).toBeGreaterThanOrEqual(640);
-  expect(box.width).toBeLessThanOrEqual(680);
+  expect(box.width).toBeGreaterThanOrEqual(620);
+  expect(box.width).toBeLessThanOrEqual(640);
   // Anchored toward the upper middle, not vertically centred.
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("Missing viewport");
@@ -1108,30 +1108,26 @@ test("wide search is a spacious command palette with a fixed search field", asyn
       ),
     ),
   );
-  // The wide palette keeps its categories on one scrolling strip so the
-  // results stay inside the first fold. Every shared section chip is 36px tall
-  // with 15px text, rides that single line, and scrolls fully into the palette
-  // when the strip is scrolled to it; the strip clips its overflow inside the
-  // palette rather than widening the page.
+  // The wide palette keeps all seven categories on one clean underline strip
+  // so every label fits comfortably at standard width with no clipping.
   const chipTops: number[] = [];
   for (const name of SEARCH_CHIPS) {
     const chip = chips.getByRole("button", { name, exact: true });
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveClass(/\bsection-chip\b/);
+    await expect(chip).toHaveClass(/\bsearch-scope-tab\b/);
     const chipBox = await chip.boundingBox();
     if (!chipBox) throw new Error(`Missing ${name} chip`);
-    // A short label such as All still fills the touch minimum.
     expect(chipBox.width).toBeGreaterThanOrEqual(touchMin);
-    expect(chipBox.height).toBeCloseTo(36, 0);
+    expect(chipBox.height).toBeGreaterThanOrEqual(28);
+    expect(chipBox.height).toBeLessThanOrEqual(36);
     expect(
       await chip.evaluate((element) => getComputedStyle(element).fontSize),
-    ).toBe("15px");
+    ).toBe("13px");
     chipTops.push(chipBox.y);
-    await chip.scrollIntoViewIfNeeded();
-    const scrolled = await chip.boundingBox();
-    if (!scrolled) throw new Error(`Missing ${name} chip after scroll`);
-    expect(scrolled.x).toBeGreaterThanOrEqual(box.x);
-    expect(scrolled.x + scrolled.width).toBeLessThanOrEqual(box.x + box.width);
+    const visible = await chip.boundingBox();
+    if (!visible) throw new Error(`Missing ${name} chip`);
+    expect(visible.x).toBeGreaterThanOrEqual(box.x);
+    expect(visible.x + visible.width).toBeLessThanOrEqual(box.x + box.width);
   }
   expect(Math.max(...chipTops) - Math.min(...chipTops)).toBeLessThanOrEqual(1);
   const chipsBox = await chips.boundingBox();
@@ -1143,22 +1139,25 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   ).toBe("nowrap");
 
   const footer = palette.locator(".command-palette-footer");
-  for (const key of ["↵", "Esc"])
-    await expect(footer.locator("kbd", { hasText: key })).toBeVisible();
+  await expect(footer.locator("kbd", { hasText: "↵" })).toBeVisible();
+  await expect(
+    palette.getByRole("button", { name: "Close search" }),
+  ).toBeVisible();
   await expect(footer).toContainText(/\d+ results/);
 
+  const header = palette.locator(".command-palette-header");
   const inputBox = await input.boundingBox();
   const iconBox = await palette
     .locator(".command-palette-search-icon")
     .boundingBox();
-  if (!inputBox || !iconBox) throw new Error("Missing integrated search field");
-  expect(iconBox.x).toBeGreaterThanOrEqual(inputBox.x);
-  expect(iconBox.y).toBeGreaterThanOrEqual(inputBox.y);
-  expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(
-    inputBox.x + inputBox.width,
-  );
+  const headerBox = await header.boundingBox();
+  if (!inputBox || !iconBox || !headerBox)
+    throw new Error("Missing integrated search field");
+  expect(iconBox.x).toBeGreaterThanOrEqual(headerBox.x);
+  expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(inputBox.x);
+  expect(iconBox.y).toBeGreaterThanOrEqual(headerBox.y);
   expect(iconBox.y + iconBox.height).toBeLessThanOrEqual(
-    inputBox.y + inputBox.height,
+    headerBox.y + headerBox.height,
   );
   await expect(palette.getByRole("group", { name: "Navigate" })).toBeVisible();
   const activeEnter = palette
@@ -1242,7 +1241,7 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   await expect(palette).toBeHidden();
 });
 
-test("wide search palette rings the launcher field and leaves the header a quiet divider", async ({
+test("wide search palette keeps the header seamless above the scope buttons", async ({
   page,
   isMobile,
 }) => {
@@ -1252,9 +1251,10 @@ test("wide search palette rings the launcher field and leaves the header a quiet
   const palette = page.getByRole("dialog", { name: "Search" });
   const input = palette.getByRole("combobox", { name: "Search" });
   const header = palette.locator(".command-palette-header");
+  const chips = palette.locator(".search-chips");
   await expect(input).toBeFocused();
 
-  const [ring, border] = await palette.evaluate(() => {
+  const [primary, border] = await palette.evaluate(() => {
     const resolve = (token: string) => {
       const probe = document.createElement("div");
       probe.style.display = "none";
@@ -1264,48 +1264,37 @@ test("wide search palette rings the launcher field and leaves the header a quiet
       probe.remove();
       return colour;
     };
-    return [resolve("--ring"), resolve("--border")];
+    return [resolve("--primary"), resolve("--border")];
   });
 
-  // The launcher field paints one shared 2px edge over its resting border in
-  // the ring colour, without a halo, blur or translucent second band.
-  const fieldRing = await input.evaluate((element) => {
+  // The command input is frameless with no inner box border, bar or shadow.
+  const fieldStyle = await input.evaluate((element) => {
     const style = getComputedStyle(element);
     return {
-      style: style.outlineStyle,
-      width: style.outlineWidth,
-      color: style.outlineColor,
-      offset: style.outlineOffset,
-      borderColor: style.borderTopColor,
+      outlineStyle: style.outlineStyle,
+      borderTopWidth: style.borderTopWidth,
       boxShadow: style.boxShadow,
     };
   });
-  expect(fieldRing.style).toBe("solid");
-  expect(fieldRing.width).toBe("2px");
-  expect(fieldRing.offset).toBe("-2px");
-  expect(fieldRing.color).toBe(ring);
-  expect(fieldRing.borderColor).toBe(ring);
-  expect(fieldRing.boxShadow).toBe("none");
-  expect(
-    parseFloat(fieldRing.offset),
-    "the ring is pulled inside the field by its own width",
-  ).toBe(-parseFloat(fieldRing.width));
+  expect(fieldStyle.outlineStyle).toBe("none");
+  expect(fieldStyle.borderTopWidth).toBe("0px");
+  expect(fieldStyle.boxShadow).toBe("none");
 
-  // The header keeps only its quiet divider: the border token, no shadow and
-  // no accent of its own, so the field's edge is the whole focus cue.
-  await expect(header).toHaveCSS("border-bottom-color", border);
+  // No divider between input and buttons; one quiet hairline below the buttons.
+  await expect(header).toHaveCSS("border-bottom-width", "0px");
   await expect(header).toHaveCSS("box-shadow", "none");
+  await expect(chips).toHaveCSS("border-bottom-color", border);
+  await expect(palette.locator(".command-palette-search-icon")).toHaveCSS(
+    "color",
+    primary,
+  );
 
-  // Moving focus to a category chip drops the field's ring with the focus.
-  await input.press("Tab");
-  await expect(
-    palette.getByRole("button", { name: "All", exact: true }),
-  ).toBeFocused();
-  expect(
-    await input.evaluate((element) => getComputedStyle(element).outlineStyle),
-  ).toBe("none");
-  await expect(header).toHaveCSS("box-shadow", "none");
-  await expect(header).toHaveCSS("border-bottom-color", border);
+  // Active scope is a soft filled rounded button, not an underline bar.
+  const activeTab = chips.getByRole("button", { name: "All", exact: true });
+  const activeBg = await activeTab.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  expect(activeBg).not.toBe("rgba(0, 0, 0, 0)");
 });
 
 test("wide search palette moves the highlight with the keyboard", async ({
@@ -1337,10 +1326,14 @@ test("wide search palette moves the highlight with the keyboard", async ({
   await input.press("ArrowUp");
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
 
-  // Options stay out of the Tab order: Tab leaves the field for the chips.
+  // Options stay out of the Tab order: Tab leaves the field for Esc, then tabs.
   for (const option of await options.all())
     await expect(option).toHaveAttribute("tabindex", "-1");
   await input.press("Tab");
+  await expect(
+    palette.getByRole("button", { name: "Close search", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(
     palette.getByRole("button", { name: "All", exact: true }),
   ).toBeFocused();
@@ -1512,7 +1505,7 @@ test("wide search uses the shared dialog scrim and blur", async ({
   await expect(page.locator(".page-launcher-overlay")).toHaveCount(0);
   const close = palette.getByRole("button", { name: "Close search" });
   const closeBox = await close.boundingBox();
-  expect(closeBox?.height ?? 0).toBeGreaterThanOrEqual(31.5);
+  expect(closeBox?.height ?? 0).toBeGreaterThanOrEqual(28);
 });
 
 test("search keeps the typed query across the phone and wide breakpoint", async ({

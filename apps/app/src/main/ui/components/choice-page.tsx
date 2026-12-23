@@ -1144,7 +1144,7 @@ function RouteSearchList({
   const input = (
     <input
       ref={inputRef}
-      className={phone ? undefined : "ui-input"}
+      className={phone ? undefined : "command-palette-input"}
       value={query}
       maxLength={100}
       onChange={(event) => {
@@ -1215,7 +1215,7 @@ function RouteSearchList({
         <button
           type="button"
           key={item.id}
-          className="section-chip"
+          className="search-scope-tab"
           aria-pressed={filter.id === item.id}
           onClick={() => applyFilter(item.id)}
         >
@@ -1468,28 +1468,27 @@ function RouteSearchList({
   return (
     <>
       <div className="command-palette-header">
-        <div className="command-palette-field">
-          <Search className="command-palette-search-icon" aria-hidden />
-          {input}
-          <div className="command-palette-field-actions">
-            {query && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                shape="circle"
-                className="ui-search-clear"
-                aria-label="Clear search"
-                onClick={clearQuery}
-                {...clearTooltip}
-              >
-                <X aria-hidden />
-              </Button>
-            )}
-            <kbd className="command-palette-field-escape" aria-hidden>
-              Esc
-            </kbd>
-          </div>
-        </div>
+        <Search className="command-palette-search-icon" aria-hidden />
+        {input}
+        {query ? (
+          <button
+            type="button"
+            className="command-palette-clear"
+            aria-label="Clear search"
+            onClick={clearQuery}
+          >
+            Clear
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="command-palette-close-btn"
+            aria-label="Close search"
+            onClick={() => close()}
+          >
+            <X className="size-(--icon-size)" aria-hidden />
+          </button>
+        )}
       </div>
       {chips}
       {results}
@@ -1497,25 +1496,16 @@ function RouteSearchList({
         <p className="command-palette-status" role="status">
           {footerStatus}
         </p>
-        <div className="command-palette-keys">
-          <span className="command-palette-key" aria-hidden>
+        <div className="command-palette-keys" aria-hidden>
+          <span className="command-palette-key">
             <kbd>&uarr;</kbd>
             <kbd>&darr;</kbd>
-            Navigate
+            <span>Navigate</span>
           </span>
-          <span className="command-palette-key" aria-hidden>
+          <span className="command-palette-key">
             <kbd>&#8629;</kbd>
-            Open
+            <span>Open</span>
           </span>
-          <button
-            type="button"
-            className="command-palette-key command-palette-close"
-            aria-label="Close search"
-            onClick={() => close()}
-          >
-            <kbd>Esc</kbd>
-            Close
-          </button>
         </div>
       </div>
     </>

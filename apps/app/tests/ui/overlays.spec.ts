@@ -292,7 +292,7 @@ async function launcherFrames(page: Page) {
   );
 }
 
-test("wide search launcher paints one balanced shared field edge", async ({
+test("wide search launcher keeps a frameless input above the scope buttons", async ({
   page,
   isMobile,
 }) => {
@@ -301,67 +301,46 @@ test("wide search launcher paints one balanced shared field edge", async ({
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   const input = palette.getByRole("combobox", { name: "Search" });
+  const header = palette.locator(".command-palette-header");
+  const chips = palette.locator(".search-chips");
   await expect(input).toBeFocused();
 
-  // The single focused edge comes from the shared field rules, so the
-  // launcher reads as one more field in the app instead of a bare input.
   const tokens = await palette.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.display = "none";
-    probe.style.color = "var(--ring)";
-    probe.style.borderColor = "var(--input)";
-    probe.style.borderRadius = "var(--radius-control)";
+    probe.style.color = "var(--primary)";
+    probe.style.borderColor = "var(--border)";
     document.body.append(probe);
     const style = getComputedStyle(probe);
     const values = {
-      ring: style.color,
-      input: style.borderTopColor,
-      radius: style.borderTopLeftRadius,
+      primary: style.color,
+      border: style.borderTopColor,
     };
     probe.remove();
     return values;
   });
-  const focused = await input.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      outlineStyle: style.outlineStyle,
-      outlineWidth: style.outlineWidth,
-      outlineOffset: style.outlineOffset,
-      outlineColor: style.outlineColor,
-      borderColor: style.borderTopColor,
-      borderWidth: style.borderTopWidth,
-      borderRadius: style.borderTopLeftRadius,
-    };
-  });
-  expect(focused.outlineStyle).toBe("solid");
-  expect(focused.outlineWidth).toBe("2px");
-  // The plain 2px outline sits directly over the current resting border. This
-  // keeps one balanced edge without a halo or blurred, translucent second tone.
-  expect(focused.outlineOffset).toBe("-2px");
-  expect(focused.outlineColor).toBe(tokens.ring);
-  expect(focused.borderColor).toBe(tokens.ring);
-  expect(focused.borderWidth).toBe("1px");
-  expect(focused.borderRadius).toBe(tokens.radius);
+
+  // Frameless input: no box border, no outline, no shadow, no bar beneath it.
+  await expect(input).toHaveCSS("outline-style", "none");
+  await expect(input).toHaveCSS("border-top-width", "0px");
   await expect(input).toHaveCSS("box-shadow", "none");
-
-  // The header keeps its quiet divider, so the field is the only ring on screen.
-  const header = palette.locator(".command-palette-header");
+  await expect(header).toHaveCSS("border-bottom-width", "0px");
   await expect(header).toHaveCSS("box-shadow", "none");
-  expect(
-    await header.evaluate(
-      (element) => getComputedStyle(element).borderBottomColor,
-    ),
-  ).not.toBe(tokens.ring);
+  await expect(palette.locator(".command-palette-search-icon")).toHaveCSS(
+    "color",
+    tokens.primary,
+  );
+  // One quiet hairline divides the scope buttons from the results below.
+  await expect(chips).toHaveCSS("border-bottom-color", tokens.border);
 
-  // At rest the same box keeps the quiet `--input` edge and no focus edge or
-  // shadow of its own.
+  // Moving focus out of the input returns the magnifier to muted ink.
   await input.press("Tab");
-  await expect(
-    palette.getByRole("button", { name: "All", exact: true }),
-  ).toBeFocused();
   await expect(input).toHaveCSS("outline-style", "none");
   await expect(input).toHaveCSS("box-shadow", "none");
-  await expect(input).toHaveCSS("border-top-color", tokens.input);
+  await expect(palette.locator(".command-palette-search-icon")).not.toHaveCSS(
+    "color",
+    tokens.primary,
+  );
 });
 
 test("the wide search launcher settles in on the dialog step, and lands at once under reduced motion", async ({
