@@ -1118,11 +1118,10 @@ test("wide search is a spacious command palette with a fixed search field", asyn
     const chipBox = await chip.boundingBox();
     if (!chipBox) throw new Error(`Missing ${name} chip`);
     expect(chipBox.width).toBeGreaterThanOrEqual(touchMin);
-    expect(chipBox.height).toBeGreaterThanOrEqual(28);
-    expect(chipBox.height).toBeLessThanOrEqual(36);
+    expect(chipBox.height).toBeCloseTo(32, 0);
     expect(
       await chip.evaluate((element) => getComputedStyle(element).fontSize),
-    ).toBe("13px");
+    ).toBe("14px");
     chipTops.push(chipBox.y);
     const visible = await chip.boundingBox();
     if (!visible) throw new Error(`Missing ${name} chip`);
@@ -1505,7 +1504,7 @@ test("wide search uses the shared dialog scrim and blur", async ({
   await expect(page.locator(".page-launcher-overlay")).toHaveCount(0);
   const close = palette.getByRole("button", { name: "Close search" });
   const closeBox = await close.boundingBox();
-  expect(closeBox?.height ?? 0).toBeGreaterThanOrEqual(28);
+  expect(closeBox?.height ?? 0).toBeGreaterThanOrEqual(31.5);
 });
 
 test("search keeps the typed query across the phone and wide breakpoint", async ({

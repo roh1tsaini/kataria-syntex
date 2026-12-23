@@ -133,15 +133,15 @@
 .search-scope-tab {
   display: inline-flex;
   flex: none;
-  min-height: 28px;
+  min-height: var(--control-h-sm);
   align-items: center;
   justify-content: center;
   padding: var(--space-1) var(--space-2-5);
   border: 0;
-  border-radius: var(--shape-md);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted-foreground);
-  font-size: var(--text-dense);
+  font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1.25;
   white-space: nowrap;
@@ -466,9 +466,9 @@
   background: transparent;
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: var(--text-section);
+  font-size: var(--text-body);
   font-weight: 400;
-  line-height: var(--leading-heading);
+  line-height: var(--leading-body);
   outline: none;
   box-shadow: none;
 }
@@ -480,13 +480,13 @@
 .command-palette-close-btn {
   display: inline-flex;
   flex: none;
-  width: var(--space-7);
-  height: var(--space-7);
-  margin-inline-end: calc(-1 * var(--space-1-5));
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  margin-inline-end: calc(-1 * var(--space-2));
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--shape-md);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -498,17 +498,17 @@
 .command-palette-clear {
   display: inline-flex;
   flex: none;
-  min-height: var(--space-7);
+  min-height: var(--control-h-sm);
   margin-inline-end: calc(-1 * var(--space-2));
   align-items: center;
   justify-content: center;
   padding-inline: var(--space-2);
   border: 0;
-  border-radius: var(--shape-md);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted-foreground);
   font-family: var(--font-sans);
-  font-size: var(--text-dense);
+  font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -656,7 +656,7 @@
 }
 
 .page-launcher .choice-option {
-  min-height: calc(40px * var(--text-scale));
+  min-height: var(--row-h-menu);
   gap: var(--space-2-5);
   padding: var(--space-1-5) var(--space-2);
   border: 0;
@@ -937,7 +937,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  min-height: calc(36px * var(--text-scale));
+  min-height: var(--control-h);
   padding: var(--space-1-5) var(--palette-inline);
   border-top: var(--border-w) solid var(--border);
   background: var(--popover);
