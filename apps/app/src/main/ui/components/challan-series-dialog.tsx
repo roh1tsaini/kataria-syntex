@@ -1035,7 +1035,7 @@ export function ChallanSeriesDialog({
           )}
         </div>
         {!phone && (
-          <DialogFooter>
+          <DialogFooter className="challan-series-footer">
             <Button variant="outline" disabled={saving} onClick={onClose}>
               Cancel
             </Button>

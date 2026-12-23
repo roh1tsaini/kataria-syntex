@@ -70,6 +70,34 @@
   font-size: var(--text-body);
 }
 
+/* Only Series settings has explicit form actions below a scrolling rail and
+   pane. Keep its two-line heading left aligned and its actions inset, without
+   changing the general Settings dialog. */
+@media (min-width: 768px) {
+  .challan-series-dialog .settings-dialog-header {
+    align-items: flex-start;
+    gap: var(--space-1-5);
+    text-align: start;
+  }
+
+  .challan-series-dialog .settings-dialog-header > * {
+    align-self: flex-start;
+  }
+
+  .challan-series-add {
+    align-self: stretch;
+    justify-content: flex-start;
+  }
+
+  .challan-series-footer {
+    flex: 0 0 auto;
+    align-items: center;
+    padding: var(--space-grid) var(--overlay-padding);
+    border-top: var(--border-w) solid var(--border);
+    background: var(--popover);
+  }
+}
+
 /* On phone the type list becomes a horizontal strip above the selected form. */
 @media (width < 768px) {
   .challan-series-dialog .settings-dialog-body {
