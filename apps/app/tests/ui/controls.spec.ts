@@ -128,8 +128,9 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       }),
     ).toHaveAttribute("placeholder", "Search");
     await expect(
-      searchDialog.getByRole("button", { name: "All", exact: true }),
-    ).toBeVisible();
+      searchDialog.locator(".search-filter-trigger"),
+    ).toHaveAttribute("aria-label", "Filters");
+    await expect(searchDialog.locator(".search-active-filter")).toHaveCount(0);
     await page
       .getByRole("button", { name: "Close search", exact: true })
       .click();
