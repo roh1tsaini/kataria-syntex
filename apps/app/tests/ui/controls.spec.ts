@@ -118,14 +118,18 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
 }) => {
   await page.goto("/orders");
   if (isMobile) {
-    // Phone has no register field of its own: the circle opens the Search page
-    // already narrowed to this register, and its field names that category.
+    // Phone has no register field of its own: the circle opens workspace-wide
+    // Search with no register preselected, so the field stays generic.
     await page.locator(".mobile-search-circle").click();
+    const searchDialog = page.getByRole("dialog", { name: "Search" });
     await expect(
-      page.getByRole("dialog", { name: "Search" }).getByRole("combobox", {
+      searchDialog.getByRole("combobox", {
         name: "Search",
       }),
-    ).toHaveAttribute("placeholder", "Search orders");
+    ).toHaveAttribute("placeholder", "Search");
+    await expect(
+      searchDialog.getByRole("button", { name: "All", exact: true }),
+    ).toBeVisible();
     await page
       .getByRole("button", { name: "Close search", exact: true })
       .click();
