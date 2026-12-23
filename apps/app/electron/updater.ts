@@ -65,6 +65,7 @@ function rejectUntrustedSender(): never {
 export function initUpdater(
   isTrusted: (event: IpcMainInvokeEvent) => boolean,
   getWindow: () => BrowserWindow | null,
+  beforeQuit: () => void,
 ): void {
   /** Only the shell window has a renderer listening for update status. The
    *  hidden print and PDF windows must never be messaged. */
@@ -228,6 +229,7 @@ export function initUpdater(
       // app and changed nothing". The renderer acts on the result instead of
       // assuming the app is about to quit.
       if (stagedVersion === null) return nothingStaged();
+      beforeQuit();
       (await getUpdater()).quitAndInstall();
       return { ok: true };
     },

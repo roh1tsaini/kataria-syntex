@@ -20,6 +20,7 @@ import {
   BrowserWindow,
   ipcMain,
   Menu,
+  Tray,
   nativeTheme,
   net,
   protocol,
@@ -51,6 +52,7 @@ import { isPrintPaper } from "@kataria-syntex/shared/print-paper";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
+import { getStartupSettings, setStartupOpenAtLogin } from "./startup";
 import { WHATSAPP_IPC_CHANNELS } from "./whatsapp/types";
 
 // Keep the existing userData folder by resolving its path before renaming the
@@ -108,6 +110,10 @@ const APP_ROOT = app.getAppPath();
 
 /** The single shell window: window-control IPC operates on this. */
 let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+// Closing the window hides it, so the next open reuses the warm renderer.
+// Only an explicit Quit or update path may destroy it.
+let quitting = false;
 
 /** Geometry + theme from the last session; onReady() fills it before the
  *  first window is created. */
@@ -370,15 +376,12 @@ if (!gotLock) {
   // A second launch must not race the first for the encrypted token file.
   app.quit();
 } else {
+  app.on("before-quit", () => {
+    quitting = true;
+  });
+
   app.on("second-instance", () => {
-    const win = mainWindow;
-    if (!win) {
-      // Startup creates the first window after restoring desktop state.
-      if (app.isReady() && startupComplete) createWindow();
-      return;
-    }
-    if (win.isMinimized()) win.restore();
-    win.focus();
+    showMainWindow();
   });
 
   app
@@ -389,14 +392,15 @@ if (!gotLock) {
       app.quit();
     });
 
-  app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
-  });
+  // The main window hides on close, so window-all-closed is not a quit signal.
+  // Tray Quit, the application menu and updater flows still use app.quit().
 
   // Quit waits here for the last window bounds and theme to reach disk, and
   // closes the WhatsApp surfaces. Both are bounded: a slow disk must never
   // keep the window from closing.
   app.on("will-quit", (event) => {
+    tray?.destroy();
+    tray = null;
     wa?.closeWhatsApp();
     if (quitDrained) return;
     quitDrained = true;
@@ -851,9 +855,49 @@ function registerIpc(): void {
   ipcMain.handle("kc:win:is-maximized", (event) =>
     isTrustedSender(event) ? (mainWindow?.isMaximized() ?? false) : false,
   );
+  ipcMain.handle("kc:startup:get", (event) =>
+    isTrustedSender(event)
+      ? getStartupSettings()
+      : { supported: false, openAtLogin: false },
+  );
+  ipcMain.handle("kc:startup:set", (event, openAtLogin: unknown) => {
+    if (!isTrustedSender(event) || typeof openAtLogin !== "boolean") {
+      return getStartupSettings();
+    }
+    return setStartupOpenAtLogin(openAtLogin);
+  });
+}
+
+function showMainWindow(): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) {
+    if (startupComplete) createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function createTray(): void {
+  if (tray) return;
+  tray = new Tray(join(APP_ROOT, "resources", "icon.png"));
+  tray.setToolTip(APP_BRAND.name);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: `Open ${APP_BRAND.name}`, click: showMainWindow },
+      { type: "separator" },
+      { label: "Quit", click: () => app.quit() },
+    ]),
+  );
+  tray.on("click", showMainWindow);
 }
 
 function createWindow(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    showMainWindow();
+    return;
+  }
   // Geometry from the last session, but only when it still lands on a
   // connected display.
   const restored = visibleBounds(initialState.bounds);
@@ -892,6 +936,13 @@ function createWindow(): void {
   // The warm guest starts one second after the first frame; a window closed
   // inside that second must not leave the timer (and its later load) behind.
   let warmGuestTimer: ReturnType<typeof setTimeout> | null = null;
+  // Close hides rather than destroys the warm renderer. An explicit Quit or
+  // updater path sets `quitting`, which lets the real close through.
+  win.on("close", (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    win.hide();
+  });
   // A destroyed window must not linger as `mainWindow`: every window-control
   // IPC and second-instance focus would then throw "Object has been destroyed".
   win.on("closed", () => {
@@ -1087,10 +1138,17 @@ async function onReady(): Promise<void> {
 
   registerIpc();
   registerWhatsAppIpc();
-  initUpdater(isTrustedSender, () => mainWindow);
+  initUpdater(
+    isTrustedSender,
+    () => mainWindow,
+    () => {
+      quitting = true;
+    },
+  );
   initialState = await statePromise;
   lastThemeBackground = initialState.backgroundColor ?? null;
   createWindow();
+  createTray();
   // Warm the token cache while Chromium starts the renderer: the first
   // `kc:api` call then reads memory instead of waiting for the file read and
   // the synchronous keychain decrypt. A failure here is the same "signed out"
@@ -1098,6 +1156,6 @@ async function onReady(): Promise<void> {
   void readToken().catch(() => {});
   startupComplete = true;
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    showMainWindow();
   });
 }

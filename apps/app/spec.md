@@ -76,6 +76,7 @@ flowchart LR
 - Settings sections are `Account`, `Connected devices`, `Appearance`, `Contrast`, `Controls`, `Updates` and device `Permissions` (camera and install on Android).
 - `Account` shows name, phone, optional email and `Sign out`.
 - `Connected devices` lists the user's own devices and offers `Sign in device`.
+- `Controls` on Electron includes **Start with system** on Windows and macOS. Closing the window hides it and leaves the app ready in the background tray; the tray offers Open and Quit. Linux keeps the setting disabled because Electron login items are unavailable there.
 - No Staff, Work roles, Staff sign-in codes, Telegram administrators, Management history or Owner proof panels appear anywhere.
 
 ```mermaid

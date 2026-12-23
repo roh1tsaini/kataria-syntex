@@ -57,6 +57,8 @@ describe("preload bridge", () => {
       "toggleMaximizeWindow",
       "closeWindow",
       "isMaximizedWindow",
+      "getStartupSettings",
+      "setStartupOpenAtLogin",
       "onMaximizedChange",
       "checkForUpdate",
       "onUpdateStatus",

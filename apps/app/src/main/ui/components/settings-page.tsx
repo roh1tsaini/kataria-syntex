@@ -33,7 +33,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { lazyRoute } from "@/lib/lazy-route";
-import { updateAction } from "@/lib/platform";
+import { desktopBridge, updateAction } from "@/lib/platform";
+import type { DesktopStartupSettings } from "../../../../electron/startup";
 import {
   DEVICE_PERMISSIONS,
   useDevicePermissions,
@@ -363,9 +364,90 @@ function ContrastPane() {
   );
 }
 
+function DesktopStartupSettings() {
+  const bridge = desktopBridge();
+  const id = useId();
+  const [settings, setSettings] = useState<DesktopStartupSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!bridge) return;
+    let active = true;
+    void bridge
+      .getStartupSettings()
+      .then((next) => {
+        if (active) setSettings(next);
+      })
+      .catch(() => {
+        if (active) setError("Could not read the startup setting");
+      });
+    return () => {
+      active = false;
+    };
+  }, [bridge]);
+
+  if (!bridge) return null;
+  const supported = settings?.supported ?? false;
+  const toggle = async () => {
+    if (!settings || !supported || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setSettings(await bridge.setStartupOpenAtLogin(!settings.openAtLogin));
+    } catch {
+      setError("Could not change the startup setting");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Row
+      id="setting-startup"
+      label="Start with system"
+      tone={error ? "error" : undefined}
+      hint={
+        error ??
+        (supported
+          ? "Open threads. automatically when you sign in. The window stays ready in the background after you close it."
+          : "Start with system is available on Windows and macOS.")
+      }
+    >
+      {settings === null ? (
+        <span className="text-(length:--text-body) text-muted-foreground">
+          {error ? "Unavailable" : "Checking…"}
+        </span>
+      ) : (
+        <div className="flex items-center gap-2">
+          <span
+            id={`${id}-state`}
+            className="text-(length:--text-body) text-muted-foreground"
+          >
+            {settings.openAtLogin ? "On" : "Off"}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            className="appearance-switch"
+            aria-label="Start with system"
+            aria-checked={settings.openAtLogin}
+            aria-describedby={`${id}-state`}
+            disabled={!supported || busy}
+            onClick={() => void toggle()}
+          >
+            <span className="appearance-switch-thumb" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </Row>
+  );
+}
+
 function ControlsPane() {
   return (
     <div className="settings-appearance">
+      <DesktopStartupSettings />
       <HapticSettings />
       <KeyboardShortcuts />
     </div>

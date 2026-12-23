@@ -17,6 +17,7 @@
  */
 import { contextBridge, ipcRenderer } from "electron";
 import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
+import type { DesktopStartupSettings } from "./startup";
 import type { UpdateRestartResult, UpdateStatus } from "./updater";
 import type {
   WhatsAppAccountResult,
@@ -130,6 +131,12 @@ const desktop = {
   closeWindow: (): Promise<void> => ipcRenderer.invoke("kc:win:close"),
   isMaximizedWindow: (): Promise<boolean> =>
     ipcRenderer.invoke("kc:win:is-maximized"),
+  getStartupSettings: (): Promise<DesktopStartupSettings> =>
+    ipcRenderer.invoke("kc:startup:get"),
+  setStartupOpenAtLogin: (
+    openAtLogin: boolean,
+  ): Promise<DesktopStartupSettings> =>
+    ipcRenderer.invoke("kc:startup:set", openAtLogin),
   onMaximizedChange: (cb: (maximized: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, maximized: boolean) =>
       cb(maximized);
