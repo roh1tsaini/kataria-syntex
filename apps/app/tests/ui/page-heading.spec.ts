@@ -459,7 +459,7 @@ test("phone settings use the open section title and clear it on Back", async ({
   ).toHaveCount(1);
 });
 
-test("phone title fades the old words out before the new words appear", async ({
+test("phone title crossfades between old and new words without a blank gap", async ({
   page,
   isMobile,
 }) => {
@@ -481,12 +481,15 @@ test("phone title fades the old words out before the new words appear", async ({
       if (!topic) throw new Error("Missing phone title");
       if (!(element instanceof HTMLAnchorElement))
         throw new Error("Missing Masters link");
-      let overlap = false;
+      let blend = false;
       let sawLeaving = false;
       let sawIncoming = false;
+      let firstOverlap: number | null = null;
+      let lastOverlap: number | null = null;
       const start = performance.now();
       element.click();
       while (performance.now() - start < 550) {
+        const elapsed = performance.now() - start;
         const labels = [
           ...topic.querySelectorAll(".shell-page-topic-label"),
         ].map((label) => ({
@@ -496,17 +499,29 @@ test("phone title fades the old words out before the new words appear", async ({
         if (labels.length === 2) {
           sawLeaving ||= labels[0].opacity > 0.05;
           sawIncoming ||= labels[1].opacity > 0.05;
-          if (labels.every((label) => label.opacity > 0.05)) overlap = true;
+          if (labels.every((label) => label.opacity > 0.05)) {
+            firstOverlap ??= elapsed;
+            lastOverlap = elapsed;
+            const total = labels[0].opacity + labels[1].opacity;
+            if (total > 0.65 && total < 1.35) blend = true;
+          }
         }
         await new Promise(requestAnimationFrame);
       }
-      return { overlap, sawLeaving, sawIncoming };
+      return {
+        blend,
+        overlapMs:
+          firstOverlap === null
+            ? 0
+            : (lastOverlap ?? firstOverlap) - firstOverlap,
+        sawLeaving,
+        sawIncoming,
+      };
     });
-  expect(result).toEqual({
-    overlap: false,
-    sawLeaving: true,
-    sawIncoming: true,
-  });
+  expect(result.blend).toBe(true);
+  expect(result.overlapMs).toBeLessThan(400);
+  expect(result.sawLeaving).toBe(true);
+  expect(result.sawIncoming).toBe(true);
   await expect(topic).toHaveText("Masters");
   await expect(topic.locator(".shell-page-topic-label")).toHaveCount(1);
 });

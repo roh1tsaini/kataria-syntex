@@ -165,8 +165,8 @@ function setHeaderFlag(header: HTMLElement, name: string, on: boolean) {
 /**
  * The phone header's centered title. It stays visible whenever the active page
  * registers a title, or when `pinnedTitle` (such as Calculator) takes over. On a
- * title change the old words leave before the new words arrive, so two labels
- * never stay readable over one another.
+ * title change both labels share one short crossfade, with complementary opacity
+ * so the words blend instead of flashing or leaving a blank gap.
  */
 export function ScrolledPageTitle({
   active,
@@ -217,21 +217,20 @@ export function ScrolledPageTitle({
     setCrossfade({ leaving: previous.text, gen: crossfadeGenRef.current });
   }, [active, title, reduced]);
 
-  // One fade-through at a time: a rapid page or Calculator toggle cancels the
-  // previous pair and its timer so the header settles on one label. The incoming
-  // label waits for the outgoing label's exit, rather than overlapping it.
+  // One crossfade at a time: a rapid page or Calculator toggle cancels the
+  // previous pair and its timer so the header settles on one label. Both labels
+  // use the same duration and easing, so their opacity blends to one.
   useLayoutEffect(() => {
     if (!crossfade) return;
     const incoming = labelRef.current;
     const leaving = leavingRef.current;
     const open = getMotionTiming("enter");
-    const exit = getMotionTiming("exit");
     const animations: Animation[] = [];
-    if (leaving && exit.duration > 0 && typeof leaving.animate === "function") {
+    if (leaving && open.duration > 0 && typeof leaving.animate === "function") {
       animations.push(
         leaving.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: exit.duration,
-          easing: exit.easing,
+          duration: open.duration,
+          easing: open.easing,
           fill: "forwards",
         }),
       );
@@ -245,7 +244,6 @@ export function ScrolledPageTitle({
         incoming.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: open.duration,
           easing: open.easing,
-          delay: exit.duration,
           fill: "backwards",
         }),
       );
@@ -255,7 +253,7 @@ export function ScrolledPageTitle({
         setCrossfade((current) =>
           current?.gen === crossfade.gen ? null : current,
         ),
-      exit.duration + open.duration + 16,
+      open.duration + 16,
     );
     return () => {
       window.clearTimeout(timer);

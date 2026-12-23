@@ -3109,12 +3109,12 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   );
   expect(
     heading,
-    "the header label crossfade uses the shared enter and exit timing",
+    "the header label crossfade uses one shared enter timing",
   ).toContain('getMotionTiming("enter")');
   expect(
     heading,
-    "the header label crossfade uses the shared exit timing",
-  ).toContain('getMotionTiming("exit")');
+    "the incoming header label has no delayed second step",
+  ).not.toContain("delay: exit.duration");
   expect(heading, "the header crossfade follows live reduced motion").toContain(
     "useLiveReducedMotion()",
   );
