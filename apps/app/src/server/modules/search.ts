@@ -30,10 +30,6 @@ import {
 import { orders, orderLines } from "../db/orders";
 import type { Database } from "../lib/db";
 import { hydrateJobWorkSends } from "./job-work";
-import {
-  packingGoodBoxCountSql,
-  packingRejectBoxCountSql,
-} from "./packing-totals";
 
 const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   open: "Open",
@@ -48,22 +44,6 @@ const orderStatusLabel = (status: string): string =>
 const likePattern = (q: string) =>
   `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
 type Query = { company?: string; q: string; category?: ServerSearchCategory };
-
-/** Box numbers extracted as a JSON array text, read back as plain strings. */
-function parseBoxNos(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (value): value is string =>
-            typeof value === "string" && Boolean(value),
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   delivery: "Delivery",
@@ -92,415 +72,335 @@ export async function searchWorkspaceData(db: Database, query: Query) {
       : undefined;
   const jsonList = (path: string) =>
     sql`cast(json_extract(${operationRecords.data}, ${path}) as char)`;
-  const boxNumbers = jsonList("$.boxes[*].boxNo");
   const rowBoxNumbers = jsonList("$.rows[*].boxNo");
   const rowLots = jsonList("$.rows[*].lotNo");
   const rowDeniers = jsonList("$.rows[*].denier");
   const rowColors = jsonList("$.rows[*].colorLabel");
-  const [orderHits, packingHits, jobWorkHits, challanHits, masterHits] =
-    await Promise.all([
-      allowed("orders") && query.company
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: orders.id,
-                number: orders.number,
-                name: parties.name,
-                date: orders.date,
-                status: orders.status,
-              })
-              .from(orders)
-              .leftJoin(parties, eq(parties.id, orders.partyId))
-              .where(
-                and(
-                  eq(orders.companyId, query.company ?? ""),
-                  isNull(orders.deletedAt),
-                  or(
-                    orderNumber
-                      ? eq(orders.number, Number(orderNumber))
-                      : undefined,
-                    queryWords.length
-                      ? and(
-                          ...queryWords.map((word) =>
-                            or(
-                              wordLike(sendNumber, word),
-                              wordLike(parties.name, word),
-                              wordLike(orders.notes, word),
-                              exists(
-                                db
-                                  .select({ id: orderLines.id })
-                                  .from(orderLines)
-                                  .leftJoin(
-                                    colors,
-                                    eq(colors.id, orderLines.colorId),
-                                  )
-                                  .where(
-                                    and(
-                                      eq(orderLines.orderId, orders.id),
-                                      or(
-                                        wordLike(orderLines.denier, word),
-                                        wordLike(colors.name, word),
-                                      ),
+  const [orderHits, jobWorkHits, challanHits, masterHits] = await Promise.all([
+    allowed("orders") && query.company
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: orders.id,
+              number: orders.number,
+              name: parties.name,
+              date: orders.date,
+              status: orders.status,
+            })
+            .from(orders)
+            .leftJoin(parties, eq(parties.id, orders.partyId))
+            .where(
+              and(
+                eq(orders.companyId, query.company ?? ""),
+                isNull(orders.deletedAt),
+                or(
+                  orderNumber
+                    ? eq(orders.number, Number(orderNumber))
+                    : undefined,
+                  queryWords.length
+                    ? and(
+                        ...queryWords.map((word) =>
+                          or(
+                            wordLike(sendNumber, word),
+                            wordLike(parties.name, word),
+                            wordLike(orders.notes, word),
+                            exists(
+                              db
+                                .select({ id: orderLines.id })
+                                .from(orderLines)
+                                .leftJoin(
+                                  colors,
+                                  eq(colors.id, orderLines.colorId),
+                                )
+                                .where(
+                                  and(
+                                    eq(orderLines.orderId, orders.id),
+                                    or(
+                                      wordLike(orderLines.denier, word),
+                                      wordLike(colors.name, word),
                                     ),
                                   ),
-                              ),
+                                ),
                             ),
                           ),
-                        )
-                      : like(sendNumber),
-                  ),
+                        ),
+                      )
+                    : like(sendNumber),
                 ),
-              )
-              .orderBy(desc(orders.date), desc(orders.id))
-              .limit(6);
-            return rows.map((r) => ({
-              id: r.id,
-              category: "orders",
-              title: `ORD-${r.number}`,
-              subtitle:
-                [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") ||
-                undefined,
-              badge: orderStatusLabel(r.status),
-              href: `/orders?task=detail:${r.id}`,
-            }));
-          })()
-        : [],
-      allowed("packing") && query.company
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: operationRecords.id,
-                date: operationRecords.date,
-                // Only the hit title, subtitle, and badge fields travel, so
-                // extract them instead of parsing the whole packing record.
-                lotNo: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.lotNo'))`,
-                denier: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.denier'))`,
-                colorLabel: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.colorLabel'))`,
-                rejectBoxes: packingRejectBoxCountSql()
-                  .mapWith(Number)
-                  .as("rejectBoxes"),
-                totalBoxes: packingGoodBoxCountSql()
-                  .mapWith(Number)
-                  .as("totalBoxes"),
-                boxNos: sql<
-                  string | null
-                >`cast(json_extract(${operationRecords.data}, '$.boxes[*].boxNo') as char)`,
-              })
-              .from(operationRecords)
-              .where(
-                and(
-                  eq(operationRecords.kind, "packing"),
-                  eq(operationRecords.companyId, query.company ?? ""),
-                  isNull(operationRecords.deletedAt),
-                  or(
-                    like(recordField("$.lotNo")),
-                    like(recordField("$.colorLabel")),
-                    like(recordField("$.denier")),
-                    like(recordField("$.customerName")),
-                    like(recordField("$.financialYear")),
-                    like(recordField("$.remarks")),
-                    like(boxNumbers),
-                    compactLike(boxNumbers),
-                  ),
-                ),
-              )
-              .orderBy(desc(operationRecords.date), desc(operationRecords.id))
-              .limit(6);
-            return rows.map((row) => {
-              const boxes = parseBoxNos(row.boxNos);
-              const firstBox = boxes[0] ?? "";
-              const lastBox = boxes[boxes.length - 1] ?? firstBox;
-              const boxSpan =
-                firstBox === lastBox ? firstBox : `${firstBox}\u2013${lastBox}`;
-              const rejectBoxes = row.rejectBoxes ?? 0;
-              const totalBoxes = row.totalBoxes ?? 0;
-              return {
-                id: row.id,
-                category: "packing",
-                title: row.lotNo || boxSpan || "Packing entry",
-                subtitle:
-                  [
-                    row.lotNo && boxSpan ? boxSpan : null,
-                    row.denier || row.colorLabel || null,
-                    fmtDay(row.date),
-                  ]
-                    .filter(Boolean)
-                    .join(" \u00b7 ") || undefined,
-                badge:
-                  rejectBoxes > 0
-                    ? `${rejectBoxes} ${rejectBoxes === 1 ? "reject" : "rejects"}`
-                    : `${totalBoxes} ${totalBoxes === 1 ? "box" : "boxes"}`,
-                href: `/packing?task=view:${row.id}`,
-              };
-            });
-          })()
-        : [],
-      allowed("job_work") && query.company
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: operationRecords.id,
-                kind: operationRecords.kind,
-                date: operationRecords.date,
-                data: operationRecords.data,
-                // Only the hit title and subtitle fields travel as scalars;
-                // the send badge needs the full record to derive pending status.
-                sendNo: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.sendNo'))`,
-                receiveNo: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))`,
-                jobWorkerName: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
-                orderNo: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
-              })
-              .from(operationRecords)
-              .where(
-                and(
-                  inArray(operationRecords.kind, [
-                    "job_work_send",
-                    "job_work_receive",
-                  ]),
-                  eq(operationRecords.companyId, query.company ?? ""),
-                  isNull(operationRecords.deletedAt),
-                  or(
-                    like(recordField("$.sendNo")),
-                    compactLike(recordField("$.sendNo")),
-                    like(recordField("$.receiveNo")),
-                    compactLike(recordField("$.receiveNo")),
-                    like(recordField("$.workerChallanNo")),
-                    like(recordField("$.jobWorkerName")),
-                    like(recordField("$.orderNo")),
-                    like(recordField("$.financialYear")),
-                    like(recordField("$.remarks")),
-                    like(rowBoxNumbers),
-                    compactLike(rowBoxNumbers),
-                    like(rowLots),
-                    like(rowDeniers),
-                    like(rowColors),
-                  ),
-                ),
-              )
-              .orderBy(desc(operationRecords.date), desc(operationRecords.id))
-              .limit(6);
-            // Pendings status is derived, never stored; hydrate sends so the
-            // badge reads the same split the register and overview use.
-            const sendRows = rows.filter((row) => row.kind === "job_work_send");
-            const parsedSends = sendRows.flatMap((row) => {
-              try {
-                const parsed = jobWorkSendRecordSchema.safeParse(
-                  JSON.parse(row.data),
-                );
-                return parsed.success ? [parsed.data] : [];
-              } catch {
-                return [];
-              }
-            });
-            const hydratedSends = await hydrateJobWorkSends(db, parsedSends);
-            const statusById = new Map(
-              hydratedSends.map((send) => [send.id, send] as const),
-            );
-            return rows.map((row) => {
-              const sent = row.kind === "job_work_send";
-              const hydrated = sent ? statusById.get(row.id) : undefined;
-              const badge = sent
-                ? hydrated?.closedManually
-                  ? "Closed"
-                  : hydrated?.pendingStatus === "partial"
-                    ? "Partial"
-                    : hydrated?.pendingStatus === "completed"
-                      ? "Received"
-                      : "Pending"
-                : "Received";
-              return {
-                id: row.id,
-                category: "job_work",
-                title: (sent ? row.sendNo : row.receiveNo) || "Job work entry",
-                subtitle:
-                  [row.jobWorkerName, row.orderNo, fmtDay(row.date)]
-                    .filter(Boolean)
-                    .join(" \u00b7 ") || undefined,
-                badge,
-                href: sent
-                  ? `/job-work?tab=sent&record=${row.id}`
-                  : `/job-work?tab=received&record=${row.id}`,
-              };
-            });
-          })()
-        : [],
-      allowed("challans") && query.company
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: operationRecords.id,
-                date: operationRecords.date,
-                // Only the hit title, subtitle, and badge fields travel, so
-                // extract them instead of parsing the whole challan record.
-                challanNo: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
-                partyName: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
-                challanType: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.challanType'))`,
-                customHeading: sql<
-                  string | null
-                >`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
-              })
-              .from(operationRecords)
-              .where(
-                and(
-                  eq(operationRecords.kind, "challan"),
-                  eq(operationRecords.companyId, query.company ?? ""),
-                  isNull(operationRecords.deletedAt),
-                  or(
-                    like(recordField("$.challanNo")),
-                    compactLike(recordField("$.challanNo")),
-                    like(recordField("$.seriesCode")),
-                    like(recordField("$.financialYear")),
-                    like(recordField("$.partyName")),
-                    like(recordField("$.deliveryLocationLabel")),
-                    like(recordField("$.customHeading")),
-                    like(recordField("$.remarks")),
-                    like(rowBoxNumbers),
-                    compactLike(rowBoxNumbers),
-                    like(rowLots),
-                    like(rowDeniers),
-                    like(rowColors),
-                  ),
-                ),
-              )
-              .orderBy(desc(operationRecords.date), desc(operationRecords.id))
-              .limit(6);
-            return rows.map((row) => {
-              return {
-                id: row.id,
-                category: "challans",
-                title: row.challanNo ?? "",
-                subtitle:
-                  [row.partyName, fmtDay(row.date)]
-                    .filter(Boolean)
-                    .join(" \u00b7 ") || undefined,
-                badge:
-                  row.challanType === "custom"
-                    ? row.customHeading || CHALLAN_TYPE_LABELS.custom
-                    : row.challanType
-                      ? CHALLAN_TYPE_LABELS[
-                          row.challanType as ChallanRecord["challanType"]
-                        ]
-                      : undefined,
-                href: `/challans?task=view:${row.id}`,
-              };
-            });
-          })()
-        : [],
-      allowed("masters")
-        ? (async (): Promise<SearchHit[]> => {
-            const wordLike = (column: SQLWrapper, word: string) =>
-              sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
-            const words = query.q.trim().split(/\s+/).filter(Boolean);
-            const colorMatch = words.length
-              ? and(...words.map((word) => wordLike(colors.name, word)))
-              : like(colors.name);
-            const qualityMatch = words.length
-              ? and(...words.map((word) => wordLike(qualities.name, word)))
-              : like(qualities.name);
-            const companyMatch = words.length
-              ? and(...words.map((word) => wordLike(companies.name, word)))
-              : like(companies.name);
-            const partyMatch = words.length
-              ? and(
-                  ...words.map((word) =>
-                    or(
-                      wordLike(parties.name, word),
-                      wordLike(parties.city, word),
-                      wordLike(parties.state, word),
-                    ),
-                  ),
-                )
-              : like(parties.name);
-            const tareWeight = sql`concat(coalesce(${tareItems.weightKg}, 0), ' kg')`;
-            const tareAppliesTo = sql`case when ${tareItems.appliesTo} = 'row' then 'Per row' else 'Per cone' end`;
-            const tareMatch = words.length
-              ? and(
-                  ...words.map((word) =>
-                    or(
-                      wordLike(tareItems.name, word),
-                      wordLike(tareWeight, word),
-                      wordLike(tareAppliesTo, word),
-                    ),
-                  ),
-                )
-              : like(tareItems.name);
-            const lists = await Promise.all([
-              db
-                .select({ id: companies.id, name: companies.name })
-                .from(companies)
-                .where(and(isNull(companies.deletedAt), companyMatch))
-                .orderBy(asc(companies.name), asc(companies.id))
-                .limit(8),
-              db
-                .select({ id: parties.id, name: parties.name })
-                .from(parties)
-                .where(and(isNull(parties.deletedAt), partyMatch))
-                .orderBy(asc(parties.name), asc(parties.id))
-                .limit(8),
-              db
-                .select({ id: colors.id, name: colors.name })
-                .from(colors)
-                .where(and(isNull(colors.deletedAt), colorMatch))
-                .orderBy(asc(colors.name), asc(colors.id))
-                .limit(8),
-              db
-                .select({ id: qualities.id, name: qualities.name })
-                .from(qualities)
-                .where(and(isNull(qualities.deletedAt), qualityMatch))
-                .orderBy(asc(qualities.name), asc(qualities.id))
-                .limit(8),
-              db
-                .select({ id: tareItems.id, name: tareItems.name })
-                .from(tareItems)
-                .where(and(isNull(tareItems.deletedAt), tareMatch))
-                .orderBy(asc(tareItems.name), asc(tareItems.id))
-                .limit(8),
-            ]);
-            const kinds = ["company", "party", "color", "quality", "tare_item"];
-            const badges = ["Company", "Party", "Color", "Denier", "Tare"];
-            return Array.from({ length: 8 }, (_, index) =>
-              lists.flatMap((rows, i) => {
-                const r = rows[index];
-                if (!r) return [];
-                return [
-                  {
-                    id: r.id,
-                    category: "masters" as const,
-                    title: r.name,
-                    badge: badges[i],
-                    href: `/masters?list=${kinds[i]}&task=form:${r.id}`,
-                  },
-                ];
-              }),
+              ),
             )
-              .flat()
-              .slice(0, 8);
-          })()
-        : [],
-    ]);
+            .orderBy(desc(orders.date), desc(orders.id))
+            .limit(6);
+          return rows.map((r) => ({
+            id: r.id,
+            category: "orders",
+            title: `ORD-${r.number}`,
+            subtitle:
+              [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") || undefined,
+            badge: orderStatusLabel(r.status),
+            href: `/orders?task=detail:${r.id}`,
+          }));
+        })()
+      : [],
+    allowed("job_work") && query.company
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: operationRecords.id,
+              kind: operationRecords.kind,
+              date: operationRecords.date,
+              data: operationRecords.data,
+              // Only the hit title and subtitle fields travel as scalars;
+              // the send badge needs the full record to derive pending status.
+              sendNo: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.sendNo'))`,
+              receiveNo: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))`,
+              jobWorkerName: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
+              orderNo: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
+            })
+            .from(operationRecords)
+            .where(
+              and(
+                inArray(operationRecords.kind, [
+                  "job_work_send",
+                  "job_work_receive",
+                ]),
+                eq(operationRecords.companyId, query.company ?? ""),
+                isNull(operationRecords.deletedAt),
+                or(
+                  like(recordField("$.sendNo")),
+                  compactLike(recordField("$.sendNo")),
+                  like(recordField("$.receiveNo")),
+                  compactLike(recordField("$.receiveNo")),
+                  like(recordField("$.workerChallanNo")),
+                  like(recordField("$.jobWorkerName")),
+                  like(recordField("$.orderNo")),
+                  like(recordField("$.financialYear")),
+                  like(recordField("$.remarks")),
+                  like(rowBoxNumbers),
+                  compactLike(rowBoxNumbers),
+                  like(rowLots),
+                  like(rowDeniers),
+                  like(rowColors),
+                ),
+              ),
+            )
+            .orderBy(desc(operationRecords.date), desc(operationRecords.id))
+            .limit(6);
+          // Pendings status is derived, never stored; hydrate sends so the
+          // badge reads the same split the register and overview use.
+          const sendRows = rows.filter((row) => row.kind === "job_work_send");
+          const parsedSends = sendRows.flatMap((row) => {
+            try {
+              const parsed = jobWorkSendRecordSchema.safeParse(
+                JSON.parse(row.data),
+              );
+              return parsed.success ? [parsed.data] : [];
+            } catch {
+              return [];
+            }
+          });
+          const hydratedSends = await hydrateJobWorkSends(db, parsedSends);
+          const statusById = new Map(
+            hydratedSends.map((send) => [send.id, send] as const),
+          );
+          return rows.map((row) => {
+            const sent = row.kind === "job_work_send";
+            const hydrated = sent ? statusById.get(row.id) : undefined;
+            const badge = sent
+              ? hydrated?.closedManually
+                ? "Closed"
+                : hydrated?.pendingStatus === "partial"
+                  ? "Partial"
+                  : hydrated?.pendingStatus === "completed"
+                    ? "Received"
+                    : "Pending"
+              : "Received";
+            return {
+              id: row.id,
+              category: "job_work",
+              title: (sent ? row.sendNo : row.receiveNo) || "Job work entry",
+              subtitle:
+                [row.jobWorkerName, row.orderNo, fmtDay(row.date)]
+                  .filter(Boolean)
+                  .join(" \u00b7 ") || undefined,
+              badge,
+              href: sent
+                ? `/job-work?tab=sent&record=${row.id}`
+                : `/job-work?tab=received&record=${row.id}`,
+            };
+          });
+        })()
+      : [],
+    allowed("challans") && query.company
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: operationRecords.id,
+              date: operationRecords.date,
+              // Only the hit title, subtitle, and badge fields travel, so
+              // extract them instead of parsing the whole challan record.
+              challanNo: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
+              partyName: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
+              challanType: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.challanType'))`,
+              customHeading: sql<
+                string | null
+              >`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
+            })
+            .from(operationRecords)
+            .where(
+              and(
+                eq(operationRecords.kind, "challan"),
+                eq(operationRecords.companyId, query.company ?? ""),
+                isNull(operationRecords.deletedAt),
+                or(
+                  like(recordField("$.challanNo")),
+                  compactLike(recordField("$.challanNo")),
+                  like(recordField("$.seriesCode")),
+                  like(recordField("$.financialYear")),
+                  like(recordField("$.partyName")),
+                  like(recordField("$.deliveryLocationLabel")),
+                  like(recordField("$.customHeading")),
+                  like(recordField("$.remarks")),
+                  like(rowBoxNumbers),
+                  compactLike(rowBoxNumbers),
+                  like(rowLots),
+                  like(rowDeniers),
+                  like(rowColors),
+                ),
+              ),
+            )
+            .orderBy(desc(operationRecords.date), desc(operationRecords.id))
+            .limit(6);
+          return rows.map((row) => {
+            return {
+              id: row.id,
+              category: "challans",
+              title: row.challanNo ?? "",
+              subtitle:
+                [row.partyName, fmtDay(row.date)]
+                  .filter(Boolean)
+                  .join(" \u00b7 ") || undefined,
+              badge:
+                row.challanType === "custom"
+                  ? row.customHeading || CHALLAN_TYPE_LABELS.custom
+                  : row.challanType
+                    ? CHALLAN_TYPE_LABELS[
+                        row.challanType as ChallanRecord["challanType"]
+                      ]
+                    : undefined,
+              href: `/challans?task=view:${row.id}`,
+            };
+          });
+        })()
+      : [],
+    allowed("masters")
+      ? (async (): Promise<SearchHit[]> => {
+          const wordLike = (column: SQLWrapper, word: string) =>
+            sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
+          const words = query.q.trim().split(/\s+/).filter(Boolean);
+          const colorMatch = words.length
+            ? and(...words.map((word) => wordLike(colors.name, word)))
+            : like(colors.name);
+          const qualityMatch = words.length
+            ? and(...words.map((word) => wordLike(qualities.name, word)))
+            : like(qualities.name);
+          const companyMatch = words.length
+            ? and(...words.map((word) => wordLike(companies.name, word)))
+            : like(companies.name);
+          const partyMatch = words.length
+            ? and(
+                ...words.map((word) =>
+                  or(
+                    wordLike(parties.name, word),
+                    wordLike(parties.city, word),
+                    wordLike(parties.state, word),
+                  ),
+                ),
+              )
+            : like(parties.name);
+          const tareWeight = sql`concat(coalesce(${tareItems.weightKg}, 0), ' kg')`;
+          const tareAppliesTo = sql`case when ${tareItems.appliesTo} = 'row' then 'Per row' else 'Per cone' end`;
+          const tareMatch = words.length
+            ? and(
+                ...words.map((word) =>
+                  or(
+                    wordLike(tareItems.name, word),
+                    wordLike(tareWeight, word),
+                    wordLike(tareAppliesTo, word),
+                  ),
+                ),
+              )
+            : like(tareItems.name);
+          const lists = await Promise.all([
+            db
+              .select({ id: companies.id, name: companies.name })
+              .from(companies)
+              .where(and(isNull(companies.deletedAt), companyMatch))
+              .orderBy(asc(companies.name), asc(companies.id))
+              .limit(8),
+            db
+              .select({ id: parties.id, name: parties.name })
+              .from(parties)
+              .where(and(isNull(parties.deletedAt), partyMatch))
+              .orderBy(asc(parties.name), asc(parties.id))
+              .limit(8),
+            db
+              .select({ id: colors.id, name: colors.name })
+              .from(colors)
+              .where(and(isNull(colors.deletedAt), colorMatch))
+              .orderBy(asc(colors.name), asc(colors.id))
+              .limit(8),
+            db
+              .select({ id: qualities.id, name: qualities.name })
+              .from(qualities)
+              .where(and(isNull(qualities.deletedAt), qualityMatch))
+              .orderBy(asc(qualities.name), asc(qualities.id))
+              .limit(8),
+            db
+              .select({ id: tareItems.id, name: tareItems.name })
+              .from(tareItems)
+              .where(and(isNull(tareItems.deletedAt), tareMatch))
+              .orderBy(asc(tareItems.name), asc(tareItems.id))
+              .limit(8),
+          ]);
+          const kinds = ["company", "party", "color", "quality", "tare_item"];
+          const badges = ["Company", "Party", "Color", "Denier", "Tare"];
+          return Array.from({ length: 8 }, (_, index) =>
+            lists.flatMap((rows, i) => {
+              const r = rows[index];
+              if (!r) return [];
+              return [
+                {
+                  id: r.id,
+                  category: "masters" as const,
+                  title: r.name,
+                  badge: badges[i],
+                  href: `/masters?list=${kinds[i]}&task=form:${r.id}`,
+                },
+              ];
+            }),
+          )
+            .flat()
+            .slice(0, 8);
+        })()
+      : [],
+  ]);
   return searchResponseSchema.parse({
     orders: orderHits,
-    packing: packingHits,
     job_work: jobWorkHits,
     challans: challanHits,
     masters: masterHits,

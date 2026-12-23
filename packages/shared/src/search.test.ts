@@ -9,7 +9,6 @@ describe("workspace search contracts", () => {
   test("keeps the confirmed chip order and server domains", () => {
     expect(SEARCH_CATEGORIES).toEqual([
       "orders",
-      "packing",
       "job_work",
       "challans",
       "analysis",
@@ -19,7 +18,6 @@ describe("workspace search contracts", () => {
     ]);
     expect(SERVER_SEARCH_CATEGORIES).toEqual([
       "orders",
-      "packing",
       "job_work",
       "challans",
       "masters",

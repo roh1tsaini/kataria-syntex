@@ -273,6 +273,21 @@ function replayMigrations(): Map<string, TableState> {
         continue;
       }
 
+      const renameTable =
+        /^RENAME\s+TABLE\s+`?([a-zA-Z0-9_]+)`?\s+TO\s+`?([a-zA-Z0-9_]+)`?$/i.exec(
+          statement,
+        );
+      if (renameTable) {
+        const fromName = renameTable[1] ?? "";
+        const toName = renameTable[2] ?? "";
+        const state = requireTable(tables, fromName, origin);
+        if (tables.has(toName))
+          throw new Error(`[${origin}] Duplicate RENAME TABLE ${toName}`);
+        tables.delete(fromName);
+        tables.set(toName, state);
+        continue;
+      }
+
       const dropTable =
         /^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?`?([a-zA-Z0-9_]+)`?$/i.exec(
           statement,
@@ -327,6 +342,22 @@ function replayMigrations(): Map<string, TableState> {
         const tableName = alterTable[1] ?? "";
         const table = requireTable(tables, tableName, origin);
         for (const op of splitTopLevel(alterTable[2] ?? "")) {
+          const renameCol =
+            /^RENAME\s+(?:COLUMN\s+)?`?([a-zA-Z0-9_]+)`?\s+TO\s+`?([a-zA-Z0-9_]+)`?$/i.exec(
+              op,
+            );
+          if (renameCol) {
+            const fromName = renameCol[1] ?? "";
+            const toName = renameCol[2] ?? "";
+            const column = table.columns.get(fromName);
+            if (!column || table.columns.has(toName))
+              throw new Error(
+                `[${origin}] Invalid RENAME COLUMN ${tableName}.${fromName} TO ${toName}`,
+              );
+            table.columns.delete(fromName);
+            table.columns.set(toName, column);
+            continue;
+          }
           const dropFk = /^DROP\s+FOREIGN\s+KEY\s+`?([a-zA-Z0-9_]+)`?$/i.exec(
             op,
           );
@@ -627,6 +658,33 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
       "ALTER TABLE `operation_series_settings` ADD `suffix` varchar(24)",
     );
     expect(sqlText).not.toContain("operation_records.data");
+  });
+
+  test("remove packing migration adds challan drafts, renames box links and deletes packing data", () => {
+    const folder = "20261222234348_remove_packing_add_challan_drafts";
+    const sqlText = readFileSync(
+      join(DRIZZLE_FOLDER, folder, "migration.sql"),
+      "utf8",
+    );
+    expect(sqlText).toContain("CREATE TABLE `challan_drafts`");
+    expect(sqlText).toContain(
+      "RENAME TABLE `packing_box_links` TO `operation_box_links`",
+    );
+    expect(sqlText).toContain(
+      "ALTER TABLE `operation_box_links` RENAME COLUMN `packing_id` TO `record_id`",
+    );
+    expect(sqlText).toContain("DELETE FROM `operation_batch_allocations`");
+    expect(sqlText).toContain("DELETE FROM `batches`");
+    expect(sqlText).toContain("DELETE FROM `operation_box_links`");
+    expect(sqlText).toContain(
+      "DELETE FROM `history` WHERE `entity` = 'packing'",
+    );
+    expect(sqlText).toContain(
+      "DELETE FROM `history_version_counters` WHERE `key` LIKE 'packing:%'",
+    );
+    expect(sqlText).toContain(
+      "DELETE FROM `operation_records` WHERE `kind` = 'packing'",
+    );
   });
 
   test("tare weight migration backfills kilograms from grams and adds applies_to", () => {

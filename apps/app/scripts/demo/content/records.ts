@@ -11,13 +11,11 @@ import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-  PackingRecord,
   TareItemSnapshot,
 } from "@kataria-syntex/shared/packing-challan";
 import {
+  boxWeights,
   challanRowWeights,
-  packingBoxWeights,
-  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
@@ -42,12 +40,11 @@ export const DEMO_CODE = "12345678";
 /** The local session token every Dev mode sign-in answer carries. */
 export const DEMO_TOKEN = "demo-session-token-0123456789abcdefghij0123";
 
-/** A seeded order; its fixed id lets packing, job work and challans link to it. */
+/** A seeded order; its fixed id lets job work and challans link to it. */
 export type DemoOrderSeed = OrderInput & { id: string; companyId: string };
 
 /** A seeded operation record loaded into the demo registers on startup. */
 export type DemoOperationSeed =
-  | { kind: "packing"; record: PackingRecord }
   | { kind: "challan"; record: ChallanRecord }
   | { kind: "job_work_send"; record: JobWorkSendRecord }
   | { kind: "job_work_receive"; record: JobWorkReceiveRecord };
@@ -379,27 +376,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     weightKg: 1.86,
     appliesTo: "row",
   };
-  type BoxSeed = {
-    batchId: string;
-    boxNo: string;
-    grossKg: string;
-    cones: string;
-    baseTareKg?: string;
-    lessKg?: string | null;
-    isReject?: boolean;
-    rejectNote?: string;
-  };
-  const packingBox = (input: BoxSeed) => ({
-    key: input.batchId,
-    boxNo: input.boxNo,
-    cones: input.cones,
-    grossKg: input.grossKg,
-    baseTareKg: input.baseTareKg ?? "",
-    lessKg: input.lessKg ?? null,
-    isReject: input.isReject ?? false,
-    rejectNote: input.rejectNote ?? "",
-    batchId: input.batchId,
-  });
   const totals = (
     rows: ReadonlyArray<{ grossKg: number; lessKg: number }>,
     sourceRows: ReadonlyArray<{ cones: string }>,
@@ -414,96 +390,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       rows.reduce((sum, row) => sum + row.grossKg - row.lessKg, 0),
     ),
   });
-  const buildPacking = (input: {
-    id: string;
-    date: string;
-    lotNo: string;
-    denier: string;
-    colorId?: string | null;
-    colorLabel?: string;
-    customerId?: string | null;
-    customerName?: string;
-    orderId?: string | null;
-    orderNo?: string;
-    sourceReceiveId?: string | null;
-    sourceReceiveNo?: string;
-    tareItems?: TareItemSnapshot[];
-    remarks?: string;
-    boxes: BoxSeed[];
-  }): PackingRecord => {
-    const tareItems = input.tareItems ?? [paperTube, carton];
-    const boxes = input.boxes.map(packingBox);
-    const packedTotals = packingTotals(boxes, tareItems);
-    return {
-      companyId: "demo-company",
-      date: input.date,
-      lotNo: input.lotNo,
-      colorId: input.colorId ?? null,
-      colorLabel: input.colorLabel ?? "",
-      denier: input.denier,
-      customerId: input.customerId ?? null,
-      customerName: input.customerName ?? "",
-      orderId: input.orderId ?? null,
-      orderNo: input.orderNo ?? "",
-      sourceReceiveId: input.sourceReceiveId ?? null,
-      sourceReceiveNo: input.sourceReceiveNo ?? "",
-      tareItems,
-      remarks: input.remarks ?? "",
-      boxes,
-      id: input.id,
-      revision: 1,
-      updatedAt: at(input.date),
-      financialYear: financialYearLabel(input.date),
-      totalBoxes: packedTotals.totalBoxes,
-      rejectBoxes: packedTotals.rejectBoxes,
-      rejectNetKg: packedTotals.rejectNetKg,
-      totalCones: packedTotals.totalCones,
-      totalGrossKg: packedTotals.totalGrossKg,
-      totalLessKg: packedTotals.totalLessKg,
-      totalNetKg: packedTotals.totalNetKg,
-    };
-  };
-  const importRow = (
-    sourceBatchId: string,
-    row: {
-      boxNo: string;
-      lotNo: string;
-      denier: string;
-      colorId: string | null;
-      colorLabel: string;
-      cones: number;
-      grossKg: number;
-      lessKg: number;
-    },
-    key = sourceBatchId,
-  ) => ({
-    key,
-    sourceBatchId,
-    boxNo: row.boxNo,
-    lotNo: row.lotNo,
-    denier: row.denier,
-    colorId: row.colorId,
-    colorLabel: row.colorLabel,
-    bags: "1",
-    cones: String(row.cones),
-    grossKg: String(row.grossKg),
-    lessKg: String(row.lessKg),
-  });
-  const boxRow = (packing: PackingRecord, batchId: string) => {
-    const box = packing.boxes.find((row) => row.batchId === batchId);
-    if (!box) throw new Error("Demo packing box missing");
-    const weights = packingBoxWeights(box, packing.tareItems);
-    return importRow(batchId, {
-      boxNo: box.boxNo,
-      lotNo: packing.lotNo,
-      denier: packing.denier,
-      colorId: packing.colorId,
-      colorLabel: packing.colorLabel,
-      cones: weights.cones,
-      grossKg: weights.grossKg,
-      lessKg: weights.lessKg,
-    });
-  };
   const looseRow = (input: {
     key: string;
     lotNo: string;
@@ -520,7 +406,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     boxNo: "",
     bags: "1",
   });
-  type ImportRow = ReturnType<typeof importRow>;
   type LooseRow = ReturnType<typeof looseRow>;
   const buildSend = (input: {
     id: string;
@@ -533,7 +418,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderNo?: string;
     remarks?: string;
     closedManually?: boolean;
-    rows: Array<ImportRow | LooseRow>;
+    rows: Array<LooseRow>;
   }): JobWorkSendRecord => {
     const weights = input.rows.map((row) => challanRowWeights(row));
     return {
@@ -606,7 +491,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     rows: ReceiveRow[];
   }): JobWorkReceiveRecord => {
     const tareItems = input.tareItems ?? [];
-    const weights = input.rows.map((row) => packingBoxWeights(row, tareItems));
+    const weights = input.rows.map((row) => boxWeights(row, tareItems));
     const totalGoodKg = roundKg3(
       input.rows.reduce(
         (sum, row, index) =>
@@ -661,7 +546,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderNo?: string;
     remarks?: string;
     tareItems?: TareItemSnapshot[];
-    rows: Array<ImportRow | LooseRow>;
+    rows: Array<LooseRow>;
   }): ChallanRecord => {
     const tareItems = input.tareItems ?? [];
     const rows = input.rows.map((row) => ({
@@ -699,89 +584,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     };
   };
 
-  const packingJw = buildPacking({
-    id: "b1000000-0000-4000-8000-000000000001",
-    date: isoDay(-25),
-    lotNo: "KS-JW-150",
-    denier: "150/48",
-    colorId: "demo-color",
-    colorLabel: "Maroon 8016",
-    customerId: "demo-owner",
-    customerName: "Shah Textiles",
-    orderId: orderSeeds[0]?.id ?? null,
-    orderNo: "ORD-1",
-    boxes: [
-      {
-        batchId: "c1000000-0000-4000-8000-000000000001",
-        boxNo: "BOX-101",
-        grossKg: "12.500",
-        cones: "12",
-      },
-      {
-        batchId: "c1000000-0000-4000-8000-000000000002",
-        boxNo: "BOX-102",
-        grossKg: "11.800",
-        cones: "11",
-      },
-      {
-        batchId: "c1000000-0000-4000-8000-000000000003",
-        boxNo: "BOX-103",
-        grossKg: "12.200",
-        cones: "12",
-      },
-    ],
-  });
-  const packingSale = buildPacking({
-    id: "b1000000-0000-4000-8000-000000000002",
-    date: isoDay(-18),
-    lotNo: "KS-SALE-75",
-    denier: "75/36",
-    colorId: "demo-color-sky",
-    colorLabel: "SKY 60L",
-    customerId: "demo-owner",
-    customerName: "Shah Textiles",
-    orderId: orderSeeds[1]?.id ?? null,
-    orderNo: "ORD-2",
-    boxes: [
-      {
-        batchId: "c1000000-0000-4000-8000-000000000011",
-        boxNo: "BOX-201",
-        grossKg: "9.500",
-        cones: "10",
-      },
-      {
-        batchId: "c1000000-0000-4000-8000-000000000012",
-        boxNo: "BOX-202",
-        grossKg: "10.000",
-        cones: "10",
-      },
-    ],
-  });
-  const packingFinished = buildPacking({
-    id: "b1000000-0000-4000-8000-000000000003",
-    date: isoDay(-6),
-    lotNo: "KS-JW-300",
-    denier: "300/96",
-    customerId: "demo-owner",
-    customerName: "Shah Textiles",
-    orderId: orderSeeds[1]?.id ?? null,
-    orderNo: "ORD-2",
-    boxes: [
-      {
-        batchId: "c1000000-0000-4000-8000-000000000021",
-        boxNo: "BOX-301",
-        grossKg: "15.000",
-        cones: "15",
-      },
-      {
-        batchId: "c1000000-0000-4000-8000-000000000022",
-        boxNo: "BOX-302",
-        grossKg: "14.500",
-        cones: "14",
-      },
-    ],
-  });
-
   const sendOverdue = buildSend({
     id: "d1000000-0000-4000-8000-000000000001",
     sendNo: "JW1-1",
@@ -793,7 +595,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderNo: "ORD-1",
     remarks: "Dark shade dyeing, urgent.",
     rows: [
-      boxRow(packingJw, "c1000000-0000-4000-8000-000000000001"),
       looseRow({
         key: "d1000000-0000-4000-8000-000000000101",
         lotNo: "KS-JW-150",
@@ -817,7 +618,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderNo: "ORD-1",
     remarks: "Second lot.",
     rows: [
-      boxRow(packingJw, "c1000000-0000-4000-8000-000000000002"),
       looseRow({
         key: "d1000000-0000-4000-8000-000000000102",
         lotNo: "KS-JW-150",
@@ -826,6 +626,16 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         colorLabel: "Maroon 8016",
         cones: "6",
         grossKg: "6.5",
+        lessKg: "0.25",
+      }),
+      looseRow({
+        key: "d1000000-0000-4000-8000-000000000105",
+        lotNo: "KS-JW-150",
+        denier: "150/48",
+        colorId: "demo-color",
+        colorLabel: "Maroon 8016",
+        cones: "10",
+        grossKg: "10",
         lessKg: "0.25",
       }),
     ],
@@ -841,8 +651,26 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderNo: "ORD-2",
     closedManually: true,
     rows: [
-      boxRow(packingFinished, "c1000000-0000-4000-8000-000000000021"),
-      boxRow(packingFinished, "c1000000-0000-4000-8000-000000000022"),
+      looseRow({
+        key: "d1000000-0000-4000-8000-000000000103",
+        lotNo: "KS-JW-300",
+        denier: "300/96",
+        colorId: null,
+        colorLabel: "",
+        cones: "15",
+        grossKg: "15",
+        lessKg: "0.4",
+      }),
+      looseRow({
+        key: "d1000000-0000-4000-8000-000000000104",
+        lotNo: "KS-JW-300",
+        denier: "300/96",
+        colorId: null,
+        colorLabel: "",
+        cones: "14",
+        grossKg: "14.5",
+        lessKg: "0.4",
+      }),
     ],
   });
 
@@ -920,30 +748,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       }),
     ],
   });
-  const packingReceived = buildPacking({
-    id: "b1000000-0000-4000-8000-000000000004",
-    date: isoDay(-1),
-    lotNo: "KS-RCVD-150",
-    denier: "150/48",
-    colorId: "demo-color",
-    colorLabel: "Maroon 8016",
-    customerId: "demo-owner",
-    customerName: "Shah Textiles",
-    orderId: orderSeeds[0]?.id ?? null,
-    orderNo: "ORD-1",
-    sourceReceiveId: receivePartial.id,
-    sourceReceiveNo: receivePartial.receiveNo,
-    remarks: "Packed from JWR-1.",
-    boxes: [
-      {
-        batchId: "c1000000-0000-4000-8000-000000000031",
-        boxNo: "BOX-501",
-        grossKg: "11.500",
-        cones: "6",
-      },
-    ],
-  });
-
   const challanSale = buildChallan({
     id: "a2000000-0000-4000-8000-000000000001",
     challanNo: "DC1-1",
@@ -954,7 +758,18 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     partyName: "Shah Textiles",
     orderId: orderSeeds[1]?.id ?? null,
     orderNo: "ORD-2",
-    rows: [boxRow(packingSale, "c1000000-0000-4000-8000-000000000011")],
+    rows: [
+      looseRow({
+        key: "a2000000-0000-4000-8000-000000000101",
+        lotNo: "KS-SALE-75",
+        denier: "75/36",
+        colorId: "demo-color-sky",
+        colorLabel: "SKY 60L",
+        cones: "10",
+        grossKg: "9.5",
+        lessKg: "0.25",
+      }),
+    ],
   });
   const challanCustom = buildChallan({
     id: "a2000000-0000-4000-8000-000000000003",
@@ -989,19 +804,26 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     partyName: "Shah Textiles",
     orderId: orderSeeds[1]?.id ?? null,
     orderNo: "ORD-2",
-    rows: [boxRow(packingSale, "c1000000-0000-4000-8000-000000000012")],
+    rows: [
+      looseRow({
+        key: "a2000000-0000-4000-8000-000000000102",
+        lotNo: "KS-SALE-75",
+        denier: "75/36",
+        colorId: "demo-color-sky",
+        colorLabel: "SKY 60L",
+        cones: "10",
+        grossKg: "10",
+        lessKg: "0.25",
+      }),
+    ],
   });
 
   const operationSeeds: DemoOperationSeed[] = [
-    { kind: "packing", record: packingJw },
-    { kind: "packing", record: packingSale },
-    { kind: "packing", record: packingFinished },
     { kind: "job_work_send", record: sendOverdue },
     { kind: "job_work_send", record: sendPartial },
     { kind: "job_work_send", record: sendFinished },
     { kind: "job_work_receive", record: receivePartial },
     { kind: "job_work_receive", record: receivePacked },
-    { kind: "packing", record: packingReceived },
     { kind: "challan", record: challanSale },
     { kind: "challan", record: challanCustom },
     { kind: "challan", record: challanToday },

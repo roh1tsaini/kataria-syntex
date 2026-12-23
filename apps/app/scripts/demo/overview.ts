@@ -6,14 +6,12 @@ import {
   formatOrderNumber,
   overviewCriteriaSchema,
   overviewCursorSchema,
-  packingTotals,
   roundKg3,
   type ChallanRecord,
   type JobWorkSendRecord,
   type OverviewCursor,
   type OverviewLanePage,
   type OverviewResponse,
-  type PackingRecord,
 } from "@kataria-syntex/shared";
 import {
   readScopedCursor,
@@ -135,7 +133,6 @@ export function demoOverviewApi({
     const allowed = {
       orders: true,
       job_work: true,
-      packing: true,
       challans: true,
     };
     const batchSize = criteria.lane
@@ -229,29 +226,6 @@ export function demoOverviewApi({
         );
     };
 
-    const matchingPacking = (): PackingRecord[] =>
-      operations
-        .listActiveRecords("packing", company)
-        .filter((record) => (record.availableBoxes ?? 0) > 0)
-        .filter((record) =>
-          searchWords(
-            [
-              record.date,
-              record.lotNo,
-              record.colorLabel ?? "",
-              record.denier,
-              record.customerName ?? "",
-              record.financialYear,
-              record.remarks ?? "",
-              ...record.boxes.map((box) => box.boxNo),
-            ].join(" "),
-            words,
-          ),
-        )
-        .sort(
-          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
-        );
-
     const matchingChallans = (): ChallanRecord[] =>
       operations
         .listActiveRecords("challan", company)
@@ -280,49 +254,6 @@ export function demoOverviewApi({
         .sort(
           (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
         );
-
-    /**
-     * Free cartons that arrived already packed through a receive. The server
-     * counts them with the packing lane's available boxes; the words narrow
-     * them by the receive's own fields.
-     */
-    const availableReceiveBoxes = (): { boxes: number; kg: number } => {
-      const receiveById = new Map(
-        operations
-          .listActiveRecords("job_work_receive", company)
-          .map((receive) => [receive.id, receive]),
-      );
-      let boxes = 0;
-      let kg = 0;
-      for (const stock of operations.availableStock(company)) {
-        if (stock.sourceKind !== "job_work_receive") continue;
-        const receive = receiveById.get(stock.sourceRecordId);
-        if (!receive?.alreadyPacked) continue;
-        if (
-          !searchWords(
-            [
-              receive.date,
-              receive.receiveNo,
-              receive.jobWorkerName,
-              receive.orderNo,
-              receive.workerChallanNo,
-              receive.remarks,
-              ...receive.rows.flatMap((row) => [
-                row.lotNo,
-                row.boxNo,
-                row.denier,
-                row.colorLabel,
-              ]),
-            ].join(" "),
-            words,
-          )
-        )
-          continue;
-        boxes++;
-        kg += stock.kg ?? 0;
-      }
-      return { boxes, kg: roundKg3(kg) };
-    };
 
     if (criteria.lane === "orders") {
       const all = matchingOrders();
@@ -360,26 +291,6 @@ export function demoOverviewApi({
       });
     }
 
-    if (criteria.lane === "packing") {
-      const all = matchingPacking();
-      const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
-        scope,
-        lane: "packing",
-        date: record.date,
-        id: record.id,
-        ...(edge ? { edge } : {}),
-      }));
-      return c.json<OverviewLanePage>({
-        lane: "packing",
-        count: all.length,
-        packing: {
-          records: page.items,
-          nextCursor: page.nextCursor,
-          prevCursor: page.prevCursor,
-        },
-      });
-    }
-
     if (criteria.lane === "challans") {
       const all = matchingChallans();
       const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
@@ -402,11 +313,7 @@ export function demoOverviewApi({
 
     const orderRows = allowed.orders ? matchingOrders() : [];
     const sendRows = allowed.job_work ? matchingSends() : [];
-    const packingRows = allowed.packing ? matchingPacking() : [];
     const challanRows = allowed.challans ? matchingChallans() : [];
-    const receiveBoxes = allowed.packing
-      ? availableReceiveBoxes()
-      : { boxes: 0, kg: 0 };
 
     const orderPage = paginateLane(orderRows, batchSize, undefined, (item) => ({
       scope,
@@ -420,17 +327,6 @@ export function demoOverviewApi({
       date: record.date,
       id: record.id,
     }));
-    const packingPage = paginateLane(
-      packingRows,
-      batchSize,
-      undefined,
-      (record) => ({
-        scope,
-        lane: "packing",
-        date: record.date,
-        id: record.id,
-      }),
-    );
     const challanPage = paginateLane(
       challanRows,
       batchSize,
@@ -456,41 +352,6 @@ export function demoOverviewApi({
               isSendOverdue(row, alertDays.get(row.jobWorkerId) ?? 7, today),
             ).length
           : null,
-        packingCount: allowed.packing ? packingRows.length : null,
-        packingBoxesCount: allowed.packing
-          ? packingRows.reduce(
-              (sum, row) =>
-                sum +
-                row.boxes.reduce(
-                  (count, box) => count + (box.isReject ? 0 : 1),
-                  0,
-                ),
-              0,
-            )
-          : null,
-        packingNetKg: allowed.packing
-          ? roundKg3(
-              packingRows.reduce(
-                (sum, row) =>
-                  sum + packingTotals(row.boxes, row.tareItems).totalNetKg,
-                0,
-              ),
-            )
-          : null,
-        packingAvailableBoxesCount: allowed.packing
-          ? packingRows.reduce(
-              (sum, row) => sum + (row.availableBoxes ?? 0),
-              0,
-            ) + receiveBoxes.boxes
-          : null,
-        packingAvailableNetKg: allowed.packing
-          ? roundKg3(
-              packingRows.reduce(
-                (sum, row) => sum + (row.availableNetKg ?? 0),
-                0,
-              ) + receiveBoxes.kg,
-            )
-          : null,
         challansCount: allowed.challans ? challanRows.length : null,
         challansNetKg: allowed.challans
           ? roundKg3(challanRows.reduce((sum, row) => sum + row.totalNetKg, 0))
@@ -502,13 +363,6 @@ export function demoOverviewApi({
             records: sendPage.items,
             nextCursor: sendPage.nextCursor,
             prevCursor: sendPage.prevCursor,
-          }
-        : null,
-      packing: allowed.packing
-        ? {
-            records: packingPage.items,
-            nextCursor: packingPage.nextCursor,
-            prevCursor: packingPage.prevCursor,
           }
         : null,
       challans: allowed.challans

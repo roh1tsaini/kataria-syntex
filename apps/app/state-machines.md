@@ -78,10 +78,11 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 3      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order number                  | implicit | `order_sequences.next_number`                                                                                      | next, consumed                                                                    |
-| 3      | Packing and challan record    | implicit | `operation_records.deleted_at`                                                                                     | live, binned, restored                                                            |
+| 3      | Operation record              | implicit | `operation_records.deleted_at`                                                                                     | live, binned, restored                                                            |
 | 3      | Job Work Challan close        | implicit | `job_work_send` record `closedManually`                                                                            | open, closed                                                                      |
 | 3      | Challan series number         | implicit | `operation_sequences`                                                                                              | next, consumed, reset at financial year                                           |
-| 3      | Packed box allocation         | implicit | `packing_box_links`, `operation_batch_allocations`                                                                 | free, allocated, released                                                         |
+| 3      | Challan draft                 | explicit | `challan_drafts` (`company_id`, `challan_type`, `data`, `revision`, `created_at`, `updated_at`)                    | saved, converted, deleted                                                         |
+| 3      | Packed box allocation         | implicit | `operation_box_links`, `operation_batch_allocations`                                                               | free, allocated, released                                                         |
 | 3      | Master record                 | explicit | `companies`, `parties`, `qualities`, `colors`, `tare_items` (`deleted_at`)                                         | live, edited, binned, restored                                                    |
 | 3      | Color recipe record           | explicit | `color_recipes` (linked Denier `quality_id`, linked color, optional note, nullable `swatch_hex`, `deleted_at`)     | live, edited, binned, restored                                                    |
 | 3      | Diagnostic alert bucket       | implicit | `diagnostics.alert_at`                                                                                             | fresh, grouped                                                                    |
@@ -92,7 +93,6 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 4      | Updates store                 | explicit | [updates.ts](src/main/store/updates.ts)                                                                            | `idle`, `checking`, `downloading`, `installing`, `ready`, `error`                 |
 | 4      | Masters store                 | implicit | [masters.ts](src/main/store/masters.ts)                                                                            | empty, loading, loaded, stale                                                     |
 | 4      | Work tabs                     | explicit | [work-tabs.ts](src/main/store/work-tabs.ts)                                                                        | open, active, closed, reconciled                                                  |
-| 4      | Draft workspace               | implicit | [draft-workspaces.ts](src/main/store/draft-workspaces.ts)                                                          | empty, edited, cleared                                                            |
 | 4      | URL task stack                | implicit | [next-path.ts](../../packages/shared/src/next-path.ts)                                                             | safe target, rejected target                                                      |
 | 4      | Overlay registry              | implicit | [overlay-registry.ts](src/main/ui/lib/overlay-registry.ts)                                                         | no overlay, dialog open, work page open                                           |
 | 4      | Save guard depth              | implicit | [use-pending-save-guard.ts](src/main/ui/hooks/use-pending-save-guard.ts)                                           | unlocked, held                                                                    |
@@ -330,7 +330,6 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 | Entity             | Table                      | Scope               | Protected when |
 | ------------------ | -------------------------- | ------------------- | -------------- |
 | `order`            | `orders` and `order_lines` | active firm         | never          |
-| `packing`          | `operation_records`        | active firm         | never          |
 | `challan`          | `operation_records`        | active firm         | never          |
 | `job_work_send`    | `operation_records`        | active firm         | never          |
 | `job_work_receive` | `operation_records`        | active firm         | never          |
@@ -375,7 +374,7 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 | any order with at least one `completed` or `cancelled` line | target `open`, the reopen action | every `completed` and `cancelled` line reopens; `in_progress` lines stay unchanged                                                        | status becomes `open` when no `in_progress` line remains, otherwise it stays `in_progress`                                              |
 | one identified line                                         | line-level status action         | that line alone changes; it may not already have the target status                                                                        | a completed line cannot be cancelled by a line-level action; use order-level cancellation with a scope                                  |
 
-An order-level action with no eligible line rejects with `invalid_order_transition`. Every status action locks the order, checks its revision and derives `orders.status` through `deriveOrderStatus`; none trusts a client-supplied overall status. Completion and cancellation reasons are optional. Manual actions on Orders stay allowed with pending weight remaining; completing or cancelling with pending weight asks for UI confirmation showing the pending weight, while reopening moves the order back to Open directly without a pending-weight confirmation. Closing or reopening a Job Work Challan with pending weight asks for UI confirmation showing the pending weight. No pending-weight guard blocks an order status transition ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+An order-level action with no eligible line rejects with `invalid_order_transition`. Every status action locks the order, checks its revision and derives `orders.status` through `deriveOrderStatus`; none trusts a client-supplied overall status. Completion and cancellation reasons are optional. Manual actions on Orders stay allowed with pending weight remaining; completing or cancelling with pending weight asks for UI confirmation showing the pending weight, while reopening moves the order back to Open directly without a pending-weight confirmation. Closing or reopening a Job Work Challan with pending weight asks for UI confirmation showing the pending weight. No pending-weight guard blocks an order status transition ([spec.md](spec.md#orders-job-work-and-challans)).
 
 ```mermaid
 stateDiagram-v2
@@ -399,9 +398,9 @@ stateDiagram-v2
 
 `order_sequences.next_number` is a per-firm counter, locked before it is read inside the create transaction. Numbers are never reused on cancel or delete, and binned orders are ignored by the duplicate warning. Order update, status, delete, history and restore mutations check the active firm id against `orders.company_id`.
 
-### Packing and challan records
+### Operation records
 
-Packing, challan, Job Work Challan and Job Work Receive records share `operation_records` with kinds `packing`, `challan`, `job_work_send` and `job_work_receive`. A Job Work Challan is stored as `job_work_send`. A challan record is `delivery` (`DC1`) or `custom` (`CH1` or a user-added custom series); there is no `return` challan type or `RT1` series.
+Challan, Job Work Challan and Job Work Receive records share `operation_records` with kinds `challan`, `job_work_send` and `job_work_receive`. A Job Work Challan is stored as `job_work_send`. A challan record is `delivery` (`DC1`) or `custom` (`CH1` or a user-added custom series); there is no `return` challan type or `RT1` series, and there is no `packing` kind.
 
 | From   | To     | Trigger                         | Guard                                                                |
 | ------ | ------ | ------------------------------- | -------------------------------------------------------------------- |
@@ -409,12 +408,34 @@ Packing, challan, Job Work Challan and Job Work Receive records share `operation
 | binned | live   | Recycle bin restore             | signed-in account, active firm, row locked and 30-day cutoff checked |
 | live   | edited | save, with a reason when issued | revision matches and active firm checked                             |
 
-- Delivery Challans may link an Order and allocate packed boxes, which takes them out of stock and counts toward Order dispatched; Custom Challans write no stock allocations, box links, Order links or Job Work links ([spec.md](spec.md#orders-packing-job-work-and-challans)).
-- Reject boxes stay in-app information only and never enter printed challan rows or packed totals ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+- Delivery Challans may link an Order and allocate packed boxes, which takes them out of stock and counts toward Order dispatched; Custom Challans write no stock allocations, box links, Order links or Job Work links ([spec.md](spec.md#orders-job-work-and-challans)).
+- Reject rows stay in-app information only and never enter printed challan rows or packed totals ([spec.md](spec.md#orders-job-work-and-challans)).
+
+### Challan drafts
+
+`challan_drafts` stores server-side drafts per firm in [challan-drafts.ts](src/server/modules/challan-drafts.ts): one row per draft with `id`, `company_id`, `challan_type`, JSON `data`, `revision`, `created_at` and `updated_at`. A draft stores `delivery`, `custom` or `job_work_send` fields; any field may be empty within schema limits. Saving a draft takes no number and writes no stock, allocation, order or report effect.
+
+| From  | To               | Trigger                                                | Guard                                                                                                                                                                                                                                                                             |
+| ----- | ---------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none  | saved            | create draft                                           | signed-in active account, active firm, fields within limits; `revision` 1 and a generated id                                                                                                                                                                                      |
+| saved | saved            | edit draft                                             | active firm, draft row locked for update, supplied revision matches, `revision` increments by 1                                                                                                                                                                                   |
+| saved | gone (converted) | normal challan or Job Work Challan save with `draftId` | active firm, draft locked for conversion in the same transaction, kind matches the record kind, normal validation and numbering run, stock and history apply, then the draft row is deleted; a failed save rolls back and leaves the draft; converting again finds no draft (404) |
+| saved | gone (deleted)   | delete draft                                           | active firm, draft row locked and deleted directly; drafts never enter the Recycle bin                                                                                                                                                                                            |
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Saved : Save draft
+  Saved --> Saved : Edit draft
+  Saved --> Converted : Save as challan, same transaction
+  Saved --> Deleted : Delete draft
+  Converted --> [*]
+  Deleted --> [*]
+```
 
 ### Job Work Challan close
 
-A Job Work Challan is the `job_work_send` record owned by the Job Work tab; incoming yarn is recorded as a linked Job Work Receive (`JWR`). Manual close and reopen set `closedManually` and stay allowed with pending weight remaining; the UI confirmation warns with the pending weight, and no pending-weight guard blocks either transition ([spec.md](spec.md#orders-packing-job-work-and-challans)). Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` stays allowed when weight remains pending after that receive; the form shows an inline warning and asks for confirmation before saving, while saving without closing stays unaffected ([spec.md](spec.md#orders-packing-job-work-and-challans)). A linked Job Work Receive may credit more than the pending sent weight; the record saves and the over-receipt flag surfaces as `Received more than sent` ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+A Job Work Challan is the `job_work_send` record owned by the Job Work tab; incoming yarn is recorded as a linked Job Work Receive (`JWR`). Manual close and reopen set `closedManually` and stay allowed with pending weight remaining; the UI confirmation warns with the pending weight, and no pending-weight guard blocks either transition ([spec.md](spec.md#orders-job-work-and-challans)). Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` stays allowed when weight remains pending after that receive; the form shows an inline warning and asks for confirmation before saving, while saving without closing stays unaffected ([spec.md](spec.md#orders-job-work-and-challans)). A linked Job Work Receive may credit more than the pending sent weight; the record saves and the over-receipt flag surfaces as `Received more than sent` ([spec.md](spec.md#orders-job-work-and-challans)).
 
 | From   | To     | Trigger                              | Guard                                                                                                        |
 | ------ | ------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
@@ -426,7 +447,7 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 
 - Series are `DC1`, `JW1`, `CH1`, `JWR` and user-added custom series; `RT1` is not a series and its settings row is deleted by migration.
 - `operation_series_settings.reset_on_financial_year` decides whether a series restarts each financial year.
-- `operation_series_settings` stores nullable `prefix` and `suffix` values beside each series. `formatOperationNumber` in [packing-challan-core.ts](../../packages/shared/src/packing-challan-core.ts) formats the printed number from the prefix, running number and suffix; blank prefix prints plain numbers and null defaults to the series code ([spec.md](spec.md#orders-packing-job-work-and-challans)).
+- `operation_series_settings` stores nullable `prefix` and `suffix` values beside each series. `formatOperationNumber` in [packing-challan-core.ts](../../packages/shared/src/packing-challan-core.ts) formats the printed number from the prefix, running number and suffix; blank prefix prints plain numbers and null defaults to the series code ([spec.md](spec.md#orders-job-work-and-challans)).
 - Issued numbers stay stored on the record; editing series settings applies to later numbers.
 - `operation_sequences` is keyed by scope, series and financial year. `financialYearKey` produces the bucket, and an empty bucket is used when the series does not reset.
 - The bucket is mirrored on both sides: the settings row says whether to reset, the sequence row says which bucket it belongs to. Both are written from the same key, so they cannot disagree.
@@ -437,9 +458,10 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 | --------- | --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | free      | allocated | a Delivery Challan or Job Work Challan references it | `operation_batch_allocations` written with the record; box belongs to the active firm |
 | allocated | free      | the record is binned                                 | allocations removed in the same transaction                                           |
-| free      | packed    | packing save creates the box                         | `packing_box_links` unique per batch; `BOX-<n>` number unique in the firm             |
+| none      | packed    | an already-packed Job Work Receive saves a row       | `operation_box_links` row with box facts; `BOX-<n>` number unique in the firm         |
 
-- `nextBoxSequence` in [operation-records.ts](src/server/modules/operation-records.ts) reads `operation_sequences` with `scope = company`, `series = "BOX"` and `financial_year = ""`, and seeds from the highest `BOX-<n>` already linked in that firm.
+- Packed boxes come from already-packed Job Work Receive rows, which store carton facts in `operation_box_links` keyed by `record_id`. There is no Packing record or Packing box table.
+- `nextBoxSequence` in [operation-records.ts](src/server/modules/operation-records.ts) reads `operation_sequences` with `scope = company`, `series = "BOX"` and `financial_year = ""`, and seeds from the highest `BOX-<n>` already linked in that firm. A draft does not reserve a box number or consume this sequence.
 - `applyOperationStock` in [operation-stock.ts](src/server/modules/operation-stock.ts) rejects a `BOX-<n>` already used by another live record of the same firm; another firm may use the same number.
 
 ### Masters
@@ -601,9 +623,9 @@ A `downloading` or `installing` status short-circuits a second start, so two tap
 
 The store holds local workspace only: no business data and no drafts. `reconcile` returns the surviving active href, or null when the active tab survived, and `useWorkTabs` replaces the route with it, so the header and the address bar never disagree.
 
-### Draft workspaces and shell preferences
+### Form state and shell preferences
 
-- [draft-workspaces.ts](src/main/store/draft-workspaces.ts) holds in-progress packing and challan drafts plus the remembered Tube tare and Box tare ids. A draft is cleared on save, discard or sign-out.
+- In-progress form edits stay in the mounted form state; [draft-workspaces.ts](src/main/store/draft-workspaces.ts) holds the shared challan form types and numeric parser. Unsaved changes are guarded by [use-discard-guard.tsx](src/main/ui/hooks/use-discard-guard.tsx). Server-stored challan drafts live in `challan_drafts` (Challan drafts above) and are cleared on conversion, deletion or sign-out with the account query cache.
 - [shell.ts](src/main/store/shell.ts) holds the sidebar preference. It persists across pages and never gates access.
 
 ### URL task stack and work layers

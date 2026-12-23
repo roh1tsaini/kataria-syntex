@@ -15,7 +15,6 @@ import {
   Building2,
   CheckCircle2,
   FileSpreadsheet,
-  PackageCheck,
   Plus,
   Printer,
   Repeat,
@@ -300,12 +299,7 @@ function receivePackedStatus(record: JobWorkReceiveRecord): {
 } {
   if (record.alreadyPacked)
     return { label: "Already packed", variant: "success" };
-  const remaining = record.remainingToPackKg ?? record.totalGoodKg;
-  const packed = record.packedKg ?? 0;
-  if (record.totalGoodKg > 0 && remaining <= 0)
-    return { label: "Packed", variant: "success" };
-  if (packed > 0) return { label: "Partly packed", variant: "warning" };
-  return { label: "To pack", variant: "info" };
+  return { label: "Loose", variant: "secondary" };
 }
 
 /** Owns the phone send-card virtualizer so scrolling never re-renders the page. */
@@ -693,7 +687,7 @@ const ReceiveTableList = memo(function ReceiveTableList({
                 trailing edge: at a narrow container the table scrolls under
                 the pinned action column, and a badge travelling there would
                 be painted over mid-word at rest. */}
-            <th scope="col">Packed</th>
+            <th scope="col">Type</th>
             <SortableHeading
               column="date"
               sort={sort}
@@ -801,9 +795,9 @@ const ReceiveTableList = memo(function ReceiveTableList({
 });
 
 /**
- * One record's change history. OperationHistoryPage handles packing and
- * challans only, so job-work versions read their own record schema here and
- * show the same version card and diff.
+ * One record's change history. OperationHistoryPage handles challans only, so
+ * job-work versions read their own record schema here and show the same
+ * version card and diff.
  */
 function JobWorkHistoryLayer({
   kind,
@@ -1060,18 +1054,12 @@ export function JobWorkPage() {
   // The new-entry form captures its link prefill on mount; drop it from the
   // address afterwards so a later New send or receive starts clean.
   useEffect(() => {
-    if (
-      !params.has("orderId") &&
-      !params.has("packingId") &&
-      !params.has("sendId")
-    )
-      return;
+    if (!params.has("orderId") && !params.has("sendId")) return;
     if (!layers.some((layer) => layer.kind === "new")) return;
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         next.delete("orderId");
-        next.delete("packingId");
         next.delete("sendId");
         return next;
       },
@@ -1101,20 +1089,17 @@ export function JobWorkPage() {
       value.delete(WORK_LAYER_PARAM);
       value.delete("record");
       value.delete("orderId");
-      value.delete("packingId");
       value.delete("sendId");
       return value;
     });
   };
 
   const clearSendPrefills = () => {
-    if (!["orderId", "packingId", "sendId"].some((key) => params.has(key)))
-      return;
+    if (!["orderId", "sendId"].some((key) => params.has(key))) return;
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         next.delete("orderId");
-        next.delete("packingId");
         next.delete("sendId");
         return next;
       },
@@ -1187,7 +1172,6 @@ export function JobWorkPage() {
         next.set("sendId", row.id);
         // A receive-back starts a fresh form; drop any stale link prefill.
         next.delete("orderId");
-        next.delete("packingId");
         next.delete("record");
         return next;
       });
@@ -1195,12 +1179,6 @@ export function JobWorkPage() {
     [setParams],
   );
 
-  const packReceive = useCallback(
-    (row: JobWorkReceiveRecord) => {
-      navigate(`/packing?task=new&receiveId=${row.id}`);
-    },
-    [navigate],
-  );
   const makeChallan = useCallback(
     (row: JobWorkReceiveRecord) => {
       navigate(`/challans?task=new&receiveId=${encodeURIComponent(row.id)}`);
@@ -1323,16 +1301,7 @@ export function JobWorkPage() {
             onSelect: () => makeChallan(row),
           },
         ]
-      : (row.remainingToPackKg ?? row.totalGoodKg) > 0
-        ? [
-            {
-              label: "Pack",
-              name: `Pack ${row.receiveNo}`,
-              icon: PackageCheck,
-              onSelect: () => packReceive(row),
-            },
-          ]
-        : []),
+      : []),
     {
       label: "History",
       name: `Change history for ${row.receiveNo}`,
@@ -1938,7 +1907,6 @@ export function JobWorkPage() {
                   companyId={companyId}
                   initialDraft={null}
                   initialOrderId={params.get("orderId")}
-                  packingId={params.get("packingId")}
                   onBack={back}
                   onSaved={close}
                 />

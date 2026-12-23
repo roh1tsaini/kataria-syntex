@@ -138,7 +138,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Wide menu presentation");
-  await page.goto("/packing");
+  await page.goto("/challans");
   await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
@@ -146,7 +146,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
     filters.getByText("Filter records", { exact: true }),
   ).toHaveCount(0);
   await expect(filters.getByRole("button", { name: "Done" })).toHaveCount(0);
-  const parent = filters.getByRole("menuitem", { name: /^Packing status:/ });
+  const parent = filters.getByRole("menuitem", { name: /^Challan type:/ });
   await expect(parent.locator(".register-filter-parent-chevron")).toBeVisible();
   await expect(
     filters.getByRole("menuitem", { name: "Clear filters" }),
@@ -155,7 +155,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await parent.press("ArrowRight");
   await expect(parent).toHaveAttribute("aria-expanded", "true");
   const selected = page.getByRole("menuitemradio", {
-    name: "All batches",
+    name: "All types",
     exact: true,
   });
   await expect(selected).toHaveAttribute("aria-checked", "true");
@@ -168,7 +168,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await expect(parent).toBeFocused();
   await parent.hover();
   await expect(selected).toBeVisible();
-  await choose(page, "Packing status", "Has reject boxes");
+  await choose(page, "Challan type", "Custom challan");
   await expect(filters).toBeVisible();
   await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
   const clearFilters = filters.getByRole("menuitem", {
@@ -311,20 +311,20 @@ test("wide date submenus apply and clear inclusive custom ranges", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Phone keeps its existing date fields");
-  await page.goto("/packing");
+  await page.goto("/challans");
   await filterTrigger(page).click();
-  await choose(page, "Packed date", "Custom range…");
+  await choose(page, "Challan date", "Custom range…");
   await closeFilters(page);
   await expect(filterTrigger(page)).toBeVisible();
   await filterTrigger(page).click();
-  await choose(page, "Packed date", "Custom range…");
+  await choose(page, "Challan date", "Custom range…");
   await page.getByLabel("From date", { exact: true }).fill("2026-01-01");
   await page.getByLabel("To date", { exact: true }).fill("2026-12-31");
   await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
   await closeFilters(page);
   await expect(
     page.getByRole("button", {
-      name: "Remove Packed: 01 Jan 2026 to 31 Dec 2026 filter",
+      name: "Remove Date: 01 Jan 2026 to 31 Dec 2026 filter",
       exact: true,
     }),
   ).toBeVisible();
@@ -339,9 +339,9 @@ test("wide date submenus apply and clear inclusive custom ranges", async ({
   await expect(filters).toBeVisible();
   await expect(clearFilters).toHaveAttribute("data-disabled");
   await expect(filterTrigger(page)).toBeVisible();
-  await choose(page, "Packed date", "Custom range…");
+  await choose(page, "Challan date", "Custom range…");
   await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
-  await choose(page, "Packed date", "Any date");
+  await choose(page, "Challan date", "Any date");
   await expect(filters).toBeVisible();
   await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
   await expect(filterTrigger(page)).toBeVisible();
@@ -371,7 +371,6 @@ test("every filter-bearing register opens the shared cascading menu", async ({
   expect(deleted.ok).toBe(true);
   const cases = [
     { route: "/orders", field: "Status" },
-    { route: "/packing", field: "Packing status" },
     { route: "/challans", field: "Challan type" },
     { route: "/job-work", field: "Job worker" },
     { route: "/analysis", field: "Period" },

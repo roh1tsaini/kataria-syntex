@@ -228,11 +228,6 @@ function HomeSkeleton() {
             value: undefined,
           },
           {
-            label: "Available packed stock",
-            singular: "Available packed box",
-            value: undefined,
-          },
-          {
             label: "Challans",
             singular: "Challan",
             value: undefined,
@@ -312,7 +307,6 @@ function HomeSkeleton() {
               sections={[
                 { id: "orders", label: "Active orders" },
                 { id: "job_work", label: "With job workers" },
-                { id: "packing", label: "Available packed stock" },
                 { id: "challans", label: "Challans" },
               ]}
               value={REGISTER_ALL_SECTION}
@@ -583,8 +577,8 @@ function RecycleBinSkeleton() {
         <div className="register-note">
           <Info aria-hidden />
           <p>
-            Deleted records stay here for 30 days. A packing entry or challan
-            used by another saved record stays until that record is removed.
+            Deleted records stay here for 30 days. A challan used by another
+            saved record stays until that record is removed.
           </p>
         </div>
         <RegisterCard>
@@ -615,7 +609,6 @@ function RecycleBinSkeleton() {
 export const SHELL_ROUTES = [
   "/",
   "/orders",
-  "/packing",
   "/job-work",
   "/challans",
   "/analysis",
@@ -630,7 +623,6 @@ export type ShellRoute = (typeof SHELL_ROUTES)[number];
 export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/": <HomeSkeleton />,
   "/orders": <OrdersSkeleton />,
-  "/packing": <PackingSkeleton />,
   "/job-work": <JobWorkSkeleton />,
   "/challans": <ChallansSkeleton />,
   "/analysis": <AnalysisSkeleton />,
@@ -690,42 +682,6 @@ function OrdersSkeleton() {
             kind="orders"
             view={view}
             label="Loading orders…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
-  );
-}
-
-function PackingSkeleton() {
-  return (
-    <PageLayout role="status" aria-label="Loading packing…">
-      <StaticPageHeader
-        title="Packing"
-        action={{ icon: Plus, label: "New packing" }}
-      />
-      <MetricStrip
-        className="register-summary"
-        label="Packing summary"
-        reserveNotes
-        metrics={[
-          { label: "Total net", value: undefined, unit: "kg" },
-          { label: "Saved batches", singular: "Saved batch", value: undefined },
-          { label: "Total boxes", value: undefined },
-        ]}
-      />
-      <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          title="Packing entries"
-          srOnlyTitle
-          searchLabel="Search packing entries"
-          placeholder="Search lot, shade or box"
-        />
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="packing"
-            rows={3}
-            label="Loading packing rows…"
           />
         </RegisterCard>
       </section>
@@ -880,11 +836,10 @@ function AnalysisSkeleton() {
         <div className="section-chips register-section-chips">
           <span className="section-chip">Job Worker Balance</span>
           <span className="section-chip">Order Flow Trace</span>
-          <span className="section-chip">Packing & Godown Match</span>
         </div>
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="packing"
+            kind="challan"
             rows={4}
             label="Loading analysis rows…"
           />

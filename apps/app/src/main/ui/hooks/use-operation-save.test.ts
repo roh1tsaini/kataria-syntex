@@ -98,7 +98,7 @@ beforeEach(() => {
     },
   };
   controller = createOperationSaveController({
-    kind: "packing",
+    kind: "challan",
     onSnapshot: (snapshot) => snapshots.push(snapshot),
     readUserId: () => user?.id ?? null,
     readStatus: async (reference) => {

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  boxWeights,
   challanRowWeights,
   challanTareBreakdown,
-  packingBoxTareBreakdown,
-  packingBoxWeights,
+  tareBreakdown,
 } from "@kataria-syntex/shared/packing-challan-core";
 
 const tareItems = [
@@ -56,7 +56,7 @@ describe("unified tare breakdown", () => {
     expect(breakdown.baseTareKg).toBe(0.05);
     expect(breakdown.formulaLessKg).toBe(1.4);
     expect(breakdown.netKg).toBe(13.6);
-    expect(packingBoxTareBreakdown(row, tareItems)).toEqual(breakdown);
+    expect(tareBreakdown(row, tareItems)).toEqual(breakdown);
   });
 
   test("per-row items count once with blank cones while per-cone items read zero", () => {
@@ -104,9 +104,7 @@ describe("unified tare breakdown", () => {
     expect(typed.lessKg).toBe(2.5);
     expect(typed.formulaLessKg).toBe(1.4);
     expect(typed.netKg).toBe(12.5);
-    expect(packingBoxWeights({ ...base, lessKg: "" }, tareItems).lessKg).toBe(
-      0,
-    );
+    expect(boxWeights({ ...base, lessKg: "" }, tareItems).lessKg).toBe(0);
   });
 
   test("a picked packed box keeps its saved tare and ignores header and base tare", () => {

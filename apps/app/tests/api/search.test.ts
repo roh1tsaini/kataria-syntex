@@ -90,13 +90,8 @@ function rowReply(query: string, values: RegisterValues) {
   );
 }
 
-/** Serves one packing, challan and job work row to the search queries. */
-function mockRegisterRows(
-  packingCounts: { rejectBoxes: number; totalBoxes: number } = {
-    rejectBoxes: 0,
-    totalBoxes: 2,
-  },
-) {
+/** Serves one challan and job work row to the search queries. */
+function mockRegisterRows() {
   const timestamp = "2026-11-26T00:00:00.000Z";
   const send = jobWorkSendRecordSchema.parse({
     companyId: "company",
@@ -191,17 +186,6 @@ function mockRegisterRows(
             id: "jwr-1",
             data: JSON.stringify(receive),
           });
-        if (query.includes("$.boxes[*].boxNo"))
-          return rowReply(query, {
-            id: "pack-1",
-            date: "2026-11-26",
-            "$.lotNo": "YELLOW-LOT",
-            "$.denier": "150D/48",
-            "$.colorLabel": "",
-            rejectBoxes: packingCounts.rejectBoxes,
-            totalBoxes: packingCounts.totalBoxes,
-            "$.boxes[*].boxNo": JSON.stringify(["KS-BOX-1", "KS-BOX-2"]),
-          });
         if (query.includes("$.sendNo"))
           return rowReply(query, {
             id: "jw-1",
@@ -255,7 +239,6 @@ describe("workspace search", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       orders: [],
-      packing: [],
       job_work: [],
       challans: [],
       masters: [],
@@ -268,7 +251,7 @@ describe("workspace search", () => {
     );
     expect(
       sql.filter((query) => query.includes("from `operation_records`")),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
     expect(
       sql.filter((query) =>
         /from `(companies|parties|colors|qualities|tare_items)`/.test(query),
@@ -322,7 +305,7 @@ describe("workspace search", () => {
     expect(tareQuery).toContain("Per row");
     expect(tareQuery).toContain("Per cone");
   });
-  test("maps packing, challan and job work hits to their detail links", async () => {
+  test("maps challan and job work hits to their detail links", async () => {
     mockRegisterRows();
     const response = await app.request(
       "/api/search?q=yellow&company=company",
@@ -331,16 +314,6 @@ describe("workspace search", () => {
     );
     expect(response.status).toBe(200);
     const body = (await response.json()) as SearchResponse;
-    expect(body.packing).toEqual([
-      expect.objectContaining({
-        id: "pack-1",
-        category: "packing",
-        title: "YELLOW-LOT",
-        href: "/packing?task=view:pack-1",
-        badge: "2 boxes",
-      }),
-    ]);
-    expect(body.packing[0]?.subtitle).toContain("KS-BOX-1");
     expect(body.job_work).toEqual([
       expect.objectContaining({
         id: "jw-1",
@@ -362,27 +335,6 @@ describe("workspace search", () => {
     ]);
     expect(body.challans[0]?.subtitle).toContain("Yellow Traders");
   });
-  test("packing badge reads good-only box counts instead of stored totals", async () => {
-    const transport = mockRegisterRows({ rejectBoxes: 1, totalBoxes: 1 });
-    const response = await app.request(
-      "/api/search?q=yellow&company=company",
-      { headers },
-      databaseEnv,
-    );
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as SearchResponse;
-    expect(body.packing[0]?.badge).toBe("1 reject");
-    const queries = transport.mock.calls
-      .slice(1)
-      .map((call) => call[1]?.body?.toString() ?? "");
-    const packingQuery = queries.find((query) =>
-      query.includes("$.boxes[*].boxNo"),
-    );
-    expect(packingQuery).toBeDefined();
-    expect(packingQuery).toContain("isReject");
-    expect(packingQuery).not.toContain("$.totalBoxes");
-    expect(packingQuery).not.toContain("$.rejectBoxes");
-  });
   test("returns every register hit for any signed-in user", async () => {
     mockRegisterRows();
     const body = (await (
@@ -392,7 +344,6 @@ describe("workspace search", () => {
         databaseEnv,
       )
     ).json()) as SearchResponse;
-    expect(body.packing).toHaveLength(1);
     expect(body.job_work).toHaveLength(1);
     expect(body.challans).toHaveLength(1);
     expect(body.masters).toEqual([]);

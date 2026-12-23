@@ -16,11 +16,10 @@ import {
  * the same colours, when it is the only row.
  */
 
-/** The packing form and the customer field that can add a new name. */
-async function openPackingForm(page: Page) {
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const form = page.locator('[data-work-page="packing-form"]');
+/** The challan form and the party field that can add a new name. */
+async function openChallanForm(page: Page) {
+  await page.goto("/challans?task=new");
+  const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
   return form;
 }
@@ -32,12 +31,12 @@ for (const colorScheme of ["light", "dark"] as const) {
     test(`the picker's add row matches a highlighted option row in ${colorScheme} mode`, async ({
       page,
     }) => {
-      const form = await openPackingForm(page);
-      const customer = form.getByRole("combobox", {
-        name: "Customer",
+      const form = await openChallanForm(page);
+      const party = form.getByRole("combobox", {
+        name: "Party",
         exact: true,
       });
-      await customer.fill("Shah");
+      await party.fill("Shah");
 
       const add = page.getByRole("option", { name: /^Add “Shah”/ });
       const option = page
@@ -87,7 +86,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       // highlighted, on the same colours, with no divider above it.
       await page.keyboard.press("Escape");
       await expect(add).toBeHidden();
-      await customer.fill("A customer nobody carries");
+      await party.fill("A customer nobody carries");
       const only = page.getByRole("option", { name: /^Add “A customer/ });
       await expect(only).toHaveCount(1);
       await expect(only).toHaveAttribute("data-only-option", "true");

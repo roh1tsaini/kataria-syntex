@@ -151,7 +151,7 @@ function staticResponse(pathname: string): Response {
   if (file) return fileResponse(file, requested);
   // A missing chunk or stylesheet is a real 404. Everything else is a client
   // route the Worker's `not_found_handling: "single-page-application"` answers
-  // with `index.html`, and the demo dev server does the same: `/packing`,
+  // with `index.html`, and the demo dev server does the same: `/challans`,
   // `/orders`, `/masters`, and the update check's
   // `/releases/app/android/latest.json`, which reads the app document there.
   if (requested.startsWith("/assets/")) return notFound();

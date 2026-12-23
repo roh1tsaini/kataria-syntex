@@ -12,13 +12,7 @@ import { RegisterBoardSkeleton } from "@/ui/components/register-board-skeleton";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 export type RegisterKind =
-  | "orders"
-  | "overview"
-  | "masters"
-  | "mastersSimple"
-  | "recycle"
-  | "packing"
-  | "challan";
+  "orders" | "overview" | "masters" | "mastersSimple" | "recycle" | "challan";
 
 /**
  * The columns each loaded register table paints, label for label, so a
@@ -31,7 +25,6 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   masters: ["Name", "Details", "Actions"],
   mastersSimple: ["Name", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
-  packing: ["Lot / Shade", "Date", "Boxes / Cones", "Net kg", "Actions"],
   challan: [
     "Challan / Party",
     "Type / Date",
@@ -52,7 +45,6 @@ const COLUMN_CLASSES: Partial<Record<RegisterKind, Record<string, string>>> = {
     "Items / targets": "register-col-items",
     Dates: "register-col-date",
   },
-  packing: { Date: "register-col-date" },
 };
 
 /** Numeric columns right-align; `weight` ones also take the shared kg width. */
@@ -279,7 +271,7 @@ export function RegisterRowsSkeleton({
       registerColumnWidths(kind, scroller.getBoundingClientRect().width),
     );
   }, [kind, phone, view]);
-  const hasWeight = kind === "packing" || kind === "challan";
+  const hasWeight = kind === "challan";
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>

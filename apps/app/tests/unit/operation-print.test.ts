@@ -1,25 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import {
-  challanRecordSchema,
-  packingRecordSchema,
-} from "@kataria-syntex/shared";
-import type {
-  ChallanRecord,
-  MasterRecord,
-  PackingRecord,
-} from "@kataria-syntex/shared";
+import { challanRecordSchema } from "@kataria-syntex/shared";
+import type { ChallanRecord, MasterRecord } from "@kataria-syntex/shared";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { masterListQuery } from "../../src/main/lib/masters-api";
-import {
-  printChallanRecord,
-  printPackingStickers,
-} from "../../src/main/lib/operation-print";
+import { printChallanRecord } from "../../src/main/lib/operation-print";
 import { appQueryClient, registerAccountKey } from "../../src/main/lib/query";
 import { testAdapter } from "./adapter";
-import {
-  cartonStickersHtml,
-  DO_NOT_MIX_LINE,
-} from "../../src/main/lib/carton-sticker-html";
 import {
   challanRowHeightMm,
   challanRowSpaceMm,
@@ -30,7 +16,6 @@ import {
 } from "@kataria-syntex/shared/delivery-challan-html";
 import { dispatchReportHtml } from "../../src/main/lib/dispatch-report-html";
 import {
-  cartonStickerViews,
   challanTitle,
   colorMap,
   deliveryChallanView,
@@ -129,44 +114,6 @@ function challan(overrides: Partial<ChallanRecord> = {}): ChallanRecord {
         lessKg: "3.47",
       },
     ],
-    ...overrides,
-  });
-}
-
-function packing(overrides: Partial<PackingRecord> = {}): PackingRecord {
-  return packingRecordSchema.parse({
-    id: "pk1",
-    revision: 1,
-    updatedAt: "2026-04-01T10:00:00.000Z",
-    companyId: "c1",
-    sourceBatchId: "src",
-    date: "2026-04-01",
-    lotNo: "246",
-    colorId: "col1",
-    colorLabel: "COFFEE",
-    denier: "300 LICHI",
-    tareItems: [
-      { id: "tube-1", label: "Paper tube", weightKg: 0.08, appliesTo: "cone" },
-      { id: "box-1", label: "Carton", weightKg: 1.85, appliesTo: "row" },
-    ],
-    remarks: "",
-    totalCones: 0,
-    totalGrossKg: 0,
-    totalLessKg: 0,
-    totalNetKg: 0,
-    totalBoxes: 8,
-    rejectBoxes: 1,
-    boxes: Array.from({ length: 8 }, (_, index) => ({
-      key: `k${index}`,
-      batchId: `batch${index}`,
-      boxNo: `BOX-${1032 + index}`,
-      grossKg: "29.46",
-      cones: "18",
-      baseTareKg: "",
-      lessKg: null,
-      isReject: index === 7,
-      rejectNote: "",
-    })),
     ...overrides,
   });
 }
@@ -479,83 +426,8 @@ describe("delivery challan", () => {
   });
 });
 
-describe("carton stickers", () => {
-  test("one sticker per packed box, rejects skipped, tare from cheese and cover", () => {
-    const stickers = cartonStickerViews(packing(), {
-      firmName: "KATARIA SYNTEX",
-      party: { name: "SHRI RAM EMBROIDERY" },
-      colors,
-    });
-    expect(stickers).toHaveLength(7);
-    expect(stickers[0]).toMatchObject({
-      boxNo: "1032",
-      financialYear: "FY 2026-27",
-      partyName: "SHRI RAM EMBROIDERY",
-      lotNo: "246",
-      grossKg: 29.46,
-      lessKg: 3.29,
-      netKg: 26.17,
-      cheese: 18,
-      denier: "300 LICHI",
-      shade: "COFFEE",
-    });
-  });
-
-  test("every sticker prints the party name, and no party leaves the write-in line", () => {
-    const named = cartonStickerViews(packing(), {
-      firmName: "KATARIA SYNTEX",
-      party: { name: "SHRI RAM EMBROIDERY" },
-      colors,
-    });
-    expect(
-      named.every((sticker) => sticker.partyName === "SHRI RAM EMBROIDERY"),
-    ).toBe(true);
-    expect(cartonStickersHtml("Carton stickers", named)).toContain(
-      "SHRI RAM EMBROIDERY",
-    );
-    const anonymous = cartonStickerViews(packing(), {
-      firmName: "KATARIA SYNTEX",
-      party: null,
-      colors,
-    });
-    expect(anonymous.every((sticker) => sticker.partyName === null)).toBe(true);
-    expect(cartonStickersHtml("Carton stickers", anonymous)).toContain(
-      'class="write-in"',
-    );
-  });
-
-  test("six labels to an A4 sheet with the exact do-not-mix line", () => {
-    const stickers = cartonStickerViews(packing(), {
-      firmName: "KATARIA SYNTEX",
-      party: null,
-      colors,
-    });
-    const html = cartonStickersHtml("Carton stickers", stickers);
-    expect(DO_NOT_MIX_LINE).toBe(
-      "Please do not mix this lot no. with any other lot no.",
-    );
-    expect(html.split(DO_NOT_MIX_LINE)).toHaveLength(8);
-    expect(html.match(/<div class="sheet">/g)).toHaveLength(2);
-    for (const word of [
-      "Carton No.",
-      "Lot No.",
-      "Gross Wt.",
-      "Tare Wt.",
-      "Net Wt.",
-      "Denier",
-      "Sh.",
-      "Cones",
-      "FY 2026-27",
-      "@page{size:A4 portrait",
-    ])
-      expect(html).toContain(word);
-    expect(html.indexOf("Gross Wt.")).toBeLessThan(html.indexOf("Tare Wt."));
-    expect(html.indexOf("Tare Wt.")).toBeLessThan(html.indexOf("Net Wt."));
-  });
-});
-
 describe("printing with soft-deleted masters", () => {
-  test("reprinting a challan and stickers keeps the saved party name and address", async () => {
+  test("reprinting a challan keeps the saved party name and address", async () => {
     const printed: { html: string; title: string }[] = [];
     testAdapter({
       printDocument: async (html, title) => {
@@ -608,17 +480,6 @@ describe("printing with soft-deleted masters", () => {
       expect(challanHtml).toContain("SAVED CHALLAN PARTY");
       expect(challanHtml).toContain("Saved delivery address");
       expect(challanHtml).toContain('class="party-name"');
-
-      const deletedPacking = packing({
-        customerId: "deleted-party",
-        customerName: "SAVED STICKER PARTY",
-      });
-      await printPackingStickers(deletedPacking, deletedPacking.customerId);
-      const stickerHtml = printed.at(-1)?.html ?? "";
-      expect(stickerHtml).toContain("SAVED STICKER PARTY");
-      expect(stickerHtml).not.toContain('class="write-in"');
-      // Reject box BOX-1039 never prints a sticker.
-      expect(stickerHtml).not.toContain("1039");
     } finally {
       appQueryClient.removeQueries({ queryKey: ["master-list", account] });
       appQueryClient.removeQueries({ queryKey: ["operations", account] });

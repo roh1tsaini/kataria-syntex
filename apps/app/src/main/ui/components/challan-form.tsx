@@ -17,7 +17,9 @@ import {
   type StockChoice,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
+  challanDraftFieldsSchema,
   challanFieldsSchema,
+  type ChallanDraftRecord,
   type TareItemSnapshot,
 } from "@kataria-syntex/shared/packing-challan";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
@@ -30,14 +32,17 @@ import {
   weightPrecisionError,
 } from "@kataria-syntex/shared/weight";
 import { randomId } from "@kataria-syntex/app-core/id";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   listChallanSeriesSettings,
   readNextChallanNumber,
+  saveChallanDraft,
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
   invalidateOperations,
+  storeChallanDraft,
   useOperationRecord,
   useOperationStock,
 } from "@/lib/operation-queries";
@@ -1138,8 +1143,8 @@ function PackedBoxPicker({
 export function ChallanForm({
   companyId,
   initialDraft,
+  draft = null,
   prefillOrderId = null,
-  prefillPackingId = null,
   prefillReceiveId = null,
   onBack,
   onSaved,
@@ -1147,11 +1152,10 @@ export function ChallanForm({
 }: {
   companyId: string;
   initialDraft: ChallanDraft | null;
+  /** Server-stored draft being edited or converted. */
+  draft?: ChallanDraftRecord | null;
   /** Order a link opened this new challan with (`?orderId=`). */
   prefillOrderId?: string | null;
-  /** Packing entry whose available boxes a link opened this challan with
-   *  (`?packingId=`). */
-  prefillPackingId?: string | null;
   /** Job-work receive whose available packed boxes a link opened this challan
    *  with (`?receiveId=`). */
   prefillReceiveId?: string | null;
@@ -1167,7 +1171,10 @@ export function ChallanForm({
   const qualities = useMasters((state) => state.qualities);
   const operationSave = useOperationSave("challan");
   const { save, locked, recovery } = operationSave;
+  const draftRecord = draft;
+  const draftFields = draftRecord;
   const [reason, setReason] = useState("");
+  const [draftSaving, setDraftSaving] = useState(false);
   const partyMastersQuery = useQuery({
     ...masterListQuery(account, "party"),
     enabled: Boolean(account),
@@ -1185,24 +1192,29 @@ export function ChallanForm({
     const options = [...parties]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((item) => ({ id: item.id, name: item.name }));
-    if (
-      initialDraft?.partyId &&
-      !options.some((option) => option.id === initialDraft.partyId)
-    ) {
+    const savedPartyId = draftFields?.partyId ?? initialDraft?.partyId;
+    const savedPartyName = draftFields?.partyName ?? initialDraft?.partyName;
+    if (savedPartyId && !options.some((option) => option.id === savedPartyId)) {
       options.unshift({
-        id: initialDraft.partyId,
-        name: initialDraft.partyName || "Party",
+        id: savedPartyId,
+        name: savedPartyName || "Party",
       });
     }
     return options;
-  }, [parties, initialDraft?.partyId, initialDraft?.partyName]);
+  }, [
+    parties,
+    draftFields?.partyId,
+    draftFields?.partyName,
+    initialDraft?.partyId,
+    initialDraft?.partyName,
+  ]);
   const qualityOptions = useMemo<PickerOption[]>(
     () => qualityPickerOptions(qualities),
     [qualities],
   );
   const colorOptions = useMemo<PickerOption[]>(() => {
     const options = colorPickerOptions(colorsQuery.data?.records);
-    for (const row of initialDraft?.rows ?? []) {
+    for (const row of draftFields?.rows ?? initialDraft?.rows ?? []) {
       if (
         row.colorId &&
         row.colorLabel &&
@@ -1212,7 +1224,7 @@ export function ChallanForm({
       }
     }
     return options;
-  }, [colorsQuery.data, initialDraft?.rows]);
+  }, [colorsQuery.data, draftFields?.rows, initialDraft?.rows]);
   const colorNameById = useMemo(
     () => new Map(colorOptions.map((option) => [option.id, option.name])),
     [colorOptions],
@@ -1259,12 +1271,20 @@ export function ChallanForm({
   );
 
   const [challanType, setChallanType] = useState<ChallanType>(
-    initialDraft?.challanType ?? "delivery",
+    draftFields
+      ? draftFields.challanType === "custom"
+        ? "custom"
+        : "delivery"
+      : (initialDraft?.challanType ?? "delivery"),
   );
   /** Set when staff picked a settings-defined series, or when editing a legacy
    *  record that keeps its stored series (such as RT1); null for the built-in
    *  types and the ad-hoc Custom challan option. */
   const [pickedSeries, setPickedSeries] = useState<string | null>(() => {
+    if (draftFields) {
+      const code = draftFields.seriesCode;
+      return code && !RESERVED_SERIES_CODES.has(code) ? code : null;
+    }
     if (!initialDraft) return null;
     const code = initialDraft.seriesCode;
     // A legacy RT1 record keeps its stored series on edit, matching the
@@ -1283,40 +1303,71 @@ export function ChallanForm({
   );
   const stock = stockQuery.data?.stock;
   const [customHeading, setCustomHeading] = useState(
-    initialDraft?.customHeading ?? "",
+    draftFields?.customHeading ?? initialDraft?.customHeading ?? "",
   );
   const [customSeries, setCustomSeries] = useState(
-    initialDraft?.challanType === "custom" ? initialDraft.seriesCode : "CH1",
+    draftFields
+      ? draftFields.challanType === "custom"
+        ? draftFields.seriesCode || "CH1"
+        : "CH1"
+      : initialDraft?.challanType === "custom"
+        ? initialDraft.seriesCode
+        : "CH1",
   );
-  const [date, setDate] = useState(initialDraft?.date ?? todayIso());
+  const [date, setDate] = useState(
+    draftFields ? draftFields.date : (initialDraft?.date ?? todayIso()),
+  );
   const [invalidDate, setInvalidDate] = useState(false);
   const [partyId, setPartyId] = useState<string | null>(
-    initialDraft?.partyId ?? null,
+    draftFields?.partyId ?? initialDraft?.partyId ?? null,
   );
   const [deliveryLocationId, setDeliveryLocationId] = useState<string>(
-    initialDraft?.deliveryLocationId ?? NONE_LOCATION,
+    draftFields?.deliveryLocationId ??
+      initialDraft?.deliveryLocationId ??
+      NONE_LOCATION,
   );
   // Capture a link's prefill once per form: the page clears it from the
   // address after mount so the next New challan starts clean.
   const [prefill] = useState(() => ({
     orderId: prefillOrderId,
-    packingId: prefillPackingId,
     receiveId: prefillReceiveId,
   }));
   const [orderId, setOrderId] = useState<string | null>(
-    initialDraft?.orderId ?? prefill.orderId,
+    draftFields?.orderId ?? initialDraft?.orderId ?? prefill.orderId,
   );
-  const [orderNo, setOrderNo] = useState(initialDraft?.orderNo ?? "");
-  const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
-  const [rows, setRows] = useState<ChallanItemDraft[]>(() =>
-    initialDraft?.rows.length
+  const [orderNo, setOrderNo] = useState(
+    draftFields?.orderNo ?? initialDraft?.orderNo ?? "",
+  );
+  const [remarks, setRemarks] = useState(
+    draftFields?.remarks ?? initialDraft?.remarks ?? "",
+  );
+  const [rows, setRows] = useState<ChallanItemDraft[]>(() => {
+    if (draftFields) {
+      if (!draftFields.rows.length)
+        return phoneAtMount() ? [] : [createItemRow()];
+      return draftFields.rows.map((row) => ({
+        key: row.key || randomId(),
+        sourceBatchId: row.sourceBatchId,
+        boxNo: row.boxNo,
+        lotNo: row.lotNo,
+        denier: row.denier,
+        colorId: row.colorId,
+        colorLabel: row.colorLabel,
+        bags: row.bags,
+        cones: row.cones,
+        grossKg: row.grossKg,
+        baseTareKg: row.baseTareKg,
+        lessKg: row.lessKg,
+      }));
+    }
+    return initialDraft?.rows.length
       ? initialDraft.rows
       : phoneAtMount()
         ? []
-        : [createItemRow()],
-  );
+        : [createItemRow()];
+  });
   const [tareItems, setTareItems] = useState<TareItemSnapshot[]>(
-    () => initialDraft?.tareItems ?? [],
+    () => draftFields?.tareItems ?? initialDraft?.tareItems ?? [],
   );
   const [headerErrors, setHeaderErrors] = useState<{
     date?: string;
@@ -1329,12 +1380,6 @@ export function ChallanForm({
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
 
-  // The optional Order link and a packing link both read their registers here.
-  const packingPrefillQuery = useOperationRecord(
-    "packing",
-    companyId,
-    prefill.packingId ?? null,
-  );
   // A receive link reads its record by id, so boxes past the first stock page
   // still prefill.
   const receivePrefillQuery = useOperationRecord(
@@ -1361,12 +1406,11 @@ export function ChallanForm({
     ...orderDetailQuery(account, companyId, orderId ?? ""),
     enabled: Boolean(account && companyId && orderId),
   });
-  // A link can open this form already pointed at an order or packing entry.
+  // A link can open this form already pointed at an order or job-work receive.
   // Its prefill lands before the discard baseline, so following a link never
   // reads as unsaved typing.
   const prefillActive = Boolean(
-    !initialDraft &&
-    (prefill.orderId || prefill.packingId || prefill.receiveId),
+    !initialDraft && !draftRecord && (prefill.orderId || prefill.receiveId),
   );
   const [prefillDone, setPrefillDone] = useState(!prefillActive);
 
@@ -1477,22 +1521,29 @@ export function ChallanForm({
   const partyLocations = useMemo(() => {
     if (selectedPartyRecord?.kind === "party")
       return selectedPartyRecord.locations;
+    const savedLocationId =
+      draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId;
+    const savedLocationLabel =
+      draftFields?.deliveryLocationLabel ?? initialDraft?.deliveryLocationLabel;
+    const savedPartyId = draftFields?.partyId ?? initialDraft?.partyId;
     if (
-      initialDraft &&
-      initialDraft.deliveryLocationId &&
-      initialDraft.deliveryLocationLabel &&
-      partyId === initialDraft.partyId &&
-      deliveryLocationId === initialDraft.deliveryLocationId
+      savedLocationId &&
+      savedLocationLabel &&
+      partyId === savedPartyId &&
+      deliveryLocationId === savedLocationId
     ) {
-      return [
-        {
-          id: initialDraft.deliveryLocationId,
-          address: initialDraft.deliveryLocationLabel,
-        },
-      ];
+      return [{ id: savedLocationId, address: savedLocationLabel }];
     }
     return [];
-  }, [selectedPartyRecord, initialDraft, partyId, deliveryLocationId]);
+  }, [
+    selectedPartyRecord,
+    draftFields?.deliveryLocationId,
+    draftFields?.deliveryLocationLabel,
+    draftFields?.partyId,
+    initialDraft,
+    partyId,
+    deliveryLocationId,
+  ]);
   const locationSelectItems = useMemo(
     () => [
       { value: NONE_LOCATION, label: "Use party address" },
@@ -1514,8 +1565,11 @@ export function ChallanForm({
     partyLocations.find((loc) => loc.id === activeLocationId) ?? null;
   const locationLabel =
     selectedLocation?.address ??
-    (activeLocationId === initialDraft?.deliveryLocationId
-      ? initialDraft.deliveryLocationLabel
+    (activeLocationId ===
+    (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
+      ? (draftFields?.deliveryLocationLabel ??
+        initialDraft?.deliveryLocationLabel ??
+        "")
       : "");
 
   const orderOptions = useMemo<PickerOption[]>(() => {
@@ -1586,69 +1640,23 @@ export function ChallanForm({
     applyOrderFields(order);
   }, [orderDetail.data, orderId, applyOrderFields]);
 
-  // A link can prefill the order, the boxes of one packing entry, or the
-  // packed boxes of one job-work receive. It lands before the discard
-  // baseline, so it never reads as typing.
+  // A link can prefill the order or the packed boxes of one job-work
+  // receive. It lands before the discard baseline, so it never reads as typing.
   useEffect(() => {
     if (prefillDone) return;
     const linkedOrderId = prefill.orderId;
-    const linkedPackingId = prefill.packingId;
     const linkedReceiveId = prefill.receiveId;
     const custom = challanType === "custom";
     const orderSettled =
       custom || !linkedOrderId || orderDetail.isSuccess || orderDetail.isError;
-    const packingSettled =
-      custom ||
-      !linkedPackingId ||
-      packingPrefillQuery.isSuccess ||
-      packingPrefillQuery.isError;
     const receiveSettled =
       custom ||
       !linkedReceiveId ||
       receivePrefillQuery.isSuccess ||
       receivePrefillQuery.isError;
     const stockSettled =
-      custom ||
-      (!linkedPackingId && !linkedReceiveId) ||
-      stockQuery.isSuccess ||
-      stockQuery.isError;
-    if (!orderSettled || !packingSettled || !receiveSettled || !stockSettled)
-      return;
-    const packing = custom ? undefined : packingPrefillQuery.data?.record;
-    if (packing) {
-      setOrderId((current) => current ?? packing.orderId);
-      setOrderNo((current) => current || packing.orderNo);
-      setPartyId((current) => current ?? packing.customerId ?? null);
-      // Packing already named the party, so the order detail adds nothing new.
-      if (packing.orderId) linkedOrderRef.current = packing.orderId;
-      const stockById = new Map(
-        (stockQuery.data?.stock ?? []).map((item) => [item.id, item]),
-      );
-      const picked = packing.boxes.flatMap((box) => {
-        const item = stockById.get(box.batchId);
-        if (!item?.box) return [];
-        return [
-          createPackedBoxRow(
-            item,
-            item.colorId ? (colorNameById.get(item.colorId) ?? "") : "",
-          ),
-        ];
-      });
-      if (picked.length) {
-        setRows((current) => {
-          const blankKey =
-            current.length === 1 && current[0] && isBlankRow(current[0])
-              ? current[0].key
-              : null;
-          return [
-            ...(blankKey
-              ? current.filter((row) => row.key !== blankKey)
-              : current),
-            ...picked,
-          ];
-        });
-      }
-    }
+      custom || !linkedReceiveId || stockQuery.isSuccess || stockQuery.isError;
+    if (!orderSettled || !receiveSettled || !stockSettled) return;
     const receive = custom ? undefined : receivePrefillQuery.data?.record;
     if (receive) {
       setOrderId((current) => current ?? receive.orderId);
@@ -1686,9 +1694,6 @@ export function ChallanForm({
     challanType,
     orderDetail.isSuccess,
     orderDetail.isError,
-    packingPrefillQuery.isSuccess,
-    packingPrefillQuery.isError,
-    packingPrefillQuery.data,
     receivePrefillQuery.isSuccess,
     receivePrefillQuery.isError,
     receivePrefillQuery.data,
@@ -1739,15 +1744,17 @@ export function ChallanForm({
       seriesCode,
       date,
     ],
-    enabled: !initialDraft && SERIES_PATTERN.test(seriesCode),
+    enabled: !initialDraft && !draftRecord && SERIES_PATTERN.test(seriesCode),
     queryFn: ({ signal }) =>
       readNextChallanNumber(companyId, seriesCode, date, signal),
   });
   const challanNoPreview =
     initialDraft?.challanNo ??
-    numberQuery.data?.number ??
+    (draftRecord ? "Assigned when saved" : numberQuery.data?.number) ??
     "Assigned when saved";
-  const financialYear = initialDraft?.financialYear || financialYearLabel(date);
+  const financialYear =
+    initialDraft?.financialYear ||
+    (date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? financialYearLabel(date) : "");
 
   const totals = useMemo(() => {
     let totalBags = 0;
@@ -1916,13 +1923,71 @@ export function ChallanForm({
     }
   };
 
+  const handleSaveDraft = () => {
+    if (locked || draftSaving) return;
+    const partyName =
+      parties.find((item) => item.id === partyId)?.name ??
+      draftFields?.partyName ??
+      (initialDraft?.partyId === partyId ? initialDraft.partyName : "") ??
+      "";
+    const parsed = challanDraftFieldsSchema.safeParse({
+      companyId,
+      challanType,
+      seriesCode,
+      customHeading: customHeading.trim(),
+      date,
+      partyId,
+      partyName,
+      orderId: challanType === "custom" ? null : orderId,
+      orderNo: challanType === "custom" ? "" : orderId ? orderNo : "",
+      deliveryLocationId:
+        activeLocationId === NONE_LOCATION ? null : activeLocationId,
+      deliveryLocationLabel:
+        activeLocationId === NONE_LOCATION ? "" : locationLabel,
+      tareItems,
+      remarks: remarks.trim(),
+      rows: rows.map((row) => ({
+        ...row,
+        colorLabel: row.colorId
+          ? (colorNameById.get(row.colorId) ?? row.colorLabel)
+          : "",
+      })),
+    });
+    if (!parsed.success) {
+      toast.error("Could not save the draft", {
+        description: "Check the field lengths and try again.",
+      });
+      return;
+    }
+    setDraftSaving(true);
+    void saveChallanDraft(
+      companyId,
+      { fields: parsed.data, revision: draftRecord?.revision ?? null },
+      draftRecord?.id ?? null,
+    )
+      .then((saved) => {
+        storeChallanDraft(companyId, saved.draft);
+        toast.success(draftRecord ? "Draft updated" : "Draft saved", {
+          description: "Open it from Drafts in Challans.",
+        });
+        onSaved();
+        void invalidateOperations(companyId).catch(() => undefined);
+      })
+      .catch((error: unknown) => {
+        toast.error("Could not save the draft", {
+          description: friendlyError(error),
+        });
+      })
+      .finally(() => setDraftSaving(false));
+  };
+
   const handleSubmit = () => {
     // Bind the print request to this submit: spend it now so a failed
     // validation (or a locked form) never leaves it armed for a later
     // plain Save.
     const print = printAfterSave.current;
     printAfterSave.current = false;
-    if (locked) return;
+    if (locked || draftSaving) return;
     const nextHeader: {
       date?: string;
       partyId?: string;
@@ -1979,6 +2044,7 @@ export function ChallanForm({
 
     const partyName =
       parties.find((item) => item.id === partyId)?.name ??
+      draftFields?.partyName ??
       (initialDraft?.partyId === partyId
         ? initialDraft.partyName
         : undefined) ??
@@ -2023,7 +2089,12 @@ export function ChallanForm({
       return;
     }
     save(
-      { fields: parsed.data, revision: initialDraft?.revision ?? null, reason },
+      {
+        fields: parsed.data,
+        revision: initialDraft?.revision ?? null,
+        reason,
+        ...(draftRecord ? { draftId: draftRecord.id } : {}),
+      },
       async (body, reference) => {
         const written = await saveOperationEntry(
           "challan",
@@ -2062,10 +2133,14 @@ export function ChallanForm({
       id="challan-form"
       width="wide"
       title={
-        initialDraft ? `Edit challan ${initialDraft.challanNo}` : "New challan"
+        initialDraft
+          ? `Edit challan ${initialDraft.challanNo}`
+          : draftRecord
+            ? "Edit challan draft"
+            : "New challan"
       }
       onBack={requestBack}
-      backDisabled={locked}
+      backDisabled={locked || draftSaving}
       actionsClassName="form-page-actions"
       actions={
         <>
@@ -2085,10 +2160,20 @@ export function ChallanForm({
                     wide
                   />
                 )}
+              {!initialDraft && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={locked || draftSaving}
+                  onClick={handleSaveDraft}
+                >
+                  {draftSaving ? "Saving draft…" : "Save draft"}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"
-                disabled={locked}
+                disabled={locked || draftSaving}
                 onClick={() => {
                   printAfterSave.current = true;
                   formRef.current?.requestSubmit();
@@ -2101,7 +2186,7 @@ export function ChallanForm({
                 type="submit"
                 form="challan-form-fields"
                 loading={operationSave.busy === "write"}
-                disabled={locked}
+                disabled={locked || draftSaving}
                 onClick={() => {
                   printAfterSave.current = false;
                 }}
@@ -2119,7 +2204,7 @@ export function ChallanForm({
         id="challan-form-fields"
         className="work-page-form"
         noValidate
-        inert={locked}
+        inert={locked || draftSaving}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -2190,9 +2275,11 @@ export function ChallanForm({
             <FieldDescription id={typeNoteId} aria-live="polite">
               {initialDraft
                 ? `${initialDraft.challanNo} · ${financialYear}`
-                : numberQuery.data?.number
-                  ? `Next: ${numberQuery.data.number} · ${financialYear}`
-                  : `${challanNoPreview} · ${financialYear}`}
+                : draftRecord
+                  ? `Draft · no number yet · ${financialYear}`
+                  : numberQuery.data?.number
+                    ? `Next: ${numberQuery.data.number} · ${financialYear}`
+                    : `${challanNoPreview} · ${financialYear}`}
             </FieldDescription>
           </Field>
 
@@ -2411,9 +2498,8 @@ export function ChallanForm({
               const colorText = row.colorId
                 ? (colorNameById.get(row.colorId) ?? row.colorLabel)
                 : "Undyed / Raw";
-              // A row from Pick packed boxes reads box, lot, denier and
-              // colour from its picked stock batch; a loose row shows what was typed.
-              const readFromStock = !stock || Boolean(row.sourceBatchId);
+              // Picked packed boxes and loose rows both keep their saved
+              // box, lot, denier and colour facts in the row itself.
               const blank =
                 !row.boxNo.trim() &&
                 !row.lotNo.trim() &&
@@ -2433,14 +2519,10 @@ export function ChallanForm({
                     blank
                       ? []
                       : [
-                          readFromStock &&
-                            row.boxNo.trim() &&
-                            `Box ${row.boxNo.trim()}`,
-                          readFromStock &&
-                            row.lotNo.trim() &&
-                            `Lot ${row.lotNo.trim()}`,
-                          readFromStock && (row.denier || "No denier"),
-                          readFromStock && colorText,
+                          row.boxNo.trim() && `Box ${row.boxNo.trim()}`,
+                          row.lotNo.trim() && `Lot ${row.lotNo.trim()}`,
+                          row.denier || "No denier",
+                          colorText,
                           metrics.bags > 0 && `${metrics.bags} bags`,
                           metrics.cones > 0 && `${metrics.cones} cones`,
                         ]

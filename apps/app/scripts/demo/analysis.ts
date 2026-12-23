@@ -5,12 +5,10 @@ import {
   type AnalysisResponse,
   type JobWorkerBalanceRow,
   type OrderFlowRow,
-  type PackingGodownRow,
 } from "@kataria-syntex/shared/analysis";
 import {
+  boxWeights,
   challanRowWeights,
-  packingBoxWeights,
-  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
@@ -101,23 +99,6 @@ export function demoAnalysisApi({
               row.workerChallanNo,
               row.orderNo,
               row.remarks,
-            ].join(" "),
-            words,
-          ),
-      );
-    const packings = operations
-      .listActiveRecords("packing", company)
-      .filter(
-        (row) =>
-          inRange(row.date) &&
-          wordsMatch(
-            [
-              row.lotNo,
-              row.denier,
-              row.colorLabel,
-              row.customerName,
-              row.orderNo,
-              row.sourceReceiveNo,
             ].join(" "),
             words,
           ),
@@ -226,7 +207,7 @@ export function demoAnalysisApi({
             colorId: row.colorId,
             colorLabel: row.colorLabel,
           });
-          const net = packingBoxWeights(row, receive.tareItems).netKg;
+          const net = boxWeights(row, receive.tareItems).netKg;
           const cones = Math.round(Number(row.cones) || 0);
           if (row.isReject) {
             group.rejectKg += net;
@@ -320,93 +301,6 @@ export function demoAnalysisApi({
       );
     }
 
-    const packingRows: PackingGodownRow[] = [];
-    if (tab === "packing_godown") {
-      const groups = new Map<string, PackingGodownRow>();
-      const groupOf = (row: {
-        lotNo: string;
-        denier: string;
-        colorId: string | null;
-        colorLabel: string;
-      }) => {
-        const key = `${row.lotNo}|${row.denier}|${row.colorId ?? ""}`;
-        let group = groups.get(key);
-        if (!group) {
-          group = {
-            key,
-            lotNo: row.lotNo,
-            denier: row.denier,
-            colorId: row.colorId,
-            colorLabel: row.colorLabel,
-            receivedKg: 0,
-            packedKg: 0,
-            dispatchedKg: 0,
-            readyBoxes: 0,
-            readyKg: 0,
-          };
-          groups.set(key, group);
-        }
-        return group;
-      };
-      for (const receive of receives) {
-        for (const row of receive.rows) {
-          if (row.isReject) continue;
-          groupOf(row).receivedKg += packingBoxWeights(
-            row,
-            receive.tareItems,
-          ).netKg;
-        }
-      }
-      for (const packing of packings) {
-        groupOf(packing).packedKg += packingTotals(
-          packing.boxes,
-          packing.tareItems,
-        ).totalNetKg;
-      }
-      for (const challan of challans) {
-        for (const row of challan.rows) {
-          groupOf(row).dispatchedKg += challanRowWeights(
-            row,
-            challan.tareItems,
-          ).netKg;
-        }
-      }
-      // Ready cartons come from the whole free pool, including receives that
-      // arrived already packed; the server reads them unfiltered by words.
-      const colorNameById = new Map(
-        allMasters()
-          .filter((master) => master.kind === "color")
-          .map((master) => [master.id, master.name]),
-      );
-      for (const stock of operations.availableStock(company)) {
-        const group = groupOf({
-          lotNo: stock.lotNo ?? "",
-          denier: stock.denier ?? "",
-          colorId: stock.colorId,
-          colorLabel: stock.colorId
-            ? (colorNameById.get(stock.colorId) ?? "")
-            : "",
-        });
-        group.readyKg += stock.kg ?? 0;
-        group.readyBoxes += 1;
-      }
-      for (const group of groups.values()) {
-        packingRows.push({
-          ...group,
-          receivedKg: roundKg3(group.receivedKg),
-          packedKg: roundKg3(group.packedKg),
-          dispatchedKg: roundKg3(group.dispatchedKg),
-          readyKg: roundKg3(group.readyKg),
-        });
-      }
-      packingRows.sort(
-        (a, b) =>
-          a.lotNo.localeCompare(b.lotNo) ||
-          a.denier.localeCompare(b.denier) ||
-          a.colorLabel.localeCompare(b.colorLabel),
-      );
-    }
-
     const alerts: AnalysisAlertRow[] = [];
     for (const receive of receives) {
       if (receive.sendLinks.length) continue;
@@ -416,19 +310,6 @@ export function demoAnalysisApi({
         refNo: receive.receiveNo,
         message: `Receive ${receive.receiveNo} is not matched to any send.`,
         netKg: roundKg3(receive.totalGoodKg),
-      });
-    }
-    for (const packing of packings) {
-      if (packing.orderId || packing.sourceReceiveId) continue;
-      const refNo = packing.lotNo || packing.boxes[0]?.boxNo || "Packing";
-      alerts.push({
-        kind: "unmatched_packing",
-        refId: packing.id,
-        refNo,
-        message: `Packing ${refNo} has no order or receive link.`,
-        netKg: roundKg3(
-          packingTotals(packing.boxes, packing.tareItems).totalNetKg,
-        ),
       });
     }
     for (const challan of challans) {
@@ -500,7 +381,6 @@ export function demoAnalysisApi({
       tab,
       jobWorkerRows: tab === "job_worker" ? balances : [],
       orderFlowRows,
-      packingRows,
       alerts,
       totals: {
         sentKg: roundKg3(sentKg),
@@ -509,9 +389,8 @@ export function demoAnalysisApi({
           Math.max(0, sentKg - (receivedKg + receivedRejectKg)),
         ),
         packedKg: roundKg3(
-          packings.reduce(
-            (sum, row) =>
-              sum + packingTotals(row.boxes, row.tareItems).totalNetKg,
+          receives.reduce(
+            (sum, row) => sum + (row.alreadyPacked ? row.totalGoodKg : 0),
             0,
           ),
         ),

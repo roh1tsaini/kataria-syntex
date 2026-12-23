@@ -308,7 +308,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion });
     for (const [name, path] of [
       ["Masters", "/masters"],
-      ["Packing", "/packing"],
+      ["Color recipes", "/color-recipes"],
       ["Job work", "/job-work"],
       ["Match & Analysis", "/analysis"],
       ["Home", "/"],
@@ -398,7 +398,6 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 const WORKSPACE_NAV = [
   ["Home", "/"],
   ["Orders", "/orders"],
-  ["Packing", "/packing"],
   ["Job work", "/job-work"],
   ["Challans", "/challans"],
   ["Match & Analysis", "/analysis"],
@@ -1942,11 +1941,11 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
 
   // Balanced PC proportions with three open tabs.
   await openTab(page, "Masters");
-  await openTab(page, "Packing");
+  await openTab(page, "Color recipes");
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   await expect(strip.getByRole("tab")).toHaveCount(3);
-  await strip.getByRole("tab", { name: "Packing", exact: true }).click();
-  await expect(page).toHaveURL(/\/packing$/);
+  await strip.getByRole("tab", { name: "Color recipes", exact: true }).click();
+  await expect(page).toHaveURL(/\/color-recipes$/);
   await expect(page.locator(".work-tab-slot[data-entering]")).toHaveCount(0);
 
   // Work tabs sit on the sidebar frame above the inset rounded work area
@@ -2120,7 +2119,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   });
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
-  await expect(page).toHaveURL(/\/packing$/);
+  await expect(page).toHaveURL(/\/color-recipes$/);
 
   const sidebar = page.locator(".shell-sidebar");
   const openCompanyBox = await sidebar

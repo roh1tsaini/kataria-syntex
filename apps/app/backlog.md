@@ -4,9 +4,9 @@ Planned implementation, launch checks and open decisions for `apps/app` and `app
 
 ## Rebuild requirements
 
-Local implementation of confirmed authentication, Orders, Packing, Job work, Match & Analysis and Challans can continue while business rules remain open ([AGENTS.md](../../AGENTS.md) Section 0). Unreviewed inventory is not approval. Do not deploy, release, configure live provider accounts, change live data, or run a physical purge without explicit authorization.
+Local implementation of confirmed authentication, Orders, Job work, Match & Analysis and Challans can continue while business rules remain open ([AGENTS.md](../../AGENTS.md) Section 0). Unreviewed inventory is not approval. Do not deploy, release, configure live provider accounts, change live data, or run a physical purge without explicit authorization.
 
-- **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Packing`, `Job Work`, `Challans`, `Match & Analysis`, `Color recipes`, `Masters`).
+- **Screen scope:** core operations screens are confirmed (`Home`, `Orders`, `Job Work`, `Challans`, `Match & Analysis`, `Color recipes`, `Masters`).
 - **Rules still to settle:** statutory challans, reports and printing, and automatic Order completion. For each unsettled screen or edge case, cover users, fields and defaults, stock effects, firm boundaries, edits and cancellations, partial, mixed and repeated entries, concurrent saves, and phone and wide differences.
 
 ### Open owner questions
@@ -44,7 +44,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Challans:** decide permitted fields on challan rows without a box; statutory challan fields and copy count (confirm with Rohit's adviser); remaining Custom Challan details such as heading and columns.
 - **Challan non-tare deduction note (unreviewed):** confirm its business meaning, document or row scope, effect on weights, and whether and where it prints before adding it. No calculation or display rule is approved.
 - **Orders, board and dashboard:** decide the start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
-- **Reports and stickers:** decide party report remarks meaning and relation to delivery address.
+- **Reports:** decide party report remarks meaning and relation to delivery address.
 - **Mixed-lot packed boxes (unreviewed):** confirm whether two source lots may share one box number across two rows and how partial boxes affect tare allocations before treating that inventory behavior as approved.
 - **Product vocabulary evidence (unreviewed):** existing business material lists textured filament polyester (`300 LICHI`, `300 CATONIC`, `255 NEPS`), spun polyester (`2/40 SPUN`, `40/1 SPUN`, `3/20 SPUN`), and jari (`75`, `100`, `150`, `.80 FLORA`). Confirm which names belong in the quality master; do not treat the inventory examples as required seed records.
 - **Scan extraction and images:** decide the on-device extraction tool and any permitted free provider fallback (verify allowance before building); decide retention policy for scanned challan photos.
@@ -56,7 +56,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Assumptions awaiting owner confirmation**
 
-- Edit, cancellation and restore behavior for packing boxes, job-work sends and challans when linked stock has already moved onward.
+- Edit, cancellation and restore behavior for packed boxes, job-work sends and challans when linked stock has already moved onward.
 
 **Deferred database cleanup**
 
@@ -70,10 +70,10 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 ## Planned implementation
 
-**Orders, packing and challans**
+**Orders, job work and challans**
 
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed ([old-spec.md](old-spec.md#orders)).
-- **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`), packing across multiple sources, differences between packed and source weights, and additional dispatch and return movements after their rules are confirmed.
+- **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`), differences between packed and source weights, and additional dispatch and return movements after their rules are confirmed.
 
 **UI and shell follow-ups**
 
@@ -94,14 +94,14 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
-- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, packing and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production ([old-spec.md](old-spec.md#6-database)).
-- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes`, `20261221172618_drop_company_terms`, `20261221203156_cleanup_auth_management`, `20261221211652_blue_kronos` and `20261221214945_spotty_prowler`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes).
+- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, job work and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production ([old-spec.md](old-spec.md#6-database)).
+- **Live migration backup check:** take and verify a database backup before running the latest `apps/app/drizzle/` migrations (`20261221133922_drop_legacy_and_update_color_recipes`, `20261221172618_drop_company_terms`, `20261221203156_cleanup_auth_management`, `20261221211652_blue_kronos`, `20261221214945_spotty_prowler` and `20261222234348_remove_packing_add_challan_drafts`) on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes). The last migration deletes legacy Packing records, their box links, batch allocations, batches and retained history snapshots; confirm the backup before applying it.
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify live locks, revocation, persistent sessions and a 50-user shared-office burst against the current 30 starts per IP per 15 minutes limit.
 - **Telegram control:** verify `/setup`, `/users`, `/add_user`, `/edit_user`, `/disable_user`, `/enable_user`, `/reset_user`, `/devices`, `/revoke_device`, `/codes`, `/code`, `/events`, `/logs`, `/status`, `/whoami`, `/help` and `/start`, single-use 5-minute confirmation buttons, event audit, webhook and replay guards, and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.
 - **Shell and device acceptance:** recheck Electron (`APP_URL`) and Android APK (`VITE_API_URL` or `APP_URL`) builds against the configured origin; verify packaged Electron window behavior, app-close and restart persistent sign-in and live revocation across web, Electron and Android.
 - **Android keyboard insets on real phones (owner-verified pending):** verify the APK keyboard flow (`adjustResize` with edge-to-edge `setDecorFitsSystemWindows(false)`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) across Android API 24 to 29 (stepped keyboard insets), API 30 to 34 (animated insets) and API 35 to 36 (edge-to-edge), plus the physical phone feel of minimal-lift sheets above the keyboard ([Soft keyboard](design.md#soft-keyboard)).
-- **Owner-verified pending (physical devices and print):** verify Android physical layout, permissions setup, camera, device sign-in QR scanning and yarn color accuracy under factory light on real phones, in-place updates, motion and signed-APK install; desktop and Android challan printing, Save as PDF and physical A5 layout; physical proofs of the two-up A5 delivery challan, six-up A4 carton stickers on the shop's label stock and the A4 sales challan report.
+- **Owner-verified pending (physical devices and print):** verify Android physical layout, permissions setup, camera, device sign-in QR scanning and yarn color accuracy under factory light on real phones, in-place updates, motion and signed-APK install; desktop and Android challan printing, Save as PDF and physical A5 layout; physical proofs of the two-up A5 delivery challan and the A4 sales challan report.
 - **Backup and capacity verification:** verify the provider-managed snapshot and restore procedure in [DEPLOY.md](../../DEPLOY.md) Backups, and measure real database and image growth against [old-spec.md](old-spec.md#11-infra-facts) for the 10–20 year horizon.
 
 ## Security and reliability work

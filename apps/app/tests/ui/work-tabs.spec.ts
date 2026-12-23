@@ -215,13 +215,15 @@ test("only choosing a work page from + creates a tab", async ({
   await expect(launcher).toBeVisible();
   await launcher.getByRole("combobox", { name: "Search" }).fill("Orders");
   await launcher.getByRole("button", { name: "All", exact: true }).click();
-  await launcher.getByRole("combobox", { name: "Search" }).fill("Packing");
   await launcher
-    .getByRole("option", { name: /Packing/ })
-    .first()
+    .getByRole("combobox", { name: "Search" })
+    .fill("Color recipes");
+  await launcher
+    .getByRole("option", { name: "Open Color recipes", exact: true })
     .click();
   await expect(launcher).toBeHidden();
   await expect(strip.getByRole("tab")).toHaveCount(1);
+  await expect(strip.getByRole("tab")).toHaveText("Color recipes");
   await openTab(page, "Challans");
   await expect(strip.getByRole("tab")).toHaveCount(2);
   await expect(

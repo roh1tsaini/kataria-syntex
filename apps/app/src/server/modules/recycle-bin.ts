@@ -51,7 +51,6 @@ import {
   registerWords,
 } from "../lib/register-read";
 import { operationBinItem } from "./operation-records";
-import { packingGoodNetKgSql } from "./packing-totals";
 
 const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const RECYCLE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -242,20 +241,18 @@ export async function listRecycleBinPage(
   );
 
   const opTitleExpr = sql<string>`case
-    when ${operationRecords.kind} = 'packing' then coalesce(nullif(json_unquote(json_extract(${operationRecords.data}, '$.lotNo')), ''), 'Packing entry')
     when ${operationRecords.kind} = 'challan' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.partyName')), ''))
     when ${operationRecords.kind} = 'job_work_send' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.sendNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
     when ${operationRecords.kind} = 'job_work_receive' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
   end`;
   const opTitleLower = sql<string>`lower(${opTitleExpr})`;
-  const opNetKgExpr = sql`case when ${operationRecords.kind} = 'packing' then ${packingGoodNetKgSql()} else json_extract(${operationRecords.data}, '$.totalNetKg') end`;
+  const opNetKgExpr = sql`json_extract(${operationRecords.data}, '$.totalNetKg')`;
   const opDescExpr = sql<string>`concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.date')), ''), ' ', coalesce(date_format(json_unquote(json_extract(${operationRecords.data}, '$.date')), '%e %b %Y'), ''), ' · ', coalesce(${opNetKgExpr}, ''), ' kg')`;
   const opsBase = and(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),
     eq(operationRecords.companyId, criteria.company),
     inArray(operationRecords.kind, [
-      "packing",
       "challan",
       "job_work_send",
       "job_work_receive",

@@ -100,7 +100,6 @@ export function useAnchorVisible<T extends HTMLElement>(
  */
 const ROUTE_SEARCH_FILTERS: readonly (readonly [string, SearchFilterId])[] = [
   ["/orders", "orders"],
-  ["/packing", "packing"],
   ["/challans", "challans"],
   ["/masters", "masters"],
   ["/settings", "settings"],
@@ -127,7 +126,6 @@ export function routeSearchFilter(pathname: string): SearchFilterId {
  */
 const ROUTE_FILTER_CONTROLS: readonly string[] = [
   "/orders",
-  "/packing",
   "/job-work",
   "/challans",
   "/analysis",

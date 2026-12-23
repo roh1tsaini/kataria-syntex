@@ -213,7 +213,7 @@ describe("planPageTransition", () => {
   });
 
   test("a route change swaps instantly with a scroll reset on phone", () => {
-    expect(planPageTransition("/orders", "/packing", phone)).toEqual({
+    expect(planPageTransition("/orders", "/challans", phone)).toEqual({
       kind: "instant",
       resetScroll: true,
     });
@@ -255,7 +255,7 @@ describe("planPageTransition", () => {
 
   test("a wide entry change swaps instantly", () => {
     expect(
-      planPageTransition("/packing?entry=a", "/packing?entry=b", wide),
+      planPageTransition("/challans?entry=a", "/challans?entry=b", wide),
     ).toEqual({ kind: "instant", resetScroll: false });
   });
 
@@ -287,7 +287,7 @@ describe("planPageTransition", () => {
       planPageTransition("/job-work?task=a", "/job-work?task=b", phone),
     ).toEqual({ kind: "instant", resetScroll: false });
     expect(
-      planPageTransition("/packing?entry=a", "/packing?entry=b", phone),
+      planPageTransition("/challans?entry=a", "/challans?entry=b", phone),
     ).toEqual({ kind: "instant", resetScroll: false });
     expect(
       planPageTransition(
@@ -449,7 +449,7 @@ describe("parseTransitionLocation", () => {
       "/job-work?task=a\tb",
       "/job-work?ta\tsk=a",
       "/settings?sec\rtion=profile\n&task=a\r,b",
-      "/packing?en\ntry=item-1",
+      "/challans?en\ntry=item-1",
     ]) {
       expect(parseTransitionLocation(href)).toEqual(expectedFromUrl(href));
     }

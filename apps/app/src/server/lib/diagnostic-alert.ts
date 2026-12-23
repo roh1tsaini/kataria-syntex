@@ -51,7 +51,6 @@ export async function sendDiagnosticAlert(
 
 export function diagnosticRoute(path: string): DiagnosticInput["route"] {
   if (path.startsWith("/api/orders")) return "/api/orders";
-  if (path.startsWith("/api/packing")) return "/api/packing";
   if (path.startsWith("/api/challans")) return "/api/challans";
   if (path.startsWith("/api/color-recipes")) return "/api/color-recipes";
   if (path.startsWith("/api/masters")) return "/api/masters";

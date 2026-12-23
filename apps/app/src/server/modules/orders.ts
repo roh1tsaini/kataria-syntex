@@ -27,21 +27,16 @@ import {
   emptyOrderProgress,
   type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
-import {
-  packingTotals,
-  roundKg3,
-} from "@kataria-syntex/shared/packing-challan-core";
+import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
 import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-  PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
@@ -50,7 +45,7 @@ import {
   operationRecords,
   orderLines,
   orders,
-  packingBoxLinks,
+  operationBoxLinks,
   parties,
 } from "../db/schema";
 import type { Database, Db } from "../lib/db";
@@ -178,7 +173,6 @@ export function hydrateOrdersConcurrent(
 }
 
 type LinkedOperation =
-  | { kind: "packing"; record: PackingRecord }
   | { kind: "challan"; record: ChallanRecord }
   | { kind: "job_work_send"; record: JobWorkSendRecord }
   | { kind: "job_work_receive"; record: JobWorkReceiveRecord };
@@ -201,14 +195,6 @@ const orderIdField = sql<
 >`json_unquote(json_extract(${operationRecords.data}, '$.orderId'))`.as(
   "order_id",
 );
-const sourceReceiveExpression = sql<
-  string | null
->`json_unquote(json_extract(${operationRecords.data}, '$.sourceReceiveId'))`;
-const sourceReceiveField = sql<
-  string | null
->`json_unquote(json_extract(${operationRecords.data}, '$.sourceReceiveId'))`.as(
-  "source_receive_id",
-);
 const sendLinkIdsField = sql<
   string | null
 >`cast(json_extract(${operationRecords.data}, '$.sendLinks[*].sendId) as char)`.as(
@@ -224,10 +210,6 @@ function decodeLinkedOperation(
     parsed = JSON.parse(data);
   } catch {
     return null;
-  }
-  if (kind === "packing") {
-    const record = packingRecordSchema.safeParse(parsed);
-    return record.success ? { kind, record: record.data } : null;
   }
   if (kind === "challan") {
     const record = challanRecordSchema.safeParse(parsed);
@@ -247,10 +229,6 @@ function decodeLinkedOperation(
 
 /** Packed boxes a record consumed, or the batches a document produced. */
 function linkedBatchIds(item: LinkedOperation): string[] {
-  if (item.kind === "packing")
-    return item.record.boxes
-      .filter((box) => !box.isReject)
-      .map((box) => box.batchId);
   if (item.kind === "job_work_receive")
     return item.record.rows.flatMap((row) =>
       row.batchId ? [row.batchId] : [],
@@ -362,7 +340,7 @@ async function readOrderLinks(
       if (!owners) return;
       for (const owner of owners) addOwner(discovered, recordId, owner);
     };
-    const [allocations, boxLinks, receives, packings] = await Promise.all([
+    const [allocations, boxLinks, receives] = await Promise.all([
       batchIds.length
         ? db
             .select({
@@ -375,11 +353,11 @@ async function readOrderLinks(
       batchIds.length
         ? db
             .select({
-              batchId: packingBoxLinks.batchId,
-              packingId: packingBoxLinks.packingId,
+              batchId: operationBoxLinks.batchId,
+              recordId: operationBoxLinks.recordId,
             })
-            .from(packingBoxLinks)
-            .where(inArray(packingBoxLinks.batchId, batchIds))
+            .from(operationBoxLinks)
+            .where(inArray(operationBoxLinks.batchId, batchIds))
         : Promise.resolve([]),
       sendIds.length
         ? db
@@ -399,24 +377,11 @@ async function readOrderLinks(
               ),
             )
         : Promise.resolve([]),
-      receiveIds.length
-        ? db
-            .select({ id: operationRecords.id, receiveId: sourceReceiveField })
-            .from(operationRecords)
-            .where(
-              and(
-                eq(operationRecords.companyId, companyId),
-                eq(operationRecords.kind, "packing"),
-                isNull(operationRecords.deletedAt),
-                inArray(sourceReceiveExpression, receiveIds),
-              ),
-            )
-        : Promise.resolve([]),
     ]);
     for (const row of allocations)
       discover(row.recordId, batchOwners.get(row.batchId));
     for (const row of boxLinks)
-      discover(row.packingId, batchOwners.get(row.batchId));
+      discover(row.recordId, batchOwners.get(row.batchId));
     for (const row of receives) {
       let ids: unknown = [];
       try {
@@ -429,9 +394,6 @@ async function readOrderLinks(
         if (typeof sendId === "string")
           discover(row.id, sendOwners.get(sendId));
     }
-    for (const row of packings)
-      if (row.receiveId) discover(row.id, receiveOwners.get(row.receiveId));
-
     if (!discovered.size) break;
     const rows = await db
       .select({
@@ -503,15 +465,15 @@ function progressOf(
         progress.receivedCones += credit.receivedCones;
       }
     } else if (item.kind === "job_work_receive") {
+      if (item.record.alreadyPacked) {
+        progress.packedKg += item.record.totalGoodKg;
+        progress.packedCones += item.record.totalCones;
+      }
       // Only a receive with no send links counts here in full; one linked to
       // sends is already counted through each send's credit above.
       if (item.record.sendLinks.length) continue;
       progress.receivedKg += item.record.totalGoodKg ?? item.record.totalNetKg;
       progress.receivedCones += item.record.totalCones;
-    } else if (item.kind === "packing") {
-      const packed = packingTotals(item.record.boxes, item.record.tareItems);
-      progress.packedKg += packed.totalNetKg;
-      progress.packedCones += packed.totalCones;
     } else if (item.record.challanType === "delivery") {
       // Custom challans are standalone and never count as dispatched.
       progress.dispatchedKg += item.record.totalNetKg;
@@ -556,18 +518,6 @@ function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
     date: item.record.date,
     cones: Math.max(0, Math.round(item.record.totalCones)),
   };
-  if (item.kind === "packing") {
-    const packed = packingTotals(item.record.boxes, item.record.tareItems);
-    return {
-      ...base,
-      cones: Math.max(0, Math.round(packed.totalCones)),
-      kind: "packing",
-      number: item.record.lotNo || "Packing entry",
-      partyName: item.record.customerName || "",
-      netKg: roundKg3(Math.max(0, packed.totalNetKg)),
-      status: null,
-    };
-  }
   if (item.kind === "job_work_send")
     return {
       ...base,

@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
-import {
-  jobWorkSendRecordSchema,
-  packingRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/packing-challan";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -124,47 +121,48 @@ describe("listRecycleBinPage", () => {
     }));
     const operationRows: SqlRecord[] = Array.from(
       { length: 25 },
-      (_, index) => ({
-        id: `pack-${String(index + 1).padStart(3, "0")}`,
-        kind: "packing",
-        companyName: "Kataria Syntex",
-        date: "2026-11-20",
-        data: JSON.stringify(
-          packingRecordSchema.parse({
-            companyId: "company-1",
-            date: "2026-11-20",
-            lotNo: `LOT-${index + 1}`,
-            colorId: null,
-            colorLabel: "",
-            denier: "150D/48",
-            tareItems: [],
-            remarks: "",
-            boxes: [
-              {
-                key: "box-1",
-                boxNo: `BOX-${index + 1}`,
-                grossKg: "10",
-                cones: "10",
-                baseTareKg: "",
-                lessKg: null,
-                isReject: false,
-                rejectNote: "",
-                batchId: `batch-${index + 1}`,
-              },
-            ],
-            id: `pack-${String(index + 1).padStart(3, "0")}`,
-            revision: 1,
-            updatedAt: "2026-11-20T10:00:00.000Z",
-            totalBoxes: 1,
-            rejectBoxes: 0,
-            totalCones: 10,
-            totalGrossKg: 10,
-            totalLessKg: 0,
-            totalNetKg: 100 + index,
-          }),
-        ),
-        deletedAt: `2026-11-25T09:${String(59 - index).padStart(2, "0")}:00.000Z`,
-      }),
+      (_, index) => {
+        const record = jobWorkSendRecordSchema.parse({
+          companyId: "company-1",
+          date: "2026-11-20",
+          jobWorkerId: "worker-1",
+          jobWorkerName: `Worker ${index + 1}`,
+          rows: [
+            {
+              key: "row-1",
+              sourceBatchId: null,
+              boxNo: "",
+              lotNo: `LOT-${index + 1}`,
+              denier: "150D/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "10",
+              grossKg: "10",
+              lessKg: "0",
+            },
+          ],
+          id: `send-${String(index + 1).padStart(3, "0")}`,
+          revision: 1,
+          updatedAt: "2026-11-20T10:00:00.000Z",
+          sendNo: `JW1-${index + 1}`,
+          reason: "",
+          totalRows: 1,
+          totalBags: 1,
+          totalCones: 10,
+          totalGrossKg: 10,
+          totalLessKg: 0,
+          totalNetKg: 100 + index,
+        });
+        return {
+          id: record.id,
+          kind: "job_work_send",
+          companyName: "Kataria Syntex",
+          date: record.date,
+          data: JSON.stringify(record),
+          deletedAt: `2026-11-25T09:${String(59 - index).padStart(2, "0")}:00.000Z`,
+        };
+      },
     );
 
     const { db, queries } = makeMockDb((query) => {
@@ -434,33 +432,33 @@ describe("firm scoping in the recycle bin", () => {
   test("filters orders and operation records by company while keeping color recipes shared", async () => {
     const scope = "s".repeat(43);
     const now = new Date("2026-11-26T12:00:00.000Z");
-    const packing = packingRecordSchema.parse({
+    const send = jobWorkSendRecordSchema.parse({
       companyId: "firm-a",
       date: "2026-11-20",
-      lotNo: "FIRM-A-LOT",
-      colorId: null,
-      colorLabel: "",
-      denier: "150D/48",
-      tareItems: [],
-      remarks: "",
-      boxes: [
+      jobWorkerId: "worker-1",
+      jobWorkerName: "Firm A Worker",
+      rows: [
         {
-          key: "box-1",
-          boxNo: "BOX-1",
-          grossKg: "10",
+          key: "row-1",
+          sourceBatchId: null,
+          boxNo: "",
+          lotNo: "FIRM-A-LOT",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
           cones: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-          batchId: "batch-1",
+          grossKg: "10",
+          lessKg: "0",
         },
       ],
-      id: "pack-a",
+      id: "send-a",
       revision: 1,
       updatedAt: "2026-11-20T10:00:00.000Z",
-      totalBoxes: 1,
-      rejectBoxes: 0,
+      sendNo: "JW1-1",
+      reason: "",
+      totalRows: 1,
+      totalBags: 1,
       totalCones: 10,
       totalGrossKg: 10,
       totalLessKg: 0,
@@ -476,10 +474,10 @@ describe("firm scoping in the recycle bin", () => {
       lineCount: 1,
     };
     const operationRow: SqlRecord = {
-      id: "pack-a",
-      kind: "packing",
+      id: "send-a",
+      kind: "job_work_send",
       companyName: "Firm A",
-      data: JSON.stringify(packing),
+      data: JSON.stringify(send),
       deletedAt: "2026-11-25T09:00:00.000Z",
     };
     const recipeRow: SqlRecord = {
@@ -518,8 +516,8 @@ describe("firm scoping in the recycle bin", () => {
     );
     expect(firmA.items.map((item) => item.id).sort()).toEqual([
       "order-a",
-      "pack-a",
       "rec-shared",
+      "send-a",
     ]);
     expect(firmA.summary).toEqual({ count: 3, total: 3 });
     const orderQuery = queries.find(
@@ -544,99 +542,6 @@ describe("firm scoping in the recycle bin", () => {
     );
     expect(firmB.items.map((item) => item.id)).toEqual(["rec-shared"]);
     expect(firmB.summary).toEqual({ count: 1, total: 1 });
-  });
-});
-
-describe("legacy packing recycle descriptions", () => {
-  test("uses good-only box totals instead of stale stored totals", async () => {
-    const scope = "s".repeat(43);
-    const now = new Date("2026-11-26T12:00:00.000Z");
-    const legacyPacking = packingRecordSchema.parse({
-      companyId: "company-1",
-      date: "2026-11-20",
-      lotNo: "LEGACY-LOT",
-      colorId: null,
-      colorLabel: "",
-      denier: "150D/48",
-      tareItems: [],
-      remarks: "",
-      boxes: [
-        {
-          key: "box-1",
-          boxNo: "BOX-1",
-          grossKg: "10",
-          cones: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-          batchId: "batch-1",
-        },
-        {
-          key: "box-2",
-          boxNo: "BOX-2",
-          grossKg: "5",
-          cones: "5",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: true,
-          rejectNote: "Stained",
-          batchId: "batch-2",
-        },
-      ],
-      id: "pack-legacy",
-      revision: 1,
-      updatedAt: "2026-11-20T10:00:00.000Z",
-      totalBoxes: 2,
-      rejectBoxes: 1,
-      totalCones: 15,
-      totalGrossKg: 15,
-      totalLessKg: 0,
-      totalNetKg: 15,
-    });
-    const { db, queries } = makeMockDb((query) => {
-      const masterReply = emptyMasterReply(query);
-      if (masterReply) return masterReply;
-      if (query.includes("from `orders`")) {
-        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
-      }
-      if (query.includes("from `color_recipes`")) {
-        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
-      }
-      if (query.includes("from `operation_records`")) {
-        if (query.includes("count(*)")) return [{ total: 1, count: 1 }];
-        return [
-          {
-            id: "pack-legacy",
-            kind: "packing",
-            companyName: "Kataria Syntex",
-            data: JSON.stringify(legacyPacking),
-            deletedAt: "2026-11-25T09:00:00.000Z",
-          },
-        ];
-      }
-      throw new Error(`Unexpected query: ${query}`);
-    });
-    const page = await listRecycleBinPage(
-      db,
-      recycleBinCriteriaSchema.parse({
-        company: "company-1",
-        q: "10",
-      }),
-      scope,
-      undefined,
-      now,
-    );
-    expect(page.items).toHaveLength(1);
-    expect(page.items[0]?.description).toContain(" · 10 kg");
-    const opQuery = queries.find(
-      (query) =>
-        query.includes("from `operation_records`") &&
-        !query.includes("count(*)"),
-    );
-    expect(opQuery).toContain("$.boxes[");
-    expect(opQuery).toContain("isReject");
-    expect(opQuery).toContain("case when");
   });
 });
 

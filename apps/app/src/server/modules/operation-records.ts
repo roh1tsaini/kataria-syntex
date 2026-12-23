@@ -26,7 +26,6 @@ import {
   JOB_WORK_SERIES,
   JOB_WORK_SERIES_LABELS,
   formatOperationNumber,
-  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
@@ -35,9 +34,9 @@ import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
   operationRequestResultSchema,
-  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
+  ChallanDraftRecord,
   ChallanSave,
   ChallanSeriesSettingsSave,
   JobWorkReceiveRecord,
@@ -45,8 +44,6 @@ import type {
   JobWorkSendRecord,
   JobWorkSendSave,
   OperationRecords,
-  PackingRecord,
-  PackingSave,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
   ChallanRegisterCriteria,
@@ -57,7 +54,6 @@ import type {
   OperationCursor,
   OperationKind,
   OperationSummary,
-  PackingRegisterCriteria,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
@@ -65,10 +61,11 @@ import {
   colors,
   companies,
   locations,
+  challanDrafts,
+  operationBoxLinks,
   operationRecords,
   operationSequences,
   operationSeriesSettings,
-  packingBoxLinks,
   parties,
 } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
@@ -87,7 +84,6 @@ import {
 } from "../lib/register-read";
 import { executeStockOperation, OperationError } from "../lib/stock-operation";
 import {
-  assertPackingFitsReceive,
   assertSendEditSafe,
   assertSendLinksClear,
   closeSends,
@@ -98,33 +94,22 @@ import {
   validateOrderReference,
   validateSendLinks,
 } from "./job-work";
-import {
-  applyOperationStock,
-  lockedBatchIds,
-  lockedPackingBoxes,
-  packingAvailability,
-  packingBoxStatuses,
-} from "./operation-stock";
-import type { PackingRecordWithStatus } from "./operation-stock";
+import { applyOperationStock, lockedBatchIds } from "./operation-stock";
 import {
   assertCustomChallanStandalone,
   assertSeriesCodeAvailable,
   buildChallanRecord,
   buildJobWorkReceiveRecord,
   buildJobWorkSendRecord,
-  buildPackingRecord,
-  normalizePackingRecord,
   RegisterError,
   restoreOperationSnapshot,
 } from "./operation-register-rules";
 import type { OperationRecord } from "./operation-register-rules";
-import { packingGoodNetKgSql, readPackingGoodSummary } from "./packing-totals";
-import type { PackingGoodSummary } from "./packing-totals";
+import { lockDraftForConversion } from "./challan-drafts";
 
 type Row = typeof operationRecords.$inferSelect;
 
 const recordSchemas = {
-  packing: packingRecordSchema,
   challan: challanRecordSchema,
   job_work_send: jobWorkSendRecordSchema,
   job_work_receive: jobWorkReceiveRecordSchema,
@@ -137,10 +122,7 @@ function decode<K extends OperationKind>(
 function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
   const schema = recordSchemas[kind];
   try {
-    const parsed = schema.parse(JSON.parse(row.data)) as OperationRecord;
-    return kind === "packing"
-      ? normalizePackingRecord(parsed as PackingRecord)
-      : parsed;
+    return schema.parse(JSON.parse(row.data)) as OperationRecord;
   } catch {
     // Stored record JSON is written only from validated records, so a row
     // that no longer parses is corruption, not a client error.
@@ -150,30 +132,7 @@ function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
 
 export const decodeOperationRecord = decode;
 
-/** A stored receive read for a Packing link; corrupt JSON reads as absent. */
-function parseStoredReceive(data: string): JobWorkReceiveRecord | null {
-  try {
-    const parsed = jobWorkReceiveRecordSchema.safeParse(JSON.parse(data));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export function operationSearchWord(kind: OperationKind, word: string) {
-  if (kind === "packing") {
-    return containsWord(
-      word,
-      operationRecords.date,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.lotNo'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.colorLabel'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.denier'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.customerName'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
-      sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
-      sql`cast(json_extract(${operationRecords.data}, '$.boxes[*].boxNo') as char)`,
-    );
-  }
   if (kind === "challan") {
     return containsWord(
       word,
@@ -305,7 +264,6 @@ export async function listOperationRecords<K extends OperationKind>(
   db: Database,
   kind: K,
   criteria:
-    | PackingRegisterCriteria
     | ChallanRegisterCriteria
     | JobWorkSendRegisterCriteria
     | JobWorkReceiveRegisterCriteria,
@@ -317,8 +275,6 @@ export async function listOperationRecords<K extends OperationKind>(
     eq(operationRecords.companyId, criteria.company),
     isNull(operationRecords.deletedAt),
   );
-  const packingCriteria =
-    kind === "packing" ? (criteria as PackingRegisterCriteria) : null;
   const challanCriteria =
     kind === "challan" ? (criteria as ChallanRegisterCriteria) : null;
   const jobWorkerCriteria =
@@ -340,9 +296,6 @@ export async function listOperationRecords<K extends OperationKind>(
     base,
     criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
     criteria.last ? lte(operationRecords.date, criteria.last) : undefined,
-    packingCriteria?.rejectOnly
-      ? sql`cast(coalesce(json_extract(${operationRecords.data}, '$.rejectBoxes'), 0) as signed) > 0`
-      : undefined,
     challanCriteria?.challanType
       ? sql`json_unquote(json_extract(${operationRecords.data}, '$.challanType')) = ${challanCriteria.challanType}`
       : undefined,
@@ -354,37 +307,31 @@ export async function listOperationRecords<K extends OperationKind>(
       : undefined,
     ...registerWords(criteria.q).map((word) => operationSearchWord(kind, word)),
   );
-  const storedNetKgExpr = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`;
-  const netKgExpr =
-    kind === "packing" ? packingGoodNetKgSql() : storedNetKgExpr;
+  const netKgExpr = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`;
   const sortField =
     criteria.sort === "netKg"
       ? netKgExpr
-      : criteria.sort === "lotNo"
+      : criteria.sort === "challanNo"
         ? sql<
             string | null
-          >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.lotNo'))), '')`
-        : criteria.sort === "challanNo"
+          >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))), '')`
+        : criteria.sort === "partyName"
           ? sql<
               string | null
-            >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))), '')`
-          : criteria.sort === "partyName"
+            >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.partyName'))), '')`
+          : criteria.sort === "sendNo"
             ? sql<
                 string | null
-              >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.partyName'))), '')`
-            : criteria.sort === "sendNo"
+              >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.sendNo'))), '')`
+            : criteria.sort === "receiveNo"
               ? sql<
                   string | null
-                >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.sendNo'))), '')`
-              : criteria.sort === "receiveNo"
+                >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))), '')`
+              : criteria.sort === "jobWorkerName"
                 ? sql<
                     string | null
-                  >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))), '')`
-                : criteria.sort === "jobWorkerName"
-                  ? sql<
-                      string | null
-                    >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))), '')`
-                  : operationRecords.date;
+                  >`nullif(lower(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))), '')`
+                : operationRecords.date;
   const nullable = criteria.sort !== "date" && criteria.sort !== "netKg";
   const sameDateTie = sql`${operationRecords.id} < ${cursor?.id ?? ""}`;
   const otherDateTie = or(
@@ -422,9 +369,22 @@ export async function listOperationRecords<K extends OperationKind>(
       )
       .limit(REGISTER_BATCH + 1),
     db.select({ total: count() }).from(operationRecords).where(base),
-    kind === "packing"
-      ? readPackingGoodSummary(db, matching)
-      : kind === "challan"
+    kind === "challan"
+      ? db
+          .select({
+            count: count(),
+            totalRows:
+              sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
+                Number,
+              ),
+            totalNetKg:
+              sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
+                Number,
+              ),
+          })
+          .from(operationRecords)
+          .where(matching)
+      : kind === "job_work_send"
         ? db
             .select({
               count: count(),
@@ -439,43 +399,28 @@ export async function listOperationRecords<K extends OperationKind>(
             })
             .from(operationRecords)
             .where(matching)
-        : kind === "job_work_send"
-          ? db
-              .select({
-                count: count(),
-                totalRows:
-                  sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
-                    Number,
-                  ),
-                totalNetKg:
-                  sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
-                    Number,
-                  ),
-              })
-              .from(operationRecords)
-              .where(matching)
-          : db
-              .select({
-                count: count(),
-                totalRows:
-                  sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
-                    Number,
-                  ),
-                totalNetKg:
-                  sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
-                    Number,
-                  ),
-                totalGoodKg:
-                  sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalGoodKg'), 0) as double)), 0), 3)`.mapWith(
-                    Number,
-                  ),
-                totalRejectKg:
-                  sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRejectKg'), 0) as double)), 0), 3)`.mapWith(
-                    Number,
-                  ),
-              })
-              .from(operationRecords)
-              .where(matching),
+        : db
+            .select({
+              count: count(),
+              totalRows:
+                sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRows'), 0) as signed)), 0)`.mapWith(
+                  Number,
+                ),
+              totalNetKg:
+                sql<number>`round(coalesce(sum(${netKgExpr}), 0), 3)`.mapWith(
+                  Number,
+                ),
+              totalGoodKg:
+                sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalGoodKg'), 0) as double)), 0), 3)`.mapWith(
+                  Number,
+                ),
+              totalRejectKg:
+                sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalRejectKg'), 0) as double)), 0), 3)`.mapWith(
+                  Number,
+                ),
+            })
+            .from(operationRecords)
+            .where(matching),
   ]);
 
   const page = rows.slice(0, REGISTER_BATCH);
@@ -489,20 +434,7 @@ export async function listOperationRecords<K extends OperationKind>(
   };
   const total = totals[0]?.total ?? 0;
   let summary: OperationSummary[K];
-  if (kind === "packing") {
-    const good = matched as unknown as PackingGoodSummary;
-    summary = {
-      total,
-      count: good.count,
-      totalBoxes: good.totalBoxes,
-      totalGrossKg: good.totalGrossKg,
-      totalLessKg: good.totalLessKg,
-      totalCones: good.totalCones,
-      rejectBoxes: good.rejectBoxes,
-      rejectNetKg: good.rejectNetKg,
-      totalNetKg: good.totalNetKg,
-    } as unknown as OperationSummary[K];
-  } else if (totals[0] && (matched as MatchedAggregate[])[0]) {
+  if (totals[0] && (matched as MatchedAggregate[])[0]) {
     const row = (matched as MatchedAggregate[])[0];
     summary = (
       kind === "job_work_send"
@@ -539,9 +471,7 @@ export async function listOperationRecords<K extends OperationKind>(
   }
 
   let records: OperationRecord[] = page.map((item) => decode(kind, item.row));
-  if (records.length && kind === "packing") {
-    records = await withPackingStatus(db, records as PackingRecord[]);
-  } else if (records.length && kind === "job_work_send") {
+  if (records.length && kind === "job_work_send") {
     // Page rows are a subset of the pass set, so the shared hydration already
     // covers them; only a plain register read hydrates the page on its own.
     records = pendingPass
@@ -627,34 +557,6 @@ async function getOperationRecord<K extends OperationKind>(
   return decode(kind, row);
 }
 
-/**
- * Attaches each carton's pool status and the available totals to packing
- * records. Register rows and the detail page share it, so a box badge names
- * and links the same document in both.
- */
-async function withPackingStatus(
-  db: Db,
-  records: PackingRecord[],
-): Promise<OperationRecord[]> {
-  const statuses = await packingBoxStatuses(db, records);
-  return records.map((packing) => {
-    const boxes = statuses.get(packing.id);
-    const withStatus: PackingRecordWithStatus = {
-      ...packing,
-      boxStatuses: packing.boxes.map(
-        (box) =>
-          boxes?.get(box.batchId) ?? {
-            status: box.isReject ? "reject" : "available",
-            refId: null,
-            refNo: null,
-            refKind: null,
-          },
-      ),
-    };
-    return { ...withStatus, ...packingAvailability(withStatus) };
-  });
-}
-
 export async function getOperationRecordDetail<K extends OperationKind>(
   db: Database,
   kind: K,
@@ -669,13 +571,7 @@ export async function getOperationRecordDetail<K extends OperationKind>(
         linkedSendCumulativeReceivedKg: number;
       }
     | undefined;
-  if (kind === "packing") {
-    const packing = record as PackingRecord;
-    lockedBoxIds = await lockedPackingBoxes(db, packing);
-    // The detail page shows the same box badges as the register, so a deep
-    // link to one record hydrates the pool status itself.
-    record = (await withPackingStatus(db, [packing]))[0] ?? packing;
-  } else if (kind === "job_work_receive") {
+  if (kind === "job_work_receive") {
     const receive = record as JobWorkReceiveRecord;
     lockedBoxIds = await lockedBatchIds(
       db,
@@ -936,11 +832,11 @@ async function nextBoxSequence(
   const [row] = await (lock ? counter.for("update") : counter);
   if (row) return row.next;
   const issued = tx
-    .select({ boxNo: packingBoxLinks.boxNo })
-    .from(packingBoxLinks)
+    .select({ boxNo: operationBoxLinks.boxNo })
+    .from(operationBoxLinks)
     .innerJoin(
       operationRecords,
-      eq(operationRecords.id, packingBoxLinks.packingId),
+      eq(operationRecords.id, operationBoxLinks.recordId),
     )
     .where(eq(operationRecords.companyId, company));
   const existing = await (lock ? issued.for("update") : issued);
@@ -1389,35 +1285,9 @@ async function validateReferenceColors(
   }
 }
 
-async function validatePackingReferences(
-  tx: Transaction,
-  fields: Pick<PackingSave["fields"], "colorId" | "customerId">,
-  options: ReferenceOptions = {},
-) {
-  if (fields.colorId) {
-    await validateReferenceColors(tx, [fields.colorId], options);
-  }
-  let customerName = "";
-  if (fields.customerId) {
-    const [customer] = await tx
-      .select({ name: parties.name })
-      .from(parties)
-      .where(
-        options.allowDeletedParty
-          ? eq(parties.id, fields.customerId)
-          : and(eq(parties.id, fields.customerId), isNull(parties.deletedAt)),
-      )
-      .limit(1)
-      .for("update");
-    if (!customer) throw new RegisterError("invalid_request", 400);
-    customerName = customer.name;
-  }
-  return { customerName };
-}
-
 /**
  * Reference locks follow one order on every save and restore path, matching
- * packing validation: colors first (sorted by id inside the helper), then
+ * reference validation: colors first (sorted by id inside the helper), then
  * every party sorted by id, then locations.
  */
 async function validateChallanReferences(
@@ -1478,7 +1348,6 @@ async function validateChallanReferences(
 }
 
 type Save =
-  | { kind: "packing"; input: PackingSave }
   | { kind: "challan"; input: ChallanSave }
   | { kind: "job_work_send"; input: JobWorkSendSave }
   | { kind: "job_work_receive"; input: JobWorkReceiveSave };
@@ -1542,6 +1411,14 @@ export function saveOperationRecord(
         }
         const company = input.fields.companyId;
         await lockOperationCompany(tx, company);
+        const draftId =
+          "draftId" in save.input ? (save.input.draftId ?? null) : null;
+        if (draftId && id !== null) {
+          throw new RegisterError("invalid_request", 400);
+        }
+        const draft = draftId
+          ? await lockDraftForConversion(tx, company, draftId, kind)
+          : null;
         const current = id ? await lockRecord(tx, kind, id, company) : null;
         const previous = current ? decode(kind, current) : null;
         if (current?.deletedAt) throw new RegisterError("not_found", 404);
@@ -1551,89 +1428,7 @@ export function saveOperationRecord(
         const recordId = id ?? crypto.randomUUID();
         const now = new Date().toISOString();
         let record: OperationRecord;
-        if (save.kind === "packing") {
-          const old = previous && "boxes" in previous ? previous : null;
-          const fields = save.input.fields;
-          const { customerName } = await validatePackingReferences(tx, fields, {
-            allowDeletedParty: old?.customerId === fields.customerId,
-            allowedDeletedColorIds:
-              old && fields.colorId && old.colorId === fields.colorId
-                ? new Set([fields.colorId])
-                : new Set(),
-          });
-          const orderNo = save.input.fields.orderId
-            ? await validateOrderReference(
-                tx,
-                company,
-                save.input.fields.orderId,
-              )
-            : "";
-          let sourceReceiveNo = "";
-          let sourceReceive: JobWorkReceiveRecord | null = null;
-          if (save.input.fields.sourceReceiveId) {
-            const [receiveRow] = await tx
-              .select({ data: operationRecords.data })
-              .from(operationRecords)
-              .where(
-                and(
-                  eq(operationRecords.id, save.input.fields.sourceReceiveId),
-                  eq(operationRecords.kind, "job_work_receive"),
-                  eq(operationRecords.companyId, company),
-                  isNull(operationRecords.deletedAt),
-                ),
-              )
-              .limit(1)
-              .for("update");
-            // A corrupt stored receive reads as a bad reference, never as a
-            // raw JSON crash.
-            const receive = receiveRow
-              ? parseStoredReceive(receiveRow.data)
-              : null;
-            if (!receive) {
-              throw new RegisterError("invalid_request", 400);
-            }
-            if (receive.alreadyPacked) {
-              // Already-packed cartons go straight to a Sales Challan, never
-              // back through Packing, or their boxes would count twice.
-              throw new RegisterError("invalid_request", 400);
-            }
-            sourceReceive = receive;
-            sourceReceiveNo = receive.receiveNo;
-          }
-          const packed = await buildPackingRecord(
-            {
-              ...save.input,
-              fields: {
-                ...save.input.fields,
-                customerName,
-                orderNo,
-                sourceReceiveNo,
-              },
-            },
-            old,
-            recordId,
-            now,
-            async (boxCount) =>
-              allocate(
-                tx,
-                company,
-                "BOX",
-                boxCount,
-                "",
-                await nextBoxSequence(tx, company, true),
-              ),
-          );
-          record = packed;
-          if (sourceReceive) {
-            await assertPackingFitsReceive(
-              tx,
-              company,
-              sourceReceive,
-              packed,
-              id,
-            );
-          }
-        } else if (save.kind === "challan") {
+        if (save.kind === "challan") {
           const old = previous && "challanNo" in previous ? previous : null;
           const fields = save.input.fields;
           assertCustomChallanStandalone(fields);
@@ -1885,6 +1680,16 @@ export function saveOperationRecord(
           data: record,
           userId: auth.userId,
         });
+        if (draft) {
+          await tx
+            .delete(challanDrafts)
+            .where(
+              and(
+                eq(challanDrafts.id, draft.id),
+                eq(challanDrafts.companyId, company),
+              ),
+            );
+        }
         return { id: recordId };
       },
     ),
@@ -1945,19 +1750,6 @@ export function changeOperationDeletion(
     if (edit) {
       record = {
         ...previous,
-        revision: previous.revision + 1,
-        updatedAt: now,
-      };
-    } else if ("boxes" in previous) {
-      // Restoring from the bin revalidates master references like a version
-      // restore: existing masters binned meanwhile stay allowed.
-      const { customerName } = await validatePackingReferences(tx, previous, {
-        allowDeletedParty: true,
-        allowDeletedColors: true,
-      });
-      record = {
-        ...previous,
-        customerName,
         revision: previous.revision + 1,
         updatedAt: now,
       };
@@ -2063,16 +1855,7 @@ export function restoreOperationVersion(
       version,
       now,
     );
-    if ("boxes" in restored) {
-      const { customerName } = await validatePackingReferences(tx, restored, {
-        allowDeletedParty: true,
-        allowDeletedColors: true,
-      });
-      restored = {
-        ...restored,
-        customerName,
-      };
-    } else if ("challanNo" in restored) {
+    if ("challanNo" in restored) {
       const resolved = await validateChallanReferences(tx, restored, {
         allowDeletedParty: true,
         allowDeletedColors: true,
@@ -2146,8 +1929,8 @@ export function operationBinItem(
   },
 ): RecycleItem | null {
   // The recycle bin reads job-work rows through its own jobWorkBinItem, so
-  // only Packing and challan rows reach this helper.
-  if (!row.deletedAt || (row.kind !== "packing" && row.kind !== "challan")) {
+  // only challan rows reach this helper.
+  if (!row.deletedAt || row.kind !== "challan") {
     return null;
   }
   let record: OperationRecord;
@@ -2157,18 +1940,11 @@ export function operationBinItem(
     // A corrupt legacy row never blocks the recycle bin list.
     return null;
   }
-  const netKg =
-    "boxes" in record
-      ? packingTotals(record.boxes, record.tareItems).totalNetKg
-      : record.totalNetKg;
   return {
     entity: row.kind,
     id: row.id,
-    title:
-      "boxes" in record
-        ? record.lotNo || "Packing entry"
-        : `${record.challanNo} · ${record.partyName}`,
-    description: `${fmtDay(record.date)} · ${fmtKg(netKg)} kg`,
+    title: `${record.challanNo} · ${record.partyName}`,
+    description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
     companyName: row.companyName,
     deletedAt: row.deletedAt,
     purgeAt: new Date(

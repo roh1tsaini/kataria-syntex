@@ -395,7 +395,7 @@ function ColorRecipeFormDialog({
   const title = `${record ? "Edit" : "Add"} recipe`;
 
   // Both pickers list the active masters, the same stores the Orders and
-  // Packing forms read; a reopened record keeps its saved denier and color
+  // Challan and order forms read these; a reopened record keeps its saved denier and color
   // selectable even when a master was deleted since it was saved.
   const qualities = useMasters((state) => state.qualities);
   const mastersLoaded = useMasters((state) => state.loaded);

@@ -2,32 +2,56 @@ import { test, expect, registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 import { DEMO_CODE } from "../../scripts/demo/content/records";
 
-/** Opens a new packing draft and fills a lot plus one valid box. */
-async function newPacking(page: import("@playwright/test").Page) {
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const form = page.locator('[data-work-page="packing-form"]');
-  const details = form.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
-  });
-  if ((await details.getAttribute("aria-expanded")) !== "true")
-    await details.click();
-  await form.getByLabel("Lot number", { exact: true }).fill("E2E-LOT");
+/** Opens a new challan and fills a party plus one valid item. */
+async function newChallan(
+  page: import("@playwright/test").Page,
+  lotNo = "E2E-LOT",
+) {
+  await page.goto("/challans");
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator('[data-work-page="challan-form"]');
+  await form.getByRole("combobox", { name: "Party", exact: true }).click();
+  const partySearch = page.getByRole("combobox", { name: /Search Party/i });
+  if (await partySearch.count()) await partySearch.fill("Shah");
+  const partyOption = page
+    .getByRole("option", { name: /Shah Textiles/ })
+    .first();
+  await expect(partyOption).toBeVisible();
   if ((page.viewportSize()?.width ?? 1440) < 768) {
-    // A new packing on phone starts empty: the first box comes from Add box.
-    const box = await openRowSheet(
+    await partyOption.tap();
+    // A new challan on phone starts empty: the first item comes from Add item.
+    const sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
+      form.getByRole("button", { name: "Add item", exact: true }),
+      "Add item",
     );
-    await box.getByLabel("Gross weight", { exact: true }).fill("12.345");
-    await box.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box, "Add box");
+    await sheet.getByLabel("Lot number", { exact: true }).fill(lotNo);
+    await sheet
+      .getByRole("combobox", { name: "Denier / quality", exact: true })
+      .click();
+    const denierSearch = page.getByRole("combobox", {
+      name: /Search Denier \/ quality/i,
+    });
+    if (await denierSearch.count()) await denierSearch.fill("150/48");
+    const denierOption = page
+      .getByRole("option", { name: "150/48", exact: true })
+      .first();
+    await expect(denierOption).toBeVisible();
+    await denierOption.tap();
+    await sheet.getByLabel("Gross weight", { exact: true }).fill("12.345");
+    await sheet.getByLabel("Cones", { exact: true }).fill("10");
+    await saveRowSheet(sheet, "Add item");
   } else {
-    const card = form.locator("tr.entry-row").first();
-    await card.getByLabel("Gross weight", { exact: true }).fill("12.345");
-    await card.getByLabel("Cones", { exact: true }).fill("10");
+    await partyOption.click();
+    const row = form.locator("tr.entry-row").first();
+    await row.getByLabel(/^Lot number/).fill(lotNo);
+    await row.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
+    await page
+      .getByRole("option", { name: "150/48", exact: true })
+      .first()
+      .click();
+    await row.getByLabel(/^Gross weight/).fill("12.345");
+    await row.getByLabel(/^Cones/).fill("10");
   }
   return form;
 }
@@ -125,11 +149,15 @@ test("the one sign-in screen offers no public signup or owner setup flow", async
 
 test("connection loss blocks work, retains the draft and recovery requires an explicit retry", async ({
   page,
+  isMobile,
 }) => {
-  const form = await newPacking(page);
+  const form = await newChallan(page);
   let writes = 0;
   page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().endsWith("/api/packing"))
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/challans"
+    )
       writes++;
   });
   await page.route("**/api/health", (route) => route.abort("connectionfailed"));
@@ -149,11 +177,20 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
   await page.unroute("**/api/health");
   await blocker.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(blocker).toBeHidden();
-  await expect(form.getByLabel("Lot number", { exact: true })).toHaveValue(
-    "E2E-LOT",
-  );
+  if (isMobile) {
+    await expect(
+      form.getByRole("region", { name: "Item 1", exact: true }),
+    ).toContainText("E2E-LOT");
+  } else {
+    await expect(
+      form
+        .locator("tr.entry-row")
+        .first()
+        .getByLabel(/^Lot number/),
+    ).toHaveValue("E2E-LOT");
+  }
   expect(writes).toBe(0);
-  await form.getByRole("button", { name: "Save packing", exact: true }).click();
+  await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(form).toBeHidden();
   expect(writes).toBe(1);
 });
@@ -174,9 +211,10 @@ test("a register load failure offers recovery without inventing successful stock
 
 test("a throttled stock save preserves the form and does not replay the write", async ({
   page,
+  isMobile,
 }) => {
   let writes = 0;
-  await page.route("**/api/packing", async (route) => {
+  await page.route("**/api/challans", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     writes++;
     return route.fulfill({
@@ -185,17 +223,25 @@ test("a throttled stock save preserves the form and does not replay the write", 
       json: { error: "rate_limited" },
     });
   });
-  const form = await newPacking(page);
-  await form.getByLabel("Lot number", { exact: true }).fill("THROTTLED-LOT");
-  await form.getByRole("button", { name: "Save packing", exact: true }).click();
+  const form = await newChallan(page, "THROTTLED-LOT");
+  await form.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(
     page.getByText("Too many attempts. Wait a moment and try again.", {
       exact: true,
     }),
   ).toBeVisible();
   await expect(form).toBeVisible();
-  await expect(form.getByLabel("Lot number", { exact: true })).toHaveValue(
-    "THROTTLED-LOT",
-  );
+  if (isMobile) {
+    await expect(
+      form.getByRole("region", { name: "Item 1", exact: true }),
+    ).toContainText("THROTTLED-LOT");
+  } else {
+    await expect(
+      form
+        .locator("tr.entry-row")
+        .first()
+        .getByLabel(/^Lot number/),
+    ).toHaveValue("THROTTLED-LOT");
+  }
   expect(writes).toBe(1);
 });

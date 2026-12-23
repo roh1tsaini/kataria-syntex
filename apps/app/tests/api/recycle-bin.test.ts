@@ -96,7 +96,6 @@ describe("recycle-bin restore validation", () => {
 
   test.each([
     ["order", "order-1"],
-    ["packing", "pack-1"],
     ["challan", "ch-1"],
     ["job_work_send", SEND_ID],
     ["job_work_receive", RECEIVE_ID],

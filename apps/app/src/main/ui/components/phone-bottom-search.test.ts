@@ -90,8 +90,6 @@ test("a hidden, inert or exiting ancestor takes the anchor away", () => {
 test("a workspace route opens the Search page on its own category", () => {
   expect(routeSearchFilter("/orders")).toBe("orders");
   expect(routeSearchFilter("/orders/KS-1")).toBe("orders");
-  expect(routeSearchFilter("/packing")).toBe("packing");
-  expect(routeSearchFilter("/packing/KS-2")).toBe("packing");
   expect(routeSearchFilter("/challans")).toBe("challans");
   expect(routeSearchFilter("/challans/9")).toBe("challans");
   expect(routeSearchFilter("/masters")).toBe("masters");
@@ -121,7 +119,6 @@ test("only screens with a register Filter control show the Search Filter circle"
   for (const pathname of [
     "/orders",
     "/orders/KS-1",
-    "/packing",
     "/job-work",
     "/challans",
     "/analysis",

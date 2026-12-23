@@ -79,7 +79,6 @@ const DEFAULT_SORT: RegisterSort<RecycleSortKey> = {
 };
 const entityLabels: Record<RecycleItem["entity"], string> = {
   order: "Order",
-  packing: "Packing",
   challan: "Challan",
   job_work_send: "Job Work Challan",
   job_work_receive: "Job work receive",
@@ -511,7 +510,6 @@ export function RecycleBinPage() {
             .catch(() => undefined);
         }
         if (
-          item.entity === "packing" ||
           item.entity === "challan" ||
           item.entity === "job_work_send" ||
           item.entity === "job_work_receive"
@@ -662,9 +660,9 @@ export function RecycleBinPage() {
                 <div className="register-note" role="note">
                   <Info aria-hidden />
                   <p>
-                    Deleted records stay here for 30 days. A packing entry or
-                    challan used by another saved record stays until that record
-                    is removed.
+                    Deleted records stay here for 30 days. A challan or challan
+                    used by another saved record stays until that record is
+                    removed.
                   </p>
                 </div>
               )}

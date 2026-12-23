@@ -10,7 +10,6 @@ import {
   jobWorkSendCloseSchema,
   jobWorkSendFieldsSchema,
   jobWorkSendRecordSchema,
-  packingFieldsSchema,
 } from "./packing-challan";
 import {
   CHALLAN_SERIES,
@@ -23,31 +22,8 @@ import {
   challanTareBreakdown,
   directRowWeights,
   formatOperationNumber,
-  packingBoxWeights,
-  packingTotals,
+  boxWeights,
 } from "./packing-challan-core";
-
-const box = {
-  key: "box1",
-  boxNo: "BOX-1",
-  cones: "5",
-  grossKg: "10",
-  baseTareKg: "",
-  lessKg: null as string | null,
-  isReject: false,
-  rejectNote: "",
-};
-
-const packing = {
-  companyId: "company",
-  date: "2026-01-02",
-  lotNo: "L1",
-  colorId: null,
-  colorLabel: "",
-  denier: "30",
-  remarks: "",
-  boxes: [box],
-};
 
 const challanRow = {
   key: "row1",
@@ -120,69 +96,6 @@ const receive = {
 };
 
 describe("packing and challan links", () => {
-  test("packing defaults its optional order and receive links", () => {
-    const parsed = packingFieldsSchema.parse(packing);
-    expect(parsed.orderId).toBeNull();
-    expect(parsed.orderNo).toBe("");
-    expect(parsed.sourceReceiveId).toBeNull();
-    expect(parsed.sourceReceiveNo).toBe("");
-    expect(parsed.tareItems).toEqual([]);
-    expect(parsed.boxes[0]?.baseTareKg).toBe("");
-    expect(parsed.boxes[0]?.lessKg).toBeNull();
-    expect(
-      packingFieldsSchema.safeParse({
-        ...packing,
-        orderId: "order-1",
-        orderNo: "ORD-7",
-        sourceReceiveId: "receive-1",
-        sourceReceiveNo: "JWR-3",
-      }).success,
-    ).toBe(true);
-  });
-
-  test("a blank or zero direct tare reads as zero, so the net equals the gross", () => {
-    // A typed less may stay blank or zero: the box weighed straight to net
-    // keeps net = gross. A null less uses the header tare items and base tare.
-    const direct = { ...box, lessKg: "" };
-    expect(
-      packingFieldsSchema.safeParse({ ...packing, boxes: [direct] }).success,
-    ).toBe(true);
-    expect(
-      packingFieldsSchema.safeParse({
-        ...packing,
-        boxes: [{ ...direct, lessKg: "0" }],
-      }).success,
-    ).toBe(true);
-    const blank = packingBoxWeights(direct, []);
-    expect(blank.lessKg).toBe(0);
-    expect(blank.netKg).toBe(blank.grossKg);
-    const zero = packingBoxWeights({ ...direct, lessKg: "0" }, []);
-    expect(zero.netKg).toBe(zero.grossKg);
-    expect(packingBoxWeights({ ...direct, lessKg: "2" }, []).netKg).toBe(8);
-    const tareItems = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.1,
-        appliesTo: "cone" as const,
-      },
-    ];
-    expect(packingBoxWeights(box, tareItems).lessKg).toBe(0.5);
-    expect(
-      packingBoxWeights({ ...box, baseTareKg: "0.05" }, tareItems).lessKg,
-    ).toBe(0.55);
-    expect(
-      packingBoxWeights({ ...box, baseTareKg: "0.05" }, tareItems).netKg,
-    ).toBe(9.45);
-    // The net must still land above zero.
-    expect(
-      packingFieldsSchema.safeParse({
-        ...packing,
-        boxes: [{ ...direct, grossKg: "1", lessKg: "2" }],
-      }).success,
-    ).toBe(false);
-  });
-
   test("only delivery and custom challan types exist", () => {
     expect(CHALLAN_SERIES).toEqual({ delivery: "DC1", custom: "CH1" });
     expect(CHALLAN_SERIES_LABELS).toEqual({
@@ -489,77 +402,6 @@ describe("packing and challan links", () => {
     });
     expect(receiveRecord.receiveNo).toBe(number);
     expect(receiveRecord.sendLinks[0]?.sendNo).toBe(number);
-    expect(
-      packingFieldsSchema.parse({
-        ...packing,
-        sourceReceiveNo: number,
-      }).sourceReceiveNo,
-    ).toBe(number);
-  });
-
-  test("packing totals exclude reject boxes and keep their info separate", () => {
-    const good = {
-      ...box,
-      key: "good",
-      boxNo: "BOX-1",
-      grossKg: "10",
-      cones: "5",
-      lessKg: "1",
-      isReject: false,
-    };
-    const reject = {
-      ...box,
-      key: "reject",
-      boxNo: "BOX-2",
-      grossKg: "4",
-      cones: "2",
-      lessKg: "1",
-      isReject: true,
-      rejectNote: "Off shade",
-    };
-    expect(packingTotals([good, reject], [])).toEqual({
-      totalBoxes: 1,
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 1,
-      totalNetKg: 9,
-      rejectBoxes: 1,
-      rejectNetKg: 3,
-    });
-    expect(packingTotals([reject], [])).toEqual({
-      totalBoxes: 0,
-      totalCones: 0,
-      totalGrossKg: 0,
-      totalLessKg: 0,
-      totalNetKg: 0,
-      rejectBoxes: 1,
-      rejectNetKg: 3,
-    });
-    const tareItems = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.1,
-        appliesTo: "cone" as const,
-      },
-    ];
-    expect(
-      packingTotals(
-        [
-          { ...good, lessKg: null },
-          { ...reject, lessKg: null },
-        ],
-        tareItems,
-      ),
-    ).toEqual({
-      totalBoxes: 1,
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 0.5,
-      totalNetKg: 9.5,
-      rejectBoxes: 1,
-      rejectNetKg: 3.8,
-    });
   });
 
   test("old stored records with removed fields still parse", () => {
@@ -991,7 +833,7 @@ describe("job work receive", () => {
         rows: [row],
       }).success,
     ).toBe(true);
-    expect(packingBoxWeights(row, tareItems)).toEqual({
+    expect(boxWeights(row, tareItems)).toEqual({
       grossKg: 10,
       lessKg: 0.7,
       netKg: 9.3,
@@ -1025,7 +867,7 @@ describe("job work receive", () => {
         rows: [row],
       }).success,
     ).toBe(true);
-    expect(packingBoxWeights(row, tareItems)).toEqual({
+    expect(boxWeights(row, tareItems)).toEqual({
       grossKg: 10,
       lessKg: 0.3,
       netKg: 9.7,
@@ -1042,7 +884,7 @@ describe("job work receive", () => {
     ).toBe(false);
   });
 
-  test("reads a saved receive with box batch ids and packing progress", () => {
+  test("reads a saved receive with box batch ids", () => {
     const parsed = jobWorkReceiveRecordSchema.parse({
       ...receive,
       id: "receive-1",
@@ -1060,10 +902,7 @@ describe("job work receive", () => {
       totalBags: 1,
       totalGoodKg: 10,
       totalRejectKg: 0,
-      packedKg: 4,
-      remainingToPackKg: 6,
     });
     expect(parsed.rows[0]?.batchId).toBe("batch-1");
-    expect(parsed.remainingToPackKg).toBe(6);
   });
 });

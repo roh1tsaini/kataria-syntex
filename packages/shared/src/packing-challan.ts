@@ -24,7 +24,7 @@ import {
   MAX_SERIES_PREFIX_LENGTH,
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
-  packingBoxWeights,
+  boxWeights,
 } from "./packing-challan-core";
 import type { ChallanType } from "./packing-challan-core";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
@@ -69,47 +69,6 @@ export const tareItemSnapshotSchema = object({
   appliesTo: zEnum(TARE_APPLIES_TO).default("cone"),
 });
 export type TareItemSnapshot = ZodInfer<typeof tareItemSnapshotSchema>;
-
-const box = object({
-  key: id,
-  boxNo: text(32),
-  cones: count.refine((value) => value !== ""),
-  grossKg: weight,
-  baseTareKg: weight.default(""),
-  lessKg: weight.nullable().default(null),
-  isReject: boolean(),
-  rejectNote: text(160),
-});
-
-const packing = object({
-  companyId: id,
-  date: iso.date(),
-  lotNo: text(40),
-  colorId: id.nullable(),
-  colorLabel: text(120),
-  denier: text(60),
-  customerId: id.nullable().default(null),
-  customerName: text(120).default(""),
-  orderId: id.nullable().default(null),
-  orderNo: text(32).default(""),
-  sourceReceiveId: id.nullable().default(null),
-  sourceReceiveNo: text(MAX_OPERATION_NUMBER_LENGTH).default(""),
-  tareItems: array(tareItemSnapshotSchema).max(50).default([]),
-  remarks: text(1000),
-  boxes: array(box).min(1).max(100),
-});
-
-export const packingFieldsSchema = packing.refine(
-  (value) =>
-    new Set(value.boxes.map((row) => row.key)).size === value.boxes.length &&
-    value.boxes.every(
-      // A typed tare may stay blank: tareBreakdown reads a blank less as
-      // zero, so a box weighed straight to net keeps net = gross. Without a
-      // typed less the header tare items and row base tare set the tare.
-      (row) => packingBoxWeights(row, value.tareItems).netKg > 0,
-    ),
-);
-export type PackingFields = ZodInfer<typeof packing>;
 
 const item = object({
   key: id,
@@ -205,12 +164,9 @@ const save = {
   revision: revision.nullable(),
   reason: text(1000).default(""),
 };
-export const packingSaveSchema = object({
-  ...save,
-  fields: packingFieldsSchema,
-});
 export const challanSaveSchema = object({
   ...save,
+  draftId: id.nullable().optional(),
   fields: challanFieldsSchema,
 });
 export const operationDeleteSchema = object({ revision });
@@ -233,17 +189,6 @@ const record = {
   totalLessKg: zNumber(),
   totalNetKg: zNumber(),
 };
-
-export const packingRecordSchema = packing.extend({
-  ...record,
-  financialYear: text(16).default(""),
-  boxes: array(box.extend({ batchId: id })),
-  totalBoxes: zNumber(),
-  rejectBoxes: zNumber(),
-  rejectNetKg: zNumber().optional(),
-  availableBoxes: zNumber().optional(),
-  availableNetKg: zNumber().optional(),
-});
 
 export const challanRecordSchema = challan.extend({
   ...record,
@@ -298,6 +243,7 @@ export type JobWorkSendFields = ZodInfer<typeof jobWorkSend>;
 
 export const jobWorkSendSaveSchema = object({
   ...save,
+  draftId: id.nullable().optional(),
   fields: jobWorkSendFieldsSchema,
 });
 
@@ -394,7 +340,7 @@ export const jobWorkReceiveFieldsSchema = jobWorkReceive.superRefine(
           path: ["rows", index, "cones"],
           message: "Packed cartons need a cone count.",
         });
-      if (packingBoxWeights(row, value.tareItems).netKg <= 0)
+      if (boxWeights(row, value.tareItems).netKg <= 0)
         ctx.addIssue({
           code: "custom",
           path: ["rows", index, "grossKg"],
@@ -428,8 +374,6 @@ export const jobWorkReceiveRecordSchema = jobWorkReceive.extend({
   totalGrossKg: zNumber(),
   totalLessKg: zNumber(),
   totalNetKg: zNumber(),
-  packedKg: zNumber().optional(),
-  remainingToPackKg: zNumber().optional(),
 });
 
 const optionalText = (max: number) => string().trim().max(max).default("");
@@ -492,18 +436,6 @@ export const operationCursorSchema = strictObject({
   value: union([string().max(250), zNumber(), zNull()]).optional(),
 });
 
-export const packingRegisterCriteriaSchema = object({
-  company: id,
-  q: text(1000).optional(),
-  first: iso.date().optional(),
-  last: iso.date().optional(),
-  rejectOnly: zEnum(["1", "true", "0", "false"])
-    .optional()
-    .transform((v) => v === "1" || v === "true"),
-  sort: zEnum(["date", "lotNo", "netKg"]).default("date"),
-  direction: zEnum(["asc", "desc"]).default("desc"),
-});
-
 export const challanRegisterCriteriaSchema = object({
   company: id,
   q: text(1000).optional(),
@@ -537,18 +469,148 @@ export const jobWorkReceiveRegisterCriteriaSchema = object({
   direction: zEnum(["asc", "desc"]).default("desc"),
 });
 
-export type PackingRecord = ZodInfer<typeof packingRecordSchema>;
 export type ChallanRecord = ZodInfer<typeof challanRecordSchema>;
 export type JobWorkSendRecord = ZodInfer<typeof jobWorkSendRecordSchema>;
 export type JobWorkReceiveRecord = ZodInfer<typeof jobWorkReceiveRecordSchema>;
-export type PackingSave = ZodInfer<typeof packingSaveSchema>;
 export type ChallanSave = ZodInfer<typeof challanSaveSchema>;
 export type JobWorkSendSave = ZodInfer<typeof jobWorkSendSaveSchema>;
 export type JobWorkReceiveSave = ZodInfer<typeof jobWorkReceiveSaveSchema>;
 export type JobWorkSendClose = ZodInfer<typeof jobWorkSendCloseSchema>;
 export type OperationRecords = {
-  packing: PackingRecord;
   challan: ChallanRecord;
   job_work_send: JobWorkSendRecord;
   job_work_receive: JobWorkReceiveRecord;
 };
+
+export const CHALLAN_DRAFT_TYPES = [
+  "delivery",
+  "custom",
+  "job_work_send",
+] as const;
+export type ChallanDraftType = (typeof CHALLAN_DRAFT_TYPES)[number];
+
+const draftText = (max: number) => string().trim().max(max).default("");
+const draftNullableId = string()
+  .trim()
+  .max(36)
+  .nullable()
+  .optional()
+  .transform((value) => (value ? value.toLowerCase() : null));
+
+const draftRow = object({
+  key: string().trim().max(36).default(""),
+  sourceBatchId: draftNullableId,
+  boxNo: draftText(32),
+  lotNo: draftText(60),
+  denier: draftText(60),
+  colorId: draftNullableId,
+  colorLabel: draftText(120),
+  bags: draftText(24),
+  cones: draftText(24),
+  grossKg: draftText(24),
+  baseTareKg: draftText(24),
+  lessKg: string().trim().max(24).nullable().default(null),
+});
+export type ChallanDraftRow = ZodInfer<typeof draftRow>;
+
+export const challanDraftFieldsSchema = object({
+  companyId: id.optional(),
+  challanType: zEnum(CHALLAN_DRAFT_TYPES).default("delivery"),
+  seriesCode: draftText(16),
+  customHeading: draftText(120),
+  date: draftText(24),
+  partyId: draftNullableId,
+  partyName: draftText(120),
+  orderId: draftNullableId,
+  orderNo: draftText(32),
+  deliveryLocationId: draftNullableId,
+  deliveryLocationLabel: draftText(1000),
+  tareItems: array(tareItemSnapshotSchema).max(50).default([]),
+  remarks: draftText(1000),
+  dueDate: draftText(24).nullable().default(null),
+  jobWorkerId: draftNullableId,
+  jobWorkerName: draftText(120),
+  closedManually: boolean().default(false),
+  rows: array(draftRow).max(100).default([]),
+});
+export type ChallanDraftFields = ZodInfer<typeof challanDraftFieldsSchema>;
+
+export const challanDraftSaveSchema = object({
+  companyId: id.optional(),
+  revision: revision.nullable().optional(),
+  fields: challanDraftFieldsSchema,
+});
+export type ChallanDraftSave = ZodInfer<typeof challanDraftSaveSchema>;
+
+export const challanDraftRecordSchema = challanDraftFieldsSchema.extend({
+  companyId: id,
+  id,
+  revision,
+  createdAt: iso.datetime(),
+  updatedAt: iso.datetime(),
+});
+export type ChallanDraftRecord = ZodInfer<typeof challanDraftRecordSchema>;
+
+/** Normal challan fields for converting a stored draft through normal validation. */
+export function draftToChallanFields(draft: ChallanDraftRecord): ChallanFields {
+  const challanType = draft.challanType === "custom" ? "custom" : "delivery";
+  return {
+    companyId: draft.companyId,
+    challanType,
+    seriesCode: draft.seriesCode || CHALLAN_SERIES[challanType],
+    customHeading: draft.customHeading,
+    date: draft.date,
+    partyId: draft.partyId ?? "",
+    partyName: draft.partyName,
+    orderId: draft.orderId,
+    orderNo: draft.orderNo,
+    deliveryLocationId: draft.deliveryLocationId,
+    deliveryLocationLabel: draft.deliveryLocationLabel,
+    tareItems: draft.tareItems,
+    remarks: draft.remarks,
+    rows: draft.rows.map((row) => ({
+      key: row.key,
+      sourceBatchId: row.sourceBatchId,
+      boxNo: row.boxNo,
+      lotNo: row.lotNo,
+      denier: row.denier,
+      colorId: row.colorId,
+      colorLabel: row.colorLabel,
+      bags: row.bags,
+      cones: row.cones,
+      grossKg: row.grossKg,
+      baseTareKg: row.baseTareKg,
+      lessKg: row.lessKg,
+    })),
+  };
+}
+
+/** Job Work Challan fields for converting a stored draft through normal validation. */
+export function draftToJobWorkSendFields(
+  draft: ChallanDraftRecord,
+): JobWorkSendFields {
+  return {
+    companyId: draft.companyId,
+    date: draft.date,
+    dueDate: draft.dueDate || null,
+    jobWorkerId: draft.jobWorkerId ?? "",
+    jobWorkerName: draft.jobWorkerName,
+    orderId: draft.orderId,
+    orderNo: draft.orderNo,
+    remarks: draft.remarks,
+    closedManually: draft.closedManually,
+    rows: draft.rows.map((row) => ({
+      key: row.key,
+      sourceBatchId: row.sourceBatchId,
+      boxNo: row.boxNo,
+      lotNo: row.lotNo,
+      denier: row.denier,
+      colorId: row.colorId,
+      colorLabel: row.colorLabel,
+      bags: row.bags,
+      cones: row.cones,
+      grossKg: row.grossKg,
+      lessKg: row.lessKg ?? "",
+    })),
+  };
+}

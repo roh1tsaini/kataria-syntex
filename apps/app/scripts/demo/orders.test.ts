@@ -685,11 +685,12 @@ describe("demo orders", () => {
     expect(first.progress?.orderedKg).toBe(300);
     expect(first.progress?.sentKg).toBeGreaterThan(0);
     expect(first.progress?.receivedKg).toBeGreaterThan(0);
-    expect(first.progress?.packedKg).toBeGreaterThan(0);
+    expect(first.progress?.packedKg).toBe(0);
     // Custom challans are standalone and never link to an order or dispatch.
     expect(first.progress?.dispatchedKg).toBe(0);
     const second = page.orders.find((order) => order.number === 2);
     if (!second) throw new Error("Missing second sample order");
+    expect(second.progress?.packedKg).toBeGreaterThan(0);
     expect(second.progress?.dispatchedKg).toBeGreaterThan(0);
     const detail = orderEnvelopeSchema.parse(
       await (
@@ -698,8 +699,9 @@ describe("demo orders", () => {
     );
     const kinds = (detail.linkedRecords ?? []).map((row) => row.kind);
     expect(kinds).toEqual(
-      expect.arrayContaining(["packing", "job_work_send", "job_work_receive"]),
+      expect.arrayContaining(["job_work_send", "job_work_receive"]),
     );
+    expect(kinds).not.toContain("packing");
     expect(kinds).not.toContain("challan");
     // The send badge carries its derived pending status, not a stored field.
     const send = (detail.linkedRecords ?? []).find(
@@ -720,7 +722,7 @@ describe("demo orders", () => {
     expect(first.progress?.orderedKg).toBe(300);
     expect(first.progress?.sentKg).toBeGreaterThan(0);
     expect(first.progress?.receivedKg).toBeGreaterThan(0);
-    expect(first.progress?.packedKg).toBeGreaterThan(0);
+    expect(first.progress?.packedKg).toBe(0);
     expect(first.progress?.dispatchedKg).toBe(0);
   });
 });

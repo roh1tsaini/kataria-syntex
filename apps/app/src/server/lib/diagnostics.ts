@@ -20,13 +20,11 @@ const diagnosticInputSchema = strictObject({
   route: zEnum([
     "unknown",
     "/orders",
-    "/packing",
     "/challans",
     "/color-recipes",
     "/masters",
     "/auth",
     "/api/orders",
-    "/api/packing",
     "/api/challans",
     "/api/color-recipes",
     "/api/masters",

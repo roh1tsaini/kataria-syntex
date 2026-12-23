@@ -8,37 +8,26 @@ import {
   jobWorkReceiveSaveSchema,
   jobWorkSendRecordSchema,
   jobWorkSendSaveSchema,
-  packingRecordSchema,
-  packingSaveSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-  PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
-import {
-  applyOperationStock,
-  operationStock,
-  packingBoxStatuses,
-} from "./operation-stock";
+import { applyOperationStock, operationStock } from "./operation-stock";
 import {
   buildChallanRecord,
   buildJobWorkReceiveRecord,
   buildJobWorkSendRecord,
-  buildPackingRecord,
   stockNeeds,
 } from "./operation-register-rules";
 import {
   allocateReceiveCredits,
-  assertPackingFitsReceive,
   assertSendEditSafe,
   closeJobWorkSend,
   closeSends,
-  hydrateJobWorkReceives,
   hydrateJobWorkSends,
   jobWorkSendProgress,
-  listReceiveStock,
   validateSendLinks,
 } from "./job-work";
 import {
@@ -373,52 +362,10 @@ function challan(
   });
 }
 
-function packing(overrides: Partial<PackingRecord> = {}): PackingRecord {
-  return packingRecordSchema.parse({
-    companyId: company,
-    date: "2026-11-26",
-    lotNo: "LOT-1",
-    colorId: null,
-    colorLabel: "",
-    denier: "150D/48",
-    customerId: null,
-    customerName: "",
-    orderId: "order-1",
-    orderNo: "ORD-1",
-    sourceReceiveId: "receive-1",
-    sourceReceiveNo: "JWR-1",
-    tareItems: [],
-    remarks: "",
-    boxes: [
-      {
-        key: "box-1",
-        boxNo: "BOX-1",
-        grossKg: "10",
-        cones: "10",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-        batchId: "b1",
-      },
-    ],
-    id: "pack-1",
-    updatedAt: at,
-    revision: 1,
-    totalBoxes: 1,
-    rejectBoxes: 0,
-    totalCones: 10,
-    totalGrossKg: 10,
-    totalLessKg: 0,
-    totalNetKg: 10,
-    ...overrides,
-  });
-}
-
 function link(overrides: Row = {}): Row {
   return {
     batch_id: "b1",
-    packing_id: "pack-1",
+    record_id: "receive-1",
     box_no: "BOX-1",
     gross_kg: 10,
     less_kg: 0,
@@ -427,19 +374,10 @@ function link(overrides: Row = {}): Row {
   };
 }
 
-describe("unified packing pool", () => {
-  test("offers Packing and already-packed receive boxes, minus boxes held elsewhere", async () => {
+describe("unified packed box pool", () => {
+  test("offers already-packed receive boxes, minus boxes held elsewhere", async () => {
     const data = database({
       batches: [
-        box({
-          id: "b1",
-          allocated_kg: 10,
-          source_record_id: "pack-1",
-          kind: "packing",
-          order_id: "order-1",
-          order_no: "ORD-1",
-          customer_id: "customer-1",
-        }),
         box({
           id: "b2",
           allocated_kg: 10,
@@ -450,17 +388,10 @@ describe("unified packing pool", () => {
           customer_id: null,
         }),
       ],
-      packing_box_links: [
-        link(),
-        link({ batch_id: "b2", packing_id: "receive-1", box_no: "BOX-2" }),
+      operation_box_links: [
+        link({ batch_id: "b2", record_id: "receive-1", box_no: "BOX-2" }),
       ],
       operation_batch_allocations: [
-        {
-          batch_id: "b1",
-          id: "challan-1",
-          kind: "challan",
-          data: JSON.stringify({ challanNo: "DC1-1" }),
-        },
         {
           batch_id: "b2",
           id: "send-1",
@@ -469,71 +400,16 @@ describe("unified packing pool", () => {
         },
       ],
     });
-
-    const kept = await operationStock(data.db, company, "challan-1");
-    expect(kept.map((row) => row.id)).toEqual(["b1"]);
+    expect(await operationStock(data.db, company)).toEqual([]);
+    const kept = await operationStock(data.db, company, "send-1");
+    expect(kept.map((row) => row.id)).toEqual(["b2"]);
     expect(kept[0]).toMatchObject({
-      sourceKind: "packing",
-      sourceRecordId: "pack-1",
-      orderNo: "ORD-1",
-      customerId: "customer-1",
+      sourceKind: "job_work_receive",
+      sourceRecordId: "receive-1",
+      orderNo: "ORD-2",
+      customerId: null,
       availableKg: 10,
     });
-
-    expect(await operationStock(data.db, company)).toEqual([]);
-  });
-
-  test("box statuses name the holding send and keep rejects separate", async () => {
-    const record = packing({
-      boxes: [
-        {
-          key: "box-1",
-          boxNo: "BOX-1",
-          grossKg: "10",
-          cones: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-          batchId: "b1",
-        },
-        {
-          key: "box-2",
-          boxNo: "BOX-2",
-          grossKg: "2",
-          cones: "2",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: true,
-          rejectNote: "Off shade",
-          batchId: "b2",
-        },
-      ],
-      totalBoxes: 2,
-      rejectBoxes: 1,
-      totalCones: 12,
-      totalGrossKg: 12,
-      totalNetKg: 12,
-    });
-    const data = database({
-      batches: [box({ id: "b1", allocated_kg: 10 })],
-      operation_batch_allocations: [
-        {
-          batch_id: "b1",
-          id: "send-1",
-          kind: "job_work_send",
-          data: JSON.stringify({ sendNo: "JW1-1" }),
-        },
-      ],
-    });
-    const statuses = await packingBoxStatuses(data.db, [record]);
-    expect(statuses.get(record.id)?.get("b1")).toEqual({
-      status: "sent_to_jw",
-      refId: "send-1",
-      refNo: "JW1-1",
-      refKind: "job_work_send",
-    });
-    expect(statuses.get(record.id)?.get("b2")?.status).toBe("reject");
   });
 });
 
@@ -562,7 +438,6 @@ describe("stock needs by document type", () => {
         }),
       ).get("b1"),
     ).toBe(10);
-    expect(stockNeeds(packing())).toEqual(new Map());
   });
 
   test("return and RT1 are rejected and custom challans reject order or packed box links", () => {
@@ -857,134 +732,7 @@ describe("job work builders", () => {
   });
 });
 
-describe("packing totals", () => {
-  test("packing totals count good boxes only and keep reject info separate", async () => {
-    const input = packingSaveSchema.parse({
-      revision: null,
-      reason: "",
-      fields: {
-        companyId: company,
-        date: "2026-11-26",
-        lotNo: "LOT-1",
-        colorId: null,
-        colorLabel: "",
-        denier: "150D/48",
-        tareItems: [],
-        remarks: "",
-        boxes: [
-          {
-            key: "good",
-            boxNo: "",
-            grossKg: "10",
-            cones: "5",
-            baseTareKg: "",
-            lessKg: null,
-            isReject: false,
-            rejectNote: "",
-          },
-          {
-            key: "reject",
-            boxNo: "",
-            grossKg: "4",
-            cones: "2",
-            baseTareKg: "",
-            lessKg: "1",
-            isReject: true,
-            rejectNote: "Off shade",
-          },
-        ],
-      },
-    });
-    const record = await buildPackingRecord(
-      input,
-      null,
-      "pack-1",
-      at,
-      async (count) => {
-        expect(count).toBe(2);
-        return 1;
-      },
-    );
-    expect(record).toMatchObject({
-      totalBoxes: 1,
-      rejectBoxes: 1,
-      rejectNetKg: 3,
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 0,
-      totalNetKg: 10,
-    });
-  });
-
-  test("packing tare combines per-cone and per-row items with base tare and overrides", async () => {
-    const tareItems = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.025,
-        appliesTo: "cone" as const,
-      },
-      {
-        id: "carton-1",
-        label: "Carton",
-        weightKg: 1.86,
-        appliesTo: "row" as const,
-      },
-    ];
-    const input = packingSaveSchema.parse({
-      revision: null,
-      reason: "",
-      fields: {
-        companyId: company,
-        date: "2026-11-26",
-        lotNo: "LOT-1",
-        colorId: null,
-        colorLabel: "",
-        denier: "150D/48",
-        tareItems,
-        remarks: "",
-        boxes: [
-          {
-            key: "formula",
-            boxNo: "",
-            grossKg: "12.5",
-            cones: "12",
-            baseTareKg: "0.1",
-            lessKg: null,
-            isReject: false,
-            rejectNote: "",
-          },
-          {
-            key: "override",
-            boxNo: "",
-            grossKg: "8",
-            cones: "4",
-            baseTareKg: "1",
-            lessKg: "0",
-            isReject: false,
-            rejectNote: "",
-          },
-        ],
-      },
-    });
-    const record = await buildPackingRecord(
-      input,
-      null,
-      "pack-2",
-      at,
-      async () => 1,
-    );
-    // Formula: 12 * 0.025 + 1.86 + 0.1 = 2.26; net 10.24. The override box
-    // keeps net 8 despite its 2 kg formula.
-    expect(record).toMatchObject({
-      totalBoxes: 2,
-      totalCones: 16,
-      totalGrossKg: 20.5,
-      totalLessKg: 2.26,
-      totalNetKg: 18.24,
-    });
-  });
-
+describe("challan tare", () => {
   test("a picked packed box on a delivery challan ignores header tare and row base tare", () => {
     const tareItems = [
       {
@@ -1068,7 +816,7 @@ describe("job work stock effects", () => {
   test("a send importing a packed box allocates the batch to the send", async () => {
     const data = database({
       batches: [box()],
-      packing_box_links: [link()],
+      operation_box_links: [link()],
     });
     const record = send({
       rows: [
@@ -1103,7 +851,7 @@ describe("job work stock effects", () => {
   test("a delivery challan may import a box and rejects changed weights while custom challans touch no stock", async () => {
     const data = database({
       batches: [box()],
-      packing_box_links: [link()],
+      operation_box_links: [link()],
     });
     await data.db.transaction((tx) =>
       applyOperationStock(tx, null, challan("delivery"), at),
@@ -1115,7 +863,7 @@ describe("job work stock effects", () => {
 
     const custom = database({
       batches: [box()],
-      packing_box_links: [],
+      operation_box_links: [],
     });
     await custom.db.transaction((tx) =>
       applyOperationStock(tx, null, challan("custom"), at),
@@ -1131,7 +879,7 @@ describe("job work stock effects", () => {
 
     const changed = database({
       batches: [box()],
-      packing_box_links: [link({ gross_kg: 9 })],
+      operation_box_links: [link({ gross_kg: 9 })],
     });
     await expect(
       changed.db.transaction((tx) =>
@@ -1156,7 +904,7 @@ describe("job work stock effects", () => {
       operation_batch_allocations: [
         { record_id: "challan-custom", batch_id: "b1" },
       ],
-      packing_box_links: [{ batch_id: "b1", packing_id: "challan-custom" }],
+      operation_box_links: [{ batch_id: "b1", record_id: "challan-custom" }],
     });
     await data.db.transaction((tx) =>
       applyOperationStock(tx, legacy, null, at),
@@ -1175,7 +923,7 @@ describe("job work stock effects", () => {
     ).toBe(true);
     expect(
       data.queries.some((query) =>
-        query.startsWith("delete from `packing_box_links`"),
+        query.startsWith("delete from `operation_box_links`"),
       ),
     ).toBe(true);
   });
@@ -1197,7 +945,7 @@ describe("job work stock effects", () => {
       operation_batch_allocations: [
         { record_id: "challan-custom", batch_id: "b1" },
       ],
-      packing_box_links: [{ batch_id: "b1", packing_id: "challan-custom" }],
+      operation_box_links: [{ batch_id: "b1", record_id: "challan-custom" }],
     });
     await data.db.transaction((tx) =>
       applyOperationStock(tx, record, record, at),
@@ -1214,7 +962,7 @@ describe("job work stock effects", () => {
     ).toBe(true);
     expect(
       data.queries.some((query) =>
-        query.startsWith("delete from `packing_box_links`"),
+        query.startsWith("delete from `operation_box_links`"),
       ),
     ).toBe(true);
   });
@@ -1250,7 +998,7 @@ describe("job work stock effects", () => {
     );
     expect(batchInsert).toContain("rb1");
     const linkInsert = data.queries.find((query) =>
-      query.startsWith("insert into `packing_box_links`"),
+      query.startsWith("insert into `operation_box_links`"),
     );
     expect(linkInsert).toContain("BOX-9");
     expect(linkInsert).toContain("receive-1");
@@ -1390,195 +1138,6 @@ describe("job work progress", () => {
       [{ ...target, closedManually: true }],
     );
     expect(closed?.pendingStatus).toBe("completed");
-  });
-
-  test("receive packing progress counts only non-reject boxes", async () => {
-    const record = receive();
-    const packed = packing({
-      sourceReceiveId: record.id,
-      boxes: [
-        {
-          key: "box-1",
-          boxNo: "BOX-1",
-          grossKg: "4",
-          cones: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-          batchId: "b1",
-        },
-        {
-          key: "box-2",
-          boxNo: "BOX-2",
-          grossKg: "2",
-          cones: "2",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: true,
-          rejectNote: "Off shade",
-          batchId: "b2",
-        },
-      ],
-      totalBoxes: 2,
-      rejectBoxes: 1,
-      totalNetKg: 6,
-    });
-    const data = database({
-      operation_records: [{ data: JSON.stringify(packed) }],
-    });
-    const [hydrated] = await hydrateJobWorkReceives(data.db, [record]);
-    expect(hydrated).toMatchObject({ packedKg: 4, remainingToPackKg: 4 });
-  });
-
-  test("the Packing receive picker offers only receives with weight left", async () => {
-    const open = receive({ id: "open-1", receiveNo: "JWR-1" });
-    const packed = packing({
-      sourceReceiveId: "open-1",
-      boxes: [
-        {
-          key: "box-1",
-          boxNo: "BOX-1",
-          grossKg: "4",
-          cones: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-          batchId: "b1",
-        },
-      ],
-      totalNetKg: 4,
-    });
-    const finished = receive({
-      id: "done-1",
-      receiveNo: "JWR-2",
-      alreadyPacked: true,
-    });
-    const data = database({
-      operation_records: [
-        { id: open.id, data: JSON.stringify(open) },
-        { id: finished.id, data: JSON.stringify(finished) },
-        { data: JSON.stringify(packed) },
-      ],
-    });
-    const choices = await listReceiveStock(
-      data.db,
-      fixtureAuth("user-1"),
-      company,
-    );
-    expect(choices).toHaveLength(1);
-    expect(choices[0]).toMatchObject({
-      id: "open-1",
-      receiveNo: "JWR-1",
-      goodKg: 8,
-      packedKg: 4,
-      remainingKg: 4,
-    });
-  });
-});
-
-describe("packing against a receive", () => {
-  const goodBox = (key: string, grossKg: string, batchId: string) => ({
-    key,
-    boxNo: `BOX-${key}`,
-    grossKg,
-    cones: "10",
-    baseTareKg: "",
-    lessKg: null,
-    isReject: false,
-    rejectNote: "",
-    batchId,
-  });
-
-  test("packing within the receive's good weight saves", async () => {
-    const record = receive();
-    const incoming = packing({
-      sourceReceiveId: record.id,
-      boxes: [goodBox("b1", "4", "batch-1")],
-      totalNetKg: 4,
-    });
-    const data = database({ operation_records: [] });
-    await expect(
-      data.db.transaction((tx) =>
-        assertPackingFitsReceive(tx, company, record, incoming, null),
-      ),
-    ).resolves.toBeUndefined();
-  });
-
-  test("packing past the receive's good weight is unavailable", async () => {
-    const record = receive();
-    const stored = packing({
-      id: "pack-1",
-      sourceReceiveId: record.id,
-      boxes: [goodBox("b1", "6", "batch-1")],
-      totalNetKg: 6,
-    });
-    const incoming = packing({
-      sourceReceiveId: record.id,
-      boxes: [goodBox("b2", "4", "batch-2")],
-      totalNetKg: 4,
-    });
-    const data = database({
-      operation_records: [{ id: "pack-1", data: JSON.stringify(stored) }],
-    });
-    await expect(
-      data.db.transaction((tx) =>
-        assertPackingFitsReceive(tx, company, record, incoming, null),
-      ),
-    ).rejects.toMatchObject({ code: "operation_job_work_unavailable" });
-  });
-
-  test("reject boxes never count toward the packed total", async () => {
-    const record = receive();
-    const stored = packing({
-      id: "pack-1",
-      sourceReceiveId: record.id,
-      boxes: [
-        {
-          ...goodBox("b1", "5", "batch-1"),
-          isReject: true,
-          rejectNote: "Off shade",
-        },
-      ],
-      rejectBoxes: 1,
-      totalNetKg: 5,
-    });
-    const incoming = packing({
-      sourceReceiveId: record.id,
-      boxes: [goodBox("b2", "8", "batch-2")],
-      totalNetKg: 8,
-    });
-    const data = database({
-      operation_records: [{ id: "pack-1", data: JSON.stringify(stored) }],
-    });
-    // The stored carton is all reject, so the incoming 8 good kg exactly
-    // fill the receive; counting its gross weight would overfill it.
-    await expect(
-      data.db.transaction((tx) =>
-        assertPackingFitsReceive(tx, company, record, incoming, null),
-      ),
-    ).resolves.toBeUndefined();
-  });
-
-  test("the record being edited is excluded from the packed total", async () => {
-    const record = receive();
-    const incoming = packing({
-      id: "pack-1",
-      sourceReceiveId: record.id,
-      boxes: [goodBox("b3", "8", "batch-3")],
-      totalNetKg: 8,
-    });
-    const data = database({ operation_records: [] });
-    await expect(
-      data.db.transaction((tx) =>
-        assertPackingFitsReceive(tx, company, record, incoming, "pack-1"),
-      ),
-    ).resolves.toBeUndefined();
-    const scan = data.queries.find((query) =>
-      query.includes("from `operation_records`"),
-    );
-    expect(scan).toContain("pack-1");
   });
 });
 
@@ -1935,32 +1494,34 @@ describe("job work saves", () => {
     );
     expect(batchInsert).toBeDefined();
     const linkInsert = data.queries.find((query) =>
-      query.startsWith("insert into `packing_box_links`"),
+      query.startsWith("insert into `operation_box_links`"),
     );
     expect(linkInsert).toContain("BOX-1");
   });
 
   test("BOX numbers draw on a separate counter for each firm", async () => {
     const data = database(authority);
-    const packingInput = (companyId: string) =>
-      packingSaveSchema.parse({
+    const receiveInput = (companyId: string) =>
+      jobWorkReceiveSaveSchema.parse({
         revision: null,
         reason: "",
         fields: {
           companyId,
           date: "2026-11-26",
-          lotNo: "LOT-1",
-          colorId: null,
-          colorLabel: "",
-          denier: "150D/48",
-          tareItems: [],
-          remarks: "",
-          boxes: [
+          jobWorkerId: "worker-1",
+          jobWorkerName: "Rainbow Dyeing",
+          alreadyPacked: true,
+          rows: [
             {
-              key: "box-1",
+              key: "row-1",
               boxNo: "",
-              grossKg: "10",
+              lotNo: "LOT-1",
+              denier: "150D/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
               cones: "10",
+              grossKg: "10",
               baseTareKg: "",
               lessKg: null,
               isReject: false,
@@ -1974,7 +1535,7 @@ describe("job work saves", () => {
         saveOperationRecord(
           data.db,
           auth,
-          { kind: "packing", input: packingInput(firm) },
+          { kind: "job_work_receive", input: receiveInput(firm) },
           null,
           opRef,
         ),
@@ -1998,13 +1559,8 @@ describe("job work saves", () => {
           query.includes("`operation_sequences`.`series` = 'BOX'"),
       ),
     ).toBe(true);
-    expect(
-      boxCounterQueries.some((query) =>
-        query.includes("`operation_sequences`.`scope` = 'packing'"),
-      ),
-    ).toBe(false);
     const linkInserts = data.queries.filter((query) =>
-      query.startsWith("insert into `packing_box_links`"),
+      query.startsWith("insert into `operation_box_links`"),
     );
     expect(linkInserts).toHaveLength(2);
     for (const insert of linkInserts) expect(insert).toContain("BOX-1");

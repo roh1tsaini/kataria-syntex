@@ -190,7 +190,7 @@ describe("authenticated device burst shield", () => {
     expect(isBurstExempt("post", "/api/auth/logout")).toBe(true);
     expect(isBurstExempt("GET", "/api/auth/logout")).toBe(false);
     expect(isBurstExempt("POST", "/api/auth/me")).toBe(false);
-    expect(isBurstExempt("POST", "/api/packing")).toBe(false);
+    expect(isBurstExempt("POST", "/api/challans")).toBe(false);
   });
 
   test("groups one alert per device per fifteen minutes", async () => {

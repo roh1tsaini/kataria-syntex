@@ -14,7 +14,8 @@ export {
   operationRecords,
   operationSequences,
   operationSeriesSettings,
-  packingBoxLinks,
+  operationBoxLinks,
+  challanDrafts,
 } from "./operation-registers";
 export { colorRecipes } from "./color-recipes";
 export { orderSequences, orders, orderLines } from "./orders";

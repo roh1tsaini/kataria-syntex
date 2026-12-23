@@ -587,12 +587,12 @@ describe("demo tare weights and color recipes", () => {
     expect(history.colorNames["demo-color"]).toBe("Maroon");
 
     const analysis = (await (
-      await api.request("/api/analysis?company=demo-company&tab=packing_godown")
+      await api.request("/api/analysis?company=demo-company")
     ).json()) as {
-      packingRows: Array<{ colorId: string | null; colorLabel: string }>;
+      jobWorkerRows: Array<{ colorId: string | null; colorLabel: string }>;
     };
     expect(
-      analysis.packingRows.some(
+      analysis.jobWorkerRows.some(
         (row) =>
           row.colorId === "demo-color" && row.colorLabel === "Maroon 8016",
       ),

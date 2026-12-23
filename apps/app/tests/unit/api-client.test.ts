@@ -94,10 +94,10 @@ describe("shell API transport", () => {
         Response.json({ ok: true }),
       );
       expect(
-        await api("/packing", { method: "POST", body: { netKg: 1.125 } }),
+        await api("/challans", { method: "POST", body: { netKg: 1.125 } }),
       ).toEqual({ ok: true });
       const [url, init] = fetcher.mock.calls[0] ?? [];
-      expect(url).toBe("https://app.example.invalid/api/packing");
+      expect(url).toBe("https://app.example.invalid/api/challans");
       expect(init?.credentials).toBe(host === "web" ? "include" : "omit");
       const headers = new Headers(init?.headers);
       expect(headers.get("X-App-Version")).toBe("0.69");
@@ -161,14 +161,14 @@ describe("shell API transport", () => {
       "readToken",
     ).mockResolvedValue("private-token");
     expect(
-      await api("/packing", {
+      await api("/challans", {
         method: "POST",
         body: { netKg: 1 },
         timeoutMs: 2000,
       }),
     ).toEqual({ saved: true });
     expect(transport).toHaveBeenCalledWith(
-      "/packing",
+      "/challans",
       expect.objectContaining({
         method: "POST",
         body: '{"netKg":1}',
@@ -318,11 +318,11 @@ describe("stock operation reference transport", () => {
       );
       const body = { netKg: 1.125 };
       expect(
-        await api("/packing", { method: "POST", body, operation }),
+        await api("/challans", { method: "POST", body, operation }),
       ).toEqual({ ok: true });
       expect(fetcher).toHaveBeenCalledTimes(1);
       const [url, init] = fetcher.mock.calls[0] ?? [];
-      expect(url).toBe("https://app.example.invalid/api/packing");
+      expect(url).toBe("https://app.example.invalid/api/challans");
       const headers = new Headers(init?.headers);
       expect(headers.get("X-Operation-Id")).toBe(operation.id);
       expect(headers.get("X-Operation-Created-At")).toBe(operation.createdAt);
@@ -352,7 +352,7 @@ describe("stock operation reference transport", () => {
       new Error("unexpected fetch"),
     );
     expect(
-      await api("/packing", {
+      await api("/challans", {
         method: "POST",
         body: { netKg: 1 },
         timeoutMs: 2000,
@@ -361,7 +361,7 @@ describe("stock operation reference transport", () => {
     ).toEqual({ saved: true });
     expect(transport).toHaveBeenCalledTimes(1);
     expect(transport).toHaveBeenCalledWith(
-      "/packing",
+      "/challans",
       expect.objectContaining({
         method: "POST",
         body: '{"netKg":1}',
@@ -395,7 +395,7 @@ describe("stock operation reference transport", () => {
       .mockResolvedValueOnce(Response.json({ ok: true }))
       .mockResolvedValueOnce(Response.json({ ok: true }));
     await api("/health");
-    await api("/packing", { method: "POST", body: { netKg: 1 } });
+    await api("/challans", { method: "POST", body: { netKg: 1 } });
     expect(fetcher).toHaveBeenCalledTimes(2);
     for (const call of fetcher.mock.calls) {
       const headers = new Headers(call[1]?.headers);
@@ -414,7 +414,7 @@ describe("stock operation reference transport", () => {
     );
     testAdapter({ host: "electron", transport });
     await api("/health");
-    await api("/packing", { method: "POST", body: { netKg: 1 } });
+    await api("/challans", { method: "POST", body: { netKg: 1 } });
     expect(transport).toHaveBeenCalledTimes(2);
     for (const call of transport.mock.calls) {
       const headers = new Headers(call[1].headers);
@@ -451,7 +451,7 @@ describe("stock operation reference transport", () => {
     },
     {
       name: "an extra property",
-      value: { ...operation, scope: "packing.create" },
+      value: { ...operation, scope: "challan.create" },
     },
   ];
 
@@ -463,7 +463,7 @@ describe("stock operation reference transport", () => {
     "$host rejects $name before transport, token or storage access",
     async ({ host, value }) => {
       await expectInvalidBeforeSideEffects(host, () =>
-        api("/packing", {
+        api("/challans", {
           method: "POST",
           operation: value as StockOperationReference,
         }),
@@ -497,7 +497,7 @@ describe("stock operation reference transport", () => {
       Response.json({ ok: true }),
     );
     await expect(
-      api("/packing", {
+      api("/challans", {
         method: "PATCH",
         body: { netKg: 2 },
         operation: reference,

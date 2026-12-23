@@ -92,11 +92,11 @@ function packedChecklist(page: Page, isMobile: boolean) {
     : page.locator('[data-slot="popover-content"]:visible');
 }
 
-/** Picks one packed box by lot number through the bulk "Pick packed boxes" checklist. */
-async function pickPackedBoxByLot(
+/** Picks one packed box by box number through the bulk "Pick packed boxes" checklist. */
+async function pickPackedBoxByBoxNo(
   page: Page,
   challanForm: ReturnType<Page["locator"]>,
-  lotNo: string,
+  boxNo: string,
   isMobile: boolean,
 ) {
   await challanForm
@@ -105,20 +105,17 @@ async function pickPackedBoxByLot(
   const checklist = packedChecklist(page, isMobile);
   await checklist
     .getByRole("searchbox", { name: "Search packed boxes", exact: true })
-    .fill(lotNo);
-  await checklist.getByRole("checkbox", { name: new RegExp(lotNo) }).click();
+    .fill(boxNo);
+  await checklist.getByRole("checkbox", { name: new RegExp(boxNo) }).click();
   await checklist
     .getByRole("button", { name: "Add 1 box", exact: true })
     .click();
 }
 
-async function seedDemoParties(lotNo = "KS-PACK-90") {
+async function demoParties() {
   const companiesRes = await demoApi.request("http://localhost/api/companies");
   const { companies } = (await companiesRes.json()) as {
-    companies: {
-      id: string;
-      name: string;
-    }[];
+    companies: { id: string; name: string }[];
   };
   const companyId = companies[0]!.id;
   const partyRes = await demoApi.request("http://localhost/api/masters/party");
@@ -127,29 +124,51 @@ async function seedDemoParties(lotNo = "KS-PACK-90") {
       records: { id: string; name: string }[];
     }
   ).records;
-  const partyId = parties[0]!.id;
-  const customerName = "Shah Textiles";
   return {
     companyId,
-    partyId,
-    lotNo,
+    partyId: parties[0]!.id,
     partyName: parties[0]!.name,
-    customerName,
   };
 }
 
-/** Opens the Lot, shade and denier row and fills the lot the boxes carry. */
-async function fillPackingLot(
-  form: ReturnType<Page["locator"]>,
-  lotNo: string,
+/** Fills the starting wide row or adds one loose row through the phone sheet. */
+async function fillLooseChallanRow(
+  page: Page,
+  challanForm: ReturnType<Page["locator"]>,
+  isMobile: boolean,
+  input: {
+    lotNo: string;
+    gross: string;
+    cones: string;
+    base?: string;
+    denier?: string;
+  },
 ) {
-  const summary = form.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
+  const denier = input.denier ?? "150/48";
+  const scope = isMobile
+    ? await openRowSheet(
+        page,
+        challanForm.getByRole("button", { name: "Add item", exact: true }),
+        "Add item",
+      )
+    : challanForm.locator("tr.entry-row").first();
+  await scope.getByLabel(/^Lot number/).fill(input.lotNo);
+  const denierBox = scope.getByRole("combobox", {
+    name: /^Denier \/ quality/,
   });
-  if ((await summary.getAttribute("aria-expanded")) !== "true")
-    await summary.click();
-  await form.getByLabel("Lot number", { exact: true }).fill(lotNo);
+  await denierBox.click();
+  const search = isMobile
+    ? page.getByRole("combobox", { name: /Search Denier \/ quality/i })
+    : denierBox;
+  if (await search.count()) await search.fill(denier);
+  await page
+    .getByRole("option", { name: new RegExp(`^${denier}$`) })
+    .first()
+    .click();
+  await scope.getByLabel(/^Gross weight/).fill(input.gross);
+  await scope.getByLabel(/^Cones/).fill(input.cones);
+  if (input.base) await scope.getByLabel(/^Base tare/).fill(input.base);
+  if (isMobile) await saveRowSheet(scope, "Add item");
 }
 
 /** Reads the challan number the form is about to assign. The seeded test workspace
@@ -162,141 +181,11 @@ async function nextChallanNumber(form: ReturnType<Page["locator"]>) {
   return number;
 }
 
-test("packing, delivery challan packed-box lock, history, and recycle bin persist across reload", async ({
+test("delivery challan saves, reloads, edits with history and persists across reload", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo, partyName } = await seedDemoParties("KS-LOCK-1");
-
-  await page.goto("/packing");
-  // The seeded test workspace ships saved packing entries, so the register opens on
-  // records instead of the empty state.
-  await expect(
-    page.getByRole("button", { name: /^Details for / }).first(),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await expect(packingForm).toBeVisible();
-  await expect(
-    packingForm.getByLabel("Packing totals", { exact: true }),
-  ).toHaveCount(0);
-  await expect(packingForm.getByText("Assigned when saved")).toHaveCount(0);
-  await expect(packingForm.getByLabel("Box number")).toHaveCount(0);
-  // Lot, shade and denier name the stock the boxes carry, so they start open.
-  const lotSummary = packingForm.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
-  });
-  await expect(lotSummary).toBeVisible();
-  await expect(lotSummary).toHaveAttribute("aria-expanded", "true");
-  await expect(
-    packingForm.getByLabel("Lot number", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    packingForm.getByRole("button", { name: /^Tare items/ }),
-  ).toBeVisible();
-  await expect(
-    packingForm.getByRole("combobox", { name: "Tube tare", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    packingForm.getByRole("combobox", { name: "Box tare", exact: true }),
-  ).toHaveCount(0);
-  await fillPackingLot(packingForm, lotNo);
-  await expect(lotSummary).toHaveAttribute("aria-expanded", "true");
-
-  if (isMobile) {
-    // A new packing on phone starts with no box cards: the list is empty and
-    // the first box comes from the Add button's row sheet.
-    await expect(
-      packingForm.getByRole("button", { name: "Edit box 1", exact: true }),
-    ).toHaveCount(0);
-    await expect(packingForm.locator("section.row-summary")).toHaveCount(0);
-    const box1 = await openRowSheet(
-      page,
-      packingForm.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-    await expect(box1.getByText("Assigned when saved")).toHaveCount(0);
-    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
-    await box1.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box1, "Add box");
-
-    const totalsBar = packingForm.getByLabel("Packing totals", { exact: true });
-    await expect(totalsBar).toBeVisible();
-    await expect(totalsBar).toContainText(
-      "0 rejects. In-app only, not in packed totals.",
-    );
-    expect(
-      await totalsBar.evaluate(
-        (element) => getComputedStyle(element).borderTopWidth,
-      ),
-    ).toBe("0px");
-
-    const box2 = await openRowSheet(
-      page,
-      packingForm.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-    await box2.getByLabel("Gross weight", { exact: true }).fill("12");
-    await box2.getByLabel("Cones", { exact: true }).fill("12");
-    // The phone island tucks reject details into their own disclosure.
-    await box2
-      .getByRole("button", { name: "Packing reject", exact: true })
-      .click();
-    await box2
-      .getByRole("checkbox", { name: "Mark as packing reject" })
-      .click();
-    await box2.getByLabel("Reject note", { exact: true }).fill("Oil stain");
-    await saveRowSheet(box2, "Add box");
-  } else {
-    const rows = packingForm.locator("tr.entry-row");
-    await rows.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
-    await rows.nth(0).getByLabel("Cones", { exact: true }).fill("10");
-    const totalsBar = packingForm.getByLabel("Packing totals", {
-      exact: true,
-    });
-    await expect(totalsBar).toBeVisible();
-    await expect(totalsBar).toContainText(
-      "0 rejects. In-app only, not in packed totals.",
-    );
-    await packingForm
-      .getByRole("button", { name: "Add box", exact: true })
-      .click();
-    await rows.nth(1).getByLabel("Gross weight", { exact: true }).fill("12");
-    await rows.nth(1).getByLabel("Cones", { exact: true }).fill("12");
-    await rows
-      .nth(1)
-      .getByRole("checkbox", { name: "Mark as packing reject" })
-      .click();
-    // The reject note rides in a sub-row directly beneath its main row.
-    await packingForm
-      .getByLabel("Reject note", { exact: true })
-      .fill("Oil stain");
-  }
-
-  // Packed totals count only the good box; the reject box stays a separate
-  // in-app note.
-  const packingTotalsBar = packingForm.getByLabel("Packing totals", {
-    exact: true,
-  });
-  await expect(packingTotalsBar.locator('[data-total="net"]')).toContainText(
-    "10 kg",
-  );
-  await expect(packingTotalsBar).toContainText(
-    /Reject: 1\s+box \(12 kg\)\. In-app only, not in packed totals\./,
-  );
-
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
-  await expect(packingForm).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: `Details for ${lotNo}`, exact: true }),
-  ).toBeVisible();
-
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: `Details for ${lotNo}`, exact: true }),
-  ).toBeVisible();
+  const { partyName } = await demoParties();
 
   await page.goto("/challans");
   await page.getByRole("button", { name: "New challan", exact: true }).click();
@@ -315,45 +204,30 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     new RegExp(partyName),
     isMobile,
   );
-
   // A new challan on phone starts with no item cards.
   if (isMobile) {
     await expect(
       challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
     ).toHaveCount(0);
   }
-  // Pick the packed box through the bulk checklist, not a per-row picker.
-  await pickPackedBoxByLot(page, challanForm, lotNo, isMobile);
-  // The packed box fills lot, denier and weights from its stock source and
-  // locks the weights against editing.
-  if (isMobile) {
-    const item1 = challanForm.getByRole("region", {
-      name: "Item 1",
-      exact: true,
-    });
-    await expect(item1).toContainText(lotNo);
-    const editSheet = await openRowSheet(
-      page,
-      item1.getByRole("button", { name: "Edit item 1", exact: true }),
-      "Edit item 1",
-    );
-    await expect(
-      editSheet.getByLabel("Gross weight", { exact: true }),
-    ).toHaveAttribute("readonly", "");
-    await editSheet
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
-    await expect(editSheet).toBeHidden();
-  } else {
-    const row1 = challanForm.locator("tr.entry-row").first();
-    await expect(row1.getByText(lotNo, { exact: true })).toBeVisible();
-    await expect(
-      row1.getByLabel("Gross weight, Item 1", { exact: true }),
-    ).toHaveAttribute("readonly", "");
-  }
-  await expect(
-    challanForm.getByLabel("Challan totals", { exact: true }),
-  ).toBeVisible();
+  await pickTareItems(
+    page,
+    challanForm,
+    [/^Paper tube · 0\.025 kg · Per cone$/],
+    isMobile,
+  );
+  await fillLooseChallanRow(page, challanForm, isMobile, {
+    lotNo: "KS-LOCK-1",
+    gross: "10",
+    cones: "10",
+    base: "0.2",
+  });
+  // Paper tube 10 x 0.025 + base 0.2 = 0.45 tare, 9.55 net.
+  const challanTotals = challanForm.getByLabel("Challan totals", {
+    exact: true,
+  });
+  await expect(challanTotals).toBeVisible();
+  await expect(challanTotals).toContainText("9.55");
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
@@ -420,152 +294,6 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     .click();
   await expect(page.getByText("Updated gate pass note")).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-
-  // Verify packed-box lock on packing: box 1 locked, box 2 still editable!
-  await page.goto("/packing");
-  await page
-    .getByRole("button", { name: `Details for ${lotNo}`, exact: true })
-    .click();
-  // The read-first page names the boxes a challan already uses, and editing
-  // is one step on from it.
-  await expect(page.locator('[data-work-page="packing-detail"]')).toBeVisible();
-  const boxCards = page.locator(
-    '[data-work-page="packing-detail"] section.job-batch',
-  );
-  // Each box names its own pool status: the box on this challan, and the
-  // reject beside it. The old single "Used in challan" line is gone.
-  await expect(
-    boxCards.nth(0).getByText(`On challan · ${challanNo}`),
-  ).toBeVisible();
-  await expect(
-    boxCards.nth(1).getByText("Reject", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    boxCards.nth(1).getByText("Oil stain", { exact: true }),
-  ).toBeVisible();
-  const packingSummary = page.getByLabel("Packing summary", { exact: true });
-  await expect(packingSummary.locator(".job-summary-value")).toContainText(
-    "10 kg",
-  );
-  await expect(packingSummary.locator(".job-summary-tail")).toContainText(
-    /1\s+box/,
-  );
-  await expect(
-    page.locator('[data-work-page="packing-detail"] .screen-notice'),
-  ).toContainText(
-    /Reject: 1\s+box \(12 kg\)\. In-app only, not in packed totals or print\./,
-  );
-  await expect(page.getByText("Used in challan")).toHaveCount(0);
-  await page.getByRole("button", { name: "Edit packing", exact: true }).click();
-  await expect(page.locator('[data-work-page="packing-form"]')).toBeVisible();
-  await expect(
-    page
-      .locator('[data-work-page="packing-form"]')
-      .getByRole("button", { name: /^Tare items/ }),
-  ).toBeDisabled();
-  // Lot, shade and denier fold into one summary row; open it when folded.
-  const stockRow = page.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
-  });
-  if ((await stockRow.getAttribute("aria-expanded")) === "false") {
-    await stockRow.click();
-  }
-  await expect(page.getByLabel("Lot number", { exact: true })).toHaveAttribute(
-    "readonly",
-    "",
-  );
-  if (isMobile) {
-    await expect(
-      page.getByRole("button", { name: "Remove box 1", exact: true }),
-    ).toHaveCount(0);
-    const box2 = await openRowSheet(
-      page,
-      page.getByRole("button", { name: "Edit box 2", exact: true }),
-      "Edit box 2",
-    );
-    const box2Gross = box2.getByLabel("Gross weight", { exact: true });
-    await box2Gross.fill("13");
-    await saveRowSheet(box2, "Save changes");
-  } else {
-    const cards = page.locator('[data-work-page="packing-form"] tr.entry-row');
-    await expect(
-      cards.nth(0).getByLabel("Gross weight", { exact: true }),
-    ).toHaveAttribute("readonly", "");
-    await expect(
-      cards.nth(0).getByLabel("Base tare", { exact: true }),
-    ).toHaveAttribute("readonly", "");
-    await expect(
-      cards.nth(0).getByLabel("Tare weight", { exact: true }),
-    ).toHaveAttribute("readonly", "");
-    await expect(
-      cards.nth(1).getByLabel("Gross weight", { exact: true }),
-    ).not.toHaveAttribute("readonly", "");
-    await cards.nth(1).getByLabel("Gross weight", { exact: true }).fill("13");
-  }
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.locator('[data-work-page="packing-form"]')).toBeHidden();
-  // A save returns to the page it came from: the packing entry's read-first page.
-  await expect(page.locator('[data-work-page="packing-detail"]')).toBeVisible();
-});
-
-test("packing details names each box's stock status instead of a bare used lock", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/packing");
-  const search = page.getByRole("searchbox", {
-    name: "Search packing entries",
-  });
-  const boxCards = page.locator(
-    '[data-work-page="packing-detail"] section.job-batch',
-  );
-  // Phone keeps register search in the shell search page, so it opens the
-  // entry by deep link instead of narrowing the register list.
-  const packingIdForLot = async (lotNo: string): Promise<string> => {
-    const response = await demoApi.request(
-      `http://localhost/api/packing?company=demo-company&q=${encodeURIComponent(lotNo)}`,
-    );
-    const body = (await response.json()) as {
-      records: { id: string; lotNo: string }[];
-    };
-    const record = body.records.find((row) => row.lotNo === lotNo);
-    if (!record) throw new Error(`Missing demo packing entry ${lotNo}`);
-    return record.id;
-  };
-  const open = async (lotNo: string) => {
-    if (isMobile) {
-      await page.goto(`/packing?record=${await packingIdForLot(lotNo)}`);
-    } else {
-      await search.fill(lotNo);
-      await page
-        .getByRole("button", { name: `Details for ${lotNo}`, exact: true })
-        .click();
-    }
-    await expect(
-      page.locator('[data-work-page="packing-detail"]'),
-    ).toBeVisible();
-  };
-
-  // Seeded boxes already sit with job workers, on challans or free.
-  await open("KS-JW-150");
-  await expect(
-    boxCards.nth(0).getByText("Sent to job worker · JW1-1"),
-  ).toBeVisible();
-  await expect(
-    boxCards.nth(1).getByText("Sent to job worker · JW1-2"),
-  ).toBeVisible();
-  await expect(
-    boxCards.nth(2).getByText("Available", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.locator('[data-work-page="packing-detail"] .screen-notice'),
-  ).toContainText("0 rejects. In-app only, not in packed totals or print.");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-
-  await open("KS-SALE-75");
-  await expect(boxCards.nth(0).getByText("On challan · DC1-1")).toBeVisible();
-  await expect(boxCards.nth(1).getByText("On challan · DC1-2")).toBeVisible();
 });
 
 test("color recipes add, search, sort and edit denier, color and note records on the detached page", async ({
@@ -777,11 +505,11 @@ test("color recipes add, search, sort and edit denier, color and note records on
   ).toHaveCount(1);
 });
 
-test("packing customer defaults stickers, challan saves without reference fields, and series FY reset toggles cleanly", async ({
+test("challan saves without reference fields and series FY reset toggles cleanly", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo, customerName } = await seedDemoParties("KS-FIELDS-1");
+  const { partyName } = await demoParties();
 
   // Configure DC1 financial-year reset in Series settings.
   await page.goto("/challans");
@@ -801,70 +529,6 @@ test("packing customer defaults stickers, challan saves without reference fields
     })
     .click();
   await expect(seriesDialog).toBeHidden();
-
-  // Save a packing entry with a customer, then confirm Stickers defaults to that customer.
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await fillPackingLot(packingForm, lotNo);
-  await pickOption(
-    page,
-    packingForm,
-    "Customer",
-    customerName,
-    new RegExp(customerName),
-    isMobile,
-  );
-  if (isMobile) {
-    const box1 = await openRowSheet(
-      page,
-      packingForm.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
-    await box1.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box1, "Add box");
-  } else {
-    const card = packingForm.locator("tr.entry-row").first();
-    await card.getByLabel("Gross weight", { exact: true }).fill("10");
-    await card.getByLabel("Cones", { exact: true }).fill("10");
-  }
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
-  await expect(packingForm).toBeHidden();
-
-  // Every row action lives inside the row's three-dot menu now. The saved
-  // row may still be arriving: wait for its trigger before opening it.
-  const packMore = page.getByRole("button", {
-    name: `More actions for ${lotNo}`,
-    exact: true,
-  });
-  await expect(packMore).toBeVisible();
-  await packMore.click();
-  const printStickersBtn = page
-    .getByRole("menuitem", {
-      name: `Print stickers for ${lotNo}`,
-      exact: true,
-    })
-    .or(
-      page.getByRole("button", {
-        name: `Print stickers for ${lotNo}`,
-        exact: true,
-      }),
-    );
-  await printStickersBtn.first().click();
-  const stickerDialog = page.getByRole("dialog");
-  const stickerParty = stickerDialog.getByRole("combobox", {
-    name: "Party on stickers",
-    exact: true,
-  });
-  if (isMobile) {
-    await expect(stickerParty).toContainText(customerName);
-  } else {
-    await expect(stickerParty).toHaveValue(customerName);
-  }
-  await stickerDialog
-    .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
-    .click();
 
   // Create a challan without reference fields, then save and reopen it.
   await page.goto("/challans");
@@ -890,12 +554,15 @@ test("packing customer defaults stickers, challan saves without reference fields
     page,
     challanForm,
     "Party",
-    customerName,
-    new RegExp(customerName),
+    partyName,
+    new RegExp(partyName),
     isMobile,
   );
-  // Pick the packed box through the bulk checklist, not a per-row picker.
-  await pickPackedBoxByLot(page, challanForm, lotNo, isMobile);
+  await fillLooseChallanRow(page, challanForm, isMobile, {
+    lotNo: "KS-FIELDS-1",
+    gross: "10",
+    cones: "10",
+  });
 
   await expectNoReferences();
   await challanForm
@@ -1047,26 +714,29 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
 }) => {
   test.skip(!isMobile, "Phone row sheet only");
   await page.setViewportSize({ width: 412, height: 915 });
-  const { lotNo } = await seedDemoParties("KS-STEADY-1");
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await fillPackingLot(packingForm, lotNo);
-
-  // A new packing on phone starts empty: the first box comes from Add box.
-  const box1 = await openRowSheet(
+  await page.goto("/challans?task=new");
+  const challanForm = page.locator('[data-work-page="challan-form"]');
+  await challanForm
+    .getByRole("button", { name: "Add item", exact: true })
+    .tap();
+  const sheet = page.getByRole("dialog", { name: "Add item", exact: true });
+  await sheet.getByLabel("Lot number", { exact: true }).fill("KS-STEADY-1");
+  await pickOption(
     page,
-    packingForm.getByRole("button", { name: "Add box", exact: true }),
-    "Add box",
+    sheet,
+    "Denier / quality",
+    "150/48",
+    /^150\/48$/,
+    true,
   );
-  await box1.getByLabel("Cones", { exact: true }).fill("10");
-  const gross = box1.getByLabel("Gross weight", { exact: true });
+  await sheet.getByLabel("Cones", { exact: true }).fill("10");
+  const gross = sheet.getByLabel("Gross weight", { exact: true });
   await gross.tap();
   await gross.fill("12.5");
 
-  const tick = box1.getByRole("button", { name: "Add box", exact: true });
+  const tick = sheet.getByRole("button", { name: "Add item", exact: true });
   await tick.evaluate((button) => {
-    const sheet = button.closest('[data-slot="dialog-content"]');
+    const sheetEl = button.closest('[data-slot="dialog-content"]');
     const record: Record<
       string,
       { top: number; bottom: number; height: number }
@@ -1077,7 +747,7 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
       }
     ).__sheetBoxes = record;
     const capture = (phase: string) => {
-      const rect = sheet?.getBoundingClientRect();
+      const rect = sheetEl?.getBoundingClientRect();
       if (rect) {
         record[phase] = {
           top: rect.top,
@@ -1092,7 +762,7 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   });
 
   await tick.tap();
-  await expect(box1).toBeHidden();
+  await expect(sheet).toBeHidden();
 
   const boxes = await page.evaluate(
     () =>
@@ -1108,169 +778,18 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   expect(boxes?.pointerdown).toBeDefined();
   expect(boxes?.pointerup).toBeDefined();
   expect(boxes?.click).toEqual(boxes?.pointerdown);
-  await expect(packingForm.getByText(/10 cones/).first()).toBeVisible();
-  await expect(packingForm.getByText(/Gross 12\.5/).first()).toBeVisible();
+  const item1 = challanForm.getByRole("region", {
+    name: "Item 1",
+    exact: true,
+  });
+  await expect(item1).toContainText("10 cones");
+  await expect(item1).toContainText("12.5 kg net");
 });
-
-test("packing folds lot details into a summary disclosure and opens it on manual change or invalid save", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/packing?task=new");
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await expect(packingForm).toBeVisible();
-  const summary = packingForm.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
-  });
-  await expect(summary).toHaveAttribute("aria-expanded", "true");
-  const lotInput = packingForm.getByLabel("Lot number", { exact: true });
-  await expect(lotInput).toBeVisible();
-  // Order and Job work receive are optional links: they are offered, but a
-  // packing entry saves without either.
-  const orderLink = packingForm.getByRole("combobox", {
-    name: "Order",
-    exact: true,
-  });
-  const receiveLink = packingForm.getByRole("combobox", {
-    name: "Job work receive",
-    exact: true,
-  });
-  await expect(orderLink).toBeVisible();
-  await expect(orderLink).not.toHaveAttribute("aria-required", "true");
-  await expect(receiveLink).toBeVisible();
-  await expect(receiveLink).not.toHaveAttribute("aria-required", "true");
-
-  if (isMobile) {
-    const box1 = await openRowSheet(
-      page,
-      packingForm.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
-    await box1.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box1, "Add box");
-  } else {
-    const card = packingForm.locator("tr.entry-row").first();
-    await card.getByLabel("Gross weight", { exact: true }).fill("10");
-    await card.getByLabel("Cones", { exact: true }).fill("10");
-  }
-
-  await lotInput.evaluate((element) => element.removeAttribute("maxlength"));
-  await lotInput.fill("K".repeat(41));
-
-  // Collapse manually, then submit and confirm failed save opens the row and focuses Lot number.
-  await summary.click();
-  await expect(summary).toHaveAttribute("aria-expanded", "false");
-  await expect(
-    packingForm.getByLabel("Lot number", { exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
-  await expect(summary).toHaveAttribute("aria-expanded", "true");
-  await expect(
-    packingForm.getByText("Lot number must be 40 characters or fewer."),
-  ).toBeVisible();
-  await expect(
-    packingForm.getByLabel("Lot number", { exact: true }),
-  ).toBeFocused();
-});
-
-/** Prints by writing an iframe's srcdoc, so a test can read every page printed. */
-async function capturePrints(page: Page) {
-  await page.addInitScript(() => {
-    const captured: string[] = [];
-    (window as unknown as { __capturedPrints?: string[] }).__capturedPrints =
-      captured;
-    const descriptor = Object.getOwnPropertyDescriptor(
-      HTMLIFrameElement.prototype,
-      "srcdoc",
-    );
-    if (descriptor?.set) {
-      Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
-        configurable: true,
-        get() {
-          return descriptor.get?.call(this) ?? "";
-        },
-        set(value: string) {
-          captured.push(value);
-          descriptor.set?.call(this, value);
-        },
-      });
-    }
-    window.print = () => undefined;
-  });
-}
-
-/** Packs one box of `cones` cones, on the wide card or in the phone island. */
-async function packFirstBox(
-  page: Page,
-  form: ReturnType<Page["locator"]>,
-  isMobile: boolean,
-  gross: string,
-  cones: string,
-) {
-  if (isMobile) {
-    // A new packing on phone starts empty: the first box comes from Add box.
-    const box = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-    await box.getByLabel("Gross weight", { exact: true }).fill(gross);
-    await box.getByLabel("Cones", { exact: true }).fill(cones);
-    await saveRowSheet(box, "Add box");
-    return;
-  }
-  const card = form.locator("tr.entry-row").first();
-  await card.getByLabel("Gross weight", { exact: true }).fill(gross);
-  await card.getByLabel("Cones", { exact: true }).fill(cones);
-}
 
 test("a delivery challan takes several packed boxes in one pick", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo } = await seedDemoParties("KS-PICK-1");
-
-  // Two packed boxes in one entry, both still free for a challan.
-  await page.goto("/packing?task=new");
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await expect(packingForm).toBeVisible();
-  await fillPackingLot(packingForm, lotNo);
-  if (isMobile) {
-    const box1 = await openRowSheet(
-      page,
-      packingForm.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
-    await box1.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box1, "Add box");
-    const box2 = await openRowSheet(
-      page,
-      packingForm.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-    // A new box repeats the cones of the box before it.
-    await expect(box2.getByLabel("Cones", { exact: true })).toHaveValue("10");
-    await box2.getByLabel("Gross weight", { exact: true }).fill("12");
-    await saveRowSheet(box2, "Add box");
-  } else {
-    const cards = packingForm.locator("tr.entry-row");
-    await cards.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
-    await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
-    await packingForm
-      .getByRole("button", { name: "Add box", exact: true })
-      .click();
-    // A new box repeats the cones of the box before it.
-    await expect(cards.nth(1).getByLabel("Cones", { exact: true })).toHaveValue(
-      "10",
-    );
-    await cards.nth(1).getByLabel("Gross weight", { exact: true }).fill("12");
-  }
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
-  await expect(packingForm).toBeHidden();
-
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await expect(challanForm).toBeVisible();
@@ -1327,9 +846,7 @@ test("a delivery challan takes several packed boxes in one pick", async ({
     }),
   ).toBeVisible();
 
-  // The seeded test workspace already holds free packed boxes, so the checklist is
-  // read from the same stock the form sees, and only this entry's boxes are
-  // picked from it.
+  // The seeded workspace holds two free cartons from a Job Work Receive.
   const stockResponse = await demoApi.request(
     "http://localhost/api/challans/stock?company=demo-company",
   );
@@ -1341,15 +858,13 @@ test("a delivery challan takes several packed boxes in one pick", async ({
     }[];
   };
   const pickable = stock.filter((item) => item.box);
-  const picked = pickable.filter((item) => item.lotNo === lotNo);
-  expect(picked).toHaveLength(2);
+  expect(pickable.length).toBeGreaterThanOrEqual(2);
+  const picked = pickable.slice(0, 2);
   const pickedBoxNos = picked.map((item) => item.box?.boxNo ?? "");
   await challanForm
     .getByRole("button", { name: "Pick packed boxes", exact: true })
     .click();
-  const checklist = isMobile
-    ? page.getByRole("dialog", { name: "Pick packed boxes", exact: true })
-    : page.locator('[data-slot="popover-content"]:visible');
+  const checklist = packedChecklist(page, isMobile);
   const boxes = checklist.getByRole("checkbox");
   await expect(boxes).toHaveCount(pickable.length);
   for (const boxNo of pickedBoxNos) {
@@ -1370,196 +885,10 @@ test("a delivery challan takes several packed boxes in one pick", async ({
   await expect(itemRow("Item 3")).toHaveCount(0);
 });
 
-test("Save & print stickers opens the sticker popup and never prints by itself", async ({
-  page,
-  isMobile,
-}) => {
-  await capturePrints(page);
-  const { lotNo } = await seedDemoParties("KS-STICK-1");
-
-  await page.goto("/packing?task=new");
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await expect(packingForm).toBeVisible();
-  // A blank starting box has nothing to print, so the action waits for it.
-  await expect(
-    page.getByRole("button", { name: "Save & print stickers", exact: true }),
-  ).toHaveCount(0);
-  await fillPackingLot(packingForm, lotNo);
-  await packFirstBox(page, packingForm, isMobile, "10", "10");
-
-  await page
-    .getByRole("button", { name: "Save & print stickers", exact: true })
-    .click();
-  await expect(packingForm).toBeHidden();
-
-  // The owner's rule: the popup always opens and never prints on its own.
-  const stickerDialog = page.getByRole("dialog", {
-    name: "Print stickers",
-    exact: true,
-  });
-  await expect(stickerDialog).toBeVisible();
-  await expect(
-    stickerDialog.getByRole("combobox", {
-      name: "Party on stickers",
-      exact: true,
-    }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { __capturedPrints?: string[] }).__capturedPrints
-          ?.length ?? 0,
-    ),
-  ).toBe(0);
-  await stickerDialog
-    .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
-    .click();
-  await expect(stickerDialog).toBeHidden();
-});
-
-test("a failed Save & print never arms the next plain Save to print", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide box cards keep the invalid box on screen.");
-  await capturePrints(page);
-  const { lotNo } = await seedDemoParties("KS-STICK-2");
-
-  await page.goto("/packing?task=new");
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await expect(packingForm).toBeVisible();
-  await fillPackingLot(packingForm, lotNo);
-  // Cones without a gross weight: printable, but not yet valid to save.
-  await packFirstBox(page, packingForm, isMobile, "", "10");
-  await page
-    .getByRole("button", { name: "Save & print stickers", exact: true })
-    .click();
-  // Validation stops the save on the form; nothing is saved or printed.
-  await expect(packingForm).toBeVisible();
-  await expect(
-    page.getByRole("dialog", { name: "Print stickers", exact: true }),
-  ).toHaveCount(0);
-
-  await packFirstBox(page, packingForm, isMobile, "10", "10");
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
-  await expect(packingForm).toBeHidden();
-
-  // The plain save must not spend the failed print request.
-  await expect(
-    page.getByRole("dialog", { name: "Print stickers", exact: true }),
-  ).toHaveCount(0);
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { __capturedPrints?: string[] }).__capturedPrints
-          ?.length ?? 0,
-    ),
-  ).toBe(0);
-});
-
-test("packing tare items drive formula tare, direct override and Use formula", async ({
-  page,
-  isMobile,
-}) => {
-  const { lotNo } = await seedDemoParties("KS-TARE-1");
-  await page.goto("/packing?task=new");
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await expect(packingForm).toBeVisible();
-  await fillPackingLot(packingForm, lotNo);
-  await expect(
-    packingForm.getByRole("checkbox", { name: /Manual/i }),
-  ).toHaveCount(0);
-  await expect(
-    packingForm.getByRole("group", { name: "Weight unit", exact: true }),
-  ).toHaveCount(0);
-
-  await pickTareItems(
-    page,
-    packingForm,
-    [/^Paper tube · 0\.025 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
-    isMobile,
-  );
-  const strip = packingForm.getByRole("button", { name: /^Tare items/ });
-  await expect(strip).toContainText("2 items");
-
-  let boxScope: Locator;
-  if (isMobile) {
-    boxScope = await openRowSheet(
-      page,
-      packingForm.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
-    );
-  } else {
-    boxScope = packingForm.locator("tr.entry-row").first();
-  }
-  const gross = boxScope.getByLabel("Gross weight", { exact: true });
-  const cones = boxScope.getByLabel("Cones", { exact: true });
-  const base = boxScope.getByLabel("Base tare", { exact: true });
-  const tare = boxScope.getByLabel("Tare weight", { exact: true });
-  await expect(base).toHaveAttribute("placeholder", "0");
-  await gross.fill("10");
-  await cones.fill("10");
-  await base.fill("0.5");
-  await expect(tare).toHaveValue("2.61");
-  const net = isMobile
-    ? boxScope.locator("output.draft-derived-value").last()
-    : boxScope.locator("output.entry-cell-derived");
-  await expectLockedMutedNet(net, "7.39");
-
-  const breakdown = boxScope.getByRole("button", {
-    name: "Tare breakdown",
-    exact: true,
-  });
-  let popover = await openTareBreakdown(page, breakdown, isMobile);
-  await expect(popover).toContainText("Paper tube (0.025 kg) x 10 = 0.25 kg");
-  await expect(popover).toContainText("Carton (1.86 kg, per row)");
-  await expect(popover).toContainText("Base tare (0.5 kg)");
-  await expect(popover).toContainText("Total = 2.61 kg");
-  await closeTareBreakdown(page, breakdown, popover, isMobile);
-
-  // Typing Tare directly fixes it, and blank reads as zero.
-  await tare.fill("1.5");
-  await expect(tare).toHaveValue("1.5");
-  await expect(net).toContainText("8.5");
-  popover = await openTareBreakdown(page, breakdown, isMobile);
-  await expect(popover).toContainText("Entered directly: 1.5 kg");
-  await closeTareBreakdown(page, breakdown, popover, isMobile);
-  await tare.fill("");
-  await expect(tare).toHaveValue("");
-  await expect(net).toContainText("10");
-  popover = await openTareBreakdown(page, breakdown, isMobile);
-  await expect(popover).toContainText("Entered directly: 0 kg");
-  await popover
-    .getByRole("button", { name: "Use formula", exact: true })
-    .click();
-  await expect(popover).toBeHidden();
-  await expect(tare).toHaveValue("2.61");
-  await expect(net).toContainText("7.39");
-
-  if (isMobile) await saveRowSheet(boxScope, "Add box");
-});
-
 test("challan tare items drive loose rows while picked packed boxes keep their own tare", async ({
   page,
   isMobile,
 }) => {
-  const { lotNo } = await seedDemoParties("KS-CH-TARE");
-
-  // Save a packing box whose tare is Paper tube x 10 + Carton = 2.11 kg.
-  await page.goto("/packing?task=new");
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  await expect(packingForm).toBeVisible();
-  await fillPackingLot(packingForm, lotNo);
-  await pickTareItems(
-    page,
-    packingForm,
-    [/^Paper tube · 0\.025 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
-    isMobile,
-  );
-  await packFirstBox(page, packingForm, isMobile, "10", "10");
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
-  await expect(packingForm).toBeHidden();
-
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await expect(challanForm).toBeVisible();
@@ -1641,16 +970,16 @@ test("challan tare items drive loose rows while picked packed boxes keep their o
 
   if (isMobile) await saveRowSheet(rowScope, "Add item");
 
-  // A picked packed box keeps its saved 2.11 kg tare and ignores the header
+  // A picked packed box keeps its saved 0.4 kg tare and ignores the header
   // tare items and its own base tare (which stays hidden).
-  await pickPackedBoxByLot(page, challanForm, lotNo, isMobile);
+  await pickPackedBoxByBoxNo(page, challanForm, "BOX-401", isMobile);
   let packedScope: Locator;
   if (isMobile) {
     const packedCard = challanForm.getByRole("region", {
       name: "Item 2",
       exact: true,
     });
-    await expect(packedCard).toContainText(lotNo);
+    await expect(packedCard).toContainText("BOX-401");
     packedScope = await openRowSheet(
       page,
       packedCard.getByRole("button", { name: "Edit item 2", exact: true }),
@@ -1663,7 +992,7 @@ test("challan tare items drive loose rows while picked packed boxes keep their o
   const packedTare = packedScope.getByLabel(`Tare weight${packedSuffix}`, {
     exact: true,
   });
-  await expect(packedTare).toHaveValue("2.11");
+  await expect(packedTare).toHaveValue("0.4");
   await expect(packedTare).toHaveAttribute("readonly", "");
   await expect(
     packedScope.getByLabel(`Base tare${packedSuffix}`, { exact: true }),
@@ -1674,72 +1003,16 @@ test("challan tare items drive loose rows while picked packed boxes keep their o
   const packedNet = isMobile
     ? packedScope.locator("output.draft-derived-value").last()
     : packedScope.locator("div.entry-cell-derived");
-  await expectLockedMutedNet(packedNet, "7.89");
+  await expectLockedMutedNet(packedNet, "12.6");
   const packedBreakdown = packedScope.getByRole("button", {
     name: `Tare breakdown${packedSuffix}`,
     exact: true,
   });
   popover = await openTareBreakdown(page, packedBreakdown, isMobile);
-  await expect(popover).toContainText("From packed box: 2.11 kg");
+  await expect(popover).toContainText("From packed box: 0.4 kg");
   await expect(popover).not.toContainText("PVC tube");
   await expect(popover).not.toContainText("Base tare");
   await closeTareBreakdown(page, packedBreakdown, popover, isMobile);
-});
-
-test("the phone box island walks Enter through the weighing sequence and Add & next repeats the box", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "The row island is a phone control.");
-  await page.goto("/packing?task=new");
-  await page.getByRole("button", { name: "Add box", exact: true }).tap();
-  const sheet = page.getByRole("dialog", { name: "Add box", exact: true });
-  const gross = sheet.getByLabel("Gross weight", { exact: true });
-  const base = sheet.getByLabel("Base tare", { exact: true });
-  const tare = sheet.getByLabel("Tare weight", { exact: true });
-  const cones = sheet.getByLabel("Cones", { exact: true });
-  await expect(
-    sheet.getByLabel("Enter tare manually", { exact: true }),
-  ).toHaveCount(0);
-  await expect(sheet.getByRole("checkbox", { name: /Manual/i })).toHaveCount(0);
-  await gross.fill("10");
-  // Gross -> Base tare -> Tare; the read-only Net is an output, so Enter then
-  // reaches Cones.
-  await gross.press("Enter");
-  await expect(base).toBeFocused();
-  await base.fill("0.2");
-  await base.press("Enter");
-  await expect(tare).toBeFocused();
-  await tare.fill("0.5");
-  await tare.press("Enter");
-  await expect(cones).toBeFocused();
-  await cones.fill("8");
-
-  await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
-  // The island stays open on the next box, with its cones carried.
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByLabel("Cones", { exact: true })).toHaveValue("8");
-  await expect(sheet.getByLabel("Gross weight", { exact: true })).toBeFocused();
-});
-
-test("wide Add box puts the cursor on the new box's gross weight", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide layouts keep box rows inline.");
-  await page.goto("/packing?task=new");
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  const cards = packingForm.locator("tr.entry-row");
-  await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
-  await packingForm
-    .getByRole("button", { name: "Add box", exact: true })
-    .click();
-  await expect(cards.nth(1).getByLabel("Cones", { exact: true })).toHaveValue(
-    "10",
-  );
-  await expect(
-    cards.nth(1).getByLabel("Gross weight", { exact: true }),
-  ).toBeFocused();
 });
 
 test("the phone challan island offers Add & next on a new item and keeps an invalid draft open", async ({

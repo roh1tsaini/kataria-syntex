@@ -396,13 +396,13 @@ test("compact values, wrapped values, actions and suffixes stay readable at doub
   }
 });
 
-test("packing tare controls and kg suffixes fit every skin and larger text", async ({
+test("challan tare controls and kg suffixes fit every skin and larger text", async ({
   page,
   isMobile,
 }) => {
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const form = page.locator(`[data-work-page="packing-form"]`);
+  await page.goto("/challans");
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const form = page.locator(`[data-work-page="challan-form"]`);
   await expect(
     form.getByRole("group", { name: "Weight unit", exact: true }),
   ).toHaveCount(0);
@@ -443,9 +443,9 @@ test("packing tare controls and kg suffixes fit every skin and larger text", asy
     await checkAcrossSkins(async () => {
       await expectTextFits(tareStrip);
     });
-    await form.getByRole("button", { name: "Add box", exact: true }).click();
+    await form.getByRole("button", { name: "Add item", exact: true }).click();
     const suffixScope = page.getByRole("dialog", {
-      name: "Add box",
+      name: "Add item",
       exact: true,
     });
     await expect(suffixScope).toBeVisible();
@@ -660,6 +660,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
 test("master fields reset visible searches, retain all options and wrap long names when adding", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const longName = `Packaging and dyeing yarn supplier ${"LongSupplierName".repeat(5)}`;
   const created = await demoApi.request("http://demo.test/api/parties", {
@@ -670,23 +671,26 @@ test("master fields reset visible searches, retain all options and wrap long nam
     }),
   });
   expect(created.status).toBe(201);
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const form = page.locator(`[data-work-page="packing-form"]`);
-  const customer = form.getByRole("combobox", {
-    name: "Customer",
+  await page.goto("/challans?task=new");
+  const form = page.locator(`[data-work-page="challan-form"]`);
+  const party = form.getByRole("combobox", {
+    name: "Party",
     exact: true,
   });
-  await customer.fill("Shah");
+  await party.fill("Shah");
   await expect(
     page.getByRole("option").filter({ hasText: "Shah Textiles" }),
   ).toHaveCount(1);
-  await page.getByRole("option").filter({ hasText: "Shah Textiles" }).click();
-  await customer.fill("A new yarn packaging customer");
+  const shah = page.getByRole("option").filter({ hasText: "Shah Textiles" });
+  if (isMobile) await shah.tap();
+  else await shah.click();
+  const newCustomerName = "A new yarn packaging customer";
+  await party.fill(newCustomerName);
   const add = page.getByRole("option", { name: /Add “A new yarn packaging/ });
   await expectTextFits(add);
-  await add.click();
-  await expect(customer).toHaveValue("A new yarn packaging customer");
+  if (isMobile) await add.tap();
+  else await add.click();
+  await expect(party).toHaveValue(newCustomerName);
 });
 
 test("sort pickers open as in-context lists that keep the register and draft visible; Escape returns focus", async ({

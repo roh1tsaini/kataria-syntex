@@ -1,22 +1,14 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
-import {
-  packingBoxWeights,
-  roundKg3,
-} from "@kataria-syntex/shared/packing-challan-core";
-import type {
-  JobWorkPendingStatus,
-  ReceiveStockChoice,
-} from "@kataria-syntex/shared/packing-challan-core";
+import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
+import type { JobWorkPendingStatus } from "@kataria-syntex/shared/packing-challan-core";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-  PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import type { AuthContext } from "../auth/session";
 import { businessTransaction } from "../auth/permissions";
@@ -515,196 +507,13 @@ export async function hydrateJobWorkSends(
   }));
 }
 
-/**
- * Good (non-reject) net kilograms a Packing record pulled back through its
- * Receive link. Reject cartons never counted as good receive stock, so they
- * stay out of both the progress read and the over-packing check.
- */
-function packingGoodKg(record: PackingRecord): number {
-  return record.boxes.reduce(
-    (total, box) =>
-      box.isReject
-        ? total
-        : roundKg3(total + packingBoxWeights(box, record.tareItems).netKg),
-    0,
-  );
-}
-
-/**
- * Packing progress for receives: what Packing has already pulled back in
- * through the Receive link, and what is still waiting to be packed.
- */
+/** Job-work receives carry their packed rows directly; keep the hydration
+ * seam as a pass-through for register and detail readers. */
 export async function hydrateJobWorkReceives(
-  db: Db,
+  _db: Db,
   records: JobWorkReceiveRecord[],
 ): Promise<JobWorkReceiveRecord[]> {
-  if (!records.length) return records;
-  const company = records[0]?.companyId;
-  if (!company) return records;
-  const ids = records.map((record) => record.id);
-  const packingRows = await db
-    .select({ data: operationRecords.data })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.kind, "packing"),
-        eq(operationRecords.companyId, company),
-        isNull(operationRecords.deletedAt),
-        inArray(
-          sql`json_unquote(json_extract(${operationRecords.data}, '$.sourceReceiveId'))`,
-          ids,
-        ),
-      ),
-    );
-  const packed = new Map<string, number>();
-  for (const row of packingRows) {
-    try {
-      const parsed = packingRecordSchema.safeParse(JSON.parse(row.data));
-      if (!parsed.success || !parsed.data.sourceReceiveId) continue;
-      packed.set(
-        parsed.data.sourceReceiveId,
-        roundKg3(
-          (packed.get(parsed.data.sourceReceiveId) ?? 0) +
-            packingGoodKg(parsed.data),
-        ),
-      );
-    } catch {
-      // A corrupt legacy row never blocks the receive register.
-    }
-  }
-  return records.map((receive) => {
-    const packedKg = receive.alreadyPacked
-      ? receive.totalGoodKg
-      : (packed.get(receive.id) ?? 0);
-    return {
-      ...receive,
-      packedKg,
-      remainingToPackKg: roundKg3(Math.max(0, receive.totalGoodKg - packedKg)),
-    };
-  });
-}
-
-/**
- * Packing pulled back against one receive may never exceed the good weight
- * that receive brought in. Every live Packing record naming the receive
- * counts, except the record being edited, whose stored boxes the save
- * replaces; the incoming record's own good boxes count toward the total.
- */
-export async function assertPackingFitsReceive(
-  tx: Transaction,
-  company: string,
-  receive: JobWorkReceiveRecord,
-  record: PackingRecord,
-  excludeId: string | null,
-): Promise<void> {
-  const rows = await tx
-    .select({ id: operationRecords.id, data: operationRecords.data })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.kind, "packing"),
-        eq(operationRecords.companyId, company),
-        isNull(operationRecords.deletedAt),
-        eq(
-          sql`json_unquote(json_extract(${operationRecords.data}, '$.sourceReceiveId'))`,
-          receive.id,
-        ),
-        excludeId ? ne(operationRecords.id, excludeId) : undefined,
-      ),
-    )
-    .for("update");
-  let packedKg = packingGoodKg(record);
-  for (const row of rows) {
-    try {
-      const parsed = packingRecordSchema.safeParse(JSON.parse(row.data));
-      if (parsed.success) {
-        packedKg = roundKg3(packedKg + packingGoodKg(parsed.data));
-      }
-    } catch {
-      // A corrupt legacy row never blocks the save.
-    }
-  }
-  if (packedKg > roundKg3(receive.totalGoodKg + 0.001)) {
-    throw new RegisterError("operation_job_work_unavailable");
-  }
-}
-
-function uniqueText(values: readonly (string | null)[]): string {
-  return [
-    ...new Set(values.filter((value): value is string => Boolean(value))),
-  ].join(", ");
-}
-
-/**
- * Receives Packing can pull back in: live records with good weight still left
- * to pack, newest first, optionally narrowed by words. The SQL read stays
- * uncapped because the "still left to pack" test needs the packing links; a
- * limit here would drop older open receives behind newer packed ones.
- */
-export async function listReceiveStock(
-  db: Db,
-  _user: AuthContext,
-  companyId: string,
-  search?: string,
-  limit = 50,
-): Promise<ReceiveStockChoice[]> {
-  const bounded = Math.max(1, Math.min(200, Math.trunc(limit) || 50));
-  const words = registerWords(search);
-  const rows = await db
-    .select({ id: operationRecords.id, data: operationRecords.data })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.kind, "job_work_receive"),
-        eq(operationRecords.companyId, companyId),
-        isNull(operationRecords.deletedAt),
-        ...words.map((word) =>
-          containsWord(
-            word,
-            operationRecords.date,
-            sql`json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))`,
-            sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
-            sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
-            sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
-            sql`cast(json_extract(${operationRecords.data}, '$.rows[*].denier') as char)`,
-            sql`cast(json_extract(${operationRecords.data}, '$.rows[*].colorLabel') as char)`,
-          ),
-        ),
-      ),
-    )
-    .orderBy(desc(operationRecords.date), desc(operationRecords.id));
-  const receives = rows.flatMap((row) => {
-    try {
-      const parsed = jobWorkReceiveRecordSchema.safeParse(JSON.parse(row.data));
-      return parsed.success ? [parsed.data] : [];
-    } catch {
-      return [];
-    }
-  });
-  const hydrated = await hydrateJobWorkReceives(db, receives);
-  return hydrated
-    .filter(
-      (receive) =>
-        !receive.alreadyPacked && (receive.remainingToPackKg ?? 0) > 0,
-    )
-    .slice(0, bounded)
-    .map((receive) => ({
-      id: receive.id,
-      receiveNo: receive.receiveNo,
-      date: receive.date,
-      jobWorkerId: receive.jobWorkerId,
-      jobWorkerName: receive.jobWorkerName,
-      orderId: receive.orderId,
-      orderNo: receive.orderNo,
-      lotNo: uniqueText(receive.rows.map((row) => row.lotNo)),
-      denier: uniqueText(receive.rows.map((row) => row.denier)),
-      colorId: receive.rows.find((row) => row.colorId)?.colorId ?? null,
-      colorLabel: uniqueText(receive.rows.map((row) => row.colorLabel)),
-      goodKg: receive.totalGoodKg,
-      packedKg: receive.packedKg ?? 0,
-      remainingKg: receive.remainingToPackKg ?? 0,
-      cones: receive.totalCones,
-    }));
+  return records;
 }
 
 async function lockCompany(tx: Transaction, company: string): Promise<void> {

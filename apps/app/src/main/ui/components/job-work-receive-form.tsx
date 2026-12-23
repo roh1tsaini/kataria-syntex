@@ -11,8 +11,8 @@ import {
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Plus, Trash, TriangleAlert } from "lucide-react";
 import {
-  packingBoxTareBreakdown,
   roundKg3,
+  tareBreakdown,
   type TareBreakdown,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
@@ -166,7 +166,7 @@ function receiveRowMetrics(
     rawCones >= 0
       ? rawCones
       : 0;
-  const breakdown = packingBoxTareBreakdown(row, tareItems);
+  const breakdown = tareBreakdown(row, tareItems);
   const netKg = grossKg === null ? null : breakdown.netKg;
   return {
     cones,

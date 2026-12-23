@@ -59,9 +59,6 @@ export function toOverviewLaneSeed(
         count: data.summary.jobWorkCount,
         job_work: data.job_work,
       };
-    case "packing":
-      if (!data.packing || data.summary.packingCount === null) return null;
-      return { lane, count: data.summary.packingCount, packing: data.packing };
     case "challans":
       if (!data.challans || data.summary.challansCount === null) return null;
       return {
@@ -79,8 +76,6 @@ function overviewLaneSlice(page: OverviewLanePage) {
       return page.orders;
     case "job_work":
       return page.job_work;
-    case "packing":
-      return page.packing;
     case "challans":
       return page.challans;
   }
@@ -95,12 +90,7 @@ export function overviewInitialQuery(
     queryKey: overviewKeys.initial(account, companyId, q),
     queryFn: async ({ signal }) => {
       const data = await fetchOverview(companyId ?? "", q || undefined, signal);
-      for (const lane of [
-        "orders",
-        "job_work",
-        "packing",
-        "challans",
-      ] as const) {
+      for (const lane of ["orders", "job_work", "challans"] as const) {
         const seed = toOverviewLaneSeed(lane, data);
         if (!seed) continue;
         const laneKey = overviewKeys.lane(account, companyId, lane, q);

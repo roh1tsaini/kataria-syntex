@@ -277,13 +277,12 @@ test("the register loading skeleton knows the board statically and every column 
   const columnsEnd = source.indexOf("\n};", columnsStart);
   expect(columnsStart).toBeGreaterThanOrEqual(0);
   const columns = source.slice(columnsStart, columnsEnd);
-  expect(columns).toContain("packing:");
+  expect(columns).toContain("challan:");
 });
 
 test("mounted register pages never swap in a toolbar skeleton", () => {
   for (const page of [
     "orders.tsx",
-    "packing.tsx",
     "challans.tsx",
     "color-recipes.tsx",
     "masters.tsx",
@@ -1044,11 +1043,13 @@ test("the work layer placeholder paints the page's real heading and action", () 
   // The challan history layer knows its copy before the record loads, so it
   // passes the real title instead of leaving a bar.
   const page = readSource("..", "pages", "challans.tsx");
-  const callAt = page.indexOf("<WorkLayerSkeleton");
+  const historyTitleAt = page.indexOf('title="Change history"');
   expect(
-    callAt,
-    "the challan layers still use the placeholder",
+    historyTitleAt,
+    "the challan history layer still uses the placeholder",
   ).toBeGreaterThan(0);
+  const callAt = page.lastIndexOf("<WorkLayerSkeleton", historyTitleAt);
+  expect(callAt).toBeGreaterThan(0);
   const call = page.slice(callAt, page.indexOf("/>", callAt));
   expect(
     call,

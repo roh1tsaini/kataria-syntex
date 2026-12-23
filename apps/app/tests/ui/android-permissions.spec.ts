@@ -91,10 +91,10 @@ test("setup never opens when every permission is already allowed", async ({
   page,
 }) => {
   await page.goto(
-    "/packing?androidPermissions=1&permCamera=granted&permInstallPackages=granted",
+    "/challans?androidPermissions=1&permCamera=granted&permInstallPackages=granted",
   );
   await expect(
-    page.getByRole("button", { name: "New packing", exact: true }),
+    page.getByRole("button", { name: "New challan", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".perm-setup")).toHaveCount(0);
 });

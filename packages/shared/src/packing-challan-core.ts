@@ -1,5 +1,5 @@
 import { tareItemFormulaKg, type TareAppliesTo } from "./master-normalize";
-import type { PackingFields, TareItemSnapshot } from "./packing-challan";
+import type { TareItemSnapshot } from "./packing-challan";
 import { formatKgInput, parseKg, roundKg } from "./weight";
 
 export {
@@ -85,7 +85,6 @@ export type ChallanSeriesSetting = {
   nextNumber: string;
 };
 
-export type PackingSortKey = "date" | "lotNo" | "netKg";
 export type ChallanSortKey = "date" | "challanNo" | "partyName" | "netKg";
 export const JOB_WORK_SEND_SORT_KEYS = [
   "date",
@@ -115,15 +114,6 @@ export type OperationCursor = {
   value?: string | number | null;
 };
 
-export type PackingSummary = {
-  total: number;
-  count: number;
-  totalBoxes: number;
-  rejectBoxes: number;
-  rejectNetKg?: number;
-  totalNetKg: number;
-};
-
 export type ChallanSummary = {
   total: number;
   count: number;
@@ -150,20 +140,9 @@ export type JobWorkReceiveSummary = {
 
 /** The register summary each operation kind returns with its page. */
 export type OperationSummary = {
-  packing: PackingSummary;
   challan: ChallanSummary;
   job_work_send: JobWorkSendSummary;
   job_work_receive: JobWorkReceiveSummary;
-};
-
-export type PackingRegisterCriteria = {
-  company: string;
-  q?: string;
-  first?: string;
-  last?: string;
-  rejectOnly?: boolean;
-  sort: PackingSortKey;
-  direction: "asc" | "desc";
 };
 
 export type ChallanRegisterCriteria = {
@@ -231,7 +210,7 @@ function parseCones(value: string | number): number {
 }
 
 /**
- * One tare calculation for packing boxes, challan rows and receive rows.
+ * One tare calculation for challan rows and receive rows.
  * A packed row (non-empty sourceBatchId) keeps its locked saved lessKg and
  * ignores tareItems and baseTareKg. A direct override (non-null lessKg) uses
  * the typed lessKg but still computes the formula so edit mode can offer
@@ -293,14 +272,7 @@ export function tareBreakdown(
   };
 }
 
-export function packingBoxTareBreakdown(
-  box: TareRowInput,
-  tareItems: readonly TareItemSnapshot[] = [],
-): TareBreakdown {
-  return tareBreakdown(box, tareItems);
-}
-
-export function packingBoxWeights(
+export function boxWeights(
   box: TareRowInput,
   tareItems: readonly TareItemSnapshot[] = [],
 ) {
@@ -310,56 +282,6 @@ export function packingBoxWeights(
     lessKg: breakdown.lessKg,
     cones: breakdown.cones,
     netKg: breakdown.netKg,
-  };
-}
-
-export type PackingTotals = {
-  totalBoxes: number;
-  totalCones: number;
-  totalGrossKg: number;
-  totalLessKg: number;
-  totalNetKg: number;
-  rejectBoxes: number;
-  rejectNetKg: number;
-};
-
-/**
- * Packing totals for the boxes that count as packed stock. Reject boxes stay
- * in-app information only: their count and net weight are reported
- * separately, never added to the packed totals.
- */
-export function packingTotals(
-  boxes: readonly PackingFields["boxes"][number][],
-  tareItems: readonly TareItemSnapshot[] = [],
-): PackingTotals {
-  let totalBoxes = 0;
-  let totalCones = 0;
-  let totalGrossKg = 0;
-  let totalLessKg = 0;
-  let totalNetKg = 0;
-  let rejectBoxes = 0;
-  let rejectNetKg = 0;
-  for (const box of boxes) {
-    const weights = packingBoxWeights(box, tareItems);
-    if (box.isReject) {
-      rejectBoxes += 1;
-      rejectNetKg += weights.netKg;
-      continue;
-    }
-    totalBoxes += 1;
-    totalCones += weights.cones;
-    totalGrossKg += weights.grossKg;
-    totalLessKg += weights.lessKg;
-    totalNetKg += weights.netKg;
-  }
-  return {
-    totalBoxes,
-    totalCones,
-    totalGrossKg: roundKg(totalGrossKg),
-    totalLessKg: roundKg(totalLessKg),
-    totalNetKg: roundKg(totalNetKg),
-    rejectBoxes,
-    rejectNetKg: roundKg(rejectNetKg),
   };
 }
 
@@ -392,23 +314,11 @@ export function directRowWeights(
 }
 
 export const OPERATION_KINDS = [
-  "packing",
   "challan",
   "job_work_send",
   "job_work_receive",
 ] as const;
 export type OperationKind = (typeof OPERATION_KINDS)[number];
-
-/**
- * What a packed box is doing now: free in the pool, out with a job worker, on
- * a sales challan, or a reject. `ref*` names the document holding it.
- */
-export type BoxAllocationStatus = {
-  status: "available" | "sent_to_jw" | "on_challan" | "reject";
-  refId: string | null;
-  refNo: string | null;
-  refKind: "job_work_send" | "challan" | null;
-};
 
 export type StockChoice = {
   id: string;
@@ -420,25 +330,6 @@ export type StockChoice = {
   orderId?: string | null;
   orderNo?: string | null;
   customerId?: string | null;
-  sourceKind?: "packing" | "job_work_receive";
+  sourceKind?: "job_work_receive";
   sourceRecordId?: string;
-};
-
-/** A received job-work lot Packing can pull back in through its Receive link. */
-export type ReceiveStockChoice = {
-  id: string;
-  receiveNo: string;
-  date: string;
-  jobWorkerId: string;
-  jobWorkerName: string;
-  orderId: string | null;
-  orderNo: string;
-  lotNo: string;
-  denier: string;
-  colorId: string | null;
-  colorLabel: string;
-  goodKg: number;
-  packedKg: number;
-  remainingKg: number;
-  cones: number;
 };

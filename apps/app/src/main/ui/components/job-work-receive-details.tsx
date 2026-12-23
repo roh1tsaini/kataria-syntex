@@ -1,6 +1,5 @@
 import {
   FileSpreadsheet,
-  PackageCheck,
   PencilLine,
   RotateCcwClock,
   Trash,
@@ -9,8 +8,8 @@ import { Link } from "react-router-dom";
 import { fmtCount, fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
-  packingBoxTareBreakdown,
-  packingBoxWeights,
+  boxWeights,
+  tareBreakdown,
 } from "@kataria-syntex/shared/packing-challan-core";
 import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/packing-challan";
 import { Badge } from "./ui/badge";
@@ -44,8 +43,6 @@ export function JobWorkReceiveDetails({
   onDelete: (record: JobWorkReceiveRecord) => void;
 }) {
   const financialYear = record.financialYear || financialYearLabel(record.date);
-  const packedKg = record.packedKg ?? 0;
-  const remainingKg = record.remainingToPackKg ?? record.totalGoodKg;
   const locked = new Set(lockedBoxIds);
   const sentKg = typeof linkedSendSentKg === "number" ? linkedSendSentKg : null;
   const cumulativeReceivedKg =
@@ -79,14 +76,6 @@ export function JobWorkReceiveDetails({
     >
       <FileSpreadsheet aria-hidden="true" />
       Make challan
-    </Button>
-  ) : remainingKg > 0 ? (
-    <Button
-      nativeButton={false}
-      render={<Link to={`/packing?task=new&receiveId=${record.id}`} />}
-    >
-      <PackageCheck aria-hidden="true" />
-      Pack
     </Button>
   ) : null;
   const primary = (
@@ -141,26 +130,6 @@ export function JobWorkReceiveDetails({
           </div>
         </div>
         <dl className="job-facts">
-          <div>
-            <dt>Packed</dt>
-            <dd>
-              {packedKg > 0 ? (
-                <KgValue kg={packedKg} />
-              ) : (
-                <MutedValue>Nothing yet</MutedValue>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Remaining to pack</dt>
-            <dd>
-              {remainingKg > 0 ? (
-                <KgValue kg={remainingKg} />
-              ) : (
-                <MutedValue>All packed</MutedValue>
-              )}
-            </dd>
-          </div>
           <div>
             <dt>Worker challan no</dt>
             <dd>
@@ -226,8 +195,8 @@ export function JobWorkReceiveDetails({
       <section className="job-section" aria-label="Received rows">
         <h2 className="job-detail-title">Rows</h2>
         {record.rows.map((row, index) => {
-          const weights = packingBoxWeights(row, record.tareItems);
-          const breakdown = packingBoxTareBreakdown(row, record.tareItems);
+          const weights = boxWeights(row, record.tareItems);
+          const breakdown = tareBreakdown(row, record.tareItems);
           const rowLabel = row.boxNo || `Row ${index + 1}`;
           const used = row.batchId ? locked.has(row.batchId) : false;
           return (

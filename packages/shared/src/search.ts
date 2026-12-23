@@ -18,7 +18,6 @@ export const searchHitSchema = object({
 });
 export const searchResponseSchema = object({
   orders: array(searchHitSchema),
-  packing: array(searchHitSchema),
   job_work: array(searchHitSchema),
   challans: array(searchHitSchema),
   masters: array(searchHitSchema),

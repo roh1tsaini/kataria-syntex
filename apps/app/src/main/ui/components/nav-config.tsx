@@ -2,7 +2,6 @@ import {
   House,
   ClipboardList,
   BookOpen,
-  PackageCheck,
   Repeat,
   FileSpreadsheet,
   BarChart3,
@@ -33,11 +32,6 @@ export const SECTIONS: NavSection[] = [
         to: "/orders",
         label: "Orders",
         icon: ClipboardList,
-      },
-      {
-        to: "/packing",
-        label: "Packing",
-        icon: PackageCheck,
       },
       {
         to: "/job-work",

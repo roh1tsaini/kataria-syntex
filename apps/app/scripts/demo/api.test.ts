@@ -736,104 +736,8 @@ describe("demo job work and linked operations", () => {
     ).toBe(200);
   });
 
-  test("job work receives feed packing stock and already-packed cartons feed challans", async () => {
+  test("already-packed receives feed challans", async () => {
     const api = createDemoApi();
-    const created = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          orderId: "0a000000-0000-4000-8000-000000000001",
-        }),
-      }),
-    });
-    expect(created.status).toBe(201);
-    const stock = (await (
-      await api.request(
-        "/api/job-work/receives/stock?company=demo-company&q=TEST-RCV",
-      )
-    ).json()) as Array<{
-      id: string;
-      receiveNo: string;
-      lotNo: string;
-      remainingKg: number;
-      orderId: string | null;
-    }>;
-    expect(stock).toContainEqual(
-      expect.objectContaining({
-        receiveNo: "JWR-3",
-        lotNo: "TEST-RCV",
-        remainingKg: 4.8,
-      }),
-    );
-    const source = stock[0];
-    if (!source) throw new Error("Missing receive stock");
-    const packing = await api.request("/api/packing", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: {
-          companyId: "demo-company",
-          date: "2026-12-17",
-          lotNo: "LINK-LOT",
-          colorId: null,
-          colorLabel: "",
-          denier: "150/48",
-          customerId: null,
-          orderId: source.orderId,
-          orderNo: "",
-          sourceReceiveId: source.id,
-          sourceReceiveNo: source.receiveNo,
-          tareItems: [],
-          remarks: "",
-          boxes: [
-            {
-              key: crypto.randomUUID(),
-              boxNo: "",
-              cones: "1",
-              grossKg: "0.5",
-              baseTareKg: "",
-              lessKg: "0.1",
-              isReject: false,
-              rejectNote: "",
-            },
-          ],
-        },
-      }),
-    });
-    expect(packing.status).toBe(201);
-    const packingId = ((await packing.json()) as { id: string }).id;
-    const packingDetail = (await (
-      await api.request(`/api/packing/${packingId}?company=demo-company`)
-    ).json()) as {
-      record: {
-        sourceReceiveNo: string;
-        orderNo: string;
-        availableBoxes: number;
-        availableNetKg: number;
-      };
-      lockedBoxIds: string[];
-      boxStatuses: Array<{ status: string }>;
-    };
-    expect(packingDetail.record.sourceReceiveNo).toBe("JWR-3");
-    expect(packingDetail.record.orderNo).toBe("ORD-1");
-    expect(packingDetail.record.availableBoxes).toBe(1);
-    expect(packingDetail.record.availableNetKg).toBe(0.4);
-    expect(packingDetail.lockedBoxIds).toEqual([]);
-    expect(packingDetail.boxStatuses.map((row) => row.status)).toEqual([
-      "available",
-    ]);
-    const remaining = (await (
-      await api.request(
-        "/api/job-work/receives/stock?company=demo-company&q=TEST-RCV",
-      )
-    ).json()) as Array<{ remainingKg: number }>;
-    expect(remaining[0]?.remainingKg).toBe(4.4);
-
     const packed = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: operationHeaders(),
@@ -975,12 +879,9 @@ describe("demo job work and linked operations", () => {
       };
     const readAnalysis = async () =>
       (await (
-        await api.request(
-          "/api/analysis?company=demo-company&tab=packing_godown",
-        )
+        await api.request("/api/analysis?company=demo-company")
       ).json()) as {
         totals: { dispatchedKg: number };
-        packingRows: Array<{ dispatchedKg: number }>;
       };
     const readOrder = async () =>
       (await (
@@ -1558,313 +1459,6 @@ describe("demo job work and linked operations", () => {
     ).toMatchObject({ prefix: "KS/" });
   });
 
-  test("reject boxes stay out of packing totals, overview, analysis and order progress", async () => {
-    const api = createDemoApi();
-    const readOrder = async () =>
-      (await (
-        await api.request(
-          "/api/orders/0a000000-0000-4000-8000-000000000001?company=demo-company",
-        )
-      ).json()) as {
-        order: {
-          progress: { packedKg: number; packedCones: number };
-        };
-        linkedRecords: Array<{
-          kind: string;
-          id: string;
-          netKg: number;
-          cones: number;
-        }>;
-      };
-    const beforeOrder = await readOrder();
-    const packing = await api.request("/api/packing", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: {
-          companyId: "demo-company",
-          date: "2026-12-17",
-          lotNo: "REJECT-TOTAL-LOT",
-          colorId: null,
-          colorLabel: "",
-          denier: "150/48",
-          customerId: "demo-owner",
-          customerName: "Shah Textiles",
-          orderId: "0a000000-0000-4000-8000-000000000001",
-          orderNo: "ORD-1",
-          sourceReceiveId: null,
-          sourceReceiveNo: "",
-          tareItems: [],
-          remarks: "",
-          boxes: [
-            {
-              key: crypto.randomUUID(),
-              boxNo: "BOX-GOOD",
-              cones: "5",
-              grossKg: "10",
-              baseTareKg: "",
-              lessKg: null,
-              isReject: false,
-              rejectNote: "",
-            },
-            {
-              key: crypto.randomUUID(),
-              boxNo: "BOX-REJECT",
-              cones: "2",
-              grossKg: "4",
-              baseTareKg: "",
-              lessKg: "1",
-              isReject: true,
-              rejectNote: "Off shade",
-            },
-          ],
-        },
-      }),
-    });
-    expect(packing.status).toBe(201);
-    const { id } = (await packing.json()) as { id: string };
-    const detail = (await (
-      await api.request(`/api/packing/${id}?company=demo-company`)
-    ).json()) as {
-      record: {
-        totalBoxes: number;
-        rejectBoxes: number;
-        rejectNetKg: number;
-        totalCones: number;
-        totalGrossKg: number;
-        totalLessKg: number;
-        totalNetKg: number;
-      };
-    };
-    expect(detail.record).toMatchObject({
-      totalBoxes: 1,
-      rejectBoxes: 1,
-      rejectNetKg: 3,
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 0,
-      totalNetKg: 10,
-    });
-    const packingList = (await (
-      await api.request("/api/packing?company=demo-company&q=REJECT-TOTAL-LOT")
-    ).json()) as {
-      summary: {
-        totalBoxes: number;
-        rejectBoxes: number;
-        rejectNetKg: number;
-        totalGrossKg: number;
-        totalLessKg: number;
-        totalNetKg: number;
-        totalCones: number;
-      };
-    };
-    expect(packingList.summary).toMatchObject({
-      totalBoxes: 1,
-      rejectBoxes: 1,
-      rejectNetKg: 3,
-      totalGrossKg: 10,
-      totalLessKg: 0,
-      totalNetKg: 10,
-      totalCones: 5,
-    });
-    const overview = (await (
-      await api.request("/api/overview?company=demo-company&q=REJECT-TOTAL-LOT")
-    ).json()) as {
-      summary: { packingBoxesCount: number; packingNetKg: number };
-    };
-    expect(overview.summary.packingBoxesCount).toBe(1);
-    expect(overview.summary.packingNetKg).toBe(10);
-    const analysis = (await (
-      await api.request(
-        "/api/analysis?company=demo-company&tab=packing_godown&q=REJECT-TOTAL-LOT",
-      )
-    ).json()) as {
-      totals: { packedKg: number };
-      packingRows: Array<{ lotNo: string; packedKg: number }>;
-    };
-    expect(analysis.totals.packedKg).toBe(10);
-    expect(
-      analysis.packingRows.find((row) => row.lotNo === "REJECT-TOTAL-LOT"),
-    ).toMatchObject({ packedKg: 10 });
-    const afterOrder = await readOrder();
-    const packingLinked = afterOrder.linkedRecords.find(
-      (row) => row.kind === "packing" && row.id === id,
-    );
-    expect(packingLinked).toMatchObject({ netKg: 10, cones: 5 });
-    expect(afterOrder.order.progress.packedKg).toBe(
-      beforeOrder.order.progress.packedKg + 10,
-    );
-    expect(afterOrder.order.progress.packedCones).toBe(
-      beforeOrder.order.progress.packedCones + 5,
-    );
-  });
-
-  test("packing register summary and net sort ignore legacy reject-inclusive stored totals", async () => {
-    const data = createDemoRecords();
-    const template = data.operationSeeds.find(
-      (seed) => seed.kind === "packing",
-    );
-    if (!template || template.kind !== "packing") {
-      throw new Error("Missing packing sample");
-    }
-    const baseBox = template.record.boxes[0];
-    if (!baseBox) throw new Error("Missing sample box");
-    const legacyRejectInclusive = {
-      ...template.record,
-      id: crypto.randomUUID(),
-      lotNo: "LEGACY-REJECT-TOTAL",
-      tareItems: [],
-      boxes: [
-        {
-          ...baseBox,
-          key: crypto.randomUUID(),
-          batchId: crypto.randomUUID(),
-          boxNo: "LEGACY-GOOD",
-          grossKg: "10",
-          cones: "5",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-        },
-        {
-          ...baseBox,
-          key: crypto.randomUUID(),
-          batchId: crypto.randomUUID(),
-          boxNo: "LEGACY-REJECT",
-          grossKg: "20",
-          cones: "4",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: true,
-          rejectNote: "Off shade",
-        },
-      ],
-      totalBoxes: 2,
-      rejectBoxes: 1,
-      rejectNetKg: 20,
-      totalGrossKg: 30,
-      totalLessKg: 0,
-      totalNetKg: 30,
-      totalCones: 9,
-    };
-    const legacyGoodOnly = {
-      ...legacyRejectInclusive,
-      id: crypto.randomUUID(),
-      lotNo: "LEGACY-GOOD-ONLY",
-      boxes: [
-        {
-          ...baseBox,
-          key: crypto.randomUUID(),
-          batchId: crypto.randomUUID(),
-          boxNo: "LEGACY-GOOD-2",
-          grossKg: "15",
-          cones: "1",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-        },
-      ],
-      totalBoxes: 1,
-      rejectBoxes: 0,
-      rejectNetKg: 0,
-      totalGrossKg: 15,
-      totalLessKg: 0,
-      totalNetKg: 15,
-      totalCones: 1,
-    };
-    data.operationSeeds.push(
-      { kind: "packing", record: legacyRejectInclusive },
-      { kind: "packing", record: legacyGoodOnly },
-    );
-    const operations = demoOperationRegisters(data);
-    const response = await operations.app.request(
-      "/packing?company=demo-company&q=LEGACY-&sort=netKg&direction=desc",
-    );
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as {
-      records: Array<{ lotNo: string; totalNetKg: number }>;
-      summary: {
-        count: number;
-        totalBoxes: number;
-        rejectBoxes: number;
-        rejectNetKg: number;
-        totalGrossKg: number;
-        totalLessKg: number;
-        totalNetKg: number;
-        totalCones: number;
-      };
-    };
-    expect(body.records.map((row) => row.lotNo)).toEqual([
-      "LEGACY-GOOD-ONLY",
-      "LEGACY-REJECT-TOTAL",
-    ]);
-    expect(body.records[1]?.totalNetKg).toBe(10);
-    expect(body.summary).toMatchObject({
-      count: 2,
-      totalBoxes: 2,
-      rejectBoxes: 1,
-      rejectNetKg: 20,
-      totalGrossKg: 25,
-      totalLessKg: 0,
-      totalNetKg: 25,
-      totalCones: 6,
-    });
-    const detail = await operations.app.request(
-      `/packing/${legacyRejectInclusive.id}?company=demo-company`,
-    );
-    expect(detail.status).toBe(200);
-    const detailBody = (await detail.json()) as {
-      record: {
-        totalBoxes: number;
-        rejectBoxes: number;
-        rejectNetKg: number;
-        totalGrossKg: number;
-        totalLessKg: number;
-        totalNetKg: number;
-        totalCones: number;
-      };
-    };
-    expect(detailBody.record).toMatchObject({
-      totalBoxes: 1,
-      rejectBoxes: 1,
-      rejectNetKg: 20,
-      totalGrossKg: 10,
-      totalLessKg: 0,
-      totalNetKg: 10,
-      totalCones: 5,
-    });
-    const orders = demoOrdersApi(data, operations);
-    const overviewApp = demoOverviewApi({ data, orders, operations });
-    const overview = (await (
-      await overviewApp.request("/?company=demo-company&q=LEGACY-REJECT-TOTAL")
-    ).json()) as {
-      summary: {
-        packingCount: number;
-        packingBoxesCount: number;
-        packingNetKg: number;
-      };
-      packing: {
-        records: Array<{ id: string; totalNetKg: number; totalBoxes: number }>;
-      };
-    };
-    expect(overview.summary).toMatchObject({
-      packingCount: 1,
-      packingBoxesCount: 1,
-      packingNetKg: 10,
-    });
-    expect(overview.packing.records).toContainEqual(
-      expect.objectContaining({
-        id: legacyRejectInclusive.id,
-        totalBoxes: 1,
-        totalNetKg: 10,
-      }),
-    );
-  });
-
   test("analysis fills each tab and alerts from the same sample records", async () => {
     const api = createDemoApi();
     const read = async (tab: string) =>
@@ -1874,7 +1468,6 @@ describe("demo job work and linked operations", () => {
         tab: string;
         jobWorkerRows: Array<{ jobWorkerName: string; pendingKg: number }>;
         orderFlowRows: Array<{ orderNumber: number; orderedKg: number }>;
-        packingRows: Array<{ packedKg: number; dispatchedKg: number }>;
         alerts: Array<{ kind: string }>;
         totals: {
           sentKg: number;
@@ -1911,11 +1504,6 @@ describe("demo job work and linked operations", () => {
       )
     ).json()) as { orderFlowRows: Array<{ orderNumber: number }> };
     expect(searched.orderFlowRows.map((row) => row.orderNumber)).toEqual([1]);
-
-    const packing = await read("packing_godown");
-    expect(packing.packingRows.length).toBeGreaterThan(0);
-    expect(packing.totals.packedKg).toBeGreaterThan(0);
-    expect(packing.totals.dispatchedKg).toBeGreaterThan(0);
 
     const response = await api.request("/api/analysis?company=other");
     expect(response.status).toBe(404);
@@ -2258,9 +1846,8 @@ describe("demo job work and linked operations", () => {
     });
   });
 
-  test("allows deleting a receive its packings link to, and locks already-packed cartons", async () => {
+  test("allows deleting a loose receive and locks already-packed cartons", async () => {
     const api = createDemoApi();
-    // A loose receive can be binned even while a packing names it.
     const loose = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: operationHeaders(),
@@ -2285,42 +1872,6 @@ describe("demo job work and linked operations", () => {
       true,
     );
     expect(looseDetail.lockedBoxIds).toEqual([]);
-    const packing = await api.request("/api/packing", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: {
-          companyId: "demo-company",
-          date: "2026-12-17",
-          lotNo: "BIN-LOT",
-          colorId: null,
-          colorLabel: "",
-          denier: "150/48",
-          customerId: null,
-          orderId: null,
-          orderNo: "",
-          sourceReceiveId: looseId,
-          sourceReceiveNo: "",
-          tareItems: [],
-          remarks: "",
-          boxes: [
-            {
-              key: crypto.randomUUID(),
-              boxNo: "",
-              cones: "1",
-              grossKg: "1",
-              baseTareKg: "",
-              lessKg: "0.1",
-              isReject: false,
-              rejectNote: "",
-            },
-          ],
-        },
-      }),
-    });
-    expect(packing.status).toBe(201);
     const deleted = await api.request(
       `/api/job-work/receives/${looseId}?company=demo-company`,
       {
@@ -2452,26 +2003,8 @@ describe("demo job work and linked operations", () => {
     });
   });
 
-  test("bounds receive stock reads, scopes send close by company, and badges sends in search", async () => {
+  test("scopes send close by company and badges sends in search", async () => {
     const api = createDemoApi();
-    expect(
-      (
-        await api.request(
-          "/api/job-work/receives/stock?company=demo-company&limit=500",
-        )
-      ).status,
-    ).toBe(400);
-    expect(
-      (await api.request("/api/job-work/receives/stock?limit=50")).status,
-    ).toBe(400);
-    expect(
-      (
-        await api.request(
-          "/api/job-work/receives/stock?company=demo-company&limit=200&q=TEST",
-        )
-      ).status,
-    ).toBe(200);
-
     const created = await api.request("/api/job-work/sends", {
       method: "POST",
       headers: operationHeaders(),
@@ -2577,6 +2110,389 @@ describe("demo job work and linked operations", () => {
   });
 });
 
+describe("challan drafts", () => {
+  const headers = () => ({
+    "Content-Type": "application/json",
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  });
+
+  test("stores incomplete drafts on the server without affecting registers, numbering or stock", async () => {
+    const api = createDemoApi();
+    const beforeChallans = (await (
+      await api.request("/api/challans?company=demo-company")
+    ).json()) as {
+      summary: { total: number; count: number };
+      records: unknown[];
+    };
+    const beforeOverview = (await (
+      await api.request("/api/overview?company=demo-company")
+    ).json()) as { summary: Record<string, unknown> };
+    const beforeStock = (await (
+      await api.request("/api/challans/stock?company=demo-company")
+    ).json()) as { stock: Array<{ id: string }> };
+    const beforeNumber = (await (
+      await api.request(
+        "/api/challans/next-number?company=demo-company&series=DC1&date=2026-12-22",
+      )
+    ).json()) as { number: string };
+
+    const created = await api.request("/api/challans/drafts", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        fields: { companyId: "demo-company", challanType: "delivery" },
+      }),
+    });
+    expect(created.status).toBe(201);
+    const { draft: incomplete } = (await created.json()) as {
+      draft: {
+        id: string;
+        revision: number;
+        date: string;
+        partyId: string | null;
+        rows: unknown[];
+        challanNo?: string;
+      };
+    };
+    expect(incomplete).toMatchObject({
+      revision: 1,
+      date: "",
+      partyId: null,
+      rows: [],
+    });
+    expect(incomplete.challanNo).toBeUndefined();
+
+    const updated = await api.request(`/api/challans/drafts/${incomplete.id}`, {
+      method: "PUT",
+      headers: headers(),
+      body: JSON.stringify({
+        revision: 1,
+        fields: {
+          companyId: "demo-company",
+          challanType: "delivery",
+          seriesCode: "DC1",
+          date: "2026-12-22",
+          partyId: "demo-owner",
+          partyName: "Shah Textiles",
+          tareItems: [
+            {
+              id: "tube-1",
+              label: "Paper tube",
+              weightKg: 0.025,
+              appliesTo: "cone",
+            },
+          ],
+          rows: [
+            {
+              key: "draft-row-1",
+              boxNo: "BOX-77",
+              lotNo: "DRAFT-LOT-1",
+              denier: "150/48",
+              colorId: "demo-color",
+              colorLabel: "Maroon 8016",
+              cones: "10",
+              grossKg: "10",
+              baseTareKg: "0.2",
+              lessKg: null,
+            },
+          ],
+        },
+      }),
+    });
+    expect(updated.status).toBe(200);
+    const { draft: edited } = (await updated.json()) as {
+      draft: {
+        revision: number;
+        rows: Array<{ boxNo: string; lotNo: string; baseTareKg: string }>;
+      };
+    };
+    expect(edited.revision).toBe(2);
+    expect(edited.rows[0]).toMatchObject({
+      boxNo: "BOX-77",
+      lotNo: "DRAFT-LOT-1",
+      baseTareKg: "0.2",
+    });
+
+    const list = (await (
+      await api.request("/api/challans/drafts?company=demo-company")
+    ).json()) as { drafts: Array<{ id: string }> };
+    expect(list.drafts.map((row) => row.id)).toEqual([incomplete.id]);
+    const afterChallans = (await (
+      await api.request("/api/challans?company=demo-company")
+    ).json()) as {
+      summary: { total: number; count: number };
+      records: unknown[];
+    };
+    expect(afterChallans.summary).toEqual(beforeChallans.summary);
+    expect(afterChallans.records).toEqual(beforeChallans.records);
+    const afterOverview = (await (
+      await api.request("/api/overview?company=demo-company")
+    ).json()) as { summary: Record<string, unknown> };
+    expect(afterOverview.summary).toEqual(beforeOverview.summary);
+    const afterStock = (await (
+      await api.request("/api/challans/stock?company=demo-company")
+    ).json()) as { stock: Array<{ id: string }> };
+    expect(afterStock.stock).toEqual(beforeStock.stock);
+    expect(
+      await (
+        await api.request(
+          "/api/challans/next-number?company=demo-company&series=DC1&date=2026-12-22",
+        )
+      ).json(),
+    ).toEqual(beforeNumber);
+    const search = (await (
+      await api.request(
+        "/api/search?company=demo-company&q=DRAFT-LOT-1&category=challans",
+      )
+    ).json()) as { challans: unknown[] };
+    expect(search.challans).toEqual([]);
+
+    const removed = await api.request(
+      `/api/challans/drafts/${incomplete.id}?company=demo-company`,
+      { method: "DELETE" },
+    );
+    expect(removed.status).toBe(204);
+    expect(
+      (
+        await api.request(
+          `/api/challans/drafts/${incomplete.id}?company=demo-company`,
+        )
+      ).status,
+    ).toBe(404);
+  });
+
+  test("converts a draft to a challan once with normal validation, tare, number and draft removal", async () => {
+    const api = createDemoApi();
+    const nextBefore = (await (
+      await api.request(
+        "/api/challans/next-number?company=demo-company&series=DC1&date=2026-12-22",
+      )
+    ).json()) as { number: string };
+    const draftFields = {
+      companyId: "demo-company",
+      challanType: "delivery",
+      seriesCode: "DC1",
+      customHeading: "",
+      date: "2026-12-22",
+      partyId: "demo-owner",
+      partyName: "Shah Textiles",
+      orderId: null,
+      orderNo: "",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      tareItems: [
+        {
+          id: "tube-1",
+          label: "Paper tube",
+          weightKg: 0.025,
+          appliesTo: "cone",
+        },
+      ],
+      rows: [
+        {
+          key: "draft-row-1",
+          sourceBatchId: null,
+          boxNo: "BOX-77",
+          lotNo: "DRAFT-LOT-2",
+          denier: "150/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "10",
+          grossKg: "10",
+          baseTareKg: "0.2",
+          lessKg: null,
+        },
+      ],
+    };
+    const created = await api.request("/api/challans/drafts", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ fields: draftFields }),
+    });
+    expect(created.status).toBe(201);
+    const draftId = ((await created.json()) as { id: string }).id;
+
+    const saved = await api.request("/api/challans", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        draftId,
+        fields: draftFields,
+      }),
+    });
+    expect(saved.status).toBe(201);
+    const { id: challanId } = (await saved.json()) as { id: string };
+    const detail = (await (
+      await api.request(`/api/challans/${challanId}?company=demo-company`)
+    ).json()) as {
+      record: {
+        challanNo: string;
+        totalNetKg: number;
+        totalLessKg: number;
+        totalCones: number;
+      };
+    };
+    expect(detail.record.challanNo).toBe(nextBefore.number);
+    expect(detail.record.totalLessKg).toBe(0.45);
+    expect(detail.record.totalNetKg).toBe(9.55);
+    expect(detail.record.totalCones).toBe(10);
+    expect(
+      (
+        await api.request(
+          `/api/challans/drafts/${draftId}?company=demo-company`,
+        )
+      ).status,
+    ).toBe(404);
+    const nextAfter = (await (
+      await api.request(
+        "/api/challans/next-number?company=demo-company&series=DC1&date=2026-12-22",
+      )
+    ).json()) as { number: string };
+    expect(nextAfter.number).not.toBe(nextBefore.number);
+
+    const second = await api.request("/api/challans", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        draftId,
+        fields: draftFields,
+      }),
+    });
+    expect(second.status).toBe(404);
+    expect(await second.json()).toEqual({ error: "not_found" });
+    const nextAgain = (await (
+      await api.request(
+        "/api/challans/next-number?company=demo-company&series=DC1&date=2026-12-22",
+      )
+    ).json()) as { number: string };
+    expect(nextAgain.number).toBe(nextAfter.number);
+  });
+
+  test("a draft that fails normal validation stays saved", async () => {
+    const api = createDemoApi();
+    const created = await api.request("/api/challans/drafts", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        fields: {
+          companyId: "demo-company",
+          challanType: "delivery",
+          seriesCode: "DC1",
+          date: "2026-12-22",
+        },
+      }),
+    });
+    const draftId = ((await created.json()) as { id: string }).id;
+    const failed = await api.request("/api/challans", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        draftId,
+        fields: {
+          companyId: "demo-company",
+          challanType: "delivery",
+          seriesCode: "DC1",
+          date: "2026-12-22",
+          partyId: "",
+          partyName: "",
+          rows: [],
+        },
+      }),
+    });
+    expect(failed.status).toBe(400);
+    expect(
+      (
+        await api.request(
+          `/api/challans/drafts/${draftId}?company=demo-company`,
+        )
+      ).status,
+    ).toBe(200);
+  });
+
+  test("job work challan drafts convert once and leave balances untouched until converted", async () => {
+    const api = createDemoApi();
+    const beforeSends = (await (
+      await api.request("/api/job-work/sends?company=demo-company")
+    ).json()) as {
+      records: unknown[];
+      summary: { pendingKg: number; total: number };
+    };
+    const created = await api.request("/api/challans/drafts", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        fields: {
+          companyId: "demo-company",
+          challanType: "job_work_send",
+          date: "2026-12-22",
+          jobWorkerId: "demo-worker",
+          jobWorkerName: "Surat Dye Works",
+          rows: [
+            {
+              key: "jw-draft-row",
+              boxNo: "",
+              lotNo: "JW-DRAFT-LOT",
+              denier: "150/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "4",
+              grossKg: "5",
+              lessKg: "0.2",
+            },
+          ],
+        },
+      }),
+    });
+    expect(created.status).toBe(201);
+    const draftId = ((await created.json()) as { id: string }).id;
+    const during = (await (
+      await api.request("/api/job-work/sends?company=demo-company")
+    ).json()) as {
+      records: unknown[];
+      summary: { pendingKg: number; total: number };
+    };
+    expect(during.records).toEqual(beforeSends.records);
+    expect(during.summary).toEqual(beforeSends.summary);
+
+    const converted = await api.request(
+      `/api/challans/drafts/${draftId}/convert?company=demo-company`,
+      { method: "POST", headers: headers() },
+    );
+    expect(converted.status).toBe(201);
+    const { id: sendId } = (await converted.json()) as { id: string };
+    const detail = (await (
+      await api.request(`/api/job-work/sends/${sendId}?company=demo-company`)
+    ).json()) as { record: { sendNo: string; totalNetKg: number } };
+    expect(detail.record.sendNo).toBe("JW1-4");
+    expect(detail.record.totalNetKg).toBe(4.8);
+    const after = (await (
+      await api.request("/api/job-work/sends?company=demo-company")
+    ).json()) as {
+      records: unknown[];
+      summary: { pendingKg: number; total: number };
+    };
+    expect(after.records).toHaveLength(beforeSends.records.length + 1);
+    expect(after.summary.pendingKg).toBeGreaterThan(
+      beforeSends.summary.pendingKg,
+    );
+    const again = await api.request(
+      `/api/challans/drafts/${draftId}/convert?company=demo-company`,
+      { method: "POST", headers: headers() },
+    );
+    expect(again.status).toBe(404);
+  });
+});
+
 describe("blank Dev mode", () => {
   test("starts with only the local user and browser, then builds the first records", async () => {
     const records = createDemoRecords({ seed: false });
@@ -2642,7 +2558,6 @@ describe("blank Dev mode", () => {
     });
     expect(await (await api.request("/api/search?q=anything")).json()).toEqual({
       orders: [],
-      packing: [],
       job_work: [],
       challans: [],
       masters: [],
@@ -2692,7 +2607,7 @@ describe("blank Dev mode", () => {
     expect(
       ((await emptyOrders.json()) as { orders: unknown[] }).orders,
     ).toEqual([]);
-    for (const path of ["packing", "challans", "job-work/sends"]) {
+    for (const path of ["challans", "job-work/sends"]) {
       const result = await api.request(`/api/${path}?company=${company.id}`);
       expect(result.status).toBe(200);
       expect(((await result.json()) as { records: unknown[] }).records).toEqual(
@@ -2750,7 +2665,7 @@ describe("blank Dev mode", () => {
     ).order;
     expect(order.number).toBe(1);
 
-    const packingResponse = await api.request("/api/packing", {
+    const receiveResponse = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: opHeaders(),
       body: JSON.stringify({
@@ -2759,16 +2674,11 @@ describe("blank Dev mode", () => {
         fields: {
           companyId: company.id,
           date: "2026-12-22",
-          lotNo: "FIRST-LOT",
-          colorId: color.id,
-          colorLabel: color.name,
-          denier: quality.name,
-          customerId: buyer.id,
-          customerName: buyer.name,
+          jobWorkerId: worker.id,
+          jobWorkerName: worker.name,
           orderId: order.id,
           orderNo: "",
-          sourceReceiveId: null,
-          sourceReceiveNo: "",
+          alreadyPacked: true,
           tareItems: [
             {
               id: tare.id,
@@ -2778,10 +2688,15 @@ describe("blank Dev mode", () => {
             },
           ],
           remarks: "",
-          boxes: [
+          rows: [
             {
               key: crypto.randomUUID(),
               boxNo: "BOX-1",
+              lotNo: "FIRST-LOT",
+              denier: quality.name,
+              colorId: color.id,
+              colorLabel: color.name,
+              bags: "1",
               cones: "1",
               grossKg: "5",
               baseTareKg: "",
@@ -2793,9 +2708,7 @@ describe("blank Dev mode", () => {
         },
       }),
     });
-    expect(packingResponse.status).toBe(201);
-    const packingId = ((await packingResponse.json()) as { id: string }).id;
-    expect(packingId).toBeTruthy();
+    expect(receiveResponse.status).toBe(201);
 
     const stockResponse = await api.request(
       `/api/challans/stock?company=${company.id}`,
@@ -2900,10 +2813,6 @@ describe("blank Dev mode", () => {
     const orders = await api.request(`/api/orders?company=${company.id}`);
     expect(
       ((await orders.json()) as { orders: Array<{ number: number }> }).orders,
-    ).toHaveLength(1);
-    const packingList = await api.request(`/api/packing?company=${company.id}`);
-    expect(
-      ((await packingList.json()) as { records: unknown[] }).records,
     ).toHaveLength(1);
     const challanList = await api.request(
       `/api/challans?company=${company.id}`,

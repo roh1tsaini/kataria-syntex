@@ -1651,19 +1651,20 @@ test("denier creation updates entry pickers and master searches show an empty re
   await expect(
     page.getByRole("button", { name: "Edit 600/192", exact: true }),
   ).toBeVisible();
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const lotDetails = page.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
-  });
-  if ((await lotDetails.getAttribute("aria-expanded")) !== "true")
-    await lotDetails.click();
+  await page.goto("/challans?task=new");
+  const challanForm = page.locator('[data-work-page="challan-form"]');
+  await expect(challanForm).toBeVisible();
   // The new denier reaches the entry picker: wide types into the field,
-  // phone picks the name from the opened sheet.
-  const denier = page.getByRole("combobox", {
-    name: "Denier / quality",
-    exact: true,
+  // phone picks the name from the opened item sheet.
+  const scope = isMobile
+    ? await openRowSheet(
+        page,
+        challanForm.getByRole("button", { name: "Add item", exact: true }),
+        "Add item",
+      )
+    : challanForm.locator("tr.entry-row").first();
+  const denier = scope.getByRole("combobox", {
+    name: /^Denier \/ quality/,
   });
   if (isMobile) {
     await denier.click();
@@ -2302,20 +2303,20 @@ test("entry pickers list quality and color names, and the tare strip lists every
   page,
   isMobile,
 }) => {
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const packingForm = page.locator('[data-work-page="packing-form"]');
-  const lotDetails = page.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
-  });
-  if ((await lotDetails.getAttribute("aria-expanded")) !== "true")
-    await lotDetails.click();
+  await page.goto("/challans?task=new");
+  const challanForm = page.locator('[data-work-page="challan-form"]');
+  await expect(challanForm).toBeVisible();
+  const rowScope = isMobile
+    ? await openRowSheet(
+        page,
+        challanForm.getByRole("button", { name: "Add item", exact: true }),
+        "Add item",
+      )
+    : challanForm.locator("tr.entry-row").first();
   // The denier picker matches the quality names as they are saved. Wide types
   // into the field; phone opens the sheet and picks from the listed names.
-  const denier = page.getByRole("combobox", {
-    name: "Denier / quality",
-    exact: true,
+  const denier = rowScope.getByRole("combobox", {
+    name: /^Denier \/ quality/,
   });
   if (isMobile) {
     await denier.click();
@@ -2344,7 +2345,7 @@ test("entry pickers list quality and color names, and the tare strip lists every
     await page.keyboard.press("Escape");
   }
   // The color picker lists the color book names.
-  const color = page.getByRole("combobox", { name: "Color", exact: true });
+  const color = rowScope.getByRole("combobox", { name: /^Color/ });
   if (isMobile) {
     await color.click();
     await expect(
@@ -2359,15 +2360,24 @@ test("entry pickers list quality and color names, and the tare strip lists every
     await page.keyboard.press("Escape");
   }
 
+  if (isMobile) {
+    await page
+      .getByRole("dialog", { name: "Add item", exact: true })
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "Add item", exact: true }),
+    ).toBeHidden();
+  }
   // The shared Tare items strip lists every tare item with its kg weight and
   // applies-to, and there are no separate tube or box tare pickers.
   await expect(
-    packingForm.getByRole("combobox", { name: "Tube tare", exact: true }),
+    challanForm.getByRole("combobox", { name: "Tube tare", exact: true }),
   ).toHaveCount(0);
   await expect(
-    packingForm.getByRole("combobox", { name: "Box tare", exact: true }),
+    challanForm.getByRole("combobox", { name: "Box tare", exact: true }),
   ).toHaveCount(0);
-  const tareStrip = packingForm.getByRole("button", { name: /^Tare items/ });
+  const tareStrip = challanForm.getByRole("button", { name: /^Tare items/ });
   await tareStrip.click();
   for (const name of [
     /^Paper tube · 0\.025 kg · Per cone$/,
@@ -2411,8 +2421,8 @@ test("entry pickers list quality and color names, and the tare strip lists every
     page.getByRole("button", { name: "Edit Test cone 42", exact: true }),
   ).toBeVisible();
 
-  await page.goto("/packing?task=new");
-  const nextForm = page.locator('[data-work-page="packing-form"]');
+  await page.goto("/challans?task=new");
+  const nextForm = page.locator('[data-work-page="challan-form"]');
   await expect(nextForm).toBeVisible();
   await pickTareItems(
     page,

@@ -1,4 +1,4 @@
-/* Shared layout helpers for Packing and Challans draft workspaces.
+/* Shared layout helpers for Challan and Job Work form workspaces.
  * Uses only semantic tokens from globals.css (no hardcoded colors or radii). */
 
 /* Totals wrap as flexible cells: a cell left alone on the last line, such as
@@ -384,18 +384,6 @@
   .draft-derived-value[data-invalid],
   .draft-totals-bar {
     border-color: CanvasText;
-  }
-}
-
-/* Packing's two save actions keep one phone row: tighten their inline padding
-   and the gap between label and icon, so Save & print stickers fits beside
-   Save packing at 390px without changing the shared bar rule. */
-@media (width < 768px) {
-  [data-work-page="packing-form"]
-    .work-page-actions
-    > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
-    padding-inline: var(--space-inline);
-    gap: var(--space-stack);
   }
 }
 

@@ -81,9 +81,6 @@ const SettingsRoute = lazyRoute(() =>
     default: m.SettingsRoute,
   })),
 );
-const PackingPage = lazyRoute(() =>
-  import("@/ui/pages/packing").then((m) => ({ default: m.PackingPage })),
-);
 const ChallansPage = lazyRoute(() =>
   import("@/ui/pages/challans").then((m) => ({ default: m.ChallansPage })),
 );
@@ -112,7 +109,6 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/orders": OrdersPage.preload,
   "/auth": AuthPage.preload,
   "/downloads": DownloadPage.preload,
-  "/packing": PackingPage.preload,
   "/challans": ChallansPage.preload,
   "/job-work": JobWorkPage.preload,
   "/analysis": AnalysisPage.preload,
@@ -174,18 +170,17 @@ function seedRouteQuery(key: string, account: string) {
         })
         .catch(() => {});
       return;
-    case "/packing":
     case "/challans":
       if (!company) return;
       void import("@/lib/operation-queries")
         .then(({ operationRegisterQueryOptions }) => {
           if (!companyCurrent()) return;
           return appQueryClient.prefetchInfiniteQuery(
-            operationRegisterQueryOptions(
-              account,
-              key === "/packing" ? "packing" : "challan",
-              { company, sort: "date", direction: "desc" },
-            ),
+            operationRegisterQueryOptions(account, "challan", {
+              company,
+              sort: "date",
+              direction: "desc",
+            }),
           );
         })
         .catch(() => {});
@@ -354,7 +349,6 @@ export function prefetchRouteData(pathname: string): void {
 const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/": <HomePage />,
   "/orders": <OrdersPage />,
-  "/packing": <PackingPage />,
   "/challans": <ChallansPage />,
   "/job-work": <JobWorkPage />,
   "/analysis": <AnalysisPage />,

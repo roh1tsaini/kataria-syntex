@@ -1533,7 +1533,6 @@ import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 
 function linkedRow(id: string, kind: string, orderId: string, data: unknown) {
@@ -1546,52 +1545,6 @@ function linkedRow(id: string, kind: string, orderId: string, data: unknown) {
 }
 
 test("order detail carries live progress and every linked document", async () => {
-  const packing = packingRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-02",
-    lotNo: "LOT-1",
-    colorId: null,
-    colorLabel: "",
-    denier: "75D",
-    tareItems: [],
-    remarks: "",
-    boxes: [
-      {
-        key: "box-1",
-        boxNo: "B-1",
-        grossKg: "20",
-        cones: "5",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-        batchId: "batch-pack",
-      },
-      {
-        key: "box-2",
-        boxNo: "B-2",
-        grossKg: "5",
-        cones: "2",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: true,
-        rejectNote: "Off shade",
-        batchId: "batch-reject",
-      },
-    ],
-    id: "pack",
-    revision: 1,
-    updatedAt: timestamp,
-    totalBoxes: 2,
-    rejectBoxes: 1,
-    rejectNetKg: 5,
-    // Stale stored totals that include the reject box must not reach Order
-    // progress.
-    totalCones: 7,
-    totalGrossKg: 25,
-    totalLessKg: 0,
-    totalNetKg: 25,
-  });
   const send = jobWorkSendRecordSchema.parse({
     companyId: "company",
     date: "2026-11-03",
@@ -1627,6 +1580,7 @@ test("order detail carries live progress and every linked document", async () =>
   const receive = jobWorkReceiveRecordSchema.parse({
     companyId: "company",
     date: "2026-11-04",
+    alreadyPacked: true,
     jobWorkerId: "worker",
     jobWorkerName: "Shree Dyers",
     rows: [
@@ -1754,7 +1708,6 @@ test("order detail carries live progress and every linked document", async () =>
     {
       query: /^select .* from `operation_records`/,
       rows: [
-        linkedRow("pack", "packing", "order", packing),
         linkedRow("send", "job_work_send", "order", send),
         linkedRow("receive", "job_work_receive", "order", receive),
         linkedRow("challan", "challan", "order", challan),
@@ -1762,8 +1715,7 @@ test("order detail carries live progress and every linked document", async () =>
       ],
     },
     { query: /^select .* from `operation_batch_allocations`/ },
-    { query: /^select .* from `packing_box_links`/ },
-    { query: /^select .* from `operation_records`/ },
+    { query: /^select .* from `operation_box_links`/ },
     { query: /^select .* from `operation_records`/ },
     // Send hydration reads the receives naming the linked sends; the test
     // receive carries no send links, so the read comes back empty.
@@ -1781,7 +1733,7 @@ test("order detail carries live progress and every linked document", async () =>
     sentCones: 5,
     receivedKg: 19,
     receivedCones: 5,
-    packedKg: 20,
+    packedKg: 19,
     packedCones: 5,
     dispatchedKg: 18,
     dispatchedCones: 5,
@@ -1791,7 +1743,6 @@ test("order detail carries live progress and every linked document", async () =>
     "challan",
     "job_work_receive",
     "job_work_send",
-    "packing",
   ]);
   expect(linked.find((item) => item.kind === "challan")).toMatchObject({
     id: "challan",
@@ -1802,11 +1753,6 @@ test("order detail carries live progress and every linked document", async () =>
     status: "delivery",
   });
   expect(linked.some((item) => item.id === "challan-custom")).toBe(false);
-  expect(linked.find((item) => item.kind === "packing")).toMatchObject({
-    id: "pack",
-    netKg: 20,
-    cones: 5,
-  });
   // The send badge reflects its derived pending status, not a stored field.
   expect(linked.find((item) => item.kind === "job_work_send")).toMatchObject({
     id: "send",

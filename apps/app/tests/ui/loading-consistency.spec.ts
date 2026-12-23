@@ -79,7 +79,7 @@ for (const { path, request, label, summary, boardColumns } of [
     request: "**/api/overview?*",
     label: "Loading process records…",
     summary: true,
-    boardColumns: 4,
+    boardColumns: 3,
   },
 ]) {
   for (const view of ["list", "board"] as const) {
@@ -207,44 +207,44 @@ for (const { path, request, label, summary, boardColumns } of [
   }
 }
 
-test("packing validation returns to the first invalid field and keeps the draft", async ({
+test("challan validation returns to the first invalid field and keeps the draft", async ({
   page,
 }) => {
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const form = page.locator('[data-work-page="packing-form"]');
+  await page.goto("/challans?task=new");
+  const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
-  const details = form.getByRole("button", {
-    name: "Lot, shade and denier",
-    exact: true,
-  });
-  if ((await details.getAttribute("aria-expanded")) !== "true")
-    await details.click();
-  const lot = form.getByLabel("Lot number", { exact: true });
-  await lot.evaluate((element) => element.removeAttribute("maxlength"));
-  await lot.fill("K".repeat(41));
   const phone = (page.viewportSize()?.width ?? 1440) < 768;
   if (phone) {
-    // A new packing on phone starts with no box cards: the first box comes
-    // from the Add button's row sheet.
-    const box = await openRowSheet(
+    const sheet = await openRowSheet(
       page,
-      form.getByRole("button", { name: "Add box", exact: true }),
-      "Add box",
+      form.getByRole("button", { name: "Add item", exact: true }),
+      "Add item",
     );
-    await box.getByLabel("Gross weight", { exact: true }).fill("10");
-    await box.getByLabel("Cones", { exact: true }).fill("10");
-    await saveRowSheet(box, "Add box");
-  } else {
-    const card = form.locator("tr.entry-row").first();
-    await card.getByLabel("Gross weight", { exact: true }).fill("10");
-    await card.getByLabel("Cones", { exact: true }).fill("10");
+    await sheet.getByLabel("Gross weight", { exact: true }).fill("10");
+    await sheet.getByLabel("Cones", { exact: true }).fill("10");
+    await sheet.getByRole("button", { name: "Add item", exact: true }).click();
+    const lot = sheet.getByLabel("Lot number", { exact: true });
+    await expect(lot).toHaveAttribute("aria-invalid", "true");
+    await expect(lot).toBeFocused();
+    await expect(lot).toBeInViewport();
+    await lot.fill("RETAIN-DRAFT");
+    await expect(lot).not.toHaveAttribute("aria-invalid", "true");
+    return;
   }
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await form.getByRole("combobox", { name: "Party", exact: true }).click();
+  await form.getByRole("combobox", { name: "Party", exact: true }).fill("Shah");
+  await page
+    .getByRole("option", { name: /Shah Textiles/ })
+    .first()
+    .click();
+  const row = form.locator("tr.entry-row").first();
+  await row.getByLabel(/^Gross weight/).fill("10");
+  await row.getByLabel(/^Cones/).fill("10");
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  const lot = row.getByLabel(/^Lot number/);
   await expect(lot).toHaveAttribute("aria-invalid", "true");
   await expect(lot).toBeFocused();
   await expect(lot).toBeInViewport();
-  await expect(lot).toHaveValue("K".repeat(41));
   await lot.fill("RETAIN-DRAFT");
   await expect(lot).not.toHaveAttribute("aria-invalid", "true");
 });

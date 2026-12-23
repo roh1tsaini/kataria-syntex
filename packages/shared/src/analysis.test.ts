@@ -15,11 +15,7 @@ const totals = {
 
 describe("match and analysis contracts", () => {
   test("has one tab per approved sub-view", () => {
-    expect(ANALYSIS_TABS).toEqual([
-      "job_worker",
-      "order_flow",
-      "packing_godown",
-    ]);
+    expect(ANALYSIS_TABS).toEqual(["job_worker", "order_flow"]);
   });
 
   test("accepts each tab in a query and rejects others", () => {
@@ -39,7 +35,6 @@ describe("match and analysis contracts", () => {
         tab,
         jobWorkerRows: [],
         orderFlowRows: [],
-        packingRows: [],
         alerts: [],
         totals,
       };
@@ -50,7 +45,6 @@ describe("match and analysis contracts", () => {
         tab: "job_worker",
         jobWorkerRows: [],
         orderFlowRows: [],
-        packingRows: [],
         alerts: [],
       }).success,
     ).toBe(false);
@@ -81,7 +75,6 @@ describe("match and analysis contracts", () => {
         },
       ],
       orderFlowRows: [],
-      packingRows: [],
       alerts: [],
       totals,
     };

@@ -56,7 +56,6 @@ export type HistoryKind = "create" | "edit" | "delete" | "restore";
 export type RecycleItem = {
   entity:
     | "order"
-    | "packing"
     | "challan"
     | "job_work_send"
     | "job_work_receive"

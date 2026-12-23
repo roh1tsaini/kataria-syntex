@@ -175,7 +175,6 @@ test("search shows categories and quick actions", async ({
   const categories = [
     "All",
     "Orders",
-    "Packing",
     "Job work",
     "Challans",
     "Match & Analysis",
@@ -266,68 +265,15 @@ test("job work search offers its quick actions and finds sent and received recor
   ).toBeVisible();
 });
 
-async function seedPackingRecord(
-  demoApi: ReturnType<typeof createDemoApi>,
-): Promise<{ id: string; boxNo: string }> {
-  const headers = {
-    "Content-Type": "application/json",
-    "X-Operation-Id": crypto.randomUUID(),
-    "X-Operation-Created-At": new Date().toISOString(),
-  };
-  const saved = await demoApi.request("http://localhost/api/packing", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      revision: null,
-      reason: "",
-      fields: {
-        companyId: "demo-company",
-        date: "2026-11-26",
-        lotNo: "KS-UI-SEARCH",
-        colorId: null,
-        colorLabel: "Sunrise Orange",
-        denier: "150D/48",
-        tareItems: [],
-        remarks: "",
-        boxes: [
-          {
-            key: crypto.randomUUID(),
-            boxNo: "",
-            cones: "12",
-            grossKg: "12",
-            baseTareKg: "",
-            lessKg: null,
-            isReject: false,
-            rejectNote: "",
-          },
-        ],
-      },
-    }),
-  });
-  if (saved.status !== 201) throw new Error("Could not seed packing");
-  const { id } = (await saved.json()) as { id: string };
-  const detail = await demoApi.request(
-    `http://localhost/api/packing/${id}?company=demo-company`,
-  );
-  const record = (await detail.json()) as {
-    record: { boxes: { boxNo: string }[] };
-  };
-  return { id, boxNo: record.record.boxes[0]?.boxNo ?? "" };
-}
-
-test("search finds a packed box and opens the packing record", async ({
+test("search finds a challan and opens the challan record", async ({
   page,
-  demoApi,
   isMobile,
 }) => {
-  const packed = await seedPackingRecord(demoApi);
   await page.goto("/orders");
   await openWholeAppSearch(page, isMobile);
   const input = page.getByRole("combobox", { name: "Search" });
-  await input.fill(packed.boxNo);
-  const hit = page.getByRole("option", {
-    name: new RegExp(packed.boxNo, "i"),
-  });
+  await input.fill("DC1-1");
+  const hit = page.getByRole("option", { name: /DC1-1/ });
   await expect(hit.first()).toBeVisible();
 
   // Each register filter keeps only its own records for the same words.
@@ -343,20 +289,16 @@ test("search finds a packed box and opens the packing record", async ({
     page.getByRole("button", { name: "Clear filter", exact: true }),
   ).toBeVisible();
   if (isMobile) {
-    await pickPhoneFilter(page, "Packing");
-    await expectPhoneActiveFilter(page, "Packing");
+    await pickPhoneFilter(page, "Challans");
+    await expectPhoneActiveFilter(page, "Challans");
   } else {
-    await page.getByRole("button", { name: "Packing", exact: true }).click();
+    await page.getByRole("button", { name: "Challans", exact: true }).click();
   }
   await expect(hit.first()).toBeVisible();
 
   await hit.first().click();
-  await expect(page).toHaveURL(
-    (url) =>
-      url.pathname === "/packing" &&
-      url.searchParams.get("task") === `view:${packed.id}`,
-  );
-  await expect(page.locator('[data-work-page="packing-detail"]')).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname === "/challans");
+  await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
 });
 
 test("search filters settings and opens the first typed result with Enter", async ({
@@ -1160,7 +1102,6 @@ test("phone: the Search layers emerge and recede like the Calculator page", asyn
 const SEARCH_CHIPS = [
   "All",
   "Orders",
-  "Packing",
   "Job work",
   "Challans",
   "Match & Analysis",

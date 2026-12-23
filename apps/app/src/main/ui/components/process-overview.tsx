@@ -13,7 +13,6 @@ import {
   ArrowRightLeft,
   CircleCheck,
   FileText,
-  PackagePlus,
   Search,
   Send,
   Undo2,
@@ -27,7 +26,6 @@ import type { OverviewLane } from "@kataria-syntex/shared/overview";
 import type {
   ChallanRecord,
   JobWorkSendRecord,
-  PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import { CHALLAN_SERIES_LABELS } from "@kataria-syntex/shared/packing-challan-core";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -85,7 +83,6 @@ import { foldSearch } from "@kataria-syntex/shared/format";
 type RecordRow =
   | { id: string; kind: "order"; order: OrderRecord }
   | { id: string; kind: "job_work"; record: JobWorkSendRecord }
-  | { id: string; kind: "packing"; record: PackingRecord }
   | { id: string; kind: "challan"; record: ChallanRecord };
 
 type LaneColumn = {
@@ -109,12 +106,6 @@ const COLUMNS: readonly LaneColumn[] = [
     seeAllLabel: "See all Job Work Challans",
   },
   {
-    id: "packing",
-    label: "Available packed stock",
-    seeAllTo: "/packing",
-    seeAllLabel: "See all packing",
-  },
-  {
     id: "challans",
     label: "Challans",
     seeAllTo: "/challans",
@@ -132,8 +123,6 @@ function column(row: RecordRow): OverviewLane {
       return "orders";
     case "job_work":
       return "job_work";
-    case "packing":
-      return "packing";
     case "challan":
       return "challans";
   }
@@ -283,56 +272,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
           item.denier,
           item.colorLabel,
         ]),
-      ],
-    };
-  }
-  if (row.kind === "packing") {
-    const record = row.record;
-    // The lane holds only entries with a free box, and the server fills the
-    // available figures when it reads them; an older payload without them
-    // falls back to the entry's own totals under a plain Packed chip.
-    const available =
-      record.availableBoxes !== undefined &&
-      record.availableNetKg !== undefined;
-    const boxes = record.availableBoxes ?? record.totalBoxes;
-    const netKg = record.availableNetKg ?? record.totalNetKg;
-    return {
-      name: record.lotNo
-        ? `Lot ${record.lotNo}`
-        : record.colorLabel || "Packing entry",
-      sourceId: record.financialYear,
-      source: `Packing · ${fmtDay(record.date)}${record.financialYear ? ` · ${financialYearDisplay(record.financialYear)}` : ""}`,
-      quantity: `${fmtKg(netKg)} kg`,
-      quantityKg: `${fmtKg(netKg)} kg`,
-      quantitySub: available ? "Available" : "Net",
-      detail: [
-        available
-          ? `${fmtInt(boxes)} of ${fmtInt(record.totalBoxes)} ${record.totalBoxes === 1 ? "box" : "boxes"} available`
-          : `${fmtInt(boxes)} ${boxes === 1 ? "box" : "boxes"}`,
-        record.denier,
-        record.colorLabel,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      chips: [
-        {
-          label: available ? "Available" : "Packed",
-          tone: "default" as const,
-        },
-        ...(record.rejectBoxes > 0
-          ? [
-              {
-                label: `${record.rejectBoxes} reject`,
-                tone: "warning" as const,
-              },
-            ]
-          : []),
-      ],
-      link: `/packing?task=view:${encodeURIComponent(record.id)}`,
-      extra: [
-        record.remarks,
-        record.customerName,
-        ...record.boxes.map((box) => box.boxNo),
       ],
     };
   }
@@ -651,15 +590,12 @@ const ProcessOverviewTableList = memo(function ProcessOverviewTableList({
 export function ProcessOverview({
   orders,
   jobWork,
-  packing,
   challans,
   ordersReady,
   jobWorkReady,
-  packingReady,
   challansReady,
   ordersLoading = false,
   jobWorkLoading = false,
-  packingLoading = false,
   challansLoading = false,
   counts,
   totalCount,
@@ -677,15 +613,12 @@ export function ProcessOverview({
 }: {
   orders: OrderRecord[];
   jobWork: JobWorkSendRecord[];
-  packing: PackingRecord[];
   challans: ChallanRecord[];
   ordersReady: boolean;
   jobWorkReady: boolean;
-  packingReady: boolean;
   challansReady: boolean;
   ordersLoading?: boolean;
   jobWorkLoading?: boolean;
-  packingLoading?: boolean;
   challansLoading?: boolean;
   counts?: Partial<Record<OverviewLane, number>>;
   totalCount?: number;
@@ -727,18 +660,13 @@ export function ProcessOverview({
         kind: "job_work" as const,
         record,
       })),
-      ...packing.map((record) => ({
-        id: `packing:${record.id}`,
-        kind: "packing" as const,
-        record,
-      })),
       ...challans.map((record) => ({
         id: `challan:${record.id}`,
         kind: "challan" as const,
         record,
       })),
     ],
-    [orders, jobWork, packing, challans],
+    [orders, jobWork, challans],
   );
 
   const today = todayIso();
@@ -771,7 +699,6 @@ export function ProcessOverview({
       {
         orders: { ready: ordersReady, loading: ordersLoading },
         job_work: { ready: jobWorkReady, loading: jobWorkLoading },
-        packing: { ready: packingReady, loading: packingLoading },
         challans: { ready: challansReady, loading: challansLoading },
       };
     return COLUMNS.filter(({ id }) => {
@@ -783,8 +710,6 @@ export function ProcessOverview({
     ordersLoading,
     jobWorkReady,
     jobWorkLoading,
-    packingReady,
-    packingLoading,
     challansReady,
     challansLoading,
   ]);
@@ -811,15 +736,6 @@ export function ProcessOverview({
       const name = recordName(row);
       if (row.kind === "order")
         return [
-          {
-            label: "Pack",
-            name: `Pack for ${name}`,
-            icon: PackagePlus,
-            onSelect: () =>
-              onOpenTask(
-                `/packing?task=new&orderId=${encodeURIComponent(row.order.id)}`,
-              ),
-          },
           {
             label: "Job Work Challan",
             name: `Make a Job Work Challan for ${name}`,
@@ -857,27 +773,6 @@ export function ProcessOverview({
               ),
           },
         ];
-      if (row.kind === "packing")
-        return [
-          {
-            label: "Job Work Challan",
-            name: `Make a Job Work Challan for ${name}`,
-            icon: Send,
-            onSelect: () =>
-              onOpenTask(
-                `/job-work?tab=sent&task=new&packingId=${encodeURIComponent(row.record.id)}`,
-              ),
-          },
-          {
-            label: "Make challan",
-            name: `Make a challan for ${name}`,
-            icon: FileText,
-            onSelect: () =>
-              onOpenTask(
-                `/challans?task=new&packingId=${encodeURIComponent(row.record.id)}`,
-              ),
-          },
-        ];
       return [];
     },
     [recordName, onOrderStatus, onOpenTask],
@@ -908,8 +803,7 @@ export function ProcessOverview({
   const scrollFooter = revealEnd ?? <div ref={sentinelRef} aria-hidden />;
 
   const listLoading = loading && rows.length === 0;
-  const anyReady =
-    ordersReady || jobWorkReady || packingReady || challansReady || !loading;
+  const anyReady = ordersReady || jobWorkReady || challansReady || !loading;
   const emptyTotal =
     totalCount === undefined ? rows.length === 0 : totalCount === 0;
   // A search that matches nothing replaces the board or list, so the person
@@ -1012,8 +906,7 @@ export function ProcessOverview({
                     </EmptyMedia>
                     <EmptyTitle>All caught up</EmptyTitle>
                     <EmptyDescription>
-                      No pending orders, job work, packing or challans right
-                      now.
+                      No pending orders, job work or challans right now.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>

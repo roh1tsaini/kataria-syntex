@@ -100,14 +100,6 @@ const entries: CatalogEntry[] = [
     company: true,
   },
   {
-    id: "new-packing",
-    category: "actions",
-    title: "New packing",
-    href: "/packing?task=new",
-    keywords: "packing carton box tare weight",
-    company: true,
-  },
-  {
     id: "new-job-work-send",
     category: "actions",
     title: "New Job Work Challan",
@@ -136,7 +128,7 @@ const entries: CatalogEntry[] = [
     category: "actions",
     title: "Open Match & Analysis",
     href: "/analysis",
-    keywords: "analysis match balance order flow packing godown",
+    keywords: "analysis match balance order flow godown",
   },
 ];
 
@@ -193,12 +185,6 @@ const pageEntries: Omit<PageTemplate, "haystack">[] = [
     title: "Open Orders",
     href: "/orders",
     keywords: "orders",
-  },
-  {
-    id: "open-packing",
-    title: "Open Packing",
-    href: "/packing",
-    keywords: "packing cartons boxes",
   },
   {
     id: "open-job-work",

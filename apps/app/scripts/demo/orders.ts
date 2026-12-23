@@ -12,7 +12,6 @@ import {
   orderRegisterCursorValue,
   orderRegisterQuerySchema,
   orderRecordSchema,
-  packingTotals,
   roundKg3,
   type ChallanRecord,
   type JobWorkReceiveRecord,
@@ -22,7 +21,6 @@ import {
   type OrderRecord,
   type OrderHistoryVersion,
   type OrderInput,
-  type PackingRecord,
   type RecycleItem,
 } from "@kataria-syntex/shared";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
@@ -234,7 +232,6 @@ export function demoOrdersApi(
    * imported boxes and the sends or receive it came through.
    */
   function orderIndex(company: string) {
-    const packings = registers.listActiveRecords("packing", company);
     const sends = registers.listActiveRecords("job_work_send", company);
     const receives = registers.listActiveRecords("job_work_receive", company);
     // Only delivery challans dispatch stock; custom challans are standalone.
@@ -249,26 +246,6 @@ export function demoOrdersApi(
       for (const id of ids) if (id) set.add(id);
       batchOrders.set(batchId, set);
     };
-    const receiveOrderIds = (receiveId: string | null) => {
-      const receive = receiveId ? receiveById.get(receiveId) : undefined;
-      if (!receive) return [];
-      return [
-        receive.orderId,
-        ...receive.sendLinks.map(
-          (link) => sendById.get(link.sendId)?.orderId ?? null,
-        ),
-      ];
-    };
-    for (const packing of packings) {
-      const ids = [
-        packing.orderId,
-        ...receiveOrderIds(packing.sourceReceiveId),
-      ];
-      for (const box of packing.boxes) {
-        if (box.isReject) continue;
-        add(box.batchId, ids);
-      }
-    }
     for (const receive of receives) {
       const ids = [
         receive.orderId,
@@ -279,7 +256,6 @@ export function demoOrdersApi(
       for (const row of receive.rows) if (row.batchId) add(row.batchId, ids);
     }
     return {
-      packings,
       sends,
       receives,
       challans,
@@ -290,16 +266,11 @@ export function demoOrdersApi(
   }
   type OrderIndex = ReturnType<typeof orderIndex>;
   function orderIdsFor(
-    record:
-      PackingRecord | ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord,
+    record: ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord,
     index: OrderIndex,
   ) {
     const ids = new Set<string>();
     if (record.orderId) ids.add(record.orderId);
-    if ("sourceReceiveId" in record && record.sourceReceiveId) {
-      const receive = index.receiveById.get(record.sourceReceiveId);
-      if (receive?.orderId) ids.add(receive.orderId);
-    }
     if ("sendLinks" in record) {
       for (const link of record.sendLinks) {
         const send = index.sendById.get(link.sendId);
@@ -323,17 +294,13 @@ export function demoOrdersApi(
       rows.filter((row) => {
         const ids = orderIdsFor(
           row as unknown as
-            | PackingRecord
-            | ChallanRecord
-            | JobWorkSendRecord
-            | JobWorkReceiveRecord,
+            ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord,
           index,
         );
         return ids.has(order.id);
       });
     const sends = linked(index.sends);
     const receives = linked(index.receives);
-    const packings = linked(index.packings);
     const challans = linked(index.challans);
     // The same FIFO split the registers use, so a receive shared by sends of
     // two orders is never counted whole by both.
@@ -357,16 +324,15 @@ export function demoOrdersApi(
       }
     }
     for (const receive of receives) {
+      if (receive.alreadyPacked) {
+        packedKg += receive.totalGoodKg;
+        packedCones += receive.totalCones;
+      }
       // Only a receive with no send links counts here in full; one linked to
       // sends is already counted through each send's credit above.
       if (receive.sendLinks.length) continue;
       receivedKg += receive.totalGoodKg ?? receive.totalNetKg;
       receivedCones += receive.totalCones;
-    }
-    for (const packing of packings) {
-      const packed = packingTotals(packing.boxes, packing.tareItems);
-      packedKg += packed.totalNetKg;
-      packedCones += packed.totalCones;
     }
     for (const challan of challans) {
       // Custom challans are standalone and never count as dispatched.
@@ -398,27 +364,11 @@ export function demoOrdersApi(
       rows.filter((row) =>
         orderIdsFor(
           row as unknown as
-            | PackingRecord
-            | ChallanRecord
-            | JobWorkSendRecord
-            | JobWorkReceiveRecord,
+            ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord,
           index,
         ).has(order.id),
       );
     const out: OrderLinkedRecord[] = [
-      ...linked(index.packings).map((row) => {
-        const packed = packingTotals(row.boxes, row.tareItems);
-        return {
-          kind: "packing" as const,
-          id: row.id,
-          number: row.lotNo || "Packing entry",
-          date: row.date,
-          partyName: row.customerName,
-          netKg: packed.totalNetKg,
-          cones: packed.totalCones,
-          status: null,
-        };
-      }),
       ...linked(index.sends).map((row) => ({
         kind: "job_work_send" as const,
         id: row.id,

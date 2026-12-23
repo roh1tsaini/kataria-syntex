@@ -1,20 +1,16 @@
 import { and, eq, exists, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
+  boxWeights,
   challanRowWeights,
-  packingBoxWeights,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
-import type {
-  BoxAllocationStatus,
-  StockChoice,
-} from "@kataria-syntex/shared/packing-challan-core";
-import type { PackingRecord } from "@kataria-syntex/shared/packing-challan";
+import type { StockChoice } from "@kataria-syntex/shared/packing-challan-core";
 import {
   batches,
   colors,
   operationBatchAllocations,
+  operationBoxLinks,
   operationRecords,
-  packingBoxLinks,
 } from "../db/schema";
 import { caseRowValues } from "../lib/case-row-values";
 import type { Database, Db, Transaction } from "../lib/db";
@@ -84,31 +80,19 @@ type BoxOutput = {
 };
 
 /**
- * Packed boxes a record owns: Packing cartons and cartons received already
- * packed from a job worker. Both live in `batches`, and their box facts live in
- * `packing_box_links` keyed by the owning record id, so the unified pool reads
- * one table.
+ * Packed boxes a record owns: cartons received already packed from a job
+ * worker. They live in `batches`, and their box facts live in
+ * `operation_box_links` keyed by the owning record id, so the pool reads one
+ * table.
  */
 function recordBoxes(record: OperationRecord | null): BoxOutput[] {
   if (!record) return [];
-  if ("boxes" in record) {
-    return record.boxes.map((box) => ({
-      ...packingBoxWeights(box, record.tareItems),
-      batchId: box.batchId,
-      boxNo: box.boxNo,
-      isReject: box.isReject,
-      lotNo: record.lotNo,
-      denier: record.denier,
-      colorId: record.colorId,
-      key: box.key,
-    }));
-  }
   if ("receiveNo" in record && record.alreadyPacked) {
     return record.rows.flatMap((row) => {
       if (!row.batchId) return [];
       return [
         {
-          ...packingBoxWeights(row, record.tareItems),
+          ...boxWeights(row, record.tareItems),
           batchId: row.batchId,
           boxNo: row.boxNo,
           isReject: row.isReject,
@@ -164,10 +148,10 @@ function sameReceiveBox(oldBox: BoxOutput, nextBox: BoxOutput) {
 }
 
 /**
- * The unified Packing pool offered to Job Work Challan and delivery challans.
- * Custom challans are standalone and never take packed boxes. Only non-deleted
- * Packing entries and already-packed job-work receives count,
- * and a box held by another live send or challan is left out. Boxes on the
+ * The packed-box pool offered to Job Work Challan and delivery challans.
+ * Custom challans are standalone and never take packed boxes. Only
+ * already-packed job-work receives count, and a box held by another live send
+ * or challan is left out. Boxes on the
  * record being edited stay in the list so an edit can keep them. An optional
  * search narrows the pool by box number, lot, denier or color name.
  */
@@ -190,10 +174,10 @@ export async function operationStock(
       kg: batches.kg,
       allocatedKg: batches.allocatedKg,
       box: {
-        boxNo: packingBoxLinks.boxNo,
-        grossKg: packingBoxLinks.grossKg,
-        lessKg: packingBoxLinks.lessKg,
-        cones: packingBoxLinks.cones,
+        boxNo: operationBoxLinks.boxNo,
+        grossKg: operationBoxLinks.grossKg,
+        lessKg: operationBoxLinks.lessKg,
+        cones: operationBoxLinks.cones,
       },
       sourceRecordId: sql<string>`${operationRecords.id}`.as(
         "source_record_id",
@@ -206,10 +190,10 @@ export async function operationStock(
       customerId: sourceLinkField("customerId", "customer_id"),
     })
     .from(batches)
-    .innerJoin(packingBoxLinks, eq(packingBoxLinks.batchId, batches.id))
+    .innerJoin(operationBoxLinks, eq(operationBoxLinks.batchId, batches.id))
     .innerJoin(
       operationRecords,
-      eq(operationRecords.id, packingBoxLinks.packingId),
+      eq(operationRecords.id, operationBoxLinks.recordId),
     )
     .where(
       and(
@@ -224,7 +208,7 @@ export async function operationStock(
         eq(batches.allMaterialMoved, 0),
         gt(batches.kg, 0),
         isNull(operationRecords.deletedAt),
-        inArray(operationRecords.kind, ["packing", "job_work_receive"]),
+        eq(operationRecords.kind, "job_work_receive"),
         // The already-packed gate reads a JSON boolean only: the json_valid
         // guard keeps a malformed record from raising a JSON error, and the
         // type gate keeps any other JSON value, including the string "true",
@@ -237,7 +221,7 @@ export async function operationStock(
         ...words.map((word) =>
           containsWord(
             word,
-            packingBoxLinks.boxNo,
+            operationBoxLinks.boxNo,
             batches.lotNo,
             batches.denier,
             colorLabel,
@@ -295,49 +279,11 @@ export async function operationStock(
         orderId: typeof row.orderId === "string" ? row.orderId : null,
         orderNo: typeof row.orderNo === "string" ? row.orderNo : "",
         customerId: typeof row.customerId === "string" ? row.customerId : null,
-        sourceKind:
-          row.sourceKind === "job_work_receive"
-            ? ("job_work_receive" as const)
-            : ("packing" as const),
+        sourceKind: "job_work_receive" as const,
         sourceRecordId: row.sourceRecordId,
       },
     ];
   });
-}
-
-/**
- * Locks for one Packing entry's cartons. A carton is locked when stock is
- * allocated against it or a live Job Work Challan or delivery challan holds
- * it. The two reads keep their original SQL shape: the packing detail route is
- * tested against them.
- */
-export async function lockedPackingBoxes(
-  db: Database,
-  record: PackingRecord,
-): Promise<string[]> {
-  const boxIds = record.boxes.map((box) => box.batchId);
-  if (!boxIds.length) return [];
-  const [allocatedRows, allocRows] = await Promise.all([
-    db
-      .select({ id: batches.id })
-      .from(batches)
-      .where(and(inArray(batches.id, boxIds), ne(batches.allocatedKg, 0))),
-    db
-      .select({ id: operationBatchAllocations.batchId })
-      .from(operationBatchAllocations)
-      .where(
-        and(
-          inArray(operationBatchAllocations.batchId, boxIds),
-          liveRecordHolding(db),
-        ),
-      ),
-  ]);
-  return [
-    ...new Set([
-      ...allocatedRows.map((row) => row.id),
-      ...allocRows.map((row) => row.id),
-    ]),
-  ];
 }
 
 /**
@@ -374,118 +320,10 @@ export async function lockedBatchIds(
 }
 
 /**
- * Box statuses for Packing registers and the detail view without changing the
- * lock read above: one joined read names the live send or challan holding each
- * carton, and `allocatedKg` alone still counts as a lock.
- */
-export async function packingBoxStatuses(
-  db: Db,
-  records: PackingRecord[],
-): Promise<Map<string, Map<string, BoxAllocationStatus>>> {
-  const boxIds = [
-    ...new Set(records.flatMap((record) => record.boxes.map((b) => b.batchId))),
-  ];
-  const result = new Map<string, Map<string, BoxAllocationStatus>>();
-  if (!boxIds.length) return result;
-  const [allocatedRows, held] = await Promise.all([
-    db
-      .select({ id: batches.id })
-      .from(batches)
-      .where(and(inArray(batches.id, boxIds), ne(batches.allocatedKg, 0))),
-    db
-      .select({
-        batchId: operationBatchAllocations.batchId,
-        recordId: operationRecords.id,
-        kind: operationRecords.kind,
-        data: operationRecords.data,
-      })
-      .from(operationBatchAllocations)
-      .innerJoin(
-        operationRecords,
-        eq(operationRecords.id, operationBatchAllocations.recordId),
-      )
-      .where(
-        and(
-          inArray(operationBatchAllocations.batchId, boxIds),
-          isNull(operationRecords.deletedAt),
-          inArray(operationRecords.kind, ["job_work_send", "challan"]),
-          notCustomChallanSql(),
-        ),
-      ),
-  ]);
-  const byBatch = new Map<string, BoxAllocationStatus>();
-  for (const row of held) {
-    const ref = readRecordNumber(row.kind, row.data);
-    byBatch.set(row.batchId, {
-      status: row.kind === "job_work_send" ? "sent_to_jw" : "on_challan",
-      refId: row.recordId,
-      refNo: ref,
-      refKind: row.kind === "job_work_send" ? "job_work_send" : "challan",
-    });
-  }
-  const allocated = new Set(allocatedRows.map((row) => row.id));
-  for (const record of records) {
-    const statuses = new Map<string, BoxAllocationStatus>();
-    for (const box of record.boxes) {
-      const heldStatus = byBatch.get(box.batchId);
-      statuses.set(
-        box.batchId,
-        heldStatus ?? {
-          status: box.isReject
-            ? "reject"
-            : allocated.has(box.batchId)
-              ? "on_challan"
-              : "available",
-          refId: null,
-          refNo: null,
-          refKind: null,
-        },
-      );
-    }
-    result.set(record.id, statuses);
-  }
-  return result;
-}
-
-function readRecordNumber(kind: string, data: string | null): string | null {
-  if (!data) return null;
-  try {
-    const parsed = JSON.parse(data) as {
-      sendNo?: unknown;
-      challanNo?: unknown;
-    };
-    const value = kind === "job_work_send" ? parsed.sendNo : parsed.challanNo;
-    return typeof value === "string" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A Packing record read with its pool statuses attached. */
-export type PackingRecordWithStatus = PackingRecord & {
-  boxStatuses?: BoxAllocationStatus[];
-};
-
-/** Aggregate a Packing record's pool figures from its box statuses. */
-export function packingAvailability(record: PackingRecordWithStatus) {
-  const statuses = record.boxStatuses ?? [];
-  let availableBoxes = 0;
-  let availableNetKg = 0;
-  record.boxes.forEach((box, index) => {
-    if (statuses[index]?.status !== "available") return;
-    availableBoxes += 1;
-    availableNetKg = roundKg3(
-      availableNetKg + packingBoxWeights(box, record.tareItems).netKg,
-    );
-  });
-  return { availableBoxes, availableNetKg };
-}
-
-/**
  * Adjust stock and carton ownership for one operation save, delete or
  * restore, in the caller's transaction. Imported packed boxes are allocated to
  * the document, loose rows move nothing, custom challans stay standalone, and
- * Packing or already-packed receive cartons become traceable batches.
+ * already-packed receive cartons become traceable batches.
  */
 export async function applyOperationStock(
   tx: Transaction,
@@ -517,9 +355,9 @@ export async function applyOperationStock(
       .where(eq(operationBatchAllocations.recordId, recordId))
       .for("update");
     staleLinks = await tx
-      .select({ batchId: packingBoxLinks.batchId })
-      .from(packingBoxLinks)
-      .where(eq(packingBoxLinks.packingId, recordId))
+      .select({ batchId: operationBoxLinks.batchId })
+      .from(operationBoxLinks)
+      .where(eq(operationBoxLinks.recordId, recordId))
       .for("update");
     if (before && isStandaloneCustomChallan(before)) {
       releaseNeeds = stockNeedsForRelease(before);
@@ -531,8 +369,8 @@ export async function applyOperationStock(
   if (!ids.length) {
     if (staleLinks.length && recordId) {
       await tx
-        .delete(packingBoxLinks)
-        .where(eq(packingBoxLinks.packingId, recordId));
+        .delete(operationBoxLinks)
+        .where(eq(operationBoxLinks.recordId, recordId));
     }
     return;
   }
@@ -565,8 +403,8 @@ export async function applyOperationStock(
     const links = packedIds.length
       ? await tx
           .select()
-          .from(packingBoxLinks)
-          .where(inArray(packingBoxLinks.batchId, packedIds))
+          .from(operationBoxLinks)
+          .where(inArray(operationBoxLinks.batchId, packedIds))
           .for("update")
       : [];
     const packed = new Map(links.map((row) => [row.batchId, row]));
@@ -634,19 +472,6 @@ export async function applyOperationStock(
       }
     }
     if (lockedIds.size > 0) {
-      // A locked Packing box carries its record's lot, shade and denier, so
-      // the header cannot change under it while a send or challan holds it.
-      if (before !== null && "boxes" in before) {
-        if (
-          !after ||
-          !("boxes" in after) ||
-          after.lotNo !== before.lotNo ||
-          after.colorId !== before.colorId ||
-          after.denier !== before.denier
-        ) {
-          throw new RegisterError("operation_stock_in_use");
-        }
-      }
       const nextByKey = new Map(nextBoxes.map((box) => [box.key, box]));
       const receive = before !== null && "receiveNo" in before;
       for (const oldBox of oldBoxes) {
@@ -678,8 +503,8 @@ export async function applyOperationStock(
         );
       }
       await tx
-        .delete(packingBoxLinks)
-        .where(inArray(packingBoxLinks.batchId, retired));
+        .delete(operationBoxLinks)
+        .where(inArray(operationBoxLinks.batchId, retired));
       const retiredRevisions = retired.map((id) => ({
         id,
         revision: (byId.get(id)?.stockRevision ?? 0) + 1,
@@ -728,8 +553,8 @@ export async function applyOperationStock(
 
   if (staleLinks.length && recordId) {
     await tx
-      .delete(packingBoxLinks)
-      .where(eq(packingBoxLinks.packingId, recordId));
+      .delete(operationBoxLinks)
+      .where(eq(operationBoxLinks.recordId, recordId));
   }
 
   if (recordId) {
@@ -802,30 +627,29 @@ export async function applyOperationStock(
   if (fresh.length) await tx.insert(batches).values(fresh);
   const links = editableBoxes.map((box) => ({
     batchId: box.batchId,
-    packingId: (after ?? before)?.id ?? "",
+    recordId: (after ?? before)?.id ?? "",
     boxNo: box.boxNo,
     grossKg: box.grossKg,
     lessKg: box.lessKg,
     cones: box.cones,
   }));
-  // A box number names one physical carton within the firm's pool, for
-  // Packing cartons and hand-typed already-packed receive cartons alike, so
-  // check it against every live record of the same firm. Links whose owning
+  // A box number names one physical carton within the firm's pool, so check
+  // it against every live record of the same firm. Links whose owning
   // record is binned stay out of the check, and the record's own links are
   // excluded because they are replaced here.
   const boxNos = [...new Set(links.map((link) => link.boxNo).filter(Boolean))];
   if (boxNos.length) {
     const [taken] = await tx
       .select({ id: operationRecords.id })
-      .from(packingBoxLinks)
+      .from(operationBoxLinks)
       .innerJoin(
         operationRecords,
-        eq(operationRecords.id, packingBoxLinks.packingId),
+        eq(operationRecords.id, operationBoxLinks.recordId),
       )
       .where(
         and(
-          inArray(packingBoxLinks.boxNo, boxNos),
-          ne(packingBoxLinks.packingId, recordId ?? ""),
+          inArray(operationBoxLinks.boxNo, boxNos),
+          ne(operationBoxLinks.recordId, recordId ?? ""),
           eq(operationRecords.companyId, company),
           isNull(operationRecords.deletedAt),
         ),
@@ -835,11 +659,11 @@ export async function applyOperationStock(
     // A conflict names the live record holding the box number.
     if (taken?.id) throw new RegisterError("operation_conflict");
   }
-  await tx.delete(packingBoxLinks).where(
+  await tx.delete(operationBoxLinks).where(
     inArray(
-      packingBoxLinks.batchId,
+      operationBoxLinks.batchId,
       links.map((link) => link.batchId),
     ),
   );
-  await tx.insert(packingBoxLinks).values(links);
+  await tx.insert(operationBoxLinks).values(links);
 }

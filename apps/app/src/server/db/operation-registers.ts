@@ -63,14 +63,34 @@ export const operationSeriesSettings = mysqlTable(
   (table) => [primaryKey({ columns: [table.companyId, table.series] })],
 );
 
-export const packingBoxLinks = mysqlTable("packing_box_links", {
+export const operationBoxLinks = mysqlTable("operation_box_links", {
   batchId: varchar("batch_id", { length: 36 }).primaryKey(),
-  packingId: varchar("packing_id", { length: 36 }).notNull(),
+  recordId: varchar("record_id", { length: 36 }).notNull(),
   boxNo: varchar("box_no", { length: 32 }).notNull(),
   grossKg: double("gross_kg").notNull(),
   lessKg: double("less_kg").notNull(),
   cones: int("cones").notNull(),
 });
+
+export const challanDrafts = mysqlTable(
+  "challan_drafts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    companyId: varchar("company_id", { length: 36 }).notNull(),
+    challanType: varchar("challan_type", { length: 24 }).notNull(),
+    data: longtext("data").notNull(),
+    revision: int("revision").notNull().default(1),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+  },
+  (table) => [
+    index("idx_challan_drafts_company").on(
+      table.companyId,
+      table.updatedAt,
+      table.id,
+    ),
+  ],
+);
 
 export const operationBatchAllocations = mysqlTable(
   "operation_batch_allocations",

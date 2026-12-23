@@ -7,16 +7,11 @@ import {
   ChevronRight,
   CircleCheck,
   Clock3,
-  Factory,
   FileWarning,
   Inbox,
-  Package,
   PackageMinus,
-  PackageX,
-  ReceiptText,
   Route,
   Scale,
-  Warehouse,
   type LucideIcon,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -26,7 +21,6 @@ import {
   type AnalysisTab,
   type JobWorkerBalanceRow,
   type OrderFlowRow,
-  type PackingGodownRow,
 } from "@kataria-syntex/shared/analysis-core";
 import { fmtCount, fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
@@ -132,24 +126,6 @@ const SORT_OPTIONS: Record<
       sort: { key: "pending", direction: "asc" },
     },
   ],
-  packing_godown: [
-    {
-      label: "Ready kg: high to low",
-      sort: { key: "ready", direction: "desc" },
-    },
-    {
-      label: "Ready kg: low to high",
-      sort: { key: "ready", direction: "asc" },
-    },
-    {
-      label: "On challan: high to low",
-      sort: { key: "dispatched", direction: "desc" },
-    },
-    {
-      label: "On challan: low to high",
-      sort: { key: "dispatched", direction: "asc" },
-    },
-  ],
 };
 
 const TAB_META: Record<
@@ -179,14 +155,6 @@ const TAB_META: Record<
     tableColumns: 5,
     cardEstimate: 244,
   },
-  packing_godown: {
-    label: "Packing & Godown Match",
-    icon: Warehouse,
-    title: "Packing and godown",
-    emptyTitle: "No packed or dispatched stock yet",
-    tableColumns: 7,
-    cardEstimate: 212,
-  },
 };
 
 const ALERT_META: Record<
@@ -207,11 +175,6 @@ const ALERT_META: Record<
     label: "Unmatched receive",
     icon: PackageMinus,
     tone: "info",
-  },
-  unmatched_packing: {
-    label: "Unmatched packing",
-    icon: PackageX,
-    tone: "warning",
   },
   unmatched_challan: {
     label: "Unmatched challan",
@@ -261,8 +224,6 @@ function alertPath(kind: AnalysisAlertKind, refId: string): string {
     case "unmatched_receive":
     case "reject":
       return jobWorkPath("received", refId);
-    case "unmatched_packing":
-      return `/packing?record=${encodeURIComponent(refId)}`;
     case "unmatched_challan":
       return `/challans?record=${encodeURIComponent(refId)}`;
   }
@@ -298,8 +259,7 @@ function knownOrderStatus(value: string): OrderStatus | null {
 
 type BalanceRow = JobWorkerBalanceRow & { id: string; kind: "job_worker" };
 type FlowRow = OrderFlowRow & { id: string; kind: "order_flow" };
-type PackingRow = PackingGodownRow & { id: string; kind: "packing_godown" };
-type AnalysisRow = BalanceRow | FlowRow | PackingRow;
+type AnalysisRow = BalanceRow | FlowRow;
 
 function sortBalanceRows(
   rows: readonly BalanceRow[],
@@ -324,19 +284,6 @@ function sortFlowRows(
     if (sort.key === "order")
       return (a.orderNumber - b.orderNumber) * direction;
     if (sort.key === "pending") return (a.pendingKg - b.pendingKg) * direction;
-    return 0;
-  });
-}
-
-function sortPackingRows(
-  rows: readonly PackingRow[],
-  sort: RegisterSort<SortKey>,
-): PackingRow[] {
-  const direction = sort.direction === "asc" ? 1 : -1;
-  return [...rows].sort((a, b) => {
-    if (sort.key === "ready") return (a.readyKg - b.readyKg) * direction;
-    if (sort.key === "dispatched")
-      return (a.dispatchedKg - b.dispatchedKg) * direction;
     return 0;
   });
 }
@@ -750,39 +697,13 @@ export function AnalysisPage() {
       ),
     [data, activeSort],
   );
-  const packingRows = useMemo<PackingRow[]>(
-    () =>
-      sortPackingRows(
-        (data?.tab === "packing_godown" ? data.packingRows : []).map((row) => ({
-          ...row,
-          kind: "packing_godown",
-          id: row.key,
-        })),
-        activeSort,
-      ),
-    [data, activeSort],
-  );
   const rows: readonly AnalysisRow[] =
-    tab === "job_worker"
-      ? balanceRows
-      : tab === "order_flow"
-        ? flowRows
-        : packingRows;
+    tab === "job_worker" ? balanceRows : flowRows;
 
   const metrics = useMemo(() => {
     const workerCones =
       data?.tab === "job_worker"
         ? data.jobWorkerRows.reduce((sum, row) => sum + row.pendingCones, 0)
-        : undefined;
-    const ready =
-      data?.tab === "packing_godown"
-        ? data.packingRows.reduce(
-            (sum, row) => ({
-              boxes: sum.boxes + row.readyBoxes,
-              kg: sum.kg + row.readyKg,
-            }),
-            { boxes: 0, kg: 0 },
-          )
         : undefined;
     return [
       {
@@ -807,7 +728,6 @@ export function AnalysisPage() {
         label: "Packed stock",
         value: data ? fmtKg(data.totals.packedKg) : undefined,
         unit: "kg",
-        detail: ready ? `${fmtInt(ready.boxes)}\u00a0boxes ready` : undefined,
       },
       {
         label: "Unmatched alerts",
@@ -875,27 +795,6 @@ export function AnalysisPage() {
       onSelect: () => navigate(orderPath(row.orderId)),
     },
   ];
-  const packingActions = (): RegisterAction[] => [
-    {
-      label: "Packing",
-      name: "Open packing",
-      icon: Package,
-      onSelect: () => navigate("/packing"),
-    },
-    {
-      label: "Job work",
-      name: "Open job work",
-      icon: Factory,
-      onSelect: () => navigate("/job-work"),
-    },
-    {
-      label: "Challans",
-      name: "Open challans",
-      icon: ReceiptText,
-      onSelect: () => navigate("/challans"),
-    },
-  ];
-
   const renderBalanceCard = (row: BalanceRow, item: WindowRow) => (
     <li
       className="receipt-card"
@@ -1058,114 +957,6 @@ export function AnalysisPage() {
     );
   };
 
-  const renderPackingCard = (row: PackingRow, item: WindowRow) => (
-    <li
-      className="receipt-card"
-      data-index={item.index}
-      data-last={item.index === packingRows.length - 1 ? "" : undefined}
-      ref={item.measure}
-      style={{ transform: `translateY(${item.start}px)` }}
-    >
-      <RegisterCardHeader
-        quantity={
-          <span className="analysis-card-pending">
-            {fmtInt(row.readyBoxes)}
-            {"\u00a0"}
-            <span className="analysis-unit">
-              {row.readyBoxes === 1 ? "box" : "boxes"}
-            </span>
-          </span>
-        }
-      >
-        <Link className="record-link receipt-title" to="/packing">
-          Lot <span className="whitespace-nowrap">{row.lotNo}</span>
-        </Link>
-      </RegisterCardHeader>
-      <RegisterCardFacts facts={[row.denier, row.colorLabel]} />
-      <dl className="analysis-facts">
-        <div className="analysis-fact">
-          <dt className="analysis-fact-label">Received</dt>
-          <dd className="analysis-fact-value">{`${fmtKg(row.receivedKg)}\u00a0kg`}</dd>
-        </div>
-        <div className="analysis-fact">
-          <dt className="analysis-fact-label">Packed</dt>
-          <dd className="analysis-fact-value">{`${fmtKg(row.packedKg)}\u00a0kg`}</dd>
-        </div>
-        <div className="analysis-fact">
-          <dt className="analysis-fact-label">On challan</dt>
-          <dd className="analysis-fact-value">{`${fmtKg(row.dispatchedKg)}\u00a0kg`}</dd>
-        </div>
-        <div className="analysis-fact">
-          <dt className="analysis-fact-label">Ready on floor</dt>
-          <dd className="analysis-fact-value">{`${fmtKg(row.readyKg)}\u00a0kg`}</dd>
-        </div>
-        <div className="analysis-fact">
-          <dt className="analysis-fact-label">Received not packed</dt>
-          <dd
-            className="analysis-fact-value"
-            data-negative={row.receivedKg - row.packedKg < 0 ? "" : undefined}
-          >
-            {`${fmtKg(row.receivedKg - row.packedKg)}\u00a0kg`}
-          </dd>
-        </div>
-      </dl>
-      <RegisterCardActions>
-        <RegisterActions
-          record={`Lot ${row.lotNo}`}
-          actions={packingActions()}
-        />
-      </RegisterCardActions>
-    </li>
-  );
-
-  const renderPackingRow = (row: PackingRow, item: WindowRow) => (
-    <tr
-      key={row.id}
-      data-index={item.index}
-      data-opens-record=""
-      ref={item.measure}
-    >
-      <td>
-        <Link className="record-link" to="/packing">
-          Lot <span className="whitespace-nowrap">{row.lotNo}</span>
-        </Link>
-        <RegisterCardFacts facts={[row.denier, row.colorLabel]} />
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">{`${fmtKg(row.receivedKg)}\u00a0kg`}</p>
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">{`${fmtKg(row.packedKg)}\u00a0kg`}</p>
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">{`${fmtKg(row.dispatchedKg)}\u00a0kg`}</p>
-      </td>
-      <td className="analysis-num">
-        <p className="analysis-figure">
-          {fmtCount(row.readyBoxes, "box", "boxes")}
-        </p>
-        <p className="analysis-figure-note">{`${fmtKg(row.readyKg)}\u00a0kg`}</p>
-      </td>
-      <td className="analysis-num">
-        <p
-          className="analysis-figure"
-          data-negative={row.receivedKg - row.packedKg < 0 ? "" : undefined}
-        >
-          {`${fmtKg(row.receivedKg - row.packedKg)}\u00a0kg`}
-        </p>
-        <p className="analysis-figure-note">received not packed</p>
-      </td>
-      <td className="register-col-actions" data-actions="">
-        <div className="register-row-actions">
-          <RegisterActions
-            record={`Lot ${row.lotNo}`}
-            actions={packingActions()}
-          />
-        </div>
-      </td>
-    </tr>
-  );
-
   const tableHead =
     tab === "job_worker" ? (
       <tr>
@@ -1193,7 +984,7 @@ export function AnalysisPage() {
           Actions
         </th>
       </tr>
-    ) : tab === "order_flow" ? (
+    ) : (
       <tr>
         <th scope="col">Order</th>
         <th scope="col" className="register-col-date">
@@ -1201,28 +992,6 @@ export function AnalysisPage() {
         </th>
         <th scope="col">Status</th>
         <th scope="col">Ordered to pending balance</th>
-        <th scope="col" className="register-col-actions text-right">
-          Actions
-        </th>
-      </tr>
-    ) : (
-      <tr>
-        <th scope="col">Lot / denier / color</th>
-        <th scope="col" className="analysis-num">
-          Received
-        </th>
-        <th scope="col" className="analysis-num">
-          Packed
-        </th>
-        <th scope="col" className="analysis-num">
-          On challan
-        </th>
-        <th scope="col" className="analysis-num">
-          Ready on floor
-        </th>
-        <th scope="col" className="analysis-num">
-          Received not packed
-        </th>
         <th scope="col" className="register-col-actions text-right">
           Actions
         </th>
@@ -1317,26 +1086,6 @@ export function AnalysisPage() {
               })}
             </div>
             <RegisterCard>
-              {tab === "packing_godown" && data && (
-                <p className="analysis-ledger">
-                  <span>
-                    Sent to job work{" "}
-                    <strong>{`${fmtKg(data.totals.sentKg)}\u00a0kg`}</strong>
-                  </span>
-                  <span>
-                    Received{" "}
-                    <strong>{`${fmtKg(data.totals.receivedKg)}\u00a0kg`}</strong>
-                  </span>
-                  <span>
-                    Packed{" "}
-                    <strong>{`${fmtKg(data.totals.packedKg)}\u00a0kg`}</strong>
-                  </span>
-                  <span>
-                    On challan{" "}
-                    <strong>{`${fmtKg(data.totals.dispatchedKg)}\u00a0kg`}</strong>
-                  </span>
-                </p>
-              )}
               {analysis.isError ? (
                 <div className="analysis-notice">
                   <ScreenNotice
@@ -1383,13 +1132,11 @@ export function AnalysisPage() {
                   rows={rows}
                   windowKey={windowKey}
                   estimateSize={activeMeta.cardEstimate}
-                  renderCard={(row, item) => {
-                    if (row.kind === "job_worker")
-                      return renderBalanceCard(row, item);
-                    if (row.kind === "order_flow")
-                      return renderFlowCard(row, item);
-                    return renderPackingCard(row, item);
-                  }}
+                  renderCard={(row, item) =>
+                    row.kind === "job_worker"
+                      ? renderBalanceCard(row, item)
+                      : renderFlowCard(row, item)
+                  }
                 />
               ) : (
                 <AnalysisTableWindow
@@ -1399,13 +1146,11 @@ export function AnalysisPage() {
                   windowKey={windowKey}
                   colSpan={activeMeta.tableColumns}
                   head={tableHead}
-                  renderRow={(row, item) => {
-                    if (row.kind === "job_worker")
-                      return renderBalanceRow(row, item);
-                    if (row.kind === "order_flow")
-                      return renderFlowRow(row, item);
-                    return renderPackingRow(row, item);
-                  }}
+                  renderRow={(row, item) =>
+                    row.kind === "job_worker"
+                      ? renderBalanceRow(row, item)
+                      : renderFlowRow(row, item)
+                  }
                 />
               )}
             </RegisterCard>

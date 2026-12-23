@@ -1,32 +1,18 @@
+import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import {
-  and,
-  asc,
-  count,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNull,
-  lte,
-  sql,
-} from "drizzle-orm";
-import {
+  boxWeights,
   challanRowWeights,
-  packingBoxWeights,
-  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-  PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import { analysisResponseSchema } from "@kataria-syntex/shared/analysis";
 import type {
@@ -36,17 +22,10 @@ import type {
   AnalysisTab,
   JobWorkerBalanceRow,
   OrderFlowRow,
-  PackingGodownRow,
 } from "@kataria-syntex/shared/analysis-core";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 
-import {
-  batches,
-  colors,
-  jobWorkers,
-  operationRecords,
-  orders,
-} from "../db/schema";
+import { jobWorkers, operationRecords, orders } from "../db/schema";
 import type { Database } from "../lib/db";
 import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
 import { allocateReceiveCredits, jobWorkSendProgress } from "./job-work";
@@ -54,14 +33,12 @@ import { allocateReceiveCredits, jobWorkSendProgress } from "./job-work";
 type AnalysisFilter = Omit<AnalysisCriteria, "company">;
 
 const OPERATION_KINDS = [
-  "packing",
   "challan",
   "job_work_send",
   "job_work_receive",
 ] as const;
 
 type Decoded = {
-  packing: PackingRecord[];
   challans: ChallanRecord[];
   sends: JobWorkSendRecord[];
   receives: JobWorkReceiveRecord[];
@@ -78,10 +55,6 @@ function daysBetween(from: string, to: string): number {
   return Math.max(0, Math.floor((end - start) / 86_400_000));
 }
 
-function packingGoodTotals(record: PackingRecord) {
-  return packingTotals(record.boxes, record.tareItems);
-}
-
 function haystack(values: readonly (string | number | null | undefined)[]) {
   return values.filter(Boolean).join(" ").toLowerCase();
 }
@@ -94,7 +67,6 @@ function matchesQuery(text: string, query: string | undefined): boolean {
 
 function decodeRows(rows: readonly { kind: string; data: string }[]): Decoded {
   const decoded: Decoded = {
-    packing: [],
     challans: [],
     sends: [],
     receives: [],
@@ -106,10 +78,7 @@ function decodeRows(rows: readonly { kind: string; data: string }[]): Decoded {
     } catch {
       continue;
     }
-    if (row.kind === "packing") {
-      const record = packingRecordSchema.safeParse(parsed);
-      if (record.success) decoded.packing.push(record.data);
-    } else if (row.kind === "challan") {
+    if (row.kind === "challan") {
       const record = challanRecordSchema.safeParse(parsed);
       // Custom challans are standalone numbering records, never dispatch.
       if (record.success && record.data.challanType !== "custom")
@@ -129,20 +98,6 @@ function filterRecords(decoded: Decoded, criteria: AnalysisFilter): Decoded {
   const q = criteria.q;
   return {
     ...decoded,
-    packing: decoded.packing.filter((record) =>
-      matchesQuery(
-        haystack([
-          record.lotNo,
-          record.denier,
-          record.colorLabel,
-          record.customerName,
-          record.orderNo,
-          record.remarks,
-          ...record.boxes.map((box) => box.boxNo),
-        ]),
-        q,
-      ),
-    ),
     challans: decoded.challans.filter((record) =>
       matchesQuery(
         haystack([
@@ -289,7 +244,7 @@ function jobWorkerBalances(decoded: Decoded): JobWorkerBalanceRow[] {
         row.colorId,
         row.colorLabel,
       );
-      const weight = packingBoxWeights(row, receive.tareItems).netKg;
+      const weight = boxWeights(row, receive.tareItems).netKg;
       const cones = Math.round(Number(row.cones) || 0);
       if (row.isReject) {
         balance.rejectKg += weight;
@@ -395,98 +350,6 @@ async function orderFlows(
   });
 }
 
-type Godown = {
-  key: string;
-  lotNo: string;
-  denier: string;
-  colorId: string | null;
-  colorLabel: string;
-  receivedKg: number;
-  packedKg: number;
-  dispatchedKg: number;
-  readyBoxes: number;
-  readyKg: number;
-};
-
-function godownRows(
-  decoded: Decoded,
-  ready: readonly {
-    lotNo: string | null;
-    denier: string | null;
-    colorId: string | null;
-    colorLabel: string | null;
-    boxes: number;
-    kg: number;
-  }[],
-): PackingGodownRow[] {
-  const groups = new Map<string, Godown>();
-  const entry = (
-    lotNo: string,
-    denier: string,
-    colorId: string | null,
-    colorLabel: string,
-  ) => {
-    const key = `${lotNo}|${denier}|${colorId ?? ""}`;
-    const found = groups.get(key);
-    if (found) return found;
-    const created: Godown = {
-      key,
-      lotNo,
-      denier,
-      colorId,
-      colorLabel,
-      receivedKg: 0,
-      packedKg: 0,
-      dispatchedKg: 0,
-      readyBoxes: 0,
-      readyKg: 0,
-    };
-    groups.set(key, created);
-    return created;
-  };
-  for (const receive of decoded.receives)
-    for (const row of receive.rows) {
-      if (row.isReject) continue;
-      entry(row.lotNo, row.denier, row.colorId, row.colorLabel).receivedKg +=
-        packingBoxWeights(row, receive.tareItems).netKg;
-    }
-  for (const packing of decoded.packing)
-    entry(
-      packing.lotNo,
-      packing.denier,
-      packing.colorId,
-      packing.colorLabel,
-    ).packedKg += packingGoodTotals(packing).totalNetKg;
-  for (const challan of decoded.challans)
-    for (const row of challan.rows)
-      entry(row.lotNo, row.denier, row.colorId, row.colorLabel).dispatchedKg +=
-        challanRowWeights(row, challan.tareItems).netKg;
-  for (const row of ready) {
-    const group = entry(
-      row.lotNo ?? "",
-      row.denier ?? "",
-      row.colorId ?? null,
-      row.colorLabel ?? "",
-    );
-    group.readyKg += row.kg;
-    group.readyBoxes += row.boxes;
-  }
-  return [...groups.values()]
-    .map((group) => ({
-      ...group,
-      receivedKg: roundKg3(group.receivedKg),
-      packedKg: roundKg3(group.packedKg),
-      dispatchedKg: roundKg3(group.dispatchedKg),
-      readyKg: roundKg3(group.readyKg),
-    }))
-    .sort(
-      (a, b) =>
-        a.lotNo.localeCompare(b.lotNo) ||
-        a.denier.localeCompare(b.denier) ||
-        a.colorLabel.localeCompare(b.colorLabel),
-    );
-}
-
 async function alerts(
   db: Database,
   decoded: Decoded,
@@ -501,17 +364,6 @@ async function alerts(
       refNo: receive.receiveNo,
       message: `Receive ${receive.receiveNo} is not matched to any send.`,
       netKg: roundKg3(receive.totalGoodKg),
-    });
-  }
-  for (const packing of decoded.packing) {
-    if (packing.orderId || packing.sourceReceiveId) continue;
-    const refNo = packing.lotNo || packing.boxes[0]?.boxNo || "Packing";
-    result.push({
-      kind: "unmatched_packing",
-      refId: packing.id,
-      refNo,
-      message: `Packing ${refNo} has no order or receive link.`,
-      netKg: roundKg3(packingGoodTotals(packing).totalNetKg),
     });
   }
   for (const challan of decoded.challans) {
@@ -599,8 +451,8 @@ function totals(decoded: Decoded) {
     (sum, record) => sum + record.totalRejectKg,
     0,
   );
-  const packedKg = decoded.packing.reduce(
-    (sum, record) => sum + packingGoodTotals(record).totalNetKg,
+  const packedKg = decoded.receives.reduce(
+    (sum, record) => sum + (record.alreadyPacked ? record.totalGoodKg : 0),
     0,
   );
   const dispatchedKg = decoded.challans.reduce(
@@ -647,44 +499,10 @@ export async function readAnalysis(
 
   const flows =
     tab === "order_flow" ? await orderFlows(db, companyId, criteria) : [];
-  const ready =
-    tab === "packing_godown"
-      ? await db
-          .select({
-            lotNo: batches.lotNo,
-            denier: batches.denier,
-            colorId: batches.colorId,
-            colorLabel: colors.name,
-            boxes: count().mapWith(Number).as("ready_boxes"),
-            kg: sql<number>`round(coalesce(sum(${batches.kg}), 0), 3)`
-              .mapWith(Number)
-              .as("ready_kg"),
-          })
-          .from(batches)
-          .leftJoin(colors, eq(colors.id, batches.colorId))
-          .where(
-            and(
-              eq(batches.companyId, companyId),
-              eq(batches.holderId, companyId),
-              eq(batches.holderType, "factory"),
-              eq(batches.ownerId, companyId),
-              eq(batches.ownerType, "company"),
-              eq(batches.stage, "packed"),
-              isNull(batches.deletedAt),
-              eq(batches.quantityReviewRequired, 0),
-              eq(batches.allMaterialMoved, 0),
-              eq(batches.allocatedKg, 0),
-              gt(batches.kg, 0),
-            ),
-          )
-          .groupBy(batches.lotNo, batches.denier, batches.colorId, colors.name)
-      : [];
-
   return analysisResponseSchema.parse({
     tab,
     jobWorkerRows: tab === "job_worker" ? balances : [],
     orderFlowRows: flows,
-    packingRows: tab === "packing_godown" ? godownRows(decoded, ready) : [],
     alerts: await alerts(db, decoded, balances),
     totals: totals(decoded),
   });

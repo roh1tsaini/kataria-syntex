@@ -1,6 +1,5 @@
 export const SEARCH_CATEGORIES = [
   "orders",
-  "packing",
   "job_work",
   "challans",
   "analysis",
@@ -10,7 +9,6 @@ export const SEARCH_CATEGORIES = [
 ] as const;
 export const SERVER_SEARCH_CATEGORIES = [
   "orders",
-  "packing",
   "job_work",
   "challans",
   "masters",
@@ -27,7 +25,6 @@ export type SearchHit = {
 };
 export type SearchResponse = {
   orders: SearchHit[];
-  packing: SearchHit[];
   job_work: SearchHit[];
   challans: SearchHit[];
   masters: SearchHit[];

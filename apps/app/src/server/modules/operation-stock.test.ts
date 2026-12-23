@@ -1,15 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import {
-  challanRecordSchema,
-  packingRecordSchema,
-  packingSaveSchema,
-} from "@kataria-syntex/shared/packing-challan";
-import type {
-  ChallanRecord,
-  PackingRecord,
-} from "@kataria-syntex/shared/packing-challan";
+import { challanRecordSchema } from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import { applyOperationStock, operationStock } from "./operation-stock";
 
 type Row = Record<string, string | number | null>;
@@ -167,48 +160,6 @@ const box = (overrides: Row = {}): Row => ({
   ...overrides,
 });
 
-function packing(totalNetKg: number): PackingRecord {
-  const fields = packingSaveSchema.parse({
-    revision: null,
-    reason: "",
-    fields: {
-      companyId: company,
-      date: "2026-11-26",
-      lotNo: "LOT-1",
-      colorId: null,
-      colorLabel: "",
-      denier: "150D/48",
-      tareItems: [],
-      remarks: "",
-      boxes: [
-        {
-          key: "box-1",
-          boxNo: "BOX-1",
-          grossKg: String(totalNetKg),
-          cones: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-        },
-      ],
-    },
-  }).fields;
-  return packingRecordSchema.parse({
-    ...fields,
-    id: "pack-1",
-    updatedAt: at,
-    revision: 1,
-    totalBoxes: 1,
-    rejectBoxes: 0,
-    totalCones: 10,
-    totalGrossKg: totalNetKg,
-    totalLessKg: 0,
-    totalNetKg,
-    boxes: fields.boxes.map((row) => ({ ...row, batchId: "box-1" })),
-  });
-}
-
 function zeroKgDelivery(): ChallanRecord {
   return challanRecordSchema.parse({
     id: "challan-1",
@@ -340,35 +291,6 @@ describe("operation stock", () => {
     expect(query).toContain(
       "json_type(json_extract(`operation_records`.`data`, '$.alreadyPacked')) = 'BOOLEAN'",
     );
-  });
-
-  test("saving packing writes packed box links directly without querying source batches", async () => {
-    const data = database(
-      {
-        batches: [box()],
-        packing_box_links: [
-          {
-            batch_id: "box-1",
-            packing_id: "pack-1",
-            box_no: "BOX-1",
-            gross_kg: 10,
-            less_kg: 0,
-            cones: 10,
-          },
-        ],
-      },
-      ["batches"],
-    );
-    await expect(
-      data.db.transaction((tx) =>
-        applyOperationStock(tx, packing(10), packing(10), at),
-      ),
-    ).resolves.toBeUndefined();
-    expect(
-      data.queries.filter((query) =>
-        query.startsWith("insert into `packing_box_links`"),
-      ),
-    ).toHaveLength(1);
   });
 
   test("binning a zero-kilogram portion frees it on a batch retired after the save", async () => {

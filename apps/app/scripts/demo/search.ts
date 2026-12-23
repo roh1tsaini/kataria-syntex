@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import {
   formatOrderNumber,
-  packingTotals,
   searchQuerySchema,
   searchResponseSchema,
   TARE_APPLIES_TO_LABELS,
@@ -47,7 +46,6 @@ export function demoSearchApi({
       !category || category === name;
     const result: SearchResponse = {
       orders: [],
-      packing: [],
       job_work: [],
       challans: [],
       masters: [],
@@ -83,55 +81,6 @@ export function demoSearchApi({
           badge: o.status,
           href: `/orders?task=detail:${o.id}`,
         }));
-    if (company && allowed("packing")) {
-      result.packing = operations
-        .listActiveRecords("packing", company)
-        .filter(
-          (r) =>
-            match(
-              r.lotNo,
-              r.colorLabel,
-              r.denier,
-              r.customerName,
-              r.financialYear,
-              r.remarks,
-            ) ||
-            r.boxes.some(
-              (box) =>
-                numberMatch(box.boxNo) || match(box.boxNo, box.rejectNote),
-            ),
-        )
-        .sort(
-          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
-        )
-        .slice(0, 6)
-        .map((r) => {
-          const boxes = r.boxes.map((box) => box.boxNo).filter(Boolean);
-          const boxSummary =
-            boxes.length > 1
-              ? `${boxes[0]}–${boxes[boxes.length - 1]}`
-              : (boxes[0] ?? "");
-          const totals = packingTotals(r.boxes, r.tareItems);
-          return {
-            id: r.id,
-            category: "packing",
-            title: r.lotNo || boxSummary || "Packing entry",
-            subtitle:
-              [
-                r.lotNo && boxSummary ? boxSummary : null,
-                r.denier || r.colorLabel || null,
-                r.date,
-              ]
-                .filter(Boolean)
-                .join(" · ") || undefined,
-            badge:
-              totals.rejectBoxes > 0
-                ? `${totals.rejectBoxes} ${totals.rejectBoxes === 1 ? "reject" : "rejects"}`
-                : `${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"}`,
-            href: `/packing?task=view:${r.id}`,
-          };
-        });
-    }
     if (company && allowed("challans")) {
       result.challans = operations
         .listActiveRecords("challan", company)

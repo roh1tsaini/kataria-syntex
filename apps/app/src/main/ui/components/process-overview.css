@@ -33,9 +33,9 @@
    first frame on every route that mounts the strip. */
 
 /* Summary labels wrap at word ends instead of truncating mid-word:
-   "Available packed stock" reads whole at 768px and at 360px alike, where
-   the shared one-line rule used to cut it to "Available packed …". A word
-   alone wider than its tile still breaks rather than slicing a glyph. */
+   "With job workers" reads whole at 768px and at 360px alike, where the
+   shared one-line rule used to cut it short. A word alone wider than its
+   tile still breaks rather than slicing a glyph. */
 .home-summary.register-summary .metric-label {
   overflow: visible;
   text-overflow: clip;
@@ -54,13 +54,12 @@
   }
 }
 
-/* Below 24rem those wrapped notes take two lines: the four notes need about
-   320px of text width, so at 320 and 360 pixels they wrap and the loading
-   reserve and the loaded footer both hold the same two lines. The strip keeps
-   one height and the register heading under it never moves as the figures
-   land. The reserve itself stays invisible; only its height is reserved.
-   Above 24rem the notes fit one line and the shared one-line reserve already
-   matches, so wider phones keep their exact current footer. */
+/* Below 24rem the wrapped notes take two lines, so at 320 and 360 pixels the
+   loading reserve and the loaded footer both hold the same two lines. The
+   strip keeps one height and the register heading under it never moves as
+   the figures land. The reserve itself stays invisible; only its height is
+   reserved. Above 24rem the notes fit one line and the shared one-line
+   reserve already matches, so wider phones keep their exact current footer. */
 @media (width < 24rem) {
   .home-summary.register-summary
     :is(.metric-strip-notes, .metric-strip-notes-empty) {

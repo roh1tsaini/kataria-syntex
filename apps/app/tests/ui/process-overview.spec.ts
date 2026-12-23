@@ -15,7 +15,7 @@ const summaryMetric = (page: Page, label: string) =>
     .locator(".metric")
     .filter({ hasText: label });
 
-test("wide Home keeps its four lanes and criteria across Board and List", async ({
+test("wide Home keeps its three lanes and criteria across Board and List", async ({
   page,
   demoApi,
   isMobile,
@@ -37,9 +37,6 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
     summaryMetric(page, "With job workers").locator(".metric-value"),
   ).toContainText(String(summary.jobWorkCount ?? 0));
   await expect(
-    summaryMetric(page, "Available packed stock").locator(".metric-value"),
-  ).toContainText(String(summary.packingAvailableBoxesCount ?? 0));
-  await expect(
     summaryMetric(page, "Challans").locator(".metric-value"),
   ).toContainText(String(summary.challansCount ?? 0));
 
@@ -51,7 +48,7 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
     "aria-label",
     "Active orders",
   );
-  await expect(board.getByRole("region").nth(3)).toHaveAttribute(
+  await expect(board.getByRole("region").nth(2)).toHaveAttribute(
     "aria-label",
     "Challans",
   );
@@ -64,13 +61,13 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
     .filter({ hasText: "ORD-1" })
     .first();
   await expect(
-    orderCard.getByRole("button", { name: /^Pack for / }),
+    orderCard.getByRole("button", { name: /^Make a Job Work Challan for / }),
   ).toHaveCount(0);
   await orderCard.getByRole("button", { name: /^More actions for / }).click();
   const orderMenu = page.locator(".register-menu-popover");
   await expect(
     orderMenu.getByRole("menuitem", { name: /^Pack for / }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     orderMenu.getByRole("menuitem", { name: /^Make a Job Work Challan for / }),
   ).toBeVisible();
@@ -97,23 +94,6 @@ test("wide Home keeps its four lanes and criteria across Board and List", async 
       .first(),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  const packing = await openColumn(page, isMobile, "Available packed stock");
-  await expect(
-    packing.getByRole("button", { name: /^Make a Job Work Challan for / }),
-  ).toHaveCount(0);
-  await packing
-    .locator(".register-board-card")
-    .first()
-    .getByRole("button", { name: /^More actions for / })
-    .click();
-  await expect(
-    page
-      .locator(".register-menu-popover")
-      .getByRole("menuitem", { name: /^Make a Job Work Challan for / })
-      .first(),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
@@ -203,7 +183,6 @@ test("phone Home starts on All and its chips filter one section at a time", asyn
   const total =
     (summary.ordersCount ?? 0) +
     (summary.jobWorkCount ?? 0) +
-    (summary.packingCount ?? 0) +
     (summary.challansCount ?? 0);
   await expect(all).toHaveAttribute("aria-pressed", "true");
   await expect(all).toContainText(String(total));
@@ -212,9 +191,6 @@ test("phone Home starts on All and its chips filter one section at a time", asyn
   );
   await expect(chip("With job workers")).toContainText(
     String(summary.jobWorkCount ?? 0),
-  );
-  await expect(chip("Available packed stock")).toContainText(
-    String(summary.packingCount ?? 0),
   );
   await expect(chip("Challans")).toContainText(
     String(summary.challansCount ?? 0),
@@ -226,9 +202,7 @@ test("phone Home starts on All and its chips filter one section at a time", asyn
     page.getByText("Nothing in this section", { exact: true }),
   ).toBeVisible();
 
-  await chip("Available packed stock").click();
   const list = page.getByRole("region", { name: "Company process list" });
-  await expect(list).toContainText("KS-RCVD-150");
   await chip("Active orders").click();
   await expect(list).toContainText("ORD-2");
   await all.click();
@@ -324,17 +298,11 @@ test("overview search runs server-side across all company items and List view bo
           jobWorkCount: 0,
           jobWorkPendingKg: 0,
           jobWorkOverdueCount: 0,
-          packingCount: 0,
-          packingBoxesCount: 0,
-          packingNetKg: 0,
-          packingAvailableBoxesCount: 0,
-          packingAvailableNetKg: 0,
           challansCount: 0,
           challansNetKg: 0,
         },
         orders: ordersPayload,
         job_work: { records: [], nextCursor: null, prevCursor: null },
-        packing: { records: [], nextCursor: null, prevCursor: null },
         challans: { records: [], nextCursor: null, prevCursor: null },
       },
     });

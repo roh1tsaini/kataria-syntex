@@ -43,7 +43,7 @@ describe("real Hono API boundary without database credentials", () => {
     ["PUT", "/api/masters/company/record-id"],
     ["GET", "/api/masters/company/record-id/history"],
     ["GET", "/api/recycle-bin"],
-    ["POST", "/api/recycle-bin/packing/record-id/restore"],
+    ["POST", "/api/recycle-bin/challan/record-id/restore"],
     ["GET", "/api/auth/me"],
     ["GET", "/api/auth/devices"],
     ["DELETE", "/api/auth/devices/device-id"],
@@ -141,7 +141,7 @@ describe("real Hono API boundary without database credentials", () => {
   test.each(["https://localhost", "https://evil.invalid", "null"])(
     "preflight trusts only the configured Android origin: %s",
     async (origin) => {
-      const response = await app.request("/api/packing", {
+      const response = await app.request("/api/challans", {
         method: "OPTIONS",
         headers: {
           Origin: origin,

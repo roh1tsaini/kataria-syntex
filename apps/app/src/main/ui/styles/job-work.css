@@ -311,7 +311,7 @@
 /* The phone actions bar pins to the window bottom and paints its own top
    hairline. A closing disclosure therefore drops its own bottom edge when the
    bar follows, leaving exactly one hairline between the two. The wrapper
-   depths cover every form shape, including packing and challans. */
+   depths cover every form shape, including job work and challans. */
 .work-page-form:has(~ .work-page-actions) > .disclosure-group:last-child,
 .work-page-form:has(~ .work-page-actions) > * > .disclosure-group:last-child,
 .work-page-form:has(~ .work-page-actions)
@@ -376,7 +376,7 @@
 
 /* A field that holds a derived or locked value reads as a result, not as
    something to type into: muted surface, thin field edge, figures at body
-   size. Packing, challans, receipts and worker arrivals share this one rule. */
+   size. Challans, receipts and worker arrivals share this one rule. */
 .ui-input[data-readonly]:not([data-slot="input-group-control"]),
 .ui-input-group:has(> [data-readonly]) {
   min-height: var(--control-h);
@@ -780,7 +780,7 @@
 
   /* Column headers name each field, so a FieldLabel inside a cell stays
    * available to screen readers without repeating the header text above
-   * every input. Forms that render FieldLabel in a cell (packing boxes) also
+   * every input. Forms that render FieldLabel in a cell (job work rows) also
    * apply Tailwind's sr-only inline; this rule is the shared safety net. A
    * full-width sub-row (a Reject note directly beneath its main row) answers
    * to no column header, so its label stays visible. */

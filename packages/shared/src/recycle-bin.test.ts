@@ -11,7 +11,6 @@ describe("recycle bin entities", () => {
   test("supports all operational records, color recipes and five masters", () => {
     expect([...RECYCLE_BIN_ENTITIES]).toEqual([
       "order",
-      "packing",
       "challan",
       "job_work_send",
       "job_work_receive",
@@ -31,7 +30,6 @@ describe("recycle bin entities", () => {
   test("splits operational records from shared masters and recipes", () => {
     expect([...OPERATIONAL_RECYCLE_BIN_ENTITIES]).toEqual([
       "order",
-      "packing",
       "challan",
       "job_work_send",
       "job_work_receive",

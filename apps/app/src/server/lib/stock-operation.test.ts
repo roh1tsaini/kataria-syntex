@@ -79,7 +79,7 @@ const intent = () => ({
   userId: "owner",
   id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
   createdAt: new Date().toISOString(),
-  scope: "packing.save",
+  scope: "challan.save",
   payload: { a: 1, b: 2 },
 });
 const schema = object({ id: string() });
@@ -87,7 +87,7 @@ async function operationRow(i: ReturnType<typeof intent>): Promise<Row> {
   const bytes = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(
-      '{"payload":{"a":1,"b":2},"scope":"packing.save"}',
+      '{"payload":{"a":1,"b":2},"scope":"challan.save"}',
     ),
   );
   const requestHash = Array.from(new Uint8Array(bytes), (b) =>

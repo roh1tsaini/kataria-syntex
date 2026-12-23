@@ -318,39 +318,16 @@ test("Analysis loading alerts mirror real cards and keep clamped balances neutra
   );
 });
 
-test("Home and Packing keep named summary details and stable inline copy", () => {
+test("Home keeps named summary details and stable inline copy", () => {
   const home = stripJsComments(readApp("src/main/ui/pages/home.tsx"));
-  expect(home).toContain("kg packed stock");
   expect(home).toContain("kg on challans");
-
-  const packing = stripJsComments(readApp("src/main/ui/pages/packing.tsx"));
-  expect(packing).toContain("reserveNotes");
-  expect(packing).toContain("companyId && !summary");
-  expect(packing).toContain("summary?.rejectBoxes ?? 0");
-  expect(packing).not.toContain("summary.rejectBoxes > 0");
-  expect(packing).toContain("packingTotals(");
-  expect(packing).not.toContain("RT1");
-  expect(packing).not.toContain("Return challan");
-
-  const packingForm = stripJsComments(
-    readApp("src/main/ui/components/packing-form.tsx"),
-  );
-  // Draft rows can hold blank or half-typed text, so the form totals valid
-  // drafts through packingDraftTotals instead of the record-only packingTotals.
-  expect(packingForm).toContain("packingDraftTotals(");
-  expect(packingForm).toContain("draft-totals-note");
-  expect(packingForm).toContain("parseNumberField(");
-  expect(packingForm).toContain("roundKg3(");
-
-  const packingDetails = stripJsComments(
-    readApp("src/main/ui/components/packing-details.tsx"),
-  );
-  expect(packingDetails).toContain("packingTotals(");
-  expect(packingDetails).toContain("Job Work Challan");
+  expect(home).not.toContain("packed stock");
 
   const challanForm = stripJsComments(
     readApp("src/main/ui/components/challan-form.tsx"),
   );
+  expect(challanForm).toContain("Save draft");
+  expect(challanForm).toContain("saveChallanDraft");
   expect(challanForm).not.toContain('"return"');
   // RT1 stays reserved against reuse, never offered as a challan type.
   expect(challanForm).toContain('"RT1"');

@@ -71,19 +71,6 @@ export const orderFlowRowSchema = strictObject({
   pendingCones: number().int(),
 });
 
-export const packingGodownRowSchema = strictObject({
-  key: string().min(1),
-  lotNo: string(),
-  denier: string(),
-  colorId: string().nullable(),
-  colorLabel: string(),
-  receivedKg: kg,
-  packedKg: kg,
-  dispatchedKg: kg,
-  readyBoxes: cones,
-  readyKg: kg,
-});
-
 export const analysisAlertRowSchema = strictObject({
   kind: analysisAlertKindSchema,
   refId: id,
@@ -104,7 +91,6 @@ export const analysisResponseSchema = strictObject({
   tab: analysisTabSchema,
   jobWorkerRows: array(jobWorkerBalanceRowSchema),
   orderFlowRows: array(orderFlowRowSchema),
-  packingRows: array(packingGodownRowSchema),
   alerts: array(analysisAlertRowSchema),
   totals: analysisTotalsSchema,
 }) satisfies ZodType<AnalysisResponse>;

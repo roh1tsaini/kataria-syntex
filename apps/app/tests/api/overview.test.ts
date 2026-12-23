@@ -36,7 +36,7 @@ function tidbResponse(fields: string[], rows: unknown[][]) {
   );
 }
 
-function fullAccessTransport(overrides: { packingCount?: number } = {}) {
+function fullAccessTransport() {
   const queries: string[] = [];
   spyOn(globalThis, "fetch").mockImplementation((async (_url, init) => {
     const body = JSON.parse(String(init?.body ?? "{}")) as { query: string };
@@ -51,36 +51,8 @@ function fullAccessTransport(overrides: { packingCount?: number } = {}) {
     if (q.includes("from `job_workers`")) {
       return tidbResponse(["party_id", "alert_days"], []);
     }
-    if (q.includes("WITH RECURSIVE box_indexes")) {
-      const count = overrides.packingCount ?? 0;
-      return tidbResponse(
-        [
-          "record_count",
-          "total_boxes",
-          "total_gross_kg",
-          "total_less_kg",
-          "total_net_kg",
-          "total_cones",
-          "reject_boxes",
-          "reject_net_kg",
-        ],
-        [[count, count * 2, count * 10, 0, count * 10, 0, 0, 0]],
-      );
-    }
-    if (
-      q.includes("from `operation_records`") &&
-      q.includes("inner join `packing_box_links`") &&
-      q.includes("count(*)")
-    ) {
-      return tidbResponse(["boxes", "kg"], [[0, 0]]);
-    }
     if (q.includes("from `operation_records`") && q.includes("count(*)")) {
-      const packing = q.includes("'packing'");
-      const count = packing ? (overrides.packingCount ?? 0) : 0;
-      return tidbResponse(
-        ["count", "boxesCount", "netKg"],
-        [[count, packing ? count * 2 : 0, packing ? count * 10 : 0]],
-      );
+      return tidbResponse(["count", "netKg"], [[0, 0]]);
     }
     if (q.includes("from `operation_records`")) {
       return tidbResponse(["id"], []);
@@ -106,7 +78,7 @@ describe("overview HTTP route", () => {
   });
 
   test("returns every lane for any signed-in user", async () => {
-    const queries = fullAccessTransport({ packingCount: 2 });
+    const queries = fullAccessTransport();
     const res = await app.request(
       `/api/overview?company=${company}`,
       { headers },
@@ -117,7 +89,6 @@ describe("overview HTTP route", () => {
     expect(parsed.allowed).toEqual({
       orders: true,
       job_work: true,
-      packing: true,
       challans: true,
     });
     expect(parsed.summary).toEqual({
@@ -125,17 +96,11 @@ describe("overview HTTP route", () => {
       jobWorkCount: 0,
       jobWorkPendingKg: 0,
       jobWorkOverdueCount: 0,
-      packingCount: 2,
-      packingBoxesCount: 4,
-      packingNetKg: 20,
-      packingAvailableBoxesCount: 0,
-      packingAvailableNetKg: 0,
       challansCount: 0,
       challansNetKg: 0,
     });
     expect(parsed.orders?.items).toEqual([]);
     expect(parsed.job_work?.records).toEqual([]);
-    expect(parsed.packing?.records).toEqual([]);
     expect(parsed.challans?.records).toEqual([]);
     expect(queries.some((q) => q.includes("from `orders`"))).toBe(true);
     const challanQueries = queries.filter((q) =>
@@ -143,31 +108,20 @@ describe("overview HTTP route", () => {
     );
     expect(challanQueries.length).toBeGreaterThan(0);
     expect(challanQueries.every((q) => q.includes("= 'delivery'"))).toBe(true);
-    const packingSummary = queries.find((q) =>
-      q.includes("WITH RECURSIVE box_indexes"),
-    );
-    expect(packingSummary).toContain("$.boxes[");
-    expect(packingSummary).not.toContain("$.totalBoxes");
-    expect(packingSummary).not.toContain("$.totalNetKg");
-    const allocationQueries = queries.filter((q) => q.includes("alloc_record"));
-    expect(allocationQueries.length).toBeGreaterThan(0);
-    expect(allocationQueries.every((q) => q.includes("<> 'custom'"))).toBe(
-      true,
-    );
   });
 
   test("lane queries are open for every signed-in user", async () => {
-    fullAccessTransport({ packingCount: 3 });
-    const packing = await app.request(
-      `/api/overview?company=${company}&lane=packing`,
+    fullAccessTransport();
+    const challans = await app.request(
+      `/api/overview?company=${company}&lane=challans`,
       { headers },
       databaseEnv,
     );
-    expect(packing.status).toBe(200);
-    expect(overviewLanePageSchema.parse(await packing.json())).toEqual({
-      lane: "packing",
-      count: 3,
-      packing: {
+    expect(challans.status).toBe(200);
+    expect(overviewLanePageSchema.parse(await challans.json())).toEqual({
+      lane: "challans",
+      count: 0,
+      challans: {
         records: [],
         nextCursor: null,
         prevCursor: null,

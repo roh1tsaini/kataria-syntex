@@ -15,10 +15,7 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import type {
-  ChallanRecord,
-  PackingRecord,
-} from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import {
   overviewInitialQuery,
   overviewKeys,
@@ -174,17 +171,6 @@ export function HomePage() {
     placeholderData: (previous, query) =>
       query?.queryKey[2] === companyId ? previous : undefined,
   });
-  const packingLane = useInfiniteQuery({
-    ...overviewLaneInfiniteQuery(
-      accountKey,
-      companyId,
-      "packing",
-      deferredSearch,
-    ),
-    enabled: false,
-    placeholderData: (previous, query) =>
-      query?.queryKey[2] === companyId ? previous : undefined,
-  });
   const challansLane = useInfiniteQuery({
     ...overviewLaneInfiniteQuery(
       accountKey,
@@ -212,11 +198,6 @@ export function HomePage() {
     const seed = overview ? toOverviewLaneSeed("job_work", overview) : null;
     return seed ? [seed] : [];
   }, [jobWorkLane.data?.pages, overview]);
-  const packingPages = useMemo(() => {
-    if (packingLane.data?.pages.length) return packingLane.data.pages;
-    const seed = overview ? toOverviewLaneSeed("packing", overview) : null;
-    return seed ? [seed] : [];
-  }, [packingLane.data?.pages, overview]);
   const challansPages = useMemo(() => {
     if (challansLane.data?.pages.length) return challansLane.data.pages;
     const seed = overview ? toOverviewLaneSeed("challans", overview) : null;
@@ -230,10 +211,6 @@ export function HomePage() {
   const jobWorkItems = useMemo(
     () => jobWorkPages.flatMap((page) => page.job_work?.records ?? []),
     [jobWorkPages],
-  );
-  const packingItems = useMemo<PackingRecord[]>(
-    () => packingPages.flatMap((page) => page.packing?.records ?? []),
-    [packingPages],
   );
   const challanItems = useMemo<ChallanRecord[]>(
     () => challansPages.flatMap((page) => page.challans?.records ?? []),
@@ -255,7 +232,7 @@ export function HomePage() {
   // the latest lanes through a ref and keep one stable identity: the
   // auto-load observers key off the loader and must not recreate (and
   // re-fire) on every Home render.
-  const laneControllers = [ordersLane, jobWorkLane, packingLane, challansLane];
+  const laneControllers = [ordersLane, jobWorkLane, challansLane];
   const lanesRef = useRef(laneControllers);
   lanesRef.current = laneControllers;
   const hasNextPage = laneControllers.some((q) => q.hasNextPage);
@@ -287,13 +264,9 @@ export function HomePage() {
   const totalMatching =
     (ordersPages.at(-1)?.count ?? overview?.summary.ordersCount ?? 0) +
     (jobWorkPages.at(-1)?.count ?? overview?.summary.jobWorkCount ?? 0) +
-    (packingPages.at(-1)?.count ?? overview?.summary.packingCount ?? 0) +
     (challansPages.at(-1)?.count ?? overview?.summary.challansCount ?? 0);
   const shownCount =
-    orderItems.length +
-    jobWorkItems.length +
-    packingItems.length +
-    challanItems.length;
+    orderItems.length + jobWorkItems.length + challanItems.length;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const revealStart = (
     <RegisterServerStart
@@ -331,12 +304,6 @@ export function HomePage() {
               jobWorkPages.at(-1)?.count ?? overview?.summary.jobWorkCount ?? 0,
           }
         : {}),
-      ...(overview?.summary.packingCount !== null
-        ? {
-            packing:
-              packingPages.at(-1)?.count ?? overview?.summary.packingCount ?? 0,
-          }
-        : {}),
       ...(overview?.summary.challansCount !== null
         ? {
             challans:
@@ -349,11 +316,9 @@ export function HomePage() {
     [
       overview?.summary.ordersCount,
       overview?.summary.jobWorkCount,
-      overview?.summary.packingCount,
       overview?.summary.challansCount,
       ordersPages,
       jobWorkPages,
-      packingPages,
       challansPages,
     ],
   );
@@ -383,25 +348,6 @@ export function HomePage() {
                   ]
                     .filter(Boolean)
                     .join(" · ")
-                : undefined,
-            },
-          ]
-        : []),
-      ...(summary?.packingAvailableBoxesCount !== null
-        ? [
-            {
-              label: "Available packed stock",
-              singular: "Available packed box",
-              value: summary
-                ? fmtInt(summary.packingAvailableBoxesCount ?? 0)
-                : undefined,
-              unit: summary
-                ? summary.packingAvailableBoxesCount === 1
-                  ? "box"
-                  : "boxes"
-                : undefined,
-              detail: summary
-                ? `${fmtKg(summary.packingAvailableNetKg ?? 0)} kg packed stock`
                 : undefined,
             },
           ]
@@ -507,15 +453,12 @@ export function HomePage() {
                 loading={initialQuery.isPending && !overview}
                 ordersLoading={!overview && !overviewError}
                 jobWorkLoading={!overview && !overviewError}
-                packingLoading={!overview && !overviewError}
                 challansLoading={!overview && !overviewError}
                 orders={orderItems}
                 jobWork={jobWorkItems}
-                packing={packingItems}
                 challans={challanItems}
                 ordersReady={Boolean(overview?.orders)}
                 jobWorkReady={Boolean(overview?.job_work)}
-                packingReady={Boolean(overview?.packing)}
                 challansReady={Boolean(overview?.challans)}
                 counts={overviewCounts}
                 totalCount={totalMatching}

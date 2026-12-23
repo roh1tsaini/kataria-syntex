@@ -8,17 +8,16 @@ import { rowColors, rowStyle } from "./fixtures/row-colors";
  * themselves the same way, and an add row at rest paints no fill of its own.
  */
 
-/** The packing form's customer picker, as a wide popup or a phone sheet. */
-async function openCustomerPicker(page: Page) {
-  await page.goto("/packing");
-  await page.getByRole("button", { name: "New packing", exact: true }).click();
-  const form = page.locator('[data-work-page="packing-form"]');
+/** The challan form's party picker, as a wide popup or a phone sheet. */
+async function openPartyPicker(page: Page) {
+  await page.goto("/challans?task=new");
+  const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
-  const customer = form.getByRole("combobox", {
-    name: "Customer",
+  const party = form.getByRole("combobox", {
+    name: "Party",
     exact: true,
   });
-  await customer.fill("Sh");
+  await party.fill("Sh");
   const list = page.locator('[data-slot="combobox-content"]');
   await expect(list).toBeVisible();
   return list;
@@ -59,7 +58,7 @@ test.describe("forced colors", () => {
   test("a highlighted add row and a highlighted option row mark themselves alike", async ({
     page,
   }) => {
-    const list = await openCustomerPicker(page);
+    const list = await openPartyPicker(page);
     const add = list.getByRole("option", { name: /^Add “Sh”/ });
     // The first matching option is highlighted on either form factor, and
     // that row is the mark an add row has to match.
@@ -175,10 +174,10 @@ test.describe("forced colors", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
 
-    // An option list: the customer picker in the packing form. The arrow key
+    // An option list: the party picker in the challan form. The arrow key
     // moves the highlight, so the row read here is whichever row the list
     // actually reached rather than a fixed position.
-    const list = await openCustomerPicker(page);
+    const list = await openPartyPicker(page);
     await page.keyboard.press("ArrowDown");
     const option = list.locator(".ui-menu-item[data-highlighted]").first();
     await expect(option).toBeVisible();

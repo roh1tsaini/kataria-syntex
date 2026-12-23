@@ -2540,9 +2540,9 @@ button.receipt-title {
 }
 
 @media (width < 30rem) {
-  /* Home's explicit packed-stock and challan notes take two lines on narrow
-     phones. Hold both lines before the figures arrive so the records below
-     keep their position. */
+  /* Home's job-work and challan notes take two lines on narrow phones. Hold
+     both lines before the figures arrive so the records below keep their
+     position. */
   .home-summary.register-summary
     :is(.metric-strip-notes, .metric-strip-notes-empty) {
     min-height: calc(2 * 1lh + 2 * var(--space-1-5) + var(--border-w));
@@ -3023,5 +3023,49 @@ button.receipt-title {
 @media print {
   .page-primary-action {
     display: none;
+  }
+}
+
+/* Challan drafts sit inside the Challans section above its register. */
+.draft-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.draft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.draft-row:first-child {
+  border-top: 0;
+}
+
+.draft-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.draft-row-title {
+  align-self: flex-start;
+  font-weight: 600;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.draft-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+@media (width <= 480px) {
+  .draft-row {
+    padding: var(--space-3);
   }
 }

@@ -1,10 +1,9 @@
 import {
   CHALLAN_SERIES,
+  boxWeights,
   challanRowWeights,
   directRowWeights,
   formatTareAppliesTo,
-  packingBoxWeights,
-  packingTotals,
   parseKg,
 } from "@kataria-syntex/shared/packing-challan-core";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
@@ -12,7 +11,6 @@ import type {
   ChallanRecord,
   JobWorkReceiveRecord,
   JobWorkSendRecord,
-  PackingRecord,
 } from "@kataria-syntex/shared/packing-challan";
 import type { MasterInput } from "@kataria-syntex/shared/masters";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
@@ -97,7 +95,7 @@ export function compareFields(
   });
 }
 
-function tareItemsField(items: PackingRecord["tareItems"]): DiffField {
+function tareItemsField(items: ChallanRecord["tareItems"]): DiffField {
   return diffField(
     "tareItems",
     "Tare items",
@@ -111,57 +109,6 @@ function tareItemsField(items: PackingRecord["tareItems"]): DiffField {
       .map((item) => `${item.id}:${item.weightKg}:${item.appliesTo}`)
       .join("|"),
   );
-}
-
-export function packingFields(data: PackingRecord): DiffField[] {
-  const totals = packingTotals(data.boxes, data.tareItems);
-  return [
-    {
-      key: "date",
-      label: "Date",
-      value: fmtDay(data.date),
-      identity: data.date,
-    },
-    diffField("financialYear", "Financial year", data.financialYear),
-    diffField("customer", "Customer", data.customerName, data.customerId ?? ""),
-    diffField("lot", "Lot number", data.lotNo),
-    {
-      key: "color",
-      label: "Color",
-      value: data.colorLabel || "Undyed / Raw",
-      identity: data.colorId ?? "",
-    },
-    diffField("denier", "Denier / quality", data.denier),
-    tareItemsField(data.tareItems),
-    diffField("remarks", "Remarks", data.remarks),
-    {
-      key: "totals",
-      label: "Batch totals",
-      value: `${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"} · ${totals.totalCones} cones · ${fmtKg(totals.totalNetKg)} kg net`,
-    },
-    ...data.boxes.map((box, index) => {
-      const weights = packingBoxWeights(box, data.tareItems);
-      const baseTareKg = parseKg(box.baseTareKg);
-      return {
-        key: `box:${box.key}`,
-        label: box.boxNo || `Box ${index + 1}`,
-        value: [
-          `Gross ${fmtKg(weights.grossKg)} kg`,
-          baseTareKg > 0 && `Base tare ${fmtKg(baseTareKg)} kg`,
-          `Tare ${fmtKg(weights.lessKg)} kg`,
-          `Net ${fmtKg(weights.netKg)} kg`,
-          `${weights.cones} cones`,
-          box.isReject
-            ? box.rejectNote
-              ? `Reject (${box.rejectNote})`
-              : "Reject"
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      };
-    }),
-  ];
 }
 
 const CHALLAN_LABELS: Record<keyof typeof CHALLAN_SERIES, string> = {
@@ -430,7 +377,7 @@ export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
   ];
 }
 
-/** One receive's saved facts, including its send links and packing state. */
+/** One receive's saved facts, including its send links and carton state. */
 export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
   return [
     { key: "receiveNo", label: "Receive no", value: data.receiveNo },
@@ -465,7 +412,7 @@ export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
       value: `${data.totalRows} ${data.totalRows === 1 ? "row" : "rows"} · ${data.totalCones} cones · ${fmtKg(data.totalGoodKg)} kg good · ${fmtKg(data.totalRejectKg)} kg reject · ${fmtKg(data.totalNetKg)} kg net`,
     },
     ...data.rows.map((row, index) => {
-      const weights = packingBoxWeights(row, data.tareItems);
+      const weights = boxWeights(row, data.tareItems);
       const baseTareKg = parseKg(row.baseTareKg);
       return {
         key: `row:${row.key}`,

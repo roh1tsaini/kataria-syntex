@@ -5,6 +5,12 @@ import {
   CHALLAN_SERIES_LABELS,
   JOB_WORK_SERIES,
   JOB_WORK_SERIES_LABELS,
+  boxWeights,
+  challanDraftFieldsSchema,
+  challanDraftRecordSchema,
+  challanDraftSaveSchema,
+  draftToChallanFields,
+  draftToJobWorkSendFields,
   challanRegisterCriteriaSchema,
   challanRowWeights,
   challanSaveSchema,
@@ -24,12 +30,10 @@ import {
   jobWorkSendSaveSchema,
   operationCursorSchema,
   operationDeleteSchema,
-  packingBoxWeights,
-  packingRegisterCriteriaSchema,
-  packingSaveSchema,
-  packingTotals,
   roundKg3,
   stockOperationReferenceSchema,
+  type ChallanDraftRecord,
+  type ChallanDraftSave,
   type ChallanRecord,
   type ChallanSeriesSetting,
   type ChallanType,
@@ -39,8 +43,6 @@ import {
   type JobWorkSendRecord,
   type OperationKind,
   type OperationRecords,
-  type PackingRecord,
-  type ReceiveStockChoice,
   type RecycleItem,
   type StockChoice,
 } from "@kataria-syntex/shared";
@@ -60,8 +62,6 @@ import {
 import {
   assertCustomChallanStandalone,
   buildChallanRecord,
-  buildPackingRecord,
-  normalizePackingRecord,
   RegisterError,
   restoreOperationSnapshot,
   stockAllocation,
@@ -71,8 +71,7 @@ import type { createDemoRecords } from "./content/records.ts";
 const DAY = 86_400_000;
 const historyCutoff = () => new Date(Date.now() - 30 * DAY).toISOString();
 
-type Entry =
-  PackingRecord | ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
+type Entry = ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
 type BoxStatus = "available" | "sent_to_jw" | "on_challan" | "reject";
 type DemoStock = StockChoice & {
   company: string;
@@ -87,26 +86,8 @@ type DemoStock = StockChoice & {
   refKind: "job_work_send" | "challan" | null;
   refId: string | null;
   refNo: string | null;
-  sourceKind: "packing" | "job_work_receive";
+  sourceKind: "job_work_receive";
   sourceRecordId: string;
-};
-type ReceiveLot = {
-  key: string;
-  company: string;
-  receiveId: string;
-  receiveNo: string;
-  date: string;
-  jobWorkerId: string;
-  jobWorkerName: string;
-  orderId: string | null;
-  orderNo: string;
-  lotNo: string;
-  denier: string;
-  colorId: string | null;
-  colorLabel: string;
-  boxNo: string;
-  goodKg: number;
-  cones: number;
 };
 type Version = {
   version: number;
@@ -269,9 +250,6 @@ function compareField(
   return direction === "asc" ? result : -result;
 }
 
-function isPacking(record: Entry | null): record is PackingRecord {
-  return Boolean(record && "boxes" in record);
-}
 function isChallan(record: Entry | null): record is ChallanRecord {
   return Boolean(record && "challanNo" in record);
 }
@@ -314,7 +292,7 @@ export function demoOperationRegisters(
     }
   >();
   const packed = new Map<string, DemoStock>();
-  const receiveLots = new Map<string, ReceiveLot>();
+  const drafts = new Map<string, ChallanDraftRecord>();
   const colorRecipes: DemoColorRecipe[] = data.demoColorRecipes.map(
     (recipe) => ({ ...recipe, deletedAt: null }),
   );
@@ -613,49 +591,6 @@ export function demoOperationRegisters(
     return order?.orderNo ?? orderNo;
   }
 
-  function resolveDemoPackingRefs(
-    fields: PackingRecord | z.infer<typeof packingSaveSchema>["fields"],
-    options: DemoReferenceOptions = {},
-  ) {
-    validateColors([fields.colorId], options);
-    let customerName = "";
-    if (fields.customerId) {
-      const { party } = findDemoParty(fields.customerId);
-      if (party) customerName = party.name;
-      else if (options.allowDeletedParty) {
-        const stored = deletedOrActiveMaster(fields.customerId, "party");
-        if (stored?.kind !== "party")
-          throw new RegisterError("invalid_request", 400);
-        customerName = stored.name;
-      } else {
-        throw new RegisterError("invalid_request", 400);
-      }
-    }
-    let sourceReceiveNo = "";
-    if (fields.sourceReceiveId) {
-      const source = records.get(fields.sourceReceiveId);
-      if (
-        !source ||
-        source.deletedAt ||
-        source.kind !== "job_work_receive" ||
-        source.record.companyId !== fields.companyId
-      )
-        throw new RegisterError("invalid_request", 400);
-      const receive = source.record as JobWorkReceiveRecord;
-      if (receive.alreadyPacked) {
-        // Already-packed cartons go straight to a Sales Challan, never back
-        // through Packing, or their boxes would count twice.
-        throw new RegisterError("invalid_request", 400);
-      }
-      sourceReceiveNo = receive.receiveNo;
-    }
-    return {
-      customerName,
-      sourceReceiveNo,
-      orderNo: resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
-    };
-  }
-
   function resolveDemoChallanRefs(
     fields: ChallanRecord | z.infer<typeof challanSaveSchema>["fields"],
     options: DemoReferenceOptions = {},
@@ -731,7 +666,7 @@ export function demoOperationRegisters(
   /** Boxes a record takes from the packed pool, by batch id and net kg. */
   function recordNeeds(record: Entry | null): Map<string, number> {
     const needs = new Map<string, number>();
-    if (!record || isPacking(record) || isReceive(record)) return needs;
+    if (!record || isReceive(record)) return needs;
     if (isCustomChallan(record)) return needs;
     const tareItems = isChallan(record) ? record.tareItems : undefined;
     for (const row of record.rows) {
@@ -747,15 +682,6 @@ export function demoOperationRegisters(
     return needs;
   }
 
-  function lockedBoxIds(record: PackingRecord): string[] {
-    return record.boxes
-      .filter((box) => {
-        const row = packed.get(box.batchId);
-        return row?.refKind === "job_work_send" || row?.refKind === "challan";
-      })
-      .map((box) => box.batchId);
-  }
-
   /**
    * Whether an already-packed receive row kept its carton identity and
    * weights, the same comparison the server's sameReceiveBox makes.
@@ -766,8 +692,8 @@ export function demoOperationRegisters(
     before: JobWorkReceiveRecord,
     after: JobWorkReceiveRecord,
   ): boolean {
-    const ow = packingBoxWeights(beforeRow, before.tareItems);
-    const nw = packingBoxWeights(afterRow, after.tareItems);
+    const ow = boxWeights(beforeRow, before.tareItems);
+    const nw = boxWeights(afterRow, after.tareItems);
     return (
       ow.grossKg === nw.grossKg &&
       ow.lessKg === nw.lessKg &&
@@ -791,51 +717,10 @@ export function demoOperationRegisters(
     const company = active.companyId;
     const oldNeeds = recordNeeds(before);
     const nextNeeds = recordNeeds(after);
-    const oldBoxes = isPacking(before) ? before.boxes : [];
-    const nextPacking = isPacking(after) ? after : null;
-    const lockedIds = isPacking(before)
-      ? new Set(lockedBoxIds(before))
-      : new Set<string>();
 
-    if (lockedIds.size > 0) {
-      if (!nextPacking || !before || !isPacking(before)) {
-        throw new RegisterError("operation_stock_in_use");
-      }
-      if (
-        nextPacking.lotNo !== before.lotNo ||
-        nextPacking.colorId !== before.colorId ||
-        nextPacking.denier !== before.denier
-      ) {
-        throw new RegisterError("operation_stock_in_use");
-      }
-      const nextByKey = new Map(nextPacking.boxes.map((b) => [b.key, b]));
-      for (const oldBox of oldBoxes) {
-        if (!lockedIds.has(oldBox.batchId)) continue;
-        const nextBox = nextByKey.get(oldBox.key);
-        if (
-          !nextBox ||
-          nextBox.batchId !== oldBox.batchId ||
-          nextBox.boxNo !== oldBox.boxNo ||
-          nextBox.isReject !== oldBox.isReject
-        ) {
-          throw new RegisterError("operation_stock_in_use");
-        }
-        const ow = packingBoxWeights(oldBox, before.tareItems);
-        const nw = packingBoxWeights(nextBox, nextPacking.tareItems);
-        if (
-          ow.grossKg !== nw.grossKg ||
-          ow.lessKg !== nw.lessKg ||
-          ow.netKg !== nw.netKg ||
-          ow.cones !== nw.cones
-        ) {
-          throw new RegisterError("operation_stock_in_use");
-        }
-      }
-    }
-
-    // An already-packed receive owns its cartons the way a packing owns its
-    // boxes: a carton a live send or challan holds can neither change nor
-    // leave the record, and the carton numbers stay unique across the pool.
+    // An already-packed receive owns its cartons: a carton a live send or
+    // challan holds can neither change nor leave the record, and the carton
+    // numbers stay unique across the pool.
     if (isReceive(before) && before.alreadyPacked) {
       const nextRows =
         isReceive(after) && after.alreadyPacked ? after.rows : [];
@@ -891,12 +776,7 @@ export function demoOperationRegisters(
       },
     );
 
-    if (
-      after &&
-      !isPacking(after) &&
-      !isReceive(after) &&
-      !isCustomChallan(after)
-    ) {
+    if (after && !isReceive(after) && !isCustomChallan(after)) {
       const seen = new Set<string>();
       for (const item of after.rows) {
         if (!item.sourceBatchId) continue;
@@ -952,21 +832,31 @@ export function demoOperationRegisters(
       });
     }
 
-    const keptIds = new Set(nextPacking?.boxes.map((b) => b.batchId) ?? []);
-    for (const box of oldBoxes) {
-      if (!keptIds.has(box.batchId) && !lockedIds.has(box.batchId)) {
-        packed.delete(box.batchId);
+    if (isReceive(before) && before.alreadyPacked) {
+      for (const row of before.rows) {
+        if (!row.batchId) continue;
+        const stock = packed.get(row.batchId);
+        if (
+          stock?.sourceRecordId === before.id &&
+          stock.allocatedKg === 0 &&
+          stock.refKind === null
+        ) {
+          packed.delete(row.batchId);
+        }
       }
     }
-
-    if (nextPacking) {
-      for (const box of nextPacking.boxes) {
-        if (lockedIds.has(box.batchId)) continue;
-        const existing = packed.get(box.batchId);
-        if (existing && existing.allocatedKg > 0) continue;
-        const weights = packingBoxWeights(box, nextPacking.tareItems);
-        packed.set(box.batchId, {
-          id: box.batchId,
+    if (isReceive(after) && after.alreadyPacked) {
+      for (const row of after.rows) {
+        if (row.isReject || !row.batchId) {
+          if (row.batchId && packed.get(row.batchId)?.allocatedKg === 0) {
+            packed.delete(row.batchId);
+          }
+          continue;
+        }
+        if (packed.has(row.batchId)) continue;
+        const weights = boxWeights(row, after.tareItems);
+        packed.set(row.batchId, {
+          id: row.batchId,
           company,
           owner: company,
           ownerType: "company",
@@ -975,102 +865,23 @@ export function demoOperationRegisters(
           allocatedKg: 0,
           allMaterialMoved: 0,
           quantityReviewRequired: 0,
-          isReject: box.isReject,
-          lotNo: nextPacking.lotNo || null,
-          denier: nextPacking.denier || null,
-          colorId: nextPacking.colorId,
+          isReject: false,
+          lotNo: row.lotNo || null,
+          denier: row.denier || null,
+          colorId: row.colorId,
           box: {
-            boxNo: box.boxNo,
+            boxNo: row.boxNo,
             grossKg: weights.grossKg,
             lessKg: weights.lessKg,
             cones: weights.cones,
           },
-          status: box.isReject ? "reject" : "available",
+          status: "available",
           refKind: null,
           refId: null,
           refNo: null,
-          sourceKind: "packing",
-          sourceRecordId: nextPacking.id,
+          sourceKind: "job_work_receive",
+          sourceRecordId: after.id,
         });
-      }
-    }
-
-    if (isReceive(before)) {
-      for (const row of before.rows) {
-        if (before.alreadyPacked) {
-          if (!row.batchId) continue;
-          const stock = packed.get(row.batchId);
-          if (
-            stock?.sourceRecordId === before.id &&
-            stock.allocatedKg === 0 &&
-            stock.refKind === null
-          ) {
-            packed.delete(row.batchId);
-          }
-        } else {
-          receiveLots.delete(row.key);
-        }
-      }
-    }
-    if (isReceive(after)) {
-      for (const row of after.rows) {
-        if (after.alreadyPacked) {
-          if (row.isReject || !row.batchId) {
-            if (row.batchId && packed.get(row.batchId)?.allocatedKg === 0) {
-              packed.delete(row.batchId);
-            }
-            continue;
-          }
-          if (packed.has(row.batchId)) continue;
-          const weights = packingBoxWeights(row, after.tareItems);
-          packed.set(row.batchId, {
-            id: row.batchId,
-            company,
-            owner: company,
-            ownerType: "company",
-            kg: weights.netKg,
-            availableKg: weights.netKg,
-            allocatedKg: 0,
-            allMaterialMoved: 0,
-            quantityReviewRequired: 0,
-            isReject: false,
-            lotNo: row.lotNo || null,
-            denier: row.denier || null,
-            colorId: row.colorId,
-            box: {
-              boxNo: row.boxNo,
-              grossKg: weights.grossKg,
-              lessKg: weights.lessKg,
-              cones: weights.cones,
-            },
-            status: "available",
-            refKind: null,
-            refId: null,
-            refNo: null,
-            sourceKind: "job_work_receive",
-            sourceRecordId: after.id,
-          });
-        } else {
-          if (row.isReject) continue;
-          receiveLots.set(row.key, {
-            key: row.key,
-            company,
-            receiveId: after.id,
-            receiveNo: after.receiveNo,
-            date: after.date,
-            jobWorkerId: after.jobWorkerId,
-            jobWorkerName: after.jobWorkerName,
-            orderId: after.orderId,
-            orderNo: after.orderNo,
-            lotNo: row.lotNo,
-            denier: row.denier,
-            colorId: row.colorId,
-            colorLabel: row.colorLabel,
-            boxNo: row.boxNo,
-            goodKg: packingBoxWeights(row, after.tareItems).netKg,
-            cones: Number(row.cones) || 0,
-          });
-        }
       }
     }
   }
@@ -1248,60 +1059,6 @@ export function demoOperationRegisters(
     });
   }
 
-  function packingAvailability(record: PackingRecord) {
-    let availableBoxes = 0;
-    let availableNetKg = 0;
-    const boxStatuses = record.boxes.map((box) => {
-      const row = packed.get(box.batchId);
-      const status: BoxStatus =
-        row?.status ?? (box.isReject ? "reject" : "available");
-      if (status === "available") {
-        availableBoxes++;
-        availableNetKg +=
-          row?.kg ?? packingBoxWeights(box, record.tareItems).netKg;
-      }
-      return {
-        batchId: box.batchId,
-        boxNo: box.boxNo,
-        status,
-        refNo: row?.refNo ?? null,
-      };
-    });
-    return {
-      availableBoxes,
-      availableBoxesCount: availableBoxes,
-      availableNetKg: roundKg3(availableNetKg),
-      boxStatuses,
-    };
-  }
-
-  function packingProgress(record: JobWorkReceiveRecord) {
-    let packedKg = 0;
-    for (const entry of records.values()) {
-      if (
-        entry.deletedAt ||
-        entry.record.companyId !== record.companyId ||
-        !isPacking(entry.record) ||
-        entry.record.sourceReceiveId !== record.id
-      )
-        continue;
-      packedKg += packingTotals(
-        entry.record.boxes,
-        entry.record.tareItems,
-      ).totalNetKg;
-    }
-    // Cartons that arrived already packed count as packed from the start.
-    const effectivePackedKg = record.alreadyPacked
-      ? record.totalGoodKg
-      : roundKg3(packedKg);
-    return {
-      packedKg: effectivePackedKg,
-      remainingToPackKg: roundKg3(
-        Math.max(0, record.totalGoodKg - effectivePackedKg),
-      ),
-    };
-  }
-
   /**
    * Total sent weight of the sends a receive names and the cumulative weight
    * of every live receive linked to any of those sends, matching the server's
@@ -1333,25 +1090,11 @@ export function demoOperationRegisters(
     record: OperationRecords[K],
     sendProgress?: Map<string, DemoSendProgress>,
   ): OperationRecords[K] {
-    if (kind === "packing") {
-      const packing = normalizePackingRecord(record as PackingRecord);
-      return {
-        ...packing,
-        ...packingAvailability(packing),
-      } as unknown as OperationRecords[K];
-    }
     if (kind === "job_work_send") {
       const send = record as JobWorkSendRecord;
       return {
         ...send,
         ...progressOfSend(send, sendProgress),
-      } as unknown as OperationRecords[K];
-    }
-    if (kind === "job_work_receive") {
-      const receive = record as JobWorkReceiveRecord;
-      return {
-        ...receive,
-        ...packingProgress(receive),
       } as unknown as OperationRecords[K];
     }
     return record;
@@ -1459,37 +1202,188 @@ export function demoOperationRegisters(
     }
   }
 
+  function draftKindOf(record: Pick<ChallanDraftRecord, "challanType">) {
+    return record.challanType === "job_work_send" ? "job_work_send" : "challan";
+  }
+
+  function draftRecordFrom(
+    fields: ChallanDraftSave["fields"],
+    company: string,
+    id: string,
+    revision: number,
+    createdAt: string,
+    updatedAt: string,
+  ): ChallanDraftRecord {
+    const parsed = challanDraftFieldsSchema.parse({
+      ...fields,
+      companyId: company,
+    });
+    const seen = new Set<string>();
+    const rows = parsed.rows.map((row) => {
+      let key = row.key.trim();
+      if (!key || seen.has(key)) key = crypto.randomUUID();
+      seen.add(key);
+      return { ...row, key };
+    });
+    return challanDraftRecordSchema.parse({
+      ...parsed,
+      rows,
+      companyId: company,
+      id,
+      revision,
+      createdAt,
+      updatedAt,
+    });
+  }
+
+  function draftCompany(
+    input: ChallanDraftSave,
+    queryCompany: string | undefined,
+  ): string {
+    const company = input.companyId ?? input.fields.companyId ?? queryCompany;
+    if (!company) throw new RegisterError("invalid_request", 400);
+    if (!data.companies.some((row) => row.id === company)) {
+      throw new RegisterError("not_found", 404);
+    }
+    return company;
+  }
+
+  app.get("/challans/drafts", (c) => {
+    const company = c.req.query("company");
+    const kind = c.req.query("kind");
+    if (
+      !company ||
+      (kind !== undefined && kind !== "challan" && kind !== "job_work_send")
+    ) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    const items = [...drafts.values()]
+      .filter((draft) => draft.companyId === company)
+      .filter((draft) =>
+        kind === undefined ? true : draftKindOf(draft) === kind,
+      )
+      .sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
+      );
+    return c.json({ drafts: items });
+  });
+
+  app.get("/challans/drafts/:id", (c) => {
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    const draft = drafts.get(c.req.param("id"));
+    if (!draft || draft.companyId !== company) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    return c.json({ draft });
+  });
+
+  app.post("/challans/drafts", async (c) => {
+    const parsed = challanDraftSaveSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const company = draftCompany(parsed.data, c.req.query("company"));
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const draft = draftRecordFrom(parsed.data.fields, company, id, 1, now, now);
+    drafts.set(id, draft);
+    return c.json({ id, draft }, 201);
+  });
+
+  app.put("/challans/drafts/:id", async (c) => {
+    const parsed = challanDraftSaveSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const company = draftCompany(parsed.data, c.req.query("company"));
+    const id = c.req.param("id");
+    const previous = drafts.get(id);
+    if (!previous || previous.companyId !== company) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    if (
+      parsed.data.revision !== undefined &&
+      parsed.data.revision !== null &&
+      previous.revision !== parsed.data.revision
+    ) {
+      throw new RegisterError("operation_revision_changed");
+    }
+    const now = new Date().toISOString();
+    const draft = draftRecordFrom(
+      parsed.data.fields,
+      company,
+      id,
+      previous.revision + 1,
+      previous.createdAt,
+      now,
+    );
+    drafts.set(id, draft);
+    return c.json({ id, draft });
+  });
+
+  app.delete("/challans/drafts/:id", (c) => {
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    const id = c.req.param("id");
+    const previous = drafts.get(id);
+    if (!previous || previous.companyId !== company) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    drafts.delete(id);
+    return c.body(null, 204);
+  });
+
+  app.post("/challans/drafts/:id/convert", async (c) => {
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    const id = c.req.param("id");
+    const draft = drafts.get(id);
+    if (!draft || draft.companyId !== company) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    const isJobWork = draft.challanType === "job_work_send";
+    const path = isJobWork ? "/job-work/sends" : "/challans";
+    const body = isJobWork
+      ? {
+          revision: null,
+          reason: "",
+          draftId: draft.id,
+          fields: draftToJobWorkSendFields(draft),
+        }
+      : {
+          revision: null,
+          reason: "",
+          draftId: draft.id,
+          fields: draftToChallanFields(draft),
+        };
+    const forwarded = new Request(new URL(path, "http://demo.local"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": c.req.header("x-operation-id") ?? crypto.randomUUID(),
+        "X-Operation-Created-At":
+          c.req.header("x-operation-created-at") ?? new Date().toISOString(),
+      },
+      body: JSON.stringify(body),
+    });
+    return app.fetch(forwarded);
+  });
+
   const PATHS = {
-    packing: "/packing",
     challan: "/challans",
     job_work_send: "/job-work/sends",
     job_work_receive: "/job-work/receives",
   } as const satisfies Record<OperationKind, string>;
 
   const CRITERIA = {
-    packing: packingRegisterCriteriaSchema,
     challan: challanRegisterCriteriaSchema,
     job_work_send: jobWorkSendRegisterCriteriaSchema,
     job_work_receive: jobWorkReceiveRegisterCriteriaSchema,
   } as const;
 
   function haystack(kind: OperationKind, record: Entry): string {
-    if (kind === "packing" && isPacking(record)) {
-      return [
-        record.date,
-        record.lotNo,
-        record.colorLabel,
-        record.denier,
-        record.customerName,
-        record.financialYear,
-        record.remarks,
-        record.orderNo,
-        record.sourceReceiveNo,
-        ...record.boxes.map((b) => b.boxNo),
-      ]
-        .join(" ")
-        .toLowerCase();
-    }
     if (kind === "challan" && isChallan(record)) {
       return [
         record.date,
@@ -1561,10 +1455,6 @@ export function demoOperationRegisters(
   ): boolean {
     if (criteria.first && record.date < criteria.first) return false;
     if (criteria.last && record.date > criteria.last) return false;
-    if (kind === "packing" && isPacking(record)) {
-      const value = criteria as z.infer<typeof packingRegisterCriteriaSchema>;
-      if (value.rejectOnly && record.rejectBoxes <= 0) return false;
-    }
     if (kind === "challan" && isChallan(record)) {
       const value = criteria as z.infer<typeof challanRegisterCriteriaSchema>;
       if (value.challanType && record.challanType !== value.challanType)
@@ -1595,13 +1485,7 @@ export function demoOperationRegisters(
   }
 
   function sortValue(record: Entry, sort: string): string | number | null {
-    if (sort === "netKg") {
-      if (isPacking(record))
-        return packingTotals(record.boxes, record.tareItems).totalNetKg;
-      return record.totalNetKg;
-    }
-    if (sort === "lotNo" && isPacking(record))
-      return record.lotNo.toLowerCase() || null;
+    if (sort === "netKg") return record.totalNetKg;
     if (sort === "challanNo" && isChallan(record))
       return record.challanNo.toLowerCase() || null;
     if (sort === "partyName" && isChallan(record))
@@ -1616,37 +1500,6 @@ export function demoOperationRegisters(
   }
 
   function summaryFor(kind: OperationKind, all: Entry[], matching: Entry[]) {
-    if (kind === "packing") {
-      let totalBoxes = 0;
-      let rejectBoxes = 0;
-      let rejectNetKg = 0;
-      let totalGrossKg = 0;
-      let totalLessKg = 0;
-      let totalNetKg = 0;
-      let totalCones = 0;
-      for (const row of matching) {
-        if (!isPacking(row)) continue;
-        const totals = packingTotals(row.boxes, row.tareItems);
-        totalBoxes += row.boxes.filter((box) => !box.isReject).length;
-        rejectBoxes += totals.rejectBoxes;
-        rejectNetKg += totals.rejectNetKg;
-        totalGrossKg += totals.totalGrossKg;
-        totalLessKg += totals.totalLessKg;
-        totalNetKg += totals.totalNetKg;
-        totalCones += totals.totalCones;
-      }
-      return {
-        total: all.length,
-        count: matching.length,
-        totalBoxes,
-        rejectBoxes,
-        rejectNetKg: roundKg3(rejectNetKg),
-        totalGrossKg: roundKg3(totalGrossKg),
-        totalLessKg: roundKg3(totalLessKg),
-        totalNetKg: roundKg3(totalNetKg),
-        totalCones,
-      };
-    }
     const totalNetKg = roundKg3(
       matching.reduce((sum, row) => sum + row.totalNetKg, 0),
     );
@@ -1735,10 +1588,14 @@ export function demoOperationRegisters(
   function stockChoice(row: DemoStock): StockChoice {
     const source = records.get(row.sourceRecordId)?.record;
     const orderId =
-      source && "orderId" in source ? (source.orderId ?? null) : null;
-    const orderNo = source && "orderNo" in source ? (source.orderNo ?? "") : "";
-    const customerId =
-      source && "customerId" in source ? (source.customerId ?? null) : null;
+      source && "orderId" in source && typeof source.orderId === "string"
+        ? source.orderId
+        : null;
+    const orderNo =
+      source && "orderNo" in source && typeof source.orderNo === "string"
+        ? source.orderNo
+        : "";
+    const customerId: string | null = null;
     return {
       id: row.id,
       lotNo: row.lotNo,
@@ -1754,63 +1611,6 @@ export function demoOperationRegisters(
       sourceKind: row.sourceKind,
       sourceRecordId: row.sourceRecordId,
     };
-  }
-
-  function receiveStock(company: string, search: string, limit: number) {
-    const words = registerWords(search);
-    const out: ReceiveStockChoice[] = [];
-    for (const entry of records.values()) {
-      if (entry.deletedAt || entry.kind !== "job_work_receive") continue;
-      const receive = entry.record as JobWorkReceiveRecord;
-      if (receive.companyId !== company) continue;
-      const progress = packingProgress(receive);
-      const groups = new Map<string, ReceiveLot>();
-      for (const lot of receiveLots.values()) {
-        if (lot.receiveId !== receive.id) continue;
-        const key = `${lot.lotNo}|${lot.denier}|${lot.colorId ?? ""}`;
-        const group = groups.get(key);
-        if (group) {
-          group.goodKg = roundKg3(group.goodKg + lot.goodKg);
-          group.cones += lot.cones;
-        } else {
-          groups.set(key, { ...lot });
-        }
-      }
-      for (const group of groups.values()) {
-        const share =
-          receive.totalGoodKg > 0
-            ? progress.remainingToPackKg * (group.goodKg / receive.totalGoodKg)
-            : 0;
-        const choice: ReceiveStockChoice = {
-          id: receive.id,
-          receiveNo: receive.receiveNo,
-          date: receive.date,
-          jobWorkerId: receive.jobWorkerId,
-          jobWorkerName: receive.jobWorkerName,
-          orderId: receive.orderId,
-          orderNo: receive.orderNo,
-          lotNo: group.lotNo,
-          denier: group.denier,
-          colorId: group.colorId,
-          colorLabel: group.colorLabel,
-          goodKg: group.goodKg,
-          packedKg: roundKg3(group.goodKg - share),
-          remainingKg: roundKg3(share),
-          cones: group.cones,
-        };
-        const text =
-          `${choice.date} ${choice.receiveNo} ${choice.jobWorkerName} ${choice.orderNo} ${choice.lotNo} ${choice.denier} ${choice.colorLabel}`.toLowerCase();
-        if (words.length && !words.every((word) => text.includes(word)))
-          continue;
-        if (choice.remainingKg > 0) out.push(choice);
-      }
-    }
-    return out
-      .sort(
-        (a, b) =>
-          b.date.localeCompare(a.date) || a.lotNo.localeCompare(b.lotNo),
-      )
-      .slice(0, limit);
   }
 
   function buildSendRecord(
@@ -1871,7 +1671,7 @@ export function demoOperationRegisters(
       previous?.rows.map((row) => [row.key, row]) ?? [],
     );
     // A blank carton number on an already-packed receive takes the next BOX
-    // sequence number, exactly like a packing box; loose receives keep none.
+    // sequence number, the same per-firm BOX numbering; loose receives keep none.
     const missingBoxNo = fields.rows.filter(
       (row) =>
         fields.alreadyPacked && !row.boxNo && !previousRows.get(row.key)?.boxNo,
@@ -1896,7 +1696,7 @@ export function demoOperationRegisters(
         throw new RegisterError("invalid_request", 400);
       }
     }
-    const weights = rows.map((row) => packingBoxWeights(row, fields.tareItems));
+    const weights = rows.map((row) => boxWeights(row, fields.tareItems));
     const totalGoodKg = roundKg3(
       rows.reduce(
         (sum, row, index) =>
@@ -1934,7 +1734,6 @@ export function demoOperationRegisters(
   }
 
   for (const kind of [
-    "packing",
     "challan",
     "job_work_send",
     "job_work_receive",
@@ -2005,7 +1804,7 @@ export function demoOperationRegisters(
       });
     });
 
-    if (kind !== "packing") {
+    if (kind !== "job_work_receive") {
       app.get(`${path}/stock`, (c) => {
         const companyQuery = z
           .string()
@@ -2015,24 +1814,6 @@ export function demoOperationRegisters(
         if (!companyQuery.success)
           return c.json({ error: "invalid_request" }, 400);
         const company = companyQuery.data;
-        if (kind === "job_work_receive") {
-          const limitQuery = z.coerce
-            .number()
-            .int()
-            .min(1)
-            .max(200)
-            .optional()
-            .safeParse(c.req.query("limit"));
-          if (!limitQuery.success)
-            return c.json({ error: "invalid_request" }, 400);
-          return c.json(
-            receiveStock(
-              company,
-              c.req.query("q") ?? "",
-              limitQuery.data ?? 50,
-            ),
-          );
-        }
         const recordId = c.req.query("recordId");
         return c.json({
           stock: availablePacked(company, recordId).map(stockChoice),
@@ -2195,7 +1976,7 @@ export function demoOperationRegisters(
       if (!savedVersion) return c.json({ error: "not_found" }, 404);
       const now = new Date().toISOString();
       let restored: Entry;
-      if (kind === "packing" || kind === "challan") {
+      if (kind === "challan") {
         restored = restoreOperationSnapshot(
           kind,
           row.record,
@@ -2235,14 +2016,6 @@ export function demoOperationRegisters(
               : undefined,
           }),
         };
-      } else if (isPacking(restored)) {
-        restored = {
-          ...restored,
-          ...resolveDemoPackingRefs(restored, {
-            allowDeletedParty: true,
-            allowDeletedColors: true,
-          }),
-        };
       } else if (isSend(restored) && isSend(row.record)) {
         // A restored send keeps its worker and rows while receives link it.
         assertSendEditSafe(row.record, restored);
@@ -2277,14 +2050,6 @@ export function demoOperationRegisters(
         return c.json({ error: "not_found" }, 404);
       }
       const record = viewRecord(kind, row.record);
-      if (kind === "packing") {
-        const packing = record as PackingRecord;
-        return c.json({
-          record,
-          lockedBoxIds: lockedBoxIds(packing),
-          boxStatuses: packingAvailability(packing).boxStatuses,
-        });
-      }
       if (kind === "job_work_receive") {
         const receive = row.record as JobWorkReceiveRecord;
         return c.json({
@@ -2300,13 +2065,11 @@ export function demoOperationRegisters(
       const pathId = c.req.param("id");
       const raw = await c.req.json<unknown>().catch(() => null);
       const parsed =
-        kind === "packing"
-          ? packingSaveSchema.safeParse(raw)
-          : kind === "challan"
-            ? challanSaveSchema.safeParse(raw)
-            : kind === "job_work_send"
-              ? jobWorkSendSaveSchema.safeParse(raw)
-              : jobWorkReceiveSaveSchema.safeParse(raw);
+        kind === "challan"
+          ? challanSaveSchema.safeParse(raw)
+          : kind === "job_work_send"
+            ? jobWorkSendSaveSchema.safeParse(raw)
+            : jobWorkReceiveSaveSchema.safeParse(raw);
       if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
       const input = parsed.data;
       if (
@@ -2341,61 +2104,28 @@ export function demoOperationRegisters(
           ) {
             throw new RegisterError("not_found", 404);
           }
+          const draftId = "draftId" in input ? (input.draftId ?? null) : null;
+          if (draftId && pathId !== undefined) {
+            throw new RegisterError("invalid_request", 400);
+          }
+          const draft = draftId ? drafts.get(draftId) : null;
+          if (draftId) {
+            if (
+              !draft ||
+              draft.companyId !== input.fields.companyId ||
+              (draft.challanType === "job_work_send"
+                ? kind !== "job_work_send"
+                : kind !== "challan")
+            ) {
+              throw new RegisterError("not_found", 404);
+            }
+          }
           const old = existing?.record ?? null;
           const now = new Date().toISOString();
           let advanceBoxes = 0;
           let nextSeries: { keys: string[]; sequence: number } | null = null;
           let record: Entry;
-          if (kind === "packing") {
-            const fields = (input as z.infer<typeof packingSaveSchema>).fields;
-            const previous = isPacking(old) ? old : null;
-            const resolved = resolveDemoPackingRefs(fields, {
-              allowDeletedParty: previous?.customerId === fields.customerId,
-              allowedDeletedColorIds:
-                previous &&
-                fields.colorId &&
-                previous.colorId === fields.colorId
-                  ? new Set([fields.colorId])
-                  : new Set(),
-            });
-            record = await buildPackingRecord(
-              {
-                ...(input as z.infer<typeof packingSaveSchema>),
-                fields: { ...fields, ...resolved },
-              },
-              previous,
-              id,
-              now,
-              (boxCount) => {
-                advanceBoxes = boxCount;
-                return Promise.resolve(nextBoxSequence(fields.companyId));
-              },
-            );
-            if (fields.sourceReceiveId) {
-              const source = records.get(fields.sourceReceiveId);
-              if (!source || !isReceive(source.record))
-                throw new RegisterError("invalid_request", 400);
-              let packedKg = packingTotals(
-                record.boxes,
-                record.tareItems,
-              ).totalNetKg;
-              for (const entry of records.values()) {
-                if (
-                  !entry.deletedAt &&
-                  entry.kind === "packing" &&
-                  isPacking(entry.record) &&
-                  entry.record.id !== id &&
-                  entry.record.sourceReceiveId === fields.sourceReceiveId
-                )
-                  packedKg += packingTotals(
-                    entry.record.boxes,
-                    entry.record.tareItems,
-                  ).totalNetKg;
-              }
-              if (packedKg > source.record.totalGoodKg + 0.0005)
-                throw new RegisterError("operation_stock_unavailable");
-            }
-          } else if (kind === "challan") {
+          if (kind === "challan") {
             const fields = (input as z.infer<typeof challanSaveSchema>).fields;
             const previous = isChallan(old) ? old : null;
             const resolved = resolveDemoChallanRefs(fields, {
@@ -2556,6 +2286,7 @@ export function demoOperationRegisters(
             }
           }
           change(kind, record, old, old ? "edit" : "create", null);
+          if (draftId) drafts.delete(draftId);
           return { id };
         },
       );
@@ -2803,18 +2534,12 @@ export function demoOperationRegisters(
         id: record.id,
         deletedAt: row.deletedAt,
         purgeAt: deadline(row.deletedAt),
-        title: isPacking(record)
-          ? record.lotNo || "Packing entry"
-          : isChallan(record)
-            ? `${record.challanNo} · ${record.partyName}`
-            : isSend(record)
-              ? `${record.sendNo} · ${record.jobWorkerName}`
-              : `${(record as JobWorkReceiveRecord).receiveNo} · ${(record as JobWorkReceiveRecord).jobWorkerName}`,
-        description: `${fmtDay(record.date)} · ${fmtKg(
-          isPacking(record)
-            ? packingTotals(record.boxes, record.tareItems).totalNetKg
-            : record.totalNetKg,
-        )} kg`,
+        title: isChallan(record)
+          ? `${record.challanNo} · ${record.partyName}`
+          : isSend(record)
+            ? `${record.sendNo} · ${record.jobWorkerName}`
+            : `${(record as JobWorkReceiveRecord).receiveNo} · ${(record as JobWorkReceiveRecord).jobWorkerName}`,
+        description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
         companyName:
           data.companies.find((company) => company.id === record.companyId)
             ?.name ?? null,

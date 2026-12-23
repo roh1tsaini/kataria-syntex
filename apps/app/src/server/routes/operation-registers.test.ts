@@ -30,14 +30,20 @@ describe("operation routes", () => {
     }
   });
 
-  test("packing and challan routes keep their session gate", async () => {
-    for (const kind of ["packing", "challan"] as const) {
-      const response = await operationRegisterRoute(kind).request(
-        "/",
-        { method: "GET" },
+  test("challan and draft routes keep their session gate", async () => {
+    for (const [method, path] of [
+      ["GET", "/"],
+      ["GET", "/drafts?company=c1"],
+      ["POST", "/drafts"],
+      ["PUT", "/drafts/draft-1?company=c1"],
+      ["DELETE", "/drafts/draft-1?company=c1"],
+    ] as const) {
+      const response = await operationRegisterRoute("challan").request(
+        path,
+        { method },
         env,
       );
-      expect(response.status).toBe(401);
+      expect(response.status, `${method} ${path}`).toBe(401);
     }
   });
 });

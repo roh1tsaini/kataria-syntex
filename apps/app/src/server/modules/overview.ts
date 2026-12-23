@@ -11,12 +11,9 @@ import {
   inArray,
   isNull,
   lt,
-  notExists,
   or,
   sql,
-  type SQLWrapper,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
 import { roundKg3 } from "@kataria-syntex/shared/packing-challan-core";
 import { emptyOrderProgress } from "@kataria-syntex/shared/orders-core";
 import {
@@ -39,14 +36,11 @@ import type {
   OperationRecords,
 } from "@kataria-syntex/shared/packing-challan";
 import {
-  batches,
   colors,
   jobWorkers,
-  operationBatchAllocations,
   operationRecords,
   orderLines,
   orders,
-  packingBoxLinks,
   parties,
 } from "../db/schema";
 import type { Database } from "../lib/db";
@@ -61,7 +55,6 @@ import {
   decodeOperationRecord,
   operationSearchWord,
 } from "./operation-records";
-import { readPackingGoodSummary } from "./packing-totals";
 
 /** Company-day ISO date, so "recent" follows the Indian business day. */
 function recentDateCutoff(days: number): string {
@@ -191,27 +184,23 @@ async function queryOrdersLane(
   };
 }
 
-async function queryOperationLane<K extends "packing" | "challan">(
+async function queryChallansLane(
   db: Database,
-  kind: K,
-  lane: K extends "packing" ? "packing" : "challans",
   company: string,
   words: string[],
   scope: string,
   limit: number,
-  cursor?: Extract<OverviewCursor, { lane: "packing" | "challans" }>,
+  cursor?: Extract<OverviewCursor, { lane: "challans" }>,
   dateFrom?: string,
 ) {
   const reverse = Boolean(cursor && cursor.edge === "prev");
   const matching = and(
-    eq(operationRecords.kind, kind),
+    eq(operationRecords.kind, "challan"),
     eq(operationRecords.companyId, company),
     isNull(operationRecords.deletedAt),
-    kind === "challan"
-      ? sql`case when json_valid(${operationRecords.data}) then coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanType')), '') else '' end = 'delivery'`
-      : undefined,
+    sql`case when json_valid(${operationRecords.data}) then coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanType')), '') else '' end = 'delivery'`,
     dateFrom ? gte(operationRecords.date, dateFrom) : undefined,
-    ...words.map((word) => operationSearchWord(kind, word)),
+    ...words.map((word) => operationSearchWord("challan", word)),
   );
   const cursorCond = cursor
     ? reverse
@@ -231,28 +220,17 @@ async function queryOperationLane<K extends "packing" | "challan">(
         )
     : undefined;
 
-  const totalsQuery =
-    kind === "packing"
-      ? readPackingGoodSummary(db, matching).then((summary) => [
-          {
-            count: summary.count,
-            boxesCount: summary.totalBoxes,
-            netKg: summary.totalNetKg,
-          },
-        ])
-      : db
-          .select({
-            count: count(),
-            boxesCount: sql<number>`0`.mapWith(Number),
-            netKg:
-              sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)), 0), 3)`.mapWith(
-                Number,
-              ),
-          })
-          .from(operationRecords)
-          .where(matching);
   const [totalsRows, rows] = await Promise.all([
-    totalsQuery,
+    db
+      .select({
+        count: count(),
+        netKg:
+          sql<number>`round(coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)), 0), 3)`.mapWith(
+            Number,
+          ),
+      })
+      .from(operationRecords)
+      .where(matching),
     db
       .select()
       .from(operationRecords)
@@ -269,17 +247,17 @@ async function queryOperationLane<K extends "packing" | "challan">(
   const pageRows = reverse
     ? rows.slice(0, limit).reverse()
     : rows.slice(0, limit);
-  const records: OperationRecords[K][] = pageRows.map((row) =>
-    decodeOperationRecord(kind, row),
+  const records: OperationRecords["challan"][] = pageRows.map((row) =>
+    decodeOperationRecord("challan", row),
   );
   const first = records[0];
   const last = records.at(-1);
   const makeCursor = (
-    record: OperationRecords[K],
+    record: OperationRecords["challan"],
     edge?: "prev",
   ): OverviewCursor => ({
     scope,
-    lane,
+    lane: "challans",
     date: record.date,
     id: record.id,
     ...(edge ? { edge } : {}),
@@ -287,7 +265,6 @@ async function queryOperationLane<K extends "packing" | "challan">(
 
   return {
     count: Number(totalsRows[0]?.count ?? 0),
-    boxesCount: Number(totalsRows[0]?.boxesCount ?? 0),
     netKg: Number(totalsRows[0]?.netKg ?? 0),
     slice: {
       records,
@@ -495,199 +472,6 @@ async function queryJobWorkLane(
   };
 }
 
-function notAllocatedBox(db: Database, batchId: SQLWrapper) {
-  const allocRecord = alias(operationRecords, "alloc_record");
-  return notExists(
-    db
-      .select({ id: operationBatchAllocations.recordId })
-      .from(operationBatchAllocations)
-      .innerJoin(
-        allocRecord,
-        eq(allocRecord.id, operationBatchAllocations.recordId),
-      )
-      .where(
-        and(
-          eq(operationBatchAllocations.batchId, batchId),
-          isNull(allocRecord.deletedAt),
-          inArray(allocRecord.kind, ["job_work_send", "challan"]),
-          sql`(${allocRecord.kind} <> 'challan' or case when json_valid(${allocRecord.data}) then coalesce(json_unquote(json_extract(${allocRecord.data}, '$.challanType')), '') else '' end <> 'custom')`,
-        ),
-      ),
-  );
-}
-
-type BoxBatch = {
-  deletedAt: SQLWrapper;
-  stage: SQLWrapper;
-  kg: SQLWrapper;
-  allocatedKg: SQLWrapper;
-  quantityReviewRequired: SQLWrapper;
-  allMaterialMoved: SQLWrapper;
-  ownerType: SQLWrapper;
-  ownerId: SQLWrapper;
-};
-
-function freeBox(
-  db: Database,
-  batch: BoxBatch,
-  batchId: SQLWrapper,
-  companyId: string,
-) {
-  return and(
-    isNull(batch.deletedAt),
-    eq(batch.stage, "packed"),
-    eq(batch.quantityReviewRequired, 0),
-    eq(batch.allMaterialMoved, 0),
-    eq(batch.ownerType, "company"),
-    eq(batch.ownerId, companyId),
-    eq(batch.allocatedKg, 0),
-    notAllocatedBox(db, batchId),
-  );
-}
-
-async function queryPackingLane(
-  db: Database,
-  company: string,
-  words: string[],
-  scope: string,
-  limit: number,
-  cursor?: Extract<OverviewCursor, { lane: "packing" }>,
-) {
-  const reverse = Boolean(cursor && cursor.edge === "prev");
-  const boxLink = alias(packingBoxLinks, "available_box_link");
-  const boxBatch = alias(batches, "available_batch");
-  const hasAvailableBox = exists(
-    db
-      .select({ id: boxLink.batchId })
-      .from(boxLink)
-      .innerJoin(boxBatch, eq(boxBatch.id, boxLink.batchId))
-      .where(
-        and(
-          eq(boxLink.packingId, operationRecords.id),
-          freeBox(db, boxBatch, boxLink.batchId, company),
-        ),
-      ),
-  );
-  const packingWords = and(
-    ...words.map((word) => operationSearchWord("packing", word)),
-  );
-  const receiveWords = and(
-    ...words.map((word) => operationSearchWord("job_work_receive", word)),
-  );
-  const matching = and(
-    eq(operationRecords.kind, "packing"),
-    eq(operationRecords.companyId, company),
-    isNull(operationRecords.deletedAt),
-    hasAvailableBox,
-    packingWords,
-  );
-  // Available cartons come from Packing entries and from receives that
-  // arrived already packed; both own their boxes through packing_box_links.
-  const availableMatching = and(
-    eq(operationRecords.companyId, company),
-    isNull(operationRecords.deletedAt),
-    or(
-      and(eq(operationRecords.kind, "packing"), packingWords),
-      and(
-        eq(operationRecords.kind, "job_work_receive"),
-        sql`json_unquote(json_extract(${operationRecords.data}, '$.alreadyPacked')) = 'true'`,
-        receiveWords,
-      ),
-    ),
-  );
-  const cursorCond = cursor
-    ? reverse
-      ? or(
-          gt(operationRecords.date, cursor.date),
-          and(
-            eq(operationRecords.date, cursor.date),
-            gt(operationRecords.id, cursor.id),
-          ),
-        )
-      : or(
-          lt(operationRecords.date, cursor.date),
-          and(
-            eq(operationRecords.date, cursor.date),
-            lt(operationRecords.id, cursor.id),
-          ),
-        )
-    : undefined;
-
-  const [summary, rows, availableRows] = await Promise.all([
-    readPackingGoodSummary(db, matching),
-    db
-      .select()
-      .from(operationRecords)
-      .where(and(matching, cursorCond))
-      .orderBy(
-        ...(reverse
-          ? [asc(operationRecords.date), asc(operationRecords.id)]
-          : [desc(operationRecords.date), desc(operationRecords.id)]),
-      )
-      .limit(limit + 1),
-    db
-      .select({
-        boxes: sql<number>`count(*)`.as("available_boxes"),
-        kg: sql<number>`round(coalesce(sum(${batches.kg}), 0), 3)`.as(
-          "available_kg",
-        ),
-      })
-      .from(operationRecords)
-      .innerJoin(
-        packingBoxLinks,
-        eq(packingBoxLinks.packingId, operationRecords.id),
-      )
-      .innerJoin(batches, eq(batches.id, packingBoxLinks.batchId))
-      .where(
-        and(
-          availableMatching,
-          freeBox(db, batches, packingBoxLinks.batchId, company),
-        ),
-      ),
-  ]);
-
-  const hasMore = rows.length > limit;
-  const pageRows = reverse
-    ? rows.slice(0, limit).reverse()
-    : rows.slice(0, limit);
-  const records: OperationRecords["packing"][] = pageRows.map((row) =>
-    decodeOperationRecord("packing", row),
-  );
-  const first = records[0];
-  const last = records.at(-1);
-  const makeCursor = (
-    record: OperationRecords["packing"],
-    edge?: "prev",
-  ): OverviewCursor => ({
-    scope,
-    lane: "packing",
-    date: record.date,
-    id: record.id,
-    ...(edge ? { edge } : {}),
-  });
-
-  return {
-    count: summary.count,
-    boxesCount: summary.totalBoxes,
-    netKg: summary.totalNetKg,
-    availableBoxes: Number(availableRows[0]?.boxes ?? 0),
-    availableKg: Number(availableRows[0]?.kg ?? 0),
-    slice: {
-      records,
-      nextCursor:
-        (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
-          ? makeCursor(last)
-          : null,
-      prevCursor:
-        (reverse
-          ? hasMore && Boolean(first)
-          : Boolean(cursor) && Boolean(first)) && first
-          ? makeCursor(first, "prev")
-          : null,
-    },
-  };
-}
-
 export async function readOverview(
   db: Database,
   criteria: OverviewCriteria,
@@ -728,25 +512,8 @@ export async function readOverview(
         job_work: result.slice,
       };
     }
-    if (criteria.lane === "packing") {
-      const result = await queryPackingLane(
-        db,
-        criteria.company,
-        words,
-        scope,
-        OVERVIEW_LANE_BATCH,
-        cursor?.lane === "packing" ? cursor : undefined,
-      );
-      return {
-        lane: "packing",
-        count: result.count,
-        packing: result.slice,
-      };
-    }
-    const result = await queryOperationLane(
+    const result = await queryChallansLane(
       db,
-      "challan",
-      "challans",
       criteria.company,
       words,
       scope,
@@ -761,47 +528,30 @@ export async function readOverview(
     };
   }
 
-  const [ordersData, jobWorkData, packingData, challansData] =
-    await Promise.all([
-      queryOrdersLane(
-        db,
-        criteria.company,
-        words,
-        scope,
-        OVERVIEW_INITIAL_BATCH,
-      ),
-      queryJobWorkLane(
-        db,
-        criteria.company,
-        words,
-        scope,
-        OVERVIEW_INITIAL_BATCH,
-      ),
-      queryPackingLane(
-        db,
-        criteria.company,
-        words,
-        scope,
-        OVERVIEW_INITIAL_BATCH,
-      ),
-      queryOperationLane(
-        db,
-        "challan",
-        "challans",
-        criteria.company,
-        words,
-        scope,
-        OVERVIEW_INITIAL_BATCH,
-        undefined,
-        recentChallans,
-      ),
-    ]);
+  const [ordersData, jobWorkData, challansData] = await Promise.all([
+    queryOrdersLane(db, criteria.company, words, scope, OVERVIEW_INITIAL_BATCH),
+    queryJobWorkLane(
+      db,
+      criteria.company,
+      words,
+      scope,
+      OVERVIEW_INITIAL_BATCH,
+    ),
+    queryChallansLane(
+      db,
+      criteria.company,
+      words,
+      scope,
+      OVERVIEW_INITIAL_BATCH,
+      undefined,
+      recentChallans,
+    ),
+  ]);
 
   return {
     allowed: {
       orders: true,
       job_work: true,
-      packing: true,
       challans: true,
     },
     summary: {
@@ -809,17 +559,11 @@ export async function readOverview(
       jobWorkCount: jobWorkData.count,
       jobWorkPendingKg: jobWorkData.pendingKg,
       jobWorkOverdueCount: jobWorkData.overdueCount,
-      packingCount: packingData.count,
-      packingBoxesCount: packingData.boxesCount,
-      packingNetKg: packingData.netKg,
-      packingAvailableBoxesCount: packingData.availableBoxes,
-      packingAvailableNetKg: packingData.availableKg,
       challansCount: challansData.count,
       challansNetKg: challansData.netKg,
     },
     orders: ordersData.slice,
     job_work: jobWorkData.slice,
-    packing: packingData.slice,
     challans: challansData.slice,
   };
 }

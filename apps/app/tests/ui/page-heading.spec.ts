@@ -387,7 +387,7 @@ test("wide company and page controls remain visible while scrolling", async ({
   const launcher = page.getByRole("menu", { name: "New work tab pages" });
   await expect(launcher).toBeVisible();
   await launcher
-    .getByRole("menuitem", { name: "Packing", exact: true })
+    .getByRole("menuitem", { name: "Challans", exact: true })
     .click();
   await expect(launcher).toBeHidden();
   await expect(pagePicker).toBeVisible();
@@ -516,11 +516,11 @@ test("long phone titles truncate cleanly and Search keeps the backdrop hidden", 
 }) => {
   test.skip(!isMobile, "Phone header title");
   await page.setViewportSize({ width: 320, height: 600 });
-  await page.goto("/packing?task=new");
+  await page.goto("/job-work?task=new");
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "New packing",
+      name: "New Job Work Challan",
       exact: true,
     }),
   ).toHaveCount(1);
@@ -535,7 +535,7 @@ test("long phone titles truncate cleanly and Search keeps the backdrop hidden", 
   const backdrop = bar.locator(".mobile-shell-header-backdrop");
   const topic = bar.locator(".shell-page-topic");
   const label = topic.locator(".shell-page-topic-label");
-  await expect(topic).toHaveText("New packing");
+  await expect(topic).toHaveText("New Job Work Challan");
   await expect(label).toHaveCSS("white-space", "nowrap");
   await expect(label).toHaveCSS("text-overflow", "ellipsis");
   expect(
@@ -572,7 +572,7 @@ test("long phone titles truncate cleanly and Search keeps the backdrop hidden", 
   // Open work pages intentionally block Search; return to the register first.
   await bar.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Packing", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Job work", exact: true }),
   ).toHaveCount(1);
   await page.locator(".shell-scroll").evaluate((element) => {
     element.scrollTop = 450;

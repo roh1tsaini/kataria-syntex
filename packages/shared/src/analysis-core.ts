@@ -4,11 +4,7 @@
  * row lists empty.
  */
 
-export const ANALYSIS_TABS = [
-  "job_worker",
-  "order_flow",
-  "packing_godown",
-] as const;
+export const ANALYSIS_TABS = ["job_worker", "order_flow"] as const;
 export type AnalysisTab = (typeof ANALYSIS_TABS)[number];
 
 export type AnalysisCriteria = {
@@ -62,25 +58,10 @@ export type OrderFlowRow = {
   pendingCones: number;
 };
 
-/** Received versus final packed versus sales challan dispatched, per stock group. */
-export type PackingGodownRow = {
-  key: string;
-  lotNo: string;
-  denier: string;
-  colorId: string | null;
-  colorLabel: string;
-  receivedKg: number;
-  packedKg: number;
-  dispatchedKg: number;
-  readyBoxes: number;
-  readyKg: number;
-};
-
 export const ANALYSIS_ALERT_KINDS = [
   "pending_job_work",
   "overdue_job_work",
   "unmatched_receive",
-  "unmatched_packing",
   "unmatched_challan",
   "reject",
 ] as const;
@@ -107,7 +88,6 @@ export type AnalysisResponse = {
   tab: AnalysisTab;
   jobWorkerRows: JobWorkerBalanceRow[];
   orderFlowRows: OrderFlowRow[];
-  packingRows: PackingGodownRow[];
   alerts: AnalysisAlertRow[];
   totals: AnalysisTotals;
 };

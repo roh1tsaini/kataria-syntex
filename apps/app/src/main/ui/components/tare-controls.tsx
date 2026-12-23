@@ -20,7 +20,7 @@ import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 
 /** The shared header tare strip: one multi-select for tare items, used by
- *  Packing boxes, Challan rows and Job Work Receive rows. */
+ *  Challan rows and Job Work Receive rows. */
 export function TareHeaderStrip({
   options,
   selected,

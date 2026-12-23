@@ -5,7 +5,6 @@ import { overviewCriteriaSchema } from "@kataria-syntex/shared/overview";
 import {
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import { readOverview } from "./overview";
 
@@ -44,37 +43,18 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
         }
       }
       fieldList.push(rawSelect.slice(start));
-      const isPackingSummary = queryText.includes("WITH RECURSIVE box_indexes");
       const isOpSummary =
-        !isPackingSummary &&
         queryText.includes("from `operation_records`") &&
         queryText.includes("count(*)");
-      const isAvailableSummary =
-        isOpSummary && queryText.includes("inner join `packing_box_links`");
-      const isSimpleCount =
-        queryText.includes("count(*)") && !isOpSummary && !isPackingSummary;
-      const fields = isPackingSummary
-        ? [
-            "record_count",
-            "total_boxes",
-            "total_gross_kg",
-            "total_less_kg",
-            "total_net_kg",
-            "total_cones",
-            "reject_boxes",
-            "reject_net_kg",
-          ]
-        : isAvailableSummary
-          ? ["available_boxes", "available_kg"]
-          : isOpSummary
-            ? ["count", "boxesCount", "netKg"]
-            : isSimpleCount
-              ? ["count"]
-              : fieldList.map(
-                  (field) =>
-                    [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ??
-                    field.trim(),
-                );
+      const isSimpleCount = queryText.includes("count(*)") && !isOpSummary;
+      const fields = isOpSummary
+        ? ["count", "netKg"]
+        : isSimpleCount
+          ? ["count"]
+          : fieldList.map(
+              (field) =>
+                [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field.trim(),
+            );
       return Response.json(
         {
           rows: rows.map((row) =>
@@ -214,7 +194,7 @@ function receiveFixture(
   };
 }
 
-/** Distinguishes the job-work lane reads from the packing and challan lanes. */
+/** Distinguishes the job-work lane reads from the challan lane. */
 function jobWorkLaneHandler(
   sends: SqlRecord[],
   receives: SqlRecord[],
@@ -233,7 +213,7 @@ function jobWorkLaneHandler(
       query.includes("`operation_records`.`kind` = 'job_work_receive'") &&
       query.startsWith("select `data`") &&
       !query.includes("count(*)") &&
-      !query.includes("packing_box_links")
+      !query.includes("operation_box_links")
     )
       return receives.map((r) => ({ data: r.data }));
     if (query.includes("from `job_workers`"))
@@ -282,7 +262,6 @@ describe("readOverview", () => {
     expect("allowed" in result && result.allowed).toEqual({
       orders: true,
       job_work: true,
-      packing: true,
       challans: true,
     });
     expect("orders" in result && result.orders).not.toBeNull();
@@ -373,25 +352,11 @@ describe("readOverview", () => {
     const { db } = makeMockDb(
       jobWorkLaneHandler(sends, receives, (query) => {
         if (query.includes("from `orders`")) return [];
-        if (query.includes("WITH RECURSIVE box_indexes"))
-          return [
-            {
-              record_count: 2,
-              total_boxes: 5,
-              total_gross_kg: 42.5,
-              total_less_kg: 0,
-              total_net_kg: 42.5,
-              total_cones: 0,
-              reject_boxes: 0,
-              reject_net_kg: 0,
-            },
-          ];
-        if (query.includes("count(*)")) {
-          if (query.includes("inner join `packing_box_links`"))
-            return [{ availableBoxes: 4, availableKg: 30.5 }];
-          if (query.includes("`operation_records`.`kind` = 'challan'"))
-            return [{ count: 1, boxesCount: 0, netKg: 18.25 }];
-        }
+        if (
+          query.includes("count(*)") &&
+          query.includes("`operation_records`.`kind` = 'challan'")
+        )
+          return [{ count: 1, boxesCount: 0, netKg: 18.25 }];
         if (
           query.includes("from `operation_records`") &&
           !query.includes("`operation_records`.`kind` = 'job_work_send'") &&
@@ -411,7 +376,6 @@ describe("readOverview", () => {
       allowed: {
         orders: true,
         job_work: true,
-        packing: true,
         challans: true,
       },
       summary: {
@@ -419,161 +383,8 @@ describe("readOverview", () => {
         jobWorkCount: 1,
         jobWorkPendingKg: 20,
         jobWorkOverdueCount: 0,
-        packingCount: 2,
-        packingBoxesCount: 5,
-        packingNetKg: 42.5,
-        packingAvailableBoxesCount: 4,
-        packingAvailableNetKg: 30.5,
         challansCount: 1,
         challansNetKg: 18.25,
-      },
-    });
-  });
-
-  test("packing availability excludes custom challans and reads box rows for totals", async () => {
-    const scope = "s".repeat(43);
-    const { db, queries } = makeMockDb((query) => {
-      if (query.includes("WITH RECURSIVE box_indexes"))
-        return [
-          {
-            record_count: 0,
-            total_boxes: 0,
-            total_gross_kg: 0,
-            total_less_kg: 0,
-            total_net_kg: 0,
-            total_cones: 0,
-            reject_boxes: 0,
-            reject_net_kg: 0,
-          },
-        ];
-      if (
-        query.includes("inner join `packing_box_links`") &&
-        query.includes("count(*)")
-      )
-        return [{ availableBoxes: 0, availableKg: 0 }];
-      if (query.includes("from `operation_records`")) return [];
-      throw new Error(`Unexpected query: ${query}`);
-    });
-    const result = await readOverview(
-      db,
-      overviewCriteriaSchema.parse({ company: "c1", lane: "packing" }),
-      scope,
-    );
-    expect(result).toMatchObject({ lane: "packing", count: 0 });
-    const summaryQuery = queries.find((query) =>
-      query.includes("WITH RECURSIVE box_indexes"),
-    );
-    expect(summaryQuery).toBeDefined();
-    expect(summaryQuery).toContain("$.boxes[");
-    expect(summaryQuery).toContain("isReject");
-    expect(summaryQuery).not.toContain("$.totalBoxes");
-    expect(summaryQuery).not.toContain("$.totalNetKg");
-    const boxQueries = queries.filter((query) =>
-      query.includes("alloc_record"),
-    );
-    expect(boxQueries.length).toBeGreaterThan(0);
-    expect(boxQueries.every((query) => query.includes("<> 'custom'"))).toBe(
-      true,
-    );
-  });
-
-  test("packing lane returns good-only totals from box rows over stale stored totals", async () => {
-    const scope = "s".repeat(43);
-    const stored = packingRecordSchema.parse({
-      companyId: "c1",
-      date: "2026-12-01",
-      lotNo: "L1",
-      colorId: null,
-      colorLabel: "",
-      denier: "100D",
-      tareItems: [],
-      remarks: "",
-      boxes: [
-        {
-          key: "box-1",
-          boxNo: "B-1",
-          grossKg: "20",
-          cones: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-          batchId: "batch-1",
-        },
-        {
-          key: "box-2",
-          boxNo: "B-2",
-          grossKg: "5",
-          cones: "2",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: true,
-          rejectNote: "Off shade",
-          batchId: "batch-2",
-        },
-      ],
-      id: "pack-1",
-      revision: 1,
-      updatedAt: timestamp,
-      totalBoxes: 2,
-      rejectBoxes: 1,
-      totalCones: 12,
-      totalGrossKg: 25,
-      totalLessKg: 0,
-      totalNetKg: 25,
-    });
-    const summary = {
-      record_count: 1,
-      total_boxes: 1,
-      total_gross_kg: 20,
-      total_less_kg: 0,
-      total_net_kg: 20,
-      total_cones: 10,
-      reject_boxes: 1,
-      reject_net_kg: 5,
-    };
-    const { db } = makeMockDb((query) => {
-      if (query.includes("WITH RECURSIVE box_indexes")) return [summary];
-      if (
-        query.includes("inner join `packing_box_links`") &&
-        query.includes("count(*)")
-      )
-        return [{ availableBoxes: 0, availableKg: 0 }];
-      if (query.includes("from `operation_records`"))
-        return [
-          {
-            id: stored.id,
-            kind: "packing",
-            company_id: "c1",
-            date: stored.date,
-            data: JSON.stringify(stored),
-            updated_at: timestamp,
-            deleted_at: null,
-          },
-        ];
-      throw new Error(`Unexpected query: ${query}`);
-    });
-    const result = await readOverview(
-      db,
-      overviewCriteriaSchema.parse({ company: "c1", lane: "packing" }),
-      scope,
-    );
-    expect(result).toMatchObject({
-      lane: "packing",
-      count: 1,
-      packing: {
-        records: [
-          expect.objectContaining({
-            id: "pack-1",
-            totalBoxes: 1,
-            rejectBoxes: 1,
-            rejectNetKg: 5,
-            totalCones: 10,
-            totalGrossKg: 20,
-            totalLessKg: 0,
-            totalNetKg: 20,
-          }),
-        ],
       },
     });
   });

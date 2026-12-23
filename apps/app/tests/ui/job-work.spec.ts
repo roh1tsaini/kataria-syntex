@@ -160,25 +160,6 @@ async function setDueDate(
   await sheet.getByRole("button", { name: dayLabel, exact: true }).click();
 }
 
-/**
- * The seeded packing entry's id, read from the sample API, so a test opens it
- * by deep link instead of hunting for its row in a virtualized register.
- */
-async function packingIdForLot(
-  demoApi: { request: (url: string) => Promise<Response> | Response },
-  lotNo: string,
-): Promise<string> {
-  const response = await demoApi.request(
-    `http://localhost/api/packing?company=demo-company&q=${encodeURIComponent(lotNo)}`,
-  );
-  const body = (await response.json()) as {
-    records: { id: string; lotNo: string }[];
-  };
-  const record = body.records.find((row) => row.lotNo === lotNo);
-  if (!record) throw new Error(`Missing demo packing entry ${lotNo}`);
-  return record.id;
-}
-
 /** Prints by writing an iframe's srcdoc, so a test can read every page printed. */
 async function capturePrints(page: Page) {
   await page.addInitScript(() => {
@@ -474,10 +455,9 @@ for (const theme of THEMES) {
   test(`${theme}: a send imports a packed box, locks it and leaves the challan picker`, async ({
     page,
     isMobile,
-    demoApi,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
-    // BOX-103 is still free on the seeded KS-JW-150 packing entry.
+    // BOX-401 is free from the seeded JWR-2 packed receive.
     await page.goto("/challans?task=new");
     const challanForm = page.locator('[data-work-page="challan-form"]');
     await expect(challanForm).toBeVisible();
@@ -486,7 +466,7 @@ for (const theme of THEMES) {
       .click();
     let checklist = packedChecklist(page, isMobile);
     await expect(
-      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-103" }),
+      checklist.locator(".draft-pick-row").filter({ hasText: "BOX-401" }),
     ).toBeVisible();
     await checklist
       .getByRole("button", { name: "Cancel", exact: true })
@@ -503,7 +483,7 @@ for (const theme of THEMES) {
       /Surat Dye Works/,
       isMobile,
     );
-    await pickOption(page, form, "Order", "ORD-1", /ORD-1/, isMobile);
+    await pickOption(page, form, "Order", "ORD-2", /ORD-2/, isMobile);
 
     await form
       .getByRole("button", { name: "Pick packed boxes", exact: true })
@@ -511,7 +491,7 @@ for (const theme of THEMES) {
     checklist = packedChecklist(page, isMobile);
     await checklist
       .locator(".draft-pick-row")
-      .filter({ hasText: "BOX-103" })
+      .filter({ hasText: "BOX-401" })
       .getByRole("checkbox")
       .click();
     await checklist
@@ -566,19 +546,10 @@ for (const theme of THEMES) {
 
     const saved = registerRows(page).filter({ hasText: "JW1-4" });
     await expect(saved).toContainText("Surat Dye Works");
-    await expect(saved).toContainText("ORD-1");
+    await expect(saved).toContainText("ORD-2");
     await expect(
       page.locator(".register-result-count span").first(),
     ).toHaveText("4");
-
-    await page.goto(
-      `/packing?record=${await packingIdForLot(demoApi, "KS-JW-150")}`,
-    );
-    const packingDetail = page.locator('[data-work-page="packing-detail"]');
-    await expect(packingDetail).toBeVisible();
-    await expect(
-      packingDetail.getByText("Sent to job worker · JW1-4", { exact: true }),
-    ).toBeVisible();
 
     await page.goto("/challans?task=new");
     await expect(challanForm).toBeVisible();
@@ -586,8 +557,8 @@ for (const theme of THEMES) {
       .getByRole("button", { name: "Pick packed boxes", exact: true })
       .click();
     checklist = packedChecklist(page, isMobile);
-    await expect(checklist.getByText("BOX-501", { exact: true })).toBeVisible();
-    await expect(checklist.getByText("BOX-103", { exact: true })).toHaveCount(
+    await expect(checklist.getByText("BOX-402", { exact: true })).toBeVisible();
+    await expect(checklist.getByText("BOX-401", { exact: true })).toHaveCount(
       0,
     );
     await checklist
@@ -835,7 +806,7 @@ for (const theme of THEMES) {
       .click();
     await expect(
       form.getByText(
-        "4.415 kg will still be pending at the worker after this receive. Closing the linked Job Work Challans is allowed and asks for confirmation before saving.",
+        "4.5 kg will still be pending at the worker after this receive. Closing the linked Job Work Challans is allowed and asks for confirmation before saving.",
         { exact: true },
       ),
     ).toBeVisible();
@@ -848,7 +819,7 @@ for (const theme of THEMES) {
       "Close linked Job Work Challans?",
     );
     await expect(cancelConfirm).toContainText(
-      "4.415 kg is still pending at the worker after this receive. Closing the linked Job Work Challans is still allowed.",
+      "4.5 kg is still pending at the worker after this receive. Closing the linked Job Work Challans is still allowed.",
     );
     await cancelConfirm
       .getByRole("button", { name: "Cancel", exact: true })

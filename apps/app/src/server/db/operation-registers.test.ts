@@ -6,8 +6,6 @@ import {
   challanSaveSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-  packingRecordSchema,
-  packingSaveSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import { OperationError } from "../lib/stock-operation";
 import {
@@ -24,7 +22,6 @@ import {
   restoreOperationVersion,
   saveOperationRecord,
 } from "../modules/operation-records";
-import { lockedPackingBoxes } from "../modules/operation-stock";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
 import { operationRecords } from "./schema";
 
@@ -420,44 +417,6 @@ const sourceBatchRow: Row = {
   deleted_at: null,
 };
 
-const packingInput = packingSaveSchema.parse({
-  revision: null,
-  reason: "",
-  fields: {
-    companyId,
-    sourceBatchId: "batch-source-1",
-    date: "2026-11-26",
-    lotNo: "KS-104",
-    colorId: null,
-    colorLabel: "",
-    denier: "150D/48",
-    tareItems: [],
-    remarks: "Morning shift",
-    boxes: [
-      {
-        key: "box-1",
-        boxNo: "",
-        grossKg: "10",
-        cones: "10",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-      },
-      {
-        key: "box-2",
-        boxNo: "",
-        grossKg: "5",
-        cones: "5",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-      },
-    ],
-  },
-});
-
 const opRef = {
   id: "11111111-1111-4111-8111-111111111111",
   createdAt: new Date().toISOString(),
@@ -648,440 +607,39 @@ describe("TiDB operation register transactions", () => {
     scanned.done();
   });
 
-  test("packing create atomically allocates sequence, creates packed boxes, and writes history", async () => {
-    const { db, done } = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      // The BOX counter read misses, so the reseed scans linked box numbers.
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-      },
-      {
-        query:
-          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
-      },
-      { query: /^insert into `operation_sequences`/ },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-        row: { next_number: 1 },
-      },
-      { query: /^update `operation_sequences`/ },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        row: sourceBatchRow,
-      },
-      { query: /^insert into `batches`/ },
-      // Box numbers are checked globally against every live record.
-      {
-        query:
-          /^select .* from `packing_box_links` inner join `operation_records`/,
-      },
-      { query: /^delete from `packing_box_links`/ },
-      { query: /^insert into `packing_box_links`/ },
-      { query: /^insert into `operation_records`/ },
-      ...historySteps(0),
-      { query: /^update `stock_operations`/ },
-      commit,
-    ]);
-
-    const result = await saveOperationRecord(
-      db,
-      auth,
-      { kind: "packing", input: packingInput },
-      null,
-      opRef,
-    );
-    expect(typeof result.id).toBe("string");
-    expect(result.id.length).toBeGreaterThan(10);
-    done();
-  });
-
-  test("a missing BOX counter reseeds from the highest linked box number", async () => {
-    const { db, done } = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      // No counter row, so the reseed scans the linked box numbers.
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-      },
-      {
-        query:
-          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
-        rows: [{ box_no: "BOX-7" }, { box_no: "BOX-3" }, { box_no: "ABC-9" }],
-      },
-      { query: /^insert into `operation_sequences`/ },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-        row: { next_number: 8 },
-      },
-      { query: /^update `operation_sequences`/ },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        row: sourceBatchRow,
-      },
-      { query: /^insert into `batches`/ },
-      {
-        query:
-          /^select .* from `packing_box_links` inner join `operation_records`/,
-      },
-      { query: /^delete from `packing_box_links`/ },
-      {
-        query: /^insert into `packing_box_links`/,
-        inspect: (q) => {
-          expect(q).toContain("BOX-8");
-          expect(q).toContain("BOX-9");
-        },
-      },
-      {
-        query: /^insert into `operation_records`/,
-        inspect: (q) => expect(q).toContain("BOX-8"),
-      },
-      ...historySteps(0),
-      { query: /^update `stock_operations`/ },
-      commit,
-    ]);
-
-    const result = await saveOperationRecord(
-      db,
-      auth,
-      { kind: "packing", input: packingInput },
-      null,
-      opRef,
-    );
-    expect(typeof result.id).toBe("string");
-    done();
-  });
-
-  test("a box number held by another live record conflicts on a packing save", async () => {
-    const { db, done } = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-      },
-      {
-        query:
-          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
-      },
-      { query: /^insert into `operation_sequences`/ },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-        row: { next_number: 1 },
-      },
-      { query: /^update `operation_sequences`/ },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        row: sourceBatchRow,
-      },
-      { query: /^insert into `batches`/ },
-      {
-        query:
-          /^select .* from `packing_box_links` inner join `operation_records`/,
-        row: { id: "pack-9" },
-      },
-      rollback,
-    ]);
-
-    await expect(
-      saveOperationRecord(
-        db,
-        auth,
-        { kind: "packing", input: packingInput },
-        null,
-        opRef,
-      ),
-    ).rejects.toMatchObject({ code: "operation_conflict", status: 409 });
-    done();
-  });
-
-  test("packing create rolls back cleanly if writing history fails", async () => {
-    const { db, done } = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-      },
-      {
-        query:
-          /^select `packing_box_links`\.`box_no` from `packing_box_links` inner join `operation_records`.*`operation_records`\.`company_id` = 'comp-1'.*for update$/,
-      },
-      { query: /^insert into `operation_sequences`/ },
-      {
-        query: /^select `next_number` from `operation_sequences`.*for update$/,
-        row: { next_number: 1 },
-      },
-      { query: /^update `operation_sequences`/ },
-      { query: /^select .* from `batches`.*for update$/, row: sourceBatchRow },
-      { query: /^insert into `batches`/ },
-      {
-        query:
-          /^select .* from `packing_box_links` inner join `operation_records`/,
-      },
-      { query: /^delete from `packing_box_links`/ },
-      { query: /^insert into `packing_box_links`/ },
-      { query: /^insert into `operation_records`/ },
-      {
-        query: /^select .* from `history_version_counters`.*for update$/,
-        row: { last_version: 0, legacy_max: 0 },
-      },
-      { query: /^update `history_version_counters` set `last_version`/ },
-      { query: /^insert into `history`/, fail: true },
-      rollback,
-    ]);
-
-    await expect(
-      saveOperationRecord(
-        db,
-        auth,
-        { kind: "packing", input: packingInput },
-        null,
-        opRef,
-      ),
-    ).rejects.toThrow();
-    done();
-  });
-
-  test("lockedPackingBoxes and getOperationRecordDetail expose box ids used in delivery challans", async () => {
-    const packedRecord = packingRecordSchema.parse({
-      ...packingInput.fields,
-      id: "pack-1",
-      updatedAt: "2026-11-26T10:00:00.000Z",
-      revision: 1,
-      totalBoxes: 2,
-      rejectBoxes: 0,
-      totalCones: 15,
-      totalGrossKg: 15,
-      totalLessKg: 0,
-      totalNetKg: 15,
-      boxes: [
-        { ...packingInput.fields.boxes[0]!, boxNo: "BOX-1", batchId: "pbox-1" },
-        { ...packingInput.fields.boxes[1]!, boxNo: "BOX-2", batchId: "pbox-2" },
-      ],
-    });
-
-    const { db, done } = database([
-      {
-        query: /^select .* from `operation_records`/,
-        row: {
-          id: "pack-1",
-          kind: "packing",
-          company_id: companyId,
-          date: "2026-11-26",
-          data: JSON.stringify(packedRecord),
-          updated_at: "2026-11-26T10:00:00.000Z",
-          deleted_at: null,
-        },
-      },
-      { query: /^select `id` from `batches`/ },
-      {
-        query: /^select `batch_id` from `operation_batch_allocations`/,
-        row: { batch_id: "pbox-1" },
-      },
-      { query: /^select `id` from `batches`/ },
-      {
-        query:
-          /from `operation_batch_allocations` inner join `operation_records`/,
-        row: {
-          batch_id: "pbox-1",
-          record_id: "challan-9",
-          kind: "challan",
-          data: JSON.stringify({ challanNo: "DC-9" }),
-        },
-      },
-    ]);
-
-    const detail = await getOperationRecordDetail(
-      db,
-      "packing",
-      companyId,
-      "pack-1",
-    );
-    expect(detail.lockedBoxIds).toEqual(["pbox-1"]);
-    const record = detail.record as typeof detail.record & {
-      boxStatuses?: { status: string; refNo: string | null }[];
-      availableBoxes?: number;
-    };
-    expect(record.boxStatuses?.map((box) => box.status)).toEqual([
-      "on_challan",
-      "available",
-    ]);
-    expect(record.boxStatuses?.[0]?.refNo).toBe("DC-9");
-    expect(record.availableBoxes).toBe(1);
-    expect(
-      await lockedPackingBoxes(
-        database([
-          { query: /^select `id` from `batches`/ },
-          { query: /^select `batch_id` from `operation_batch_allocations`/ },
-        ]).db,
-        packedRecord,
-      ),
-    ).toEqual([]);
-    done();
-  });
-
-  test("deleting or altering a locked packed box fails with operation_stock_in_use while unused box updates succeed", async () => {
-    const existingRecord = {
-      ...packingInput.fields,
-      id: "pack-1",
-      updatedAt: "2026-11-26T10:00:00.000Z",
-      revision: 1,
-      totalBoxes: 2,
-      rejectBoxes: 0,
-      totalCones: 15,
-      totalGrossKg: 15,
-      totalLessKg: 0,
-      totalNetKg: 15,
-      boxes: [
-        { ...packingInput.fields.boxes[0]!, boxNo: "BOX-1", batchId: "pbox-1" },
-        { ...packingInput.fields.boxes[1]!, boxNo: "BOX-2", batchId: "pbox-2" },
-      ],
-    };
-    const pbox1: Row = {
-      ...sourceBatchRow,
-      id: "pbox-1",
-      stage: "packed",
-      kg: 10,
-      allocated_kg: 10,
-      cones: 10,
-      stock_revision: 2,
-    };
-    const pbox2: Row = {
-      ...sourceBatchRow,
-      id: "pbox-2",
-      stage: "packed",
-      kg: 5,
-      allocated_kg: 0,
-      cones: 5,
-      stock_revision: 1,
-    };
-
-    const deleteDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: {
-          id: "pack-1",
-          kind: "packing",
-          company_id: companyId,
-          date: "2026-11-26",
-          data: JSON.stringify(existingRecord),
-          updated_at: "2026-11-26T10:00:00.000Z",
-          deleted_at: null,
-        },
-      },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        rows: [pbox1, pbox2, { ...sourceBatchRow, allocated_kg: 20 }],
-      },
-      {
-        query: /^select `batch_id` from `operation_batch_allocations`/,
-        row: { batch_id: "pbox-1" },
-      },
-      rollback,
-    ]);
-    await expect(
-      changeOperationDeletion(deleteDb.db, auth, "packing", "pack-1", {
-        revision: 1,
-        company: companyId,
-      }),
-    ).rejects.toMatchObject({ code: "operation_stock_in_use", status: 409 });
-    deleteDb.done();
-
-    const partialEditInput = {
-      revision: 1,
+  test("idempotent stock operation replays completed result and rejects mismatched payload", async () => {
+    const simpleInput = challanSaveSchema.parse({
+      revision: null,
       reason: "",
       fields: {
-        ...packingInput.fields,
-        boxes: [
-          packingInput.fields.boxes[0]!,
-          { ...packingInput.fields.boxes[1]!, grossKg: "7", cones: "7" },
+        companyId,
+        challanType: "custom",
+        seriesCode: "CH1",
+        customHeading: "Gate pass",
+        date: "2026-11-26",
+        partyId: "party-1",
+        partyName: "Shree Textiles",
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        rows: [
+          {
+            key: "r-1",
+            sourceBatchId: null,
+            boxNo: "",
+            lotNo: "KS-1",
+            denier: "150D",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "10",
+            grossKg: "10",
+            baseTareKg: "",
+            lessKg: "0",
+          },
         ],
       },
-    };
-    const editDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: {
-          id: "pack-1",
-          kind: "packing",
-          company_id: companyId,
-          date: "2026-11-26",
-          data: JSON.stringify(existingRecord),
-          updated_at: "2026-11-26T10:00:00.000Z",
-          deleted_at: null,
-        },
-      },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        rows: [pbox1, pbox2, { ...sourceBatchRow, allocated_kg: 20 }],
-      },
-      {
-        query: /^select `batch_id` from `operation_batch_allocations`/,
-        row: { batch_id: "pbox-1" },
-      },
-      {
-        query: /^update `batches`.*`kg`/,
-        inspect: (q) => {
-          expect(q).toContain("pbox-2");
-          expect(q).not.toContain("pbox-1");
-        },
-      },
-      {
-        query:
-          /^select .* from `packing_box_links` inner join `operation_records`/,
-      },
-      { query: /^delete from `packing_box_links`/ },
-      { query: /^insert into `packing_box_links`/ },
-      { query: /^update `operation_records`/ },
-      ...historySteps(1),
-      { query: /^update `stock_operations`/ },
-      commit,
-    ]);
-    await expect(
-      saveOperationRecord(
-        editDb.db,
-        auth,
-        { kind: "packing", input: partialEditInput },
-        "pack-1",
-        opRef,
-      ),
-    ).resolves.toEqual({ id: "pack-1" });
-    editDb.done();
-  });
-
-  test("idempotent stock operation replays completed result and rejects mismatched payload", async () => {
+    });
     let capturedHash = "";
     const captureDb = database([
       begin,
@@ -1101,7 +659,7 @@ describe("TiDB operation register transactions", () => {
       saveOperationRecord(
         captureDb.db,
         auth,
-        { kind: "packing", input: packingInput },
+        { kind: "challan", input: simpleInput },
         null,
         opRef,
       ),
@@ -1118,7 +676,7 @@ describe("TiDB operation register transactions", () => {
           id: opRef.id,
           created_at: opRef.createdAt,
           expires_at: "2026-11-27T10:00:00.000Z",
-          scope: "packing.save",
+          scope: "challan.save",
           request_hash: hash,
           state: "committed",
           result_version: 1,
@@ -1131,7 +689,7 @@ describe("TiDB operation register transactions", () => {
       saveOperationRecord(
         replayDb.db,
         auth,
-        { kind: "packing", input: packingInput },
+        { kind: "challan", input: simpleInput },
         null,
         opRef,
       ),
@@ -1148,7 +706,7 @@ describe("TiDB operation register transactions", () => {
           id: opRef.id,
           created_at: opRef.createdAt,
           expires_at: "2026-11-27T10:00:00.000Z",
-          scope: "packing.save",
+          scope: "challan.save",
           request_hash: "different-hash",
           state: "committed",
           result_version: 1,
@@ -1161,7 +719,7 @@ describe("TiDB operation register transactions", () => {
       saveOperationRecord(
         conflictDb.db,
         auth,
-        { kind: "packing", input: packingInput },
+        { kind: "challan", input: simpleInput },
         null,
         opRef,
       ),
@@ -1245,7 +803,7 @@ describe("TiDB operation register transactions", () => {
         },
       },
       {
-        query: /^select .* from `packing_box_links`/,
+        query: /^select .* from `operation_box_links`/,
         row: {
           batch_id: "pbox-1",
           box_no: "BOX-1",
@@ -1368,7 +926,7 @@ describe("TiDB operation register transactions", () => {
         query: /^select `batch_id` from `operation_batch_allocations`/,
       },
       {
-        query: /^select `batch_id` from `packing_box_links`/,
+        query: /^select `batch_id` from `operation_box_links`/,
       },
       {
         query: /^update `operation_records`/,
@@ -1917,209 +1475,6 @@ describe("TiDB operation register transactions", () => {
 
 describe("operation reference validation after master deletion", () => {
   const recent = new Date(Date.now() - 86_400_000).toISOString();
-  const pbox1: Row = {
-    ...sourceBatchRow,
-    id: "pbox-1",
-    stage: "packed",
-    kg: 10,
-    allocated_kg: 10,
-    cones: 10,
-    stock_revision: 2,
-  };
-  const pbox2: Row = {
-    ...sourceBatchRow,
-    id: "pbox-2",
-    stage: "packed",
-    kg: 5,
-    allocated_kg: 0,
-    cones: 5,
-    stock_revision: 1,
-  };
-  const existingPacking = packingRecordSchema.parse({
-    ...packingInput.fields,
-    colorId: "color-1",
-    colorLabel: "Maroon",
-    customerId: "cust-1",
-    customerName: "Customer One",
-    id: "pack-1",
-    updatedAt: "2026-11-26T10:00:00.000Z",
-    revision: 1,
-    totalBoxes: 2,
-    rejectBoxes: 0,
-    totalCones: 15,
-    totalGrossKg: 15,
-    totalLessKg: 0,
-    totalNetKg: 15,
-    boxes: [
-      { ...packingInput.fields.boxes[0]!, boxNo: "BOX-1", batchId: "pbox-1" },
-      { ...packingInput.fields.boxes[1]!, boxNo: "BOX-2", batchId: "pbox-2" },
-    ],
-  });
-  const editInput = packingSaveSchema.parse({
-    revision: 1,
-    reason: "",
-    fields: {
-      ...packingInput.fields,
-      colorId: "color-1",
-      customerId: "cust-1",
-      customerName: "Forged",
-      boxes: [
-        packingInput.fields.boxes[0]!,
-        { ...packingInput.fields.boxes[1]!, grossKg: "7", cones: "7" },
-      ],
-    },
-  });
-  const existingRow = {
-    id: "pack-1",
-    kind: "packing",
-    company_id: companyId,
-    date: "2026-11-26",
-    data: JSON.stringify(existingPacking),
-    updated_at: "2026-11-26T10:00:00.000Z",
-    deleted_at: null,
-  };
-
-  test("editing a packing keeps an unchanged binned customer and color", async () => {
-    const db = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: existingRow,
-      },
-      {
-        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
-        row: { id: "color-1", deleted_at: recent },
-        inspect: (query) => expect(query).not.toContain("is null"),
-      },
-      {
-        query: /^select `name` from `parties`.*for update$/,
-        row: { name: "Customer One" },
-        inspect: (query) => expect(query).not.toContain("is null"),
-      },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        rows: [pbox1, pbox2, { ...sourceBatchRow, allocated_kg: 20 }],
-      },
-      {
-        query: /^select `batch_id` from `operation_batch_allocations`/,
-        row: { batch_id: "pbox-1" },
-      },
-      {
-        query: /^update `batches`.*`kg`/,
-        inspect: (q) => {
-          expect(q).toContain("pbox-2");
-          expect(q).not.toContain("pbox-1");
-        },
-      },
-      {
-        query:
-          /^select .* from `packing_box_links` inner join `operation_records`/,
-      },
-      { query: /^delete from `packing_box_links`/ },
-      { query: /^insert into `packing_box_links`/ },
-      { query: /^update `operation_records`/ },
-      ...historySteps(1),
-      { query: /^update `stock_operations`/ },
-      commit,
-    ]);
-    await expect(
-      saveOperationRecord(
-        db.db,
-        auth,
-        { kind: "packing", input: editInput },
-        "pack-1",
-        opRef,
-      ),
-    ).resolves.toEqual({ id: "pack-1" });
-    db.done();
-  });
-
-  test("editing a packing rejects switching to a different binned color or customer", async () => {
-    const changedColorDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: existingRow,
-      },
-      {
-        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
-        row: { id: "color-2", deleted_at: recent },
-      },
-      rollback,
-    ]);
-    await expect(
-      saveOperationRecord(
-        changedColorDb.db,
-        auth,
-        {
-          kind: "packing",
-          input: {
-            ...editInput,
-            fields: {
-              ...editInput.fields,
-              colorId: "color-2",
-              customerId: null,
-            },
-          },
-        },
-        "pack-1",
-        opRef,
-      ),
-    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
-    changedColorDb.done();
-
-    const changedCustomerDb = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      ...stockOpPending("packing.save", opRef.id),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: existingRow,
-      },
-      {
-        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
-        row: { id: "color-1", deleted_at: recent },
-      },
-      {
-        query: /^select `name` from `parties`.*for update$/,
-        inspect: (query) => expect(query).toContain("is null"),
-      },
-      rollback,
-    ]);
-    await expect(
-      saveOperationRecord(
-        changedCustomerDb.db,
-        auth,
-        {
-          kind: "packing",
-          input: {
-            ...editInput,
-            fields: { ...editInput.fields, customerId: "cust-2" },
-          },
-        },
-        "pack-1",
-        opRef,
-      ),
-    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
-    changedCustomerDb.done();
-  });
-
   test("version restore keeps a challan whose party and color are binned", async () => {
     const liveChallan = {
       companyId,
@@ -2213,7 +1568,7 @@ describe("operation reference validation after master deletion", () => {
         query: /^select `batch_id` from `operation_batch_allocations`/,
       },
       {
-        query: /^select `batch_id` from `packing_box_links`/,
+        query: /^select `batch_id` from `operation_box_links`/,
       },
       {
         query: /^update `operation_records`/,
@@ -2298,7 +1653,7 @@ describe("operation reference validation after master deletion", () => {
         row: { batch_id: "pbox-1" },
       },
       {
-        query: /^select `batch_id` from `packing_box_links`/,
+        query: /^select `batch_id` from `operation_box_links`/,
         row: { batch_id: "pbox-1" },
       },
       {
@@ -2313,7 +1668,7 @@ describe("operation reference validation after master deletion", () => {
         },
       },
       { query: /^update `batches`.*`allocated_kg`/ },
-      { query: /^delete from `packing_box_links`/ },
+      { query: /^delete from `operation_box_links`/ },
       { query: /^delete from `operation_batch_allocations`/ },
       {
         query: /^update `operation_records`/,
@@ -2425,9 +1780,6 @@ describe("operation reference validation after master deletion", () => {
           updated_at: timestamp,
           deleted_at: null,
         },
-      },
-      {
-        query: /^select `data` from `operation_records`.*`kind` = 'packing'/,
       },
       {
         query:

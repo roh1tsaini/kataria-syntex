@@ -5,7 +5,6 @@ import {
   Check,
   FileQuestionMark,
   FileSpreadsheet,
-  PackageCheck,
   RotateCcwClock,
   PencilLine,
   RotateCcw,
@@ -219,20 +218,17 @@ export function orderStatusLabel(status: OrderStatus): string {
   }[status];
 }
 const linkedRecordLabels: Record<OrderLinkedRecordKind, string> = {
-  packing: "Packing",
   job_work_send: "Job work sent",
   job_work_receive: "Job work received",
   challan: "Challan",
 };
 /**
- * The page a linked movement opens. Packing and challans stack their record
- * pages in `task`; job work opens the record on its own register tab.
+ * The page a linked movement opens. Challans stack their record pages in
+ * `task`; job work opens the record on its own register tab.
  */
 function orderLinkedRecordHref(record: OrderLinkedRecord): string {
   const id = encodeURIComponent(record.id);
   switch (record.kind) {
-    case "packing":
-      return `/packing?task=view:${id}`;
     case "job_work_send":
       return `/job-work?tab=sent&record=${id}`;
     case "job_work_receive":
@@ -708,11 +704,6 @@ export function OrderDetailsPage({
   const orderParam = encodeURIComponent(order.id);
   handoffs.push(
     {
-      label: "Pack",
-      to: `/packing?task=new&orderId=${orderParam}`,
-      icon: PackageCheck,
-    },
-    {
       label: "Job Work Challan",
       to: `/job-work?tab=sent&task=new&orderId=${orderParam}`,
       icon: Send,
@@ -1037,7 +1028,7 @@ export function OrderDetailsPage({
           </div>
         ) : linkedRecords.length === 0 ? (
           <p className="job-detail-empty">
-            No linked packing, job work, or challans yet.
+            No linked job work or challans yet.
           </p>
         ) : (
           <ul className="job-list">

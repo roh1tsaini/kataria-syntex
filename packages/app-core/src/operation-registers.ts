@@ -10,19 +10,19 @@ import type {
   OperationCursor,
   OperationKind,
   OperationSummary,
-  PackingRegisterCriteria,
-  ReceiveStockChoice,
   StockChoice,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
   operationSaveStatusSchema,
+  type ChallanDraftRecord,
+  type ChallanDraftSave,
+  type ChallanDraftType,
   type ChallanSave,
   type ChallanSeriesSettingsSave,
   type JobWorkReceiveSave,
   type JobWorkSendClose,
   type JobWorkSendSave,
   type OperationRecords,
-  type PackingSave,
 } from "@kataria-syntex/shared/packing-challan";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import { api } from "./api";
@@ -40,7 +40,6 @@ export type OperationVersion = {
 
 /** The register criteria each operation kind reads. */
 export type OperationRegisterCriteria = {
-  packing: PackingRegisterCriteria;
   challan: ChallanRegisterCriteria;
   job_work_send: JobWorkSendRegisterCriteria;
   job_work_receive: JobWorkReceiveRegisterCriteria;
@@ -48,7 +47,6 @@ export type OperationRegisterCriteria = {
 
 /** The save body each operation kind writes. */
 export type OperationSave = {
-  packing: PackingSave;
   challan: ChallanSave;
   job_work_send: JobWorkSendSave;
   job_work_receive: JobWorkReceiveSave;
@@ -71,7 +69,6 @@ export type OperationRecordDetail<K extends OperationKind> = {
 
 /** API path of each operation register; `api()` adds the `/api` prefix. */
 const OPERATION_PATHS = {
-  packing: "/packing",
   challan: "/challans",
   job_work_send: "/job-work/sends",
   job_work_receive: "/job-work/receives",
@@ -198,20 +195,6 @@ export function closeJobWorkSend(
   );
 }
 
-/** Received lots Packing can pull back in through its Receive link. */
-export function listReceiveStock(
-  companyId: string,
-  search?: string,
-  limit?: number,
-) {
-  const params = new URLSearchParams({ company: companyId });
-  if (search) params.set("q", search);
-  if (limit !== undefined) params.set("limit", String(limit));
-  return api<ReceiveStockChoice[]>(
-    `${OPERATION_PATHS.job_work_receive}/stock?${params.toString()}`,
-  );
-}
-
 /** Quantity-only inward/outward match rows for one analysis tab. */
 export function readAnalysis(criteria: AnalysisCriteria) {
   const query = new URLSearchParams();
@@ -234,6 +217,57 @@ export function listChallanSeriesSettings(
     { signal },
   );
 }
+
+export function listChallanDrafts(
+  company: string,
+  kind?: "challan" | "job_work_send",
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ company });
+  if (kind) params.set("kind", kind);
+  return api<{ drafts: ChallanDraftRecord[] }>(
+    `/challans/drafts?${params.toString()}`,
+    { signal },
+  );
+}
+
+export function readChallanDraft(
+  company: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  return api<{ draft: ChallanDraftRecord }>(
+    `/challans/drafts/${encodeURIComponent(id)}?${scope(company)}`,
+    { signal },
+  );
+}
+
+export function saveChallanDraft(
+  company: string,
+  body: ChallanDraftSave,
+  id: string | null,
+) {
+  const params = scope(company);
+  return api<{ id: string; draft: ChallanDraftRecord }>(
+    `/challans/drafts${id ? `/${encodeURIComponent(id)}` : ""}?${params.toString()}`,
+    { method: id ? "PUT" : "POST", body },
+  );
+}
+
+export function deleteChallanDraft(company: string, id: string) {
+  return api<void>(
+    `/challans/drafts/${encodeURIComponent(id)}?${scope(company)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function draftKindOf(
+  fields: Pick<ChallanDraftRecord, "challanType">,
+): "challan" | "job_work_send" {
+  return fields.challanType === "job_work_send" ? "job_work_send" : "challan";
+}
+
+export type { ChallanDraftType };
 
 export function saveChallanSeriesSettings(body: ChallanSeriesSettingsSave) {
   return api<{ settings: ChallanSeriesSetting[] }>(

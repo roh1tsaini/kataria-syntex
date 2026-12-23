@@ -9,12 +9,6 @@ import { demoOperationRegisters } from "./operation-registers.ts";
 import { demoOrdersApi } from "./orders.ts";
 import { demoOverviewApi } from "./overview.ts";
 
-const operationHeaders = () => ({
-  "Content-Type": "application/json",
-  "X-Operation-Id": crypto.randomUUID(),
-  "X-Operation-Created-At": new Date().toISOString(),
-});
-
 describe("demo overview endpoint", () => {
   test("returns full-dataset aggregates, bounded initial batches, and bidirectional lane pagination with server search", async () => {
     const api = createDemoApi();
@@ -48,62 +42,18 @@ describe("demo overview endpoint", () => {
       expect(res.status).toBe(201);
     }
 
-    const packingRes = await api.request("/api/packing", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Operation-Id": crypto.randomUUID(),
-        "X-Operation-Created-At": new Date().toISOString(),
-      },
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: {
-          companyId: "demo-company",
-          date: baseDate,
-          lotNo: "OV-PACK-LOT",
-          colorId: null,
-          colorLabel: "Sky",
-          denier: "150D/48",
-          tareItems: [],
-          remarks: "",
-          boxes: [
-            {
-              key: crypto.randomUUID(),
-              boxNo: "B1",
-              cones: "10",
-              grossKg: "10",
-              baseTareKg: "",
-              lessKg: null,
-              isReject: false,
-              rejectNote: "",
-            },
-          ],
-        },
-      }),
-    });
-    expect(packingRes.status).toBe(201);
-
     const overview = overviewResponseSchema.parse(
       await (await api.request("/api/overview?company=demo-company")).json(),
     );
     expect(overview.allowed).toEqual({
       orders: true,
       job_work: true,
-      packing: true,
       challans: true,
     });
     expect(overview.summary.ordersCount).toBe(32);
-    expect(overview.summary.jobWorkCount).toBeGreaterThanOrEqual(2);
+    expect(overview.summary.jobWorkCount).toBeGreaterThanOrEqual(1);
     expect(overview.summary.jobWorkPendingKg).toBeGreaterThan(0);
     expect(overview.summary.jobWorkOverdueCount).toBeGreaterThanOrEqual(1);
-    expect(overview.summary.packingCount).toBeGreaterThanOrEqual(1);
-    expect(overview.summary.packingBoxesCount).toBeGreaterThanOrEqual(1);
-    expect(overview.summary.packingNetKg).toBeGreaterThanOrEqual(10);
-    expect(overview.summary.packingAvailableBoxesCount).toBeGreaterThanOrEqual(
-      1,
-    );
-    expect(overview.summary.packingAvailableNetKg).toBeGreaterThanOrEqual(10);
     expect(overview.summary.challansCount).toBeGreaterThanOrEqual(2);
     expect(overview.summary.challansNetKg).toBeGreaterThan(0);
     expect(overview.orders?.items).toHaveLength(20);
@@ -112,11 +62,6 @@ describe("demo overview endpoint", () => {
     expect(
       overview.job_work?.records.every(
         (record) => record.pendingStatus !== "completed",
-      ),
-    ).toBe(true);
-    expect(
-      overview.packing?.records.every(
-        (record) => (record.availableBoxes ?? 0) > 0,
       ),
     ).toBe(true);
 
@@ -147,69 +92,50 @@ describe("demo overview endpoint", () => {
       ).json(),
     );
     expect(searched.summary.ordersCount).toBe(1);
-    expect(searched.summary.packingCount).toBe(0);
+    expect(searched.summary.jobWorkCount).toBe(0);
   });
 
-  test("counts good boxes and net kg only in the overview packing summary", async () => {
+  test("challan drafts do not affect overview counts or lanes", async () => {
     const api = createDemoApi();
-    const baseDate = new Date().toISOString().slice(0, 10);
-    const packingRes = await api.request("/api/packing", {
+    const before = overviewResponseSchema.parse(
+      await (await api.request("/api/overview?company=demo-company")).json(),
+    );
+    const draft = await api.request("/api/challans/drafts", {
       method: "POST",
-      headers: operationHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        revision: null,
-        reason: "",
         fields: {
           companyId: "demo-company",
-          date: baseDate,
-          lotNo: "OV-GOOD-ONLY",
-          colorId: null,
-          colorLabel: "",
-          denier: "150/48",
-          customerId: "demo-owner",
-          customerName: "Shah Textiles",
-          orderId: null,
-          orderNo: "",
-          sourceReceiveId: null,
-          sourceReceiveNo: "",
-          tareItems: [],
-          remarks: "",
-          boxes: [
+          challanType: "delivery",
+          partyName: "Shah Textiles",
+          orderId: "0a000000-0000-4000-8000-000000000001",
+          date: new Date().toISOString().slice(0, 10),
+          rows: [
             {
-              key: crypto.randomUUID(),
-              boxNo: "OV-GOOD-BOX",
-              cones: "5",
-              grossKg: "10",
-              baseTareKg: "",
-              lessKg: null,
-              isReject: false,
-              rejectNote: "",
-            },
-            {
-              key: crypto.randomUUID(),
-              boxNo: "OV-REJECT-BOX",
-              cones: "2",
-              grossKg: "4",
-              baseTareKg: "",
-              lessKg: "1",
-              isReject: true,
-              rejectNote: "Off shade",
+              key: "draft-row",
+              lotNo: "DRAFT-OVERVIEW-LOT",
+              denier: "150/48",
+              grossKg: "5",
+              lessKg: "0",
             },
           ],
         },
       }),
     });
-    expect(packingRes.status).toBe(201);
-    const overview = overviewResponseSchema.parse(
+    expect(draft.status).toBe(201);
+    const after = overviewResponseSchema.parse(
+      await (await api.request("/api/overview?company=demo-company")).json(),
+    );
+    expect(after.summary).toEqual(before.summary);
+    expect(after.challans).toEqual(before.challans);
+    const searched = overviewResponseSchema.parse(
       await (
-        await api.request("/api/overview?company=demo-company&q=OV-GOOD-ONLY")
+        await api.request(
+          "/api/overview?company=demo-company&q=DRAFT-OVERVIEW-LOT",
+        )
       ).json(),
     );
-    expect(overview.summary.packingCount).toBe(1);
-    expect(overview.summary.packingBoxesCount).toBe(1);
-    expect(overview.summary.packingNetKg).toBe(10);
-    expect(overview.summary.packingAvailableBoxesCount).toBe(1);
-    expect(overview.summary.packingAvailableNetKg).toBe(10);
+    expect(searched.summary.challansCount).toBe(0);
   });
 
   test("excludes custom and legacy non-delivery challans from overview aggregates", async () => {

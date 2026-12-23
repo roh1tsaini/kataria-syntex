@@ -6,16 +6,20 @@ import {
 } from "@tanstack/react-query";
 import {
   closeJobWorkSend,
+  listChallanDrafts,
   listOperationRegister,
   listOperationStock,
-  listReceiveStock,
+  readChallanDraft,
   readNextJobWorkSendNumber,
   readOperationRecord,
   type OperationCursor,
   type OperationRegisterCriteria,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import type { JobWorkSendClose } from "@kataria-syntex/shared/packing-challan";
+import type {
+  ChallanDraftRecord,
+  JobWorkSendClose,
+} from "@kataria-syntex/shared/packing-challan";
 import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
 import { invalidateAnalysisQueries } from "./analysis-queries";
 import { appQueryClient, registerAccountKey } from "./query";
@@ -102,21 +106,57 @@ export function useOperationStock(
   });
 }
 
-/** Received job-work lots Packing can pull back in through its Receive link. */
-export function useReceiveStock(companyId: string | null, search?: string) {
+/** Server-stored challan drafts for one firm, optionally one kind. */
+export function useChallanDrafts(
+  companyId: string | null,
+  kind?: "challan" | "job_work_send",
+) {
   const account = useAuth((state) => registerAccountKey(state.user));
-  const query = search?.trim() ?? "";
   return useQuery({
     queryKey: [
       "operations",
       account,
       companyId,
-      "job_work_receive",
-      "receive-stock",
-      query,
+      "challan",
+      "drafts",
+      kind ?? "all",
     ],
     enabled: Boolean(account && companyId),
-    queryFn: () => listReceiveStock(companyId ?? "", query || undefined),
+    queryFn: ({ signal }) => listChallanDrafts(companyId ?? "", kind, signal),
+  });
+}
+
+/** Write a saved draft into the detail cache so reopening it never shows an older revision. */
+export function storeChallanDraft(
+  companyId: string,
+  draft: ChallanDraftRecord,
+) {
+  const account = registerAccountKey(useAuth.getState().user);
+  appQueryClient.setQueryData(
+    ["operations", account, companyId, "challan", "draft", draft.id],
+    { draft },
+  );
+  void appQueryClient
+    .invalidateQueries({
+      queryKey: ["operations", account, companyId, "challan", "drafts"],
+    })
+    .catch(() => undefined);
+}
+
+export function forgetChallanDraft(companyId: string, id: string) {
+  const account = registerAccountKey(useAuth.getState().user);
+  appQueryClient.removeQueries({
+    queryKey: ["operations", account, companyId, "challan", "draft", id],
+  });
+}
+
+export function useChallanDraft(companyId: string | null, id: string | null) {
+  const account = useAuth((state) => registerAccountKey(state.user));
+  return useQuery({
+    queryKey: ["operations", account, companyId, "challan", "draft", id],
+    enabled: Boolean(account && companyId && id),
+    queryFn: ({ signal }) =>
+      readChallanDraft(companyId ?? "", id ?? "", signal),
   });
 }
 

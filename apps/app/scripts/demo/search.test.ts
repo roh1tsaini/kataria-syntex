@@ -23,7 +23,6 @@ describe("demo search", () => {
       )
     ).json();
     expect(filtered.orders).toEqual([]);
-    expect(filtered.packing).toEqual([]);
     expect(filtered.challans).toEqual([]);
     const other = await (
       await app.request(`/api/search?company=other&q=ORD`)
@@ -51,7 +50,6 @@ test("searches real orders and masters without empty number matches", async () =
   );
   const punctuation = await search("---");
   expect(punctuation.orders).toEqual([]);
-  expect(punctuation.packing).toEqual([]);
   expect(punctuation.challans).toEqual([]);
   const invalid = await api.request("/api/search?q=test&category=invalid");
   expect(invalid.status).toBe(400);
@@ -96,7 +94,7 @@ test("finds job work sends and receives by number, worker and box", async () => 
   expect((await search("BOX-102")).job_work.length).toBeGreaterThan(0);
 });
 
-test("finds a packed box and a challan number with its series", async () => {
+test("finds a challan number with its series and row box number", async () => {
   const api = createDemoApi();
   const data = createDemoRecords();
   const headers = () => ({
@@ -112,64 +110,6 @@ test("finds a packed box and a challan number with its series", async () => {
         }`,
       )
     ).json();
-
-  const box = (boxNo: string, grossKg: string) => ({
-    key: crypto.randomUUID(),
-    boxNo,
-    cones: "12",
-    grossKg,
-    baseTareKg: "",
-    lessKg: null,
-    isReject: false,
-    rejectNote: "",
-  });
-  const packingResponse = await api.request("/api/packing", {
-    method: "POST",
-    headers: headers(),
-    body: JSON.stringify({
-      revision: null,
-      reason: "",
-      fields: {
-        companyId: "demo-company",
-        date: "2026-11-26",
-        lotNo: "KS-SEARCH-LOT",
-        colorId: null,
-        colorLabel: "Sunrise Orange",
-        denier: "150D/48",
-        tareItems: [],
-        remarks: "",
-        boxes: [box("BX-401", "12"), box("BX-402", "11")],
-      },
-    }),
-  });
-  expect(packingResponse.status).toBe(201);
-  const packing = (await packingResponse.json()) as { id: string };
-
-  const byLot = await search("KS-SEARCH-LOT", "packing");
-  expect(byLot.packing).toContainEqual(
-    expect.objectContaining({
-      id: packing.id,
-      href: `/packing?task=view:${packing.id}`,
-    }),
-  );
-  // Packing numbers its boxes, and a written number matches without its dash.
-  const packingDetail = await (
-    await api.request(`/api/packing/${packing.id}?company=demo-company`)
-  ).json();
-  const boxNumbers: string[] = packingDetail.record.boxes.map(
-    (row: { boxNo: string }) => row.boxNo,
-  );
-  expect(boxNumbers).toHaveLength(2);
-  const byBox = await search(
-    boxNumbers[1].toLowerCase().replace("-", ""),
-    "packing",
-  );
-  expect(
-    byBox.packing.some((hit: { id: string }) => hit.id === packing.id),
-  ).toBe(true);
-  expect(byBox.packing[0].subtitle).toContain(
-    `${boxNumbers[0]}–${boxNumbers[1]}`,
-  );
 
   const party = data.parties[0];
   if (!party) throw new Error("Missing demo party");
@@ -230,6 +170,10 @@ test("finds a packed box and a challan number with its series", async () => {
   const bySeries = await search("ch9", "challans");
   expect(
     bySeries.challans.some((hit: { id: string }) => hit.id === challan.id),
+  ).toBe(true);
+  const byBox = await search("bx401", "challans");
+  expect(
+    byBox.challans.some((hit: { id: string }) => hit.id === challan.id),
   ).toBe(true);
 });
 
@@ -504,22 +448,24 @@ test("BOX numbers use a separate counter for each firm", async () => {
     "X-Operation-Id": crypto.randomUUID(),
     "X-Operation-Created-At": new Date().toISOString(),
   });
-  const packingBody = (companyId: string) => ({
+  const receiveBody = (companyId: string) => ({
     revision: null,
     reason: "",
     fields: {
       companyId,
       date: "2026-11-26",
-      lotNo: "BOX-FIRM-LOT",
-      colorId: null,
-      colorLabel: "",
-      denier: "150D/48",
-      tareItems: [],
-      remarks: "",
-      boxes: [
+      jobWorkerId: "demo-worker",
+      jobWorkerName: "Surat Dye Works",
+      alreadyPacked: true,
+      rows: [
         {
           key: crypto.randomUUID(),
           boxNo: "",
+          lotNo: "BOX-FIRM-LOT",
+          denier: "150D/48",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
           cones: "10",
           grossKg: "10",
           baseTareKg: "",
@@ -540,17 +486,17 @@ test("BOX numbers use a separate counter for each firm", async () => {
     const { record } = (await companyResponse.json()) as {
       record: { id: string };
     };
-    const created = await api.request("/api/packing", {
+    const created = await api.request("/api/job-work/receives", {
       method: "POST",
       headers: operationHeaders(),
-      body: JSON.stringify(packingBody(record.id)),
+      body: JSON.stringify(receiveBody(record.id)),
     });
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: string };
     const detail = (await (
-      await api.request(`/api/packing/${id}?company=${record.id}`)
-    ).json()) as { record: { boxes: Array<{ boxNo: string }> } };
-    expect(detail.record.boxes[0]?.boxNo).toBe("BOX-1");
+      await api.request(`/api/job-work/receives/${id}?company=${record.id}`)
+    ).json()) as { record: { rows: Array<{ boxNo: string }> } };
+    expect(detail.record.rows[0]?.boxNo).toBe("BOX-1");
   }
 });
 
@@ -602,7 +548,7 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
   const orderA = await createOrder("demo-company");
   const orderB = await createOrder("demo-company-2");
 
-  const packingResponse = await api.request("/api/packing", {
+  const challanResponse = await api.request("/api/challans", {
     method: "POST",
     headers: operationHeaders(),
     body: JSON.stringify({
@@ -610,39 +556,46 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
       reason: "",
       fields: {
         companyId: "demo-company-2",
+        challanType: "custom",
+        seriesCode: "CH1",
+        customHeading: "Firm B document",
         date: "2026-11-26",
-        lotNo: "BIN-PACK-LOT",
-        colorId: null,
-        colorLabel: "",
-        denier: "150D/48",
+        partyId: "demo-owner",
+        partyName: "Shah Textiles",
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
         tareItems: [],
         remarks: "",
-        boxes: [
+        rows: [
           {
             key: crypto.randomUUID(),
+            sourceBatchId: null,
             boxNo: "BIN-BOX-1",
+            lotNo: "BIN-CHALLAN-LOT",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
             cones: "10",
             grossKg: "10",
             baseTareKg: "",
-            lessKg: null,
-            isReject: false,
-            rejectNote: "",
+            lessKg: "",
           },
         ],
       },
     }),
   });
-  expect(packingResponse.status).toBe(201);
-  const packingId = ((await packingResponse.json()) as { id: string }).id;
-  const deletedPacking = await api.request(
-    `/api/packing/${packingId}?company=demo-company-2`,
+  expect(challanResponse.status).toBe(201);
+  const challanId = ((await challanResponse.json()) as { id: string }).id;
+  const deletedChallan = await api.request(
+    `/api/challans/${challanId}?company=demo-company-2`,
     {
       method: "DELETE",
       headers: json,
       body: JSON.stringify({ revision: 1 }),
     },
   );
-  expect(deletedPacking.status).toBe(204);
+  expect(deletedChallan.status).toBe(204);
 
   const deletedRecipe = await api.request("/api/color-recipes/demo-recipe-1", {
     method: "DELETE",
@@ -663,14 +616,14 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
     expect.objectContaining({ entity: "color_recipe", id: "demo-recipe-1" }),
   );
   expect(firmA.items.some((item) => item.id === orderB)).toBe(false);
-  expect(firmA.items.some((item) => item.id === packingId)).toBe(false);
+  expect(firmA.items.some((item) => item.id === challanId)).toBe(false);
 
   const firmB = await bin("demo-company-2");
   expect(firmB.items).toContainEqual(
     expect.objectContaining({ entity: "order", id: orderB }),
   );
   expect(firmB.items).toContainEqual(
-    expect.objectContaining({ entity: "packing", id: packingId }),
+    expect.objectContaining({ entity: "challan", id: challanId }),
   );
   expect(firmB.items).toContainEqual(
     expect.objectContaining({ entity: "color_recipe", id: "demo-recipe-1" }),
@@ -688,7 +641,7 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
   expect(
     (
       await api.request(
-        `/api/recycle-bin/packing/${packingId}/restore?company=demo-company`,
+        `/api/recycle-bin/challan/${challanId}/restore?company=demo-company`,
         { method: "POST" },
       )
     ).status,
@@ -703,8 +656,13 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
   ).toBe(200);
 });
 
-test("packing has no stock endpoint in the demo API", async () => {
+test("packing routes are gone in the demo API", async () => {
   const api = createDemoApi();
-  const response = await api.request("/api/packing/stock?company=demo-company");
-  expect(response.status).toBe(404);
+  for (const path of [
+    "/api/packing?company=demo-company",
+    "/api/packing/stock?company=demo-company",
+  ]) {
+    const response = await api.request(path);
+    expect(response.status).toBe(404);
+  }
 });

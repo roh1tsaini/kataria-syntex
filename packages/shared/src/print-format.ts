@@ -1,6 +1,6 @@
 /**
- * Small, pure helpers shared by the printed documents (delivery challan,
- * carton stickers and the sales challan report). Paper uses the trade's own
+ * Small, pure helpers shared by the printed documents (delivery challan
+ * and the sales challan report). Paper uses the trade's own
  * number and date shapes, which differ from the screen formatters on purpose.
  */
 

@@ -16,7 +16,9 @@ import {
   type StockChoice,
 } from "@kataria-syntex/shared/packing-challan-core";
 import {
+  challanDraftFieldsSchema,
   jobWorkSendFieldsSchema,
+  type ChallanDraftRecord,
   type JobWorkSendFields,
   type JobWorkSendRecord,
 } from "@kataria-syntex/shared/packing-challan";
@@ -33,14 +35,17 @@ import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import { printDocument } from "@kataria-syntex/app-core/adapter";
 import { randomId } from "@kataria-syntex/app-core/id";
+import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   readOperationRecord,
+  saveChallanDraft,
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { savedPartyMaster, seriesTerms } from "@/lib/operation-print";
 import {
   invalidateOperations,
+  storeChallanDraft,
   useNextJobWorkSendNumber,
   useOperationStock,
 } from "@/lib/operation-queries";
@@ -998,17 +1003,17 @@ function PackedBoxPicker({
 export function JobWorkSendForm({
   companyId,
   initialDraft,
+  draft = null,
   initialOrderId = null,
-  packingId = null,
   onBack,
   onSaved,
 }: {
   companyId: string;
   initialDraft: JobWorkSendRecord | null;
+  /** Server-stored draft being edited or converted. */
+  draft?: ChallanDraftRecord | null;
   /** `?orderId` from a deep link, used only for a new send. */
   initialOrderId?: string | null;
-  /** `?packingId` from a deep link: that entry's free boxes start the rows. */
-  packingId?: string | null;
   onBack: () => void;
   onSaved: () => void;
 }) {
@@ -1016,6 +1021,9 @@ export function JobWorkSendForm({
   const account = registerAccountKey(user);
   const operationSave = useOperationSave("job_work_send");
   const { save, locked, recovery } = operationSave;
+  const draftRecord = draft;
+  const draftFields = draftRecord;
+  const [draftSaving, setDraftSaving] = useState(false);
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
   const qualities = useMasters((state) => state.qualities);
@@ -1042,24 +1050,33 @@ export function JobWorkSendForm({
     const options = [...parties]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((party) => ({ id: party.id, name: party.name }));
+    const savedWorkerId = draftFields?.jobWorkerId ?? initialDraft?.jobWorkerId;
+    const savedWorkerName =
+      draftFields?.jobWorkerName ?? initialDraft?.jobWorkerName;
     if (
-      initialDraft?.jobWorkerId &&
-      !options.some((option) => option.id === initialDraft.jobWorkerId)
+      savedWorkerId &&
+      !options.some((option) => option.id === savedWorkerId)
     ) {
       options.unshift({
-        id: initialDraft.jobWorkerId,
-        name: initialDraft.jobWorkerName || "Job worker",
+        id: savedWorkerId,
+        name: savedWorkerName || "Job worker",
       });
     }
     return options;
-  }, [parties, initialDraft?.jobWorkerId, initialDraft?.jobWorkerName]);
+  }, [
+    parties,
+    draftFields?.jobWorkerId,
+    draftFields?.jobWorkerName,
+    initialDraft?.jobWorkerId,
+    initialDraft?.jobWorkerName,
+  ]);
   const qualityOptions = useMemo<PickerOption[]>(
     () => qualityPickerOptions(qualities),
     [qualities],
   );
   const colorOptions = useMemo<PickerOption[]>(() => {
     const options = colorPickerOptions(colorsQuery.data?.records);
-    for (const row of initialDraft?.rows ?? []) {
+    for (const row of draftFields?.rows ?? initialDraft?.rows ?? []) {
       if (
         row.colorId &&
         row.colorLabel &&
@@ -1069,23 +1086,29 @@ export function JobWorkSendForm({
       }
     }
     return options;
-  }, [colorsQuery.data, initialDraft?.rows]);
+  }, [colorsQuery.data, draftFields?.rows, initialDraft?.rows]);
   const colorNameById = useMemo(
     () => new Map(colorOptions.map((option) => [option.id, option.name])),
     [colorOptions],
   );
 
-  const [date, setDate] = useState(initialDraft?.date ?? todayIso());
+  const [date, setDate] = useState(
+    draftFields ? draftFields.date : (initialDraft?.date ?? todayIso()),
+  );
   const [invalidDate, setInvalidDate] = useState(false);
-  const [dueDate, setDueDate] = useState(initialDraft?.dueDate ?? "");
+  const [dueDate, setDueDate] = useState(
+    draftFields ? (draftFields.dueDate ?? "") : (initialDraft?.dueDate ?? ""),
+  );
   const [invalidDueDate, setInvalidDueDate] = useState(false);
   const [jobWorkerId, setJobWorkerId] = useState<string | null>(
-    initialDraft?.jobWorkerId ?? null,
+    draftFields?.jobWorkerId ?? initialDraft?.jobWorkerId ?? null,
   );
   const [orderId, setOrderId] = useState<string | null>(
-    initialDraft?.orderId ?? initialOrderId ?? null,
+    draftFields?.orderId ?? initialDraft?.orderId ?? initialOrderId ?? null,
   );
-  const [orderNo, setOrderNo] = useState(initialDraft?.orderNo ?? "");
+  const [orderNo, setOrderNo] = useState(
+    draftFields?.orderNo ?? initialDraft?.orderNo ?? "",
+  );
   // A deep-linked order past the first page reads back by id, so its number
   // still prefills and the picker shows the selection.
   const orderDetail = useQuery({
@@ -1107,18 +1130,34 @@ export function JobWorkSendForm({
     }
     return options;
   }, [orderPicker.options, orderDetail.data, orderId, orderNo]);
-  const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
+  const [remarks, setRemarks] = useState(
+    draftFields?.remarks ?? initialDraft?.remarks ?? "",
+  );
   const [reason, setReason] = useState("");
-  // A deep link's packing id is captured once per form: the page clears it
-  // from the address after mount, while the stock read settles later.
-  const [linkedPackingId] = useState(packingId);
-  const [rows, setRows] = useState<SendRowDraft[]>(() =>
-    initialDraft?.rows.length
+  const [rows, setRows] = useState<SendRowDraft[]>(() => {
+    if (draftFields) {
+      if (!draftFields.rows.length)
+        return phoneAtMount() ? [] : [createSendRow()];
+      return draftFields.rows.map((row) => ({
+        key: row.key || randomId(),
+        sourceBatchId: row.sourceBatchId,
+        boxNo: row.boxNo,
+        lotNo: row.lotNo,
+        denier: row.denier,
+        colorId: row.colorId,
+        colorLabel: row.colorLabel,
+        bags: row.bags,
+        cones: row.cones,
+        grossKg: row.grossKg,
+        lessKg: row.lessKg ?? "",
+      }));
+    }
+    return initialDraft?.rows.length
       ? initialDraft.rows
       : phoneAtMount()
         ? []
-        : [createSendRow()],
-  );
+        : [createSendRow()];
+  });
   const [headerErrors, setHeaderErrors] = useState<{
     date?: string;
     dueDate?: string;
@@ -1144,8 +1183,6 @@ export function JobWorkSendForm({
 
   const nextNumber = useNextJobWorkSendNumber(companyId, date);
 
-  // A deep link from Packing starts the send with that entry's free boxes.
-  const prefilledPacking = useRef(false);
   // Set when a deep-link prefill changes the draft, so the discard guard can
   // take the settled draft as its baseline instead of calling it unsaved.
   const prefillBaseline = useRef(false);
@@ -1185,18 +1222,6 @@ export function JobWorkSendForm({
     },
     [stock, colorNameById],
   );
-  useEffect(() => {
-    if (prefilledPacking.current || !linkedPackingId) return;
-    if (stockQuery.isPending) return;
-    prefilledPacking.current = true;
-    prefillBaseline.current = true;
-    addPackedBoxRows(
-      stock
-        .filter((item) => item.sourceRecordId === linkedPackingId)
-        .map((item) => item.id),
-    );
-  }, [linkedPackingId, stock, stockQuery.isPending, addPackedBoxRows]);
-
   // A deep-linked order fills its number once the first order page or its
   // by-id detail arrives.
   useEffect(() => {
@@ -1354,10 +1379,63 @@ export function JobWorkSendForm({
     setRowSheet({ key: null, draft: createSendRow(), errors: {} });
   };
 
+  const handleSaveDraft = () => {
+    if (locked || draftSaving) return;
+    const jobWorkerName =
+      parties.find((party) => party.id === jobWorkerId)?.name ??
+      draftFields?.jobWorkerName ??
+      initialDraft?.jobWorkerName ??
+      "";
+    const parsed = challanDraftFieldsSchema.safeParse({
+      companyId,
+      challanType: "job_work_send",
+      date,
+      dueDate: dueDate || null,
+      jobWorkerId,
+      jobWorkerName,
+      orderId,
+      orderNo: orderId ? orderNo : "",
+      remarks: remarks.trim(),
+      closedManually: initialDraft?.closedManually ?? false,
+      rows: rows.map((row) => ({
+        ...row,
+        colorLabel: row.colorId
+          ? (colorNameById.get(row.colorId) ?? row.colorLabel)
+          : "",
+      })),
+    });
+    if (!parsed.success) {
+      toast.error("Could not save the draft", {
+        description: "Check the field lengths and try again.",
+      });
+      return;
+    }
+    setDraftSaving(true);
+    void saveChallanDraft(
+      companyId,
+      { fields: parsed.data, revision: draftRecord?.revision ?? null },
+      draftRecord?.id ?? null,
+    )
+      .then((saved) => {
+        storeChallanDraft(companyId, saved.draft);
+        toast.success(draftRecord ? "Draft updated" : "Draft saved", {
+          description: "Open it from Drafts in Challans.",
+        });
+        onSaved();
+        void invalidateOperations(companyId).catch(() => undefined);
+      })
+      .catch((error: unknown) => {
+        toast.error("Could not save the draft", {
+          description: friendlyError(error),
+        });
+      })
+      .finally(() => setDraftSaving(false));
+  };
+
   const handleSubmit = () => {
     const print = printAfterSave.current;
     printAfterSave.current = false;
-    if (locked) return;
+    if (locked || draftSaving) return;
     const nextHeader: {
       date?: string;
       dueDate?: string;
@@ -1390,6 +1468,7 @@ export function JobWorkSendForm({
 
     const jobWorkerName =
       parties.find((party) => party.id === jobWorkerId)?.name ??
+      draftFields?.jobWorkerName ??
       initialDraft?.jobWorkerName ??
       "";
     const parsed = jobWorkSendFieldsSchema.safeParse({
@@ -1423,7 +1502,12 @@ export function JobWorkSendForm({
       return;
     }
     save(
-      { fields: parsed.data, revision: initialDraft?.revision ?? null, reason },
+      {
+        fields: parsed.data,
+        revision: initialDraft?.revision ?? null,
+        reason,
+        ...(draftRecord ? { draftId: draftRecord.id } : {}),
+      },
       async (body, reference) => {
         const written = await saveOperationEntry(
           "job_work_send",
@@ -1467,10 +1551,12 @@ export function JobWorkSendForm({
       title={
         initialDraft
           ? `Edit Job Work Challan ${initialDraft.sendNo}`
-          : "New Job Work Challan"
+          : draftRecord
+            ? "Edit Job Work Challan draft"
+            : "New Job Work Challan"
       }
       onBack={requestBack}
-      backDisabled={locked}
+      backDisabled={locked || draftSaving}
       actionsClassName="form-page-actions"
       actions={
         <>
@@ -1488,10 +1574,20 @@ export function JobWorkSendForm({
                   wide
                 />
               )}
+              {!initialDraft && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={locked || draftSaving}
+                  onClick={handleSaveDraft}
+                >
+                  {draftSaving ? "Saving draft…" : "Save draft"}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"
-                disabled={locked}
+                disabled={locked || draftSaving}
                 onClick={() => {
                   printAfterSave.current = true;
                   formRef.current?.requestSubmit();
@@ -1504,7 +1600,7 @@ export function JobWorkSendForm({
                 type="submit"
                 form="job-work-send-fields"
                 loading={operationSave.busy === "write"}
-                disabled={locked}
+                disabled={locked || draftSaving}
                 onClick={() => {
                   printAfterSave.current = false;
                 }}
@@ -1522,7 +1618,7 @@ export function JobWorkSendForm({
         id="job-work-send-fields"
         className="work-page-form"
         noValidate
-        inert={locked}
+        inert={locked || draftSaving}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -1536,9 +1632,11 @@ export function JobWorkSendForm({
             description={
               initialDraft
                 ? `${initialDraft.sendNo} · financial year ${initialDraft.financialYear || "-"}`
-                : nextNumber.data?.number
-                  ? `Next: ${nextNumber.data.number}`
-                  : undefined
+                : draftRecord
+                  ? "Draft · no number yet"
+                  : nextNumber.data?.number
+                    ? `Next: ${nextNumber.data.number}`
+                    : undefined
             }
             error={headerErrors.date}
             onInvalidChange={setInvalidDate}

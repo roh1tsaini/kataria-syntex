@@ -1,19 +1,12 @@
 /**
- * Pure mapping from saved packing and challan records (plus the firm and
- * party masters) into the typed view models the printed documents take.
- * Nothing here fetches or prints, so every rule is unit-testable.
+ * Pure mapping from saved challan records (plus the firm and party masters)
+ * into the typed view models the printed documents take. Nothing here fetches
+ * or prints, so every rule is unit-testable.
  */
 import { shadeText } from "@kataria-syntex/shared/challan-view";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
-import type {
-  ChallanRecord,
-  PackingRecord,
-} from "@kataria-syntex/shared/packing-challan";
-import {
-  challanRowWeights,
-  packingBoxWeights,
-} from "@kataria-syntex/shared/packing-challan-core";
-import type { CartonStickerView } from "./carton-sticker-html";
+import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
+import { challanRowWeights } from "@kataria-syntex/shared/packing-challan-core";
 import type { DispatchReportView } from "./dispatch-report-html";
 import {
   financialYearLabel,
@@ -32,41 +25,6 @@ export {
 
 type ColorMaster = Extract<MasterRecord, { kind: "color" }>;
 const collator = new Intl.Collator("en-IN", { numeric: true });
-
-/**
- * One sticker per packed box, in box order. Reject boxes are not dispatched,
- * so they get no sticker. A missing party leaves the name line blank.
- */
-export function cartonStickerViews(
-  record: PackingRecord,
-  sources: {
-    firmName: string;
-    party: { name: string } | null;
-    colors: ReadonlyMap<string, ColorMaster>;
-  },
-): CartonStickerView[] {
-  const shade = shadeText(record.colorId, record.colorLabel, sources.colors);
-  const partyName = sources.party ? sources.party.name : null;
-  const financialYear = record.financialYear || financialYearLabel(record.date);
-  return record.boxes
-    .filter((box) => !box.isReject)
-    .map((box) => {
-      const weights = packingBoxWeights(box, record.tareItems);
-      return {
-        firmName: sources.firmName,
-        financialYear,
-        partyName,
-        boxNo: printBoxNo(box.boxNo),
-        lotNo: record.lotNo,
-        grossKg: weights.grossKg,
-        lessKg: weights.lessKg,
-        netKg: weights.netKg,
-        denier: record.denier,
-        shade,
-        cheese: Number.isFinite(weights.cones) ? weights.cones : null,
-      };
-    });
-}
 
 /**
  * The dispatch record covers delivery challans only, oldest first, then by

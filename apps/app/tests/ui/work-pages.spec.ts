@@ -950,11 +950,12 @@ test("narrow wide action groups keep full labels on one line", async ({
 }) => {
   test.skip(isMobile, "The scrollable wide action group needs a PC viewport");
   await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto("/packing");
-  await expect(page.locator(".record-link").first()).toBeVisible();
-  await page.locator(".record-link").first().click();
-  const detail = page.locator('[data-work-page="packing-detail"]');
+  await page.goto("/challans?task=new");
+  const detail = page.locator('[data-work-page="challan-form"]');
   await expect(detail).toBeVisible();
+  await expect(
+    detail.getByRole("button", { name: "Pick packed boxes", exact: true }),
+  ).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.dataset.textSize = "150";
     document.documentElement.setAttribute("data-text-large", "");
@@ -1014,7 +1015,7 @@ test("narrow wide action groups keep full labels on one line", async ({
         }),
     };
   });
-  // This seeded three-action detail really needs the inner action scroller.
+  // The challan form action group really needs the inner action scroller.
   expect(metrics.needsInnerScroll).toBe(true);
   expect(metrics.outerOverflow).toBeLessThanOrEqual(1);
   expect(metrics.firstActionStart).not.toBeUndefined();

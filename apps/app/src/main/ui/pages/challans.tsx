@@ -31,6 +31,7 @@ import {
 } from "@kataria-syntex/shared/packing-challan-core";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
+  deleteChallanDraft,
   deleteOperationEntry,
   readOperationRecord,
 } from "@kataria-syntex/app-core/operation-registers";
@@ -54,7 +55,10 @@ const prefetchChallanSeriesDialog = () => {
 };
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
 import {
+  forgetChallanDraft,
   invalidateOperations,
+  useChallanDraft,
+  useChallanDrafts,
   useOperationRegister,
 } from "@/lib/operation-queries";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
@@ -66,12 +70,18 @@ const OperationHistoryPage = lazyRoute(() =>
     default: module.OperationHistoryPage,
   })),
 );
+const JobWorkSendForm = lazyRoute(() =>
+  import("@/ui/components/job-work-send-form").then((module) => ({
+    default: module.JobWorkSendForm,
+  })),
+);
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { useMasters } from "@/store/masters";
 import type { ChallanDraft } from "@/store/draft-workspaces";
 import { CHALLAN_TYPE_ITEMS, ChallanForm } from "@/ui/components/challan-form";
+import type { ChallanDraftRecord } from "@kataria-syntex/shared/packing-challan";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -125,19 +135,112 @@ import {
 } from "@/ui/lib/work-layers";
 
 type ChallanLayer =
-  { kind: "new" } | { kind: "view" | "edit" | "history"; id: string };
+  { kind: "new" } | { kind: "view" | "edit" | "history" | "draft"; id: string };
 
 const challanLayers = createWorkLayers<ChallanLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
-    const match = /^(view|edit|history):(.+)$/.exec(part);
+    const match = /^(view|edit|history|draft):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
     const [, kind, id] = match;
-    if (kind !== "view" && kind !== "edit" && kind !== "history") return null;
+    if (
+      kind !== "view" &&
+      kind !== "edit" &&
+      kind !== "history" &&
+      kind !== "draft"
+    )
+      return null;
     return { kind, id };
   },
   (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
 );
+
+function draftTitle(draft: ChallanDraftRecord): string {
+  if (draft.challanType === "job_work_send")
+    return draft.jobWorkerName || "Job Work Challan draft";
+  if (draft.challanType === "custom")
+    return draft.customHeading || draft.partyName || "Custom challan draft";
+  return draft.partyName || "Delivery challan draft";
+}
+
+function draftTypeLabel(draft: ChallanDraftRecord): string {
+  if (draft.challanType === "job_work_send") return "Job Work Challan";
+  if (draft.challanType === "custom") return "Custom challan";
+  return "Delivery challan";
+}
+
+function ChallanDraftLayer({
+  companyId,
+  id,
+  onBack,
+  onSaved,
+  onPrintSaved,
+}: {
+  companyId: string;
+  id: string;
+  onBack: () => void;
+  onSaved: () => void;
+  onPrintSaved: (id: string) => void;
+}) {
+  const query = useChallanDraft(companyId, id);
+  if (query.isPending) {
+    return (
+      <WorkLayerSkeleton
+        width="wide"
+        hasDescription
+        title="Edit challan draft"
+        onBack={onBack}
+      />
+    );
+  }
+  if (query.isError) {
+    return (
+      <WorkPage
+        id="challan-draft"
+        width="compact"
+        title="Draft"
+        onBack={onBack}
+      >
+        <ScreenNotice tone="error">
+          This draft could not be loaded. It may have been deleted.
+        </ScreenNotice>
+      </WorkPage>
+    );
+  }
+  const draft = query.data.draft;
+  if (draft.challanType === "job_work_send") {
+    return (
+      <Suspense
+        fallback={
+          <WorkLayerSkeleton
+            width="wide"
+            hasDescription
+            title="Edit Job Work Challan draft"
+            onBack={onBack}
+          />
+        }
+      >
+        <JobWorkSendForm
+          companyId={companyId}
+          initialDraft={null}
+          draft={draft}
+          onBack={onBack}
+          onSaved={onSaved}
+        />
+      </Suspense>
+    );
+  }
+  return (
+    <ChallanForm
+      companyId={companyId}
+      initialDraft={null}
+      draft={draft}
+      onBack={onBack}
+      onSaved={onSaved}
+      onPrintSaved={onPrintSaved}
+    />
+  );
+}
 
 function challanTypeTitle(entry: ChallanDraft): string {
   if (entry.challanType === "custom" && entry.customHeading) {
@@ -470,6 +573,8 @@ export function ChallansPage() {
   );
 
   const recordsQuery = useOperationRegister("challan", companyId, criteria);
+  const draftsQuery = useChallanDrafts(companyId);
+  const drafts = draftsQuery.data?.drafts ?? [];
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
   const [params, setParams] = useLiveSearchParams();
@@ -504,18 +609,12 @@ export function ChallansPage() {
   // The new-entry form captures its link prefill on mount; drop it from the
   // address afterwards so a later New challan starts clean.
   useEffect(() => {
-    if (
-      !params.has("orderId") &&
-      !params.has("packingId") &&
-      !params.has("receiveId")
-    )
-      return;
+    if (!params.has("orderId") && !params.has("receiveId")) return;
     if (!layers.some((layer) => layer.kind === "new")) return;
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         next.delete("orderId");
-        next.delete("packingId");
         next.delete("receiveId");
         return next;
       },
@@ -682,6 +781,33 @@ export function ChallansPage() {
     });
   };
 
+  const openDraft = (draft: ChallanDraftRecord) =>
+    appendLayer({ kind: "draft", id: draft.id });
+
+  const deleteDraft = (draft: ChallanDraftRecord) => {
+    if (!companyId) return;
+    void confirm({
+      title: "Delete this draft?",
+      description:
+        "This removes the draft permanently. It is not moved to the Recycle bin.",
+      confirmLabel: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteChallanDraft(companyId, draft.id);
+          forgetChallanDraft(companyId, draft.id);
+          void invalidateOperations(companyId).catch(() => undefined);
+          toast.success("Draft deleted");
+        } catch (error) {
+          toast.error("Could not delete the draft", {
+            description: friendlyError(error),
+          });
+          throw error;
+        }
+      },
+    });
+  };
+
   const actionsFor = (row: ChallanDraft): RegisterAction[] => [
     {
       label: "Print",
@@ -804,6 +930,61 @@ export function ChallansPage() {
               },
             ]}
           />
+
+          {companyId && drafts.length > 0 && (
+            <section
+              className="register-section"
+              aria-labelledby="challan-drafts-title"
+            >
+              <div className="register-heading">
+                <h2 id="challan-drafts-title" className="page-section-title">
+                  Drafts
+                </h2>
+                <span className="count-pill">{fmtInt(drafts.length)}</span>
+              </div>
+              <RegisterCard>
+                <ul className="draft-list">
+                  {drafts.map((draft) => (
+                    <li key={draft.id} className="draft-row">
+                      <div className="register-record draft-row-text">
+                        <button
+                          type="button"
+                          className="record-link draft-row-title text-left"
+                          onClick={() => openDraft(draft)}
+                        >
+                          {draftTitle(draft)}
+                        </button>
+                        <p className="register-record-secondary">
+                          {draftTypeLabel(draft)} ·{" "}
+                          {draft.date ? fmtDay(draft.date) : "No date"} · Last
+                          saved {fmtDay(draft.updatedAt.slice(0, 10))}
+                        </p>
+                      </div>
+                      <div className="draft-row-actions">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openDraft(draft)}
+                        >
+                          Open
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Delete draft ${draftTitle(draft)}`}
+                          onClick={() => deleteDraft(draft)}
+                        >
+                          <Trash aria-hidden />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </RegisterCard>
+            </section>
+          )}
 
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
@@ -1021,12 +1202,19 @@ export function ChallansPage() {
                   />
                 )}
               </OperationRecordPage>
+            ) : layer.kind === "draft" ? (
+              <ChallanDraftLayer
+                companyId={companyId}
+                id={layer.id}
+                onBack={back}
+                onSaved={() => closeLayers(index)}
+                onPrintSaved={printSavedChallan}
+              />
             ) : (
               <ChallanForm
                 companyId={companyId}
                 initialDraft={null}
                 prefillOrderId={params.get("orderId")}
-                prefillPackingId={params.get("packingId")}
                 prefillReceiveId={params.get("receiveId")}
                 onBack={back}
                 onSaved={() => closeLayers(index)}

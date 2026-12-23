@@ -75,7 +75,7 @@ function drift(
  * it really paints.
  */
 for (const { path, viewSwitch } of [
-  { path: "/packing", viewSwitch: false },
+  { path: "/challans", viewSwitch: false },
   { path: "/orders", viewSwitch: false },
 ]) {
   test(`cold boot on ${path} holds the boot frame until the loaded register`, async ({

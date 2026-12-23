@@ -4,12 +4,10 @@ import {
   challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
-  packingRecordSchema,
 } from "@kataria-syntex/shared/packing-challan";
 import {
+  boxWeights,
   challanRowWeights,
-  packingBoxWeights,
-  packingTotals,
   roundKg3,
 } from "@kataria-syntex/shared/packing-challan-core";
 import type {
@@ -20,8 +18,6 @@ import type {
   JobWorkReceiveSave,
   JobWorkSendRecord,
   JobWorkSendSave,
-  PackingRecord,
-  PackingSave,
 } from "@kataria-syntex/shared/packing-challan";
 import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
 
@@ -35,7 +31,7 @@ export class RegisterError extends Error {
 }
 
 export type OperationRecord =
-  PackingRecord | ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
+  ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
 
 /** Custom challans are standalone documents with no stock or order links. */
 export function isStandaloneCustomChallan(record: unknown): boolean {
@@ -45,41 +41,6 @@ export function isStandaloneCustomChallan(record: unknown): boolean {
     "challanType" in record &&
     record.challanType === "custom"
   );
-}
-
-export type PackingGoodTotals = {
-  totalBoxes: number;
-  totalCones: number;
-  totalGrossKg: number;
-  totalLessKg: number;
-  totalNetKg: number;
-  rejectBoxes: number;
-  rejectNetKg: number;
-};
-
-/** Good-only packing totals from the box rows, excluding reject boxes. */
-export function goodPackingTotals(
-  record: Pick<PackingRecord, "boxes" | "tareItems">,
-): PackingGoodTotals {
-  return packingTotals(record.boxes, record.tareItems);
-}
-
-/**
- * Rewrites a stored packing record's totals from its box rows so older
- * records whose stored totals included reject boxes still read correctly.
- */
-export function normalizePackingRecord(record: PackingRecord): PackingRecord {
-  const totals = goodPackingTotals(record);
-  return {
-    ...record,
-    totalBoxes: totals.totalBoxes,
-    rejectBoxes: totals.rejectBoxes,
-    rejectNetKg: totals.rejectNetKg,
-    totalCones: totals.totalCones,
-    totalGrossKg: totals.totalGrossKg,
-    totalLessKg: totals.totalLessKg,
-    totalNetKg: totals.totalNetKg,
-  };
 }
 
 /** Rejects any custom challan payload that tries to link stock or an order. */
@@ -137,7 +98,7 @@ export function stockNeedsForRelease(record: OperationRecord | null) {
 }
 
 /**
- * Which locked batches one document consumes. Packing boxes are outputs, not
+ * Which locked batches one document consumes. Packed boxes are outputs, not
  * allocations, so only delivery challan rows and job-work send rows count
  * here. Custom challans are standalone and consume no stock.
  */
@@ -168,43 +129,6 @@ export function stockAllocation(
     throw new RegisterError("operation_stock_unavailable");
   }
   return allocation;
-}
-
-export async function buildPackingRecord(
-  input: PackingSave,
-  existing: PackingRecord | null,
-  id: string,
-  now: string,
-  next: (count: number) => Promise<number>,
-): Promise<PackingRecord> {
-  const fields = input.fields;
-  const previous = new Map(existing?.boxes.map((box) => [box.key, box]));
-  const needed = fields.boxes.filter((box) => !previous.has(box.key)).length;
-  let sequence = needed ? await next(needed) : 0;
-  const boxes = fields.boxes.map((box) => {
-    const old = previous.get(box.key);
-    return {
-      ...box,
-      boxNo: old?.boxNo ?? `BOX-${sequence++}`,
-      batchId: old?.batchId ?? crypto.randomUUID(),
-    };
-  });
-  const totals = packingTotals(boxes, fields.tareItems);
-  return {
-    ...fields,
-    financialYear: financialYearLabel(fields.date),
-    boxes,
-    id,
-    updatedAt: now,
-    revision: (existing?.revision ?? 0) + 1,
-    totalBoxes: totals.totalBoxes,
-    rejectBoxes: totals.rejectBoxes,
-    rejectNetKg: totals.rejectNetKg,
-    totalCones: totals.totalCones,
-    totalGrossKg: totals.totalGrossKg,
-    totalLessKg: totals.totalLessKg,
-    totalNetKg: totals.totalNetKg,
-  };
 }
 
 export function buildChallanRecord(
@@ -317,7 +241,7 @@ export async function buildJobWorkReceiveRecord(
         : null,
     };
   });
-  const weights = rows.map((row) => packingBoxWeights(row, fields.tareItems));
+  const weights = rows.map((row) => boxWeights(row, fields.tareItems));
   if (fields.alreadyPacked) {
     const boxNos = rows.flatMap((row) => (row.boxNo ? [row.boxNo] : []));
     if (new Set(boxNos).size !== boxNos.length) {
@@ -372,20 +296,6 @@ export function restoreOperationSnapshot(
     parsedSnapshot = JSON.parse(rawSnapshot);
   } catch {
     throw new RegisterError("invalid_request", 400);
-  }
-  if (kind === "packing" && "boxes" in live) {
-    const parsed = packingRecordSchema.safeParse(parsedSnapshot);
-    if (!parsed.success) throw new RegisterError("invalid_request", 400);
-    const normalized = normalizePackingRecord(parsed.data);
-    return {
-      ...normalized,
-      id: live.id,
-      companyId: live.companyId,
-      financialYear:
-        normalized.financialYear || financialYearLabel(normalized.date),
-      revision: live.revision + 1,
-      updatedAt: now,
-    };
   }
   if (kind === "challan" && "challanNo" in live) {
     const parsed = challanRecordSchema.safeParse(parsedSnapshot);

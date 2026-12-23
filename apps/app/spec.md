@@ -90,9 +90,9 @@ flowchart LR
 ## Firms and money
 
 - Two or more active own firms are allowed at the same time.
-- Operational data stays strictly separate per firm: Orders, Packing, Job work, Challans, Match & Analysis, per-firm BOX carton numbering, the per-firm Recycle bin for orders and operations, and firm-checked order mutations.
+- Operational data stays strictly separate per firm: Orders, Job work, Challans, Challan drafts, Match & Analysis, per-firm BOX carton numbering, the per-firm Recycle bin for orders and operations, and firm-checked order mutations.
 - Only Masters data is shared across firms: Parties, Deniers / qualities, Colors, Tare items and Color recipes.
-- Deleted masters and Color recipes in the Recycle bin are shared across firms; deleted Orders, Packing, Job work and Challans stay in their own firm's Recycle bin.
+- Deleted masters and Color recipes in the Recycle bin are shared across firms; deleted Orders, Job work and Challans stay in their own firm's Recycle bin.
 - Deleting the very last active firm is blocked (`409 last_company_delete`).
 - Restoring a firm brings back its linked operational records.
 - Zero money, price, rate, GST amount or invoicing appears anywhere in the app.
@@ -100,7 +100,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   Firms["Active own firms, two or more"] --> Shared["Shared Masters: Parties, Deniers / qualities, Colors, Tare items, Color recipes"]
-  Firms --> FirmA["Firm A: Orders, Packing, Job work, Challans, Match & Analysis, BOX numbering, Recycle bin"]
+  Firms --> FirmA["Firm A: Orders, Job work, Challans, Challan drafts, Match & Analysis, BOX numbering, Recycle bin"]
   Firms --> FirmB["Firm B: separate operations, BOX numbering and Recycle bin"]
   FirmA --> Shared
   FirmB --> Shared
@@ -148,10 +148,10 @@ flowchart LR
   Bin -->|"Restore"| Recipes
 ```
 
-## Orders, Packing, Job work and Challans
+## Orders, Job work and Challans
 
-- Linking Orders to Packing, Job work or Challans stays optional.
-- Reject boxes are in-app information only: never printed on challans or stickers. Packed totals count good boxes only: `totalBoxes`, `totalNetKg`, `totalGrossKg`, `totalLessKg` and `totalCones` exclude reject boxes, and Analysis packed totals and Order progress exclude them too. The reject count is reported separately and shown in-app even at zero (for example `0 rejects`), and reject net weight is shown alongside it when rejects are above zero.
+- Linking Orders to Job work or Challans stays optional.
+- Reject rows on a Job Work Receive are in-app information only: never printed on challans. Receive totals count good rows separately from rejects, and Match & Analysis reports rejects separately. The reject count is shown in-app even at zero, and reject net weight is shown alongside it when rejects are above zero.
 - Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and Match & Analysis flags it as `Received more than sent`.
 - Manual actions stay allowed even with pending weight remaining. On Orders, completing or cancelling an order with pending weight asks for confirmation showing that pending weight, while reopening moves the order back to Open directly without a pending-weight warning. On Job Work Challans, closing or reopening with pending weight asks for confirmation showing that pending weight. Closing linked Job Work Challans from a Job Work Receive with `closeLinkedSends` warns inline when weight remains pending after that receive and asks for confirmation before closing them; saving without closing is unaffected.
 
@@ -164,6 +164,29 @@ flowchart LR
 | Custom Challans  | `CH1` and user-added custom series | Numbering, register and printing only; zero connection to stock, packed boxes, Orders, Job Work or Match & Analysis |
 
 - There are two built-in challan types, Job Work Challan and Delivery Challan. There is no Return challan type or `RT1` series, and `RT1` is reserved against reuse as a new custom series.
+- Packing is removed. There is no Packing screen, navigation entry, API, record kind, stock table or import from Packing. Ready packed cartons arrive only from an already-packed Job Work Receive.
+
+### Challan drafts
+
+- A challan being filled can be saved as a draft. Drafts work for Delivery Challans, Custom Challans including custom series, and Job Work Challans.
+- Drafts appear only inside the Challans section. There is no separate Drafts tab in the main navigation.
+- A draft may be incomplete: any field can be empty, including date, party, job worker, rows, weights and remarks.
+- A draft takes no challan number and has no effect on stock, job work balances, orders, reports, exports, dashboards, register counts or numbering.
+- A draft cannot be printed as a challan.
+- A draft can be opened, edited and deleted. Deleting a draft removes it without using the Recycle bin.
+- Saving a draft as a challan runs the normal validation for its challan type, assigns the challan number, applies its normal stock and order effects, and removes the draft in one transaction. A draft cannot be converted twice.
+- Drafts are stored on the server per firm, so a draft made on a phone shows on the PC.
+- Anyone who can enter challans can create and edit drafts. Only those allowed to make challans can turn a draft into a challan. All active users currently have full access, so the same active users can do both.
+- Draft rows capture the same details as the challan rows they become: weights, base tare, cones, selected tare items (tubes), lot, color and denier. They use the same automatic tare and net calculation as that challan type.
+- Box numbers keep the current per-firm `BOX-<n>` numbering on save for already-packed Job Work Receive cartons. Draft rows keep any box number entered or picked from stock, and a draft does not reserve a box number or consume the BOX sequence; conversion applies the normal box conflict checks.
+
+```mermaid
+flowchart LR
+  Fill["Fill a challan"] -->|"Save draft, any field may be empty"| Draft["Challan draft: server stored per firm, no number, no stock or report effect"]
+  Draft -->|"Open, edit or delete"| Draft
+  Draft -->|"Save as challan: normal validation, number, effects and draft removal in one transaction"| Saved["Saved challan"]
+  Draft -.->|"Cannot be printed or converted twice"| Draft
+```
 
 ### Numbering
 
@@ -171,18 +194,21 @@ flowchart LR
 - Series settings edit `prefix` and `suffix`, each up to 24 characters.
 - Record numbers support up to 80 characters, covering a 24-character prefix, the running number and a 24-character suffix.
 - A blank `prefix` gives plain numbers (`1`, `2`, `3`). A null `prefix` defaults to the series code. A blank `suffix` adds nothing.
+- A draft does not take a number or advance any series counter.
 
 ```mermaid
 flowchart LR
-  Order["Order"] -.->|"optional link"| Packing["Packing"]
-  Order -.->|"optional link"| JWC["Job Work Challan (JW1, job_work_send)"]
+  Order["Order"] -.->|"optional link"| JWC["Job Work Challan (JW1, job_work_send)"]
   Order -.->|"optional link"| DC["Delivery Challan (DC1)"]
   JWC -->|"incoming yarn"| JWR["Job Work Receive (JWR)"]
-  Packing -->|"packed boxes"| DC
+  JWR -.->|"already-packed cartons"| DC
   DC -->|"out of stock, counts toward Order dispatched"| Order
-  Packing --> Rejects["Reject boxes: in-app only, never printed on challans or stickers, excluded from packed totals, Analysis and Order progress"]
+  JWR --> Rejects["Reject rows: in-app only, never printed on challans, excluded from good totals"]
   JWR --> Over["Received more than sent: allowed, warning banner, flagged in Match & Analysis"]
   Custom["Custom Challans (CH1 and user-added series)"] --> Only["Numbering, register and printing only; no stock, packed boxes, Orders, Job Work or Match & Analysis links"]
+  Draft["Challan drafts"] -.->|"Convert once"| DC
+  Draft -.->|"Convert once"| Custom
+  Draft -.->|"Convert once"| JWC
 ```
 
 ## Weights and Tare
@@ -191,16 +217,15 @@ flowchart LR
 - Field order everywhere: Gross -> Base tare -> Tare -> Net (read-only). Job Work Challan keeps Gross -> Tare -> Net.
 - **Net** stays auto-calculated and locked.
 - Blank or `0` Tare gives `Net = Gross`.
-- **Packing** has no `Grade` field. Packing keeps its optional Order and Job Work Receive links to fill blank header fields.
 - Read-only **Net** weight and locked read-only packed-box fields sit in a distinct muted box with a thin softer border, not plain text on a line.
-- **Unified Tare** applies to Packing boxes, Challan rows and Job Work Receive rows:
+- **Unified Tare** applies to Challan rows and Job Work Receive rows:
   - One top `Tare items` multi-select strip picks the header items. Each option reads `Name · 0.1 kg · Per cone` or `Name · 0.35 kg · Per row`.
   - Each row has optional `Base tare (kg)` (blank reads `0`) and editable `Tare (kg)`.
   - Formula Tare = selected `Per cone` items x cones + selected `Per row` items + row `Base tare (kg)`.
   - There is no `Manual` checkbox. Typing or clearing a row's Tare fixes it at that value (blank reads `0`) even when cones or header Tare items change; `Use formula` restores the formula.
   - Hover on PC or tap on phone on a row's Tare opens the breakdown: each `Per cone` item with its cones and total, each `Per row` item, the row `Base tare`, and the total; `Entered directly` for fixed rows; `From packed box` for picked packed boxes.
   - A picked packed box stays locked, keeps its saved Tare and ignores header `Tare items` and row `Base tare (kg)`.
-  - On editing a Packing entry or Job Work Receive with a box or row already used in another record, the top `Tare items` strip and that locked row's `Base tare` and `Tare` stay disabled so stock tare stays stable.
+  - On editing a Job Work Receive with a box or row already used in another record, the top `Tare items` strip and that locked row's `Base tare` and `Tare` stay disabled so stock tare stays stable.
   - Saved Challan detail headers show only the combined Tare total, with no `Tare items` or `Base tare` lines. Printed challans show only the combined `Tare Wt.` and `Total Tare Wt.`.
 - **Job Work Challan** keeps simple Gross -> Tare -> Net entry with a blank Tare reading `0`; it has no Tare items strip or Base tare.
 

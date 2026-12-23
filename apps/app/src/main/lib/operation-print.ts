@@ -1,7 +1,7 @@
 /**
- * Print actions for saved challans and packing: load the firm, party and
- * shade masters, map the record into its view model and hand the document to
- * the host print dialog. The same HTML prints on web, desktop and Android.
+ * Print actions for saved challans: load the firm, party and shade masters,
+ * map the record into its view model and hand the document to the host print
+ * dialog. The same HTML prints on web, desktop and Android.
  */
 import { printDocument } from "@kataria-syntex/app-core/adapter";
 import {
@@ -12,17 +12,12 @@ import {
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
-import type {
-  ChallanRecord,
-  PackingRecord,
-} from "@kataria-syntex/shared/packing-challan";
+import type { ChallanRecord } from "@kataria-syntex/shared/packing-challan";
 import type { ChallanRegisterCriteria } from "@kataria-syntex/shared/packing-challan-core";
 import { useMasters } from "@/store/masters";
-import { cartonStickersHtml } from "./carton-sticker-html";
 import { deliveryChallanHtml } from "@kataria-syntex/shared/delivery-challan-html";
 import { dispatchReportHtml } from "./dispatch-report-html";
 import {
-  cartonStickerViews,
   colorMap,
   deliveryChallanView,
   dispatchReportView,
@@ -146,40 +141,6 @@ export async function printChallanRecord(
     deliveryChallanHtml(view),
     `Challan ${record.challanNo}`,
     "a5-landscape",
-  );
-}
-
-/** The party whose name the stickers print, with the saved name as fallback. */
-export async function stickerParty(
-  partyId: string | null,
-  savedName = "",
-): Promise<{ name: string } | null> {
-  if (!partyId) return null;
-  const record = (await masters("party")).find((row) => row.id === partyId);
-  if (record) return { name: record.name };
-  const fallback = savedName.trim();
-  return fallback ? { name: fallback } : null;
-}
-
-export async function printPackingStickers(
-  record: PackingRecord,
-  partyId: string | null,
-): Promise<void> {
-  const [firmDetails, party, colors] = await Promise.all([
-    firm(record.companyId),
-    stickerParty(partyId, record.customerName),
-    masters("color"),
-  ]);
-  const stickers = cartonStickerViews(record, {
-    firmName: firmDetails.name,
-    party,
-    colors: colorMap(colors),
-  });
-  if (!stickers.length) throw new Error("This entry has no packed boxes.");
-  await printDocument(
-    cartonStickersHtml("Carton stickers", stickers),
-    "Carton stickers",
-    "a4-portrait",
   );
 }
 

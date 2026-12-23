@@ -6,7 +6,7 @@ import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 const THEMES = ["light", "dark"] as const;
 
 for (const theme of THEMES) {
-  test(`${theme}: analysis switches its three tabs, keeps the summary strip and shows quantities only`, async ({
+  test(`${theme}: analysis switches its two tabs, keeps the summary strip and shows quantities only`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
@@ -37,10 +37,12 @@ for (const theme of THEMES) {
       name: "Order Flow Trace",
       exact: true,
     });
-    const packing = views.getByRole("button", {
-      name: "Packing & Godown Match",
-      exact: true,
-    });
+    await expect(
+      views.getByRole("button", {
+        name: "Packing & Godown Match",
+        exact: true,
+      }),
+    ).toHaveCount(0);
     await expect(balance).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.getByRole("heading", {
@@ -78,22 +80,6 @@ for (const theme of THEMES) {
     ]) {
       await expect(firstFlow.getByText(stage, { exact: true })).toBeVisible();
     }
-
-    await packing.click();
-    await expect(page).toHaveURL(/tab=packing_godown/);
-    await expect(packing).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      page.getByRole("heading", {
-        name: "Packing and godown",
-        exact: true,
-      }),
-    ).toBeVisible();
-    const ledger = page.locator(".analysis-ledger");
-    await expect(ledger).toContainText("Sent to job work");
-    await expect(ledger).toContainText("Received");
-    await expect(ledger).toContainText("Packed");
-    await expect(ledger).toContainText("On challan");
-    await expect(rows.first()).toContainText(/Lot /);
   });
 
   test(`${theme}: each analysis alert opens the record it names`, async ({
@@ -140,53 +126,6 @@ for (const theme of THEMES) {
     await page.goBack();
     await expect(
       page.getByRole("heading", { name: "Match & Analysis", level: 1 }),
-    ).toBeVisible();
-
-    // A standalone packing entry has no order or receive link, so it raises
-    // the unmatched packing alert this step follows.
-    await page.goto("/packing?task=new");
-    const packingForm = page.locator('[data-work-page="packing-form"]');
-    await expect(packingForm).toBeVisible();
-    const lotSummary = packingForm.getByRole("button", {
-      name: "Lot, shade and denier",
-      exact: true,
-    });
-    if ((await lotSummary.getAttribute("aria-expanded")) !== "true")
-      await lotSummary.click();
-    await packingForm
-      .getByLabel("Lot number", { exact: true })
-      .fill("KS-UNMATCHED-1");
-    if (isMobile) {
-      // A new packing on phone starts empty: the first box comes from Add box.
-      const box = await openRowSheet(
-        page,
-        packingForm.getByRole("button", { name: "Add box", exact: true }),
-        "Add box",
-      );
-      await box.getByLabel("Gross weight", { exact: true }).fill("5");
-      await box.getByLabel("Cones", { exact: true }).fill("5");
-      await saveRowSheet(box, "Add box");
-    } else {
-      const card = packingForm.locator("tr.entry-row").first();
-      await card.getByLabel("Gross weight", { exact: true }).fill("5");
-      await card.getByLabel("Cones", { exact: true }).fill("5");
-    }
-    await page
-      .getByRole("button", { name: "Save packing", exact: true })
-      .click();
-    await expect(packingForm).toBeHidden();
-
-    await page.goto("/analysis");
-    const unmatched = page
-      .locator("a.analysis-alert")
-      .filter({ hasText: "Unmatched packing" });
-    await expect(unmatched).toHaveCount(1);
-    await unmatched.click();
-    await expect(
-      page.locator('[data-work-page="packing-detail"]'),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "KS-UNMATCHED-1", exact: true }),
     ).toBeVisible();
   });
 }
@@ -345,24 +284,4 @@ test("each analysis tab sorts its rows by the chosen field", async ({
   }
   // ORD-1 predates ORD-2, so oldest first puts ORD-1 first.
   await expect(flowRows.first()).toContainText("ORD-1");
-
-  // Packing & Godown Match: switch to Ready kg low to high.
-  await page
-    .getByRole("group", { name: "Analysis views" })
-    .getByRole("button", { name: "Packing & Godown Match", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Packing and godown", exact: true }),
-  ).toBeVisible();
-  const packingRows = registerRows(page);
-  await expect(packingRows.first()).toBeVisible();
-
-  if (isMobile) {
-    await page.getByRole("button", { name: /^Filter/ }).click();
-    await choose(page, "Sort by", "Ready kg: low to high");
-    await closeFilterSheet(page);
-  } else {
-    await choose(page, "Sort records", "Ready kg: low to high");
-  }
-  await expect(packingRows.first()).toBeVisible();
 });

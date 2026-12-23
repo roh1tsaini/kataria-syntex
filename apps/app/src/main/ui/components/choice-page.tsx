@@ -24,7 +24,6 @@ import {
   ListFilter,
   X,
   ClipboardList,
-  PackageCheck,
   Repeat,
   FileSpreadsheet,
   FlaskConical,
@@ -470,7 +469,6 @@ function formatSearchBadge(badge: string): string {
 const GROUP_META: Record<SearchCategory, { label: string; icon: LucideIcon }> =
   {
     orders: { label: "Orders", icon: ClipboardList },
-    packing: { label: "Packing", icon: PackageCheck },
     job_work: { label: "Job work", icon: Repeat },
     challans: { label: "Challans", icon: FileSpreadsheet },
     analysis: { label: "Match & Analysis", icon: BarChart3 },
@@ -496,13 +494,11 @@ const groups: ReadonlyArray<{
     without an entry fall back to the group icon. */
 const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-order": ClipboardList,
-  "new-packing": PackageCheck,
   "new-job-work-send": Repeat,
   "receive-job-work": ArrowLeftRight,
   "new-challan": FileSpreadsheet,
   "open-home": House,
   "open-orders": ClipboardList,
-  "open-packing": PackageCheck,
   "open-job-work": Repeat,
   "open-challans": FileSpreadsheet,
   "open-analysis": BarChart3,
@@ -513,7 +509,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
 export type SearchFilterId =
   | "all"
   | "orders"
-  | "packing"
   | "job-work"
   | "challans"
   | "analysis"
@@ -544,12 +539,6 @@ const SEARCH_FILTERS: readonly SearchFilter[] = [
     label: "Orders",
     categories: ["orders"],
     actions: ["new-order"],
-  },
-  {
-    id: "packing",
-    label: "Packing",
-    categories: ["packing"],
-    actions: [],
   },
   {
     id: "job-work",

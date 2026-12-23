@@ -16,7 +16,7 @@ import { getDb } from "../lib/db";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
-import { closeJobWorkSend, listReceiveStock } from "../modules/job-work";
+import { closeJobWorkSend } from "../modules/job-work";
 import {
   changeOperationDeletion,
   getOperationRecordDetail,
@@ -37,10 +37,6 @@ const datedCompanyQuery = companyQuery.extend({
 const stockQuery = companyQuery.extend({
   recordId: operationIdSchema.optional(),
   q: string().trim().max(200).optional(),
-});
-const receiveStockQuery = companyQuery.extend({
-  q: string().trim().max(1000).optional(),
-  limit: coerce.number().int().min(1).max(200).optional(),
 });
 const versionParam = coerce.number().int().positive().max(2_147_483_647);
 
@@ -232,20 +228,6 @@ receives.get("/", async (c) => {
       query.data,
       scope,
       cursor,
-    ),
-  );
-});
-
-receives.get("/stock", async (c) => {
-  const query = receiveStockQuery.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await listReceiveStock(
-      getDb(c.env),
-      c.get("auth"),
-      query.data.company,
-      query.data.q,
-      query.data.limit,
     ),
   );
 });

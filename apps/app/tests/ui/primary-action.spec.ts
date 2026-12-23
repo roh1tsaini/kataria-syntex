@@ -342,12 +342,6 @@ async function scrollSteps(page: Page, from: number, to: number, step: number) {
 }
 
 /** Empty first page of a register list, in the shape the client reads. */
-const emptyPackingPage = {
-  records: [],
-  next: null,
-  summary: { total: 0, count: 0, totalBoxes: 0, rejectBoxes: 0, totalNetKg: 0 },
-};
-
 const emptyChallanPage = {
   records: [],
   next: null,
@@ -355,19 +349,14 @@ const emptyChallanPage = {
 };
 
 /**
- * Stages one operation register as empty. The demo seeds packing and challan
- * records, so the list read is answered with no records; sub-resources such
- * as stock and series settings still reach the demo API.
+ * Stages the challan register as empty. The demo seeds challan records, so
+ * the list read is answered with no records; sub-resources such as stock and
+ * series settings still reach the demo API.
  */
-async function mockEmptyRegister(
-  page: Page,
-  pathname: "/api/packing" | "/api/challans",
-) {
-  const json =
-    pathname === "/api/packing" ? emptyPackingPage : emptyChallanPage;
+async function mockEmptyRegister(page: Page, pathname: "/api/challans") {
   await page.route(
     (url) => url.pathname === pathname,
-    (route) => route.fulfill({ json }),
+    (route) => route.fulfill({ json: emptyChallanPage }),
   );
 }
 
@@ -389,10 +378,8 @@ test("empty registers keep their one create action outside the empty state", asy
     (url) => url.pathname === "/api/orders",
     (route) => route.fulfill({ json: emptyOrders }),
   );
-  await mockEmptyRegister(page, "/api/packing");
   await mockEmptyRegister(page, "/api/challans");
   const registers = [
-    { path: "/packing", title: "Packing", empty: "No packing entries yet" },
     { path: "/challans", title: "Challans", empty: "No challans yet" },
     { path: "/orders", title: "Orders", empty: "No orders yet" },
   ];
@@ -423,9 +410,8 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    // Orders keeps its demo rows; the two destination registers are staged
-    // empty because the demo seeds packing and challan records.
-    await mockEmptyRegister(page, "/api/packing");
+    // Orders keeps its demo rows; Challans is staged empty because the demo
+    // seeds challan records.
     await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
     await expect(
@@ -443,15 +429,7 @@ test.describe("phone floating primary action", () => {
     expect(before?.insidePageFrame).toBe(false);
     expect(before?.insideEmpty).toBe(false);
 
-    // Packing has no drafts, so the destination register is an empty table.
-    const packing = await sampleThrough(page, async () => {
-      await openDrawerLink(page, "Packing");
-      await expect(
-        page.getByText("No packing entries yet", { exact: true }),
-      ).toBeVisible();
-    });
-    assertAnchored(packing, resting.bottom);
-
+    // The destination register is an empty table.
     const challans = await sampleThrough(page, async () => {
       await openDrawerLink(page, "Challans");
       await expect(
@@ -603,9 +581,9 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    // Orders keeps its demo rows; Packing is staged empty because the demo
-    // seeds packing records and this test needs a register with no rows.
-    await mockEmptyRegister(page, "/api/packing");
+    // Orders keeps its demo rows; Challans is staged empty because the demo
+    // seeds challan records and this test needs a register with no rows.
+    await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
     await expect(
       page.locator(".receipt-card:not(.register-loading-card)").first(),
@@ -616,11 +594,11 @@ test.describe("phone floating primary action", () => {
     await scrollSteps(page, 0, 160, 40);
     await expect(foldHost).toHaveAttribute("data-scroll-direction", "down");
 
-    // Packing has no rows, so the new page cannot scroll: the circle the last
-    // page folded must not survive the swap.
-    await openDrawerLink(page, "Packing");
+    // Challans has no rows, so the new page cannot scroll: the circle the
+    // last page folded must not survive the swap.
+    await openDrawerLink(page, "Challans");
     await expect(
-      page.getByText("No packing entries yet", { exact: true }),
+      page.getByText("No challans yet", { exact: true }),
     ).toBeVisible();
     await expect(foldHost).not.toHaveAttribute("data-scroll-direction", "down");
     const reset = await floatingState(page);
@@ -758,11 +736,11 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    // Packing is staged empty because the demo seeds packing records.
-    await mockEmptyRegister(page, "/api/packing");
-    await page.goto("/packing");
+    // Challans is staged empty because the demo seeds challan records.
+    await mockEmptyRegister(page, "/api/challans");
+    await page.goto("/challans");
     await expect(
-      page.getByText("No packing entries yet", { exact: true }),
+      page.getByText("No challans yet", { exact: true }),
     ).toBeVisible();
     const resting = await settledFloatingState(page);
     expect(resting.visible).toBe(true);
@@ -773,9 +751,9 @@ test.describe("phone floating primary action", () => {
     ).not.toHaveAttribute("data-scroll-direction", "down");
 
     await page
-      .getByRole("button", { name: "New packing", exact: true })
+      .getByRole("button", { name: "New challan", exact: true })
       .click();
-    const form = page.locator('[data-work-page="packing-form"]');
+    const form = page.locator('[data-work-page="challan-form"]');
     await expect(form).toBeVisible();
     // The form owns the screen, so the floating action steps aside at once,
     // and the register behind it gives up its Filter / Sort circle.
@@ -828,9 +806,9 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(phoneLayout(page), "Wide layout only");
-    await page.goto("/packing");
+    await page.goto("/challans");
     const create = page.getByRole("button", {
-      name: "New packing",
+      name: "New challan",
       exact: true,
     });
     await expect(create).toBeVisible();
@@ -838,7 +816,7 @@ test.describe("phone floating primary action", () => {
     // never the browser's own bubble.
     await expect(create).not.toHaveAttribute("title");
     await create.hover();
-    await expect(page.locator(".ui-tooltip")).toHaveText("New packing (N)");
+    await expect(page.locator(".ui-tooltip")).toHaveText("New challan (N)");
     await page.mouse.move(0, 0);
     await expect(page.locator(".ui-tooltip")).toHaveCount(0);
     const placed = await placement(page);

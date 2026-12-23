@@ -46,40 +46,6 @@ function selectedFields(query: string): Field[] {
   });
 }
 
-const samplePackingRecord = {
-  id: "pack-1",
-  companyId,
-  sourceBatchId: "source-1",
-  date: "2026-11-26",
-  lotNo: "KS-101",
-  colorId: null,
-  colorLabel: "",
-  denier: "150D/48",
-  tareItems: [],
-  remarks: "",
-  boxes: [
-    {
-      key: "b1",
-      boxNo: "BOX-1",
-      batchId: "pbox-1",
-      grossKg: "10",
-      cones: "10",
-      baseTareKg: "",
-      lessKg: null,
-      isReject: false,
-      rejectNote: "",
-    },
-  ],
-  updatedAt: nowIso,
-  revision: 1,
-  totalBoxes: 1,
-  rejectBoxes: 0,
-  totalCones: 10,
-  totalGrossKg: 10,
-  totalLessKg: 0,
-  totalNetKg: 10,
-};
-
 const sampleChallanRecord = {
   id: "ch-1",
   companyId,
@@ -121,20 +87,9 @@ const sampleChallanRecord = {
 
 function mockSql(
   options: {
-    operationKind?: "packing" | "challan";
+    operationKind?: "challan";
     lockedAlloc?: boolean;
     operationScope?: string;
-    packingHistoryData?: string;
-    packingSummary?: {
-      count: number;
-      totalBoxes: number;
-      totalGrossKg: number;
-      totalLessKg: number;
-      totalNetKg: number;
-      totalCones: number;
-      rejectBoxes: number;
-      rejectNetKg: number;
-    };
   } = {},
 ) {
   const tables: Record<string, Row> = {
@@ -206,32 +161,22 @@ function mockSql(
       updated_at: nowIso,
     },
     operation_records: {
-      id: options.operationKind === "challan" ? "ch-1" : "pack-1",
-      kind: options.operationKind ?? "packing",
+      id: "ch-1",
+      kind: "challan",
       company_id: companyId,
       date: "2026-11-26",
-      data: JSON.stringify(
-        options.operationKind === "challan"
-          ? sampleChallanRecord
-          : samplePackingRecord,
-      ),
+      data: JSON.stringify(sampleChallanRecord),
       updated_at: nowIso,
       deleted_at: null,
     },
     history: {
       id: "h-1",
-      entity: options.operationKind ?? "packing",
-      entity_id: options.operationKind === "challan" ? "ch-1" : "pack-1",
+      entity: "challan",
+      entity_id: "ch-1",
       version: 1,
       kind: "create",
       before_data: null,
-      data:
-        options.packingHistoryData ??
-        JSON.stringify(
-          options.operationKind === "challan"
-            ? sampleChallanRecord
-            : samplePackingRecord,
-        ),
+      data: JSON.stringify(sampleChallanRecord),
       at: nowIso,
       by_user_id: "staff-1",
       by_name: "Staff",
@@ -261,41 +206,6 @@ function mockSql(
     const query = parsed.query;
     queries.push(query);
     const fields = selectedFields(query);
-    if (
-      options.packingSummary &&
-      query.includes("WITH RECURSIVE box_indexes")
-    ) {
-      const summary = options.packingSummary;
-      const names = [
-        "record_count",
-        "total_boxes",
-        "total_gross_kg",
-        "total_less_kg",
-        "total_net_kg",
-        "total_cones",
-        "reject_boxes",
-        "reject_net_kg",
-      ];
-      return Response.json(
-        {
-          rows: [
-            [
-              summary.count,
-              summary.totalBoxes,
-              summary.totalGrossKg,
-              summary.totalLessKg,
-              summary.totalNetKg,
-              summary.totalCones,
-              summary.rejectBoxes,
-              summary.rejectNetKg,
-            ].map(String),
-          ],
-          types: names.map((name) => ({ name, type: "DOUBLE" })),
-          rowsAffected: 0,
-        },
-        { headers: { "TiDB-Session": "api-test-session" } },
-      );
-    }
     if (/^(begin|commit|rollback)$/i.test(query)) {
       return Response.json(
         { rows: [], types: [], rowsAffected: 0 },
@@ -405,34 +315,6 @@ afterEach(() => {
   (globalThis.fetch as { mockRestore?: () => void }).mockRestore?.();
 });
 
-const validPackingBody = {
-  revision: null,
-  reason: "",
-  fields: {
-    companyId,
-    sourceBatchId: "source-1",
-    date: "2026-11-26",
-    lotNo: "KS-101",
-    colorId: null,
-    colorLabel: "",
-    denier: "150D/48",
-    tareItems: [],
-    remarks: "",
-    boxes: [
-      {
-        key: "b1",
-        boxNo: "",
-        grossKg: "10",
-        cones: "10",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-      },
-    ],
-  },
-};
-
 const validChallanBody = {
   revision: null,
   reason: "",
@@ -467,11 +349,11 @@ const validChallanBody = {
 
 describe("operation register HTTP routes", () => {
   test("a matching save operation confirms the write only for its workflow and timestamp", async () => {
-    mockSql({ operationScope: "packing.save" });
+    mockSql({ operationScope: "challan.save" });
     for (const [path, createdAt, expected] of [
-      ["packing", nowIso, { status: "committed", result: { id: "saved-1" } }],
-      ["packing", futureIso, { status: "unknown" }],
-      ["challans", nowIso, { status: "unknown" }],
+      ["challans", nowIso, { status: "committed", result: { id: "saved-1" } }],
+      ["challans", futureIso, { status: "unknown" }],
+      ["job-work/sends", nowIso, { status: "unknown" }],
     ] as const) {
       const query = new URLSearchParams({ createdAt });
       const response = await app.request(
@@ -484,93 +366,18 @@ describe("operation register HTTP routes", () => {
     }
   });
 
-  test("packing register summary returns good-only totals and reject figures", async () => {
-    mockSql({
-      operationKind: "packing",
-      packingSummary: {
-        count: 2,
-        totalBoxes: 2,
-        totalGrossKg: 25,
-        totalLessKg: 0,
-        totalNetKg: 20,
-        totalCones: 12,
-        rejectBoxes: 1,
-        rejectNetKg: 5,
-      },
-    });
-    const response = await app.request(
-      `/api/packing?company=${companyId}`,
-      { headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as {
-      summary: Record<string, number>;
-    };
-    expect(body.summary).toMatchObject({
-      count: 2,
-      totalBoxes: 2,
-      totalGrossKg: 25,
-      totalLessKg: 0,
-      totalNetKg: 20,
-      totalCones: 12,
-      rejectBoxes: 1,
-      rejectNetKg: 5,
-    });
-  });
-
-  test("packing version restore normalizes reject-inclusive snapshot totals", async () => {
-    const legacySnapshot = {
-      ...samplePackingRecord,
-      boxes: [
-        samplePackingRecord.boxes[0],
-        {
-          ...samplePackingRecord.boxes[0],
-          key: "b2",
-          boxNo: "BOX-2",
-          batchId: "pbox-2",
-          grossKg: "5",
-          cones: "5",
-          isReject: true,
-          rejectNote: "Stained",
-        },
-      ],
-      totalBoxes: 2,
-      rejectBoxes: 1,
-      totalCones: 15,
-      totalGrossKg: 15,
-      totalLessKg: 0,
-      totalNetKg: 15,
-    };
-    const queries = mockSql({
-      operationKind: "packing",
-      packingHistoryData: JSON.stringify(legacySnapshot),
-    });
-    const response = await app.request(
-      `/api/packing/pack-1/versions/1/restore?company=${companyId}`,
-      { method: "POST", headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(response.status).toBe(200);
-    const update = queries.find((query) =>
-      query.startsWith("update `operation_records`"),
-    );
-    expect(update).toBeDefined();
-    expect(update).toContain('\\"totalBoxes\\":1');
-    expect(update).toContain('\\"rejectBoxes\\":1');
-    expect(update).toContain('\\"rejectNetKg\\":5');
-    expect(update).toContain('\\"totalNetKg\\":10');
-  });
-
-  test("any signed-in user can read and write every operation register", async () => {
+  test("packing routes are gone", async () => {
     mockSql();
-
-    const readPackList = await app.request(
+    const response = await app.request(
       `/api/packing?company=${companyId}`,
       { headers: baseHeaders },
       databaseEnv,
     );
-    expect(readPackList.status).toBe(200);
+    expect(response.status).toBe(404);
+  });
+
+  test("any signed-in user can read and write challan registers", async () => {
+    mockSql({ operationKind: "challan" });
 
     const readChallanList = await app.request(
       `/api/challans?company=${companyId}`,
@@ -587,17 +394,6 @@ describe("operation register HTTP routes", () => {
     expect(readNextNumber.status).toBe(200);
     expect(await readNextNumber.json()).toEqual({ number: "DC1-1" });
 
-    const createPack = await app.request(
-      "/api/packing",
-      {
-        method: "POST",
-        headers: opHeaders,
-        body: JSON.stringify(validPackingBody),
-      },
-      databaseEnv,
-    );
-    expect(createPack.status).toBe(201);
-
     const createChallan = await app.request(
       "/api/challans",
       {
@@ -608,37 +404,28 @@ describe("operation register HTTP routes", () => {
       databaseEnv,
     );
     expect(createChallan.status).toBe(201);
-
-    const restorePackVersion = await app.request(
-      `/api/packing/pack-1/versions/1/restore?company=${companyId}`,
-      { method: "POST", headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(restorePackVersion.status).toBe(200);
   });
 
-  test("GET /:id returns lockedBoxIds and routes validate request headers, cursor scope, and edit reasons", async () => {
-    mockSql({ lockedAlloc: true });
+  test("challan detail and routes validate request headers, cursor scope, and restore", async () => {
+    mockSql({ operationKind: "challan", lockedAlloc: true });
 
     const detailRes = await app.request(
-      `/api/packing/pack-1?company=${companyId}`,
+      `/api/challans/ch-1?company=${companyId}`,
       { headers: baseHeaders },
       databaseEnv,
     );
     expect(detailRes.status).toBe(200);
     const detail = (await detailRes.json()) as {
-      record: typeof samplePackingRecord;
-      lockedBoxIds?: string[];
+      record: typeof sampleChallanRecord;
     };
-    expect(detail.record.id).toBe("pack-1");
-    expect(detail.lockedBoxIds).toEqual(["pbox-1"]);
+    expect(detail.record.id).toBe("ch-1");
 
     const missingOp = await app.request(
-      "/api/packing",
+      "/api/challans",
       {
         method: "POST",
         headers: baseHeaders,
-        body: JSON.stringify(validPackingBody),
+        body: JSON.stringify(validChallanBody),
       },
       databaseEnv,
     );
@@ -646,68 +433,26 @@ describe("operation register HTTP routes", () => {
 
     const wrongScope = await registerScope(
       { userId: "staff-1", authVersion: 1 } as never,
-      "operation:challan",
+      "operation:job_work_send",
       { company: companyId, sort: "date", direction: "desc" },
     );
     const badCursor = encodeURIComponent(
-      JSON.stringify({ scope: wrongScope, id: "pack-1", date: "2026-11-26" }),
+      JSON.stringify({ scope: wrongScope, id: "ch-1", date: "2026-11-26" }),
     );
     const cursorRes = await app.request(
-      `/api/packing?company=${companyId}&cursor=${badCursor}`,
+      `/api/challans?company=${companyId}&cursor=${badCursor}`,
       { headers: baseHeaders },
       databaseEnv,
     );
     expect(cursorRes.status).toBe(400);
 
     const restoreOk = await app.request(
-      `/api/packing/pack-1/versions/1/restore?company=${companyId}`,
+      `/api/challans/ch-1/versions/1/restore?company=${companyId}`,
       { method: "POST", headers: baseHeaders },
       databaseEnv,
     );
     expect(restoreOk.status).toBe(200);
-    expect(await restoreOk.json()).toEqual({ id: "pack-1" });
-  });
-
-  test("BOX numbers use a per-firm sequence scope", async () => {
-    const queries = mockSql();
-    for (const firm of [companyId, "firm-b"]) {
-      const response = await app.request(
-        "/api/packing",
-        {
-          method: "POST",
-          headers: opHeaders,
-          body: JSON.stringify({
-            ...validPackingBody,
-            fields: { ...validPackingBody.fields, companyId: firm },
-          }),
-        },
-        databaseEnv,
-      );
-      expect(response.status).toBe(201);
-    }
-    const boxQueries = queries.filter(
-      (query) =>
-        query.includes("operation_sequences") && query.includes("'BOX'"),
-    );
-    expect(
-      boxQueries.some(
-        (query) =>
-          query.includes("`operation_sequences`.`scope` = 'company-id'") &&
-          query.includes("`operation_sequences`.`series` = 'BOX'"),
-      ),
-    ).toBe(true);
-    expect(
-      boxQueries.some(
-        (query) =>
-          query.includes("`operation_sequences`.`scope` = 'firm-b'") &&
-          query.includes("`operation_sequences`.`series` = 'BOX'"),
-      ),
-    ).toBe(true);
-    expect(
-      boxQueries.some((query) =>
-        query.includes("`operation_sequences`.`scope` = 'packing'"),
-      ),
-    ).toBe(false);
+    expect(await restoreOk.json()).toEqual({ id: "ch-1" });
   });
 
   test("challan update rejects blank edit reason with 400", async () => {

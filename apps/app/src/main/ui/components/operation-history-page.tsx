@@ -7,10 +7,7 @@ import {
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { toastError, toastUpdate } from "@kataria-syntex/app-core/toast";
-import {
-  challanRecordSchema,
-  packingRecordSchema,
-} from "@kataria-syntex/shared/packing-challan";
+import { challanRecordSchema } from "@kataria-syntex/shared/packing-challan";
 import type { OperationKind } from "@kataria-syntex/shared/packing-challan-core";
 import type { HistoryKind } from "@kataria-syntex/shared/business";
 import { invalidateOperations } from "@/lib/operation-queries";
@@ -18,7 +15,7 @@ import { registerAccountKey } from "@/lib/query";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Skeleton } from "@/ui/components/motion";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
-import { challanFields, packingFields, type DiffField } from "./history-diff";
+import { challanFields, type DiffField } from "./history-diff";
 import { HistoryEmpty } from "./history-empty";
 import { HistoryVersionCard } from "./history-version-card";
 import { ScreenNotice } from "./screen-notice";
@@ -26,34 +23,19 @@ import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 
 function versionFields(
-  kind: OperationKind,
+  _kind: OperationKind,
   value: unknown,
 ): DiffField[] | null {
   if (value === null || value === undefined) return null;
-  if (kind === "packing") {
-    const parsed = packingRecordSchema.safeParse(value);
-    return parsed.success ? packingFields(parsed.data) : null;
-  }
   const parsed = challanRecordSchema.safeParse(value);
   return parsed.success ? challanFields(parsed.data) : null;
 }
 
 function recordDescription(
-  kind: OperationKind,
+  _kind: OperationKind,
   value: unknown,
 ): string | undefined {
   if (value === null || value === undefined) return undefined;
-  if (kind === "packing") {
-    const parsed = packingRecordSchema.safeParse(value);
-    if (!parsed.success) return undefined;
-    return [
-      parsed.data.lotNo ? `Lot ${parsed.data.lotNo}` : "Packing entry",
-      parsed.data.colorLabel || null,
-      parsed.data.denier || null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  }
   const parsed = challanRecordSchema.safeParse(value);
   if (!parsed.success) return undefined;
   return `${parsed.data.challanNo} · ${parsed.data.partyName}`;

@@ -128,7 +128,6 @@ app.route("/api/qualities", qualitiesRoute);
 app.route("/api/masters", mastersRoute);
 app.route("/api/orders", ordersRoute);
 app.route("/api/overview", overviewRoute);
-app.route("/api/packing", operationRegisterRoute("packing"));
 app.route("/api/challans", operationRegisterRoute("challan"));
 app.route("/api/job-work", jobWorkRoute);
 app.route("/api/color-recipes", colorRecipesRoute);
