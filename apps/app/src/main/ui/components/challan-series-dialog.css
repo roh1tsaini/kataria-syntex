@@ -1,0 +1,108 @@
+/* Series settings uses the same master-detail frame as Settings: the type
+   list stays on the left on PC, with the selected series on the right. */
+.challan-series-dialog .settings-dialog-navigation {
+  gap: var(--space-4);
+}
+
+.challan-series-dialog .settings-nav-item {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.challan-series-nav-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  text-align: start;
+}
+
+.challan-series-nav-code {
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.challan-series-nav-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+}
+
+.challan-series-add {
+  align-self: flex-start;
+}
+
+.challan-series-selected {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.challan-series-selected-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.challan-series-selected-title {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+}
+
+.challan-series-fields {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.challan-series-reset {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--foreground);
+  cursor: pointer;
+  font-size: var(--text-body);
+}
+
+/* On phone the type list becomes a horizontal strip above the selected form. */
+@media (width < 768px) {
+  .challan-series-dialog .settings-dialog-body {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .challan-series-dialog .settings-dialog-navigation {
+    flex: 0 0 auto;
+    min-block-size: auto;
+    padding: var(--space-3);
+    border-inline-end: 0;
+    border-bottom: var(--border-w) solid var(--border);
+  }
+
+  .challan-series-dialog .settings-nav-list {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: var(--space-1);
+  }
+
+  .challan-series-dialog .settings-nav-item {
+    width: auto;
+    flex: 0 0 auto;
+    min-width: max-content;
+  }
+
+  .challan-series-dialog .settings-dialog-main {
+    flex: 1 1 auto;
+  }
+
+  .challan-series-dialog .settings-dialog-pane {
+    padding: var(--space-3);
+  }
+}

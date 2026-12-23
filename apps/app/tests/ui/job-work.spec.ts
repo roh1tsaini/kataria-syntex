@@ -971,8 +971,9 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
   await chooseMoreAction(page, "More job work actions", "Series settings");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /JW1 Job Work Challan/ }).click();
   await expect(
-    dialog.getByText("Job Work Challan (JW1)", { exact: true }),
+    dialog.getByText("Job Work Challan (JW1)", { exact: true }).first(),
   ).toBeVisible();
   const prefix = dialog.getByLabel("Prefix for JW1", { exact: true });
   const suffix = dialog.getByLabel("Suffix for JW1", { exact: true });

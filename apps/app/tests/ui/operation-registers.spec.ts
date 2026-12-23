@@ -574,6 +574,9 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesDialog.getByText("Preview: DC1-3", { exact: true }),
   ).toBeVisible();
+  await seriesDialog
+    .getByRole("button", { name: /CH1 Custom challan/ })
+    .click();
   await expect(
     seriesDialog.getByLabel("Prefix for CH1", { exact: true }),
   ).toHaveValue("CH1");
@@ -583,8 +586,11 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesDialog.getByText("Preview: CH1-2", { exact: true }),
   ).toBeVisible();
+  await seriesDialog
+    .getByRole("button", { name: /JW1 Job Work Challan/ })
+    .click();
   await expect(
-    seriesDialog.getByText("Job Work Challan (JW1)", { exact: true }),
+    seriesDialog.getByText("Job Work Challan (JW1)", { exact: true }).first(),
   ).toBeVisible();
   await expect(
     seriesDialog.getByLabel("Prefix for JW1", { exact: true }),
@@ -595,20 +601,16 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesDialog.getByText("Preview: JW1-4", { exact: true }),
   ).toBeVisible();
+  await seriesDialog
+    .getByRole("button", { name: /DC1 Delivery challan/ })
+    .click();
   await dcPrefix.fill("KS/");
   await dcSuffix.fill("/26");
   await expect(
     seriesDialog.getByText("Preview: KS/3/26", { exact: true }),
   ).toBeVisible();
 
-  // Every series row offers a Terms toggle that expands a textarea.
-  const dcTermsToggle = seriesDialog
-    .getByRole("button", {
-      name: "Terms",
-      exact: true,
-    })
-    .first();
-  await dcTermsToggle.click();
+  // The selected series keeps its terms field beside the numbering controls.
   const termsHint = seriesDialog.getByText(
     "Printed on challans using this numbering. Leave blank to print no terms on this series.",
     { exact: true },
@@ -641,15 +643,17 @@ test("series settings holds per-series terms and adds a custom numbering series"
     .getByRole("button", { name: "Add series", exact: true })
     .click();
 
-  // The new series appears as a pending row badged New with its preview.
+  // The new series appears in the type list and opens as the selected form.
   await expect(seriesDialog.getByText("EXP", { exact: true })).toBeVisible();
   await expect(
-    seriesDialog.getByText("Export challan", { exact: true }),
+    seriesDialog.getByText("Export challan", { exact: true }).first(),
   ).toBeVisible();
   await expect(
-    seriesDialog.getByText("Preview: EXP/1/26", { exact: true }),
+    seriesDialog.getByText("Preview: EXP/1/26", { exact: true }).first(),
   ).toBeVisible();
-  await expect(seriesDialog.getByText("New", { exact: true })).toBeVisible();
+  await expect(
+    seriesDialog.getByText("New", { exact: true }).first(),
+  ).toBeVisible();
 
   await seriesDialog
     .getByRole("button", { name: "Save settings", exact: true })
@@ -667,8 +671,9 @@ test("series settings holds per-series terms and adds a custom numbering series"
     reopened.getByLabel("Suffix for DC1", { exact: true }),
   ).toHaveValue("/26");
   await expect(reopened.getByText("EXP", { exact: true })).toBeVisible();
+  await reopened.getByRole("button", { name: /EXP Export challan/ }).click();
   await expect(
-    reopened.getByText("Export challan", { exact: true }),
+    reopened.getByText("Export challan", { exact: true }).first(),
   ).toBeVisible();
   await expect(
     reopened.getByLabel("Prefix for EXP", { exact: true }),
@@ -677,7 +682,7 @@ test("series settings holds per-series terms and adds a custom numbering series"
     reopened.getByLabel("Suffix for EXP", { exact: true }),
   ).toHaveValue("/26");
   await expect(
-    reopened.getByText("Preview: EXP/1/26", { exact: true }),
+    reopened.getByText("Preview: EXP/1/26", { exact: true }).first(),
   ).toBeVisible();
 });
 
