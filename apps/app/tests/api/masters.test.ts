@@ -88,8 +88,6 @@ function mockApi(handler: (query: string) => Response | null) {
       return sessionReply({ userId: "staff" });
     const authority = authorityReply(query, "staff");
     if (authority) return authority;
-    if (/^select .*from `history_version_counters`.*for update$/.test(query))
-      return rowReply({ last_version: 1, legacy_max: 1 });
     return handler(query) ?? emptyReply();
   }) as unknown as typeof fetch);
   return bodies;
@@ -300,9 +298,6 @@ describe("master delete route", () => {
           body.includes("`deleted_at`") &&
           body.includes("`updated_at`"),
       ),
-    ).toBe(true);
-    expect(
-      bodies.some((body) => body.startsWith("insert into `history`")),
     ).toBe(true);
   });
 

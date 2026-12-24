@@ -14,24 +14,6 @@ function orderDetail(page: import("@playwright/test").Page) {
   return page.locator('[data-work-page="order-details"]');
 }
 
-/**
- * Opens one register row's change history from its actions. Every row action
- * lives inside the row's three-dot menu now: open the menu first, then choose
- * the action from it (a menuitem on wide, a sheet button on phone).
- */
-async function openOrderHistory(
-  page: import("@playwright/test").Page,
-  row: ReturnType<typeof registerRows>,
-) {
-  const history = { name: /^Change history for / };
-  await row.getByRole("button", { name: /^More actions for / }).click();
-  await page
-    .getByRole("menuitem", history)
-    .or(page.getByRole("button", history))
-    .first()
-    .click();
-}
-
 test("empty orders register keeps one create action", async ({ page }) => {
   await page.route(
     (url) => url.pathname === "/api/orders",
@@ -757,26 +739,6 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   await page.keyboard.press("Control+,");
   await expect(page).toHaveURL(/\/orders\?task=new/);
   expect(posts).toBe(1);
-});
-
-test("history opens as a normal page and Back returns to the register", async ({
-  page,
-}) => {
-  await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
-  await openOrderHistory(page, registerRows(page).first());
-  const history = page.locator('[data-work-page="order-history"]');
-  await expect(history).toBeVisible();
-  await expect(
-    history.getByRole("heading", { name: "Change history" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("dialog", { name: "Change history", exact: true }),
-  ).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(history).toBeHidden();
-  await expect(registerRows(page).first()).toBeVisible();
 });
 
 test("a stale order link explains the missing order and returns to the register", async ({

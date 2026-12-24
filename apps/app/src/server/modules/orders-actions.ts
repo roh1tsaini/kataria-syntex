@@ -5,14 +5,11 @@ import {
   deriveOrderStatus,
 } from "@kataria-syntex/shared/orders-core";
 import {
-  orderHistoryPayloadSchema,
   orderSaveResultSchema,
-  orderSnapshotSchema,
   orderStatusSchema,
 } from "@kataria-syntex/shared/orders";
 import type {
   OrderCreateInput,
-  OrderHistoryPayload,
   OrderRecord,
   OrderSaveResult,
   OrderStatusAction,
@@ -31,10 +28,9 @@ import {
   orderSequences,
 } from "../db/schema";
 import type { Database, Transaction } from "../lib/db";
-import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { executeStockOperation } from "../lib/stock-operation";
 import { generateId } from "../lib/token";
-import { getOrder, hydrateOrders, OrderError } from "./orders";
+import { hydrateOrders, OrderError } from "./orders";
 
 type Input = OrderCreateInput | OrderUpdateInput;
 async function validateColors(
@@ -273,14 +269,6 @@ export async function createOrder(
         })),
       );
       const saved = await hydrated(tx, row);
-      await appendVersion(tx, {
-        entity: "order",
-        recordId: saved.id,
-        kind: "create",
-        before: null,
-        data: saved,
-        userId: auth.userId,
-      });
       return { order: saved };
     };
     return executeStockOperation(
@@ -306,7 +294,6 @@ export async function updateOrder(
 ): Promise<{ order: OrderRecord }> {
   return businessTransaction(db, auth, async (tx) => {
     const row = await lockedOrder(tx, company, id, input.revision);
-    const before = await hydrated(tx, row);
     const existing = await tx
       .select()
       .from(orderLines)
@@ -385,14 +372,6 @@ export async function updateOrder(
     await tx.delete(orderLines).where(eq(orderLines.orderId, id));
     await tx.insert(orderLines).values(nextLines);
     const after = await current(tx, company, id);
-    await appendVersion(tx, {
-      entity: "order",
-      recordId: id,
-      kind: "edit",
-      before,
-      data: after,
-      userId: auth.userId,
-    });
     return { order: after };
   });
 }
@@ -405,7 +384,6 @@ export async function changeOrderStatus(
 ): Promise<{ order: OrderRecord }> {
   return businessTransaction(db, auth, async (tx) => {
     const row = await lockedOrder(tx, company, id, action.revision);
-    const before = await hydrated(tx, row);
     const existing = await tx
       .select()
       .from(orderLines)
@@ -505,14 +483,6 @@ export async function changeOrderStatus(
         and(eq(orderLines.orderId, id), inArray(orderLines.id, [...changed])),
       );
     const after = await current(tx, company, id);
-    await appendVersion(tx, {
-      entity: "order",
-      recordId: id,
-      kind: "edit",
-      before,
-      data: after,
-      userId: auth.userId,
-    });
     return { order: after };
   });
 }
@@ -525,190 +495,10 @@ export async function deleteOrder(
 ): Promise<void> {
   await businessTransaction(db, auth, async (tx) => {
     const row = await lockedOrder(tx, company, id, revision);
-    const before = await hydrated(tx, row);
     const now = new Date().toISOString();
     await tx
       .update(orders)
       .set({ deletedAt: now, updatedAt: now, revision: row.revision + 1 })
       .where(eq(orders.id, id));
-    await appendVersion(tx, {
-      entity: "order",
-      recordId: id,
-      kind: "delete",
-      before,
-      data: before,
-      userId: auth.userId,
-    });
-  });
-}
-export async function getOrderHistory(
-  db: Database,
-  company: string,
-  id: string,
-): Promise<OrderHistoryPayload> {
-  await getOrder(db, id, company);
-  const rows = await listVersions(db, "order", id);
-  const versions = rows.map((row) => ({
-    version: row.version,
-    kind: row.kind,
-    byName: row.byName ?? "Unknown",
-    at: row.at,
-    data: orderSnapshotSchema.parse(JSON.parse(row.data)),
-    before:
-      row.beforeData === null
-        ? row.kind === "create"
-          ? null
-          : undefined
-        : row.beforeData === "null"
-          ? null
-          : orderSnapshotSchema.parse(JSON.parse(row.beforeData)),
-  }));
-  const partyNames: Record<string, string> = {};
-  const colorNames: Record<string, string> = {};
-  const locationNames: Record<string, string> = {};
-  for (const version of versions)
-    for (const snapshot of [version.data, version.before])
-      if (snapshot) {
-        partyNames[snapshot.partyId] = snapshot.partyName;
-        if (snapshot.deliveryLocationId && snapshot.deliveryLocationAddress)
-          locationNames[snapshot.deliveryLocationId] =
-            snapshot.deliveryLocationAddress;
-        for (const line of snapshot.lines) {
-          if (line.colorId && line.colorName)
-            colorNames[line.colorId] = line.colorName;
-        }
-      }
-  const partyIds = Object.keys(partyNames),
-    colorIds = Object.keys(colorNames),
-    locationIds = Object.keys(locationNames);
-  // Names only: a color carries large recipe JSON that history never shows.
-  const [partyRows, colorRows, locationRows] = await Promise.all([
-    partyIds.length
-      ? db
-          .select({ id: parties.id, name: parties.name })
-          .from(parties)
-          .where(inArray(parties.id, partyIds))
-      : [],
-    colorIds.length
-      ? db
-          .select({ id: colors.id, name: colors.name })
-          .from(colors)
-          .where(inArray(colors.id, colorIds))
-      : [],
-    locationIds.length
-      ? db
-          .select({ id: locations.id, address: locations.address })
-          .from(locations)
-          .where(inArray(locations.id, locationIds))
-      : [],
-  ]);
-  for (const row of partyRows) partyNames[row.id] = row.name;
-  for (const row of colorRows) colorNames[row.id] = row.name;
-  for (const row of locationRows) locationNames[row.id] = row.address;
-  return orderHistoryPayloadSchema.parse({
-    versions,
-    partyNames,
-    colorNames,
-    locationNames,
-  });
-}
-export async function restoreOrderVersion(
-  db: Database,
-  auth: AuthContext,
-  company: string,
-  id: string,
-  version: number,
-): Promise<{ order: OrderRecord }> {
-  return businessTransaction(db, auth, async (tx) => {
-    const row = await lockedOrder(tx, company, id);
-    const stored = await retainedVersion(tx, "order", id, version);
-    if (!stored) throw new OrderError("not_found", 404);
-    const snapshot = orderSnapshotSchema.parse(JSON.parse(stored.data));
-    // A version restore keeps the masters the order already referenced, even
-    // when one was binned since that version was saved.
-    const [party] = await tx
-      .select({ id: parties.id })
-      .from(parties)
-      .where(eq(parties.id, snapshot.partyId));
-    if (!party) throw new OrderError("invalid_request", 400, "partyId");
-    await validateColors(
-      tx,
-      snapshot.lines,
-      new Set(
-        snapshot.lines.flatMap((line) => (line.colorId ? [line.colorId] : [])),
-      ),
-    );
-    await validateJobWorkers(
-      tx,
-      snapshot.lines,
-      new Set(
-        snapshot.lines.flatMap((line) =>
-          line.jobWorkerId ? [line.jobWorkerId] : [],
-        ),
-      ),
-    );
-    const before = await hydrated(tx, row);
-    await validateDeniers(tx, snapshot.lines, before.lines);
-    const [location] =
-      snapshot.deliveryLocationId === null
-        ? []
-        : await tx
-            .select({ id: locations.id, address: locations.address })
-            .from(locations)
-            .where(
-              and(
-                eq(locations.id, snapshot.deliveryLocationId),
-                eq(locations.partyId, snapshot.partyId),
-              ),
-            );
-    const now = new Date().toISOString();
-    await tx
-      .update(orders)
-      .set({
-        date: snapshot.date,
-        dueDate: snapshot.dueDate,
-        partyId: snapshot.partyId,
-        deliveryLocationId: location?.id ?? null,
-        deliveryLocationName: null,
-        deliveryLocationAddress:
-          location?.address ?? snapshot.deliveryLocationAddress,
-        notes: snapshot.notes,
-        status: deriveOrderStatus(snapshot.lines),
-        statusReason: snapshot.statusReason,
-        statusChangedAt: snapshot.statusChangedAt,
-        revision: row.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(orders.id, id));
-    await tx.delete(orderLines).where(eq(orderLines.orderId, id));
-    if (snapshot.lines.length)
-      await tx.insert(orderLines).values(
-        snapshot.lines.map((line) => ({
-          id: line.id,
-          orderId: id,
-          position: line.position,
-          denier: line.denier,
-          colorId: line.colorId,
-          jobWorkerId: line.jobWorkerId,
-          targetKg: line.targetKg,
-          targetCones: line.targetCones,
-          notes: line.notes,
-          status: line.status,
-          statusReason: line.statusReason,
-          statusChangedAt: line.statusChangedAt,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      );
-    const after = await current(tx, company, id);
-    await appendVersion(tx, {
-      entity: "order",
-      recordId: id,
-      kind: "restore",
-      before,
-      data: after,
-      userId: auth.userId,
-    });
-    return { order: after };
   });
 }

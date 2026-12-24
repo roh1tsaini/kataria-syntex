@@ -18,11 +18,9 @@ import {
   Printer,
   Repeat,
   RotateCcw,
-  RotateCcwClock,
   Settings,
   Trash,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import type {
@@ -36,16 +34,12 @@ import {
   type JobWorkSendRecord,
 } from "@kataria-syntex/shared/challan";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import {
-  deleteOperationEntry,
-  readOperationHistory,
-} from "@kataria-syntex/app-core/operation-registers";
+import { deleteOperationEntry } from "@kataria-syntex/app-core/operation-registers";
 import {
   registerPeriodActive,
   registerPeriodBounds,
   type RegisterSort,
 } from "@kataria-syntex/app-core/registers";
-import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { Party } from "@kataria-syntex/shared/business";
 import {
   invalidateOperations,
@@ -54,7 +48,6 @@ import {
   useOperationRegister,
 } from "@/lib/operation-queries";
 import { lazyRoute } from "@/lib/lazy-route";
-import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
@@ -116,14 +109,6 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import { toast } from "@/ui/components/toast";
-import { HistoryEmpty } from "@/ui/components/history-empty";
-import { HistoryVersionCard } from "@/ui/components/history-version-card";
-import { Skeleton } from "@/ui/components/motion";
-import {
-  jobWorkReceiveFields,
-  jobWorkSendFields,
-  type DiffField,
-} from "@/ui/components/history-diff";
 import { JobWorkReceiveForm } from "@/ui/components/job-work-receive-form";
 import { JobWorkReceiveDetails } from "@/ui/components/job-work-receive-details";
 import {
@@ -149,18 +134,16 @@ const prefetchChallanSeriesPage = () => {
 type JobWorkTab = "sent" | "received";
 
 type JobWorkLayer =
-  | { kind: "new" }
-  | { kind: "series" }
-  | { kind: "view" | "edit" | "history"; id: string };
+  { kind: "new" } | { kind: "series" } | { kind: "view" | "edit"; id: string };
 
 const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
     if (part === "series") return { kind: "series" };
-    const match = /^(view|edit|history):(.+)$/.exec(part);
+    const match = /^(view|edit):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
     const [, kind, id] = match;
-    if (kind !== "view" && kind !== "edit" && kind !== "history") return null;
+    if (kind !== "view" && kind !== "edit") return null;
     return { kind, id };
   },
   (layer) =>
@@ -287,12 +270,6 @@ const PENDING_OPTIONS: readonly {
 
 function tabFromParams(params: URLSearchParams): JobWorkTab {
   return params.get("tab") === "received" ? "received" : "sent";
-}
-
-function historyKind(kind: string): "create" | "edit" | "delete" | "restore" {
-  return kind === "create" || kind === "delete" || kind === "restore"
-    ? kind
-    : "edit";
 }
 
 function jobWorkerFilterOptions(parties: readonly Party[]) {
@@ -784,143 +761,6 @@ const ReceiveTableList = memo(function ReceiveTableList({
   );
 });
 
-/**
- * One record's change history. OperationHistoryPage handles challans only, so
- * job-work versions read their own record schema here and show the same
- * version card and diff.
- */
-function JobWorkHistoryLayer({
-  kind,
-  company,
-  id,
-  onBack,
-}: {
-  kind: "job_work_send" | "job_work_receive";
-  company: string;
-  id: string;
-  onBack: () => void;
-}) {
-  const account = useAuth((state) => registerAccountKey(state.user));
-  const query = useQuery({
-    queryKey: ["operations", account, company, kind, id, "history"],
-    queryFn: ({ signal }) => readOperationHistory(kind, company, id, signal),
-  });
-  const fields = useCallback(
-    (value: unknown): DiffField[] | null => {
-      if (value === null || value === undefined) return null;
-      if (kind === "job_work_send") {
-        const parsed = jobWorkSendRecordSchema.safeParse(value);
-        return parsed.success ? jobWorkSendFields(parsed.data) : null;
-      }
-      const parsed = jobWorkReceiveRecordSchema.safeParse(value);
-      return parsed.success ? jobWorkReceiveFields(parsed.data) : null;
-    },
-    [kind],
-  );
-  const cards = useMemo(() => {
-    const versions = query.data?.versions;
-    if (!versions) return [];
-    return versions.flatMap((version, index) => {
-      const after = fields(version.data);
-      if (!after) return [];
-      return [
-        {
-          version: version.version,
-          kind: historyKind(version.kind),
-          at: version.at,
-          byName: version.byName,
-          isCurrent: index === 0,
-          before:
-            version.before === undefined ? undefined : fields(version.before),
-          after,
-        },
-      ];
-    });
-  }, [fields, query.data]);
-  const latest = query.data?.versions[0];
-  const description = useMemo(() => {
-    if (!latest) return undefined;
-    if (kind === "job_work_send") {
-      const parsed = jobWorkSendRecordSchema.safeParse(latest.data);
-      return parsed.success
-        ? `${parsed.data.sendNo} · ${parsed.data.jobWorkerName}`
-        : undefined;
-    }
-    const parsed = jobWorkReceiveRecordSchema.safeParse(latest.data);
-    return parsed.success
-      ? `${parsed.data.receiveNo} · ${parsed.data.jobWorkerName}`
-      : undefined;
-  }, [kind, latest]);
-
-  return (
-    <WorkPage
-      id="job-work-history"
-      width="form"
-      title="Change history"
-      description={description}
-      onBack={onBack}
-    >
-      <div className="history-page-body">
-        <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
-          Saved changes are kept for 30 days.
-        </p>
-        {query.isError ? (
-          <ScreenNotice
-            tone="error"
-            action={
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void query.refetch()}
-              >
-                Try again
-              </Button>
-            }
-          >
-            {friendlyError(query.error, "Could not load history.")}
-          </ScreenNotice>
-        ) : query.isPending ? (
-          <div role="status" aria-live="polite" className="flex flex-col gap-3">
-            <span className="sr-only">Loading change history…</span>
-            {Array.from({ length: 3 }, (_, index) => (
-              <div key={index} aria-hidden className="history-version">
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                  <Skeleton className="ml-auto h-3 w-16" />
-                </div>
-                <Skeleton className="mt-2 h-3 w-28" />
-                <Skeleton className="mt-3 h-12 w-full" />
-              </div>
-            ))}
-          </div>
-        ) : cards.length === 0 ? (
-          <HistoryEmpty />
-        ) : (
-          <ol className="flex flex-col gap-3">
-            {cards.map((card) => (
-              <HistoryVersionCard
-                key={card.version}
-                version={card.version}
-                kind={card.kind}
-                at={card.at}
-                byName={card.byName}
-                isCurrent={card.isCurrent}
-                before={card.before}
-                after={card.after}
-                restoring={false}
-                mutationPending={false}
-                canRestore={false}
-                onRestore={() => undefined}
-              />
-            ))}
-          </ol>
-        )}
-      </div>
-    </WorkPage>
-  );
-}
-
 export function JobWorkPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
@@ -1298,12 +1138,6 @@ export function JobWorkPage() {
       onSelect: () => toggleSendClosed(row),
     },
     {
-      label: "History",
-      name: `Change history for ${row.sendNo}`,
-      icon: RotateCcwClock,
-      onSelect: () => appendLayer({ kind: "history", id: row.id }),
-    },
-    {
       label: "Delete",
       name: `Delete ${row.sendNo}`,
       icon: Trash,
@@ -1312,12 +1146,6 @@ export function JobWorkPage() {
     },
   ];
   const receiveActions = (row: JobWorkReceiveRecord): RegisterAction[] => [
-    {
-      label: "History",
-      name: `Change history for ${row.receiveNo}`,
-      icon: RotateCcwClock,
-      onSelect: () => appendLayer({ kind: "history", id: row.id }),
-    },
     {
       label: "Delete",
       name: `Delete ${row.receiveNo}`,
@@ -1913,14 +1741,7 @@ export function JobWorkPage() {
                 </Suspense>
               </LazyLoadBoundary>
             ) : tab === "sent" ? (
-              layer.kind === "history" ? (
-                <JobWorkHistoryLayer
-                  kind="job_work_send"
-                  company={companyId}
-                  id={layer.id}
-                  onBack={back}
-                />
-              ) : layer.kind === "view" ? (
+              layer.kind === "view" ? (
                 <OperationRecordPage
                   kind="job_work_send"
                   company={companyId}
@@ -1935,9 +1756,6 @@ export function JobWorkPage() {
                       onBack={back}
                       onEdit={() =>
                         appendLayer({ kind: "edit", id: record.id })
-                      }
-                      onHistory={() =>
-                        appendLayer({ kind: "history", id: record.id })
                       }
                       onDelete={(row) => deleteOperation("job_work_send", row)}
                     />
@@ -1969,13 +1787,6 @@ export function JobWorkPage() {
                   onSaved={close}
                 />
               )
-            ) : layer.kind === "history" ? (
-              <JobWorkHistoryLayer
-                kind="job_work_receive"
-                company={companyId}
-                id={layer.id}
-                onBack={back}
-              />
             ) : layer.kind === "view" ? (
               <OperationRecordPage
                 kind="job_work_receive"
@@ -1994,9 +1805,6 @@ export function JobWorkPage() {
                     }
                     onBack={back}
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
-                    onHistory={() =>
-                      appendLayer({ kind: "history", id: record.id })
-                    }
                     onDelete={(row) => deleteOperation("job_work_receive", row)}
                   />
                 )}

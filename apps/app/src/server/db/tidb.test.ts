@@ -4,7 +4,6 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import { getColumns } from "drizzle-orm";
 import { claimQrLogin } from "../auth/qr-login";
 import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
-import { appendVersion } from "../lib/history";
 import { type Database } from "../lib/db";
 import { companies, operationRecords, qrLogins } from "./schema";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
@@ -82,21 +81,6 @@ function writeSteps(): Step[] {
   }));
 }
 
-function historyAllocation(version = 0): Step[] {
-  return [
-    {
-      query: /^select .*history_version_counters.*for update$/,
-      // The locked read answers the counter and the newest retained version.
-      rows: [[String(version), String(version)]],
-      types: [
-        { name: "last_version", type: "INT" },
-        { name: "legacy_max", type: "INT" },
-      ],
-    },
-    { query: /^update .history_version_counters.*last_version/, changed: 1 },
-  ];
-}
-
 describe("TiDB master writes", () => {
   test("companies has no terms or mobile column", () => {
     const columns = Object.values(getColumns(companies)).map(
@@ -125,8 +109,6 @@ describe("TiDB master writes", () => {
           /^insert into `companies`(?!.*`terms`)(?!.*`mobile`).*`address`.*`gstin`.*`pan`.*`phones`/,
         changed: 1,
       },
-      ...historyAllocation(),
-      { query: /^insert into `history`/, changed: 1 },
       { query: /^COMMIT$/ },
     ]);
     const input = masterInputSchema.parse({
@@ -135,33 +117,6 @@ describe("TiDB master writes", () => {
       address: "Surat",
     });
     expect(await saveMaster(db, input, businessAuth)).toMatchObject(input);
-    done();
-  });
-
-  test("failed history rolls back the master rather than returning a saved record", async () => {
-    const { db, done } = scriptedDatabase([
-      begin,
-      ...writeSteps(),
-      // The quality write lock before the duplicate-name check.
-      { query: /^insert into `app_settings`.*on duplicate key update/ },
-      { query: /^select `key` from `app_settings`.*for update$/ },
-      // Duplicate-name check reads the live quality names first.
-      { query: /^select `id`, `name` from `qualities`/ },
-      { query: /^insert into `qualities`/, changed: 1 },
-      ...historyAllocation(),
-      {
-        query: /^insert into `history`/,
-        error: { code: "1062", message: "Conflicting version" },
-      },
-      { query: /^ROLLBACK$/ },
-    ]);
-    await expect(
-      saveMaster(
-        db,
-        masterInputSchema.parse({ kind: "quality", name: "150/48" }),
-        businessAuth,
-      ),
-    ).rejects.toThrow();
     done();
   });
 
@@ -195,7 +150,7 @@ describe("TiDB master writes", () => {
     done();
   });
 
-  test("a missing record cannot be edited or restored", async () => {
+  test("a missing record cannot be edited", async () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
@@ -254,38 +209,6 @@ describe("TiDB auth and transaction contracts", () => {
         platform: "web",
       }),
     ).toEqual({ status: "pending", reason: "invalid_proof" });
-    done();
-  });
-
-  test("a failed history insert rolls back the associated business write", async () => {
-    const { db, done } = scriptedDatabase([
-      begin,
-      { query: /^insert into `companies`/, changed: 1 },
-      ...historyAllocation(2),
-      {
-        query: /^insert into `history`.* 3, /,
-        error: { code: "1062", message: "Duplicate version" },
-      },
-      { query: /^ROLLBACK$/ },
-    ]);
-    await expect(
-      db.transaction(async (tx) => {
-        const now = new Date().toISOString();
-        await tx.insert(companies).values({
-          id: "company-id",
-          name: "Test",
-          createdAt: now,
-          updatedAt: now,
-        });
-        await appendVersion(tx, {
-          entity: "company",
-          recordId: "company-id",
-          kind: "edit",
-          data: { name: "Test" },
-          userId: "user-id",
-        });
-      }),
-    ).rejects.toThrow();
     done();
   });
 });

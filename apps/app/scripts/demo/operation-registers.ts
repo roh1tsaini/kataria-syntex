@@ -22,10 +22,8 @@ import {
   fmtKg,
   formatOperationNumber,
   jobWorkReceiveRegisterCriteriaSchema,
-  jobWorkReceiveRecordSchema,
   jobWorkReceiveSaveSchema,
   jobWorkSendCloseSchema,
-  jobWorkSendRecordSchema,
   jobWorkSendRegisterCriteriaSchema,
   jobWorkSendSaveSchema,
   operationCursorSchema,
@@ -37,7 +35,6 @@ import {
   type ChallanRecord,
   type ChallanSeriesSetting,
   type ChallanType,
-  type HistoryKind,
   type JobWorkPendingStatus,
   type JobWorkReceiveRecord,
   type JobWorkSendRecord,
@@ -62,22 +59,13 @@ import {
   assertCustomChallanStandalone,
   buildChallanRecord,
   RegisterError,
-  restoreOperationSnapshot,
 } from "../../src/server/modules/operation-register-rules.ts";
 import type { createDemoRecords } from "./content/records.ts";
 
 const DAY = 86_400_000;
-const historyCutoff = () => new Date(Date.now() - 30 * DAY).toISOString();
+const recycleCutoff = () => new Date(Date.now() - 30 * DAY).toISOString();
 
 type Entry = ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
-type Version = {
-  version: number;
-  kind: HistoryKind;
-  at: string;
-  byName: string;
-  before: Entry | null;
-  data: Entry;
-};
 type DemoColorRecipe = ColorRecipeRecord & { deletedAt: string | null };
 
 /** Pending weight below this reads as nothing left to receive. */
@@ -189,7 +177,7 @@ export function jobWorkSendProgress(
   };
 }
 
-/** Whether two send versions keep the same worker and the same sent rows. */
+/** Whether two send states keep the same worker and the same sent rows. */
 function sameSendRows(
   before: JobWorkSendRecord,
   after: JobWorkSendRecord,
@@ -265,7 +253,6 @@ export function demoOperationRegisters(
       kind: OperationKind;
       record: Entry;
       deletedAt: string | null;
-      versions: Version[];
     }
   >();
   const drafts = new Map<string, ChallanDraftRecord>();
@@ -647,27 +634,9 @@ export function demoOperationRegisters(
   function change(
     kind: OperationKind,
     record: Entry,
-    previous: Entry | null,
-    action: HistoryKind,
     deletedAt: string | null,
   ) {
-    const history = records.get(record.id)?.versions ?? [];
-    records.set(record.id, {
-      kind,
-      record,
-      deletedAt,
-      versions: [
-        {
-          kind: action,
-          version: record.revision,
-          byName: data.user.name,
-          at: record.updatedAt,
-          before: previous,
-          data: record,
-        },
-        ...history,
-      ],
-    });
+    records.set(record.id, { kind, record, deletedAt });
   }
 
   function activeRecords(company: string, kind: OperationKind): Entry[] {
@@ -858,16 +827,6 @@ export function demoOperationRegisters(
       kind: seed.kind,
       record: seed.record,
       deletedAt: null,
-      versions: [
-        {
-          version: seed.record.revision,
-          kind: "create",
-          at: seed.record.updatedAt,
-          byName: data.user.name,
-          before: null,
-          data: seed.record,
-        },
-      ],
     });
     const series = recordSeries(seed.record);
     const number = recordNumber(seed.record);
@@ -1584,131 +1543,10 @@ export function demoOperationRegisters(
           revision: before.revision + 1,
           updatedAt: new Date().toISOString(),
         };
-        change(kind, record, before, "edit", null);
+        change(kind, record, null);
         return c.json({ id: record.id });
       });
     }
-
-    app.get(`${path}/:id/history`, (c) => {
-      const row = records.get(c.req.param("id") ?? "");
-      if (
-        !row ||
-        row.kind !== kind ||
-        row.deletedAt ||
-        row.record.companyId !== c.req.query("company")
-      ) {
-        return c.json({ error: "not_found" }, 404);
-      }
-      return c.json({ versions: row.versions });
-    });
-
-    app.post(`${path}/:id/versions/:version/restore`, (c) => {
-      const row = records.get(c.req.param("id") ?? "");
-      const versionNum = z.coerce
-        .number()
-        .int()
-        .positive()
-        .safeParse(c.req.param("version"));
-      if (
-        !versionNum.success ||
-        !row ||
-        row.kind !== kind ||
-        row.deletedAt ||
-        row.record.companyId !== c.req.query("company")
-      ) {
-        return c.json(
-          { error: row ? "invalid_request" : "not_found" },
-          row ? 400 : 404,
-        );
-      }
-      const savedVersion = row.versions.find(
-        (v) => v.version === versionNum.data && v.at > historyCutoff(),
-      );
-      if (!savedVersion) return c.json({ error: "not_found" }, 404);
-      const now = new Date().toISOString();
-      let restored: Entry;
-      if (kind === "challan") {
-        restored = restoreOperationSnapshot(
-          kind,
-          row.record,
-          JSON.stringify(savedVersion.data),
-          versionNum.data,
-          now,
-        );
-      } else {
-        const schema =
-          kind === "job_work_send"
-            ? jobWorkSendRecordSchema
-            : jobWorkReceiveRecordSchema;
-        const parsed = schema.safeParse(savedVersion.data);
-        if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-        restored = {
-          ...parsed.data,
-          id: row.record.id,
-          companyId: row.record.companyId,
-          ...(kind === "job_work_send"
-            ? { sendNo: (row.record as JobWorkSendRecord).sendNo }
-            : { receiveNo: (row.record as JobWorkReceiveRecord).receiveNo }),
-          financialYear:
-            row.record.financialYear || financialYearLabel(parsed.data.date),
-          revision: row.record.revision + 1,
-          updatedAt: now,
-          reason: `Restored version ${versionNum.data}`,
-        } as Entry;
-      }
-      if (isChallan(restored)) {
-        restored = {
-          ...restored,
-          ...resolveDemoChallanRefs(restored, {
-            allowDeletedParty: true,
-            allowDeletedColors: true,
-            previousSeriesCode: isChallan(row.record)
-              ? row.record.seriesCode
-              : undefined,
-          }),
-        };
-      } else if (isSend(restored)) {
-        restored = {
-          ...restored,
-          deliveryLocationLabel: resolveDemoDeliveryLocation(
-            restored.jobWorkerId,
-            restored.deliveryLocationId,
-            true,
-            {
-              allowMissing: true,
-              fallbackLabel: restored.deliveryLocationLabel,
-            },
-          ),
-        };
-        // A restored send keeps its worker and rows while receives link it.
-        if (isSend(row.record)) assertSendEditSafe(row.record, restored);
-      } else if (isReceive(restored)) {
-        const linkedSends = validateSendLinks(
-          restored.companyId,
-          restored.jobWorkerId,
-          restored.sendLinks,
-          isReceive(row.record) ? row.record.sendLinks : [],
-        );
-        restored = {
-          ...restored,
-          deliveryLocationLabel: resolveDemoDeliveryLocation(
-            restored.jobWorkerId,
-            restored.deliveryLocationId,
-            true,
-            {
-              allowMissing: true,
-              fallbackLabel: restored.deliveryLocationLabel,
-            },
-          ),
-          sendLinks: linkedSends.map((send) => ({
-            sendId: send.id,
-            sendNo: send.sendNo,
-          })),
-        };
-      }
-      change(kind, restored, row.record, "restore", null);
-      return c.json({ id: restored.id });
-    });
 
     app.get(`${path}/:id`, (c) => {
       const row = records.get(c.req.param("id") ?? "");
@@ -1944,11 +1782,11 @@ export function demoOperationRegisters(
                   revision: before.revision + 1,
                   updatedAt: now,
                 };
-                change("job_work_send", closed, before, "edit", null);
+                change("job_work_send", closed, null);
               }
             }
           }
-          change(kind, record, old, old ? "edit" : "create", null);
+          change(kind, record, null);
           if (draftId) drafts.delete(draftId);
           return { id };
         },
@@ -1984,8 +1822,6 @@ export function demoOperationRegisters(
           updatedAt: now,
           revision: row.record.revision + 1,
         },
-        row.record,
-        "delete",
         now,
       );
       return c.body(null, 204);
@@ -2004,7 +1840,7 @@ export function demoOperationRegisters(
         !row ||
         row.kind !== kind ||
         !row.deletedAt ||
-        row.deletedAt <= historyCutoff() ||
+        row.deletedAt <= recycleCutoff() ||
         row.record.companyId !== company.data
       ) {
         return c.json({ error: "not_found" }, 404);
@@ -2031,7 +1867,7 @@ export function demoOperationRegisters(
           sendNo: send.sendNo,
         }));
       }
-      change(kind, record, null, "restore", null);
+      change(kind, record, null);
       return c.json({ status: "restored" });
     });
   }
@@ -2164,7 +2000,7 @@ export function demoOperationRegisters(
   });
   app.post("/recycle-bin/color_recipe/:id/restore", (c) => {
     const row = colorRecipes.find((recipe) => recipe.id === c.req.param("id"));
-    if (!row || !row.deletedAt || row.deletedAt <= historyCutoff()) {
+    if (!row || !row.deletedAt || row.deletedAt <= recycleCutoff()) {
       return c.json({ error: "not_found" }, 404);
     }
     const fields = colorRecipeFields({
@@ -2183,14 +2019,12 @@ export function demoOperationRegisters(
   });
 
   const deadline = (at: string) =>
-    new Date(
-      Date.parse(at) + (Date.now() - Date.parse(historyCutoff())),
-    ).toISOString();
+    new Date(Date.parse(at) + 30 * DAY).toISOString();
 
   function recycleItems(company?: string): RecycleItem[] {
     const items: RecycleItem[] = [];
     for (const row of records.values()) {
-      if (!row.deletedAt || row.deletedAt <= historyCutoff()) continue;
+      if (!row.deletedAt || row.deletedAt <= recycleCutoff()) continue;
       const record = row.record;
       if (company !== undefined && record.companyId !== company) continue;
       items.push({
@@ -2210,7 +2044,7 @@ export function demoOperationRegisters(
       });
     }
     for (const row of colorRecipes) {
-      if (!row.deletedAt || row.deletedAt <= historyCutoff()) continue;
+      if (!row.deletedAt || row.deletedAt <= recycleCutoff()) continue;
       const live = presentColorRecipe(row);
       items.push({
         entity: "color_recipe",

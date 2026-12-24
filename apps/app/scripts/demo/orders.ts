@@ -19,7 +19,6 @@ import {
   type OrderLinkedRecord,
   type OrderProgress,
   type OrderRecord,
-  type OrderHistoryVersion,
   type OrderInput,
   type RecycleItem,
 } from "@kataria-syntex/shared";
@@ -33,13 +32,11 @@ import {
 type DemoOrder = {
   order: OrderRecord;
   deletedAt: string | null;
-  versions: OrderHistoryVersion[];
 };
 type Data = ReturnType<typeof createDemoRecords>;
 type Operations = ReturnType<typeof demoOperationRegisters>;
 type MasterLookup = {
   findMaster: (id: string) => MasterRecord | null;
-  allMasters: () => MasterRecord[];
 };
 const day = 86_400_000;
 
@@ -51,7 +48,6 @@ export function demoOrdersApi(
   const findMaster =
     masters?.findMaster ??
     ((id: string) => data.masters.find((master) => master.id === id) ?? null);
-  const allMasters = masters?.allMasters ?? (() => data.masters);
   const app = new Hono();
   const orders: DemoOrder[] = [];
   const counters = new Map<string, number>();
@@ -64,21 +60,6 @@ export function demoOrdersApi(
       expiresAt: number;
     }
   >();
-  const snapshot = (value: OrderRecord) => structuredClone(value);
-  function version(
-    row: DemoOrder,
-    kind: OrderHistoryVersion["kind"],
-    before: OrderRecord | null,
-  ) {
-    row.versions.unshift({
-      version: (row.versions[0]?.version ?? 0) + 1,
-      kind,
-      byName: data.user.name,
-      at: new Date().toISOString(),
-      data: snapshot(row.order),
-      before,
-    });
-  }
   function resolve(
     input: OrderInput,
     old?: OrderRecord,
@@ -203,8 +184,7 @@ export function demoOrdersApi(
       createdAt: now,
       updatedAt: now,
     });
-    const row = { order, deletedAt: null, versions: [] } satisfies DemoOrder;
-    version(row, "create", null);
+    const row = { order, deletedAt: null } satisfies DemoOrder;
     orders.push(row);
     return row;
   }
@@ -226,9 +206,6 @@ export function demoOrdersApi(
         statusChangedAt: row.order.updatedAt,
       }));
     row.order.status = deriveOrderStatus(row.order.lines);
-    const initialVersion = row.versions[0];
-    if (initialVersion)
-      row.versions[0] = { ...initialVersion, data: snapshot(row.order) };
   }
   const find = (id: string) =>
     orders.find((r) => r.order.id === id && !r.deletedAt);
@@ -581,33 +558,6 @@ export function demoOrdersApi(
       result: op.result,
     });
   });
-  app.get("/:id/history", (c) => {
-    const company = companyQuery(c);
-    if (!company.success) return c.json({ error: "invalid_request" }, 400);
-    const row = findInCompany(c.req.param("id"), company.data);
-    if (!row) return c.json({ error: "not_found" }, 404);
-    const all = allMasters();
-    const partyNames: Record<string, string> = Object.fromEntries(
-      data.parties.map((p) => [p.id, p.name]),
-    );
-    const colorNames: Record<string, string> = {};
-    const locationNames: Record<string, string> = {};
-    for (const master of all) {
-      if (master.kind === "party") {
-        partyNames[master.id] = master.name;
-        for (const location of master.locations)
-          locationNames[location.id] = location.address;
-      } else if (master.kind === "color") {
-        colorNames[master.id] = master.name;
-      }
-    }
-    return c.json({
-      versions: row.versions,
-      partyNames,
-      colorNames,
-      locationNames,
-    });
-  });
   app.get("/:id", (c) => {
     const row = find(c.req.param("id"));
     if (
@@ -665,8 +615,7 @@ export function demoOrdersApi(
       return c.json({ error: "order_revision_conflict" }, 409);
     const names = resolve(parsed.data, row.order);
     if (!names) return c.json({ error: "invalid_request" }, 400);
-    const before = snapshot(row.order),
-      { revision: _revision, ...input } = parsed.data;
+    const { revision: _revision, ...input } = parsed.data;
     row.order = {
       ...row.order,
       ...input,
@@ -675,7 +624,6 @@ export function demoOrdersApi(
       revision: row.order.revision + 1,
       updatedAt: new Date().toISOString(),
     };
-    version(row, "edit", before);
     return c.json(envelope(row.order));
   });
   app.post("/:id/status", async (c) => {
@@ -701,8 +649,7 @@ export function demoOrdersApi(
       !action.cancelScope
     )
       return c.json({ error: "invalid_order_transition" }, 409);
-    const before = snapshot(row.order),
-      now = new Date().toISOString();
+    const now = new Date().toISOString();
     let changed = 0;
     const lines = row.order.lines.map((l) => {
       const change =
@@ -742,7 +689,6 @@ export function demoOrdersApi(
     row.order.statusChangedAt = now;
     row.order.updatedAt = now;
     row.order.revision++;
-    version(row, "edit", before);
     return c.json(envelope(row.order));
   });
   app.delete("/:id", async (c) => {
@@ -765,29 +711,10 @@ export function demoOrdersApi(
       return c.json({ error: "invalid_request" }, 400);
     if (revision !== row.order.revision)
       return c.json({ error: "order_revision_conflict" }, 409);
-    const before = snapshot(row.order);
     row.deletedAt = new Date().toISOString();
     row.order.revision++;
     row.order.updatedAt = row.deletedAt;
-    version(row, "delete", before);
     return c.body(null, 204);
-  });
-  app.post("/:id/versions/:version/restore", (c) => {
-    const company = companyQuery(c);
-    if (!company.success) return c.json({ error: "invalid_request" }, 400);
-    const row = findInCompany(c.req.param("id"), company.data);
-    const old = row?.versions.find(
-      (v) => String(v.version) === c.req.param("version"),
-    );
-    if (!row || !old) return c.json({ error: "not_found" }, 404);
-    const before = snapshot(row.order);
-    row.order = {
-      ...snapshot(old.data),
-      revision: row.order.revision + 1,
-      updatedAt: new Date().toISOString(),
-    };
-    version(row, "restore", before);
-    return c.json(envelope(row.order));
   });
   function recycleItems(company?: string): RecycleItem[] {
     const cutoff = Date.now() - 30 * day;
@@ -821,11 +748,9 @@ export function demoOrdersApi(
         (company === undefined || r.order.companyId === company),
     );
     if (!row) return false;
-    const before = snapshot(row.order);
     row.deletedAt = null;
     row.order.revision++;
     row.order.updatedAt = new Date().toISOString();
-    version(row, "restore", before);
     return true;
   }
   return {

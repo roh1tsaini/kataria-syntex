@@ -15,11 +15,7 @@ import {
   masterInputSchema,
   normalizeMasterNameKey,
 } from "@kataria-syntex/shared/masters";
-import type {
-  MasterInput,
-  MasterRecord,
-  MasterVersion,
-} from "@kataria-syntex/shared/masters";
+import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 import {
   appSettings,
   colors,
@@ -30,7 +26,6 @@ import {
   tareItems,
 } from "../db/schema";
 import { type Database, type Db, type Transaction } from "../lib/db";
-import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { masterInputsEqual, normalizedMasterInput } from "./master-equality";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
@@ -192,46 +187,6 @@ export async function listMasters(
   }
 }
 
-function historyMasterInput(kind: MasterKind, text: string): MasterInput {
-  const raw: unknown = JSON.parse(text);
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new MasterError("invalid_request");
-  }
-  const parsed = masterInputSchema.safeParse({ ...raw, kind });
-  if (!parsed.success) throw new MasterError("invalid_request");
-  return parsed.data;
-}
-
-function nullableHistoryMasterInput(
-  kind: MasterKind,
-  text: string,
-): MasterInput | null {
-  return text === "null" ? null : historyMasterInput(kind, text);
-}
-
-export async function masterHistory(
-  db: Db,
-  kind: MasterKind,
-  id: string,
-): Promise<MasterVersion[]> {
-  const rows = await listVersions(db, kind, id);
-  return rows.map((row) => ({
-    version: row.version,
-    kind:
-      row.kind === "create" || row.kind === "restore" || row.kind === "delete"
-        ? row.kind
-        : "edit",
-    at: row.at,
-    byName: row.byName ?? "System",
-    // Earlier inline-created records have only name.
-    data: historyMasterInput(kind, row.data),
-    before:
-      row.beforeData === null
-        ? undefined
-        : nullableHistoryMasterInput(kind, row.beforeData),
-  }));
-}
-
 const MASTER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
@@ -287,9 +242,7 @@ export async function saveMaster(
   input: MasterInput,
   auth: AuthContext,
   id?: string,
-  restoreVersion?: number,
 ): Promise<MasterRecord> {
-  const userId = auth.userId;
   const recordId = id ?? generateId();
   const table = tableFor(input.kind);
   return businessTransaction(db, auth, async (tx) => {
@@ -307,20 +260,9 @@ export async function saveMaster(
       if (!locked[0]) throw new MasterError("not_found");
     }
     const current = id ? (await listMasters(tx, input.kind, id))[0] : undefined;
-    if (restoreVersion !== undefined) {
-      const version = await retainedVersion(
-        tx,
-        input.kind,
-        recordId,
-        restoreVersion,
-      );
-      if (!version) throw new MasterError("not_found");
-      input = historyMasterInput(input.kind, version.data);
-    } else {
-      input = normalizedMasterInput(input);
-      if (current && masterInputsEqual(input, current)) {
-        return current;
-      }
+    input = normalizedMasterInput(input);
+    if (current && masterInputsEqual(input, current)) {
+      return current;
     }
     await assertMasterNameAvailable(tx, input.kind, input.name, id);
     const common = { name: input.name, updatedAt: now };
@@ -415,14 +357,6 @@ export async function saveMaster(
         break;
       }
     }
-    await appendVersion(tx, {
-      entity: input.kind,
-      recordId,
-      kind: restoreVersion !== undefined ? "restore" : id ? "edit" : "create",
-      data: input,
-      before: current ? masterInputSchema.parse(current) : null,
-      userId,
-    });
     return { ...input, id: recordId };
   });
 }
@@ -491,14 +425,6 @@ export async function deleteMaster(
           .where(eq(tareItems.id, id));
         break;
     }
-    await appendVersion(tx, {
-      entity: kind,
-      recordId: id,
-      kind: "delete",
-      data: masterInputSchema.parse(current),
-      before: masterInputSchema.parse(current),
-      userId: auth.userId,
-    });
   });
 }
 
@@ -561,14 +487,6 @@ export async function restoreMaster(
     }
     const restored = (await listMasters(tx, kind, id))[0];
     if (!restored) throw new MasterError("not_found");
-    await appendVersion(tx, {
-      entity: kind,
-      recordId: id,
-      kind: "restore",
-      data: masterInputSchema.parse(restored),
-      before: null,
-      userId: auth.userId,
-    });
     return restored;
   });
 }

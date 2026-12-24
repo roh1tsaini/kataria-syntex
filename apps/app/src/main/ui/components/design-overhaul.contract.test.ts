@@ -12,9 +12,9 @@ import {
  * Contracts for the design-system rules the overhaul introduced.
  *
  * Each check names a rule that spans several files, so a later edit cannot
- * quietly undo it in one of them: the sort pickers, the history diff's created
- * tint, the scanner's theme-invariant dim, the forced-colors coverage of the
- * Appearance choices, and the single source of colour tokens.
+ * quietly undo it in one of them: the sort pickers, the scanner's
+ * theme-invariant dim, the forced-colors coverage of the Appearance choices,
+ * and the single source of colour tokens.
  */
 
 const here = import.meta.dirname;
@@ -227,21 +227,6 @@ test("one label closes one direction pair", () => {
   );
 });
 
-test("a creation in the history diff carries the created tint", () => {
-  const diff = readSource("history-diff.css");
-  expect(
-    ruleBlock(diff, ".history-diff-created .history-diff-values"),
-    "a creation reads as one column of new values",
-  ).toContain("grid-template-columns: minmax(0, 1fr);");
-  const tint = ruleBlock(diff, ".history-diff-created .history-diff-after");
-  expect(tint, "the created value takes the success surface").toContain(
-    "background: var(--success-soft);",
-  );
-  expect(tint, "the created value takes the success ink").toContain(
-    "color: var(--success);",
-  );
-});
-
 test("the scanner dims with its own theme-invariant scrim", () => {
   const scanner = readSource("..", "styles", "camera-scanner.css");
   expect(
@@ -412,7 +397,7 @@ test("row actions are one solid three-dot menu, never inline groups", () => {
 
   // The retired inline-action machinery is gone from every stylesheet and
   // component: no two-group rows, no container-cap rule that switched them,
-  // no pinned capsule beside the menu, and no master-card history button.
+  // and no pinned capsule beside the menu.
   for (const path of sourceFiles(mainDir, [".css", ".tsx"])) {
     const source = readFileSync(path, "utf8");
     const name = path.slice(mainDir.length + 1);
@@ -422,7 +407,6 @@ test("row actions are one solid three-dot menu, never inline groups", () => {
       "register-row-action-pinned",
       "pinnedCount",
       "PinnedRegisterAction",
-      "master-card-history",
     ]) {
       expect(source, `${name} keeps no ${gone}`).not.toContain(gone);
     }

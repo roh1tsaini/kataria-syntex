@@ -51,6 +51,5 @@
     // are configured; an empty string reads as unset everywhere (the login
     // challenge fails closed and the client renders no widget).
     "TURNSTILE_SITE_KEY": "",
-    "HISTORY_PURGE_ENABLED": "false",
   },
 }

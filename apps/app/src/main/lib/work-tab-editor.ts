@@ -5,7 +5,7 @@ import { workTabPath } from "./work-route";
  *
  * Each key identifies one editable record, not one route, so two tabs can
  * keep the same register open for different records while one record never
- * has two editors at once. View, history and other read-only layers claim
+ * has two editors at once. View, series and other read-only layers claim
  * nothing. New blank forms have no record yet, so separate new forms stay
  * independent.
  *

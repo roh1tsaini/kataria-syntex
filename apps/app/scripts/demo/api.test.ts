@@ -608,7 +608,7 @@ const receiveFields = (overrides: object = {}) => ({
 });
 
 describe("demo job work and linked operations", () => {
-  test("job work sends carry sample pending work, number, close, history and recycle bin", async () => {
+  test("job work sends carry sample pending work, number, close and recycle bin", async () => {
     const api = createDemoApi();
     const me = await (await api.request("/api/auth/me")).json();
     expect(me.user).toEqual({
@@ -695,13 +695,6 @@ describe("demo job work and linked operations", () => {
     ).json()) as typeof detail;
     expect(detail.record.closedManually).toBe(true);
     expect(detail.record.pendingStatus).toBe("completed");
-
-    const history = (await (
-      await api.request(
-        `/api/job-work/sends/${id}/history?company=demo-company`,
-      )
-    ).json()) as { versions: unknown[] };
-    expect(history.versions).toHaveLength(2);
 
     const deleted = await api.request(
       `/api/job-work/sends/${id}?company=demo-company`,
@@ -1968,7 +1961,7 @@ describe("demo job work and linked operations", () => {
     );
   });
 
-  test("repeated send close and reopen calls keep the revision and history unchanged", async () => {
+  test("repeated send close and reopen calls keep the revision unchanged", async () => {
     const api = createDemoApi();
     const created = await api.request("/api/job-work/sends", {
       method: "POST",
@@ -1991,40 +1984,30 @@ describe("demo job work and linked operations", () => {
       const detail = (await (
         await api.request(`/api/job-work/sends/${id}?company=demo-company`)
       ).json()) as { record: { revision: number; closedManually: boolean } };
-      const history = (await (
-        await api.request(
-          `/api/job-work/sends/${id}/history?company=demo-company`,
-        )
-      ).json()) as { versions: unknown[] };
       return {
         revision: detail.record.revision,
         closedManually: detail.record.closedManually,
-        history: history.versions.length,
       };
     };
     expect((await close(1, true)).status).toBe(200);
     expect(await read()).toEqual({
       revision: 2,
       closedManually: true,
-      history: 2,
     });
     expect((await close(2, true)).status).toBe(200);
     expect(await read()).toEqual({
       revision: 2,
       closedManually: true,
-      history: 2,
     });
     expect((await close(2, false)).status).toBe(200);
     expect(await read()).toEqual({
       revision: 3,
       closedManually: false,
-      history: 3,
     });
     expect((await close(3, false)).status).toBe(200);
     expect(await read()).toEqual({
       revision: 3,
       closedManually: false,
-      history: 3,
     });
   });
 });

@@ -1,7 +1,6 @@
 import type { ApiCode } from "@kataria-syntex/shared/errors";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
-  challanRecordSchema,
   jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
 } from "@kataria-syntex/shared/challan";
@@ -189,66 +188,4 @@ export function buildJobWorkReceiveRecord(
     ),
     totalNetKg: roundKg3(weights.reduce((total, row) => total + row.netKg, 0)),
   });
-}
-
-export function restoreOperationSnapshot(
-  kind: OperationKind,
-  live: OperationRecord,
-  rawSnapshot: string,
-  version: number,
-  now: string,
-): OperationRecord {
-  let parsedSnapshot: unknown;
-  try {
-    parsedSnapshot = JSON.parse(rawSnapshot);
-  } catch {
-    throw new RegisterError("invalid_request", 400);
-  }
-  if (kind === "challan" && "challanNo" in live) {
-    const parsed = challanRecordSchema.safeParse(parsedSnapshot);
-    if (!parsed.success) throw new RegisterError("invalid_request", 400);
-    assertCustomChallanStandalone(parsed.data);
-    return {
-      ...parsed.data,
-      id: live.id,
-      companyId: live.companyId,
-      challanNo: live.challanNo,
-      seriesCode: live.seriesCode,
-      challanType: live.challanType,
-      financialYear: live.financialYear || financialYearLabel(live.date),
-      revision: live.revision + 1,
-      updatedAt: now,
-      reason: `Restored version ${version}`,
-    };
-  }
-  if (kind === "job_work_send" && "sendNo" in live) {
-    const parsed = jobWorkSendRecordSchema.safeParse(parsedSnapshot);
-    if (!parsed.success) throw new RegisterError("invalid_request", 400);
-    return {
-      ...parsed.data,
-      id: live.id,
-      companyId: live.companyId,
-      sendNo: live.sendNo,
-      closedManually: live.closedManually,
-      financialYear: live.financialYear || financialYearLabel(live.date),
-      revision: live.revision + 1,
-      updatedAt: now,
-      reason: `Restored version ${version}`,
-    };
-  }
-  if (kind === "job_work_receive" && "receiveNo" in live) {
-    const parsed = jobWorkReceiveRecordSchema.safeParse(parsedSnapshot);
-    if (!parsed.success) throw new RegisterError("invalid_request", 400);
-    return {
-      ...parsed.data,
-      id: live.id,
-      companyId: live.companyId,
-      receiveNo: live.receiveNo,
-      financialYear: live.financialYear || financialYearLabel(live.date),
-      revision: live.revision + 1,
-      updatedAt: now,
-      reason: `Restored version ${version}`,
-    };
-  }
-  throw new RegisterError("invalid_request", 400);
 }

@@ -7,7 +7,6 @@ import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import {
   deleteMaster,
   listMasters,
-  masterHistory,
   masterInputsEqual,
   restoreMaster,
   saveMaster,
@@ -195,7 +194,7 @@ describe("masterInputsEqual", () => {
 });
 
 describe("saveMaster no-change guard", () => {
-  test("ignores an unchanged company edit with no update and no history write", async () => {
+  test("ignores an unchanged company edit with no update", async () => {
     const companyRow = {
       id: "comp-1",
       name: "Kataria Syntex",
@@ -241,7 +240,7 @@ describe("saveMaster no-change guard", () => {
     done();
   });
 
-  test("ignores an unchanged color edit with no update and no history write", async () => {
+  test("ignores an unchanged color edit with no update", async () => {
     const colorRow = {
       id: "color-1",
       name: "Maroon",
@@ -271,7 +270,7 @@ describe("saveMaster no-change guard", () => {
     done();
   });
 
-  test("commits a real color rename and appends a new history version", async () => {
+  test("commits a real color rename", async () => {
     const colorRow = {
       id: "color-1",
       name: "Maroon",
@@ -285,8 +284,6 @@ describe("saveMaster no-change guard", () => {
       if (/^select .*`colors`.*for update$/.test(query))
         return rowStep(/./, { id: "color-1" });
       if (/^select .*`colors`/.test(query)) return rowStep(/./, colorRow);
-      if (/^select .*history_version_counters.*for update$/.test(query))
-        return rowStep(/./, { last_version: 2, legacy_max: 0 });
       return undefined;
     });
     const submitted = masterInputSchema.parse({
@@ -301,13 +298,9 @@ describe("saveMaster no-change guard", () => {
     });
     const update = queries.find((query) => query.startsWith("update `colors`"));
     expect(update).toContain("Maroon 2");
-    const historyInsert = queries.find((query) =>
-      query.startsWith("insert into `history`"),
-    );
-    expect(historyInsert).toContain("Maroon 2");
   });
 
-  test("commits a real company edit and appends a new history version", async () => {
+  test("commits a real company edit", async () => {
     const companyRow = {
       id: "comp-1",
       name: "Kataria Syntex",
@@ -333,19 +326,6 @@ describe("saveMaster no-change guard", () => {
         name: "Kataria Syntex",
       }),
       { query: /^update `companies`/, changed: 1 },
-      {
-        query: /^select .*history_version_counters.*for update$/,
-        rows: [["1", "0"]],
-        types: [
-          { name: "last_version", type: "INT" },
-          { name: "legacy_max", type: "INT" },
-        ],
-      },
-      {
-        query: /^update .history_version_counters.*last_version/,
-        changed: 1,
-      },
-      { query: /^insert into `history`/, changed: 1 },
       commit,
     ]);
     const submitted = masterInputSchema.parse({
@@ -574,29 +554,6 @@ describe("master equality, normalization and register search", () => {
         };
         const q = body.query ?? "";
         partyCalls.push(q);
-        if (/history_version_counters.*for update/i.test(q)) {
-          return Response.json(
-            {
-              rows: [["0", "0"]],
-              types: [
-                { name: "last_version", type: "INT" },
-                { name: "legacy_max", type: "INT" },
-              ],
-              rowsAffected: 0,
-            },
-            { status: 200, headers: { "TiDB-Session": "test-session" } },
-          );
-        }
-        if (/^select .*history.*order by/i.test(q)) {
-          return Response.json(
-            {
-              rows: [],
-              types: [{ name: "version", type: "INT" }],
-              rowsAffected: 0,
-            },
-            { status: 200, headers: { "TiDB-Session": "test-session" } },
-          );
-        }
         if (/^select .*`parties`/.test(q)) {
           return Response.json(
             { rows: [], types: [], rowsAffected: 0 },
@@ -698,8 +655,6 @@ describe("master equality, normalization and register search", () => {
         return rowStep(/./, { id: "tare-1" });
       if (/^select .*from `tare_items`/.test(query))
         return rowStep(/./, tareRow(0.025, "cone"));
-      if (/^select .*history_version_counters.*for update$/.test(query))
-        return rowStep(/./, { last_version: 1, legacy_max: 0 });
       return undefined;
     });
     const created = await saveMaster(
@@ -853,7 +808,7 @@ describe("master equality, normalization and register search", () => {
   });
 });
 
-describe("company master details persistence and history", () => {
+describe("company master details persistence", () => {
   const storedCompanyRow = (overrides: Record<string, string | null>) => ({
     id: "comp-1",
     name: "Kataria Syntex",
@@ -918,8 +873,6 @@ describe("company master details persistence and history", () => {
     const { db, queries } = recordingDatabase((query) => {
       const write = writeSteps().find((step) => step.query.test(query));
       if (write) return write;
-      if (/^select .*history_version_counters.*for update$/.test(query))
-        return rowStep(/./, { last_version: 0, legacy_max: 0 });
       return undefined;
     });
     const saved = await saveMaster(
@@ -954,109 +907,6 @@ describe("company master details persistence and history", () => {
     expect(insert).toContain(storedPhones);
     expect(insert).toContain("office@kataria.example");
     expect(insert).toContain("https://kataria.example");
-    expect(
-      queries.find((query) => query.startsWith("insert into `history`")),
-    ).toContain("office@kataria.example");
-  });
-
-  test("history reads legacy company snapshots without the removed mobile field", async () => {
-    const legacyData = JSON.stringify({
-      kind: "company",
-      name: "Kataria Syntex",
-      address: "Surat",
-      gstin: "",
-      pan: "",
-      mobile: "9876543210",
-    });
-    const { db, done } = scriptedDatabase([
-      {
-        query: /^select .*from `history`.*left join `users`/s,
-        rows: [
-          ["2", "edit", "Owner", "2026-01-02T00:00:00.000Z", legacyData, null],
-        ],
-        types: [
-          { name: "version", type: "INT" },
-          { name: "kind", type: "VARCHAR" },
-          { name: "by_name", type: "VARCHAR" },
-          { name: "at", type: "VARCHAR" },
-          { name: "data", type: "VARCHAR" },
-          { name: "before_data", type: "VARCHAR" },
-        ],
-      },
-    ]);
-    const versions = await masterHistory(db, "company", "comp-1");
-    expect(versions).toHaveLength(1);
-    expect(versions[0]?.data).toMatchObject({
-      kind: "company",
-      phones: [],
-      email: "",
-      website: "",
-    });
-    expect("mobile" in (versions[0]?.data ?? {})).toBe(false);
-    done();
-  });
-
-  test("restore writes company history back with phones, email and website", async () => {
-    const legacyData = JSON.stringify({
-      kind: "company",
-      name: "Kataria Syntex",
-      address: "Old address",
-      gstin: "",
-      pan: "",
-      phones: ["9876543210"],
-    });
-    const { db, queries } = recordingDatabase((query) => {
-      const write = writeSteps().find((step) => step.query.test(query));
-      if (write) return write;
-      if (/^select .*`companies`.*for update$/.test(query))
-        return rowStep(/./, { id: "comp-1" });
-      if (/^select .*`companies`/s.test(query))
-        return rowStep(
-          /./,
-          storedCompanyRow({
-            phones: null,
-            email: null,
-            website: null,
-          }),
-        );
-      if (/^select .*history_version_counters.*for update$/.test(query))
-        return rowStep(/./, { last_version: 3, legacy_max: 0 });
-      if (/^select .*from `history`.*for update$/s.test(query))
-        return rowStep(/./, {
-          data: legacyData,
-          before_data: null,
-          at: "2026-01-02T00:00:00.000Z",
-        });
-      return undefined;
-    });
-    const restored = await saveMaster(
-      db,
-      masterInputSchema.parse({
-        kind: "company",
-        name: "Kataria Syntex",
-      }),
-      businessAuth,
-      "comp-1",
-      2,
-    );
-    expect(restored).toMatchObject({
-      id: "comp-1",
-      kind: "company",
-      address: "Old address",
-      phones: ["9876543210"],
-      email: "",
-      website: "",
-    });
-    const update = queries.find((query) =>
-      query.startsWith("update `companies`"),
-    );
-    expect(update).toContain("`phones`");
-    expect(update).toContain(
-      JSON.stringify(["9876543210"]).replaceAll('"', '\\"'),
-    );
-    expect(update).toContain("`email`");
-    expect(update).toContain("`website`");
-    expect(update).not.toContain("`terms`");
   });
 });
 
@@ -1074,8 +924,6 @@ describe("saveMaster quality concurrency lock", () => {
     return (query: string): Omit<Step, "query"> | undefined => {
       const write = writeSteps().find((step) => step.query.test(query));
       if (write) return write;
-      if (/^select .*`history_version_counters`.*for update$/.test(query))
-        return rowStep(/./, { last_version: 1, legacy_max: 0 });
       // The duplicate-name scan is the read the lock has to queue behind.
       if (/^select `id`, `name` from `qualities`/.test(query)) return undefined;
       if (/^select `id` from `qualities`.*for update$/.test(query))
@@ -1220,9 +1068,6 @@ describe("master duplicate names, delete and restore", () => {
     expect(
       queries.some((query) => query.startsWith("update `companies`")),
     ).toBe(false);
-    expect(
-      queries.some((query) => query.startsWith("insert into `history`")),
-    ).toBe(false);
     const lock = queries.findIndex((query) =>
       /^select `key` from `app_settings`.*for update$/.test(query),
     );
@@ -1240,7 +1085,7 @@ describe("master duplicate names, delete and restore", () => {
     expect(scan).toBeGreaterThan(target);
   });
 
-  test("soft deletes an active master, records history and frees its name", async () => {
+  test("soft deletes an active master and frees its name", async () => {
     const row = {
       id: "qual-1",
       name: "300 LICHI",
@@ -1254,8 +1099,6 @@ describe("master duplicate names, delete and restore", () => {
       if (/^select .*`qualities`.*for update$/.test(query))
         return rowStep(/./, { id: "qual-1" });
       if (/^select .*from `qualities`/.test(query)) return rowStep(/./, row);
-      if (/^select .*history_version_counters.*for update$/.test(query))
-        return rowStep(/./, { last_version: 1, legacy_max: 0 });
       return undefined;
     });
     await expect(
@@ -1266,11 +1109,6 @@ describe("master duplicate names, delete and restore", () => {
     );
     expect(update).toContain("`deleted_at`");
     expect(update).toContain("`updated_at`");
-    const history = queries.find((query) =>
-      query.startsWith("insert into `history`"),
-    );
-    expect(history).toContain("delete");
-    expect(history).toContain("300 LICHI");
   });
 
   test("restore rejects expired, duplicate and missing deleted masters", async () => {
@@ -1308,8 +1146,6 @@ describe("master duplicate names, delete and restore", () => {
             updated_at: recent,
             deleted_at: null,
           });
-        if (/^select .*history_version_counters.*for update$/.test(query))
-          return rowStep(/./, { last_version: 1, legacy_max: 0 });
         return undefined;
       });
 
@@ -1345,10 +1181,6 @@ describe("master duplicate names, delete and restore", () => {
       query.startsWith("update `qualities`"),
     );
     expect(restoreUpdate).toContain("`deleted_at` = null");
-    const restoreHistory = restoredDb.queries.find((query) =>
-      query.startsWith("insert into `history`"),
-    );
-    expect(restoreHistory).toContain("restore");
     const restoreLock = restoredDb.queries.findIndex((query) =>
       /^select `key` from `app_settings`.*for update$/.test(query),
     );

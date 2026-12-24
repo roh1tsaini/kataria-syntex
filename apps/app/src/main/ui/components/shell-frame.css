@@ -91,7 +91,7 @@
    still lands on it, but paints as a clipped 1px label anchored to the
    header's own corner. `.shell-tab-page` wraps every wide tabbed page, so
    phone pages, untabbed wide pages and Settings keep their full heading, and
-   `.work-page-heading` keeps the heading of a form, details or history page
+   `.work-page-heading` keeps the heading of a form or details page
    that opens inside a tab. */
 @media (width >= 768px) {
   .shell-tab-page .page-header:not(.work-page-heading .page-header) {

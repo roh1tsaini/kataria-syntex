@@ -3,7 +3,6 @@ import {
   orderEnvelopeSchema,
   orderPageSchema,
   orderDuplicateCheckResponseSchema,
-  orderHistoryPayloadSchema,
   orderCreateOperationLookupSchema,
 } from "@kataria-syntex/shared";
 import { orderOptionsPageSchema } from "@kataria-syntex/shared/orders";
@@ -141,7 +140,7 @@ describe("demo orders", () => {
     ).order;
     expect(order.status).toBe("open");
   });
-  test("creates once, checks duplicates, edits, changes status, restores history and recycles", async () => {
+  test("creates once, checks duplicates, edits, changes status and recycles", async () => {
     const api = createDemoApi(),
       reference = headers();
     const initial = orderPageSchema.parse(
@@ -233,20 +232,7 @@ describe("demo orders", () => {
     );
     order = orderEnvelopeSchema.parse(await update.json()).order;
     expect(order.lines[0]?.status).toBe("completed");
-    const history = orderHistoryPayloadSchema.parse(
-      await (
-        await api.request(
-          `/api/orders/${order.id}/history?company=demo-company`,
-        )
-      ).json(),
-    );
-    expect(history.versions).toHaveLength(3);
-    const restored = await api.request(
-      `/api/orders/${order.id}/versions/1/restore?company=demo-company`,
-      { method: "POST" },
-    );
-    order = orderEnvelopeSchema.parse(await restored.json()).order;
-    expect(order.notes).toBeNull();
+    expect(order.notes).toBe("Updated");
     const stale = await api.request(
       `/api/orders/${order.id}?company=demo-company&revision=1`,
       {
@@ -493,8 +479,6 @@ describe("demo orders", () => {
     for (const [method, path, body] of [
       ["PUT", `/api/orders/${order.id}`, updateBody],
       ["POST", `/api/orders/${order.id}/status`, statusBody],
-      ["GET", `/api/orders/${order.id}/history`, undefined],
-      ["POST", `/api/orders/${order.id}/versions/1/restore`, undefined],
       [
         "DELETE",
         `/api/orders/${order.id}?revision=${order.revision}`,

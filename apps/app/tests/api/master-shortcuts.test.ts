@@ -54,17 +54,6 @@ function writeReplies(writes: Response[]) {
   ];
 }
 
-/** History version allocation replies appended by every master save. */
-function versionReplies() {
-  return [
-    reply(),
-    reply(),
-    reply({ last_version: 0, legacy_max: 0 }),
-    reply(),
-    reply(),
-  ];
-}
-
 const partyResponseSchema = object({
   party: object({
     id: string(),
@@ -94,8 +83,6 @@ describe("master shortcut creation through the full app", () => {
       reply(),
       reply(),
       reply(),
-      ...versionReplies(),
-      reply(),
     ]))
       transport.mockResolvedValueOnce(item);
     const response = await post("/api/parties", { name: "Supplier Co" });
@@ -104,7 +91,7 @@ describe("master shortcut creation through the full app", () => {
     expect(body.party.name).toBe("Supplier Co");
     expect(typeof body.party.id).toBe("string");
     expect(body.party.locations).toEqual([]);
-    expect(transport).toHaveBeenCalledTimes(17);
+    expect(transport).toHaveBeenCalledTimes(11);
   });
 
   test("POST /api/parties stores a delivery address as the first location", async () => {
@@ -116,8 +103,6 @@ describe("master shortcut creation through the full app", () => {
       reply(),
       reply(),
       reply(),
-      reply(),
-      ...versionReplies(),
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
@@ -137,7 +122,7 @@ describe("master shortcut creation through the full app", () => {
         /insert into `locations`/.test(String(call[1]?.body ?? "")),
       ),
     ).toBe(true);
-    expect(transport).toHaveBeenCalledTimes(18);
+    expect(transport).toHaveBeenCalledTimes(12);
   });
 
   test("POST /api/parties treats a blank delivery address as no location", async () => {
@@ -149,8 +134,6 @@ describe("master shortcut creation through the full app", () => {
       reply(),
       reply(),
       reply(),
-      ...versionReplies(),
-      reply(),
     ]))
       transport.mockResolvedValueOnce(item);
     const response = await post("/api/parties", {
@@ -160,7 +143,7 @@ describe("master shortcut creation through the full app", () => {
     expect(response.status).toBe(201);
     const body = partyResponseSchema.parse(await response.json());
     expect(body.party.locations).toEqual([]);
-    expect(transport).toHaveBeenCalledTimes(17);
+    expect(transport).toHaveBeenCalledTimes(11);
   });
 
   test("POST /api/qualities creates a quality from a name", async () => {
@@ -170,7 +153,6 @@ describe("master shortcut creation through the full app", () => {
       reply({ key: "lock:master:quality" }),
       reply(),
       reply(),
-      ...versionReplies(),
       reply(),
     ]))
       transport.mockResolvedValueOnce(item);
@@ -178,7 +160,7 @@ describe("master shortcut creation through the full app", () => {
     expect(response.status).toBe(201);
     const body = qualityResponseSchema.parse(await response.json());
     expect(body.quality.name).toBe("2/40");
-    expect(transport).toHaveBeenCalledTimes(15);
+    expect(transport).toHaveBeenCalledTimes(10);
   });
 
   test.each(["/api/parties", "/api/qualities"])(

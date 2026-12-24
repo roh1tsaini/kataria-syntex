@@ -707,7 +707,7 @@ for (const theme of THEMES) {
     expect(sendBody.record.closedManually).toBe(true);
   });
 
-  test(`${theme}: Job Work Challan details close and reopen, print and keep change history`, async ({
+  test(`${theme}: Job Work Challan details close, reopen and print`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
@@ -761,19 +761,6 @@ for (const theme of THEMES) {
       "Job Work Challan",
     );
     expect((await readCapturedPrints(page)).join("\n")).toContain("JW1-1");
-
-    await chooseMoreAction(
-      page,
-      "More Job Work Challan actions",
-      "Change history",
-    );
-    const history = page.locator('[data-work-page="job-work-history"]');
-    await expect(history).toBeVisible();
-    await expect(history.getByText("Version 1", { exact: true })).toBeVisible();
-    await expect(history.getByText("Created", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(history).toBeHidden();
-    await expect(detail).toBeVisible();
   });
 
   test(`${theme}: a deleted send waits in the recycle bin and restores`, async ({

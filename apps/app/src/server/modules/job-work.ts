@@ -21,8 +21,7 @@ import {
 } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import { caseRowValues } from "../lib/case-row-values";
-import { appendVersion, appendVersions } from "../lib/history";
-import { bulkRowBytes, chunkBounded } from "../lib/history-counters";
+import { bulkRowBytes, chunkBounded } from "../lib/bulk-write";
 import { RegisterError } from "./operation-register-rules";
 
 /**
@@ -265,7 +264,7 @@ export async function validateSendLinks(
   return sends;
 }
 
-/** Whether two send versions keep the same worker and the same sent rows. */
+/** Whether two send states keep the same worker and the same sent rows. */
 function sameSendRows(
   before: JobWorkSendRecord,
   after: JobWorkSendRecord,
@@ -306,16 +305,13 @@ export async function assertSendEditSafe(
 }
 
 /**
- * Close linked sends inside the receive transaction, with one version each.
- * The record writes, the version allocation and the history append all run as
+ * Close linked sends inside the receive transaction. The record writes run as
  * bounded bulk statements inside the same sequential transaction, so closing
  * the 50 sends a receive can link costs a flat handful of round trips instead
- * of four to six per send. Version numbering, the before/after snapshots and
- * the rollback atomicity are exactly the single-row behavior.
+ * of four to six per send.
  */
 export async function closeSends(
   tx: Transaction,
-  userId: string,
   sends: readonly JobWorkSendRecord[],
   now: string,
 ): Promise<void> {
@@ -351,17 +347,6 @@ export async function closeSends(
         ),
       );
   }
-  await appendVersions(
-    tx,
-    records.map((record) => ({
-      entity: "job_work_send",
-      recordId: record.before.id,
-      kind: "edit" as const,
-      before: record.before,
-      data: record.after,
-      userId,
-    })),
-  );
 }
 
 /** A send leaves the bin or is binned only when no live receive names it. */
@@ -592,14 +577,6 @@ export async function closeJobWorkSend(
       .update(operationRecords)
       .set({ data: JSON.stringify(record), updatedAt: now })
       .where(eq(operationRecords.id, id));
-    await appendVersion(tx, {
-      entity: "job_work_send",
-      recordId: id,
-      kind: "edit",
-      before: previous,
-      data: record,
-      userId: auth.userId,
-    });
     return { id };
   });
 }

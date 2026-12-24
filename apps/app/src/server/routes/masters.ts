@@ -1,16 +1,14 @@
 import { Hono } from "hono";
-import { coerce, object, string } from "zod";
+import { object, string } from "zod";
 import {
   masterInputSchema,
   masterKindSchema,
-  newMaster,
 } from "@kataria-syntex/shared/masters";
 import {
   masterRegisterCriteriaSchema,
   masterRegisterCursorSchema,
 } from "@kataria-syntex/shared/register-page";
 import { requireAuth } from "../auth/session";
-import { HistoryError } from "../lib/history";
 import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";
 import { readJson } from "../lib/validate";
@@ -20,7 +18,6 @@ import {
   deleteMaster,
   listMasters,
   listPartyMasters,
-  masterHistory,
   MasterError,
   saveMaster,
 } from "../modules/masters";
@@ -33,8 +30,6 @@ const paramsSchema = object({
 export const mastersRoute = new Hono<AuthEnv>();
 mastersRoute.use("*", requireAuth);
 mastersRoute.onError((error, c) => {
-  if (error instanceof HistoryError)
-    return c.json({ error: error.code }, error.status);
   if (error instanceof MasterError)
     return apiError(c, error.code, error.status);
   throw error;
@@ -50,8 +45,8 @@ mastersRoute.get("/:kind", async (c) => {
         : await listMasters(db, kind.data, undefined),
   });
 });
-// Register and history reads serve the Masters workspace; the picker lists
-// and detail above stay available for masters used inside business forms.
+// Register reads serve the Masters workspace; the picker lists and detail
+// above stay available for masters used inside business forms.
 mastersRoute.get("/:kind/register", async (c) => {
   const kind = masterKindSchema.safeParse(c.req.param("kind"));
   const criteria = masterRegisterCriteriaSchema.safeParse(c.req.query());
@@ -112,32 +107,4 @@ mastersRoute.delete("/:kind/:id", async (c) => {
     params.data.id,
   );
   return c.body(null, 204);
-});
-mastersRoute.get("/:kind/:id/history", async (c) => {
-  const params = paramsSchema.safeParse(c.req.param());
-  if (!params.success) return apiError(c, "invalid_request");
-  const db = getDb(c.env);
-  const exists =
-    params.data.kind === "party"
-      ? (await listPartyMasters(db, params.data.id))[0]
-      : (await listMasters(db, params.data.kind, params.data.id))[0];
-  if (!exists) return apiError(c, "not_found", 404);
-  return c.json({
-    versions: await masterHistory(db, params.data.kind, params.data.id),
-  });
-});
-mastersRoute.post("/:kind/:id/versions/:version/restore", async (c) => {
-  const params = paramsSchema
-    .extend({ version: coerce.number().int().positive() })
-    .safeParse(c.req.param());
-  if (!params.success) return apiError(c, "invalid_request");
-  return c.json({
-    record: await saveMaster(
-      getDb(c.env),
-      newMaster(params.data.kind),
-      c.get("auth"),
-      params.data.id,
-      params.data.version,
-    ),
-  });
 });

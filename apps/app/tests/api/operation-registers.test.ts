@@ -145,19 +145,6 @@ function mockSql(
       updated_at: nowIso,
       deleted_at: null,
     },
-    history: {
-      id: "h-1",
-      entity: "challan",
-      entity_id: "ch-1",
-      version: 1,
-      kind: "create",
-      before_data: null,
-      data: JSON.stringify(sampleChallanRecord),
-      at: nowIso,
-      by_user_id: "staff-1",
-      by_name: "Staff",
-    },
-    history_version_counters: { key: "k", last_version: 1 },
     ...(options.operationScope && {
       stock_operations: {
         user_id: "staff-1",
@@ -209,27 +196,6 @@ function mockSql(
             rows: [],
             types: fields.map((f) => ({ name: f.name, type: "VARCHAR" })),
             rowsAffected: 0,
-          },
-          { headers: { "TiDB-Session": "api-test-session" } },
-        );
-      }
-      if (fromTable === "history_version_counters") {
-        const keys = [...query.matchAll(/'([a-z0-9_]+:[^']+)'/gi)].map(
-          (m) => m[1]!,
-        );
-        const rows = (keys.length ? keys : ["k"]).map((key) =>
-          fields.map((f) =>
-            f.column === "key" ? key : f.column === "last_version" ? "1" : null,
-          ),
-        );
-        return Response.json(
-          {
-            rows,
-            types: fields.map((f) => ({
-              name: f.name,
-              type: f.column === "last_version" ? "INT" : "VARCHAR",
-            })),
-            rowsAffected: rows.length,
           },
           { headers: { "TiDB-Session": "api-test-session" } },
         );
@@ -360,7 +326,7 @@ describe("operation register HTTP routes", () => {
     expect(createChallan.status).toBe(201);
   });
 
-  test("challan detail and routes validate request headers, cursor scope, and restore", async () => {
+  test("challan detail and routes validate request headers and cursor scope", async () => {
     mockSql();
 
     const detailRes = await app.request(
@@ -399,14 +365,6 @@ describe("operation register HTTP routes", () => {
       databaseEnv,
     );
     expect(cursorRes.status).toBe(400);
-
-    const restoreOk = await app.request(
-      `/api/challans/ch-1/versions/1/restore?company=${companyId}`,
-      { method: "POST", headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(restoreOk.status).toBe(200);
-    expect(await restoreOk.json()).toEqual({ id: "ch-1" });
   });
 
   test("challan update rejects blank edit reason with 400", async () => {

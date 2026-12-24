@@ -2,11 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { api } from "@kataria-syntex/app-core/api";
 import type { Company, Party, Quality } from "@kataria-syntex/shared/business";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
-import type {
-  MasterInput,
-  MasterRecord,
-  MasterVersion,
-} from "@kataria-syntex/shared/masters";
+import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 
 export function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
   return api<{ records: MasterRecord[] }>(`/masters/${kind}`, { signal });
@@ -23,19 +19,6 @@ export function deleteMasterRecord(kind: MasterKind, id: string) {
   return api<void>(`/masters/${kind}/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
-}
-
-export function fetchMasterHistory(record: MasterRecord) {
-  return api<{ versions: MasterVersion[] }>(
-    `/masters/${record.kind}/${encodeURIComponent(record.id)}/history`,
-  );
-}
-
-export function restoreMasterVersion(record: MasterRecord, version: number) {
-  return api<{ record: MasterRecord }>(
-    `/masters/${record.kind}/${encodeURIComponent(record.id)}/versions/${version}/restore`,
-    { method: "POST" },
-  );
 }
 
 export function listCompanies() {

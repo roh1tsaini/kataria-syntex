@@ -13,7 +13,6 @@ Three layers, one owner each. Tokens carry geometry, density, type, color, layer
 - [screens.css](src/main/ui/styles/screens.css): Metrics, register chrome, tables and operation forms.
 - [signed-out.css](src/main/ui/styles/signed-out.css) and [device-approval.css](src/main/ui/styles/device-approval.css): Sign-in, downloads, scan approval and device approval.
 - [register-board.css](src/main/ui/components/register-board.css) and [process-overview.css](src/main/ui/components/process-overview.css): Board columns, record cards and process controls.
-- [history-diff.css](src/main/ui/components/history-diff.css): Before-and-after change comparison.
 - [appearance-settings.css](src/main/ui/components/appearance-settings.css), [appearance.ts](src/main/ui/lib/appearance.ts) and [use-theme.ts](src/main/ui/hooks/use-theme.ts): Skins, color mode, text scale, contrast settings and persistence.
 - [masters.css](src/main/ui/styles/masters.css): Master lists and detail forms.
 - [job-work.css](src/main/ui/styles/job-work.css) and [draft-forms.css](src/main/ui/styles/draft-forms.css): Operation forms and the draft forms.
@@ -159,7 +158,6 @@ Two width bands and one pointer policy carry the layout. Everything else is a co
 | `@container register-tools` 48rem                            | `screens.css`                                                                                            | The sort control reserves its longest label's width; below it the sort takes its natural width so the search keeps its placeholder on one row                |
 | `@container receipt-card` 18rem and 19rem                    | `screens.css`                                                                                            | The receipt summary stacks its quantity under the title and its actions take a full row                                                                      |
 | `@container settings-pane` 34rem                             | `shell.css`, `appearance-settings.css`                                                                   | Theme tiles drop from five columns to three, contrast choices tighten                                                                                        |
-| `@container history-diff` 32rem                              | `history-diff.css`                                                                                       | The two-column comparison stacks to one                                                                                                                      |
 | `@container work-page` 36rem                                 | `masters.css`, `job-work.css`, `draft-forms.css`                                                         | Field grids drop from three columns to two and then one                                                                                                      |
 | `@container calculator-panel` 614px block (758px touch)      | `calculator-panel.css`, `calculator-surface.css`                                                         | The tape window drops from two rows to one                                                                                                                   |
 | `@container calculator-page` 680px                           | `calculator-page.css`                                                                                    | The page splits into a keypad column and a history column                                                                                                    |
@@ -318,7 +316,7 @@ Use the app-owned components in [src/main/ui/components/ui](src/main/ui/componen
 - A missing fact reads in muted ink instead of full foreground, so an empty value is visibly empty.
 - Page-level non-destructive actions use `WorkPageActions`. On wide the labelled primary pill and circular more menu sit parallel with Back and the heading in the sticky top row. On phone the menu and primary action sit in the pinned bottom bar.
 - Secondary non-destructive actions sit behind the circular more menu named for the record, and each item carries the same icon its register action uses.
-- A destructive record action, such as Delete, sits alone at the end of the page behind a hairline, with a transparent fill that hovers to the soft destructive tone, so it never reads as a dark block or wraps beside history.
+- A destructive record action, such as Delete, sits alone at the end of the page behind a hairline, with a transparent fill that hovers to the soft destructive tone, so it never reads as a dark block or wraps beside another action.
 
 #### Circular buttons
 
@@ -569,7 +567,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - **Party and Delivery address** sit together in the header, side by side on wide layouts and stacked on a phone. The address field is disabled with **Choose party first** until a party is chosen, reads **No saved addresses** when the party has none, and lists the party's saved addresses once chosen. Notes sits directly at the bottom of the Order form, after the lines.
 - A target reads **about 100 kg**, the same wording the register uses.
 - **Detail** is a dedicated page whose heading carries the party name with the order number beneath. Its summary card is labelled **Order target** and leads with that figure, and the status badge follows the figure. Notes and the status reason sit in a full-width block below the fact grid.
-- It follows the record detail actions: the next order-level step is the single primary button, **More order actions** holds the rest with **Change history**, per-item **Cancel** buttons use the destructive outline style, and **Delete order** sits alone at the end.
+- It follows the record detail actions: the next order-level step is the single primary button, **More order actions** holds the rest, per-item **Cancel** buttons use the destructive outline style, and **Delete order** sits alone at the end.
 - On the detail page, repeated items keep plain batch cards with the shared fact grid: three columns wide, two for a record holding exactly two or four facts, two below a 36rem form body and two on a phone. Each item shows its **Job worker** fact, reading **Not set** when blank. (The wide editable form uses `.entry-table` rows instead; see the entry-table rule below.)
 - A deleted or missing order opens a not-found state that offers the way back, never a retry.
 
@@ -617,24 +615,15 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Wide columns share spare width proportionally rather than pinning the record column, and the restore-until text wraps in the card footer under enlarged text.
 - One quiet note above the records explains retention once the bin holds a record; the empty bin states the same rule in its empty state alone, and [spec.md](spec.md) owns the retention rule itself.
 
-### Change history
-
-- Masters, orders, job work, and challans all use the **Change history** heading.
-- Each shows a record description and the shared version cards with the author, change badges and relative time, with the exact time on hover, long press and keyboard activation.
-- The newest version opens by default and older ones open on demand. A record with no saved change shows the shared empty state with no action.
-- Each changed field gets one row: label, the muted struck-through old value, an arrow, and the new value, wrapping when space is tight.
-- A creation instead reads one column of new values in the success tint, each pill sized to its own text (`fit-content`) and never wider than its column.
-- A blank value reads **Not recorded**, an unweighed weight reads **Weight unknown**, and a checkbox reads **Yes** or **No**.
-
 ### Masters
 
 - One route with shared chip tabs: companies, parties, color book, denier and quality, and tare items. The active list lives in the URL, and the tabs wrap wide and scroll in one row on a phone. The five lists start empty with no built-in records.
 - Standard page width and the shared `RegisterToolbar`. On wide layouts the chip tabs sit above one controls row holding the search field, the full sort select, the count pill and the **Add** action, aligned with the page content edge. On a phone the shared floating Filter / Sort circle sits beside Search, never on the heading row. These lists currently sort only, so the phone circle's glyph and accessible name are **Sort**; a future filter field uses **Filter and sort** instead. Shared lists are company-independent.
 - A record with no facts shows a stand-in sentence (**Company details not filled in**) in the muted italic note style, on the wide details cell and the phone card alike, so a sentence never reads as recorded data.
-- One **Add** action per list. Add, edit and view forms and Change history open as popup dialogs (`DialogContent presentation="form"`) over the visible register: a centered form dialog at form width on wide layouts and a floating bottom sheet island on a phone, with the register staying mounted and visible behind the dialog. A name-only create uses the `/masters` route. Each record menu offers **Edit**, **History** and **Delete**; the row name opens edit, and **Delete** moves the record to the shared Recycle bin.
+- One **Add** action per list. Add, edit and view forms open as popup dialogs (`DialogContent presentation="form"`) over the visible register: a centered form dialog at form width on wide layouts and a floating bottom sheet island on a phone, with the register staying mounted and visible behind the dialog. A name-only create uses the `/masters` route. Each record menu offers **Edit** and **Delete**; the row name opens edit, and **Delete** moves the record to the shared Recycle bin.
 - **Companies** keep one phone list and optional GSTIN and PAN identity text. **Parties** form one list for customers and job workers; a party can be a customer, a job worker, or both.
 - **Phone numbers** in the Company form sit in compact 15rem rows sized for a 10 to 12 digit number and its placeholder, with the remove button beside the field and **Add phone** below on the left. On a phone the field fills the row beside the remove button.
-- **Tare items** hold `Name`, optional `Weight (kg)` (up to 3 decimals, blank reads `0 kg`) and `Applies to` (`Per cone` / `Per row`, default `Per cone`) on the shared segmented choice. Lists, pickers and history show weights in kg with the applies label, for example `0.025 kg · Per cone`.
+- **Tare items** hold `Name`, optional `Weight (kg)` (up to 3 decimals, blank reads `0 kg`) and `Applies to` (`Per cone` / `Per row`, default `Per cone`) on the shared segmented choice. Lists and pickers show weights in kg with the applies label, for example `0.025 kg · Per cone`.
 - Related fields pair wide and stack on a phone, long text starts at two rows and resizes only with a pointer, and a failed save shows an error notification.
 - Every trailing more-details row sits in one disclosure group and opens itself when a field inside holds a value or an error. Optional selects offer **Not specified**.
 
@@ -645,7 +634,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - The challans header pairs **More challan actions** with **New challan**, holding Challan series and the sales report once a challan is saved.
 - **Printed documents** (challan, sales report) follow one print identity and never read app tokens or the screen theme: system text on canvas with a light color scheme, millimetre and point sizes, Arial with a Georgia masthead. Blank firm or party GSTIN, PAN and contact phone lines are omitted from printed challans.
 - They use black rules and bold weight instead of fills, because the desktop print window prints no backgrounds, so the challan's column head prints as bold text over a heavy rule. Challan copies are 105 by 148 mm with a dashed cut line.
-- A record's name opens a read-first compact detail page following the record detail actions, leading with total net and its row count, then one plain card per item. Print and change history sit behind more, and deletion is the only trailing action.
+- A record's name opens a read-first compact detail page following the record detail actions, leading with total net and its row count, then one plain card per item. Print sits behind more, and deletion is the only trailing action.
 - Editing a deleted entry opens the shared not-found state, which names the recycle bin instead of a purge date and offers the way back rather than a retry.
 - Each form shows a live totals bar once a row holds a value, as one compact value-first line on a phone rather than a grid of zero cells, stating a below-zero net in words.
 - **Challans** put date, type and party with its delivery address beside it in the shared three-column header, with the type column sized to fit its selected label on one line. The type list offers **Delivery challan** (`DC1`) and **Custom challan** (`CH1` or a user-added custom series); Custom Challans hide Order controls ([spec.md](spec.md#orders-job-work-and-challans)).

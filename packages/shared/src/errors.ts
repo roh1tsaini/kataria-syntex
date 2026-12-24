@@ -14,8 +14,6 @@ const API_CODES = [
   "internal_server_error",
   "order_revision_conflict",
   "invalid_order_transition",
-  "history_preparing",
-  "history_version_exhausted",
   "operation_number_unavailable",
   "operation_revision_changed",
   "operation_challan_reason_required",

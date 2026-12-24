@@ -1,4 +1,4 @@
-import { PencilLine, Printer, RotateCcwClock, Trash } from "lucide-react";
+import { PencilLine, Printer, Trash } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -24,7 +24,6 @@ type ChallanDetailsPageProps = {
   onEdit: () => void;
   onPrint: () => void;
   onPrintTriplicate: () => void;
-  onHistory: () => void;
   onDelete: (record: ChallanRecord) => void;
 };
 
@@ -40,7 +39,6 @@ export function ChallanDetailsPage({
   onEdit,
   onPrint,
   onPrintTriplicate,
-  onHistory,
   onDelete,
 }: ChallanDetailsPageProps) {
   const financialYear = record.financialYear || financialYearLabel(record.date);
@@ -71,12 +69,6 @@ export function ChallanDetailsPage({
       label: "Print 3 copies",
       icon: Printer,
       onSelect: onPrintTriplicate,
-    },
-    {
-      id: "change-history",
-      label: "Change history",
-      icon: RotateCcwClock,
-      onSelect: onHistory,
     },
   ];
   const primary = (

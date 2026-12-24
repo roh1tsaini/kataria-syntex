@@ -200,7 +200,6 @@ type OrderDetailsPageProps = {
   visible?: boolean;
   onBack: () => void;
   onEdit: () => void;
-  onHistory: () => void;
   onUpdated: (order: OrderRecord) => void;
   onDeleted: () => void;
   onReload: () => Promise<void>;
@@ -340,7 +339,6 @@ export function OrderDetailsPage({
   visible = true,
   onBack,
   onEdit,
-  onHistory,
   onUpdated,
   onDeleted,
   onReload,
@@ -816,13 +814,6 @@ export function OrderDetailsPage({
           },
         ]
       : []),
-    {
-      id: "history",
-      label: "Change history",
-      icon: RotateCcwClock,
-      disabled: busy,
-      onSelect: onHistory,
-    },
     ...(hasCancellable
       ? completed && active
         ? [

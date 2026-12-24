@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { coerce, iso, object } from "zod";
+import { iso, object } from "zod";
 import {
   jobWorkReceiveRegisterCriteriaSchema,
   jobWorkReceiveSaveSchema,
@@ -21,9 +21,7 @@ import {
   changeOperationDeletion,
   getOperationRecordDetail,
   listOperationRecords,
-  operationHistory,
   previewNextJobWorkSendNumber,
-  restoreOperationVersion,
   saveOperationRecord,
 } from "../modules/operation-records";
 import { registerRoute, registerSaveLookup } from "./operation-registers";
@@ -33,8 +31,6 @@ const companyQuery = object({ company: operationIdSchema });
 const datedCompanyQuery = companyQuery.extend({
   date: iso.date().optional(),
 });
-const versionParam = coerce.number().int().positive().max(2_147_483_647);
-
 export const jobWorkRoute = registerRoute();
 
 function deleteHandler(kind: "job_work_send" | "job_work_receive") {
@@ -91,41 +87,6 @@ sends.get("/next-number", async (c) => {
       query.data.date,
     ),
   });
-});
-
-sends.get("/:id/history", async (c) => {
-  const id = operationIdSchema.safeParse(c.req.param("id"));
-  const query = companyQuery.safeParse(c.req.query());
-  if (!id.success || !query.success) {
-    return apiError(c, "invalid_request", 400);
-  }
-  return c.json({
-    versions: await operationHistory(
-      getDb(c.env),
-      "job_work_send",
-      query.data.company,
-      id.data,
-    ),
-  });
-});
-
-sends.post("/:id/versions/:version/restore", async (c) => {
-  const id = operationIdSchema.safeParse(c.req.param("id"));
-  const query = companyQuery.safeParse(c.req.query());
-  const version = versionParam.safeParse(c.req.param("version"));
-  if (!id.success || !query.success || !version.success) {
-    return apiError(c, "invalid_request", 400);
-  }
-  return c.json(
-    await restoreOperationVersion(
-      getDb(c.env),
-      c.get("auth"),
-      "job_work_send",
-      query.data.company,
-      id.data,
-      version.data,
-    ),
-  );
 });
 
 sends.post("/:id/close", async (c) => {
@@ -210,41 +171,6 @@ receives.get("/", async (c) => {
       query.data,
       scope,
       cursor,
-    ),
-  );
-});
-
-receives.get("/:id/history", async (c) => {
-  const id = operationIdSchema.safeParse(c.req.param("id"));
-  const query = companyQuery.safeParse(c.req.query());
-  if (!id.success || !query.success) {
-    return apiError(c, "invalid_request", 400);
-  }
-  return c.json({
-    versions: await operationHistory(
-      getDb(c.env),
-      "job_work_receive",
-      query.data.company,
-      id.data,
-    ),
-  });
-});
-
-receives.post("/:id/versions/:version/restore", async (c) => {
-  const id = operationIdSchema.safeParse(c.req.param("id"));
-  const query = companyQuery.safeParse(c.req.query());
-  const version = versionParam.safeParse(c.req.param("version"));
-  if (!id.success || !query.success || !version.success) {
-    return apiError(c, "invalid_request", 400);
-  }
-  return c.json(
-    await restoreOperationVersion(
-      getDb(c.env),
-      c.get("auth"),
-      "job_work_receive",
-      query.data.company,
-      id.data,
-      version.data,
     ),
   );
 });

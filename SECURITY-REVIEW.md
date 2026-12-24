@@ -10,7 +10,7 @@ This document states the current security controls, exposure analysis, residual 
 - OTP sends have strict SQL reservations; wrong attempts use conditional compare-and-set increments; code consumption is single-use. QR claims require a separate timing-safe secret check, typed approval and a single-use update. Owner enrollment, owner OTP issuance and non-empty active staff code reveals record non-secret `management_events` rows without OTP values.
 - All registered API routes require either an authenticated active session or an explicit public auth entry point; every active user has full access to all firms and business operations, including Challans and Challan drafts.
 - Telegram control checks its webhook secret before database access and restricts commands to the owner's private chat.
-- Inputs use Zod and parameterized queries. API responses are `no-store`; errors do not send production stack traces to clients. Stock/history writes generally share a transaction.
+- Inputs use Zod and parameterized queries. API responses are `no-store`; errors do not send production stack traces to clients. Stock writes generally share a transaction.
 - Electron enables sandboxing and context isolation and disables renderer Node integration. Navigation, external links and IPC have guards. Android update downloads check origin/path, redirects, size and checksum before installation.
 - Dev mode cannot produce a production build. Source maps are not enabled in the app's Vite build configuration.
 
@@ -144,11 +144,11 @@ Free-tier numbers for Workers, TiDB Starter Free, R2 Standard, D1 and Pingram ar
 - Static Assets have a 25 MiB per-file limit, so full Electron installers do not fit there; built APK/desktop installer sizes are unverified. An external artifact host or custom file-splitting/assembly system is not selected; retaining R2 avoids adding that machinery. [Static Asset limits](https://developers.cloudflare.com/workers/platform/limits/), [desktop packaging](apps/app/electron-builder.yml).
 - Keep the release bucket public-artifacts-only; arbitrary-key serving must never expose future backups or private documents. No private object leak was established.
 
-### S17 - Bounded list loading, history and save receipts
+### S17 - Bounded list loading and save receipts
 
 - Server-side scoped cursor batches and automatic scroll loading are implemented across Overview, Orders, Job Work, Challans, [Masters](apps/app/src/server/modules/master-register.ts) and Recycle bin, with bounded full-match aggregates and no page-size or pager controls.
-- Bin reads never purge records. History maintenance enforces the rolling 30-day cutoff on reads and restores, stores before evidence and allocates durable record versions independently of retained snapshots, with physical purge disabled by default (`HISTORY_PURGE_ENABLED=false`) until migration snapshot validation and checkpointed backfill pass.
-- Stock writes accept optional operation references (`X-Operation-Id`, `X-Operation-Created-At`) and commit the record, stock and history atomically.
+- Bin reads never purge records. Restores enforce the rolling 30-day cutoff.
+- Stock writes accept optional operation references (`X-Operation-Id`, `X-Operation-Created-At`) and commit the record and stock atomically.
 - Open in [backlog.md](apps/app/backlog.md): durable cross-restart pending-save recovery, extending operation-reference protection to remaining stock writes, and measuring live TiDB query plans, CPU and RUs under real load.
 
 ### S18 - Authentication and polling cost
@@ -166,8 +166,8 @@ Free-tier numbers for Workers, TiDB Starter Free, R2 Standard, D1 and Pingram ar
 
 ### S20 - High reliability gap: cost and recovery assumptions are not measured
 
-- **Unverified:** free-capacity use, long-term stock/transaction growth, bounded change-history volume and successful provider recovery remain unmeasured. Existing SQL-driver tests use scripted responses and do not establish restore success. The owner-selected provider-only recovery policy and published snapshot limits are in [DEPLOY.md](DEPLOY.md) Backups.
-- **In-scope recommendation:** measure route CPU/RUs, durable data growth and retained change volume, verify no billing enablement and verify the provider-managed restore procedure. No custom backup pipeline or external storage is in scope; do not add one as an implicit prerequisite or repeatedly reopen the owner's choice.
+- **Unverified:** free-capacity use, long-term stock/transaction growth and successful provider recovery remain unmeasured. Existing SQL-driver tests use scripted responses and do not establish restore success. The owner-selected provider-only recovery policy and published snapshot limits are in [DEPLOY.md](DEPLOY.md) Backups.
+- **In-scope recommendation:** measure route CPU/RUs and durable data growth, verify no billing enablement and verify the provider-managed restore procedure. No custom backup pipeline or external storage is in scope; do not add one as an implicit prerequisite or repeatedly reopen the owner's choice.
 - Residual risk: provider snapshots are not an independent copy, cannot recover mistakes older than their retained history and do not establish zero loss of recent work. Keep this limitation visible without representing the policy as equivalent to a separately retained export.
 - Expected workload in `spec.md` is planning input, not a resource measurement. No claim that one free instance will hold 10–20 years is established.
 

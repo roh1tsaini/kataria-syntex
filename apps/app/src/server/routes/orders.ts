@@ -13,7 +13,6 @@ import {
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
-import { HistoryError } from "../lib/history";
 import { getStockOperation, OperationError } from "../lib/stock-operation";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
@@ -28,8 +27,6 @@ import {
   changeOrderStatus,
   createOrder,
   deleteOrder,
-  getOrderHistory,
-  restoreOrderVersion,
   updateOrder,
 } from "../modules/orders-actions";
 import type { AuthEnv } from "./auth-shared";
@@ -65,8 +62,6 @@ ordersRoute.onError((error, c) => {
       error.status,
       error.field ? { field: error.field } : undefined,
     );
-  if (error instanceof HistoryError)
-    return c.json({ error: error.code }, error.status);
   if (error instanceof OperationError) {
     if (error.code === "operation_invalid")
       return apiError(c, "invalid_request", 400);
@@ -209,29 +204,4 @@ ordersRoute.delete("/:id", async (c) => {
     value,
   );
   return c.body(null, 204);
-});
-ordersRoute.get("/:id/history", async (c) => {
-  const id = idSchema.safeParse(c.req.param("id"));
-  const query = companyQuery.safeParse(c.req.query());
-  if (!id.success || !query.success) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await getOrderHistory(getDb(c.env), query.data.company, id.data),
-  );
-});
-ordersRoute.post("/:id/versions/:version/restore", async (c) => {
-  const params = object({ id: idSchema, version: revisionSchema }).safeParse(
-    c.req.param(),
-  );
-  const query = companyQuery.safeParse(c.req.query());
-  if (!params.success || !query.success)
-    return apiError(c, "invalid_request", 400);
-  return c.json(
-    await restoreOrderVersion(
-      getDb(c.env),
-      c.get("auth"),
-      query.data.company,
-      params.data.id,
-      params.data.version,
-    ),
-  );
 });

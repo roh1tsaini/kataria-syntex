@@ -12,11 +12,9 @@ import { businessTransaction } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { toIso } from "../lib/datetime";
-import { appendVersion, HistoryError, historyCutoff } from "../lib/history";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import { changeOperationDeletion } from "../modules/operation-records";
 import { RegisterError } from "../modules/operation-register-rules";
-import { hydrateOrders } from "../modules/orders";
 import { listRecycleBinPage } from "../modules/recycle-bin";
 import { ColorRecipeError, restoreColorRecipe } from "../modules/color-recipes";
 import { MasterError, restoreMaster } from "../modules/masters";
@@ -28,8 +26,6 @@ const companyQuerySchema = object({ company: string().trim().min(1).max(36) });
 export const recycleBinRoute = new Hono<AuthEnv>();
 recycleBinRoute.use("*", requireAuth);
 recycleBinRoute.onError((error, c) => {
-  if (error instanceof HistoryError)
-    return c.json({ error: error.code }, error.status);
   if (error instanceof RegisterError)
     return apiError(c, error.code, error.status);
   if (error instanceof ColorRecipeError)
@@ -101,7 +97,7 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
           eq(orders.id, id),
           eq(orders.companyId, company.data.company),
           isNotNull(orders.deletedAt),
-          gt(orders.deletedAt, historyCutoff()),
+          gt(orders.deletedAt, toIso(new Date(Date.now() - RETENTION_MS))),
         ),
       )
       .limit(1)
@@ -110,31 +106,16 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
       !row?.deletedAt ||
       new Date(row.deletedAt).getTime() + RETENTION_MS <= Date.now()
     )
-      throw new HistoryError("not_found", 404);
+      throw new RegisterError("not_found", 404);
     const now = toIso(new Date());
-    const restoredRow = {
-      ...row,
-      deletedAt: null,
-      updatedAt: now,
-      revision: row.revision + 1,
-    };
     await tx
       .update(orders)
       .set({
         deletedAt: null,
         updatedAt: now,
-        revision: restoredRow.revision,
+        revision: row.revision + 1,
       })
       .where(eq(orders.id, id));
-    const [restoredOrder] = await hydrateOrders(tx, [restoredRow]);
-    await appendVersion(tx, {
-      entity: "order",
-      recordId: id,
-      kind: "restore",
-      before: null,
-      data: restoredOrder,
-      userId: c.get("auth").userId,
-    });
   });
   return c.json({ status: "restored" });
 });

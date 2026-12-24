@@ -2533,14 +2533,6 @@ button.receipt-title {
   }
 }
 
-.history-version {
-  overflow: clip;
-  padding: var(--surface-padding);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-}
-
 @media (width < 768px) {
   /* Phone states the summary as a raised card of its own instead of figures
      floating on the page canvas: one rounded surface, one hairline grid. */

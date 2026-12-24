@@ -4,7 +4,6 @@ import {
   PencilLine,
   Printer,
   RotateCcw,
-  RotateCcwClock,
   Trash,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -61,13 +60,11 @@ export function JobWorkSendDetails({
   record,
   onBack,
   onEdit,
-  onHistory,
   onDelete,
 }: {
   record: JobWorkSendRecord;
   onBack: () => void;
   onEdit: () => void;
-  onHistory: () => void;
   onDelete: (record: JobWorkSendRecord) => void;
 }) {
   const navigate = useNavigate();
@@ -148,12 +145,6 @@ export function JobWorkSendDetails({
       icon: record.closedManually ? RotateCcw : CheckCircle2,
       onSelect: toggleClosed,
       disabled: closeSend.isPending,
-    },
-    {
-      id: "change-history",
-      label: "Change history",
-      icon: RotateCcwClock,
-      onSelect: onHistory,
     },
   ];
   const primary = (

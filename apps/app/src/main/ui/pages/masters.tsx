@@ -1,7 +1,6 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -11,13 +10,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import {
-  BookOpen,
-  PencilLine,
-  Plus,
-  RotateCcwClock,
-  Trash,
-} from "lucide-react";
+import { BookOpen, PencilLine, Plus, Trash } from "lucide-react";
 import { ApiError } from "@kataria-syntex/app-core/api";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import type { RegisterSort } from "@kataria-syntex/app-core/registers";
@@ -35,7 +28,6 @@ import {
 import { fmtKg } from "@kataria-syntex/shared/format";
 import { deleteMasterRecord } from "@/lib/business-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { lazyRoute } from "@/lib/lazy-route";
 import {
   masterDetailQuery,
   masterRegisterPageQuery,
@@ -43,11 +35,6 @@ import {
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useMasters } from "@/store/masters";
 import { MasterFormPage } from "@/ui/components/master-form";
-const MasterHistoryPage = lazyRoute(() =>
-  import("@/ui/components/master-history").then((module) => ({
-    default: module.MasterHistoryPage,
-  })),
-);
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -120,27 +107,18 @@ const SEARCH_PLACEHOLDERS: Record<MasterKind, string> = {
   tare_item: "Search tare items",
 };
 
-type MasterLayer =
-  { kind: "form"; id: string | null } | { kind: "history"; id: string };
+type MasterLayer = { kind: "form"; id: string | null };
 
-/** Master create/edit and history open as dedicated work pages. */
+/** Master create and edit open as dedicated work pages. */
 const masterLayers = createWorkLayers<MasterLayer>(
   (part) => {
     if (part === "form") return { kind: "form", id: null };
     const formMatch = /^form:(.+)$/.exec(part);
     if (formMatch && isWorkLayerId(formMatch[1]))
       return { kind: "form", id: formMatch[1] };
-    const historyMatch = /^history:(.+)$/.exec(part);
-    if (historyMatch && isWorkLayerId(historyMatch[1]))
-      return { kind: "history", id: historyMatch[1] };
     return null;
   },
-  (layer) =>
-    layer.kind === "form"
-      ? layer.id === null
-        ? "form"
-        : `form:${layer.id}`
-      : `history:${layer.id}`,
+  (layer) => (layer.id === null ? "form" : `form:${layer.id}`),
 );
 
 /** The line under a master's name on both layouts. */
@@ -200,7 +178,6 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   measure,
   info,
   startForm,
-  history,
   onDelete,
 }: {
   record: MasterRecord;
@@ -210,24 +187,16 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   measure: (element: HTMLElement | null) => void;
   info: MasterDetail | undefined;
   startForm: (record: MasterRecord) => void;
-  history: (record: MasterRecord) => void;
   onDelete: (record: MasterRecord) => void;
 }) {
   // The name button opens the record itself; the menu carries the row's
-  // other actions, Edit, History and Delete.
+  // other actions, Edit and Delete.
   const actions: RegisterAction[] = [
     {
       label: "Edit",
       name: `Edit ${record.name}`,
       icon: PencilLine,
       onSelect: () => startForm(record),
-    },
-    {
-      label: "History",
-      name: `Change history for ${record.name}`,
-      icon: RotateCcwClock,
-      title: "Change history",
-      onSelect: () => history(record),
     },
     {
       label: "Delete",
@@ -320,14 +289,12 @@ const MasterCardList = memo(function MasterCardList({
   windowKey,
   detailsById,
   startForm,
-  history,
   onDelete,
 }: {
   records: readonly MasterRecord[];
   windowKey: string;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: (record: MasterRecord | null) => void;
-  history: (record: MasterRecord) => void;
   onDelete: (record: MasterRecord) => void;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -356,7 +323,6 @@ const MasterCardList = memo(function MasterCardList({
             measure={cardsWindow.measureElement}
             info={detailsById.get(record.id)}
             startForm={startForm}
-            history={history}
             onDelete={onDelete}
           />
         );
@@ -375,7 +341,6 @@ const MasterTableList = memo(function MasterTableList({
   hasDetails,
   detailsById,
   startForm,
-  history,
   onDelete,
   footer,
 }: {
@@ -388,7 +353,6 @@ const MasterTableList = memo(function MasterTableList({
   hasDetails: boolean;
   detailsById: ReadonlyMap<string, MasterDetail | undefined>;
   startForm: (record: MasterRecord | null) => void;
-  history: (record: MasterRecord) => void;
   onDelete: (record: MasterRecord) => void;
   footer: ReactNode;
 }) {
@@ -440,7 +404,6 @@ const MasterTableList = memo(function MasterTableList({
                   measure={tableWindow.measureElement}
                   info={detailsById.get(record.id)}
                   startForm={startForm}
-                  history={history}
                   onDelete={onDelete}
                 />
               );
@@ -755,12 +718,6 @@ export function MastersPage() {
     closeLayers(layers.length - 1);
     if (shouldSelect) setActiveCompany(record.id);
   };
-  const history = useCallback(
-    (record: MasterRecord) => {
-      appendLayer({ kind: "history", id: record.id });
-    },
-    [appendLayer],
-  );
   const deleteRecord = useCallback(
     (record: MasterRecord) => {
       void confirm({
@@ -815,10 +772,7 @@ export function MastersPage() {
     if ((layer.id && !record) || changingList) {
       // The heading of the layer being opened is static per list and mode,
       // so the loading popup already shows it.
-      const loadingTitle =
-        layer.kind === "history"
-          ? "Change history"
-          : `${layer.id ? "Edit" : "Add"} ${list.singular}`;
+      const loadingTitle = `${layer.id ? "Edit" : "Add"} ${list.singular}`;
       return (
         <MasterLoadingDialog
           key={`${layer.kind}:${index}`}
@@ -827,47 +781,26 @@ export function MastersPage() {
         />
       );
     }
-    if (layer.kind === "form") {
-      if (layer.id === null) {
-        return (
-          <MasterFormPage
-            key={`${kind}:form:new`}
-            kind={kind}
-            editing={null}
-            onBack={() => closeLayers(index)}
-            onSaved={(savedRecord) => formSaved(savedRecord, false)}
-          />
-        );
-      }
-      if (!record) return null;
+    if (layer.id === null) {
       return (
         <MasterFormPage
-          key={`${kind}:form:${record.id}`}
+          key={`${kind}:form:new`}
           kind={kind}
-          editing={record}
+          editing={null}
           onBack={() => closeLayers(index)}
-          onSaved={(savedRecord) => formSaved(savedRecord, true)}
+          onSaved={(savedRecord) => formSaved(savedRecord, false)}
         />
       );
     }
     if (!record) return null;
     return (
-      <Suspense
-        key={`history:${record.id}:${index}`}
-        fallback={
-          <MasterLoadingDialog
-            title="Change history"
-            onBack={() => closeLayers(index)}
-          />
-        }
-      >
-        <MasterHistoryPage
-          key={record.id}
-          record={record}
-          onBack={() => closeLayers(index)}
-          onRestored={saved}
-        />
-      </Suspense>
+      <MasterFormPage
+        key={`${kind}:form:${record.id}`}
+        kind={kind}
+        editing={record}
+        onBack={() => closeLayers(index)}
+        onSaved={(savedRecord) => formSaved(savedRecord, true)}
+      />
     );
   };
   const addLabel = `Add ${list.singular}`;
@@ -993,7 +926,6 @@ export function MastersPage() {
                         hasDetails={rowLayout.hasDetails}
                         detailsById={detailsById}
                         startForm={startForm}
-                        history={history}
                         onDelete={deleteRecord}
                         footer={revealEnd}
                       />
@@ -1003,7 +935,6 @@ export function MastersPage() {
                         windowKey={viewKey}
                         detailsById={detailsById}
                         startForm={startForm}
-                        history={history}
                         onDelete={deleteRecord}
                       />
                     )}

@@ -1,4 +1,4 @@
-import { PencilLine, RotateCcwClock, Trash } from "lucide-react";
+import { PencilLine, Trash } from "lucide-react";
 import { Link } from "react-router-dom";
 import { fmtCount, fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
@@ -7,7 +7,6 @@ import type { JobWorkReceiveRecord } from "@kataria-syntex/shared/challan";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { KgValue, MutedValue } from "./detail-values";
-import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { ScreenNotice } from "./screen-notice";
 import { TareBreakdownTrigger } from "./tare-controls";
 import { WorkPage } from "./work-page";
@@ -19,7 +18,6 @@ export function JobWorkReceiveDetails({
   linkedSendCumulativeReceivedKg,
   onBack,
   onEdit,
-  onHistory,
   onDelete,
 }: {
   record: JobWorkReceiveRecord;
@@ -29,7 +27,6 @@ export function JobWorkReceiveDetails({
   linkedSendCumulativeReceivedKg?: number;
   onBack: () => void;
   onEdit: () => void;
-  onHistory: () => void;
   onDelete: (record: JobWorkReceiveRecord) => void;
 }) {
   const financialYear = record.financialYear || financialYearLabel(record.date);
@@ -46,25 +43,11 @@ export function JobWorkReceiveDetails({
       ? `Received ${fmtKg(cumulativeReceivedKg)} kg across linked receives, above ${fmtKg(sentKg)} kg sent. Review linked receives or edit this entry.`
       : null;
 
-  const moreItems: MoreMenuItem[] = [
-    {
-      id: "change-history",
-      label: "Change history",
-      icon: RotateCcwClock,
-      onSelect: onHistory,
-    },
-  ];
-  const primary = (
+  const actions = (
     <Button onClick={onEdit}>
       <PencilLine aria-hidden="true" />
       Edit receive
     </Button>
-  );
-  const actions = (
-    <>
-      <MoreMenu items={moreItems} label="More receive actions" />
-      {primary}
-    </>
   );
 
   return (

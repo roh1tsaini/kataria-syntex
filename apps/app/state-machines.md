@@ -42,12 +42,12 @@ The order is written as a comment on the function and is load-bearing: account r
 
 Two writes that touch the same firm's operations must not interleave, so firm-scoped writes take a `companies` row lock first. The lock is not universal; the table below records what each path actually locks, verified against the code.
 
-| Write path               | First lock                                                                                                    | Then                         |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Operation register write | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`, history |
-| Order create             | `companies` row, then `order_sequences` in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`, `order_lines`      |
-| Order update and status  | `orders` row via `lockedOrder`                                                                                | `order_lines`, history       |
-| Master save              | the master row, when editing an existing record                                                               | children, history            |
+| Write path               | First lock                                                                                                    | Then                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Operation register write | `companies` row via `lockOperationCompany` in [operation-records.ts](src/server/modules/operation-records.ts) | `operation_records`     |
+| Order create             | `companies` row, then `order_sequences` in [orders-actions.ts](src/server/modules/orders-actions.ts)          | `orders`, `order_lines` |
+| Order update and status  | `orders` row via `lockedOrder`                                                                                | `order_lines`           |
+| Master save              | the master row, when editing an existing record                                                               | children                |
 
 Order edits therefore serialize on the order row rather than the firm row. That is correct for its own invariant, and no path may assume a firm lock it did not take.
 
@@ -72,8 +72,6 @@ Order edits therefore serialize on the order row rather than the firm row. That 
 | 1      | Rate limit bucket             | implicit | `rate_limits`                                                                                                      | open, full, reset                                                                 |
 | 2      | Operation reference           | explicit | `stock_operations.state`                                                                                           | absent, pending, committed                                                        |
 | 2      | Caller-visible save outcome   | derived  | [stock-operation.ts](src/server/lib/stock-operation.ts)                                                            | `unknown`, `not_saved`, `committed`, `conflict`, `expired`                        |
-| 2      | History version counter       | explicit | `history_version_counters`                                                                                         | unseeded, seeded, backfilled                                                      |
-| 2      | History backfill gate         | explicit | `app_settings.history-counters-v1`                                                                                 | preparing, complete                                                               |
 | 2      | Recycle bin item              | implicit | `deleted_at`, `purge_at` (per firm for orders and operations; shared for masters and Color recipes)                | live, binned, protected, purgeable, purged                                        |
 | 3      | Order                         | explicit | `orders.status`                                                                                                    | `open`, `in_progress`, `completed`, `cancelled`                                   |
 | 3      | Order line                    | explicit | `order_lines.status`                                                                                               | `open`, `in_progress`, `completed`, `cancelled`                                   |
@@ -269,7 +267,7 @@ stateDiagram-v2
 | `qr_logins`                | `expires_at` has passed                          |
 | `rate_limits`              | the window is more than one day old              |
 
-## Domain 2 - Stock operations, history and recycle bin
+## Domain 2 - Stock operations and recycle bin
 
 ### Operation reference states
 
@@ -309,19 +307,6 @@ stateDiagram-v2
 
 `not_saved` and `unknown` are deliberately different. The first lets the client offer a safe retry; the second tells it to keep the outcome unresolved.
 
-### History version counter allocation
-
-States: unseeded, seeded, backfilled, stored on `history_version_counters` with `last_version`.
-
-| From     | To     | Trigger                                | Guard                                |
-| -------- | ------ | -------------------------------------- | ------------------------------------ |
-| unseeded | seeded | first version for an entity and record | counter row locked, then updated     |
-| seeded   | seeded | each later version                     | row locked for the whole transaction |
-
-- `HISTORY_BACKFILL_KEY` in [history-counters.ts](src/server/lib/history-counters.ts) is `history-counters-v1`.
-- `historyBackfillComplete` reads that key from `app_settings`; a read failure logs the key, never the value, and keeps the gate shut.
-- Retention is 30 days (`HISTORY_RETENTION_MS` in [history.ts](src/server/lib/history.ts)); `historyCutoff` is the single source of that boundary.
-
 ### Recycle bin per-entity lifecycle
 
 Orders and operation records use the active firm's Recycle bin over `deleted_at`; `recycleBinCriteriaSchema` requires the active firm `company` id in [recycle-bin.ts](../../packages/shared/src/recycle-bin.ts). Deleted masters (`company`, `party`, `quality`, `color`, `tare_item`) and Color recipes stay shared across firms and list with `companyName: null`. `RECYCLE_RETENTION_MS` is 30 days and lives in [recycle-bin.ts](src/server/modules/recycle-bin.ts).
@@ -341,7 +326,7 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 
 | From      | To        | Trigger                              | Guard                                                                                        |
 | --------- | --------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| live      | binned    | delete                               | row and its history in one transaction; master delete sets `deleted_at`                      |
+| live      | binned    | delete                               | row update in one transaction; master delete sets `deleted_at`                               |
 | binned    | live      | restore                              | signed-in account, row locked and 30-day cutoff checked; active firm for firm-scoped entries |
 | binned    | purgeable | 30 days pass and nothing protects it | `purge_at` non-null                                                                          |
 | purgeable | purged    | `purgeExpiredBin`                    | row re-locked, expiry rechecked                                                              |
@@ -351,7 +336,7 @@ Orders and operation records use the active firm's Recycle bin over `deleted_at`
 
 ### Bin purge maintenance
 
-`purgeExpiredBin` in [bin-maintenance.ts](src/server/lib/bin-maintenance.ts) is the scheduled, finite purge hook. Physical purge stays disabled until its history and rollout prerequisites pass, so it currently deletes nothing. When enabled, it commits per row: lock one candidate, recheck its expiry, delete it, then commit. A scheduled run handles at most three rows every five minutes, so one bad row cannot discard another row's purge.
+`purgeExpiredBin` in [bin-maintenance.ts](src/server/lib/bin-maintenance.ts) is the scheduled, finite purge hook. Physical purge stays disabled until its rollout prerequisites pass, so it currently deletes nothing. When enabled, it commits per row: lock one candidate, recheck its expiry, delete it, then commit. A scheduled run handles at most three rows every five minutes, so one bad row cannot discard another row's purge.
 
 ## Domain 3 - Orders, operation registers, masters and diagnostics
 
@@ -395,7 +380,7 @@ stateDiagram-v2
 
 ### Order numbering
 
-`order_sequences.next_number` is a per-firm counter, locked before it is read inside the create transaction. Numbers are never reused on cancel or delete, and binned orders are ignored by the duplicate warning. Order update, status, delete, history and restore mutations check the active firm id against `orders.company_id`.
+`order_sequences.next_number` is a per-firm counter, locked before it is read inside the create transaction. Numbers are never reused on cancel or delete, and binned orders are ignored by the duplicate warning. Order update, status and delete mutations check the active firm id against `orders.company_id`.
 
 ### Operation records
 
@@ -414,12 +399,12 @@ Challan, Job Work Challan and Job Work Receive records share `operation_records`
 
 `challan_drafts` stores server-side drafts per firm in [challan-drafts.ts](src/server/modules/challan-drafts.ts): one row per draft with `id`, `company_id`, `challan_type`, JSON `data`, `revision`, `created_at` and `updated_at`. A draft stores `delivery`, `custom` or `job_work_send` fields; any field may be empty within schema limits. Saving a draft takes no number and writes no stock, allocation, order or report effect.
 
-| From  | To               | Trigger                                                | Guard                                                                                                                                                                                                                                                                                     |
-| ----- | ---------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none  | saved            | create draft                                           | signed-in active account, active firm, fields within limits; `revision` 1 and a generated id                                                                                                                                                                                              |
-| saved | saved            | edit draft                                             | active firm, draft row locked for update, supplied revision matches, `revision` increments by 1                                                                                                                                                                                           |
-| saved | gone (converted) | normal challan or Job Work Challan save with `draftId` | active firm, draft locked for conversion in the same transaction, kind matches the record kind, normal validation and numbering run, order effects and history apply, then the draft row is deleted; a failed save rolls back and leaves the draft; converting again finds no draft (404) |
-| saved | gone (deleted)   | delete draft                                           | active firm, draft row locked and deleted directly; drafts never enter the Recycle bin                                                                                                                                                                                                    |
+| From  | To               | Trigger                                                | Guard                                                                                                                                                                                                                                                                         |
+| ----- | ---------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none  | saved            | create draft                                           | signed-in active account, active firm, fields within limits; `revision` 1 and a generated id                                                                                                                                                                                  |
+| saved | saved            | edit draft                                             | active firm, draft row locked for update, supplied revision matches, `revision` increments by 1                                                                                                                                                                               |
+| saved | gone (converted) | normal challan or Job Work Challan save with `draftId` | active firm, draft locked for conversion in the same transaction, kind matches the record kind, normal validation and numbering run, order effects apply, then the draft row is deleted; a failed save rolls back and leaves the draft; converting again finds no draft (404) |
+| saved | gone (deleted)   | delete draft                                           | active firm, draft row locked and deleted directly; drafts never enter the Recycle bin                                                                                                                                                                                        |
 
 ```mermaid
 stateDiagram-v2
@@ -454,7 +439,7 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 ### Direct operation rows
 
 - Challan, Job Work Challan and Job Work Receive rows are direct entries. Box numbers are optional plain text with no sequence, stock reservation, allocation or conflict check.
-- There is no Packaging record, stock pool, box-link table or batch-allocation table. Saving, binning, restoring and converting drafts changes only the operation, its explicit Order links and its history.
+- There is no Packaging record, stock pool, box-link table or batch-allocation table. Saving, binning, restoring and converting drafts changes only the operation and its explicit Order links.
 
 ### Masters
 
@@ -463,7 +448,7 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 | From   | To        | Trigger                            | Guard                                                                                    |
 | ------ | --------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
 | none   | live      | create                             | signed-in account, normalized fields, no active duplicate name (`409 master_name_taken`) |
-| live   | live      | edit with a real change            | record locked when editing, no active duplicate name, history appended                   |
+| live   | live      | edit with a real change            | record locked when editing, no active duplicate name                                     |
 | live   | unchanged | save with no normalized difference | write skipped, current record returned                                                   |
 | live   | binned    | delete                             | sets `deleted_at` for the shared 30-day Recycle bin                                      |
 | binned | live      | restore                            | signed-in account, within 30-day retention, row locked, no active duplicate name         |
@@ -476,16 +461,15 @@ A Job Work Challan is the `job_work_send` record owned by the Job Work tab; inco
 
 `color_recipes` links a required Denier (`quality_id` referencing `qualities.id`), a required Color (`color_id` referencing `colors.id`), an optional note and an optional nullable `swatch_hex` (`varchar(7)`, lowercase `#rrggbb`), shared across all firms and outside the masters module. Reads join the live Denier and Color names, so renaming a Denier updates its recipes live; register order is Denier, then Color. An active duplicate `(quality_id, color_id)` pair is rejected with `409 color_recipe_taken`. The `swatch_hex` value is preserved on edit, soft-delete, Recycle bin listing and restore; clearing the swatch saves null.
 
-| From   | To        | Trigger                 | Guard                                                                                                                                          |
-| ------ | --------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| none   | live      | create                  | signed-in account, active Denier and Color, `lockColorRecipeSave`, no active duplicate Denier + Color pair (`409 color_recipe_taken`)          |
-| live   | live      | edit with a real change | row locked, `lockColorRecipeSave`, active Denier and Color, no active duplicate pair                                                           |
-| live   | binned    | delete                  | signed-in account, sets `deleted_at` for the shared Recycle bin; no history version entry                                                      |
-| binned | live      | restore                 | signed-in account, within 30-day retention, active Denier and Color, `lockColorRecipeSave`, no active duplicate pair; no history version entry |
-| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                            |
+| From   | To        | Trigger                 | Guard                                                                                                                                 |
+| ------ | --------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| none   | live      | create                  | signed-in account, active Denier and Color, `lockColorRecipeSave`, no active duplicate Denier + Color pair (`409 color_recipe_taken`) |
+| live   | live      | edit with a real change | row locked, `lockColorRecipeSave`, active Denier and Color, no active duplicate pair                                                  |
+| live   | binned    | delete                  | signed-in account, sets `deleted_at` for the shared Recycle bin                                                                       |
+| binned | live      | restore                 | signed-in account, within 30-day retention, active Denier and Color, `lockColorRecipeSave`, no active duplicate pair                  |
+| binned | purgeable | 30 days pass            | `purgeExpiredBin` maintenance path only; no manual permanent delete                                                                   |
 
 - `lockColorRecipeSave` in [color-recipes.ts](src/server/modules/color-recipes.ts) serializes saves behind the `app_settings` row `lock:color_recipe:save` (insert then `for update`), so two concurrent saves cannot both pass the duplicate scan.
-- Recipes keep no change history versions: create, edit, delete and restore write no history entry.
 - `swatch_hex` stays on the row through soft-delete and restore; Recycle bin color recipe items include `swatchHex` so the saved value survives a round trip.
 
 ### D1 diagnostics alerting
@@ -803,7 +787,6 @@ These guards describe current source behavior. Live-load, provider and device ac
 | QR approve and claim are single-winner                  | [qr-login.ts](src/server/auth/qr-login.ts)                                                                 | compare-and-set on `status` and `claimed_at`                                                          |
 | Challan series buckets cannot disagree                  | `operation_sequences` plus `operation_series_settings`                                                     | both derive from the same `financialYearKey`                                                          |
 | Bin purge cannot drop protected rows                    | `purgeExpiredBin`                                                                                          | the entry and its evidence are re-locked and expiry is rechecked per row                              |
-| History counters cannot replay a version                | `allocateRecordVersion`                                                                                    | the counter is locked before the read, then updated in the same transaction                           |
 | Quality creates queue behind one row                    | `lockQualitySave`                                                                                          | insert-then-`for update` on `lock:master:quality`                                                     |
 | Color recipe saves queue behind one row                 | `lockColorRecipeSave`                                                                                      | insert-then-`for update` on `lock:color_recipe:save`                                                  |
 | Desktop state writes cannot interleave                  | `saveDesktopState`                                                                                         | one promise chain, `.tmp` then rename                                                                 |

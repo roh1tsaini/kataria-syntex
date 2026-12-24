@@ -6,7 +6,7 @@ describe("work tab editor identity", () => {
     expect(workTabEditorKeys("/challans")).toEqual([]);
     expect(workTabEditorKeys("/challans?task=new")).toEqual([]);
     expect(workTabEditorKeys("/challans?task=view:dc-1")).toEqual([]);
-    expect(workTabEditorKeys("/challans?task=history:dc-1")).toEqual([]);
+    expect(workTabEditorKeys("/orders?task=view:ord-1")).toEqual([]);
     expect(workTabEditorKeys("/challans?task=edit:dc-1")).toEqual([
       "/challans:edit:dc-1",
     ]);

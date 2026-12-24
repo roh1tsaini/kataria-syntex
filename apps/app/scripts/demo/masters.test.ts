@@ -473,7 +473,7 @@ describe("demo tare weights and color recipes", () => {
     expect(changedColor.status).toBe(400);
   });
 
-  test("orders keep binned masters on edits, history names and analysis stock", async () => {
+  test("orders keep binned masters on edits and analysis stock", async () => {
     const api = createDemoApi();
     const orderId = "0a000000-0000-4000-8000-000000000001";
     const orderResponse = await api.request(
@@ -576,15 +576,6 @@ describe("demo tare weights and color recipes", () => {
       },
     );
     expect(changedColor.status).toBe(400);
-
-    const history = (await (
-      await api.request(`/api/orders/${orderId}/history?company=demo-company`)
-    ).json()) as {
-      partyNames: Record<string, string>;
-      colorNames: Record<string, string>;
-    };
-    expect(history.partyNames["demo-owner"]).toBe("Shah Textiles");
-    expect(history.colorNames["demo-color"]).toBe("Maroon");
 
     const analysis = (await (
       await api.request("/api/analysis?company=demo-company")

@@ -5,7 +5,7 @@
   min-width: 0;
 }
 
-/* The master form and history popups: a crisp centered window on wide, the
+/* The master form popups: a crisp centered window on wide, the
    phone bottom island on narrow. The chrome follows the settings dialog:
    edge-to-edge header and footer hairlines around a scrolling body. The window
    reads the shared --form-dialog-w token (780px), the same width every

@@ -51,8 +51,6 @@ export type Quality = {
   name: string;
 };
 
-export type HistoryKind = "create" | "edit" | "delete" | "restore";
-
 export type RecycleItem = {
   entity:
     | "order"

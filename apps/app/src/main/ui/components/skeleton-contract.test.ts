@@ -1059,25 +1059,6 @@ test("the work layer placeholder paints the page's real heading and action", () 
   expect(layer).toContain(
     'data-work-page-actions={wide && renderedActions ? "true" : undefined}',
   );
-
-  // The challan history layer knows its copy before the record loads, so it
-  // passes the real title instead of leaving a bar.
-  const page = readSource("..", "pages", "challans.tsx");
-  const historyTitleAt = page.indexOf('title="Change history"');
-  expect(
-    historyTitleAt,
-    "the challan history layer still uses the placeholder",
-  ).toBeGreaterThan(0);
-  const callAt = page.lastIndexOf("<WorkLayerSkeleton", historyTitleAt);
-  expect(callAt).toBeGreaterThan(0);
-  const call = page.slice(callAt, page.indexOf("/>", callAt));
-  expect(
-    call,
-    "the layer placeholder passes the loaded page's real title",
-  ).toContain('title="Change history"');
-  expect(call, "a read-only layer passes no footer action").not.toContain(
-    "actionLabel",
-  );
 });
 
 test("a lone tab's replacement never fades in from nothing", () => {

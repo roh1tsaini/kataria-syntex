@@ -8,7 +8,6 @@ import { AuthorizationError } from "./auth/permissions";
 import { AuthFlowError } from "./auth/errors";
 import { boundedJson } from "./lib/bounded-json";
 import { protectCookieMutation } from "./lib/csrf";
-import { HistoryError } from "./lib/history";
 import { healthRoute } from "./routes/health";
 import { authRoute } from "./routes/auth";
 import { companiesRoute } from "./routes/companies";
@@ -144,8 +143,6 @@ app.onError((err, c) => {
   if (err instanceof AuthFlowError)
     return c.json({ error: err.code }, err.status);
   if (err instanceof AuthorizationError) return apiError(c, "forbidden", 403);
-  if (err instanceof HistoryError)
-    return c.json({ error: err.code }, err.status);
   if (consumeFastBudget("diagnostics:console", 40, 60_000))
     console.error("unhandled_error", {
       requestId: c.get("requestId"),

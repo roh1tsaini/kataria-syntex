@@ -27,15 +27,6 @@ import { api } from "./api";
 
 export type { OperationCursor };
 
-export type OperationVersion = {
-  version: number;
-  kind: string;
-  at: string;
-  byName: string;
-  before: unknown;
-  data: unknown;
-};
-
 /** The register criteria each operation kind reads. */
 export type OperationRegisterCriteria = {
   challan: ChallanRegisterCriteria;
@@ -111,30 +102,6 @@ export function readOperationRecord<K extends OperationKind>(
   return api<OperationRecordDetail<K>>(
     `${OPERATION_PATHS[kind]}/${encodeURIComponent(id)}?${scope(company)}`,
     { signal },
-  );
-}
-
-export function readOperationHistory(
-  kind: OperationKind,
-  company: string,
-  id: string,
-  signal?: AbortSignal,
-) {
-  return api<{ versions: OperationVersion[] }>(
-    `${OPERATION_PATHS[kind]}/${encodeURIComponent(id)}/history?${scope(company)}`,
-    { signal },
-  );
-}
-
-export function restoreOperationVersionEntry(
-  kind: OperationKind,
-  company: string,
-  id: string,
-  version: number,
-) {
-  return api<{ id: string }>(
-    `${OPERATION_PATHS[kind]}/${encodeURIComponent(id)}/versions/${version}/restore?${scope(company)}`,
-    { method: "POST" },
   );
 }
 

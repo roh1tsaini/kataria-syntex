@@ -569,7 +569,7 @@ test("uncertain order save resolves without another post", async ({
   expect(checks).toBe(2);
 });
 
-test("edit conflict reloads, then history restores and recycle bin restores the order", async ({
+test("edit conflict reloads, then recycle bin restores the order", async ({
   page,
   demoApi,
   isMobile,
@@ -616,34 +616,6 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
       "Changed in test",
     );
   }
-  await openOrderAction(page, detail, "Change history");
-  const history = page.locator('[data-work-page="order-history"]');
-  const edited = history.getByRole("listitem").filter({
-    has: page.getByText("Version 2", { exact: true }),
-  });
-  await expect(
-    edited.getByRole("button", { name: "Hide details" }),
-  ).toBeVisible();
-  await expect(edited.locator(".history-diff-after")).toContainText(
-    "Changed in test",
-  );
-  await expect(
-    edited.getByRole("group", { name: "Comparison layout" }),
-  ).toHaveCount(0);
-  const created = history.getByRole("listitem").filter({
-    has: page.getByText("Version 1", { exact: true }),
-  });
-  await created.getByRole("button", { name: "Show details" }).click();
-  await expect(
-    created.getByRole("group", { name: "Comparison layout" }),
-  ).toHaveCount(0);
-  await created.getByRole("button", { name: "Restore version 1" }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Restore version", exact: true })
-    .click();
-  await expect(detail).toBeVisible();
-  await expect(detail).not.toContainText("Changed in test");
   await detail.getByRole("button", { name: "Delete order" }).click();
   await page
     .getByRole("alertdialog")

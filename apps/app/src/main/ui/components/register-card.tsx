@@ -34,7 +34,7 @@ export {
 
 /** One thing a record lets the user do, named by its real action. */
 export type RegisterAction = {
-  /** Short visible name: "Send", "Receive", "History", "Delete". */
+  /** Short visible name: "Send", "Receive", "Delete". */
   label: string;
   /** Full accessible name, such as "Send Lot 12". */
   name: string;

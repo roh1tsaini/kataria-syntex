@@ -157,15 +157,5 @@ for (const theme of ["light", "dark"] as const) {
         ? detail.locator(".job-batch").nth(1)
         : detail.locator(".order-details-items-table tbody tr").nth(1),
     ).toContainText("Om Lace Works");
-    await detail
-      .getByRole("button", { name: "More order actions", exact: true })
-      .click();
-    await more("Change history").click();
-    const history = page.locator('[data-work-page="order-history"]');
-    const edited = history.getByRole("listitem").filter({
-      has: page.getByText("Version 2", { exact: true }),
-    });
-    await expect(edited).toContainText("Item 2 job worker");
-    await expect(edited).toContainText("Om Lace Works");
   });
 }

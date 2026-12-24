@@ -67,12 +67,6 @@ import {
 } from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import {
-  appendVersion,
-  historyCutoff,
-  listVersions,
-  retainedVersion,
-} from "../lib/history";
-import {
   containsWord,
   REGISTER_BATCH,
   registerAfter,
@@ -98,12 +92,13 @@ import {
   buildJobWorkReceiveRecord,
   buildJobWorkSendRecord,
   RegisterError,
-  restoreOperationSnapshot,
 } from "./operation-register-rules";
 import type { OperationRecord } from "./operation-register-rules";
 import { lockDraftForConversion } from "./challan-drafts";
 
 type Row = typeof operationRecords.$inferSelect;
+
+const RECYCLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const recordSchemas = {
   challan: challanRecordSchema,
@@ -579,40 +574,6 @@ export async function getOperationRecordDetail<K extends OperationKind>(
     record: record as OperationRecords[K],
     ...(cumulative ?? {}),
   };
-}
-
-export async function operationHistory(
-  db: Db,
-  kind: OperationKind,
-  company: string,
-  id: string,
-) {
-  await getOperationRecord(db, kind, company, id);
-  return (await listVersions(db, kind, id)).map((row) => {
-    let before: unknown;
-    let data: unknown;
-    try {
-      before =
-        row.beforeData === null
-          ? undefined
-          : row.beforeData === "null"
-            ? null
-            : JSON.parse(row.beforeData);
-      data = JSON.parse(row.data);
-    } catch {
-      // History rows are written from validated records; unreadable JSON
-      // means corruption, not a client error.
-      throw new OperationError("operation_corrupt", 500);
-    }
-    return {
-      version: row.version,
-      kind: row.kind,
-      at: row.at,
-      byName: row.byName ?? "System",
-      before,
-      data,
-    };
-  });
 }
 
 function todayIstIso(): string {
@@ -1131,14 +1092,6 @@ export function saveChallanSeriesSettings(
             updatedAt: now,
           },
         });
-      await appendVersion(tx, {
-        entity: "challan_series_settings",
-        recordId: input.companyId,
-        kind: "edit",
-        before: null,
-        data: input.settings,
-        userId: auth.userId,
-      });
     }
     return listChallanSeriesSettings(tx, input.companyId);
   });
@@ -1567,7 +1520,7 @@ export function saveOperationRecord(
             number,
           );
           if (fields.closeLinkedSends) {
-            await closeSends(tx, auth.userId, linkedSends, now);
+            await closeSends(tx, linkedSends, now);
           }
         }
         const values = {
@@ -1585,14 +1538,6 @@ export function saveOperationRecord(
             .insert(operationRecords)
             .values({ ...values, id: recordId, companyId: company, kind });
         }
-        await appendVersion(tx, {
-          entity: kind,
-          recordId,
-          kind: previous ? "edit" : "create",
-          before: previous,
-          data: record,
-          userId: auth.userId,
-        });
         if (draft) {
           await tx
             .delete(challanDrafts)
@@ -1648,7 +1593,9 @@ export function changeOperationDeletion(
     if (
       edit
         ? Boolean(row.deletedAt)
-        : !row.deletedAt || row.deletedAt <= historyCutoff()
+        : !row.deletedAt ||
+          row.deletedAt <=
+            new Date(Date.now() - RECYCLE_RETENTION_MS).toISOString()
     ) {
       throw new RegisterError("not_found", 404);
     }
@@ -1741,122 +1688,6 @@ export function changeOperationDeletion(
         data: JSON.stringify(record),
       })
       .where(eq(operationRecords.id, id));
-    await appendVersion(tx, {
-      entity: kind,
-      recordId: id,
-      kind: edit ? "delete" : "restore",
-      before: edit ? previous : null,
-      data: record,
-      userId: auth.userId,
-    });
-  });
-}
-
-export function restoreOperationVersion(
-  db: Database,
-  auth: AuthContext,
-  kind: OperationKind,
-  company: string,
-  id: string,
-  version: number,
-) {
-  return businessTransaction(db, auth, async (tx) => {
-    await lockOperationCompany(tx, company);
-    const row = await lockRecord(tx, kind, id, company);
-    if (row.deletedAt) throw new RegisterError("not_found", 404);
-    const previous = decode(kind, row);
-    const savedVersion = await retainedVersion(tx, kind, id, version);
-    if (!savedVersion) throw new RegisterError("not_found", 404);
-    const now = new Date().toISOString();
-    let restored = restoreOperationSnapshot(
-      kind,
-      previous,
-      savedVersion.data,
-      version,
-      now,
-    );
-    if ("challanNo" in restored) {
-      const resolved = await validateChallanReferences(tx, restored, {
-        allowDeletedParty: true,
-        allowDeletedColors: true,
-      });
-      restored = {
-        ...restored,
-        ...resolved,
-      };
-    } else if ("sendNo" in restored) {
-      const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId, {
-        allowDeleted: true,
-      });
-      const deliveryLocationLabel = await validateDeliveryLocation(
-        tx,
-        restored.jobWorkerId,
-        restored.deliveryLocationId,
-        { allowMissing: true, fallbackLabel: restored.deliveryLocationLabel },
-      );
-      const orderNo = restored.orderId
-        ? await validateOrderReference(tx, company, restored.orderId)
-        : "";
-      restored = {
-        ...restored,
-        jobWorkerName,
-        deliveryLocationLabel,
-        orderNo,
-      };
-      await assertSendEditSafe(
-        tx,
-        company,
-        previous as JobWorkSendRecord,
-        restored,
-      );
-    } else {
-      const sends = await validateSendLinks(
-        tx,
-        company,
-        restored.jobWorkerId,
-        restored.sendLinks,
-        "receiveNo" in previous ? previous.sendLinks : [],
-      );
-      const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId, {
-        allowDeleted: true,
-      });
-      const deliveryLocationLabel = await validateDeliveryLocation(
-        tx,
-        restored.jobWorkerId,
-        restored.deliveryLocationId,
-        { allowMissing: true, fallbackLabel: restored.deliveryLocationLabel },
-      );
-      const orderNo = restored.orderId
-        ? await validateOrderReference(tx, company, restored.orderId)
-        : "";
-      restored = {
-        ...restored,
-        jobWorkerName,
-        deliveryLocationLabel,
-        orderNo,
-        sendLinks: sends.map((send) => ({
-          sendId: send.id,
-          sendNo: send.sendNo,
-        })),
-      };
-    }
-    await tx
-      .update(operationRecords)
-      .set({
-        date: restored.date,
-        data: JSON.stringify(restored),
-        updatedAt: now,
-      })
-      .where(eq(operationRecords.id, id));
-    await appendVersion(tx, {
-      entity: kind,
-      recordId: id,
-      kind: "restore",
-      before: previous,
-      data: restored,
-      userId: auth.userId,
-    });
-    return { id };
   });
 }
 
@@ -1885,7 +1716,7 @@ export function operationBinItem(
     companyName: row.companyName,
     deletedAt: row.deletedAt,
     purgeAt: new Date(
-      Date.parse(row.deletedAt) + (Date.now() - Date.parse(historyCutoff())),
+      Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS,
     ).toISOString(),
   };
 }

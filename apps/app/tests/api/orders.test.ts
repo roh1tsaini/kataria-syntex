@@ -38,7 +38,6 @@ const statusBody = {
   reason: null,
   revision: 1,
 };
-const restorePath = (id = "order-id") => `/api/orders/${id}/versions/1/restore`;
 
 function emptyReply() {
   return Response.json(
@@ -237,8 +236,6 @@ describe("orders route firm scoping", () => {
     ["update", "/api/orders/order-id", "PUT", updateBody],
     ["status", "/api/orders/order-id/status", "POST", statusBody],
     ["delete", "/api/orders/order-id?revision=1", "DELETE", undefined],
-    ["history", "/api/orders/order-id/history", "GET", undefined],
-    ["restore", restorePath(), "POST", undefined],
   ] as const)(
     "%s requires a company query parameter",
     async (_name, path, method, body) => {
@@ -277,13 +274,6 @@ describe("orders route firm scoping", () => {
       "DELETE",
       undefined,
     ],
-    [
-      "history",
-      "/api/orders/order-id/history?company=firm-b",
-      "GET",
-      undefined,
-    ],
-    ["restore", `${restorePath()}?company=firm-b`, "POST", undefined],
   ] as const)(
     "%s returns 404 when the order belongs to another firm",
     async (_name, path, method, body) => {

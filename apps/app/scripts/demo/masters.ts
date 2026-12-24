@@ -10,7 +10,6 @@ import {
   TARE_APPLIES_TO_LABELS,
   type MasterInput,
   type MasterRecord,
-  type MasterVersion,
 } from "@kataria-syntex/shared/masters";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import type { createDemoRecords } from "./content/records.ts";
@@ -114,46 +113,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     string,
     { record: MasterRecord; deletedAt: string }
   >();
-  const recordCounters = new Map(records.map((record) => [record.id, 1]));
-  const versions = new Map<string, MasterVersion[]>(
-    records.map((record) => [
-      record.id,
-      [
-        {
-          version: 1,
-          kind: "create",
-          byName: data.user.name,
-          at: new Date().toISOString(),
-          data: masterInputSchema.parse(record),
-        },
-      ],
-    ]),
-  );
-
-  function pushVersion(
-    id: string,
-    kind: MasterVersion["kind"],
-    input: MasterInput,
-    before: MasterRecord | null,
-  ) {
-    const history = versions.get(id) ?? [];
-    const nextVersion = (recordCounters.get(id) ?? 0) + 1;
-    recordCounters.set(id, nextVersion);
-    versions.set(id, [
-      {
-        version: nextVersion,
-        kind,
-        byName: data.user.name,
-        at: new Date().toISOString(),
-        data: structuredClone(input),
-        before: before
-          ? masterInputSchema.parse(structuredClone(before))
-          : null,
-      },
-      ...history,
-    ]);
-  }
-
   function syncMirror(record: MasterRecord, remove = false) {
     if (record.kind === "company") {
       const found = data.companies.find((row) => row.id === record.id);
@@ -179,26 +138,16 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
   function save(
     input: MasterInput,
     id: string = crypto.randomUUID(),
-    restoring = false,
   ): MasterRecord {
     const current = records.find((row) => row.id === id);
-    if (!restoring) {
-      input = normalizedMasterInput(input);
-      if (current && masterInputsEqual(input, current)) {
-        return current;
-      }
+    input = normalizedMasterInput(input);
+    if (current && masterInputsEqual(input, current)) {
+      return current;
     }
-    if (restoring) input = masterInputSchema.parse(input);
     const record = { ...input, id };
     const index = records.findIndex((row) => row.id === id);
     if (index < 0) records.push(record);
     else records.splice(index, 1, record);
-    pushVersion(
-      id,
-      restoring ? "restore" : current ? "edit" : "create",
-      input,
-      current ?? null,
-    );
     syncMirror(record);
     return record;
   }
@@ -226,7 +175,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     if (!record) throw new DemoMasterError(404, "not_found");
     deleted.set(id, { record, deletedAt: new Date().toISOString() });
     syncMirror(record, true);
-    pushVersion(id, "delete", masterInputSchema.parse(record), record);
   }
 
   function restoreMaster(kind: MasterRecord["kind"], id: string): MasterRecord {
@@ -240,7 +188,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     deleted.delete(id);
     records.push(entry.record);
     syncMirror(entry.record);
-    pushVersion(id, "restore", masterInputSchema.parse(entry.record), null);
     return entry.record;
   }
 
@@ -267,10 +214,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     return (
       records.find((row) => row.id === id) ?? deleted.get(id)?.record ?? null
     );
-  }
-
-  function allMasters(): MasterRecord[] {
-    return [...records, ...[...deleted.values()].map((entry) => entry.record)];
   }
 
   app.onError((error, c) => {
@@ -391,31 +334,6 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     deleteMaster(kind.data, id);
     return c.body(null, 204);
   });
-  app.get("/masters/:kind/:id/history", (c) => {
-    const record = records.find(
-      (row) => row.id === c.req.param("id") && row.kind === c.req.param("kind"),
-    );
-    if (!record) return c.json({ error: "not_found" }, 404);
-    return c.json({ versions: versions.get(record.id) ?? [] });
-  });
-  app.post("/masters/:kind/:id/versions/:version/restore", (c) => {
-    const record = records.find(
-      (row) => row.id === c.req.param("id") && row.kind === c.req.param("kind"),
-    );
-    const number = z.coerce
-      .number()
-      .int()
-      .positive()
-      .safeParse(c.req.param("version"));
-    if (!number.success) return c.json({ error: "invalid_request" }, 400);
-    const version = versions
-      .get(record?.id ?? "")
-      ?.find((row) => row.version === number.data);
-    if (!record || !version) return c.json({ error: "not_found" }, 404);
-    if (nameTaken(version.data, record.id))
-      return c.json({ error: "master_name_taken" }, 409);
-    return c.json({ record: save(version.data, record.id, true) });
-  });
   for (const kind of [
     "company",
     "party",
@@ -482,6 +400,5 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     recycleItems,
     restoreMaster,
     findMaster,
-    allMasters,
   };
 }

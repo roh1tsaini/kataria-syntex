@@ -19,7 +19,6 @@ import {
   changeOperationDeletion,
   getOperationRecordDetail,
   nextOperationNumber,
-  restoreOperationVersion,
   saveOperationRecord,
 } from "../modules/operation-records";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
@@ -128,18 +127,6 @@ function database(steps: Step[]) {
     queries,
     done: () => expect(cursor).toBe(steps.length),
   };
-}
-
-function historySteps(version = 0): Step[] {
-  return [
-    {
-      query: /^select .* from `history_version_counters`.*for update$/,
-      // The locked read answers the counter and the newest retained version.
-      row: { last_version: version, legacy_max: version },
-    },
-    { query: /^update `history_version_counters` set `last_version`/ },
-    { query: /^insert into `history`/ },
-  ];
 }
 
 function stockOpPending(scope: string, requestId: string): Step[] {
@@ -773,7 +760,6 @@ describe("TiDB operation register transactions", () => {
           expect(q).toContain("Gate 2, Ring Road, Surat");
         },
       },
-      ...historySteps(0),
       { query: /^update `stock_operations`/ },
       commit,
     ]);
@@ -786,106 +772,6 @@ describe("TiDB operation register transactions", () => {
       opRef,
     );
     expect(typeof created.id).toBe("string");
-    done();
-  });
-
-  test("version restore revalidates challan references and restores snapshot", async () => {
-    const liveChallan = {
-      companyId,
-      challanType: "custom" as const,
-      seriesCode: "SMP",
-      customHeading: "Sample Gate Pass",
-      date: "2026-11-26",
-      partyId: "party-1",
-      partyName: "Shree Textiles",
-      deliveryLocationId: null,
-      deliveryLocationLabel: "",
-      remarks: "",
-      rows: [
-        {
-          key: "r-1",
-          boxNo: "S-1",
-          lotNo: "KS-1",
-          denier: "150D",
-          colorId: null,
-          colorLabel: "",
-          bags: "1",
-          cones: "10",
-          grossKg: "10",
-          lessKg: "0",
-        },
-      ],
-      id: "ch-1",
-      updatedAt: "2026-11-26T10:05:00.000Z",
-      revision: 2,
-      reason: "Corrected lorry",
-      challanNo: "SMP-1",
-      totalRows: 1,
-      totalBags: 1,
-      totalCones: 10,
-      totalGrossKg: 10,
-      totalLessKg: 0,
-      totalNetKg: 10,
-    };
-    const version1 = {
-      ...liveChallan,
-      revision: 1,
-      remarks: "Old gate note",
-      reason: "",
-    };
-
-    const { db, done } = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: {
-          id: "ch-1",
-          kind: "challan",
-          company_id: companyId,
-          date: "2026-11-26",
-          data: JSON.stringify(liveChallan),
-          updated_at: "2026-11-26T10:05:00.000Z",
-          deleted_at: null,
-        },
-      },
-      {
-        query: /^select .* from `history`/,
-        row: {
-          id: "h-1",
-          entity: "challan",
-          entity_id: "ch-1",
-          version: 1,
-          kind: "create",
-          before_data: null,
-          data: JSON.stringify(version1),
-          at: "2026-11-26T10:00:00.000Z",
-          by_user_id: auth.userId,
-          by_name: "Owner",
-        },
-      },
-      {
-        query: /^select `id`, `name` from `parties`.*for update$/,
-        row: { id: "party-1", name: "Shree Textiles" },
-      },
-      {
-        query: /^update `operation_records`/,
-        inspect: (q) => {
-          expect(q).toContain("Old gate note");
-          expect(q).toContain("Restored version 1");
-        },
-      },
-      ...historySteps(2),
-      commit,
-    ]);
-
-    await expect(
-      restoreOperationVersion(db, auth, "challan", companyId, "ch-1", 1),
-    ).resolves.toEqual({ id: "ch-1" });
     done();
   });
 
@@ -1419,107 +1305,6 @@ describe("TiDB operation register transactions", () => {
 
 describe("operation reference validation after master deletion", () => {
   const recent = new Date(Date.now() - 86_400_000).toISOString();
-  test("version restore keeps a challan whose party and color are binned", async () => {
-    const liveChallan = {
-      companyId,
-      challanType: "custom" as const,
-      seriesCode: "SMP",
-      customHeading: "Sample Gate Pass",
-      date: "2026-11-26",
-      partyId: "party-1",
-      partyName: "Shree Textiles",
-      deliveryLocationId: null,
-      deliveryLocationLabel: "",
-      remarks: "",
-      rows: [
-        {
-          key: "r-1",
-          boxNo: "S-1",
-          lotNo: "KS-1",
-          denier: "150D",
-          colorId: "color-1",
-          colorLabel: "Blue",
-          bags: "1",
-          cones: "10",
-          grossKg: "10",
-          lessKg: "0",
-        },
-      ],
-      id: "ch-1",
-      updatedAt: "2026-11-26T10:05:00.000Z",
-      revision: 2,
-      reason: "Corrected lorry",
-      challanNo: "SMP-1",
-      totalRows: 1,
-      totalBags: 1,
-      totalCones: 10,
-      totalGrossKg: 10,
-      totalLessKg: 0,
-      totalNetKg: 10,
-    };
-    const version1 = {
-      ...liveChallan,
-      revision: 1,
-      remarks: "Old gate note",
-      reason: "",
-    };
-    const db = database([
-      begin,
-      ...writeAuthority(auth.userId),
-      {
-        query: /^select `id` from `companies`.*for update$/,
-        row: { id: companyId },
-      },
-      {
-        query: /^select .* from `operation_records`.*for update$/,
-        row: {
-          id: "ch-1",
-          kind: "challan",
-          company_id: companyId,
-          date: "2026-11-26",
-          data: JSON.stringify(liveChallan),
-          updated_at: "2026-11-26T10:05:00.000Z",
-          deleted_at: null,
-        },
-      },
-      {
-        query: /^select .* from `history`/,
-        row: {
-          id: "h-1",
-          entity: "challan",
-          entity_id: "ch-1",
-          version: 1,
-          kind: "create",
-          before_data: null,
-          data: JSON.stringify(version1),
-          at: "2026-11-26T10:00:00.000Z",
-          by_user_id: auth.userId,
-          by_name: "Owner",
-        },
-      },
-      {
-        query: /^select `id`, `deleted_at` from `colors`.*for update$/,
-        row: { id: "color-1", deleted_at: recent },
-        inspect: (query) => expect(query).not.toContain("is null"),
-      },
-      {
-        query: /^select `id`, `name` from `parties`.*for update$/,
-        row: { id: "party-1", name: "Shree Textiles" },
-        inspect: (query) => expect(query).not.toContain("is null"),
-      },
-      {
-        query: /^update `operation_records`/,
-        inspect: (query) => expect(query).toContain("Old gate note"),
-      },
-      ...historySteps(2),
-      commit,
-    ]);
-    await expect(
-      restoreOperationVersion(db.db, auth, "challan", companyId, "ch-1", 1),
-    ).resolves.toEqual({ id: "ch-1" });
-    db.done();
-  });
-
   test("restoring a binned legacy custom challan validates its party and restores it", async () => {
     const recent = new Date(Date.now() - 86_400_000).toISOString();
     const legacyCustom = {
@@ -1588,7 +1373,6 @@ describe("operation reference validation after master deletion", () => {
         query: /^update `operation_records`/,
         inspect: (query) => expect(query).toContain("`deleted_at` = null"),
       },
-      ...historySteps(2),
       commit,
     ]);
 

@@ -2,7 +2,6 @@ import {
   mysqlTable,
   text,
   varchar,
-  longtext,
   int,
   double,
   index,
@@ -223,35 +222,3 @@ export const tareItems = mysqlTable(
   },
   (t) => [index("idx_tare_items_name").on(t.deletedAt, t.name)],
 );
-
-// ── Business: version history ──────────────────────────────────────────────
-
-export const history = mysqlTable(
-  "history",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    // Business table the version belongs to ("order", "party", "job_work_send", ...).
-    entity: varchar("entity", { length: 24 }).notNull(),
-    recordId: varchar("record_id", { length: 36 }).notNull(),
-    version: int("version").notNull(),
-    // "create" | "edit" | "delete" | "restore".
-    kind: varchar("kind", { length: 10 }).notNull(),
-    // Full snapshot of the record at this version, JSON.
-    data: longtext("data").notNull(),
-    // Null means a legacy change whose prior state was not captured.
-    beforeData: longtext("before_data"),
-    // The user who made the change.
-    userId: varchar("user_id", { length: 36 }).notNull(),
-    at: varchar("at", { length: 24 }).notNull(),
-  },
-  (t) => [
-    uniqueIndex("idx_history_record").on(t.entity, t.recordId, t.version),
-    index("idx_history_expiry").on(t.at, t.id),
-  ],
-);
-
-/** Small monotonic metadata, independent of expiring change snapshots. */
-export const versionCounters = mysqlTable("history_version_counters", {
-  key: varchar("key", { length: 191 }).primaryKey(),
-  lastVersion: int("last_version").notNull().default(0),
-});

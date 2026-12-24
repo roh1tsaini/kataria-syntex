@@ -41,7 +41,6 @@ describe("real Hono API boundary without database credentials", () => {
     ["GET", "/api/masters/company"],
     ["POST", "/api/masters/company"],
     ["PUT", "/api/masters/company/record-id"],
-    ["GET", "/api/masters/company/record-id/history"],
     ["GET", "/api/recycle-bin"],
     ["POST", "/api/recycle-bin/challan/record-id/restore"],
     ["GET", "/api/auth/me"],

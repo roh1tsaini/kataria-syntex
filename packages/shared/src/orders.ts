@@ -6,7 +6,6 @@ import {
   literal,
   number,
   object,
-  record,
   strictObject,
   string,
   union,
@@ -303,20 +302,3 @@ export type OrderDuplicateMatch = ZodOutput<typeof orderDuplicateMatchSchema>;
 export const orderDuplicateCheckResponseSchema = strictObject({
   matches: array(orderDuplicateMatchSchema),
 });
-export const orderSnapshotSchema = orderRecordSchema;
-export const orderHistoryVersionSchema = strictObject({
-  version: positiveInt,
-  kind: zEnum(["create", "edit", "delete", "restore"]),
-  byName: string(),
-  at: string(),
-  data: orderSnapshotSchema,
-  before: orderSnapshotSchema.nullable().optional(),
-});
-export type OrderHistoryVersion = ZodOutput<typeof orderHistoryVersionSchema>;
-export const orderHistoryPayloadSchema = strictObject({
-  versions: array(orderHistoryVersionSchema),
-  partyNames: record(string(), string()),
-  colorNames: record(string(), string()),
-  locationNames: record(string(), string()),
-});
-export type OrderHistoryPayload = ZodOutput<typeof orderHistoryPayloadSchema>;

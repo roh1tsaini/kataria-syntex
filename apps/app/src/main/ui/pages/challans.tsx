@@ -15,7 +15,6 @@ import {
   FileSpreadsheet,
   Plus,
   Printer,
-  RotateCcwClock,
   Settings,
   Trash,
 } from "lucide-react";
@@ -69,11 +68,6 @@ import {
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 
-const OperationHistoryPage = lazyRoute(() =>
-  import("@/ui/components/operation-history-page").then((module) => ({
-    default: module.OperationHistoryPage,
-  })),
-);
 const JobWorkSendForm = lazyRoute(() =>
   import("@/ui/components/job-work-send-form").then((module) => ({
     default: module.JobWorkSendForm,
@@ -145,22 +139,16 @@ import {
 type ChallanLayer =
   | { kind: "new" }
   | { kind: "series" }
-  | { kind: "view" | "edit" | "history" | "draft"; id: string };
+  | { kind: "view" | "edit" | "draft"; id: string };
 
 const challanLayers = createWorkLayers<ChallanLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
     if (part === "series") return { kind: "series" };
-    const match = /^(view|edit|history|draft):(.+)$/.exec(part);
+    const match = /^(view|edit|draft):(.+)$/.exec(part);
     if (!match || !isWorkLayerId(match[2])) return null;
     const [, kind, id] = match;
-    if (
-      kind !== "view" &&
-      kind !== "edit" &&
-      kind !== "history" &&
-      kind !== "draft"
-    )
-      return null;
+    if (kind !== "view" && kind !== "edit" && kind !== "draft") return null;
     return { kind, id };
   },
   (layer) =>
@@ -847,12 +835,6 @@ export function ChallansPage() {
       title: "Print Original, Duplicate and Triplicate",
       onSelect: () => printChallan(row, true),
     },
-    {
-      label: "History",
-      name: "Change history for " + row.challanNo,
-      icon: RotateCcwClock,
-      onSelect: () => appendLayer({ kind: "history", id: row.id }),
-    },
     ...(companyId
       ? [
           {
@@ -1263,24 +1245,6 @@ export function ChallansPage() {
                   />
                 </Suspense>
               </LazyLoadBoundary>
-            ) : layer.kind === "history" ? (
-              <Suspense
-                fallback={
-                  <WorkLayerSkeleton
-                    width="form"
-                    hasDescription
-                    title="Change history"
-                    onBack={back}
-                  />
-                }
-              >
-                <OperationHistoryPage
-                  kind="challan"
-                  company={companyId}
-                  id={layer.id}
-                  onBack={back}
-                />
-              </Suspense>
             ) : layer.kind === "view" ? (
               <OperationRecordPage
                 kind="challan"
@@ -1298,9 +1262,6 @@ export function ChallansPage() {
                     onEdit={() => appendLayer({ kind: "edit", id: record.id })}
                     onPrint={() => printChallan(record, false)}
                     onPrintTriplicate={() => printChallan(record, true)}
-                    onHistory={() =>
-                      appendLayer({ kind: "history", id: record.id })
-                    }
                     onDelete={deleteChallan}
                   />
                 )}

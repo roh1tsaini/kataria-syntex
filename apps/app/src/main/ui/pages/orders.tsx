@@ -2,7 +2,6 @@ import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -16,7 +15,6 @@ import {
   Building2,
   Check,
   ClipboardList,
-  RotateCcwClock,
   Plus,
   RotateCcw,
 } from "lucide-react";
@@ -60,12 +58,6 @@ import {
   type OrderCompletionReasonDraft,
 } from "@/ui/components/order-details";
 import { fmtInt } from "@kataria-syntex/shared/format";
-import { lazyRoute } from "@/lib/lazy-route";
-const OrderHistoryPage = lazyRoute(() =>
-  import("@/ui/components/order-history").then((module) => ({
-    default: module.OrderHistoryPage,
-  })),
-);
 import {
   RegisterActions,
   RegisterCard,
@@ -140,15 +132,14 @@ import {
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
 
-type Layer =
-  { kind: "new" } | { kind: "detail" | "edit" | "history"; id: string };
+type Layer = { kind: "new" } | { kind: "detail" | "edit"; id: string };
 
 const stack = createWorkLayers<Layer>(
   (part) => {
     if (part === "new") return { kind: "new" };
-    const match = /^(detail|edit|history):(.+)$/.exec(part);
+    const match = /^(detail|edit):(.+)$/.exec(part);
     return match && isWorkLayerId(match[2])
-      ? { kind: match[1] as "detail" | "edit" | "history", id: match[2] }
+      ? { kind: match[1] as "detail" | "edit", id: match[2] }
       : null;
   },
   (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
@@ -939,10 +930,6 @@ export function OrdersPage() {
     (id: string) => appendLayer({ kind: "detail", id }),
     [appendLayer],
   );
-  const history = useCallback(
-    (id: string) => appendLayer({ kind: "history", id }),
-    [appendLayer],
-  );
   const today = todayIso();
   const overdue = useCallback(
     (row: OrderRecord) =>
@@ -997,15 +984,9 @@ export function OrdersPage() {
         if (showCompleteDirectly) list.push(completeAction);
         list.push(changeStatusAction);
       }
-      list.push({
-        label: "History",
-        name: `Change history for ${num}`,
-        icon: RotateCcwClock,
-        onSelect: () => history(row.id),
-      });
       return list;
     },
-    [history, phone, requestStatusChange],
+    [phone, requestStatusChange],
   );
   const renderBoardCard = useCallback(
     (row: OrderRecord) => ({
@@ -1492,7 +1473,6 @@ export function OrdersPage() {
               <WorkLayerSkeleton
                 width={layer.kind === "edit" ? "form" : "compact"}
                 hasDescription={layer.kind !== "edit"}
-                title={layer.kind === "history" ? "Change history" : undefined}
                 actionLabel={layer.kind === "edit" ? "Save changes" : undefined}
                 onBack={back}
               />
@@ -1502,7 +1482,6 @@ export function OrdersPage() {
                 visible={visible}
                 onBack={back}
                 onEdit={() => appendLayer({ kind: "edit", id: layer.id })}
-                onHistory={() => history(layer.id)}
                 onUpdated={(order) => {
                   cacheOrder(order);
                   refresh();
@@ -1526,7 +1505,7 @@ export function OrdersPage() {
                   await detail?.refetch();
                 }}
               />
-            ) : layer.kind === "edit" ? (
+            ) : (
               <OrderForm
                 companyId={companyId}
                 order={record}
@@ -1534,23 +1513,6 @@ export function OrdersPage() {
                 onReloaded={cacheOrder}
                 onSaved={saved}
               />
-            ) : (
-              <Suspense
-                fallback={
-                  <WorkLayerSkeleton
-                    width="compact"
-                    hasDescription
-                    title="Change history"
-                    onBack={back}
-                  />
-                }
-              >
-                <OrderHistoryPage
-                  order={record}
-                  onBack={back}
-                  onRestored={saved}
-                />
-              </Suspense>
             )}
           </div>
         );

@@ -40,7 +40,6 @@ import {
 } from "../db/schema";
 import type { Database } from "../lib/db";
 import { toIso } from "../lib/datetime";
-import { historyCutoff } from "../lib/history";
 import {
   containsWord,
   oppositeDirection,
@@ -187,7 +186,7 @@ function jobWorkBinItem(row: OperationBinRow): RecycleItem | null {
     companyName: row.companyName,
     deletedAt: row.deletedAt,
     purgeAt: new Date(
-      Date.parse(row.deletedAt) + (Date.now() - Date.parse(historyCutoff())),
+      Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS,
     ).toISOString(),
   };
 }

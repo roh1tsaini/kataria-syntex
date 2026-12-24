@@ -10,7 +10,6 @@ import {
   orderOptionsPageSchema,
   orderEnvelopeSchema,
   orderDuplicateCheckResponseSchema,
-  orderHistoryPayloadSchema,
   type OrderSortKey,
   type OrderCursor,
   type OrderPage,
@@ -19,7 +18,6 @@ import {
   type OrderDuplicateMatch,
   type OrderUpdateInput,
   type OrderStatusAction,
-  type OrderHistoryPayload,
 } from "@kataria-syntex/shared/orders";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
@@ -44,8 +42,6 @@ export {
   listMasterRecords,
   saveMasterRecord,
   deleteMasterRecord,
-  fetchMasterHistory,
-  restoreMasterVersion,
   listCompanies,
   listParties,
   listQualities,
@@ -229,29 +225,6 @@ export async function deleteOrder(
     method: "DELETE",
   });
 }
-export async function fetchOrderHistory(
-  companyId: string,
-  id: string,
-): Promise<OrderHistoryPayload> {
-  return orderHistoryPayloadSchema.parse(
-    await api<unknown>(
-      `/orders/${encodeURIComponent(id)}/history?company=${encodeURIComponent(companyId)}`,
-    ),
-  );
-}
-export async function restoreOrderVersion(
-  companyId: string,
-  id: string,
-  version: number,
-): Promise<OrderRecord> {
-  return orderEnvelopeSchema.parse(
-    await api<unknown>(
-      `/orders/${encodeURIComponent(id)}/versions/${version}/restore?company=${encodeURIComponent(companyId)}`,
-      { method: "POST" },
-    ),
-  ).order;
-}
-
 export async function searchWorkspace({
   companyId,
   q,

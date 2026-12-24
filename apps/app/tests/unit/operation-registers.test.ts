@@ -15,7 +15,6 @@ import {
   assertSeriesCodeAvailable,
   buildChallanRecord,
   RegisterError,
-  restoreOperationSnapshot,
 } from "../../src/server/modules/operation-register-rules";
 
 const UUID_2 = "22222222-2222-4222-8222-222222222222";
@@ -223,43 +222,6 @@ describe("operation register domain helpers", () => {
     expect(created.totalBags).toBe(1);
     expect(created.totalCones).toBe(10);
     expect(created.totalNetKg).toBe(10);
-  });
-
-  test("restoreOperationSnapshot keeps live identity/series and increments revision", () => {
-    const liveChallan: ChallanRecord = {
-      ...baseChallanSave().fields,
-      financialYear: "FY 2026-27",
-      id: UUID_2,
-      updatedAt: "2026-11-26T10:05:00.000Z",
-      revision: 2,
-      reason: "Updated lorry",
-      challanNo: "DC1-5",
-      totalRows: 1,
-      totalBags: 1,
-      totalCones: 10,
-      totalGrossKg: 10.6,
-      totalLessKg: 0.6,
-      totalNetKg: 10,
-    };
-    const oldChallanSnapshot: ChallanRecord = {
-      ...liveChallan,
-      revision: 1,
-      challanNo: "DC1-1",
-    };
-    const restoredChallan = restoreOperationSnapshot(
-      "challan",
-      liveChallan,
-      JSON.stringify(oldChallanSnapshot),
-      1,
-      "2026-11-26T11:00:00.000Z",
-    );
-    expect("challanNo" in restoredChallan && restoredChallan.challanNo).toBe(
-      "DC1-5",
-    );
-    expect("reason" in restoredChallan && restoredChallan.reason).toBe(
-      "Restored version 1",
-    );
-    expect(restoredChallan.revision).toBe(3);
   });
 
   test("decodes legacy challan records with defaulted fields and validates series settings", () => {

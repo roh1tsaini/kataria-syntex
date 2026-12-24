@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { coerce, iso, object } from "zod";
+import { iso, object } from "zod";
 import {
   challanDraftSaveSchema,
   draftToChallanFields,
@@ -20,7 +20,6 @@ import { businessTransaction } from "../auth/permissions";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
-import { HistoryError } from "../lib/history";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import {
   getStockOperation,
@@ -36,8 +35,6 @@ import {
   listChallanSeriesSettings,
   listOperationRecords,
   nextOperationNumber,
-  operationHistory,
-  restoreOperationVersion,
   saveChallanSeriesSettings,
   saveOperationRecord,
 } from "../modules/operation-records";
@@ -63,9 +60,6 @@ export function registerRoute() {
   route.onError((error, c) => {
     if (error instanceof RegisterError) {
       return apiError(c, error.code, error.status);
-    }
-    if (error instanceof HistoryError) {
-      return c.json({ error: error.code }, error.status);
     }
     if (error instanceof OperationError) {
       if (error.code === "operation_invalid") {
@@ -281,44 +275,6 @@ export function operationRegisterRoute(kind: "challan") {
         reference,
       ),
       201,
-    );
-  });
-  route.get("/:id/history", async (c) => {
-    const id = operationIdSchema.safeParse(c.req.param("id"));
-    const query = companyQuery.safeParse(c.req.query());
-    if (!id.success || !query.success) {
-      return apiError(c, "invalid_request", 400);
-    }
-    return c.json({
-      versions: await operationHistory(
-        getDb(c.env),
-        kind,
-        query.data.company,
-        id.data,
-      ),
-    });
-  });
-  route.post("/:id/versions/:version/restore", async (c) => {
-    const id = operationIdSchema.safeParse(c.req.param("id"));
-    const query = companyQuery.safeParse(c.req.query());
-    const version = coerce
-      .number()
-      .int()
-      .positive()
-      .max(2_147_483_647)
-      .safeParse(c.req.param("version"));
-    if (!id.success || !query.success || !version.success) {
-      return apiError(c, "invalid_request", 400);
-    }
-    return c.json(
-      await restoreOperationVersion(
-        getDb(c.env),
-        c.get("auth"),
-        kind,
-        query.data.company,
-        id.data,
-        version.data,
-      ),
     );
   });
   route.get("/:id", async (c) => {

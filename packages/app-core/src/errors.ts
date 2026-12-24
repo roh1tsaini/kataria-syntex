@@ -22,10 +22,6 @@ const SERVER_MESSAGES = {
     "This order changed. Reload it before saving your changes.",
   invalid_order_transition:
     "This order cannot move to that status. Reload it and check each line's status.",
-  history_preparing:
-    "Change history is being prepared. Your form is kept; try again shortly.",
-  history_version_exhausted:
-    "This record has reached its change limit. Ask the owner to check it.",
   operation_number_unavailable:
     "This numbering series has run out. Ask the owner to check the numbering settings.",
   operation_revision_changed:

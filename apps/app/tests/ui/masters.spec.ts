@@ -1249,7 +1249,7 @@ async function expectCompanySwitcher(page: Page, name: string) {
   }
 }
 
-test("company details validate, survive a failed save, update the switcher and restore with history", async ({
+test("company details validate, survive a failed save and update the switcher", async ({
   page,
 }) => {
   await page.goto("/masters");
@@ -1344,51 +1344,6 @@ test("company details validate, survive a failed save, update the switcher and r
   await form.getByRole("button", { name: "Close", exact: true }).click();
   await expect(form).not.toBeVisible();
   await expectCompanySwitcher(page, "Kataria Syntex Trading");
-  // Every row action lives inside the row's three-dot menu now: open it
-  // first, then choose the action from the menu (wide) or the sheet (phone).
-  await page
-    .getByRole("button", {
-      name: "More actions for Kataria Syntex Trading",
-      exact: true,
-    })
-    .click();
-  await page
-    .getByRole("menuitem", {
-      name: "Change history for Kataria Syntex Trading",
-      exact: true,
-    })
-    .or(
-      page.getByRole("button", {
-        name: "Change history for Kataria Syntex Trading",
-        exact: true,
-      }),
-    )
-    .first()
-    .click();
-  const history = page.locator('[data-work-page="master-history"]');
-  const version1 = history.getByRole("listitem").filter({
-    has: page.getByText("Version 1", { exact: true }),
-  });
-  await version1.getByRole("button", { name: "Show details" }).click();
-  await expect(
-    version1
-      .getByRole("term")
-      .filter({ hasText: /^Name$/ })
-      .locator(".."),
-  ).toContainText("Kataria Syntex");
-  await version1.getByRole("button", { name: "Restore version 1" }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Restore version", exact: true })
-    .click();
-  const version3 = history.getByRole("listitem").filter({
-    has: page.getByText("Version 3", { exact: true }),
-  });
-  await expect(version3).toContainText("Restored");
-  await expect(version3).toContainText("Current");
-  await history.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(history).toBeHidden();
-  await expectCompanySwitcher(page, "Kataria Syntex");
 });
 
 test("party form drops short code, roles, tags and print name; delivery addresses add, edit and remove", async ({

@@ -21,7 +21,7 @@ export function toastError(title: string, description?: string): void {
   sink?.error(title, description);
 }
 
-/** A saved record changed: edited details, a restored version. */
+/** A saved record changed: edited details. */
 export function toastUpdate(title: string, description?: string): void {
   sink?.update(title, description);
 }

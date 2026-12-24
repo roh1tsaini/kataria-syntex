@@ -8,7 +8,6 @@ import {
   enum as zEnum,
 } from "zod";
 import type { infer as ZodInfer } from "zod";
-import type { HistoryKind } from "./business";
 import type { MasterKind } from "./master-kinds";
 import { MASTER_NAME_MAX_LENGTH, TARE_APPLIES_TO } from "./master-normalize";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
@@ -171,15 +170,6 @@ export function quickAddPartyInput(
     locations: address ? [{ id: newLocationId(), address }] : [],
   });
 }
-export type MasterVersion = {
-  version: number;
-  kind: HistoryKind;
-  byName: string;
-  at: string;
-  data: MasterInput;
-  before?: MasterInput | null;
-};
-
 export function newMaster(kind: MasterKind): MasterInput {
   if (kind === "company")
     return masterInputSchema.parse({

@@ -120,7 +120,7 @@ async function assertUniqueColorRecipePair(
     throw new ColorRecipeError("color_recipe_taken");
 }
 
-/** Recipes join the live quality and color names and keep no history rows. */
+/** Recipes join the live quality and color names. */
 export async function listColorRecipes(db: Db): Promise<ColorRecipeRecord[]> {
   const rows = await db
     .select({

@@ -159,7 +159,7 @@ async function nextChallanNumber() {
   return body.number;
 }
 
-test("delivery challan saves, reloads, edits with history and persists across reload", async ({
+test("delivery challan saves, reloads, edits and persists across reload", async ({
   page,
   isMobile,
 }) => {
@@ -217,7 +217,7 @@ test("delivery challan saves, reloads, edits with history and persists across re
   await page.reload();
   await expect(challanRow).toBeVisible();
 
-  // Reopen the challan and verify edit reason validation & history.
+  // Reopen the challan and verify edit reason validation.
   await challanRow.click();
   // A saved record opens its read-first page; editing is one step on.
   const savedChallanDetail = page.locator('[data-work-page="challan-detail"]');
@@ -253,30 +253,6 @@ test("delivery challan saves, reloads, edits with history and persists across re
   await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(challanRow).toBeVisible();
-
-  // Every row action lives inside the row's three-dot menu now: open it
-  // first, then choose the action from the menu (wide) or the sheet (phone).
-  await page
-    .getByRole("button", {
-      name: `More actions for ${challanNo}`,
-      exact: true,
-    })
-    .click();
-  await page
-    .getByRole("menuitem", {
-      name: `Change history for ${challanNo}`,
-      exact: true,
-    })
-    .or(
-      page.getByRole("button", {
-        name: `Change history for ${challanNo}`,
-        exact: true,
-      }),
-    )
-    .first()
-    .click();
-  await expect(page.getByText("Updated gate pass note")).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
 });
 
 test("color recipes add, search, sort and edit denier, color and note records on the detached page", async ({
