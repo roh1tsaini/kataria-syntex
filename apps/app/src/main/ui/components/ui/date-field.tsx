@@ -29,7 +29,8 @@ export { todayIso } from "../../lib/date-iso";
 /**
  * Date field and the shared calendar. The field is one button that opens the
  * calendar (a popover on wide, a sheet on phone), with the CalendarDays glyph
- * leading the date text inside that button; the chosen day fills the field.
+ * at the leading edge, the date text centered in the field and the optional
+ * clear button at the trailing edge; the chosen day fills the field.
  * Values stay local-time `YYYY-MM-DD` strings; converting through
  * `toISOString` shifts the day for timezones east or west of UTC.
  */

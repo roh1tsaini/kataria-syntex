@@ -1100,24 +1100,44 @@
 }
 
 /* The date field is one button: the whole box opens the calendar, with the
-   calendar glyph leading the date text and the optional clear button sitting
-   inside the trailing edge of the field. */
+   calendar glyph at the leading edge, the date text centered in the field and
+   the optional clear button sitting inside the trailing edge. The trigger's
+   inline padding is symmetric so the text stays on the field's center line
+   whether or not the clear button is there, and wide enough to clear both the
+   glyph and the clear button at every text size. */
+.date-field-group {
+  --date-field-icon-inset: calc(
+    var(--control-px) + var(--icon-size-sm) + var(--space-inline)
+  );
+  --date-field-clear-inset: calc(
+    var(--touch-min) - var(--border-w) * 2 + var(--space-unit) * 2
+  );
+  --date-field-inset: var(--date-field-icon-inset);
+}
+
+.date-field-group:has(.date-field-clear) {
+  --date-field-inset: max(
+    var(--date-field-icon-inset),
+    var(--date-field-clear-inset)
+  );
+}
+
 .date-field-trigger {
+  position: relative;
   display: flex;
   flex: 1;
   align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-inline);
+  justify-content: center;
   min-width: 0;
   padding-block: 0;
-  padding-inline: var(--control-px) calc(var(--control-px) + var(--space-unit));
+  padding-inline: var(--date-field-inset);
   border: 0;
   background: transparent;
   color: var(--foreground);
   font: inherit;
   font-size: var(--text-body);
   line-height: var(--leading-body);
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -1135,9 +1155,12 @@
 }
 
 .date-field-icon {
+  position: absolute;
+  inset-inline-start: var(--control-px);
+  top: 50%;
   width: var(--icon-size-sm);
   height: var(--icon-size-sm);
-  flex-shrink: 0;
+  transform: translateY(-50%);
   color: var(--muted-foreground);
   pointer-events: none;
 }
@@ -1149,10 +1172,6 @@
   margin: 0;
   transform: translateY(-50%);
   z-index: 1;
-}
-
-.date-field-group:has(.date-field-clear) .date-field-value {
-  margin-inline-end: calc(var(--touch-min) - var(--border-w) * 2);
 }
 
 /* Seven full day cells plus their six gaps and the popover's own padding are
