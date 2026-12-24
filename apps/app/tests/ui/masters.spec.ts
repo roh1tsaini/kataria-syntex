@@ -1591,7 +1591,7 @@ test("tare item master saves a kg weight and applies-to choice without a gram to
   await expect(weight).toHaveAttribute("inputmode", "decimal");
   await expect(
     form.getByText("Leave blank for 0 kg.", { exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   const appliesTo = form.getByRole("group", {
     name: "Applies to",
     exact: true,

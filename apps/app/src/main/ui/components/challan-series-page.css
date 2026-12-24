@@ -220,12 +220,6 @@
   gap: var(--space-0-5);
 }
 
-.challan-series-reset-hint {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-
 .challan-series-add-actions {
   display: flex;
   flex-wrap: wrap;

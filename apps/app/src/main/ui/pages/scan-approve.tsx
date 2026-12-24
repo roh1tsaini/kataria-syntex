@@ -21,7 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/ui/components/ui/card";
-import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
@@ -251,10 +251,6 @@ export function ScanApprovePage() {
                             }}
                             error={submitError}
                           />
-                          <FieldDescription>
-                            The last 4 characters of the code shown on the other
-                            device.
-                          </FieldDescription>
                         </Field>
                         <LoadingButton
                           type="submit"

@@ -45,7 +45,6 @@ import { savedPartyMaster, seriesTerms } from "@/lib/operation-print";
 import {
   invalidateOperations,
   storeChallanDraft,
-  useNextJobWorkSendNumber,
 } from "@/lib/operation-queries";
 import { orderOptionsQuery, orderDetailQuery } from "@/lib/orders-queries";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
@@ -841,8 +840,6 @@ export function JobWorkSendForm({
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
 
-  const nextNumber = useNextJobWorkSendNumber(companyId, date);
-
   // Set when a deep-link prefill changes the draft, so the discard guard can
   // take the settled draft as its baseline instead of calling it unsaved.
   const prefillBaseline = useRef(false);
@@ -1273,15 +1270,6 @@ export function JobWorkSendForm({
           <DateField
             label="Send date"
             value={date}
-            description={
-              initialDraft
-                ? `${initialDraft.sendNo} · financial year ${initialDraft.financialYear || "-"}`
-                : draftRecord
-                  ? "Draft · no number yet"
-                  : nextNumber.data?.number
-                    ? `Next: ${nextNumber.data.number}`
-                    : undefined
-            }
             error={headerErrors.date}
             onInvalidChange={setInvalidDate}
             required
@@ -1334,7 +1322,6 @@ export function JobWorkSendForm({
             value={orderId}
             options={orderOptions}
             placeholder="Link an order"
-            description="An order never blocks a send."
             optional
             clearLabel="None"
             onChange={(id) => {

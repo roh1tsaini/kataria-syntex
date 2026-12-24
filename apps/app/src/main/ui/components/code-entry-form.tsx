@@ -33,7 +33,7 @@ import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Input } from "@/ui/components/ui/input";
-import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/device-approval.css";
@@ -352,9 +352,6 @@ export function CodeEntryForm({
                       }}
                       error={error}
                     />
-                    <FieldDescription>
-                      Read these from the login code on the other device.
-                    </FieldDescription>
                   </Field>
                 </>
               )}
@@ -397,12 +394,7 @@ export function CodeEntryForm({
                 spellCheck={false}
                 enterKeyHint="done"
                 aria-invalid={!!error}
-                aria-describedby={`${id}-help`}
               />
-              <FieldDescription id={`${id}-help`}>
-                Use the 16-character code below the QR on the other device’s
-                login screen.
-              </FieldDescription>
             </Field>
           )}
           {!scanned &&

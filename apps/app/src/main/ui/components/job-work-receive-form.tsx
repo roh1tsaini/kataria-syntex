@@ -1542,11 +1542,6 @@ export function JobWorkReceiveForm({
           <DateField
             label="Receive date"
             value={date}
-            description={
-              initialDraft
-                ? `${initialDraft.receiveNo} · financial year ${initialDraft.financialYear || "-"}`
-                : undefined
-            }
             error={headerErrors.date}
             onInvalidChange={setInvalidDate}
             required
@@ -1595,7 +1590,6 @@ export function JobWorkReceiveForm({
             value={orderId}
             options={orderOptions}
             placeholder="Link an order"
-            description="An order never blocks a receive."
             optional
             clearLabel="None"
             onChange={(id) => {
@@ -1624,11 +1618,6 @@ export function JobWorkReceiveForm({
             }
             defaultOpen={sendLinks.length > 0}
           >
-            <p className="job-field-hint">
-              {jobWorkerId
-                ? "Only sends still pending at this job worker are listed."
-                : "Choose a job worker to narrow the list, or pick any pending send."}
-            </p>
             {sendLinks.length > 0 && (
               <ul className="job-list" aria-label="Linked sends">
                 {sendLinks.map((link) => (

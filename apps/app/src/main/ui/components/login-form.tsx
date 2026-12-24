@@ -13,7 +13,7 @@ import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { CodeInput } from "@/ui/components/code-input";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 
@@ -126,14 +126,10 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
             disabled={busy}
             enterKeyHint="go"
             aria-invalid={Boolean(error)}
-            aria-describedby="login-code-description"
             required
             // eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the code after the user requests sign-in.
             autoFocus
           />
-          <FieldDescription id="login-code-description">
-            It works once and stops working after 5 minutes.
-          </FieldDescription>
         </Field>
         <LoadingButton
           type="submit"

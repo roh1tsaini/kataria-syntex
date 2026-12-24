@@ -138,31 +138,6 @@ export function restoreOperationVersionEntry(
   );
 }
 
-export function readNextChallanNumber(
-  company: string,
-  series: string,
-  dateOrSignal?: string | AbortSignal,
-  signal?: AbortSignal,
-) {
-  const date = typeof dateOrSignal === "string" ? dateOrSignal : undefined;
-  const effectiveSignal =
-    typeof dateOrSignal === "string" ? signal : dateOrSignal;
-  const params = new URLSearchParams({ company, series });
-  if (date) params.set("date", date);
-  return api<{ number: string }>(
-    `${OPERATION_PATHS.challan}/next-number?${params.toString()}`,
-    { signal: effectiveSignal },
-  );
-}
-
-/** Next Job Work Challan (`job_work_send`) number for a date; the server owns the series. */
-export function readNextJobWorkSendNumber(companyId: string, date: string) {
-  const params = new URLSearchParams({ company: companyId, date });
-  return api<{ number: string }>(
-    `${OPERATION_PATHS.job_work_send}/next-number?${params.toString()}`,
-  );
-}
-
 /** Close or reopen a send so it stops asking for pending returns. */
 export function closeJobWorkSend(
   company: string,

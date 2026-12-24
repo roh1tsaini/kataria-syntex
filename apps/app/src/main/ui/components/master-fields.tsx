@@ -14,7 +14,7 @@ import {
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
 import { Button } from "@/ui/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { WeightInput } from "@/ui/components/weight-input";
@@ -81,7 +81,6 @@ const TextField = memo(function TextField({
   onChange,
   multiline,
   error,
-  hint,
   ...props
 }: {
   label: string;
@@ -89,7 +88,6 @@ const TextField = memo(function TextField({
   onChange: (value: string) => void;
   multiline?: boolean;
   error?: string;
-  hint?: string;
 } & Omit<ComponentProps<"input">, "value" | "onChange">) {
   const id = useId();
   return (
@@ -107,7 +105,6 @@ const TextField = memo(function TextField({
           readOnly={props.readOnly}
           required={props.required}
           aria-invalid={Boolean(error)}
-          aria-describedby={hint ? `${id}-help` : undefined}
         />
       ) : (
         <Input
@@ -116,13 +113,9 @@ const TextField = memo(function TextField({
           onChange={(e) => onChange(e.target.value)}
           autoComplete="off"
           aria-invalid={Boolean(error)}
-          aria-describedby={hint ? `${id}-help` : undefined}
           {...props}
         />
       )}
-      {hint ? (
-        <FieldDescription id={`${id}-help`}>{hint}</FieldDescription>
-      ) : null}
     </Field>
   );
 });
@@ -138,7 +131,6 @@ const NumberField = memo(function NumberField({
   onChange,
   min = 0,
   max,
-  hint,
   error,
   required,
 }: {
@@ -147,7 +139,6 @@ const NumberField = memo(function NumberField({
   onChange: (value: number | null) => void;
   min?: number;
   max?: number;
-  hint?: string;
   error?: string;
   required?: boolean;
 }) {
@@ -178,7 +169,6 @@ const NumberField = memo(function NumberField({
       min={min}
       max={max}
       step="any"
-      hint={hint}
       error={error}
       required={required}
     />
@@ -190,13 +180,11 @@ const WeightNumberField = memo(function WeightNumberField({
   label,
   value,
   onChange,
-  hint,
   error,
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
-  hint?: string;
   error?: string;
 }) {
   const id = useId();
@@ -225,11 +213,7 @@ const WeightNumberField = memo(function WeightNumberField({
           onChange(parsed);
         }}
         aria-invalid={Boolean(error)}
-        aria-describedby={hint ? `${id}-help` : undefined}
       />
-      {hint ? (
-        <FieldDescription id={`${id}-help`}>{hint}</FieldDescription>
-      ) : null}
     </Field>
   );
 });
@@ -452,11 +436,6 @@ export function MasterFields({
       maxLength={120}
       error={errors.name}
       required
-      hint={
-        value.kind === "quality"
-          ? "The name staff pick, such as 300 LICHI or 2/40 SPUN."
-          : undefined
-      }
     />
   );
   const sheetIndex = <Row extends { id: string }>(
@@ -548,7 +527,6 @@ export function MasterFields({
                   })
                 }
                 min={1}
-                hint="Sends still pending after this many days show as Overdue."
                 error={errors["jobWorker.alertDays"]}
               />
             </div>
@@ -794,7 +772,6 @@ export function MasterFields({
             label="Weight (kg)"
             value={value.weightKg}
             onChange={(weightKg) => onChange({ ...value, weightKg })}
-            hint="Leave blank for 0 kg."
             error={errors.weightKg}
           />
           <Field data-invalid={Boolean(errors.appliesTo) || undefined}>

@@ -38,19 +38,4 @@ function FieldLabel({
   );
 }
 
-function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="field-description"
-      className={cn(
-        "text-left text-(length:--text-meta) leading-normal font-normal wrap-anywhere text-muted-foreground [[data-variant=legend]+&]:-mt-1.5",
-        "last:mt-0",
-        "[&>a]:underline [&>a]:underline-offset-4 [&>a]:hover:text-primary",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export { Field, FieldLabel, FieldDescription };
+export { Field, FieldLabel };

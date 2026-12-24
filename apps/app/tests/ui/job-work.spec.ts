@@ -957,6 +957,7 @@ for (const theme of THEMES) {
 test("series settings open from Job Work, preview JW1 prefix and suffix, and save them", async ({
   page,
   isMobile,
+  demoApi,
 }) => {
   await page.goto("/job-work");
   await chooseMoreAction(page, "More job work actions", "Challan series");
@@ -1009,7 +1010,15 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
     .click();
   const form = page.locator('[data-work-page="job-work-send-form"]');
   await expect(form).toBeVisible();
-  await expect(form.getByText("Next: KS/4/26", { exact: true })).toBeVisible();
+  const companiesRes = await demoApi.request("http://localhost/api/companies");
+  const { companies } = (await companiesRes.json()) as {
+    companies: { id: string }[];
+  };
+  const nextRes = await demoApi.request(
+    `http://localhost/api/job-work/sends/next-number?company=${encodeURIComponent(companies[0]!.id)}`,
+  );
+  const next = (await nextRes.json()) as { number?: string };
+  expect(next.number).toBe("KS/4/26");
 });
 
 test("the phone send island offers Add & next on a new direct row and keeps an invalid draft open", async ({

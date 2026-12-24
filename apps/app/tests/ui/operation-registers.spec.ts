@@ -144,14 +144,19 @@ async function fillChallanRow(
   if (isMobile) await saveRowSheet(scope, "Add item");
 }
 
-/** Reads the challan number the form is about to assign. The seeded test workspace
- *  already holds challans, so no test may pin the next number by hand. */
-async function nextChallanNumber(form: ReturnType<Page["locator"]>) {
-  const line = form.getByText(/Next: DC1-\d+ · FY /);
-  await expect(line).toBeVisible();
-  const number = /Next: (DC1-\d+)/.exec((await line.textContent()) ?? "")?.[1];
-  if (!number) throw new Error("Missing next challan number");
-  return number;
+/** Reads the challan number the form is about to assign from the server. The
+ *  seeded test workspace already holds challans, so no test may pin the next
+ *  number by hand. */
+async function nextChallanNumber() {
+  const { companyId } = await demoParties();
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const response = await demoApi.request(
+    `http://localhost/api/challans/next-number?company=${encodeURIComponent(companyId)}&series=DC1&date=${date}`,
+  );
+  const body = (await response.json()) as { number?: string };
+  if (!body.number) throw new Error("Missing next challan number");
+  return body.number;
 }
 
 test("delivery challan saves, reloads, edits with history and persists across reload", async ({
@@ -165,7 +170,7 @@ test("delivery challan saves, reloads, edits with history and persists across re
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await expect(challanForm.getByLabel("Challan number")).toHaveCount(0);
   // Seeded challans already fill DC1, so this entry is told its own number.
-  const challanNo = await nextChallanNumber(challanForm);
+  const challanNo = await nextChallanNumber();
   await expect(
     challanForm.getByLabel("Challan totals", { exact: true }),
   ).toHaveCount(0);
@@ -527,7 +532,7 @@ test("challan saves without reference fields and series FY reset toggles cleanly
       );
     }
   };
-  const challanNo = await nextChallanNumber(challanForm);
+  const challanNo = await nextChallanNumber();
   await pickOption(
     page,
     challanForm,
@@ -641,12 +646,6 @@ test("series settings holds per-series terms and adds a custom numbering series"
   );
 
   // The selected series keeps its terms field beside the numbering controls.
-  const termsHint = seriesPage.getByText(
-    "Printed on challans using this numbering. Leave blank to print no terms on this series.",
-    { exact: true },
-  );
-  await expect(termsHint).toBeVisible();
-  await expect(termsHint).not.toContainText("Surat");
   await expect(seriesPage.getByText(/Surat/)).toHaveCount(0);
   const dcTerms = seriesPage.getByLabel("Terms for DC1", { exact: true });
   await expect(dcTerms).toBeVisible();

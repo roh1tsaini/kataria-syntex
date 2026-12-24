@@ -9,7 +9,6 @@ import {
   listChallanDrafts,
   listOperationRegister,
   readChallanDraft,
-  readNextJobWorkSendNumber,
   readOperationRecord,
   type OperationCursor,
   type OperationRegisterCriteria,
@@ -125,26 +124,6 @@ export function useChallanDraft(companyId: string | null, id: string | null) {
     enabled: Boolean(account && companyId && id),
     queryFn: ({ signal }) =>
       readChallanDraft(companyId ?? "", id ?? "", signal),
-  });
-}
-
-/** Next Job Work Send number for a date; the server owns the series. */
-export function useNextJobWorkSendNumber(
-  companyId: string | null,
-  date: string,
-) {
-  const account = useAuth((state) => registerAccountKey(state.user));
-  return useQuery({
-    queryKey: [
-      "operations",
-      account,
-      companyId,
-      "job_work_send",
-      "next-number",
-      date,
-    ],
-    enabled: Boolean(account && companyId && date),
-    queryFn: () => readNextJobWorkSendNumber(companyId ?? "", date),
   });
 }
 

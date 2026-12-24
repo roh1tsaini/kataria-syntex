@@ -31,7 +31,7 @@ import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { todayIso } from "./ui/date-field";
-import { Field, FieldDescription, FieldLabel } from "./ui/field";
+import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import {
   Select,
@@ -70,9 +70,6 @@ const RESERVED_SERIES_CODES: ReadonlySet<string> = new Set([
 
 /** Series code shape: 1 to 16 uppercase letters, digits, slash or hyphen. */
 const SERIES_CODE_PATTERN = /^[A-Z0-9/-]{1,16}$/;
-
-const TERMS_HINT =
-  "Printed on challans using this numbering. Leave blank to print no terms on this series.";
 
 const TYPE_OPTIONS: { value: ChallanType; label: string }[] = [
   { value: "delivery", label: "Delivery" },
@@ -531,9 +528,6 @@ export function ChallanSeriesPage({
                     {preview}
                   </span>
                 </div>
-                <FieldDescription>
-                  Blank prefix prints plain numbers.
-                </FieldDescription>
                 <label
                   htmlFor={`series-reset-${row.series}`}
                   className="challan-series-reset"
@@ -552,9 +546,6 @@ export function ChallanSeriesPage({
                   />
                   <span className="challan-series-reset-copy">
                     <span>Reset on 1 April</span>
-                    <span className="challan-series-reset-hint">
-                      Restarts numbering at 1 each financial year.
-                    </span>
                   </span>
                 </label>
               </div>
@@ -577,7 +568,6 @@ export function ChallanSeriesPage({
                       }))
                     }
                   />
-                  <FieldDescription>{TERMS_HINT}</FieldDescription>
                 </Field>
               </div>
             </section>
@@ -696,9 +686,6 @@ export function ChallanSeriesPage({
               )}
             </span>
           </div>
-          <FieldDescription>
-            Blank prefix prints plain numbers.
-          </FieldDescription>
           <label
             htmlFor={`series-reset-${selectedPending.code}`}
             className="challan-series-reset"
@@ -716,9 +703,6 @@ export function ChallanSeriesPage({
             />
             <span className="challan-series-reset-copy">
               <span>Reset on 1 April</span>
-              <span className="challan-series-reset-hint">
-                Restarts numbering at 1 each financial year.
-              </span>
             </span>
           </label>
         </div>
@@ -740,7 +724,6 @@ export function ChallanSeriesPage({
                 })
               }
             />
-            <FieldDescription>{TERMS_HINT}</FieldDescription>
           </Field>
         </div>
       </section>
@@ -851,9 +834,6 @@ export function ChallanSeriesPage({
               />
               <span className="challan-series-reset-copy">
                 <span>Reset on 1 April</span>
-                <span className="challan-series-reset-hint">
-                  Restarts numbering at 1 each financial year.
-                </span>
               </span>
             </label>
           </div>
@@ -910,9 +890,6 @@ export function ChallanSeriesPage({
               {formatOperationNumber(addDraft.prefix, 1, addDraft.suffix)}
             </span>
           </div>
-          <FieldDescription>
-            Blank prefix prints plain numbers.
-          </FieldDescription>
         </div>
       </section>
       <section className="challan-series-section">
@@ -933,7 +910,6 @@ export function ChallanSeriesPage({
                 }))
               }
             />
-            <FieldDescription>{TERMS_HINT}</FieldDescription>
           </Field>
         </div>
       </section>

@@ -372,13 +372,15 @@
    every wide width. A fixed table layout with percentage tracks and
    density-token insets keeps every column inside the frame at every wide
    width and text size, while inputs keep the body type size. */
+/* The type column grows to fit its selected label, so a label such as
+   Delivery challan (DC1) stays on one line instead of wrapping. */
 .receipt-details-grid.challan-header-grid {
-  grid-template-columns: minmax(0, 12rem) minmax(0, 12rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 12rem) minmax(0, max-content) minmax(0, 1fr);
 }
 
 @container work-page (inline-size < 36rem) {
   .receipt-details-grid.challan-header-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   }
 }
 

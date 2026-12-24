@@ -21,7 +21,6 @@ import {
   type ChallanDraftRecord,
   type TareItemSnapshot,
 } from "@kataria-syntex/shared/challan";
-import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
@@ -34,7 +33,6 @@ import { randomId } from "@kataria-syntex/app-core/id";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
   listChallanSeriesSettings,
-  readNextChallanNumber,
   saveChallanDraft,
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
@@ -73,7 +71,7 @@ import {
   DeliveryAddressField,
   NONE_LOCATION,
 } from "@/ui/components/delivery-address-field";
-import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
@@ -977,7 +975,6 @@ export function ChallanForm({
 
   const phone = useFormFactor();
   const typeLabelId = useId();
-  const typeNoteId = `${typeLabelId}-note`;
   const headingId = useId();
   const seriesId = useId();
   const locationLabelId = useId();
@@ -1148,28 +1145,6 @@ export function ChallanForm({
       ? customSeries.trim().toUpperCase() || "CH1"
       : (CHALLAN_TYPE_ITEMS.find((item) => item.value === challanType)
           ?.series ?? "DC1"));
-  const numberQuery = useQuery({
-    queryKey: [
-      "operations",
-      account,
-      companyId,
-      "challan",
-      "next-number",
-      seriesCode,
-      date,
-    ],
-    enabled: !initialDraft && !draftRecord && SERIES_PATTERN.test(seriesCode),
-    queryFn: ({ signal }) =>
-      readNextChallanNumber(companyId, seriesCode, date, signal),
-  });
-  const challanNoPreview =
-    initialDraft?.challanNo ??
-    (draftRecord ? "Assigned when saved" : numberQuery.data?.number) ??
-    "Assigned when saved";
-  const financialYear =
-    initialDraft?.financialYear ||
-    (date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? financialYearLabel(date) : "");
-
   const totals = useMemo(() => {
     let totalBags = 0;
     let totalCones = 0;
@@ -1628,11 +1603,7 @@ export function ChallanForm({
               }}
               sheetTitle="Challan type"
             >
-              <SelectTrigger
-                aria-labelledby={typeLabelId}
-                aria-describedby={typeNoteId}
-                layout="field"
-              >
+              <SelectTrigger aria-labelledby={typeLabelId} layout="field">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1643,15 +1614,6 @@ export function ChallanForm({
                 ))}
               </SelectContent>
             </Select>
-            <FieldDescription id={typeNoteId} aria-live="polite">
-              {initialDraft
-                ? `${initialDraft.challanNo} · ${financialYear}`
-                : draftRecord
-                  ? `Draft · no number yet · ${financialYear}`
-                  : numberQuery.data?.number
-                    ? `Next: ${numberQuery.data.number} · ${financialYear}`
-                    : `${challanNoPreview} · ${financialYear}`}
-            </FieldDescription>
           </Field>
 
           <div className="party-address-pair">
@@ -1685,7 +1647,6 @@ export function ChallanForm({
               value={orderId}
               options={orderOptions}
               placeholder="Choose order"
-              description="Fills a blank Party and links its order number."
               optional
               clearLabel="None"
               onChange={pickOrder}
@@ -1749,9 +1710,6 @@ export function ChallanForm({
                   }));
                 }}
               />
-              <FieldDescription>
-                Up to 16 letters, digits, slash or hyphen.
-              </FieldDescription>
             </Field>
           </div>
         )}
