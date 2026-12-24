@@ -9,7 +9,10 @@ const KEYS = {
 const MODES = ["light", "dark"] as const;
 type Rgb = [number, number, number];
 
-const slider = (page: Page) => page.getByRole("slider", { name: "Text size" });
+const textSizeTrigger = (page: Page) =>
+  page.getByRole("combobox", { name: "Text size", exact: true });
+const textSizeValue = (page: Page) =>
+  textSizeTrigger(page).locator(".ui-select-value");
 const root = (page: Page) => page.locator("html");
 const group = (page: Page, name: string) =>
   page.getByRole("group", { name, exact: true });
@@ -101,7 +104,7 @@ const rootToken = (page: Page, name: string) =>
 async function openAppearance(page: Page, mode: (typeof MODES)[number]) {
   await page.emulateMedia({ colorScheme: mode });
   await page.goto("/settings?section=appearance");
-  await expect(slider(page)).toBeVisible();
+  await expect(textSizeTrigger(page)).toBeVisible();
   if (mode === "dark") await expect(root(page)).toHaveClass(/\bdark\b/);
   else await expect(root(page)).not.toHaveClass(/\bdark\b/);
 }
@@ -118,7 +121,7 @@ async function openContrast(page: Page, mode: (typeof MODES)[number]) {
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (!process.env.KC_UI_SCREENSHOTS) return;
   for (const [part, selector] of [
-    ["text-size", ".text-size-control"],
+    ["text-size", ".text-size-row"],
     ["contrast", "section:has(> .contrast-panel)"],
   ] as const) {
     // Each part lives in its own section now; skip what this page lacks.
@@ -130,117 +133,47 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
   }
 }
 
-test("text size quick sizes, Reset and double-click return to 100%", async ({
+test("the text size dropdown picks a pixel size and returns to 16 px", async ({
   page,
 }) => {
   await page.goto("/settings?section=appearance");
-  const reset = page.getByRole("button", {
-    name: "Reset text size to 100 percent",
-  });
-  const presets = page.getByRole("group", { name: "Quick text sizes" });
-  // Reset only exists once the size differs from 100%.
-  await expect(reset).toBeHidden();
-  await expect(presets.getByRole("button")).toHaveText([
-    "90%",
-    "100%",
-    "115%",
-    "130%",
-    "150%",
+  const trigger = textSizeTrigger(page);
+  await expect(textSizeValue(page)).toHaveText("16 px");
+  await expect(root(page)).toHaveAttribute("data-text-size", "16");
+
+  await trigger.click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search options" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("option")).toHaveText([
+    "12 px",
+    "13 px",
+    "14 px",
+    "15 px",
+    "16 px",
+    "17 px",
+    "18 px",
+    "19 px",
+    "20 px",
   ]);
-  await expect(
-    presets.getByRole("button", { name: "100 percent, standard size" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".text-size-caption")).toHaveText("Standard size");
+  await page.getByRole("option", { name: "18 px", exact: true }).click();
+  await expect(textSizeValue(page)).toHaveText("18 px");
+  await expect(root(page)).toHaveAttribute("data-text-size", "18");
+  await expect(root(page)).toHaveCSS("--text-scale", "1.125");
+  expect(await stored(page, KEYS.textSize)).toBe("18");
 
-  await presets.getByRole("button", { name: "130 percent" }).click();
-  await expect(slider(page)).toHaveValue("130");
-  await expect(slider(page)).toHaveAttribute("aria-valuetext", "130 percent");
-  await expect(root(page)).toHaveAttribute("data-text-size", "130");
-  await expect(
-    presets.getByRole("button", { name: "130 percent" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".text-size-caption")).toHaveText("Larger text");
-  expect(await stored(page, KEYS.textSize)).toBe("130");
+  await trigger.click();
+  await page.getByRole("option", { name: "12 px", exact: true }).click();
+  await expect(textSizeValue(page)).toHaveText("12 px");
+  await expect(root(page)).toHaveAttribute("data-text-size", "12");
+  await expect(root(page)).toHaveCSS("--text-scale", "0.75");
+  expect(await stored(page, KEYS.textSize)).toBe("12");
 
-  await reset.click();
-  await expect(slider(page)).toHaveValue("100");
-  // The button is still drawn while it holds focus, so it never vanishes from
-  // under the keyboard; it hides at 100% once focus moves on.
-  await page.keyboard.press("Tab");
-  await expect(reset).toBeHidden();
-  expect(await stored(page, KEYS.textSize)).toBeNull();
-
-  await presets.getByRole("button", { name: "90 percent" }).click();
-  await expect(page.locator(".text-size-caption")).toHaveText("Smaller text");
-  await page.locator(".text-size-value").dblclick();
-  await expect(slider(page)).toHaveValue("100");
-
-  await slider(page).focus();
-  await slider(page).press("End");
-  await expect(slider(page)).toHaveValue("150");
-  // Double-click the handle itself: a press elsewhere on the track changes
-  // the size first, and the page reflows under the pointer.
-  const track = await slider(page).boundingBox();
-  if (!track) throw new Error("Text-size range has no bounding box");
-  await slider(page).dblclick({
-    position: { x: track.width - 12, y: track.height / 2 },
-  });
-  await expect(slider(page)).toHaveValue("100");
+  await trigger.click();
+  await page.getByRole("option", { name: "16 px", exact: true }).click();
+  await expect(textSizeValue(page)).toHaveText("16 px");
   await expect(root(page)).not.toHaveAttribute("data-text-large", "");
   expect(await stored(page, KEYS.textSize)).toBeNull();
-
-  // Dragging to a new size and tapping the handle right away must not reset.
-  const freshTrack = await slider(page).boundingBox();
-  if (!freshTrack) throw new Error("Text-size range has no bounding box");
-  const startX = freshTrack.x + freshTrack.width * (10 / 60);
-  const endX = freshTrack.x + freshTrack.width * 0.8;
-  const midY = freshTrack.y + freshTrack.height / 2;
-  await page.mouse.move(startX, midY);
-  await page.mouse.down();
-  await page.mouse.move(endX, midY, { steps: 6 });
-  await page.mouse.up();
-  await expect
-    .poll(() => slider(page).inputValue().then(Number))
-    .toBeGreaterThan(110);
-  const afterDrag = await slider(page).inputValue();
-  // Text above the slider grew during the drag, so re-measure before tapping
-  // the handle at its new position.
-  const settledTrack = await slider(page).boundingBox();
-  if (!settledTrack) throw new Error("Text-size range has no bounding box");
-  const settledThumbX =
-    settledTrack.x +
-    12 +
-    (settledTrack.width - 24) * ((Number(afterDrag) - 90) / 60);
-  await page.mouse.click(
-    settledThumbX,
-    settledTrack.y + settledTrack.height / 2,
-  );
-  await expect(slider(page)).toHaveValue(afterDrag);
-
-  // Two clicks on an empty part of the track away from the handle must not
-  // reset to 100% either. Re-measure after the first click so larger text does
-  // not shift the Reset button under the second click on phone viewports.
-  await presets.getByRole("button", { name: "90 percent" }).click();
-  await expect(slider(page)).toHaveValue("90");
-  const trackAtMin = await slider(page).boundingBox();
-  if (!trackAtMin) throw new Error("Text-size range has no bounding box");
-  await page.mouse.click(
-    trackAtMin.x + trackAtMin.width * 0.75,
-    trackAtMin.y + trackAtMin.height / 2,
-  );
-  await expect
-    .poll(() => slider(page).inputValue().then(Number))
-    .toBeGreaterThan(105);
-  const afterFirstTrackClick = await slider(page).inputValue();
-  const trackAfterClick = await slider(page).boundingBox();
-  if (!trackAfterClick) throw new Error("Text-size range has no bounding box");
-  await page.mouse.click(
-    trackAfterClick.x + trackAfterClick.width * 0.75,
-    trackAfterClick.y + trackAfterClick.height / 2,
-  );
-  await expect(slider(page)).toHaveValue(afterFirstTrackClick);
-  await reset.click();
-  await expect(slider(page)).toHaveValue("100");
 });
 
 for (const mode of MODES) {
@@ -918,42 +851,37 @@ test.describe("mode motion", () => {
   });
 });
 
-test("Appearance fits at 320px with 150% text and Maximum contrast", async ({
+test("Appearance fits at 320px with 20 px text and Maximum contrast", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await openAppearance(page, "light");
-  await page
-    .getByRole("group", { name: "Quick text sizes" })
-    .getByRole("button", { name: "150 percent" })
-    .click();
+  await textSizeTrigger(page).click();
+  await page.getByRole("option", { name: "20 px", exact: true }).click();
   await page.goto("/settings?section=contrast");
   await choose(page, "App contrast", "Maximum");
   await choose(page, "Border contrast", "Bold");
   await page.goto("/settings?section=appearance");
   // The Settings route mounts lazily after load, so wait for the control
   // before measuring it instead of racing the bootstrap.
-  await expect(page.locator(".text-size-control")).toBeVisible();
+  await expect(page.locator(".text-size-row")).toBeVisible();
 
   const layout = await page.evaluate(() => {
     const html = document.documentElement;
-    const control = document.querySelector<HTMLElement>(".text-size-control");
+    const control = document.querySelector<HTMLElement>(".text-size-row");
     if (!control) throw new Error("Text size control missing");
-    const presets = [
-      ...control.querySelectorAll<HTMLElement>(".text-size-preset"),
-    ];
+    const select = control.querySelector<HTMLElement>(".text-size-select");
     const controlBox = control.getBoundingClientRect();
+    const selectBox = select?.getBoundingClientRect();
     return {
       pageOverflow: html.scrollWidth - html.clientWidth,
       controlOverflow: control.scrollWidth - control.clientWidth,
-      outside: presets
-        .filter((element) => {
-          const box = element.getBoundingClientRect();
-          return (
-            box.left < controlBox.left - 1 || box.right > controlBox.right + 1
-          );
-        })
-        .map((element) => element.textContent),
+      outside:
+        selectBox &&
+        (selectBox.left < controlBox.left - 1 ||
+          selectBox.right > controlBox.right + 1)
+          ? [select?.textContent]
+          : [],
     };
   });
   expect(layout.pageOverflow).toBeLessThanOrEqual(0);
@@ -962,20 +890,20 @@ test("Appearance fits at 320px with 150% text and Maximum contrast", async ({
 });
 
 for (const mode of MODES) {
-  test(`${mode}: Appearance fits without horizontal overflow at 100% and 150%`, async ({
+  test(`${mode}: Appearance fits without horizontal overflow at 16 px and 20 px`, async ({
     page,
   }, testInfo) => {
     await openAppearance(page, mode);
-    for (const size of [100, 150]) {
+    for (const size of [16, 20]) {
       await page.evaluate(
         ({ key, value }) => {
-          if (value === 100) localStorage.removeItem(key);
+          if (value === 16) localStorage.removeItem(key);
           else localStorage.setItem(key, String(value));
         },
         { key: KEYS.textSize, value: size },
       );
       await page.goto("/settings?section=appearance");
-      await expect(slider(page)).toHaveValue(String(size));
+      await expect(textSizeValue(page)).toHaveText(`${size} px`);
       await shot(page, testInfo, `${mode}-${size}-default`);
 
       // The strong combination is set in the Contrast section.
@@ -1022,10 +950,14 @@ for (const mode of MODES) {
       });
       expect(
         contrastOverflow.page,
-        `${mode} ${size}% contrast`,
+        `${mode} ${size}px contrast`,
       ).toBeLessThanOrEqual(0);
-      expect(contrastOverflow.clipped, `${mode} ${size}% contrast`).toEqual([]);
-      expect(contrastOverflow.outside, `${mode} ${size}% contrast`).toEqual([]);
+      expect(contrastOverflow.clipped, `${mode} ${size}px contrast`).toEqual(
+        [],
+      );
+      expect(contrastOverflow.outside, `${mode} ${size}px contrast`).toEqual(
+        [],
+      );
 
       const width = page.viewportSize()?.width ?? 1280;
       if (width < 768) {
@@ -1042,16 +974,13 @@ for (const mode of MODES) {
       // ...and the Appearance pane must fit it at the same text size.
       await page.goto("/settings?section=appearance");
       // Wait out the lazy Settings mount before measuring the pane.
-      await expect(page.locator(".text-size-control")).toBeVisible();
+      await expect(page.locator(".text-size-row")).toBeVisible();
       const appearanceOverflow = await page.evaluate(() => {
         const html = document.documentElement;
         const selectors = [
           ".appearance-section",
-          ".text-size-control",
-          ".text-size-control-heading",
-          ".text-size-stepper",
-          ".text-size-presets",
-          ".text-size-preset",
+          ".text-size-row",
+          ".text-size-select",
         ];
         const elements = selectors.flatMap((selector) => [
           ...document.querySelectorAll<HTMLElement>(selector),
@@ -1065,15 +994,14 @@ for (const mode of MODES) {
       });
       expect(
         appearanceOverflow.page,
-        `${mode} ${size}% appearance`,
+        `${mode} ${size}px appearance`,
       ).toBeLessThanOrEqual(0);
-      expect(appearanceOverflow.clipped, `${mode} ${size}% appearance`).toEqual(
-        [],
-      );
+      expect(
+        appearanceOverflow.clipped,
+        `${mode} ${size}px appearance`,
+      ).toEqual([]);
       if (width < 768) {
-        const box = await page
-          .getByRole("button", { name: "130 percent" })
-          .boundingBox();
+        const box = await textSizeTrigger(page).boundingBox();
         expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
       }
       await shot(page, testInfo, `${mode}-${size}-strong`);
@@ -1182,7 +1110,7 @@ test("every dark status ink clears 6:1 on its soft fill at Maximum contrast on a
       localStorage.removeItem("kataria-theme");
     }, skin);
     await page.reload();
-    await expect(slider(page)).toBeVisible();
+    await expect(textSizeTrigger(page)).toBeVisible();
     await expect(root(page)).toHaveClass(/\bdark\b/);
     await expect(root(page)).toHaveAttribute("data-skin", skin);
     await expect(root(page)).toHaveAttribute("data-contrast", "max");

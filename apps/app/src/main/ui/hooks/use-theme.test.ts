@@ -4,7 +4,7 @@ import {
   DEFAULT_TEXT_SIZE,
   MAX_TEXT_SIZE,
   MIN_TEXT_SIZE,
-  TEXT_SIZE_PRESETS,
+  TEXT_SIZE_OPTIONS,
   TEXT_SIZE_STEP,
   applyAppearance,
   parseBorderContrast,
@@ -129,7 +129,7 @@ Object.assign(globalThis, {
 });
 
 // Values saved before boot, some valid and some not.
-stored.set(APPEARANCE_KEYS.textSize, "125");
+stored.set(APPEARANCE_KEYS.textSize, "18");
 stored.set(APPEARANCE_KEYS.contrast, "max");
 stored.set(APPEARANCE_KEYS.borderContrast, "loud");
 stored.set(APPEARANCE_KEYS.contrastColor, "rose");
@@ -157,22 +157,20 @@ function fireStorage(key: string | null, newValue: string | null) {
 }
 
 describe("appearance values", () => {
-  test("text size accepts only whole 5% steps from 90% to 150%", () => {
-    expect([MIN_TEXT_SIZE, MAX_TEXT_SIZE, TEXT_SIZE_STEP]).toEqual([
-      90, 150, 5,
-    ]);
-    expect(DEFAULT_TEXT_SIZE).toBe(100);
-    for (const value of ["90", "125", "150"])
+  test("text size accepts only whole pixel sizes from 12 px to 20 px", () => {
+    expect([MIN_TEXT_SIZE, MAX_TEXT_SIZE, TEXT_SIZE_STEP]).toEqual([12, 20, 1]);
+    expect(DEFAULT_TEXT_SIZE).toBe(16);
+    for (const value of ["12", "16", "20"])
       expect(parseTextSize(value)).toBe(Number(value));
-    for (const value of [null, "", "large", "88", "155", "105.5", "92"])
-      expect(parseTextSize(value)).toBe(100);
-    expect(snapTextSize(112)).toBe(110);
-    expect(snapTextSize(113)).toBe(115);
-    expect(snapTextSize(10)).toBe(90);
-    expect(snapTextSize(400)).toBe(150);
-    expect(snapTextSize(Number.NaN)).toBe(100);
-    for (const preset of TEXT_SIZE_PRESETS)
-      expect(parseTextSize(String(preset))).toBe(preset);
+    for (const value of [null, "", "large", "11", "21", "15.5", "125", "90"])
+      expect(parseTextSize(value)).toBe(16);
+    expect(snapTextSize(13.4)).toBe(13);
+    expect(snapTextSize(13.5)).toBe(14);
+    expect(snapTextSize(10)).toBe(12);
+    expect(snapTextSize(400)).toBe(20);
+    expect(snapTextSize(Number.NaN)).toBe(16);
+    for (const option of TEXT_SIZE_OPTIONS)
+      expect(parseTextSize(String(option))).toBe(option);
   });
 
   test("contrast choices fall back to their defaults", () => {
@@ -222,13 +220,13 @@ describe("appearance values", () => {
     applyAppearance(target, {
       theme: "dark",
       skin: "nord",
-      textSize: 130,
+      textSize: 18,
       contrast: "high",
       borderContrast: "bold",
       contrastColor: "amber",
     });
-    expect(target.dataset).toEqual({ skin: "nord", textSize: "130" });
-    expect(vars.get("--text-scale")).toBe("1.3");
+    expect(target.dataset).toEqual({ skin: "nord", textSize: "18" });
+    expect(vars.get("--text-scale")).toBe("1.125");
     expect(attrs.has("data-text-large")).toBe(true);
     expect(attrs.get("data-contrast")).toBe("high");
     expect(attrs.get("data-border-contrast")).toBe("bold");
@@ -239,7 +237,7 @@ describe("appearance values", () => {
     applyAppearance(target, {
       theme: "light",
       skin: "tokyo",
-      textSize: 100,
+      textSize: 16,
       contrast: "standard",
       borderContrast: "standard",
       contrastColor: "default",
@@ -254,13 +252,13 @@ describe("appearance values", () => {
 describe("theme store", () => {
   beforeEach(() => {
     actions.resetContrast();
-    actions.resetTextSize();
+    actions.setTextSize(DEFAULT_TEXT_SIZE);
   });
 
   test("boot applies valid saved values and ignores invalid ones", () => {
-    expect(bootAttributes.get("data-text-size")).toBe("125");
+    expect(bootAttributes.get("data-text-size")).toBe("18");
     expect(bootAttributes.has("data-text-large")).toBe(true);
-    expect(bootScale).toBe("1.25");
+    expect(bootScale).toBe("1.125");
     expect(bootAttributes.get("data-contrast")).toBe("max");
     expect(bootAttributes.has("data-border-contrast")).toBe(false);
     expect(bootAttributes.get("data-contrast-color")).toBe("rose");
@@ -314,16 +312,16 @@ describe("theme store", () => {
     ).toEqual([]);
   });
 
-  test("text size snaps, persists and resets to 100% by removing the key", () => {
-    actions.setTextSize(133);
-    expect(theme.getAppearance().textSize).toBe(135);
-    expect(stored.get(APPEARANCE_KEYS.textSize)).toBe("135");
-    expect(attributes.get("data-text-size")).toBe("135");
-    expect(styles.get("--text-scale")).toBe("1.35");
+  test("text size snaps, persists and resets to 16 px by removing the key", () => {
+    actions.setTextSize(17.6);
+    expect(theme.getAppearance().textSize).toBe(18);
+    expect(stored.get(APPEARANCE_KEYS.textSize)).toBe("18");
+    expect(attributes.get("data-text-size")).toBe("18");
+    expect(styles.get("--text-scale")).toBe("1.125");
     actions.setTextSize(MAX_TEXT_SIZE + TEXT_SIZE_STEP);
-    expect(theme.getAppearance().textSize).toBe(150);
-    actions.resetTextSize();
-    expect(theme.getAppearance().textSize).toBe(100);
+    expect(theme.getAppearance().textSize).toBe(20);
+    actions.setTextSize(DEFAULT_TEXT_SIZE);
+    expect(theme.getAppearance().textSize).toBe(16);
     expect(stored.has(APPEARANCE_KEYS.textSize)).toBe(false);
     expect(attributes.has("data-text-large")).toBe(false);
   });
@@ -343,7 +341,7 @@ describe("theme store", () => {
     stored.clear();
     fireStorage(null, null);
     expect(theme.getAppearance()).toMatchObject({
-      textSize: 100,
+      textSize: 16,
       contrast: "standard",
       borderContrast: "standard",
       contrastColor: "default",

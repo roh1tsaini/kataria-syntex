@@ -74,7 +74,7 @@ systemDark.addEventListener("change", () => {
   syncAppearance();
 });
 // Appearance changed in the business app (same origin): apply directly in
-// place so dragging text size or switching contrast never reloads the card.
+// place so changing text size or switching contrast never reloads the card.
 window.addEventListener("storage", (event) => {
   if (event.key === null || THEME_KEYS.has(event.key)) syncAppearance();
 });

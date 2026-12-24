@@ -1,7 +1,13 @@
-import { useId, useRef, type CSSProperties } from "react";
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { useId } from "react";
+import { RotateCcw } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
-import { useTooltip } from "@/ui/components/ui/tooltip";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/ui/components/ui/select";
 import { hapticTap, supportsHaptics } from "@/lib/platform";
 import {
   BORDER_CONTRASTS,
@@ -10,236 +16,57 @@ import {
   DEFAULT_BORDER_CONTRAST,
   DEFAULT_CONTRAST,
   DEFAULT_CONTRAST_COLOR,
-  DEFAULT_TEXT_SIZE,
-  MAX_TEXT_SIZE,
-  MIN_TEXT_SIZE,
-  TEXT_SIZE_PRESETS,
-  TEXT_SIZE_STEP,
+  TEXT_SIZE_OPTIONS,
   setHapticsEnabled,
 } from "@/ui/lib/appearance";
 import { useLiveReducedMotion } from "@/ui/lib/motion";
 import { useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import "./appearance-settings.css";
 
-const DOUBLE_TAP_MS = 400;
-const DOUBLE_TAP_SLOP_PX = 10;
-const POINTER_DRAG_SLOP_PX = 6;
-const DEFAULT_THUMB_PX = 22;
-const THUMB_HIT_SLOP_PX = 6;
+const TEXT_SIZE_ITEMS = TEXT_SIZE_OPTIONS.map((size) => ({
+  value: String(size),
+  label: `${size} px`,
+}));
 
-const textFraction = (size: number) =>
-  (size - MIN_TEXT_SIZE) / (MAX_TEXT_SIZE - MIN_TEXT_SIZE);
-
-function textSizeCaption(size: number) {
-  if (size === DEFAULT_TEXT_SIZE) return "Standard size";
-  return size > DEFAULT_TEXT_SIZE ? "Larger text" : "Smaller text";
-}
-
-/** Text size: stepped slider with marks, quick sizes, minus and plus. */
+/** Text size: one compact dropdown of pixel sizes. */
 export function TextSizeControl() {
-  const { textSize, setTextSize, resetTextSize } = useTheme();
+  const { textSize, setTextSize } = useTheme();
   const id = useId();
   const titleId = `${id}-title`;
-  const rangeId = `${id}-range`;
-  const captionId = `${id}-caption`;
-  const isDefault = textSize === DEFAULT_TEXT_SIZE;
-  const readoutTooltip = useTooltip("Double-click to go back to 100%");
-  const lastTap = useRef<{ time: number; x: number; y: number } | null>(null);
-  const pointerGesture = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    startValue: number;
-    onThumb: boolean;
-    moved: boolean;
-  } | null>(null);
   return (
     <section
       id="setting-text-size"
       className="appearance-section"
       aria-labelledby={titleId}
     >
-      <h3 id={titleId} className="appearance-legend">
-        Text size
-      </h3>
-      <div
-        className="text-size-control"
-        style={{ "--text-fraction": textFraction(textSize) } as CSSProperties}
-      >
-        <div className="text-size-control-heading">
-          <div
-            className="text-size-readout"
-            onDoubleClick={resetTextSize}
-            {...readoutTooltip}
-          >
-            <output htmlFor={rangeId} className="text-size-value">
-              {textSize}%
-            </output>
-            <span id={captionId} className="text-size-caption">
-              {textSizeCaption(textSize)}
-            </span>
-          </div>
-          {/* The reset only exists once the size differs, so it never renders as
-              a dead greyed-out control; its box stays reserved to keep the
-              heading row still, and a focused button stays visible until focus
-              leaves it. */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="appearance-reset"
-            data-at-default={isDefault || undefined}
-            onClick={resetTextSize}
-            aria-label="Reset text size to 100 percent"
-          >
-            <RotateCcw aria-hidden="true" />
-            Reset
-          </Button>
-        </div>
-        <div className="text-size-stepper">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            shape="circle"
-            className="text-size-step-button"
-            aria-label="Decrease text size"
-            disabled={textSize <= MIN_TEXT_SIZE}
-            onClick={() => setTextSize(textSize - TEXT_SIZE_STEP)}
-          >
-            <Minus aria-hidden="true" />
-          </Button>
-          <div className="text-size-track">
-            <input
-              id={rangeId}
-              className="text-size-range"
-              type="range"
-              min={MIN_TEXT_SIZE}
-              max={MAX_TEXT_SIZE}
-              step={TEXT_SIZE_STEP}
-              value={textSize}
-              aria-label="Text size"
-              aria-valuetext={`${textSize} percent`}
-              aria-describedby={captionId}
-              onChange={(event) => setTextSize(Number(event.target.value))}
-              onPointerDown={(event) => {
-                if (event.button !== 0) {
-                  pointerGesture.current = null;
-                  lastTap.current = null;
-                  return;
-                }
-                const rect = event.currentTarget.getBoundingClientRect();
-                const thumbPx =
-                  parseFloat(
-                    getComputedStyle(event.currentTarget).getPropertyValue(
-                      "--text-thumb",
-                    ),
-                  ) || DEFAULT_THUMB_PX;
-                const thumbCenterX =
-                  rect.left +
-                  thumbPx / 2 +
-                  (rect.width - thumbPx) * textFraction(textSize);
-                const onThumb =
-                  Math.abs(event.clientX - thumbCenterX) <=
-                  thumbPx / 2 + THUMB_HIT_SLOP_PX;
-                pointerGesture.current = {
-                  pointerId: event.pointerId,
-                  startX: event.clientX,
-                  startY: event.clientY,
-                  startValue: textSize,
-                  onThumb,
-                  moved: false,
-                };
-                if (!onThumb) lastTap.current = null;
-              }}
-              onPointerMove={(event) => {
-                const gesture = pointerGesture.current;
-                if (!gesture || gesture.pointerId !== event.pointerId) return;
-                if (
-                  Math.hypot(
-                    event.clientX - gesture.startX,
-                    event.clientY - gesture.startY,
-                  ) > POINTER_DRAG_SLOP_PX
-                ) {
-                  gesture.moved = true;
-                  lastTap.current = null;
-                }
-              }}
-              onPointerCancel={() => {
-                pointerGesture.current = null;
-                lastTap.current = null;
-              }}
-              onPointerUp={(event) => {
-                // Range inputs do not report double-clicks, so only two
-                // stationary taps on the handle itself reset to 100%.
-                const gesture = pointerGesture.current;
-                pointerGesture.current = null;
-                if (
-                  !gesture ||
-                  gesture.pointerId !== event.pointerId ||
-                  !gesture.onThumb ||
-                  gesture.moved ||
-                  Math.hypot(
-                    event.clientX - gesture.startX,
-                    event.clientY - gesture.startY,
-                  ) > POINTER_DRAG_SLOP_PX ||
-                  Number(event.currentTarget.value) !== gesture.startValue
-                ) {
-                  lastTap.current = null;
-                  return;
-                }
-                const previous = lastTap.current;
-                if (
-                  previous &&
-                  event.timeStamp - previous.time < DOUBLE_TAP_MS &&
-                  Math.hypot(
-                    event.clientX - previous.x,
-                    event.clientY - previous.y,
-                  ) < DOUBLE_TAP_SLOP_PX
-                ) {
-                  lastTap.current = null;
-                  resetTextSize();
-                  return;
-                }
-                lastTap.current = {
-                  time: event.timeStamp,
-                  x: event.clientX,
-                  y: event.clientY,
-                };
-              }}
-            />
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            shape="circle"
-            className="text-size-step-button"
-            aria-label="Increase text size"
-            disabled={textSize >= MAX_TEXT_SIZE}
-            onClick={() => setTextSize(textSize + TEXT_SIZE_STEP)}
-          >
-            <Plus aria-hidden="true" />
-          </Button>
-        </div>
-        <div
-          className="text-size-presets"
-          role="group"
-          aria-label="Quick text sizes"
+      <div className="text-size-row">
+        <h3 id={titleId} className="appearance-legend">
+          Text size
+        </h3>
+        <Select
+          items={TEXT_SIZE_ITEMS}
+          value={String(textSize)}
+          onValueChange={(value) => {
+            if (value !== null) setTextSize(Number(value));
+          }}
+          sheetTitle="Text size"
+          searchable={false}
         >
-          {TEXT_SIZE_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              className="text-size-preset"
-              aria-pressed={preset === textSize}
-              aria-label={`${preset} percent${preset === DEFAULT_TEXT_SIZE ? ", standard size" : ""}`}
-              onClick={() => setTextSize(preset)}
-            >
-              {preset}%
-            </button>
-          ))}
-        </div>
+          <SelectTrigger
+            className="text-size-select"
+            aria-labelledby={titleId}
+            layout="content"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {TEXT_SIZE_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
     </section>
   );

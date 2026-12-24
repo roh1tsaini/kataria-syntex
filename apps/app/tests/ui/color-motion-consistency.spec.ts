@@ -221,10 +221,13 @@ test("selected appearance choices are distinct from unselected ones and keyboard
   expect(ringContrast).toBeGreaterThanOrEqual(NON_TEXT_MIN);
 
   // Tab establishes keyboard modality; modifier keys alone do not.
-  const increase = page.getByRole("button", { name: "Increase text size" });
+  const textSize = page.getByRole("combobox", {
+    name: "Text size",
+    exact: true,
+  });
   await page.keyboard.press("Tab");
-  await increase.focus();
-  const outline = await increase.evaluate((element) => {
+  await textSize.focus();
+  const outline = await textSize.evaluate((element) => {
     const style = getComputedStyle(element);
     return {
       style: style.outlineStyle,

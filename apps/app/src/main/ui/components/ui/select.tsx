@@ -18,6 +18,9 @@ type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
   sheetTitle?: string;
   sheetKeepMounted?: boolean;
   sheetForceOverlay?: boolean;
+  /** Show the search field when the list has more than eight options.
+   *  Defaults to true; pass false for a short fixed list such as Text size. */
+  searchable?: boolean;
   /** The opener element, for a select that mounts already open (a lazy
    *  trigger swapped for the real one): `onOpenChange` never fires for that
    *  first open, so the sheet would have nowhere to return focus to. */
@@ -66,6 +69,7 @@ type SelectSheetContextValue = {
   title?: string;
   keepMounted?: boolean;
   forceOverlay?: boolean;
+  searchable: boolean;
   query: string;
   setQuery: (query: string) => void;
   triggerRef: React.RefObject<HTMLElement | null>;
@@ -79,6 +83,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   sheetTitle,
   sheetKeepMounted,
   sheetForceOverlay,
+  searchable = true,
   triggerRef: externalTriggerRef,
   open: openProp,
   defaultOpen = false,
@@ -124,6 +129,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
       title: sheetTitle,
       keepMounted: sheetKeepMounted,
       forceOverlay: sheetForceOverlay,
+      searchable,
       query,
       setQuery,
       triggerRef,
@@ -135,6 +141,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
       sheetTitle,
       sheetKeepMounted,
       sheetForceOverlay,
+      searchable,
       query,
       triggerRef,
     ],
@@ -261,14 +268,16 @@ function SelectContent({
   // The phone sheet scrolls its own body, so only the desktop popup gives the
   // option list a viewport of its own.
   const sheeted = Boolean(sheet?.smallScreen && sheet?.title);
-  const query = sheet ? foldSearch(sheet.query.trim()) : "";
+  const searchable = sheet?.searchable ?? true;
+  const query = sheet && searchable ? foldSearch(sheet.query.trim()) : "";
   const { options, count, visibleCount } = React.useMemo(
     () => filterOptions(children, query),
     [children, query],
   );
+  const showSearch = searchable && count > 8;
   const list = (
     <>
-      {count > 8 && (
+      {showSearch && (
         <div className="ui-select-search">
           <Input
             ref={searchRef}
@@ -335,7 +344,7 @@ function SelectContent({
           // A long list opens on its search field, ready to type on; a short
           // one lands on its selected or first option so the soft keyboard
           // stays down and the list is one tap away.
-          if (count > 8 && searchRef.current) return searchRef.current;
+          if (showSearch && searchRef.current) return searchRef.current;
           return (
             listRef.current?.querySelector<HTMLElement>(
               '[role="option"][aria-selected="true"]',
@@ -384,7 +393,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
-          data-searchable={count > 8 ? "" : undefined}
+          data-searchable={showSearch ? "" : undefined}
           className={cn(
             "ui-menu ui-select-menu isolate z-(--z-popover) flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none",
             className,

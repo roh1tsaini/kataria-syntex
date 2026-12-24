@@ -2762,7 +2762,7 @@ for (const viewport of [
   });
 }
 
-test("the floating clearances stay generous at 100 and 150 percent text", async ({
+test("the floating clearances stay generous at 16 px and 20 px text", async ({
   page,
   isMobile,
 }) => {
@@ -2773,7 +2773,7 @@ test("the floating clearances stay generous at 100 and 150 percent text", async 
       document.documentElement.dataset.textSize = String(value);
       document.documentElement.style.setProperty(
         "--text-scale",
-        String(value / 100),
+        String(value / 16),
       );
     }, size);
   /** The clearances resolved to used pixels, the way a page reads them. */
@@ -2797,33 +2797,33 @@ test("the floating clearances stay generous at 100 and 150 percent text", async 
       return measured;
     });
 
-  for (const size of [100, 150]) {
+  for (const size of [16, 20]) {
     await setTextSize(size);
     const measured = await clearances();
     // A page always reserves the control's own height plus the gap under it, so
     // the bottom floating line never covers its last row at either size.
     expect(
       measured.float,
-      `${size}% keeps the floating clearance`,
+      `${size} px keeps the floating clearance`,
     ).toBeGreaterThanOrEqual(measured.control + measured.group);
     expect(
       measured.fab,
-      `${size}% keeps the action clearance`,
+      `${size} px keeps the action clearance`,
     ).toBeGreaterThanOrEqual(measured.control + measured.group);
   }
-  await setTextSize(100);
+  await setTextSize(16);
 });
 
-test("the floating control family grows together at 125 percent text", async ({
+test("the floating control family grows together at 20 px text", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Phone chrome");
   await page.addInitScript(() => {
-    localStorage.setItem("kataria-text-size.v1", "125");
+    localStorage.setItem("kataria-text-size.v1", "20");
   });
   await page.goto("/orders");
-  await expect(page.locator("html")).toHaveAttribute("data-text-size", "125");
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "20");
   await waitForRestingAction(page);
   await expect(page.locator(".mobile-search-circle")).toHaveCSS("opacity", "1");
   const circle = await floatBox(page.locator(".mobile-search-circle"));
@@ -2832,8 +2832,8 @@ test("the floating control family grows together at 125 percent text", async ({
   );
   const menu = await floatBox(page.locator(".mobile-nav-trigger"));
   // The family's box follows the text size setting with the 44px floor, so at
-  // 125 percent every floating control is one 55px square on the same margins,
-  // and a circle keeps its glyph at the share it holds at 100 percent.
+  // 20 px every floating control is one 55px square on the same margins, and a
+  // circle keeps its glyph at the share it holds at 16 px.
   const control = await page.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.cssText = "position:absolute;visibility:hidden";

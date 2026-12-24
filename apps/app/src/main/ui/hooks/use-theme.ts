@@ -7,7 +7,6 @@ import {
   DEFAULT_CONTRAST,
   DEFAULT_CONTRAST_COLOR,
   DEFAULT_HAPTICS_ENABLED,
-  DEFAULT_TEXT_SIZE,
   applyAppearance,
   isHapticsEnabled,
   parseBorderContrast,
@@ -29,13 +28,7 @@ import {
   type ThemePreference,
 } from "@/ui/lib/appearance";
 
-export {
-  DEFAULT_TEXT_SIZE,
-  MAX_TEXT_SIZE,
-  MIN_TEXT_SIZE,
-  SKINS,
-  TEXT_SIZE_STEP,
-} from "@/ui/lib/appearance";
+export { SKINS } from "@/ui/lib/appearance";
 export type {
   BorderContrast,
   Contrast,
@@ -445,10 +438,6 @@ function setTextSize(next: number) {
   emit();
 }
 
-function resetTextSize() {
-  setTextSize(DEFAULT_TEXT_SIZE);
-}
-
 function setContrast(next: Contrast) {
   contrast = parseContrast(next);
   persist(CONTRAST_KEY, storedChoice(contrast, DEFAULT_CONTRAST));
@@ -495,7 +484,6 @@ export const appearanceActions = {
   setSkin,
   toggleTheme,
   setTextSize,
-  resetTextSize,
   setContrast,
   setBorderContrast,
   setContrastColor,

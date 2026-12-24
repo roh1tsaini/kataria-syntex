@@ -25,12 +25,14 @@ export const SKINS: readonly {
   { value: "graphite", label: "Graphite" },
 ];
 
-export const MIN_TEXT_SIZE = 90;
-export const MAX_TEXT_SIZE = 150;
-export const TEXT_SIZE_STEP = 5;
-export const DEFAULT_TEXT_SIZE = 100;
-/** One-tap sizes under the text-size slider. */
-export const TEXT_SIZE_PRESETS = [90, 100, 115, 130, 150] as const;
+/** Base body text in pixels; 16 px is 100 percent scale. */
+export const BASE_TEXT_SIZE = 16;
+export const MIN_TEXT_SIZE = 12;
+export const MAX_TEXT_SIZE = 20;
+export const TEXT_SIZE_STEP = 1;
+export const DEFAULT_TEXT_SIZE = BASE_TEXT_SIZE;
+/** Every size the Text size dropdown offers, in pixels. */
+export const TEXT_SIZE_OPTIONS = [12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
 
 export const DEFAULT_CONTRAST: Contrast = "standard";
 export const DEFAULT_BORDER_CONTRAST: BorderContrast = "standard";
@@ -88,18 +90,15 @@ export function parseTextSize(value: string | null): number {
   return value !== null &&
     Number.isInteger(parsed) &&
     parsed >= MIN_TEXT_SIZE &&
-    parsed <= MAX_TEXT_SIZE &&
-    (parsed - MIN_TEXT_SIZE) % TEXT_SIZE_STEP === 0
+    parsed <= MAX_TEXT_SIZE
     ? parsed
     : DEFAULT_TEXT_SIZE;
 }
 
-/** Rounds any requested size to the nearest allowed step inside the range. */
+/** Rounds any requested size to the nearest whole pixel inside the range. */
 export function snapTextSize(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_TEXT_SIZE;
-  const stepped =
-    Math.round((value - MIN_TEXT_SIZE) / TEXT_SIZE_STEP) * TEXT_SIZE_STEP +
-    MIN_TEXT_SIZE;
+  const stepped = Math.round(value / TEXT_SIZE_STEP) * TEXT_SIZE_STEP;
   return Math.min(MAX_TEXT_SIZE, Math.max(MIN_TEXT_SIZE, stepped));
 }
 
@@ -162,7 +161,10 @@ export function applyAppearance(
   root.dataset.skin = values.skin;
   root.dataset.textSize = String(values.textSize);
   root.toggleAttribute("data-text-large", values.textSize > DEFAULT_TEXT_SIZE);
-  root.style.setProperty("--text-scale", String(values.textSize / 100));
+  root.style.setProperty(
+    "--text-scale",
+    String(values.textSize / BASE_TEXT_SIZE),
+  );
   // Defaults carry no attribute, so each skin's own palette applies as is.
   setOptional(
     "data-contrast",

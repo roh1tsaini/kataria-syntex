@@ -89,9 +89,7 @@ test("controls and labels land on the destination palette with the crossfade", a
     const dark = group.querySelector<HTMLLabelElement>(
       'label:has(input[value="dark"])',
     );
-    const outline = document.querySelector<HTMLElement>(
-      ".text-size-step-button",
-    );
+    const outline = document.querySelector<HTMLElement>(".text-size-select");
     if (!dark || !outline) throw new Error("Appearance controls missing");
     const probe = document.createElement("div");
     probe.style.cssText =

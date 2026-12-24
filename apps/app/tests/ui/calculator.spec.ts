@@ -1578,17 +1578,17 @@ test("phone: a short screen keeps the display and every key without scrolling", 
   });
 });
 
-test("phone: the narrowest phone at 150% text keeps a 16-digit readout on one line", async ({
+test("phone: the narrowest phone at 20 px text keeps a 16-digit readout on one line", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "The narrow phone");
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() =>
-    localStorage.setItem("kataria-text-size.v1", "150"),
+    localStorage.setItem("kataria-text-size.v1", "20"),
   );
   await page.goto("/orders");
-  await expect(page.locator("html")).toHaveAttribute("data-text-size", "150");
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "20");
   await openCalculator(page, true);
   await focusReading(calculatorPage(page));
   await page.keyboard.type("9999999999999999");
@@ -1626,10 +1626,10 @@ test("phone: Copy, History and the live preview never collide on a narrow phone"
   test.skip(!isMobile, "The narrow phone");
   await page.setViewportSize({ width: 320, height: 740 });
   await page.addInitScript(() =>
-    localStorage.setItem("kataria-text-size.v1", "150"),
+    localStorage.setItem("kataria-text-size.v1", "20"),
   );
   await page.goto("/orders");
-  await expect(page.locator("html")).toHaveAttribute("data-text-size", "150");
+  await expect(page.locator("html")).toHaveAttribute("data-text-size", "20");
   await openCalculator(page, true);
   const scope = calculatorPage(page);
   await focusReading(scope);
@@ -2364,16 +2364,16 @@ test.describe("the touchscreen panel at 911x512", () => {
     ).toBeGreaterThanOrEqual(44);
   });
 
-  test("a 150% text window still paints no tape over the header", async ({
+  test("a 20 px text window still paints no tape over the header", async ({
     page,
     isMobile,
   }) => {
     test.skip(isMobile, "A touchscreen window is a wide layout");
     await page.addInitScript(() =>
-      localStorage.setItem("kataria-text-size.v1", "150"),
+      localStorage.setItem("kataria-text-size.v1", "20"),
     );
     await page.goto("/orders");
-    await expect(page.locator("html")).toHaveAttribute("data-text-size", "150");
+    await expect(page.locator("html")).toHaveAttribute("data-text-size", "20");
     await openCalculator(page, false);
     const dialog = calculatorPanel(page);
     await focusReading(dialog);

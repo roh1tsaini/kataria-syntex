@@ -67,15 +67,14 @@
       ? skin
       : "tokyo";
     var root = document.documentElement;
-    var savedPercent = Number(textSize);
-    var percent =
+    var savedSize = Number(textSize);
+    var size =
       textSize !== null &&
-      Number.isInteger(savedPercent) &&
-      savedPercent >= 90 &&
-      savedPercent <= 150 &&
-      (savedPercent - 90) % 5 === 0
-        ? savedPercent
-        : 100;
+      Number.isInteger(savedSize) &&
+      savedSize >= 12 &&
+      savedSize <= 20
+        ? savedSize
+        : 16;
     // Standard, Standard and Default carry no attribute.
     var setChoice = function (name, value, allowed) {
       if (allowed.indexOf(value) >= 0) root.setAttribute(name, value);
@@ -89,9 +88,9 @@
       backgrounds[selectedSkin][
         strongCanvas ? (dark ? "contrastDark" : "contrastLight") : mode
       ];
-    root.dataset.textSize = String(percent);
-    root.toggleAttribute("data-text-large", percent > 100);
-    root.style.setProperty("--text-scale", String(percent / 100));
+    root.dataset.textSize = String(size);
+    root.toggleAttribute("data-text-large", size > 16);
+    root.style.setProperty("--text-scale", String(size / 16));
     root.dataset.skin = selectedSkin;
     root.classList.toggle("dark", dark);
     root.style.colorScheme = mode;

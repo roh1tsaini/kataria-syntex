@@ -1811,17 +1811,17 @@ async function expectActiveMasterTabVisible(page: Page, label: string) {
     });
 }
 
-test("narrow 320px dark 150% text keeps active master tab visible on direct load and Back and keeps the card three-dot menu on the title row", async ({
+test("narrow 320px dark 20 px text keeps active master tab visible on direct load and Back and keeps the card three-dot menu on the title row", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "narrow-phone",
-    "Covers the narrow 320px phone layout at 150% text.",
+    "Covers the narrow 320px phone layout at 20 px text.",
   );
   await page.setViewportSize({ width: 320, height: 740 });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.addInitScript(() => {
-    localStorage.setItem("kataria-text-size.v1", "150");
+    localStorage.setItem("kataria-text-size.v1", "20");
   });
 
   // Direct load Color book: active tab is visible and Maroon's card keeps its

@@ -116,9 +116,9 @@ test("the compact filter menu scrolls its rows with no fade or shadow", async ({
   // Enlarged text in a short window makes the filter panel taller than the
   // space under its trigger, which is the cut this viewport exists for.
   await page.addInitScript(() => {
-    window.localStorage.setItem("kataria-text-size.v1", "150");
+    window.localStorage.setItem("kataria-text-size.v1", "20");
   });
-  await page.setViewportSize({ width: 1440, height: 300 });
+  await page.setViewportSize({ width: 1440, height: 240 });
   await page.goto("/orders");
   await expect(page.locator(".app-shell-root")).toBeVisible();
   await page.getByRole("button", { name: "Filters" }).first().click();
@@ -195,7 +195,7 @@ test("the calendar popover keeps its grid scrolling with no fade or shadow", asy
   // Enlarged text in a short window is the case where the calendar and its
   // shortcuts run past the popover's cap.
   await page.addInitScript(() => {
-    window.localStorage.setItem("kataria-text-size.v1", "150");
+    window.localStorage.setItem("kataria-text-size.v1", "20");
   });
   await page.setViewportSize({ width: 1440, height: 430 });
   await page.goto("/challans");

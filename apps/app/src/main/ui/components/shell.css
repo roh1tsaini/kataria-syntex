@@ -1355,7 +1355,7 @@
   /* The right column stacks only the pane, so the pane takes its full height
      and scrolls on its own under the fixed header bar. */
   flex: 1 1 auto;
-  /* The pane's own end padding keeps the last row (the quick text-size buttons)
+  /* The pane's own end padding keeps the last row (the text size control)
      clear of the dialog's edge at 768 by 1024, where the pane is shortest. */
   padding-bottom: calc(var(--overlay-padding) + var(--space-8));
 }

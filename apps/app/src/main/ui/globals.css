@@ -459,7 +459,6 @@
       .work-tab-add,
       .work-tab-close,
       .wc,
-      .text-size-preset,
       .register-board-tab,
       .command-palette-header,
       .command-palette-search-icon,
@@ -479,21 +478,11 @@
     transition-property: none !important;
   }
 
-  /* Pseudo-elements cannot be matched inside `:is()`, and a selector list
-     carrying a vendor pseudo-element the engine does not know (such as
-     `::-moz-range-thumb` in Chromium) is dropped whole, so each of these keeps
+  /* Pseudo-elements cannot be matched inside `:is()`, so each of these keeps
      its own rule. */
   :root[data-mode-transition] .appearance-switch::before,
   :root[data-mode-transition] .perm-progress-segment::after,
   :root[data-mode-transition] .wc::before {
-    transition-property: none !important;
-  }
-
-  :root[data-mode-transition] .text-size-range::-webkit-slider-thumb {
-    transition-property: none !important;
-  }
-
-  :root[data-mode-transition] .text-size-range::-moz-range-thumb {
     transition-property: none !important;
   }
 
