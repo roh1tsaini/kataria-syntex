@@ -1730,14 +1730,15 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   await row.click();
   const dialog = calculatorPanel(page);
   await expect(dialog).toBeVisible();
-  // The panel takes focus when it opens and wears the shared thin ring while
-  // it itself holds focus.
-  const shared = await sharedFocusRing(page);
+  // The panel takes focus when it opens and wears a thin --ring border flush
+  // with the frame while it itself holds focus.
+  const ring = await tokenColor(page.locator("html"), "--ring");
+  const border = await tokenColor(page.locator("html"), "--border");
   await expect(dialog).toBeFocused();
-  expect(
-    await outlineOf(dialog),
-    "the opened panel shows the shared focus ring",
-  ).toEqual(shared);
+  const openedFrame = await panelFrame(dialog);
+  expect(openedFrame.outlineStyle).toBe("none");
+  expect(openedFrame.borderWidth).toBe(1);
+  expect(openedFrame.borderColor).toBe(ring);
   // The panel floats with no scrim, so the form beside it stays readable and
   // clickable while a figure is worked out.
   const search = page.getByRole("searchbox", {
@@ -1758,19 +1759,18 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   await expect(dialog).toBeVisible();
   await expect(result(dialog)).toHaveText("0");
 
-  // Only the panel's own focus paints the outer ring. A focused control
+  // Only the panel's own focus paints the --ring border. A focused control
   // inside replaces it with the control's own ring, and page focus leaves the
-  // panel unringed.
-  const ringStyle = async () => (await panelFit(dialog)).ringStyle;
-  expect(await ringStyle(), "page focus leaves the panel unringed").toBe(
-    "none",
-  );
+  // panel on its normal hairline border.
+  const pageFrame = await panelFrame(dialog);
+  expect(pageFrame.outlineStyle).toBe("none");
+  expect(pageFrame.borderColor).toBe(border);
   await dialog.click();
   await expect(dialog).toBeFocused();
-  expect(
-    await outlineOf(dialog),
-    "a panel pressed on its blank canvas shows the shared ring",
-  ).toEqual(shared);
+  const pressedFrame = await panelFrame(dialog);
+  expect(pressedFrame.outlineStyle).toBe("none");
+  expect(pressedFrame.borderWidth).toBe(1);
+  expect(pressedFrame.borderColor).toBe(ring);
   await focusReading(dialog);
   // Clear whatever the click above may have typed, so the sum is exact.
   await page.keyboard.press("Delete");
@@ -1780,9 +1780,9 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
     "typing reaches the focused calculator",
   ).toHaveText("9");
   await key(dialog, "4").focus();
-  expect(await ringStyle(), "a focused control replaces the panel ring").toBe(
-    "none",
-  );
+  const keyFrame = await panelFrame(dialog);
+  expect(keyFrame.outlineStyle).toBe("none");
+  expect(keyFrame.borderColor).toBe(border);
   await page.keyboard.type("1");
   await expect(
     result(dialog),
@@ -1790,7 +1790,9 @@ test("wide: the panel opens from the row above Settings and leaves the workspace
   ).toHaveText("1");
   await search.click();
   await expect(search).toBeFocused();
-  expect(await ringStyle(), "page focus never rings the panel").toBe("none");
+  const searchFrame = await panelFrame(dialog);
+  expect(searchFrame.outlineStyle).toBe("none");
+  expect(searchFrame.borderColor).toBe(border);
   // Escape above may have emptied the field, so type over whatever is there.
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("45");
@@ -2945,6 +2947,18 @@ async function outlineOf(scope: Locator) {
   });
 }
 
+/** The calculator panel frame's outline and border, for its thin focus edge. */
+async function panelFrame(scope: Locator) {
+  return scope.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      outlineStyle: style.outlineStyle,
+      borderWidth: Number.parseFloat(style.borderTopWidth),
+      borderColor: style.borderTopColor,
+    };
+  });
+}
+
 /** The active element's ring and the panel ring state around it. */
 async function activeRing(page: Page, scope: Locator) {
   const active = await page.evaluate(() => {
@@ -3194,14 +3208,24 @@ test("wide: the panel ring, keyboard rings and every control stay true in Light 
     const standard = await sharedFocusRing(page);
 
     // The panel owns focus on open (and after a press on its blank canvas),
-    // so its frame wears the shared thin ring.
+    // so its frame wears a thin --ring border flush with the panel.
     await scope.evaluate((element) =>
       (element as HTMLElement).focus({ preventScroll: true }),
     );
+    const frame = await panelFrame(scope);
+    const ring = await tokenColor(page.locator("html"), "--ring");
     expect(
-      await outlineOf(scope),
-      `the panel frame shows the shared ring in ${scheme}`,
-    ).toEqual(standard);
+      frame.outlineStyle,
+      `the panel frame has no offset ring in ${scheme}`,
+    ).toBe("none");
+    expect(
+      frame.borderWidth,
+      `the panel frame keeps its thin border in ${scheme}`,
+    ).toBe(1);
+    expect(
+      frame.borderColor,
+      `the panel frame shows the --ring border in ${scheme}`,
+    ).toBe(ring);
 
     // Close: glyph centred in its circle, circle vertically centred in the
     // header beside the title, its right edge on the keypad edge, and enough
@@ -3247,7 +3271,15 @@ test("wide: the panel ring, keyboard rings and every control stay true in Light 
       header.close.top - header.panel.top,
       `the close circle clears the panel corner for its focus ring in ${scheme}`,
     ).toBeGreaterThanOrEqual(8);
-    expect(header.headerPadding.top).toBeGreaterThanOrEqual(8);
+    expect(
+      Math.abs(
+        header.close.top -
+          header.panel.top -
+          (header.panel.right - header.close.right),
+      ),
+      `the close circle sits the same distance from the top and right edges in ${scheme}`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(header.headerPadding.top).toBeGreaterThanOrEqual(20);
     expect(
       Math.abs(header.headerPadding.top - header.headerPadding.bottom),
       "the header keeps symmetric vertical padding",

@@ -195,11 +195,21 @@
   }
 }
 
-/* A short panel shows one tape row and gives the rest to the display and the
-   keys. */
-@container calculator-panel (block-size < 560px) {
+/* A panel shows one tape row until it has room for the second: the header's
+   gutter and the roomier keypad leave the two-row band short below 614px on a
+   fine pointer, and below 758px on a touch screen whose rows keep the touch
+   minimum. */
+@container calculator-panel (block-size < 614px) {
   .calculator-surface[data-variant="panel"] {
     --calc-tape-rows: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  @container calculator-panel (block-size < 758px) {
+    .calculator-surface[data-variant="panel"] {
+      --calc-tape-rows: 1;
+    }
   }
 }
 

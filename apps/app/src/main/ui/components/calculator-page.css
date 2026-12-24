@@ -197,16 +197,17 @@
 }
 
 /* The page's own top bar: a blank cell where the sidebar toggle already sits,
-   the page's pill on the centre line and the close circle at the end. It draws
-   no rule under itself. */
+   the page's pill on the centre line and the close circle at the end. The bar
+   keeps the page gutter on all four sides, so the close circle sits the same
+   distance from the top and right edges. It draws no rule under itself. */
 .calculator-page-header {
   display: grid;
-  min-block-size: calc(var(--control-h) + var(--space-3) * 2);
+  min-block-size: var(--control-h);
   flex: none;
   align-items: center;
   gap: var(--space-inline);
   grid-template-columns: var(--control-h) minmax(0, 1fr) var(--control-h);
-  padding: 0 var(--gutter);
+  padding: var(--gutter);
 }
 
 /* The same capsule the phone header floats when a title scrolls away: a solid

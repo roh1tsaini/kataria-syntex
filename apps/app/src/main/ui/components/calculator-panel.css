@@ -13,16 +13,17 @@
      instead of wide flat strips. */
   container: calculator-panel / size;
   /* The header band and the instrument read one gutter, so the close circle
-     ends on the keypad's right edge. */
+     ends on the keypad's right edge and sits the same distance from the top
+     and right edges. */
   --calculator-gutter: var(--overlay-padding);
   --calculator-panel-bottom: max(var(--space-4), var(--safe-area-inset-bottom));
   --calculator-panel-side: max(var(--space-4), var(--safe-area-inset-right));
-  /* 492px holds the whole instrument at this width, display to last key row,
-     plus the header's 8px vertical padding, the way a macOS calculator window
+  /* 516px holds the whole instrument at this width, display to last key row,
+     with the header's 20px vertical gutter, the way a macOS calculator window
      is sized: no dead air around the instrument, and the frame still gives up
      height rather than a key when the window is shorter than that. */
   --calculator-panel-height: min(
-    30.75rem,
+    32.25rem,
     calc(
       100dvh - var(--app-bar-h) - var(--space-4) -
         var(--calculator-panel-bottom)
@@ -69,11 +70,12 @@
 }
 
 /* The panel takes programmatic focus when it opens and when its blank canvas
-   is pressed, so the frame wears the shared focus ring while it holds focus.
-   A control inside keeps its own ring when it takes focus instead. */
+   is pressed, so the frame wears a thin --ring border flush with the panel
+   while it holds focus. A control inside keeps its own ring when it takes
+   focus instead. */
 .calculator-panel:focus {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
+  border-color: var(--ring);
+  outline: none;
 }
 
 /* A drag or a resize owns the pointer: nothing under it selects text, and the
@@ -126,21 +128,23 @@
 /* The header band and the canvas read one tone, so no contrasting slab cuts
    across the panel in either mode. It is also the top layer of the panel and
    the whole band drags: the title sits in the middle of a symmetric three
-   column grid, with a spacer matching the close circle on the left. It draws no
-   hairline under itself, because the instrument below is a different shape and
-   that step is the whole separation. The instrument scrolls its own content
-   inside its box, so a tape line or a key can never paint over this band or the
-   close circle at any window height or text size. */
+   column grid, with a spacer matching the close circle on the left. The header
+   keeps the overlay gutter on all four sides, so the close circle sits the
+   same distance from the top and right edges and ends on the keypad's right
+   edge. It draws no hairline under itself, because the instrument below is a
+   different shape and that step is the whole separation. The instrument
+   scrolls its own content inside its box, so a tape line or a key can never
+   paint over this band or the close circle at any window height or text size. */
 .calculator-panel-header {
   position: relative;
   z-index: var(--z-base);
   display: grid;
   grid-template-columns: var(--control-h-sm) minmax(0, 1fr) var(--control-h-sm);
-  min-block-size: var(--control-h);
+  min-block-size: var(--control-h-sm);
   flex: none;
   align-items: center;
   justify-items: center;
-  padding: var(--space-2) var(--calculator-gutter);
+  padding: var(--calculator-gutter);
   border-start-start-radius: max(
     0px,
     calc(var(--radius-overlay) - var(--border-w))
@@ -363,16 +367,36 @@
    shrink, and the keys stay the pills they are. A touch screen keeps its
    larger target instead. */
 @container calculator-panel (block-size < 560px) {
-  /* The header keeps its vertical breathing room while the panel has height to
-     spare, so the close circle clears the rounded corner and its own focus
-     ring never crosses the panel edge. A shorter panel gives the space back to
-     the instrument first. */
+  /* The header keeps the same vertical gutter as the sides while the panel has
+     height to spare, so the close circle sits the same distance from the top
+     and right edges and clears the rounded corner. A shorter panel gives the
+     space back to the instrument first. */
   .calculator-panel-header {
-    padding-block: clamp(0px, calc(100cqb - 482px), var(--space-2));
+    padding-block: clamp(
+      0px,
+      calc((100cqb - 438px) / 2),
+      var(--overlay-padding)
+    );
   }
 
   .calculator-panel > .calculator-surface {
     padding-block: var(--space-1) var(--space-2);
+  }
+}
+
+/* A touch panel's header is one touch target tall and its tape row keeps the
+   touch minimum, so the tightest touch window gives the header its vertical
+   gutter back first: the close circle still clears the corner, and the whole
+   instrument stays inside the frame. */
+@media (pointer: coarse) {
+  @container calculator-panel (block-size < 560px) {
+    .calculator-panel-header {
+      padding-block: clamp(
+        0px,
+        calc((100cqb - 446px) / 2),
+        var(--overlay-padding)
+      );
+    }
   }
 }
 
