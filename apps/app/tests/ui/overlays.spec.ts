@@ -292,7 +292,7 @@ async function launcherFrames(page: Page) {
   );
 }
 
-test("wide search launcher keeps a frameless input above the scope buttons", async ({
+test("wide search launcher keeps a frameless input above the results", async ({
   page,
   isMobile,
 }) => {
@@ -302,19 +302,16 @@ test("wide search launcher keeps a frameless input above the scope buttons", asy
   const palette = page.getByRole("dialog", { name: "Search" });
   const input = palette.getByRole("combobox", { name: "Search" });
   const header = palette.locator(".command-palette-header");
-  const chips = palette.locator(".search-chips");
   await expect(input).toBeFocused();
 
   const tokens = await palette.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.display = "none";
     probe.style.color = "var(--primary)";
-    probe.style.borderColor = "var(--border)";
     document.body.append(probe);
     const style = getComputedStyle(probe);
     const values = {
       primary: style.color,
-      border: style.borderTopColor,
     };
     probe.remove();
     return values;
@@ -330,8 +327,14 @@ test("wide search launcher keeps a frameless input above the scope buttons", asy
     "color",
     tokens.primary,
   );
-  // One quiet hairline divides the scope buttons from the results below.
-  await expect(chips).toHaveCSS("border-bottom-color", tokens.border);
+  // No category tabs sit between the field and the grouped results.
+  await expect(palette.locator(".search-chips")).toHaveCount(0);
+  await expect(
+    palette.getByRole("group", { name: "Search categories" }),
+  ).toHaveCount(0);
+  await expect(
+    palette.getByRole("listbox", { name: "Search results" }),
+  ).toBeVisible();
 
   // Moving focus out of the input returns the magnifier to muted ink.
   await input.press("Tab");

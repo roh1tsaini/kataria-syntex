@@ -21,7 +21,6 @@ import {
   CircleX,
   Search,
   SearchX,
-  ListFilter,
   X,
   ClipboardList,
   Repeat,
@@ -36,11 +35,9 @@ import {
 import { fmtDay, foldSearch } from "@kataria-syntex/shared/format";
 import {
   SEARCH_CATEGORIES,
-  SERVER_SEARCH_CATEGORIES,
   type SearchCategory,
   type SearchHit,
   type SearchResponse,
-  type ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
@@ -49,7 +46,6 @@ import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
 import { lazyRoute } from "@/lib/lazy-route";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
-import { routeHasFilterControl } from "./phone-bottom-search";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -77,17 +73,6 @@ const DialogTitle = lazyRoute(() =>
 export function preloadSearchDialog(): void {
   void loadSearchDialog().catch(() => {});
 }
-// The phone Search filter sheet uses the shared field action sheet, so it is
-// loaded only when the filter trigger is pressed or focused. That keeps the
-// overlay family off the shell's first paint.
-const loadSearchFilterSheet = () =>
-  import("@/ui/components/search-filter-sheet").then((module) => ({
-    default: module.SearchFilterSheet,
-  }));
-const SearchFilterSheet = lazyRoute(loadSearchFilterSheet);
-function preloadSearchFilterSheet(): void {
-  void loadSearchFilterSheet().catch(() => {});
-}
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { useTooltip } from "@/ui/components/ui/tooltip";
@@ -106,8 +91,6 @@ const CHOICE_MARK = "katariaChoice";
 type RouteSearchChoice = {
   trigger?: HTMLElement | null;
   title: string;
-  /** The category the Search page starts on, so a route opens on its own area. */
-  initialFilter?: SearchFilterId;
   onChoose: (row: SearchHit, close: CloseChoice) => void;
 };
 
@@ -125,7 +108,6 @@ const HostContext = createContext<HostValue | null>(null);
 type SearchState = {
   id: string;
   query: string;
-  filter: SearchFilterId;
   highlighted: number;
 };
 
@@ -139,27 +121,22 @@ const NO_HIGHLIGHT = -1;
 
 const EMPTY_SEARCH = {
   query: "",
-  filter: "all",
   highlighted: 0,
 } satisfies SearchSeed;
 
 /** A touch open must not paint its first quick action as chosen, so phone
     results start with no highlight; the wide keyboard palette opens with its
     first row highlighted, ready for Enter. */
-export function startingSearch(
-  phone: boolean,
-  filter: SearchFilterId = "all",
-): SearchSeed {
-  const start = { ...EMPTY_SEARCH, filter };
-  return phone ? { ...start, highlighted: NO_HIGHLIGHT } : start;
+export function startingSearch(phone: boolean): SearchSeed {
+  return phone
+    ? { ...EMPTY_SEARCH, highlighted: NO_HIGHLIGHT }
+    : { ...EMPTY_SEARCH };
 }
 
 /** Applies one change to the session's search state. A change for a session
-    that has not stored anything yet starts from the seed its route asked for,
-    so the first keystroke on a page keeps that page's own category instead of
-    dropping back to All; a change to the open session keeps the words, the
-    filter and the highlight it already holds, so a window that crosses the
-    breakpoint never resets the search. */
+    that has not stored anything yet starts from the seed; a change to the open
+    session keeps the words and the highlight it already holds, so a window
+    that crosses the breakpoint never resets the search. */
 export function patchSearchState(
   previous: SearchState,
   id: string,
@@ -176,9 +153,9 @@ type SearchStateProps = Omit<SearchState, "id"> & {
   update: (patch: SearchPatch) => void;
 };
 
-/** Search text, category and highlight for the open launcher. It lives in the
-    scope rather than the shell because the shell remounts when the window
-    crosses the phone and wide breakpoint. A separate context keeps typing from
+/** Search text and highlight for the open launcher. It lives in the scope
+    rather than the shell because the shell remounts when the window crosses
+    the phone and wide breakpoint. A separate context keeps typing from
     re-rendering every page that only opens choices. */
 const SearchStateContext = createContext<{
   search: SearchState;
@@ -506,84 +483,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "open-masters": BookOpen,
 };
 
-export type SearchFilterId =
-  | "all"
-  | "orders"
-  | "job-work"
-  | "challans"
-  | "analysis"
-  | "masters"
-  | "settings";
-
-type SearchFilter = {
-  id: SearchFilterId;
-  label: string;
-  /** Record groups the filter keeps; also the server category it can ask for. */
-  categories: readonly SearchCategory[];
-  /** Quick actions offered before anything is typed. */
-  actions: readonly string[];
-};
-
-const ALL_FILTER: SearchFilter = {
-  id: "all",
-  label: "All",
-  categories: SEARCH_CATEGORIES,
-  actions: [],
-};
-
-/** Filters name the workspaces search covers, in navigation wording. */
-const SEARCH_FILTERS: readonly SearchFilter[] = [
-  ALL_FILTER,
-  {
-    id: "orders",
-    label: "Orders",
-    categories: ["orders"],
-    actions: ["new-order"],
-  },
-  {
-    id: "job-work",
-    label: "Job work",
-    categories: ["job_work"],
-    actions: ["new-job-work-send", "receive-job-work"],
-  },
-  {
-    id: "challans",
-    label: "Challans",
-    categories: ["challans"],
-    actions: [],
-  },
-  {
-    id: "analysis",
-    label: "Match & Analysis",
-    categories: ["analysis"],
-    actions: ["open-analysis"],
-  },
-  {
-    id: "masters",
-    label: "Masters",
-    categories: ["masters"],
-    actions: [],
-  },
-  {
-    id: "settings",
-    label: "Settings",
-    categories: ["settings"],
-    actions: [],
-  },
-];
-
-function findFilter(id: SearchFilterId): SearchFilter {
-  return SEARCH_FILTERS.find((item) => item.id === id) ?? ALL_FILTER;
-}
-
-function isServerCategory(
-  category: SearchCategory,
-): category is ServerSearchCategory {
-  return (SERVER_SEARCH_CATEGORIES as readonly SearchCategory[]).includes(
-    category,
-  );
-}
-
 export function PageLauncher() {
   const { current, currentId, closeChoice } = useHost();
   const phone = useFormFactor();
@@ -611,15 +510,13 @@ export function PageLauncher() {
   if (!searchContext)
     throw new Error("PageLauncher must be inside a ChoiceScope");
   const { search, updateSearch } = searchContext;
-  // A session starts from the seed its own route asked for, so its first
-  // change keeps the category the page opened on instead of falling back to
-  // All, and a resize into the same session keeps what is already stored.
-  const seed = startingSearch(phone, displayed.request.initialFilter);
+  // A session starts from the seed its form factor asks for, and a resize
+  // into the same session keeps what is already stored.
+  const seed = startingSearch(phone);
   const saved =
     search.id === displayed.id ? search : { id: displayed.id, ...seed };
   const state: SearchStateProps = {
     query: saved.query,
-    filter: saved.filter,
     highlighted: saved.highlighted,
     update: (patch) => updateSearch(displayed.id, patch, seed),
   };
@@ -750,7 +647,7 @@ function RouteSearchList({
   closing,
   inputRef: suppliedInputRef,
   onCloseComplete,
-  state: { query, filter: filterId, highlighted, update },
+  state: { query, highlighted, update },
 }: {
   state: SearchStateProps;
   request: RouteSearchChoice;
@@ -762,14 +659,6 @@ function RouteSearchList({
 }) {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
-  const { pathname, search } = useLocation();
-  // A work page replaces the register's Filter control, so its Search row
-  // omits the Filter circle as well.
-  const onWorkPage = useMemo(
-    () => new URLSearchParams(search).has("task"),
-    [search],
-  );
-  const showFilter = routeHasFilterControl(pathname) && !onWorkPage;
   const localInputRef = useRef<HTMLInputElement>(null);
   const resultsPaneRef = useRef<HTMLDivElement>(null);
   const inputRef = suppliedInputRef ?? localInputRef;
@@ -781,13 +670,10 @@ function RouteSearchList({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [filterSheetMounted, setFilterSheetMounted] = useState(false);
   /** Where a fresh list starts: nothing highlighted on phone until a key or
       pointer picks a row, the first row on wide so Enter always has a target. */
   const firstRow = phone ? NO_HIGHLIGHT : 0;
   const setQuery = (value: string) => update({ query: value });
-  const setFilter = (value: SearchFilterId) => update({ filter: value });
   const setHighlighted = (value: number) => update({ highlighted: value });
   const committed = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
@@ -846,42 +732,18 @@ function RouteSearchList({
       if (innerRaf) cancelAnimationFrame(innerRaf);
     };
   }, [phone, closing]);
-  // One record group can carry a server category; a filter that spans several
-  // groups asks for all of them and keeps the ones it owns.
-  const filter = findFilter(filterId);
-  const [onlyCategory] = filter.categories;
-  const serverCategory =
-    filter.categories.length === 1 &&
-    onlyCategory !== undefined &&
-    isServerCategory(onlyCategory)
-      ? onlyCategory
-      : undefined;
-  // Settings and Match & Analysis are answered on this device, so their
-  // filters never ask the server for records it does not return.
-  const asksServer = filter.categories.some(isServerCategory);
   const queryKey = useMemo(
-    () => [
-      "workspace-search",
-      user?.id ?? "",
-      companyId ?? "",
-      serverCategory ?? "all",
-      trimmed,
-    ],
-    [user?.id, companyId, serverCategory, trimmed],
+    () => ["workspace-search", user?.id ?? "", companyId ?? "", trimmed],
+    [user?.id, companyId, trimmed],
   );
   // Read warm query cache directly in one render pass instead of triggering a
   // second synchronous render via `useLayoutEffect` + `setState` on every keystroke.
   const fresh = useMemo(
-    () => (trimmed && asksServer ? readFreshSearchCache(queryKey) : undefined),
-    [trimmed, asksServer, queryKey],
+    () => (trimmed ? readFreshSearchCache(queryKey) : undefined),
+    [trimmed, queryKey],
   );
   useEffect(() => {
-    if (!closing) return;
-    setFilterSheetOpen(false);
-    setFilterSheetMounted(false);
-  }, [closing]);
-  useEffect(() => {
-    if (!phone || closing || filterSheetOpen) return;
+    if (!phone || closing) return;
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -910,7 +772,7 @@ function RouteSearchList({
     };
     window.addEventListener("keydown", handleKey, true);
     return () => window.removeEventListener("keydown", handleKey, true);
-  }, [phone, closing, close, filterSheetOpen]);
+  }, [phone, closing, close]);
   useEffect(() => {
     if (!phone || closing) return;
     const frame = requestAnimationFrame(() =>
@@ -918,13 +780,11 @@ function RouteSearchList({
     );
     return () => cancelAnimationFrame(frame);
   }, [phone, closing, inputRef]);
-  const searchKey = `${trimmed}|${filter.id}|${companyId ?? ""}|${retry}`;
+  const searchKey = `${trimmed}|${companyId ?? ""}|${retry}`;
   const [settledKey, setSettledKey] = useState("");
-  const pending = Boolean(
-    trimmed && asksServer && !fresh && settledKey !== searchKey,
-  );
+  const pending = Boolean(trimmed && !fresh && settledKey !== searchKey);
   useEffect(() => {
-    if (!trimmed || !asksServer) return;
+    if (!trimmed) return;
     if (fresh) {
       setLoading(false);
       setError(false);
@@ -946,7 +806,6 @@ function RouteSearchList({
             return searchWorkspace({
               companyId: companyId ?? undefined,
               q: trimmed,
-              category: serverCategory,
               signal: controller.signal,
             });
           },
@@ -972,39 +831,20 @@ function RouteSearchList({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [
-    trimmed,
-    filter.id,
-    asksServer,
-    companyId,
-    retry,
-    searchKey,
-    queryKey,
-    serverCategory,
-    fresh,
-  ]);
+  }, [trimmed, companyId, retry, searchKey, queryKey, fresh]);
   const catalog = useMemo(
     () => workspaceSearchCatalog(companyId, trimmed),
     [companyId, trimmed],
   );
   const local = useMemo(
     () =>
-      catalog.filter((hit) => {
-        if (filter.id === "all")
-          return trimmed ? true : hit.category === "actions";
-        if (filter.categories.includes(hit.category)) return true;
-        return hit.category === "actions" && filter.actions.includes(hit.id);
-      }),
-    [catalog, filter, trimmed],
+      catalog.filter((hit) => (trimmed ? true : hit.category === "actions")),
+    [catalog, trimmed],
   );
   const groupedHits = useMemo(() => {
     const candidates = [
       ...local,
-      ...(trimmed && asksServer
-        ? (fresh ? Object.values(fresh).flat() : hits).filter((hit) =>
-            filter.categories.includes(hit.category),
-          )
-        : []),
+      ...(trimmed ? (fresh ? Object.values(fresh).flat() : hits) : []),
     ];
     return groups.map((group) => ({
       ...group,
@@ -1016,7 +856,7 @@ function RouteSearchList({
         return hit.category === group.category;
       }),
     }));
-  }, [local, trimmed, filter, asksServer, hits, fresh]);
+  }, [local, trimmed, hits, fresh]);
   // A scroller can end halfway through a row at any viewport height. Mark that
   // one cut row so CSS removes the whole partial glyph run instead of slicing
   // it. The row stays in the accessibility tree and becomes visible as soon as
@@ -1121,18 +961,6 @@ function RouteSearchList({
     setHighlighted(firstRow);
     inputRef.current?.focus({ preventScroll: true });
   };
-  const applyFilter = (value: SearchFilterId) => {
-    if (value === filter.id) return;
-    setFilter(value);
-    setHits([]);
-    setLoading(false);
-    setError(false);
-    setHighlighted(firstRow);
-  };
-  const clearFilter = () => {
-    applyFilter("all");
-    inputRef.current?.focus({ preventScroll: true });
-  };
   // The clear button carries a styled tooltip instead of a native `title`, so
   // a hover never draws the browser's own bubble beside the field.
   const clearTooltip = useTooltip("Clear search");
@@ -1160,11 +988,7 @@ function RouteSearchList({
         // change that leaves the words alone, such as a space, keeps it.
         setHighlighted(changed ? firstRow : highlighted);
       }}
-      placeholder={
-        phone && filter.id !== "all"
-          ? `Search ${foldSearch(filter.label)}`
-          : "Search"
-      }
+      placeholder="Search"
       aria-label="Search"
       role="combobox"
       aria-expanded="true"
@@ -1174,7 +998,6 @@ function RouteSearchList({
       autoComplete="off"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
-          if (filterSheetOpen) return;
           event.preventDefault();
           event.stopPropagation();
           close();
@@ -1208,21 +1031,6 @@ function RouteSearchList({
         }
       }}
     />
-  );
-  const chips = (
-    <div className="search-chips" role="group" aria-label="Search categories">
-      {SEARCH_FILTERS.map((item) => (
-        <button
-          type="button"
-          key={item.id}
-          className="search-scope-tab"
-          aria-pressed={filter.id === item.id}
-          onClick={() => applyFilter(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
   );
   const retrySearch = () => {
     setRetry((value) => value + 1);
@@ -1300,11 +1108,6 @@ function RouteSearchList({
         >
           <SearchX className="search-empty-icon" aria-hidden />
           <span className="search-empty-title">No results found.</span>
-          {filter.id !== "all" && (
-            <Button variant="outline" size="sm" onClick={clearFilter}>
-              Clear filter
-            </Button>
-          )}
         </div>
       )}
     </>
@@ -1343,37 +1146,6 @@ function RouteSearchList({
           inert={closing}
           aria-hidden={closing || undefined}
         >
-          {showFilter && (
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
-              className="mobile-shell-circle search-filter-trigger"
-              data-active={filter.id !== "all" ? "true" : undefined}
-              aria-label={
-                filter.id !== "all"
-                  ? `Filters, ${filter.label} active`
-                  : "Filters"
-              }
-              aria-haspopup="dialog"
-              aria-expanded={filterSheetOpen}
-              onPointerEnter={preloadSearchFilterSheet}
-              onFocus={preloadSearchFilterSheet}
-              onPointerDown={preloadSearchFilterSheet}
-              onClick={() => {
-                preloadSearchFilterSheet();
-                setFilterSheetMounted(true);
-                setFilterSheetOpen(true);
-              }}
-            >
-              <ListFilter aria-hidden />
-              {filter.id !== "all" && (
-                <span className="mobile-filter-badge" aria-hidden="true">
-                  1
-                </span>
-              )}
-            </Button>
-          )}
           <div className="phone-search-pill" data-phone-search-pill="true">
             <Search
               className="size-(--icon-size) shrink-0 text-muted-foreground"
@@ -1416,81 +1188,47 @@ function RouteSearchList({
               onCloseComplete?.();
           }}
         >
-          {filter.id !== "all" && (
-            <div className="search-active-filter">
-              <Button
-                variant="outline"
-                size="sm"
-                className="search-active-filter-chip"
-                aria-label={`Remove ${filter.label} filter`}
-                onClick={clearFilter}
-              >
-                <span>{filter.label}</span>
-                <X className="size-(--icon-size-sm)" aria-hidden />
-              </Button>
-            </div>
-          )}
           {results}
         </div>
-        {!closing && filterSheetMounted && (
-          <Suspense fallback={null}>
-            <SearchFilterSheet
-              open={filterSheetOpen}
-              onOpenChange={setFilterSheetOpen}
-              onOpenChangeComplete={(open) => {
-                if (open) return;
-                setFilterSheetMounted(false);
-                inputRef.current?.focus({ preventScroll: true });
-              }}
-              options={SEARCH_FILTERS}
-              value={filter.id}
-              onSelect={applyFilter}
-              inputRef={inputRef}
-            />
-          </Suspense>
-        )}
       </div>
     );
   }
   const footerStatus = rows.length
-    ? `${rows.length} ${rows.length === 1 ? "result" : "results"}${
-        filter.id === "all" ? "" : ` in ${filter.label}`
-      }`
+    ? `${rows.length} ${rows.length === 1 ? "result" : "results"}`
     : trimmed && error
       ? "Search unavailable"
       : trimmed && (loading || pending)
         ? "Searching…"
         : trimmed && settled
           ? "No matches"
-          : !trimmed && filter.id !== "all"
-            ? `Search ${foldSearch(filter.label)}`
-            : "";
+          : "";
   return (
     <>
       <div className="command-palette-header">
         <Search className="command-palette-search-icon" aria-hidden />
         {input}
-        {query ? (
-          <button
-            type="button"
-            className="command-palette-clear"
-            aria-label="Clear search"
-            onClick={clearQuery}
-          >
-            Clear
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="command-palette-close-btn"
-            aria-label="Close search"
-            onClick={() => close()}
-          >
-            <X className="size-(--icon-size)" aria-hidden />
-          </button>
+        {query && (
+          <>
+            <button
+              type="button"
+              className="command-palette-clear"
+              aria-label="Clear search"
+              onClick={clearQuery}
+            >
+              Clear
+            </button>
+            <span className="command-palette-header-divider" aria-hidden />
+          </>
         )}
+        <button
+          type="button"
+          className="command-palette-close-btn"
+          aria-label="Close search"
+          onClick={() => close()}
+        >
+          <X className="size-(--icon-size)" aria-hidden />
+        </button>
       </div>
-      {chips}
       {results}
       <div className="command-palette-footer">
         <p className="command-palette-status" role="status">

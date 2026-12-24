@@ -673,6 +673,7 @@ test("the phone bottom search sits level with the primary action and rides the k
   // The dead page-filter bar leaves nothing behind. The one marked circle
   // that remains is the register's Filter / Sort circle beside Search.
   expect(shell).not.toContain("phone-page-search-bar");
+  expect(shell).not.toContain("search-filter-trigger");
   const markedRules = cssRules(shell).filter((rule) =>
     rule.selector.includes('[data-active="true"]'),
   );
@@ -680,17 +681,10 @@ test("the phone bottom search sits level with the primary action and rides the k
     markedRules.some((rule) => rule.selector.includes(".mobile-filter-circle")),
     "the register Filter / Sort circle keeps its marked active state",
   ).toBe(true);
-  expect(
-    markedRules.some((rule) =>
-      rule.selector.includes(".search-filter-trigger"),
-    ),
-    "the phone Search Filter circle keeps its marked active state",
-  ).toBe(true);
   for (const rule of markedRules) {
     expect(
-      rule.selector.includes(".mobile-filter-circle") ||
-        rule.selector.includes(".search-filter-trigger"),
-      "only the register Filter / Sort and Search Filter circles wear a marked active state",
+      rule.selector.includes(".mobile-filter-circle"),
+      "only the register Filter / Sort circle wears a marked active state",
     ).toBe(true);
   }
 
@@ -724,7 +718,6 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
   const shell = readSource("..", "components", "shell.css");
   const choice = readSource("..", "components", "choice-page.css");
   const source = readSource("..", "components", "choice-page.tsx");
-  const filterSheet = readSource("..", "components", "search-filter-sheet.tsx");
 
   // The page owns the screen from the bottom bar up, above every sheet and
   // dialog that could still be open behind it.
@@ -819,8 +812,8 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
   expect(title).toContain("clip-path: inset(50%)");
   expect(source).toContain('className="phone-search-title">Search</h1>');
 
-  // One horizontal row holds the Filter circle, the flexible pill and the
-  // Close circle, each one control tall with an even gap between them.
+  // One horizontal row holds the flexible pill and the Close circle, each one
+  // control tall with an even gap between them.
   const searchRow = ruleBlock(shell, ".phone-search-bar {");
   expect(searchRow).toContain("display: flex");
   expect(searchRow).toContain("gap: var(--space-2-5)");
@@ -829,14 +822,6 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
   expect(pill).toContain("min-width: 0");
   expect(pill).toContain("height: var(--control-h)");
   expect(pill).toContain("border-radius: var(--radius-full)");
-  const filterButton = ruleBlock(
-    shell,
-    '.phone-search-bar .search-filter-trigger[data-slot="button"] {',
-  );
-  expect(filterButton, "the Filter circle shares the row height").toContain(
-    "width: var(--control-h)",
-  );
-  expect(filterButton).toContain("height: var(--control-h)");
   const closeButton = ruleBlock(
     shell,
     '.phone-search-exit[data-slot="button"] {',
@@ -846,20 +831,18 @@ test("phone search is a dedicated full-screen page, not a dimmed popup", () => {
   );
   expect(closeButton).toContain("height: var(--control-h)");
 
-  // The phone Search page carries no inline chip wall; its scopes live in the
-  // lazy filter sheet and one removable active chip.
-  expect(choice, "no phone chip wall rules remain").not.toContain(
-    ".phone-search-results .search-chips",
+  // The phone Search page carries no category filter: no chip wall, no Filter
+  // circle and no filter sheet. Results stay grouped by category heading.
+  expect(choice, "no category chip rules remain").not.toContain(
+    ".search-chips",
   );
-  expect(source, "phone search renders the lazy filter sheet").toContain(
-    "SearchFilterSheet",
-  );
-  expect(source).toContain("routeHasFilterControl");
-  expect(source).toContain("search-filter-trigger");
-  expect(source).toContain('className="search-active-filter-chip"');
-  expect(filterSheet).toContain('className="search-filter-options"');
-  expect(filterSheet).toContain('className="search-filter-option"');
-  expect(filterSheet).toContain('role="radio"');
+  expect(choice).not.toContain(".search-scope-tab");
+  expect(choice).not.toContain(".search-filter-option");
+  expect(source).not.toContain("SearchFilterSheet");
+  expect(source).not.toContain("routeHasFilterControl");
+  expect(source).not.toContain("search-filter-trigger");
+  expect(source).not.toContain("search-active-filter-chip");
+  expect(source).not.toContain("search-chips");
 
   // Each record group is one grouped card drawn on its own rows, so the list
   // keeps its heading-plus-options shape and needs no wrapper element.
@@ -2305,7 +2288,7 @@ test("surfaces are solid and opaque with no backdrop blur anywhere", () => {
     "no search phase or closing pause is left",
   ).not.toContain('data-phase="open"]:not([data-state="closing"])');
   expect(allPhoneShell, "a closing bar only re-times the exit").toContain(
-    '[data-state="closing"]>:is(.phone-search-pill,.search-filter-trigger,.phone-search-exit,.phone-search-surface,.phone-search-results){transition-duration:var(--duration-morph-exit);transition-timing-function:var(--ease-exit);}',
+    '[data-state="closing"]>:is(.phone-search-pill,.phone-search-exit,.phone-search-surface,.phone-search-results){transition-duration:var(--duration-morph-exit);transition-timing-function:var(--ease-exit);}',
   );
 
   // The full-screen Search page itself stays one opaque surface: it reads as

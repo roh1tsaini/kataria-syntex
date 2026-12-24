@@ -136,7 +136,7 @@ flowchart TB
 
 - **Connected devices** lives inside **Settings**. **Recycle bin** keeps its own page in the sidebar **Manage** group (Item 2).
 - Each register page remembers its own **List** or **Board** view locally on the device. A direct link can override it for that visit (Item 3).
-- **Search** uses the same workspace names as the sidebar. On PC, scope filter buttons stay visible and match app controls with smooth animations. On phone, the chip button wall is removed in favor of a compact **Filters** button and sheet (Item 4, redesign in progress).
+- **Search** uses the same workspace names as the sidebar. Search covers every category on PC and phone with no category tabs or filters, and results are grouped under category headings.
 - On PC, collapsing the sidebar keeps the company switcher in the top company row. It never moves down to the footer.
 - One visible title per screen and section app-wide. Anti-slop micro-copy and minimal scrollbar rules live in [design.md](design.md).
 - The phone sliding drawer uses the seamless sidebar canvas with one floating rounded app card. The phone floating primary button shrinks on scroll.
@@ -146,6 +146,7 @@ flowchart TB
 - **Settings from a task.** On tabbed wide layouts, Settings opens while a task form or read-only task page is open and keeps all tabs and drafts. Closing Settings returns to the same task page and draft. A pending save or open modal dialog still blocks Settings.
 - **Protect all tabs.** Switching company is refused while any tab has unsaved work or a visible task page blocks navigation. Signing out asks before discarding unsaved work from any tab. Shrinking the window below the tabbed presentation keeps the wide workspace while any tab has unsaved work, so hidden drafts are not lost.
 - **Floating calculator and modal editors.** The floating calculator remains available beside the tabbed workspace. Masters and Color recipes edit in modal dialogs, and an open modal dialog keeps tab changes blocked so its overlay and focus stay intact.
+- **WhatsApp in the menu (Desktop only).** On Desktop wide layouts, WhatsApp appears in the wide sidebar menu and in the `+` new work tab menu. Either entry opens the single WhatsApp tab, or selects it when already open. Web, Android and phone layouts never show these entries.
 
 ## Masters and Color recipes
 
@@ -222,7 +223,7 @@ flowchart LR
 ### Numbering
 
 - Every series numbers automatically in order `1, 2, 3...` per series across `DC1`, `JW1`, `CH1`, `JWR` and custom series.
-- Series settings edit `prefix` and `suffix`, each up to 24 characters.
+- Challan series edits `prefix` and `suffix`, each up to 24 characters.
 - Record numbers support up to 80 characters, covering a 24-character prefix, the running number and a 24-character suffix.
 - A blank `prefix` gives plain numbers (`1`, `2`, `3`). A null `prefix` defaults to the series code. A blank `suffix` adds nothing.
 - A draft does not take a number or advance any series counter.
@@ -260,7 +261,7 @@ flowchart LR
 
 ## Printing
 
-- Challan printed terms come only from **Series settings**.
+- Challan printed terms come only from **Challan series**.
 - No company-level terms and no default Surat lines.
 - Blank series terms omits the entire Terms & Conditions section.
 - Blank Delivery At is omitted.

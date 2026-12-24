@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { isAnchorVisible, routeHasFilterControl } from "./phone-bottom-search";
+import { isAnchorVisible } from "./phone-bottom-search";
 import { patchSearchState, startingSearch } from "./choice-page";
 
 const here = import.meta.dirname;
@@ -79,34 +79,6 @@ test("a hidden, inert or exiting ancestor takes the anchor away", () => {
   ).toBe(true);
 });
 
-test("only screens with a register Filter control show the Search Filter circle", () => {
-  for (const pathname of [
-    "/orders",
-    "/orders/KS-1",
-    "/job-work",
-    "/challans",
-    "/analysis",
-    "/recycle-bin",
-  ])
-    expect(routeHasFilterControl(pathname)).toBe(true);
-  // Color recipes and Masters only sort, so their Search row keeps the pill
-  // and Close circle with no dead Filter button. Home, Settings and the
-  // lookalike segments have no register filter either.
-  for (const pathname of [
-    "/color-recipes",
-    "/color-recipes/shades",
-    "/masters",
-    "/masters/parties",
-    "/settings",
-    "/settings/account",
-    "/",
-    "",
-    "/orders-archive",
-    "/mastersheet",
-  ])
-    expect(routeHasFilterControl(pathname)).toBe(false);
-});
-
 /* ------------------------------------------------------------------ */
 /* Search state across one session                                      */
 /* ------------------------------------------------------------------ */
@@ -114,11 +86,10 @@ test("only screens with a register Filter control show the Search Filter circle"
 /** The scope's own store before any session has written to it. */
 const NO_SESSION = { id: "", ...startingSearch(false) };
 
-test("an explicitly seeded session keeps its category as the person types", () => {
-  // A person can choose Orders in the filter sheet. The first keystroke must
-  // not fall back to All, or the page would silently widen under the words.
-  const seed = startingSearch(true, "orders");
-  expect(seed.filter).toBe("orders");
+test("a session keeps its words as the person types", () => {
+  // The first keystroke starts from the phone seed, and the next keystroke of
+  // the same session starts from what is stored.
+  const seed = startingSearch(true);
   expect(seed.highlighted).toBe(-1);
   const typed = patchSearchState(
     NO_SESSION,
@@ -129,22 +100,19 @@ test("an explicitly seeded session keeps its category as the person types", () =
   expect(typed).toEqual({
     id: "choice-1",
     query: "KS-1048",
-    filter: "orders",
     highlighted: -1,
   });
-  // The next keystroke of the same session starts from what is stored.
   const more = patchSearchState(typed, "choice-1", { query: "KS-1048A" });
-  expect(more.filter).toBe("orders");
   expect(more.query).toBe("KS-1048A");
 });
 
-test("one session keeps its words, chip and highlight across a resize", () => {
+test("one session keeps its words and highlight across a resize", () => {
   // A window that crosses the breakpoint remounts the shell but not the scope,
   // so the stored session survives and a phone-side starting point never
-  // overwrites the chip the wide palette was using.
+  // overwrites the highlight the wide palette was using.
   const wide = {
     id: "choice-2",
-    ...startingSearch(false, "settings"),
+    ...startingSearch(false),
     query: "Text size",
     highlighted: 3,
   };
@@ -155,20 +123,18 @@ test("one session keeps its words, chip and highlight across a resize", () => {
   // A different session is the only thing that starts from its own seed.
   expect(
     patchSearchState(wide, "choice-3", { query: "a" }, startingSearch(true)),
-  ).toEqual({ id: "choice-3", query: "a", filter: "all", highlighted: -1 });
+  ).toEqual({ id: "choice-3", query: "a", highlighted: -1 });
 });
 
 test("a wide starting point highlights the first row, a phone one does not", () => {
-  expect(startingSearch(false, "orders")).toEqual({
+  expect(startingSearch(false)).toEqual({
     query: "",
-    filter: "orders",
     highlighted: 0,
   });
-  // The default seed is All with the first row ready for Enter.
+  // The default seed has the first row ready for Enter.
   expect(patchSearchState(NO_SESSION, "choice-4", {})).toEqual({
     id: "choice-4",
     query: "",
-    filter: "all",
     highlighted: 0,
   });
 });
@@ -185,10 +151,12 @@ test("the bottom search keeps the hooks and labels neighbours rely on", () => {
   expect(source).toContain(
     'className="mobile-shell-circle mobile-search-circle"',
   );
-  // One control, one name: the circle always opens the Search page on All.
+  // One control, one name: the circle always opens the Search page.
   expect(source).toContain('aria-label="Search"');
-  expect(source).toContain('openSearch(circleRef.current, "all")');
+  expect(source).toContain("openSearch(circleRef.current)");
   expect(source).not.toContain("routeSearchFilter");
+  expect(source).not.toContain("routeHasFilterControl");
+  expect(source).not.toContain("initialFilter");
   // The page underneath is inert while the Search page owns the screen.
   expect(source).toContain("inert={occluded}");
   expect(source).toContain("data-occluded={occluded");

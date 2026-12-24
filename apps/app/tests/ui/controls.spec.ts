@@ -127,9 +127,7 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
         name: "Search",
       }),
     ).toHaveAttribute("placeholder", "Search");
-    await expect(
-      searchDialog.locator(".search-filter-trigger"),
-    ).toHaveAttribute("aria-label", "Filters");
+    await expect(searchDialog.locator(".search-filter-trigger")).toHaveCount(0);
     await expect(searchDialog.locator(".search-active-filter")).toHaveCount(0);
     await page
       .getByRole("button", { name: "Close search", exact: true })
@@ -460,12 +458,16 @@ test("challan tare controls and kg suffixes fit every skin and larger text", asy
       for (const suffix of await addons.all()) await expectTextFits(suffix);
     });
   } else {
-    const addons = addonsIn(form);
-    await expect(addons.filter({ hasText: "kg" })).not.toHaveCount(0);
-    await expect(addons.filter({ hasText: "cones" })).not.toHaveCount(0);
+    // Wide keeps the units in the column headings and the weight inputs
+    // plain, so the table fits its frame without per-input suffixes.
+    const headings = form.locator(".challan-entry-table thead th");
+    await expect(
+      headings.filter({ hasText: "Gross weight (kg)" }),
+    ).not.toHaveCount(0);
+    await expect(headings.filter({ hasText: "Cones" })).not.toHaveCount(0);
     await checkAcrossSkins(async () => {
       await expectTextFits(tareStrip);
-      for (const suffix of await addons.all()) await expectTextFits(suffix);
+      for (const heading of await headings.all()) await expectTextFits(heading);
     });
   }
 });

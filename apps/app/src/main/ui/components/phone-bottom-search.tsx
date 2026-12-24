@@ -8,7 +8,6 @@ import {
 import { Search } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import type { SearchFilterId } from "./choice-page";
 
 /**
  * The shell slot a phone register's Filter / Sort circle portals into, beside
@@ -93,44 +92,20 @@ export function useAnchorVisible<T extends HTMLElement>(
 }
 
 /**
- * The workspace routes whose register mounts a Filter control. The phone
- * Search row shows its Filter circle only on those screens, so Color recipes,
- * Masters, Home and Settings keep a clean pill beside the Close circle with
- * no dead button.
- */
-const ROUTE_FILTER_CONTROLS: readonly string[] = [
-  "/orders",
-  "/job-work",
-  "/challans",
-  "/analysis",
-  "/recycle-bin",
-];
-
-export function routeHasFilterControl(pathname: string): boolean {
-  const path = pathname.replace(/\/+$/, "") || "/";
-  return ROUTE_FILTER_CONTROLS.some(
-    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-  );
-}
-
-/**
  * The one phone search on the shell's bottom edge.
  *
  * Below 768px it renders a solid circle with a crisp hairline border at the
  * bottom left, level with the bottom-right primary action. Tapping it opens the
- * dedicated Search page on All, never narrowed to the page the person left. It
- * lives outside `.shell-scroll` and outside `PageTransitionStage`, so a route
- * transform can never become its containing block.
+ * dedicated Search page. It lives outside `.shell-scroll` and outside
+ * `PageTransitionStage`, so a route transform can never become its containing
+ * block.
  */
 export function PhoneBottomSearch({
   openSearch,
   occluded = false,
 }: {
   /** Opens the Search page and returns focus to this circle on close. */
-  openSearch: (
-    trigger: HTMLElement | null,
-    initialFilter: SearchFilterId,
-  ) => void;
+  openSearch: (trigger: HTMLElement | null) => void;
   /** The Search page owns the screen, so the circle hands over its slot. */
   occluded?: boolean;
 }) {
@@ -152,7 +127,7 @@ export function PhoneBottomSearch({
         className="mobile-shell-circle mobile-search-circle"
         aria-label="Search"
         inert={occluded}
-        onClick={() => openSearch(circleRef.current, "all")}
+        onClick={() => openSearch(circleRef.current)}
       >
         <Search aria-hidden />
       </Button>

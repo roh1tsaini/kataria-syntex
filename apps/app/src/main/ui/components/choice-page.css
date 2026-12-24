@@ -108,91 +108,6 @@
   flex-direction: column;
   min-height: 0;
 }
-/* The wide palette keeps its categories as soft rounded-rectangle buttons on
-   one single row beneath the search input, separated from results by one quiet
-   hairline. Narrow windows or enlarged text scroll sideways with a hidden rail. */
-.search-chips {
-  display: flex;
-  min-width: 0;
-  flex-shrink: 0;
-  flex-wrap: nowrap;
-  gap: var(--space-1);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.search-chips::-webkit-scrollbar {
-  display: none;
-}
-.page-launcher .search-chips {
-  padding: 0 var(--palette-inline) var(--space-2-5);
-  border-bottom: var(--border-w) solid var(--border);
-  scroll-padding-inline: var(--palette-inline);
-  scroll-snap-type: x proximity;
-}
-.search-scope-tab {
-  display: inline-flex;
-  flex: none;
-  min-height: var(--control-h-sm);
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-1) var(--space-2-5);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  line-height: 1.25;
-  white-space: nowrap;
-  cursor: pointer;
-  scroll-snap-align: start;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-@media (pointer: coarse) {
-  .search-scope-tab {
-    min-height: var(--touch-min);
-  }
-}
-@media (hover: hover) {
-  .search-scope-tab:hover {
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
-    color: var(--foreground);
-  }
-}
-.search-scope-tab:active {
-  background: color-mix(in srgb, var(--foreground) 10%, transparent);
-  color: var(--foreground);
-}
-.search-scope-tab[aria-pressed="true"] {
-  background: var(--palette-row-active);
-  color: var(--palette-row-active-fg);
-}
-@media (hover: hover) {
-  .search-scope-tab[aria-pressed="true"]:hover {
-    background: var(--palette-row-active);
-    color: var(--palette-row-active-fg);
-  }
-}
-.search-scope-tab:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: calc(-1 * var(--focus-outline-w));
-}
-@media (forced-colors: active) {
-  .search-scope-tab[aria-pressed="true"],
-  .search-scope-tab[aria-pressed="true"]:is(:hover, :active) {
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .search-scope-tab {
-    transition: none;
-  }
-}
 .search-group-heading {
   padding: var(--space-inline) var(--surface-padding);
   color: var(--muted-foreground);
@@ -252,92 +167,6 @@
   overflow-wrap: anywhere;
   text-align: right;
 }
-/* The phone Search page's active scope is one removable capsule above the
-   results, never a wall of category chips. */
-.search-active-filter {
-  display: flex;
-  flex: none;
-  margin-block-end: var(--space-3);
-  padding-block-end: var(--space-3);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .search-active-filter-chip {
-    animation: ui-enter-scale var(--duration-fast) var(--ease-out) backwards;
-  }
-}
-/* The phone Search filter sheet: one radio list with a check on the active
-   scope. */
-.search-filter-options {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-.search-filter-option {
-  display: flex;
-  width: 100%;
-  min-height: var(--row-h-menu);
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--foreground);
-  font-size: var(--text-body);
-  text-align: start;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-.search-filter-option[aria-checked="true"] {
-  background: transparent;
-}
-@media (hover: hover) {
-  .search-filter-option:hover {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
-}
-.search-filter-option:active,
-.search-filter-option:focus-visible {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.search-filter-option:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: calc(-1 * var(--focus-outline-w));
-}
-.search-filter-option-label {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.search-filter-option-check {
-  flex: none;
-  width: var(--icon-size);
-  height: var(--icon-size);
-  color: var(--primary);
-}
-@media (forced-colors: active) {
-  .search-filter-option-check {
-    color: Highlight;
-  }
-  .search-filter-option:is(:hover, :active, :focus-visible) {
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
-  .search-filter-option:is(:hover, :active, :focus-visible)
-    .search-filter-option-check {
-    color: HighlightText;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .search-filter-option {
-    transition: none;
-  }
-}
 @container (inline-size < 290px) {
   .choice-option {
     align-items: flex-start;
@@ -364,8 +193,8 @@
   }
 }
 /* Wide command palette. Centered like the app's wide dialogs with a fixed
-   clamped height so the search field never jumps while results arrive or
-   filters change; the list scrolls inside the palette. Matches the app's flat
+   clamped height so the search field never jumps while results arrive; the
+   list scrolls inside the palette. Matches the app's flat
    surface radius, sidebar row geometry, and calm tonal hierarchy with no
    nested border soup. */
 .page-launcher.ui-dialog {
@@ -420,7 +249,7 @@
 
 /* The shared Dialog primitive wraps its children in `.ui-dialog-body` with a
    20px overlay gap. Zero it out here so the palette owns its exact spacing
-   between input, scope buttons, results and footer. */
+   between input, results and footer. */
 .page-launcher.ui-dialog > .ui-dialog-body {
   display: flex;
   min-height: 0;
@@ -434,8 +263,8 @@
   display: none;
 }
 
-/* Seamless full-width command input sitting snugly above the scope buttons
-   with no divider bar or focus stripe between them. */
+/* Seamless full-width command input sitting snugly above the results with no
+   divider bar or focus stripe between them. */
 .command-palette-header {
   display: flex;
   flex-shrink: 0;
@@ -501,7 +330,6 @@
   display: inline-flex;
   flex: none;
   min-height: var(--control-h-sm);
-  margin-inline-end: calc(-1 * var(--space-2));
   align-items: center;
   justify-content: center;
   padding-inline: var(--space-2);
@@ -517,6 +345,13 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
+}
+
+.command-palette-header-divider {
+  flex: none;
+  width: var(--border-w);
+  height: var(--space-4);
+  background: var(--border);
 }
 
 @media (pointer: coarse) {

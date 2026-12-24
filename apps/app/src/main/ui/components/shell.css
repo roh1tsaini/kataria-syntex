@@ -470,7 +470,7 @@
 .shell-main {
   width: 100%;
   min-height: 100%;
-  padding: var(--gutter) var(--gutter)
+  padding: var(--page-top-gap) var(--gutter)
     max(var(--space-8), var(--safe-area-inset-bottom));
 }
 .shell-page-stage {
@@ -2349,7 +2349,33 @@
     padding-inline: var(--sidebar-row-inset);
   }
   .shell-sidebar-content .shell-company-row {
-    padding-top: var(--space-1);
+    min-height: calc(var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset));
+    padding-top: 0;
+    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 var(--border);
+  }
+  .shell-sidebar-content .shell-company-row > .shell-company-control {
+    min-height: calc(var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset));
+  }
+  /* The company switcher sits in the panel's top corner, so its corner is the
+     surface radius minus the row inset and border; the brand mark follows the
+     same rule inside the switcher. */
+  .shell-sidebar-content .company-switcher-sidebar[data-slot="button"],
+  .shell-sidebar-content .company-switcher-rail[data-slot="button"] {
+    border-radius: calc(
+      var(--radius-surface) - var(--sidebar-row-inset) - var(--border-w)
+    );
+  }
+  .shell-sidebar-content .company-switcher-sidebar .company-switcher-mark {
+    border-radius: calc(
+      var(--radius-surface) - var(--sidebar-row-inset) - var(--border-w) -
+        var(--space-1-5)
+    );
+  }
+  .shell-sidebar-content .company-switcher-rail .company-switcher-mark {
+    border-radius: calc(
+      var(--radius-surface) - var(--sidebar-row-inset) - var(--border-w) -
+        (var(--sidebar-rail-btn) - 26px) / 2
+    );
   }
   .shell-sidebar-content .shell-sidebar-footer {
     padding-bottom: var(--space-3);
@@ -2904,7 +2930,7 @@
     min-height: 0;
     /* The bottom-left search circle sits on every phone page, so the page always
        reserves its own clearance, floored by the scaled text. */
-    padding: var(--gutter) var(--shell-header-padding-inline-end)
+    padding: var(--page-top-gap) var(--shell-header-padding-inline-end)
       var(--shell-float-clearance) var(--shell-header-padding-inline-start);
   }
   /* Keep the last row clear of the floating action. The action portals into a
@@ -3790,9 +3816,9 @@
       forced-color-adjust: none;
     }
   }
-  /* The expanded Search row floats on the bottom toolbar line: Filter circle,
-     search pill and Close circle share one `--control-h` height with even
-     gaps. It keeps `bottom: 0` fixed and lifts via `translate` through
+  /* The expanded Search row floats on the bottom toolbar line: search pill and
+     Close circle share one `--control-h` height with one even gap. It keeps
+     `bottom: 0` fixed and lifts via `translate` through
      `--phone-keyboard-lift` for both the resting safe-area slot and
      `--keyboard-inset`, so opening search stays aligned with the circle and
      `--safe-area-inset-bottom` collapsing to 0px never snaps `bottom` by a
@@ -3957,8 +3983,8 @@
   /* The pill's own clear sits inside it, so dropping the words never closes
      the page or moves the field out from under the keyboard. Its circled X is
      one quiet icon step, inside a 28px box whose tap target still reaches the
-     touch minimum, while the Filter and Close circles beside the pill keep the
-     20px step. The box reads as part of the field. */
+     touch minimum, while the Close circle beside the pill keeps the 20px step.
+     The box reads as part of the field. */
   .phone-search-pill .phone-search-clear[data-slot="button"] {
     position: relative;
     flex: none;
@@ -3969,9 +3995,8 @@
     margin-inline-end: calc(-1 * var(--space-1));
     color: var(--muted-foreground);
   }
-  /* The quiet step: the circled clear is one icon step smaller than the
-     Filter and Close circles, whatever the text size setting has done to the
-     shared step. */
+  /* The quiet step: the circled clear is one icon step smaller than the Close
+     circle, whatever the text size setting has done to the shared step. */
   .phone-search-pill
     .phone-search-clear[data-slot="button"]
     svg:not([class*="size-"]) {
@@ -4006,31 +4031,6 @@
     height: var(--control-h);
     pointer-events: auto;
   }
-  /* The Filter circle sits at the row's start, with a count badge when a
-     scope is active. */
-  .phone-search-bar .search-filter-trigger[data-slot="button"] {
-    position: relative;
-    flex: none;
-    width: var(--control-h);
-    height: var(--control-h);
-    pointer-events: auto;
-  }
-  .phone-search-bar
-    .search-filter-trigger[data-slot="button"][data-active="true"] {
-    border-color: var(--primary);
-    color: var(--foreground);
-    background: color-mix(
-      in srgb,
-      var(--accent) 60%,
-      var(--navigation-control-surface)
-    );
-  }
-  @media (forced-colors: active) {
-    .phone-search-bar
-      .search-filter-trigger[data-slot="button"][data-active="true"] {
-      border-color: Highlight;
-    }
-  }
   /* Opening and closing ride `transform` and `opacity` only. An animated
      `clip-path` re-rasterises the pill on every frame, which is the one thing a
      mid-range Android phone cannot pay for; a composited translate and fade
@@ -4042,7 +4042,6 @@
       opacity var(--duration-morph-open) var(--ease-surface),
       transform var(--duration-morph-open) var(--ease-surface);
   }
-  .phone-search-bar > .search-filter-trigger,
   .phone-search-bar > .phone-search-exit {
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -4063,7 +4062,6 @@
   .phone-search-surface,
   .phone-search-results,
   .phone-search-pill,
-  .phone-search-bar > .search-filter-trigger,
   .phone-search-bar > .phone-search-exit {
     transform-origin: center center;
   }
@@ -4073,7 +4071,6 @@
   [data-phase="open"]
     > :is(
       .phone-search-pill,
-      .search-filter-trigger,
       .phone-search-exit,
       .phone-search-surface,
       .phone-search-results
@@ -4084,7 +4081,6 @@
   [data-phase="closed"]
     > :is(
       .phone-search-pill,
-      .search-filter-trigger,
       .phone-search-exit,
       .phone-search-surface,
       .phone-search-results
@@ -4104,7 +4100,6 @@
   [data-state="closing"]
     > :is(
       .phone-search-pill,
-      .search-filter-trigger,
       .phone-search-exit,
       .phone-search-surface,
       .phone-search-results
@@ -4115,8 +4110,7 @@
   /* The closing row takes its controls with it: the circles behind are already
      blooming back into that toolbar slot, so leaving the row on screen for the
      length of the exit would paint both at once. */
-  [data-state="closing"]
-    > :is(.phone-search-pill, .search-filter-trigger, .phone-search-exit) {
+  [data-state="closing"] > :is(.phone-search-pill, .phone-search-exit) {
     opacity: 0;
     transform: translate3d(0, var(--space-3), 0) scale(0.96);
   }
@@ -4125,7 +4119,6 @@
      specificity. */
   @media (prefers-reduced-motion: reduce) {
     .phone-search-pill,
-    .phone-search-bar > .search-filter-trigger,
     .phone-search-bar > .phone-search-exit,
     .phone-search-surface,
     .phone-search-results,

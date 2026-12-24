@@ -44,10 +44,16 @@ import {
   type WhatsAppCommand,
 } from "@/lib/platform-whatsapp";
 import { useShell } from "@/store/shell";
-import { WHATSAPP_TAB_PATH, hasWorkTabs, useWorkTabs } from "@/store/work-tabs";
+import {
+  WHATSAPP_TAB_PATH,
+  hasWorkTabs,
+  isWhatsAppTab,
+  useWorkTabs,
+} from "@/store/work-tabs";
 import { ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
+import { WhatsAppLogo } from "./whatsapp-host";
 import {
   PageHeadingProvider,
   ScrolledPageTitle,
@@ -114,7 +120,6 @@ import {
   PageLauncher,
   preloadSearchDialog,
   useChoiceHost,
-  type SearchFilterId,
 } from "@/ui/components/choice-page";
 import {
   WorkTabBar,
@@ -245,6 +250,49 @@ const NavItemLink = memo(function NavItemLink({
   );
 });
 
+/** Desktop wide sidebar: opens or selects the single WhatsApp work tab. */
+const WhatsAppNavLink = memo(function WhatsAppNavLink({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const tooltip = useTooltip(collapsed ? "WhatsApp" : undefined, {
+    placement: "right",
+  });
+  const active = useWorkTabs((state) => {
+    const tab = state.tabs.find((item) => item.id === state.activeId);
+    return tab ? isWhatsAppTab(tab) : false;
+  });
+  return (
+    <NavLink
+      {...tooltip}
+      to={WHATSAPP_TAB_PATH}
+      className={cn("shell-nav-link", active && "shell-nav-link-active")}
+      onPointerEnter={(event) => tooltip.onPointerEnter(event)}
+      onPointerLeave={() => tooltip.onPointerLeave()}
+      onFocus={(event) => tooltip.onFocus(event)}
+      onBlur={() => tooltip.onBlur()}
+      onClick={(event) => {
+        if (blockWorkNavigation()) {
+          event.preventDefault();
+          return;
+        }
+        if (hasOpenWorkDialog()) {
+          event.preventDefault();
+          return;
+        }
+        useWorkTabs.getState().openWhatsApp();
+        onNavigate?.();
+      }}
+    >
+      <WhatsAppLogo aria-hidden />
+      <span>WhatsApp</span>
+    </NavLink>
+  );
+});
+
 const RouteLinks = memo(function RouteLinks({
   routes,
   onNavigate,
@@ -323,15 +371,18 @@ const Navigation = memo(function Navigation({
   onNavigate,
   id,
   collapsed = false,
+  whatsapp = false,
 }: {
   onNavigate?: () => void;
   id: string;
   /** True on the collapsed wide icon rail, where rows show tooltips. */
   collapsed?: boolean;
+  /** Desktop wide sidebar: offer the WhatsApp work tab in the menu. */
+  whatsapp?: boolean;
 }) {
   return (
     <nav id={id} aria-label="Main navigation" className="shell-navigation">
-      {navigationSections.map((section) => (
+      {navigationSections.map((section, index) => (
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
           <div className="shell-nav-list">
@@ -340,6 +391,9 @@ const Navigation = memo(function Navigation({
               onNavigate={onNavigate}
               collapsed={collapsed}
             />
+            {whatsapp && index === 0 && (
+              <WhatsAppNavLink collapsed={collapsed} onNavigate={onNavigate} />
+            )}
           </div>
         </div>
       ))}
@@ -1442,10 +1496,7 @@ function Shell({
   // non-modal.
   const drawerModal =
     choice.current === null && !(floatingCalculator && calculatorOpen);
-  function openSearch(
-    trigger?: HTMLElement | null,
-    initialFilter: SearchFilterId = "all",
-  ) {
+  function openSearch(trigger?: HTMLElement | null) {
     preloadSearchDialog();
     if (hasPendingSave()) {
       toastError(PENDING_SAVE_BLOCK_COPY);
@@ -1483,7 +1534,6 @@ function Shell({
     choice.openChoice({
       trigger: fallbackTrigger(),
       title: "Search",
-      initialFilter,
       onChoose: (row, close) => {
         // A pending save or another visible work page must block leaving.
         if (hasPendingSave()) {
@@ -2327,6 +2377,7 @@ function Shell({
                       <Navigation
                         id="desktop-navigation"
                         collapsed={!sidebarOpen}
+                        whatsapp={supportsWhatsAppTab()}
                         onNavigate={closeCalculatorForNavigation}
                       />
                       <div className="shell-sidebar-footer">

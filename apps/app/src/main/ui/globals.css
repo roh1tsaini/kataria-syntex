@@ -192,6 +192,9 @@
   --space-16: 64px;
   --space-unit: var(--space-1);
   --gutter: var(--space-7);
+  /* Wide pages open with twice the gutter above their content; phone keeps
+     the single gutter. */
+  --page-top-gap: calc(var(--gutter) * 2);
   --space-section: var(--space-7);
   --space-group: var(--space-6);
   --space-grid: var(--space-4);
@@ -458,13 +461,11 @@
       .wc,
       .text-size-preset,
       .register-board-tab,
-      .search-filter-option,
       .command-palette-header,
       .command-palette-search-icon,
       .choice-row-icon,
       .command-palette-close-btn,
       .command-palette-clear,
-      .search-scope-tab,
       .whatsapp-account-pill,
       .whatsapp-toolbar-icon,
       .whatsapp-waiting-switch,
@@ -494,6 +495,21 @@
 
   :root[data-mode-transition] .text-size-range::-moz-range-thumb {
     transition-property: none !important;
+  }
+
+  /* Theme switches crossfade the outgoing and incoming page snapshots on the
+     compositor. The shared theme duration and curve keep the fade in step with
+     the rest of the shell, and the additive blend avoids a dip through the
+     backdrop at the midpoint. */
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--duration-theme);
+    animation-timing-function: var(--ease-theme);
+  }
+
+  ::view-transition-new(root) {
+    mix-blend-mode: plus-lighter;
   }
 }
 
@@ -832,6 +848,7 @@
 @media (width < 768px) {
   :root {
     --gutter: 18px;
+    --page-top-gap: var(--gutter);
     --space-section: var(--space-6);
     --space-group: var(--space-5);
     /* Phone controls grow with the text size setting, never below the 44px
