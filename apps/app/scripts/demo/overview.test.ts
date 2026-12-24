@@ -53,7 +53,6 @@ describe("demo overview endpoint", () => {
     expect(overview.summary.ordersCount).toBe(32);
     expect(overview.summary.jobWorkCount).toBeGreaterThanOrEqual(1);
     expect(overview.summary.jobWorkPendingKg).toBeGreaterThan(0);
-    expect(overview.summary.jobWorkOverdueCount).toBeGreaterThanOrEqual(1);
     expect(overview.summary.challansCount).toBeGreaterThanOrEqual(2);
     expect(overview.summary.challansNetKg).toBeGreaterThan(0);
     expect(overview.orders?.items).toHaveLength(20);

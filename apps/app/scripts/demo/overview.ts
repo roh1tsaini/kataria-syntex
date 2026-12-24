@@ -30,28 +30,10 @@ import type { demoOrdersApi } from "./orders.ts";
 type Data = ReturnType<typeof createDemoRecords>;
 type HydratedSend = JobWorkSendRecord & DemoSendProgress;
 
-/** Company-day ISO date, so "today" and "recent" follow the Indian business day. */
-function todayIst(): string {
-  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-}
-
 function recentDateCutoff(days: number): string {
   const now = new Date(Date.now() + 330 * 60_000);
   now.setUTCDate(now.getUTCDate() - days);
   return now.toISOString().slice(0, 10);
-}
-
-/** A send is past its due date when due date plus alert days has passed. */
-function isSendOverdue(
-  send: { dueDate: string | null; date: string },
-  alertDays: number,
-  today: string,
-): boolean {
-  const base = send.dueDate ?? send.date;
-  const due = new Date(`${base}T00:00:00Z`);
-  if (!Number.isFinite(due.getTime())) return false;
-  due.setUTCDate(due.getUTCDate() + alertDays);
-  return due.toISOString().slice(0, 10) < today;
 }
 
 function paginateLane<T extends { id: string }>(
@@ -138,14 +120,7 @@ export function demoOverviewApi({
     const batchSize = criteria.lane
       ? OVERVIEW_LANE_BATCH
       : OVERVIEW_INITIAL_BATCH;
-    const today = todayIst();
     const recentChallans = recentDateCutoff(30);
-    const alertDays = new Map<string, number>();
-    for (const master of data.masters) {
-      if (master.kind === "party" && master.jobWorker?.alertDays != null) {
-        alertDays.set(master.id, master.jobWorker.alertDays);
-      }
-    }
 
     const matchingOrders = () =>
       orders
@@ -346,11 +321,6 @@ export function demoOverviewApi({
         jobWorkCount: allowed.job_work ? sendRows.length : null,
         jobWorkPendingKg: allowed.job_work
           ? roundKg3(sendRows.reduce((sum, row) => sum + row.pendingKg, 0))
-          : null,
-        jobWorkOverdueCount: allowed.job_work
-          ? sendRows.filter((row) =>
-              isSendOverdue(row, alertDays.get(row.jobWorkerId) ?? 7, today),
-            ).length
           : null,
         challansCount: allowed.challans ? challanRows.length : null,
         challansNetKg: allowed.challans

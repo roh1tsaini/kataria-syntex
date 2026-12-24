@@ -155,29 +155,18 @@ describe("masterInputsEqual", () => {
     ).toBe(false);
   });
 
-  test("compares party job-worker settings and delivery locations", () => {
+  test("compares party delivery locations", () => {
     const saved = masterInputSchema.parse({
       kind: "party",
       name: "Surat Dyeing",
-      jobWorker: { alertDays: 5 },
       locations: [{ id: "loc-1", address: "Ring road" }],
     });
     const submitted = masterInputSchema.parse({
       kind: "party",
       name: "  Surat Dyeing ",
-      jobWorker: { alertDays: 5 },
       locations: [{ id: "loc-1", address: " Ring road " }],
     });
     expect(masterInputsEqual(saved, submitted)).toBe(true);
-    expect(
-      masterInputsEqual(
-        saved,
-        masterInputSchema.parse({
-          ...saved,
-          jobWorker: { alertDays: 7 },
-        }),
-      ),
-    ).toBe(false);
     expect(
       masterInputsEqual(
         saved,
@@ -646,8 +635,10 @@ describe("master equality, normalization and register search", () => {
       bookingStation: "Should Clear",
       godownAddress: "Should Clear",
       distanceKm: 120,
+      jobWorker: { alertDays: 7 },
     });
     expect("tags" in input).toBe(false);
+    expect("jobWorker" in input).toBe(false);
     expect("shortCode" in input).toBe(false);
     expect("printNameOnDocument" in input).toBe(false);
     expect("bookingStation" in input).toBe(false);

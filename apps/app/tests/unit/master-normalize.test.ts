@@ -140,7 +140,6 @@ describe("simplified master schemas", () => {
         { id: "loc1", address: "Focal Point, Ludhiana" },
         { id: "loc2", address: "Ring Road, Surat" },
       ],
-      jobWorker: null,
       city: "",
       state: "",
     });
@@ -191,7 +190,7 @@ describe("simplified master schemas", () => {
       mobile: "98140 00000",
       city: "Surat",
       state: "Gujarat",
-      jobWorker: { capacityCones: 500, alertDays: 7 },
+      jobWorker: { alertDays: 7 },
     });
     expect(party.kind).toBe("party");
     if (party.kind === "party") {
@@ -200,8 +199,7 @@ describe("simplified master schemas", () => {
       expect(party.mobile).toBe("98140 00000");
       expect(party.city).toBe("Surat");
       expect(party.state).toBe("Gujarat");
-      expect(party.jobWorker).toEqual({ alertDays: 7 });
-      expect(party.jobWorker && "capacityCones" in party.jobWorker).toBe(false);
+      expect("jobWorker" in party).toBe(false);
     }
   });
 

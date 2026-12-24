@@ -150,23 +150,6 @@ function facts(row: RecordRow, today: string) {
   return { ...item, status: item.chips.map((chip) => chip.label).join(" · ") };
 }
 
-/** ISO date `days` before `iso`, read in UTC so a local offset never moves it. */
-function isoDaysBefore(iso: string, days: number) {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - days);
-  return date.toISOString().slice(0, 10);
-}
-
-/**
- * A send is overdue once its own due date has passed, or once it has waited a
- * week without one. The lane record carries no job worker alert days, so the
- * fallback week matches the server's default for its overdue count.
- */
-function sendOverdue(record: JobWorkSendRecord, today: string) {
-  if (record.dueDate) return record.dueDate < today;
-  return record.date < isoDaysBefore(today, 7);
-}
-
 function recordFacts(row: RecordRow, today: string): RecordFacts {
   if (row.kind === "order") {
     const order = row.order;
@@ -233,7 +216,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       record.totalCones - (record.receivedCones ?? 0),
       0,
     );
-    const overdue = sendOverdue(record, today);
     return {
       name: record.jobWorkerName,
       sourceId: record.sendNo,
@@ -252,10 +234,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
         ...(record.pendingStatus === "partial"
           ? [{ label: "Partly received", tone: "warning" as const }]
           : []),
-        ...(overdue
-          ? [{ label: "Overdue", tone: "destructive" as const }]
-          : []),
-        ...(record.pendingStatus !== "partial" && !overdue
+        ...(record.pendingStatus !== "partial"
           ? [{ label: "Pending", tone: "secondary" as const }]
           : []),
       ],

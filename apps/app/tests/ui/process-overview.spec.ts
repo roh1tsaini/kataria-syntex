@@ -79,6 +79,7 @@ test("wide Home keeps its three lanes and criteria across Board and List", async
   ).toBeVisible();
   await page.keyboard.press("Escape");
   const jobWork = await openColumn(page, isMobile, "With job workers");
+  await expect(jobWork.getByText("Overdue", { exact: true })).toHaveCount(0);
   await expect(
     jobWork.getByRole("button", { name: /^Receive back / }),
   ).toHaveCount(0);
@@ -297,7 +298,6 @@ test("overview search runs server-side across all company items and List view bo
           ordersCount: matching.length,
           jobWorkCount: 0,
           jobWorkPendingKg: 0,
-          jobWorkOverdueCount: 0,
           challansCount: 0,
           challansNetKg: 0,
         },

@@ -206,7 +206,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         kind: "party",
         name: row.name,
         ...partyDetails[row.id],
-        jobWorker: row.id === "demo-worker" ? { alertDays: 3 } : null,
       }),
     ),
     ...qualities.map((row) =>
@@ -594,7 +593,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     };
   };
 
-  const sendOverdue = buildSend({
+  const sendPastDue = buildSend({
     id: "d1000000-0000-4000-8000-000000000001",
     sendNo: "JW1-1",
     date: isoDay(-20),
@@ -831,7 +830,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
   });
 
   const operationSeeds: DemoOperationSeed[] = [
-    { kind: "job_work_send", record: sendOverdue },
+    { kind: "job_work_send", record: sendPastDue },
     { kind: "job_work_send", record: sendPartial },
     { kind: "job_work_send", record: sendFinished },
     { kind: "job_work_receive", record: receivePartial },

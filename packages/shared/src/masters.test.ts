@@ -147,23 +147,15 @@ describe("master name duplicate key", () => {
   });
 });
 
-describe("job worker details", () => {
-  test("keeps alertDays and drops the removed capacityCones field", () => {
+describe("party job worker settings", () => {
+  test("drops the removed jobWorker field", () => {
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Shree Dyers",
-      jobWorker: { alertDays: 5, capacityCones: 80 },
+      jobWorker: { alertDays: 5 },
     });
     if (party.kind !== "party") throw new Error("Expected party");
-    expect(party.jobWorker).toEqual({ alertDays: 5 });
-    expect(party.jobWorker && "capacityCones" in party.jobWorker).toBe(false);
-
-    const blank = masterInputSchema.parse({
-      kind: "party",
-      name: "Plain party",
-    });
-    if (blank.kind !== "party") throw new Error("Expected party");
-    expect(blank.jobWorker).toBeNull();
+    expect("jobWorker" in party).toBe(false);
   });
 });
 

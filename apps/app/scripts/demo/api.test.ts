@@ -640,9 +640,9 @@ describe("demo job work and linked operations", () => {
     };
     expect(page.records.length).toBeGreaterThanOrEqual(3);
     expect(page.summary.pendingKg).toBeGreaterThan(0);
-    const overdue = page.records.find((row) => row.sendNo === "JW1-1");
-    expect(overdue?.pendingStatus).toBe("open");
-    expect(overdue?.dueDate).toBeTruthy();
+    const pastDue = page.records.find((row) => row.sendNo === "JW1-1");
+    expect(pastDue?.pendingStatus).toBe("open");
+    expect(pastDue?.dueDate).toBeTruthy();
     const partial = page.records.find((row) => row.sendNo === "JW1-2");
     expect(partial?.pendingStatus).toBe("partial");
     expect(partial?.receivedGoodKg ?? 0).toBeGreaterThan(0);
@@ -1493,7 +1493,6 @@ describe("demo job work and linked operations", () => {
     expect(jobWorker.jobWorkerRows.some((row) => row.pendingKg > 0)).toBe(true);
     expect(jobWorker.totals.sentKg).toBeGreaterThan(0);
     const kinds = jobWorker.alerts.map((row) => row.kind);
-    expect(kinds).toContain("overdue_job_work");
     expect(kinds).toContain("reject");
 
     const orderFlow = await read("order_flow");
@@ -2496,7 +2495,6 @@ describe("blank Dev mode", () => {
       masterInputSchema.parse({
         kind: "party",
         name: "First Dye Works",
-        jobWorker: { alertDays: 3 },
       }),
     );
     const quality = await createMaster(

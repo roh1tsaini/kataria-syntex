@@ -58,7 +58,6 @@ export const overviewSummarySchema = strictObject({
   ordersCount: number().int().nonnegative().nullable(),
   jobWorkCount: number().int().nonnegative().nullable(),
   jobWorkPendingKg: number().nonnegative().nullable(),
-  jobWorkOverdueCount: number().int().nonnegative().nullable(),
   challansCount: number().int().nonnegative().nullable(),
   challansNetKg: number().nonnegative().nullable(),
 });

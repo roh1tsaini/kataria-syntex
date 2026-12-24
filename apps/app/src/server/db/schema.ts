@@ -198,13 +198,6 @@ export const locations = mysqlTable(
   (t) => [index("idx_locations_party").on(t.partyId)],
 );
 
-export const jobWorkers = mysqlTable("job_workers", {
-  partyId: varchar("party_id", { length: 36 })
-    .primaryKey()
-    .references(() => parties.id),
-  alertDays: int("alert_days"),
-});
-
 export const colors = mysqlTable(
   "colors",
   {

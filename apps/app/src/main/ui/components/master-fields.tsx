@@ -124,57 +124,6 @@ function numberText(value: number | null): string {
   return value === null || !Number.isFinite(value) ? "" : String(value);
 }
 
-/** A numeric field that keeps partial typing like "12." or "0.50" intact. */
-const NumberField = memo(function NumberField({
-  label,
-  value,
-  onChange,
-  min = 0,
-  max,
-  error,
-  required,
-}: {
-  label: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
-  min?: number;
-  max?: number;
-  error?: string;
-  required?: boolean;
-}) {
-  const [text, setText] = useState(() => numberText(value));
-  const [shown, setShown] = useState(value);
-  if (!Object.is(value, shown)) {
-    setShown(value);
-    const typed = text.trim() === "" ? null : Number(text);
-    // Keep what staff typed when it still matches the incoming value.
-    const same =
-      typed === null || value === null
-        ? typed === value
-        : Math.abs(typed - value) <= 1e-9 * Math.max(1, Math.abs(value));
-    if (!same) setText(numberText(value));
-  }
-  return (
-    <TextField
-      label={label}
-      value={text}
-      onChange={(next) => {
-        setText(next);
-        const parsed = next.trim() === "" ? null : Number(next);
-        setShown(parsed);
-        onChange(parsed);
-      }}
-      type="number"
-      inputMode="decimal"
-      min={min}
-      max={max}
-      step="any"
-      error={error}
-      required={required}
-    />
-  );
-});
-
 /** A kilogram weight that staff may type; keeps partial typing like "1.". */
 const WeightNumberField = memo(function WeightNumberField({
   label,
@@ -509,28 +458,6 @@ export function MasterFields({
       )}
       {value.kind === "party" && (
         <>
-          <section
-            className="master-role-section"
-            aria-labelledby={`${sectionId}-job-worker`}
-          >
-            <h3 id={`${sectionId}-job-worker`} className="form-section-title">
-              Job worker settings
-            </h3>
-            <div className="master-field-grid">
-              <NumberField
-                label="Pending alert after (days)"
-                value={value.jobWorker?.alertDays ?? null}
-                onChange={(alertDays) =>
-                  onChange({
-                    ...value,
-                    jobWorker: { alertDays },
-                  })
-                }
-                min={1}
-                error={errors["jobWorker.alertDays"]}
-              />
-            </div>
-          </section>
           <TextField
             label="Address"
             value={value.address}

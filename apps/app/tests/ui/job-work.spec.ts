@@ -826,15 +826,15 @@ for (const theme of THEMES) {
     ).toBeVisible();
   });
 
-  test(`${theme}: a send due date saves, shows overdue and stays editable with linked receives`, async ({
+  test(`${theme}: a send due date saves and stays editable with linked receives`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
 
     // JW1-2 is pending at Surat Dye Works and carries a live linked receive
-    // (JWR-1). Set its due date past the worker's alert days so it reads
-    // overdue. A fresh page load reads the saved record back, so each readback
-    // below starts from the persisted state, not a cached one.
+    // (JWR-1). Set its due date in the past. A fresh page load reads the saved
+    // record back, so each readback below starts from the persisted state, not
+    // a cached one.
     await page.goto("/job-work");
     const detail = await openSendDetail(page, "JW1-2");
     await detail
@@ -861,14 +861,6 @@ for (const theme of THEMES) {
     await expect(
       form.getByRole("button", { name: /^Choose due date,/ }),
     ).toHaveText(dayText(pastDate));
-
-    // The past due date raises an overdue alert on Match & Analysis.
-    await page.goto("/analysis");
-    const overdueAlert = page
-      .locator("a.analysis-alert")
-      .filter({ hasText: "Overdue send" })
-      .filter({ hasText: "JW1-2" });
-    await expect(overdueAlert).toBeVisible();
 
     // Editing only the due date is a metadata change, so the save stays
     // allowed even with the linked receive.

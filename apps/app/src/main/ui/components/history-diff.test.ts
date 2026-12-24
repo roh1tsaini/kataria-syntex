@@ -193,7 +193,7 @@ test("master diffs cover the simplified color, quality and tare fields", () => {
   ).toEqual([]);
 });
 
-test("company diffs cover phones and party diffs keep alert days only", () => {
+test("company diffs cover phones and party diffs drop job worker alert days", () => {
   const company = masterInputSchema.parse({
     kind: "company",
     name: "Kataria Syntex",
@@ -219,11 +219,11 @@ test("company diffs cover phones and party diffs keep alert days only", () => {
   const party = masterInputSchema.parse({
     kind: "party",
     name: "Shree Dyers",
-    jobWorker: { alertDays: 7, capacityCones: 500 },
+    jobWorker: { alertDays: 7 },
   });
   if (party.kind !== "party") throw new Error("wrong kind");
   const keys = masterFields(party).map((field) => field.key);
-  expect(keys).toContain("alert");
+  expect(keys).not.toContain("alert");
   expect(keys).not.toContain("capacity");
 });
 

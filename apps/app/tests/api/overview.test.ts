@@ -48,9 +48,6 @@ function fullAccessTransport() {
         ? tidbResponse(["count"], [[0]])
         : tidbResponse(["id"], []);
     }
-    if (q.includes("from `job_workers`")) {
-      return tidbResponse(["party_id", "alert_days"], []);
-    }
     if (q.includes("from `operation_records`") && q.includes("count(*)")) {
       return tidbResponse(["count", "netKg"], [[0, 0]]);
     }
@@ -95,7 +92,6 @@ describe("overview HTTP route", () => {
       ordersCount: 0,
       jobWorkCount: 0,
       jobWorkPendingKg: 0,
-      jobWorkOverdueCount: 0,
       challansCount: 0,
       challansNetKg: 0,
     });

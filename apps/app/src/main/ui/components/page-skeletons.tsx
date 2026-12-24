@@ -826,7 +826,6 @@ function AnalysisSkeleton() {
         reserveNotes
         metrics={[
           { label: "Pending at job workers", value: undefined, unit: "kg" },
-          { label: "Overdue sends", value: undefined },
           { label: "Unmatched alerts", value: undefined },
         ]}
       />

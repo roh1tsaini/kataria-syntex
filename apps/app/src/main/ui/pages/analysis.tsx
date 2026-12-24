@@ -1,7 +1,6 @@
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  AlarmClock,
   ArrowRight,
   Ban,
   ChevronRight,
@@ -166,11 +165,6 @@ const ALERT_META: Record<
     icon: Clock3,
     tone: "warning",
   },
-  overdue_job_work: {
-    label: "Overdue send",
-    icon: AlarmClock,
-    tone: "destructive",
-  },
   unmatched_receive: {
     label: "Unmatched receive",
     icon: PackageMinus,
@@ -218,8 +212,6 @@ function alertPath(kind: AnalysisAlertKind, refId: string): string {
     case "pending_job_work":
       // A worker balance, not one record: open the send list it is read from.
       return jobWorkPath("sent");
-    case "overdue_job_work":
-      return jobWorkPath("sent", refId);
     case "unmatched_receive":
     case "reject":
       return jobWorkPath("received", refId);
@@ -547,7 +539,7 @@ function AnalysisAlerts({
       ) : alerts.length === 0 ? (
         <p className="analysis-alerts-clear">
           <CircleCheck aria-hidden />
-          Everything matches. No overdue or unmatched items.
+          Everything matches. No unmatched items.
         </p>
       ) : (
         <div className="analysis-alert-grid">
@@ -714,15 +706,6 @@ export function AnalysisPage() {
           workerCones === undefined
             ? undefined
             : `${fmtInt(workerCones)}\u00a0cones`,
-      },
-      {
-        label: "Overdue sends",
-        value: data
-          ? fmtInt(
-              data.alerts.filter((alert) => alert.kind === "overdue_job_work")
-                .length,
-            )
-          : undefined,
       },
       {
         label: "Unmatched alerts",

@@ -335,7 +335,6 @@ describe("shared master restore route", () => {
         if (query.startsWith(`select \`id\`, \`name\` from \`${table}\``))
           return emptyReply();
         if (/^select .*from `locations`/.test(query)) return emptyReply();
-        if (/^select .*from `job_workers`/.test(query)) return emptyReply();
         if (query.includes(`from \`${table}\``))
           return rowReply(fullRow(kind, name));
         return null;

@@ -303,7 +303,6 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
       data,
       operations,
       orders,
-      allMasters: masters.allMasters,
     }),
   );
   app.route("/api", masters.app);

@@ -102,7 +102,6 @@ export function savedPartyMaster(
       delivery?.id && delivery.label
         ? [{ id: delivery.id, address: delivery.label }]
         : [],
-    jobWorker: null,
     city: "",
     state: "",
   };

@@ -37,7 +37,6 @@ import type {
 } from "@kataria-syntex/shared/challan";
 import {
   colors,
-  jobWorkers,
   operationRecords,
   orderLines,
   orders,
@@ -301,24 +300,6 @@ function jobWorkSearchWord(word: string) {
   );
 }
 
-/** Company-day ISO date, so "today" follows the Indian business day. */
-function todayIst(): string {
-  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-}
-
-/** A send is past its due date when due date plus alert days has passed. */
-function isSendOverdue(
-  send: JobWorkSendRecord,
-  alertDays: number,
-  today: string,
-): boolean {
-  const base = send.dueDate ?? send.date;
-  const due = new Date(`${base}T00:00:00Z`);
-  if (!Number.isFinite(due.getTime())) return false;
-  due.setUTCDate(due.getUTCDate() + alertDays);
-  return due.toISOString().slice(0, 10) < today;
-}
-
 async function queryJobWorkLane(
   db: Database,
   company: string,
@@ -357,34 +338,20 @@ async function queryJobWorkLane(
   const empty = {
     count: 0,
     pendingKg: 0,
-    overdueCount: 0,
     slice: { records: [], nextCursor: null, prevCursor: null },
   };
   if (!parsedSends.length) return empty;
 
-  const [receiveRows, workerRows] = await Promise.all([
-    db
-      .select({ data: operationRecords.data })
-      .from(operationRecords)
-      .where(
-        and(
-          eq(operationRecords.companyId, company),
-          eq(operationRecords.kind, "job_work_receive"),
-          isNull(operationRecords.deletedAt),
-        ),
+  const receiveRows = await db
+    .select({ data: operationRecords.data })
+    .from(operationRecords)
+    .where(
+      and(
+        eq(operationRecords.companyId, company),
+        eq(operationRecords.kind, "job_work_receive"),
+        isNull(operationRecords.deletedAt),
       ),
-    db
-      .select({
-        partyId: jobWorkers.partyId,
-        alertDays: jobWorkers.alertDays,
-      })
-      .from(jobWorkers)
-      .where(
-        inArray(jobWorkers.partyId, [
-          ...new Set(parsedSends.map((send) => send.jobWorkerId)),
-        ]),
-      ),
-  ]);
+    );
 
   const receives: JobWorkReceiveRecord[] = receiveRows.flatMap((row) => {
     try {
@@ -394,10 +361,6 @@ async function queryJobWorkLane(
       return [];
     }
   });
-  const alertDays = new Map<string, number>();
-  for (const row of workerRows) {
-    if (row.alertDays !== null) alertDays.set(row.partyId, row.alertDays);
-  }
 
   // The same split the register and Match & Analysis use, so a receive shared
   // by two sends is not credited whole to both.
@@ -415,14 +378,10 @@ async function queryJobWorkLane(
       (send.pendingKg ?? 0) > 0,
   );
 
-  const today = todayIst();
   const count = pending.length;
   const pendingKg = roundKg3(
     pending.reduce((sum, send) => sum + (send.pendingKg ?? 0), 0),
   );
-  const overdueCount = pending.filter((send) =>
-    isSendOverdue(send, alertDays.get(send.jobWorkerId) ?? 7, today),
-  ).length;
 
   // Paginate the filtered pending set in JS so cursors, counts and records
   // all describe the same rows.
@@ -455,7 +414,6 @@ async function queryJobWorkLane(
   return {
     count,
     pendingKg,
-    overdueCount,
     slice: {
       records: pageItems,
       nextCursor:
@@ -558,7 +516,6 @@ export async function readOverview(
       ordersCount: ordersData.count,
       jobWorkCount: jobWorkData.count,
       jobWorkPendingKg: jobWorkData.pendingKg,
-      jobWorkOverdueCount: jobWorkData.overdueCount,
       challansCount: challansData.count,
       challansNetKg: challansData.netKg,
     },

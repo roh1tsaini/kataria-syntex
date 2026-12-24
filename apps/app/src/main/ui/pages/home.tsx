@@ -324,7 +324,6 @@ export function HomePage() {
   );
   const summaryMetrics = useMemo(() => {
     const summary = overview?.summary;
-    const overdue = summary?.jobWorkOverdueCount ?? 0;
     return [
       ...(summary?.ordersCount !== null
         ? [
@@ -342,12 +341,7 @@ export function HomePage() {
               singular: "Job Work Challan",
               value: summary ? fmtInt(summary.jobWorkCount ?? 0) : undefined,
               detail: summary
-                ? [
-                    `${fmtKg(summary.jobWorkPendingKg ?? 0)} kg pending`,
-                    overdue > 0 ? `${fmtInt(overdue)} overdue` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
+                ? `${fmtKg(summary.jobWorkPendingKg ?? 0)} kg pending`
                 : undefined,
             },
           ]

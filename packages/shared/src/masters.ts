@@ -74,13 +74,6 @@ const mobile = optionalText(24).refine(
   validPhone,
   "Enter a valid mobile number.",
 );
-const positiveCount = number()
-  .int()
-  .positive()
-  .max(1_000_000)
-  .nullable()
-  .default(null);
-
 export const companySchema = object({
   kind: literal("company"),
   name,
@@ -114,11 +107,6 @@ const partySchema = object({
       (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
       "Each location must be separate.",
     ),
-  jobWorker: object({
-    alertDays: positiveCount,
-  })
-    .nullable()
-    .default(null),
   city: optionalText(60),
   state: optionalText(60),
 });

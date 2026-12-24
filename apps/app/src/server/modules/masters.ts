@@ -24,7 +24,6 @@ import {
   appSettings,
   colors,
   companies,
-  jobWorkers,
   locations,
   parties,
   qualities,
@@ -76,12 +75,10 @@ function parsedRecord(id: string, value: unknown): MasterRecord {
 
 type PartyRow = typeof parties.$inferSelect;
 type LocationRow = typeof locations.$inferSelect;
-type JobWorkerRow = typeof jobWorkers.$inferSelect;
 
 function partyRecords(
   rows: PartyRow[],
   delivery: LocationRow[],
-  workers: JobWorkerRow[],
 ): MasterRecord[] {
   return rows.map((row) =>
     parsedRecord(row.id, {
@@ -98,7 +95,6 @@ function partyRecords(
           id: location.id,
           address: location.address,
         })),
-      jobWorker: workers.find((worker) => worker.partyId === row.id) ?? null,
     }),
   );
 }
@@ -122,25 +118,17 @@ function partyQueries(db: Db, id?: string | readonly string[]) {
       .select()
       .from(locations)
       .where(idsFilter(locations.partyId, id)),
-    workers: db
-      .select()
-      .from(jobWorkers)
-      .where(idsFilter(jobWorkers.partyId, id)),
   };
 }
 
-/** Party masters on a top-level request: the three reads are independent. */
+/** Party masters on a top-level request: the two reads are independent. */
 export async function listPartyMasters(
   db: Database,
   id?: string | readonly string[],
 ): Promise<MasterRecord[]> {
   const queries = partyQueries(db, id);
-  const [rows, delivery, workers] = await Promise.all([
-    queries.rows,
-    queries.delivery,
-    queries.workers,
-  ]);
-  return partyRecords(rows, delivery, workers);
+  const [rows, delivery] = await Promise.all([queries.rows, queries.delivery]);
+  return partyRecords(rows, delivery);
 }
 
 /**
@@ -175,8 +163,7 @@ export async function listMasters(
       const queries = partyQueries(db, id);
       const rows = await queries.rows;
       const delivery = await queries.delivery;
-      const workers = await queries.workers;
-      return partyRecords(rows, delivery, workers);
+      return partyRecords(rows, delivery);
     }
     case "quality": {
       const rows = await db
@@ -385,11 +372,6 @@ export async function saveMaster(
         }));
         if (locationRows.length)
           await tx.insert(locations).values(locationRows);
-        await tx.delete(jobWorkers).where(eq(jobWorkers.partyId, recordId));
-        if (input.jobWorker)
-          await tx
-            .insert(jobWorkers)
-            .values({ ...input.jobWorker, partyId: recordId });
         break;
       }
       case "quality": {

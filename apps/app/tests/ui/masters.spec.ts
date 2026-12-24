@@ -1415,14 +1415,13 @@ test("party form drops short code, roles, tags and print name; delivery addresse
       form.getByRole("button", { name: role, exact: true }),
     ).toHaveCount(0);
   }
-  // Job worker settings are always visible: no role switch reveals them, and
-  // pending alert days is the only job worker field.
+  // The party form has no job worker settings section or alert days field.
   await expect(
-    form.getByRole("spinbutton", { name: "Dye batch capacity (cones)" }),
+    form.getByRole("heading", { name: "Job worker settings", exact: true }),
   ).toHaveCount(0);
-  await form
-    .getByRole("spinbutton", { name: "Pending alert after (days)" })
-    .fill("7");
+  await expect(
+    form.getByRole("spinbutton", { name: "Pending alert after (days)" }),
+  ).toHaveCount(0);
   // Add two delivery addresses, each with only the single address field.
   for (const address of ["Factory road", "Ring road"]) {
     if (isMobile) {
@@ -1454,17 +1453,17 @@ test("party form drops short code, roles, tags and print name; delivery addresse
   await fits(page);
   await form.getByRole("button", { name: "Add party", exact: true }).click();
   await expect(form).not.toBeVisible();
-  // Reopen: both addresses persist with their text, job-worker details kept.
+  // Reopen: both addresses persist with their text, and no job worker settings.
   await page
     .getByRole("button", { name: "Edit Surat Dyeing Works", exact: true })
     .click();
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
-    edit.getByRole("spinbutton", { name: "Dye batch capacity (cones)" }),
+    edit.getByRole("heading", { name: "Job worker settings", exact: true }),
   ).toHaveCount(0);
   await expect(
     edit.getByRole("spinbutton", { name: "Pending alert after (days)" }),
-  ).toHaveValue("7");
+  ).toHaveCount(0);
   if (isMobile) {
     await expect(
       edit.getByRole("region", { name: "Address 1", exact: true }),

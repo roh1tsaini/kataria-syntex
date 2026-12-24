@@ -209,9 +209,6 @@ export function masterFields(data: MasterInput): DiffField[] {
         location.address,
       );
     });
-    if (data.jobWorker) {
-      add("alert", "Job worker · Alert days", data.jobWorker.alertDays);
-    }
   }
   if (data.kind === "tare_item") {
     add("weightKg", "Weight (kg)", data.weightKg ?? 0);

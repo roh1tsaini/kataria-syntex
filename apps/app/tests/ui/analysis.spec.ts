@@ -15,7 +15,7 @@ for (const theme of THEMES) {
     ).toBeVisible();
     const summary = page.getByLabel("Analysis summary", { exact: true });
     await expect(summary).toContainText("Pending at job workers");
-    await expect(summary).toContainText("Overdue sends");
+    await expect(summary).not.toContainText("Overdue sends");
     await expect(summary).toContainText("Unmatched alerts");
     await expect(summary).not.toContainText("Packed stock");
     const alerts = page.locator("a.analysis-alert");
@@ -87,25 +87,7 @@ for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/analysis");
     const alerts = page.locator("a.analysis-alert");
-
-    const overdue = alerts
-      .filter({ hasText: "Overdue send" })
-      .filter({ hasText: "JW1-1" });
-    await expect(overdue).toBeVisible();
-    await overdue.click();
-    await expect(
-      page.locator('[data-work-page="job-work-send-detail"]'),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", {
-        name: "JW1-1 · Surat Dye Works",
-        exact: true,
-      }),
-    ).toBeVisible();
-    await page.goBack();
-    await expect(
-      page.getByRole("heading", { name: "Match & Analysis", level: 1 }),
-    ).toBeVisible();
+    await expect(alerts.filter({ hasText: "Overdue send" })).toHaveCount(0);
 
     const reject = alerts
       .filter({ hasText: "Reject" })

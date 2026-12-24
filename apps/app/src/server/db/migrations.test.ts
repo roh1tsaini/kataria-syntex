@@ -713,6 +713,15 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
     expect(sqlText).not.toContain("DROP TABLE `challan_drafts`");
   });
 
+  test("remove job worker alert migration drops the job_workers table", () => {
+    const folder = "20261224182545_remove_job_worker_alert";
+    const sqlText = readFileSync(
+      join(DRIZZLE_FOLDER, folder, "migration.sql"),
+      "utf8",
+    );
+    expect(sqlText).toContain("DROP TABLE `job_workers`");
+  });
+
   test("tare weight migration backfills kilograms from grams and adds applies_to", () => {
     const folder = "20261222094850_tare_weight_kg_applies_to";
     const sqlText = readFileSync(

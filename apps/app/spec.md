@@ -153,7 +153,7 @@ flowchart TB
 - There are no built-in masters: no built-in `In-house` party or any other seeded master record. Users add every record.
 - **Companies** keep optional `GSTIN` and `PAN`; **Parties** keep optional `GSTIN`. Both are identity text for printed challans; blank values are omitted when printing.
 - **Companies** keep one `phones` list only; there is no separate `mobile` field or column.
-- **Parties** form one list where any party can act as a customer, a job worker, or both. Job worker details keep `Pending alert after (days)` only; there is no `Dye batch capacity (cones)` field.
+- **Parties** form one list where any party can act as a customer, a job worker, or both.
 - Every master list (Companies, Parties, Deniers / qualities, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
 - Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared 30-day **Recycle bin**, with restore.
 - Single **Tare items** master: `Name`, optional `Weight (kg)` (up to 3 decimals; blank reads `0 kg`) and `Applies to` (`Per cone` or `Per row`, default `Per cone`), with no tube or box category. A blank weight reads as `0 kg` everywhere, and list details read for example `0.025 kg · Per cone`.

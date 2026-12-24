@@ -184,10 +184,6 @@ describe("readAnalysis", () => {
           ),
         ],
       },
-      {
-        query: /^select .* from `job_workers`/,
-        rows: [{ party_id: "worker-1", alert_days: 5 }],
-      },
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -316,7 +312,6 @@ describe("readAnalysis", () => {
             ),
           ],
         },
-        { query: /^select .* from `job_workers`/, rows: [] },
       ]);
       const result = await readAnalysis(fixture.db, "company", {
         tab: "job_worker",
@@ -411,7 +406,6 @@ describe("readAnalysis", () => {
           ),
         ],
       },
-      { query: /^select .* from `job_workers`/, rows: [] },
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -432,7 +426,7 @@ describe("readAnalysis", () => {
     fixture.done();
   });
 
-  test("raises unmatched, reject, overdue and loss alerts", async () => {
+  test("raises unmatched, reject and loss alerts", async () => {
     const fixture = database([
       {
         query: /^select .* from `operation_records`/,
@@ -473,14 +467,12 @@ describe("readAnalysis", () => {
           ),
         ],
       },
-      { query: /^select .* from `job_workers`/, rows: [] },
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
     });
     const kinds = result.alerts.map((alert) => alert.kind);
     expect(kinds).toContain("unmatched_receive");
-    expect(kinds).toContain("overdue_job_work");
     expect(kinds).toContain("reject");
     expect(kinds).toContain("pending_job_work");
     expect(

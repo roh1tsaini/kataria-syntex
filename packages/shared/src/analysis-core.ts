@@ -58,7 +58,6 @@ export type OrderFlowRow = {
 
 export const ANALYSIS_ALERT_KINDS = [
   "pending_job_work",
-  "overdue_job_work",
   "unmatched_receive",
   "unmatched_challan",
   "reject",

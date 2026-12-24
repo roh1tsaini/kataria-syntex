@@ -25,7 +25,7 @@ import type {
 } from "@kataria-syntex/shared/analysis-core";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 
-import { jobWorkers, operationRecords, orders } from "../db/schema";
+import { operationRecords, orders } from "../db/schema";
 import type { Database } from "../lib/db";
 import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
 import { allocateReceiveCredits, jobWorkSendProgress } from "./job-work";
@@ -348,11 +348,10 @@ async function orderFlows(
   });
 }
 
-async function alerts(
-  db: Database,
+function alerts(
   decoded: Decoded,
   balances: readonly JobWorkerBalanceRow[],
-): Promise<AnalysisAlertRow[]> {
+): AnalysisAlertRow[] {
   const result: AnalysisAlertRow[] = [];
   for (const receive of decoded.receives) {
     if (receive.sendLinks.length) continue;
@@ -372,33 +371,6 @@ async function alerts(
       refNo: challan.challanNo,
       message: `Challan ${challan.challanNo} has no order link.`,
       netKg: roundKg3(challan.totalNetKg),
-    });
-  }
-  const workerIds = [...new Set(decoded.sends.map((send) => send.jobWorkerId))];
-  const alertDays = new Map<string, number>();
-  if (workerIds.length) {
-    const rows = await db
-      .select({ partyId: jobWorkers.partyId, alertDays: jobWorkers.alertDays })
-      .from(jobWorkers)
-      .where(inArray(jobWorkers.partyId, workerIds));
-    for (const row of rows)
-      if (row.alertDays !== null) alertDays.set(row.partyId, row.alertDays);
-  }
-  const credits = allocateReceiveCredits(decoded.sends, decoded.receives);
-  const today = todayIst();
-  for (const send of decoded.sends) {
-    const progress = jobWorkSendProgress(send, credits.get(send.id));
-    if (send.closedManually || progress.pendingStatus === "completed") continue;
-    const pending = progress.pendingKg;
-    if (pending <= 0) continue;
-    const days = alertDays.get(send.jobWorkerId) ?? 7;
-    if (daysBetween(send.dueDate ?? send.date, today) <= days) continue;
-    result.push({
-      kind: "overdue_job_work",
-      refId: send.id,
-      refNo: send.sendNo,
-      message: `Send ${send.sendNo} has ${pending} kg pending with ${send.jobWorkerName}.`,
-      netKg: pending,
     });
   }
   for (const receive of decoded.receives) {
@@ -495,7 +467,7 @@ export async function readAnalysis(
     tab,
     jobWorkerRows: tab === "job_worker" ? balances : [],
     orderFlowRows: flows,
-    alerts: await alerts(db, decoded, balances),
+    alerts: alerts(decoded, balances),
     totals: totals(decoded),
   });
 }

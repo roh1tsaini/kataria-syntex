@@ -6,7 +6,7 @@ import { claimQrLogin } from "../auth/qr-login";
 import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { appendVersion } from "../lib/history";
 import { type Database } from "../lib/db";
-import { companies, jobWorkers, operationRecords, qrLogins } from "./schema";
+import { companies, operationRecords, qrLogins } from "./schema";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { saveMaster } from "../modules/masters";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
@@ -104,14 +104,6 @@ describe("TiDB master writes", () => {
     );
     expect(columns).not.toContain("terms");
     expect(columns).not.toContain("mobile");
-  });
-
-  test("job_workers has no capacity_cones column", () => {
-    const columns = Object.values(getColumns(jobWorkers)).map(
-      (column) => column.name,
-    );
-    expect(columns).not.toContain("capacity_cones");
-    expect(columns).toContain("alert_days");
   });
 
   test("operation_records requires a company_id", () => {

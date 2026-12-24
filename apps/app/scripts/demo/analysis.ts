@@ -45,12 +45,10 @@ export function demoAnalysisApi({
   data,
   operations,
   orders,
-  allMasters = () => data.masters,
 }: {
   data: Data;
   operations: ReturnType<typeof demoOperationRegisters>;
   orders: ReturnType<typeof demoOrdersApi>;
-  allMasters?: () => ReturnType<typeof createDemoRecords>["masters"];
 }) {
   const app = new Hono();
 
@@ -68,12 +66,6 @@ export function demoAnalysisApi({
       (!criteria.first || date >= criteria.first) &&
       (!criteria.last || date <= criteria.last);
     const today = todayIst();
-    const alertDays = new Map<string, number>();
-    for (const master of allMasters()) {
-      if (master.kind === "party" && master.jobWorker?.alertDays != null) {
-        alertDays.set(master.id, master.jobWorker.alertDays);
-      }
-    }
 
     const sends = operations
       .listActiveRecords("job_work_send", company)
@@ -318,22 +310,6 @@ export function demoAnalysisApi({
         refNo: challan.challanNo,
         message: `Challan ${challan.challanNo} has no order link.`,
         netKg: roundKg3(challan.totalNetKg),
-      });
-    }
-    for (const send of sends) {
-      const progress = progressOf(send);
-      if (send.closedManually || progress.pendingStatus === "completed")
-        continue;
-      const pending = progress.pendingKg;
-      if (pending <= 0) continue;
-      const days = alertDays.get(send.jobWorkerId) ?? 7;
-      if (daysBetween(send.dueDate ?? send.date, today) <= days) continue;
-      alerts.push({
-        kind: "overdue_job_work",
-        refId: send.id,
-        refNo: send.sendNo,
-        message: `Send ${send.sendNo} has ${pending} kg pending with ${send.jobWorkerName}.`,
-        netKg: pending,
       });
     }
     for (const receive of receives) {

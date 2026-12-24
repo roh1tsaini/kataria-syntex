@@ -138,15 +138,6 @@
   align-self: flex-start;
 }
 
-/* A role-driven group (job worker details) reads as a titled
-   part of the form, never as a box inside it. */
-.master-role-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-grid);
-  min-width: 0;
-}
-
 .master-dialog-body .screen-notice,
 .page-layout > .screen-notice {
   width: 100%;

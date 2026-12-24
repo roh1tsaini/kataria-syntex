@@ -50,7 +50,6 @@ const party: MasterRecord = {
   gstin: "03ABCDE1234F1Z5",
   mobile: "98140 00000",
   locations: [{ id: "loc1", address: "Focal Point, Ludhiana" }],
-  jobWorker: null,
   city: "",
   state: "",
 };

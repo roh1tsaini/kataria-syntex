@@ -215,8 +215,6 @@ function jobWorkLaneHandler(
       !query.includes("operation_box_links")
     )
       return receives.map((r) => ({ data: r.data }));
-    if (query.includes("from `job_workers`"))
-      return [{ party_id: "worker-1", alert_days: 7 }];
     if (extra) {
       const rows = extra(query);
       if (rows) return rows;
@@ -230,7 +228,6 @@ describe("readOverview", () => {
     const scope = "s".repeat(43);
     const { db, queries } = makeMockDb((query) => {
       if (query.includes("from `orders`")) return [];
-      if (query.includes("from `job_workers`")) return [];
       if (query.includes("WITH RECURSIVE box_indexes"))
         return [
           {
@@ -381,7 +378,6 @@ describe("readOverview", () => {
         ordersCount: 0,
         jobWorkCount: 1,
         jobWorkPendingKg: 20,
-        jobWorkOverdueCount: 0,
         challansCount: 1,
         challansNetKg: 18.25,
       },
