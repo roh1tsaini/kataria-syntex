@@ -175,6 +175,22 @@ test("only choosing a work page from + creates a tab", async ({
   });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Settings" })).toHaveCount(0);
+  const groups = menu.locator('[role="group"]');
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0)).toContainText("Workspace");
+  await expect(groups.nth(1)).toContainText("Manage");
+  await expect(groups.nth(0).getByRole("menuitem")).toHaveText([
+    "Home",
+    "Orders",
+    "Job work",
+    "Challans",
+    "Match & Analysis",
+  ]);
+  await expect(groups.nth(1).getByRole("menuitem")).toHaveText([
+    "Masters",
+    "Color recipes",
+    "Recycle bin",
+  ]);
   await menu.getByRole("menuitem", { name: "Home", exact: true }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(

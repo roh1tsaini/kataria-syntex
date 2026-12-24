@@ -48,11 +48,6 @@ export const SECTIONS: NavSection[] = [
         label: "Match & Analysis",
         icon: BarChart3,
       },
-      {
-        to: "/color-recipes",
-        label: "Color recipes",
-        icon: FlaskConical,
-      },
     ],
   },
   {
@@ -62,6 +57,11 @@ export const SECTIONS: NavSection[] = [
         to: "/masters",
         label: "Masters",
         icon: BookOpen,
+      },
+      {
+        to: "/color-recipes",
+        label: "Color recipes",
+        icon: FlaskConical,
       },
       {
         to: "/recycle-bin",

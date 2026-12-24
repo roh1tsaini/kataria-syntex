@@ -401,19 +401,35 @@ const WORKSPACE_NAV = [
   ["Job work", "/job-work"],
   ["Challans", "/challans"],
   ["Match & Analysis", "/analysis"],
-  ["Color recipes", "/color-recipes"],
 ] as const;
 
-/** Asserts one navigation surface lists the whole Workspace group. */
-async function expectWorkspaceNav(scope: Locator) {
-  for (const [name, path] of WORKSPACE_NAV) {
-    const link = scope.getByRole("link", { name, exact: true });
-    await expect(link).toHaveCount(1);
-    await expect(link).toHaveAttribute("href", path);
+/** Every Manage row, in navigation order, with the route it opens. */
+const MANAGE_NAV = [
+  ["Masters", "/masters"],
+  ["Color recipes", "/color-recipes"],
+  ["Recycle bin", "/recycle-bin"],
+] as const;
+
+/** Asserts one navigation surface lists both groups in order. */
+async function expectNavigationGroups(scope: Locator) {
+  const sections = scope.locator(".shell-nav-section");
+  await expect(sections).toHaveCount(2);
+  await expect(sections.locator(".shell-section-label")).toHaveText([
+    "Workspace",
+    "Manage",
+  ]);
+  for (const [index, rows] of [WORKSPACE_NAV, MANAGE_NAV].entries()) {
+    const links = sections.nth(index).getByRole("link");
+    await expect(links).toHaveCount(rows.length);
+    for (const [row, [name, path]] of rows.entries()) {
+      const link = links.nth(row);
+      await expect(link).toHaveText(name);
+      await expect(link).toHaveAttribute("href", path);
+    }
   }
 }
 
-test("Workspace navigation lists every work area in the wide sidebar and phone drawer", async ({
+test("navigation lists Workspace and Manage groups in the wide sidebar and phone drawer", async ({
   page,
   isMobile,
 }) => {
@@ -421,11 +437,11 @@ test("Workspace navigation lists every work area in the wide sidebar and phone d
     const drawer = page.getByRole("dialog", { name: "Main navigation" });
     await page.getByRole("button", menuName).filter({ visible: true }).click();
     await expect(drawer).toBeVisible();
-    await expectWorkspaceNav(drawer);
+    await expectNavigationGroups(drawer);
     return;
   }
   const sidebar = page.locator(".shell-sidebar");
-  await expectWorkspaceNav(sidebar);
+  await expectNavigationGroups(sidebar);
   // Closing the sidebar narrows the panel to the icon rail: every link stays
   // mounted and visible as an icon, and reopening restores the full rows.
   await page
@@ -438,7 +454,7 @@ test("Workspace navigation lists every work area in the wide sidebar and phone d
   const sidebarContent = sidebar.locator(".shell-sidebar-content");
   await expect(sidebarContent).toBeVisible();
   await expect(sidebarContent).not.toHaveAttribute("inert", "");
-  await expectWorkspaceNav(sidebar);
+  await expectNavigationGroups(sidebar);
   await expect(
     sidebar.getByRole("link", { name: "Job work", exact: true }),
   ).toBeVisible();
@@ -447,7 +463,7 @@ test("Workspace navigation lists every work area in the wide sidebar and phone d
     "data-sidebar",
     "open",
   );
-  await expectWorkspaceNav(sidebar);
+  await expectNavigationGroups(sidebar);
   await expect(
     sidebar.getByRole("link", { name: "Job work", exact: true }),
   ).toBeVisible();

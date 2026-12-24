@@ -135,6 +135,7 @@ flowchart TB
 ## Navigation and screen memory
 
 - **Connected devices** lives inside **Settings**. **Recycle bin** keeps its own page in the sidebar **Manage** group (Item 2).
+- **Color recipes** sits in the sidebar **Manage** group, between **Masters** and **Recycle bin**.
 - Each register page remembers its own **List** or **Board** view locally on the device. A direct link can override it for that visit (Item 3).
 - **Search** uses the same workspace names as the sidebar. Search covers every category on PC and phone with no category tabs or filters, and results are grouped under category headings.
 - On PC, collapsing the sidebar keeps the company switcher in the top company row. It never moves down to the footer.
