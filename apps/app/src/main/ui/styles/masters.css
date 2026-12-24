@@ -109,9 +109,12 @@
   min-width: 0;
 }
 
+/* A phone number is 10 to 12 digits, so the field stays compact on wide
+   layouts with the remove button right beside it. */
 .master-phone-entry > .ui-input {
-  flex: 1 1 auto;
-  width: auto;
+  flex: 0 1 15rem;
+  width: 15rem;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -180,5 +183,9 @@
   }
   .master-field-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .master-phone-entry > .ui-input {
+    flex: 1 1 auto;
+    width: auto;
   }
 }
