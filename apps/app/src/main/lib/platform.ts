@@ -208,12 +208,10 @@ export function syncNativeAppearance(
       return;
     }
     lastNativeAppearance = next;
-    void setThemeBackground(hexBackground, hexCard, theme, preference).catch(
-      () => {
-        // Keep the renderer theme if the window is closing.
-        if (lastNativeAppearance === next) lastNativeAppearance = null;
-      },
-    );
+    void setThemeBackground(hexBackground, hexCard, preference).catch(() => {
+      // Keep the renderer theme if the window is closing.
+      if (lastNativeAppearance === next) lastNativeAppearance = null;
+    });
   } else if (host === "android") {
     const next: NativeAppearance = {
       light,

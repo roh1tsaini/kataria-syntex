@@ -954,7 +954,6 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
       getWindow: () => win as unknown as Electron.BrowserWindow,
       isTrustedAppSender: (event) => event === (trusted as unknown),
       preloadDir: directory,
-      themeMode: () => "light",
     });
     await state();
     present();
