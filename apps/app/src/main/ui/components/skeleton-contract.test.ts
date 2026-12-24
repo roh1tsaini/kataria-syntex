@@ -463,8 +463,8 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
     "export function ShellBootSkeleton",
   );
   const shell = readSource("app-shell.tsx");
-  // The outer top block runs from its own wrapper to the rounded sidebar
-  // panel that follows it in both frames.
+  // The top block runs from its own wrapper to the flat sidebar panel that
+  // follows it in both frames.
   const topBlock = (source: string) => {
     const start = source.indexOf('className="shell-sidebar-top"');
     if (start < 0) return "";
@@ -506,8 +506,8 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
     );
     expect(
       block,
-      `the ${label} wordmark collapses on the sidebar state`,
-    ).toContain("collapsed={!sidebarOpen}");
+      `the ${label} wordmark stays full in both sidebar states`,
+    ).not.toContain("collapsed=");
   }
   const panelBlock = (source: string) => {
     const start = source.indexOf('className="shell-sidebar-content"');
@@ -517,20 +517,20 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
   };
   const bootPanel = panelBlock(boot);
   expect(
-    bootPanel.indexOf("company-switcher-rail"),
-    "the closed boot keeps the compact company mark in the top company row",
-  ).toBeGreaterThan(bootPanel.indexOf('className="shell-company-row"'));
-  expect(
     bootPanel,
-    "the boot company row also paints the open company pill",
+    "the boot company row paints the full company pill",
   ).toContain("company-switcher-sidebar");
   expect(
     bootPanel,
-    "the wide Search bar no longer sits inside the rounded panel",
+    "the boot company row keeps no compact rail variant",
+  ).not.toContain("company-switcher-rail");
+  expect(
+    bootPanel,
+    "the wide Search bar no longer sits inside the flat panel",
   ).not.toContain("shell-search-trigger");
   expect(
     panelBlock(shell),
-    "the loaded wide Search bar no longer sits inside the rounded panel",
+    "the loaded wide Search bar no longer sits inside the flat panel",
   ).not.toContain("shell-search-trigger");
   const bootFooterAt = boot.indexOf('className="shell-sidebar-footer"');
   expect(bootFooterAt).toBeGreaterThan(-1);

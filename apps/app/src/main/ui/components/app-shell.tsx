@@ -180,23 +180,17 @@ const PRIMARY_ACTION_MIN_OVERFLOW = 72;
 const NavItemLink = memo(function NavItemLink({
   item,
   phone,
-  collapsed,
   circle = false,
   onNavigate,
 }: {
   item: NavItem;
   phone: boolean;
-  collapsed: boolean;
   /** True in the phone drawer footer, where the link is a floating circle. */
   circle?: boolean;
   onNavigate?: () => void;
 }) {
-  const tooltip = useTooltip(collapsed ? item.label : undefined, {
-    placement: "right",
-  });
   return (
     <NavLink
-      {...tooltip}
       to={item.to}
       end={item.end}
       aria-label={circle ? item.label : undefined}
@@ -208,23 +202,19 @@ const NavItemLink = memo(function NavItemLink({
             )
           : cn("shell-nav-link", isActive && "shell-nav-link-active")
       }
-      onPointerEnter={(event) => {
+      onPointerEnter={() => {
         prefetchRoute(item.to);
         prefetchRouteDataSoon(item.to);
-        tooltip.onPointerEnter(event);
       }}
       onPointerLeave={() => {
         cancelRouteDataPrefetch(item.to);
-        tooltip.onPointerLeave();
       }}
-      onFocus={(event) => {
+      onFocus={() => {
         prefetchRoute(item.to);
         prefetchRouteDataSoon(item.to);
-        tooltip.onFocus(event);
       }}
       onBlur={() => {
         cancelRouteDataPrefetch(item.to);
-        tooltip.onBlur();
       }}
       onClick={(event) => {
         const allowTabbedTask =
@@ -252,28 +242,18 @@ const NavItemLink = memo(function NavItemLink({
 
 /** Desktop wide sidebar: opens or selects the single WhatsApp work tab. */
 const WhatsAppNavLink = memo(function WhatsAppNavLink({
-  collapsed,
   onNavigate,
 }: {
-  collapsed: boolean;
   onNavigate?: () => void;
 }) {
-  const tooltip = useTooltip(collapsed ? "WhatsApp" : undefined, {
-    placement: "right",
-  });
   const active = useWorkTabs((state) => {
     const tab = state.tabs.find((item) => item.id === state.activeId);
     return tab ? isWhatsAppTab(tab) : false;
   });
   return (
     <NavLink
-      {...tooltip}
       to={WHATSAPP_TAB_PATH}
       className={cn("shell-nav-link", active && "shell-nav-link-active")}
-      onPointerEnter={(event) => tooltip.onPointerEnter(event)}
-      onPointerLeave={() => tooltip.onPointerLeave()}
-      onFocus={(event) => tooltip.onFocus(event)}
-      onBlur={() => tooltip.onBlur()}
       onClick={(event) => {
         if (blockWorkNavigation()) {
           event.preventDefault();
@@ -296,12 +276,10 @@ const WhatsAppNavLink = memo(function WhatsAppNavLink({
 const RouteLinks = memo(function RouteLinks({
   routes,
   onNavigate,
-  collapsed = false,
   circle = false,
 }: {
   routes: NavItem[];
   onNavigate?: () => void;
-  collapsed?: boolean;
   /** True in the phone drawer footer, where links render as floating circles. */
   circle?: boolean;
 }) {
@@ -311,7 +289,6 @@ const RouteLinks = memo(function RouteLinks({
       key={item.to}
       item={item}
       phone={phone}
-      collapsed={collapsed}
       circle={circle}
       onNavigate={onNavigate}
     />
@@ -327,23 +304,16 @@ function CalculatorSidebarButton({
   open,
   floating,
   onOpen,
-  collapsed = false,
 }: {
   open: boolean;
   /** True where the calculator is the movable panel rather than a page. */
   floating: boolean;
   onOpen: (trigger: HTMLButtonElement) => void;
-  /** True in the collapsed icon rail, where the row shows a tooltip. */
-  collapsed?: boolean;
 }) {
   const prefetch = floating ? prefetchCalculatorPanel : prefetchCalculatorPage;
-  const tooltip = useTooltip(collapsed ? "Calculator" : undefined, {
-    placement: "right",
-  });
   return (
     <button
       type="button"
-      {...tooltip}
       className={cn(
         "shell-nav-link",
         open && !floating && "shell-nav-link-active",
@@ -351,13 +321,11 @@ function CalculatorSidebarButton({
       aria-current={open && !floating ? "page" : undefined}
       aria-haspopup={floating ? "dialog" : undefined}
       aria-expanded={floating ? open : undefined}
-      onPointerEnter={(event) => {
+      onPointerEnter={() => {
         prefetch();
-        tooltip.onPointerEnter(event);
       }}
-      onFocus={(event) => {
+      onFocus={() => {
         prefetch();
-        tooltip.onFocus(event);
       }}
       onClick={(event) => onOpen(event.currentTarget)}
     >
@@ -370,13 +338,10 @@ function CalculatorSidebarButton({
 const Navigation = memo(function Navigation({
   onNavigate,
   id,
-  collapsed = false,
   whatsapp = false,
 }: {
   onNavigate?: () => void;
   id: string;
-  /** True on the collapsed wide icon rail, where rows show tooltips. */
-  collapsed?: boolean;
   /** Desktop wide sidebar: offer the WhatsApp work tab in the menu. */
   whatsapp?: boolean;
 }) {
@@ -386,13 +351,9 @@ const Navigation = memo(function Navigation({
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
           <div className="shell-nav-list">
-            <RouteLinks
-              routes={section.items}
-              onNavigate={onNavigate}
-              collapsed={collapsed}
-            />
+            <RouteLinks routes={section.items} onNavigate={onNavigate} />
             {whatsapp && index === 0 && (
-              <WhatsAppNavLink collapsed={collapsed} onNavigate={onNavigate} />
+              <WhatsAppNavLink onNavigate={onNavigate} />
             )}
           </div>
         </div>
@@ -2309,17 +2270,13 @@ function Shell({
                     change. */}
                 {!phone && (
                   <div className="shell-sidebar-panel">
-                    {/* The wordmark, search icon and toggle stay on the outer
-                        frame. When closed, Search stacks directly below the
-                        open toggle. Everything below sits in the rounded
-                        sidebar panel beside the work area. */}
+                    {/* The wordmark, Search icon and toggle sit on the outer
+                        `--sidebar` frame and never move. Closing the sidebar
+                        hides only the panel below this top row. */}
                     <div className="shell-sidebar-top">
                       <div className="shell-brand-row" style={dragStyle}>
-                        <div
-                          className="shell-brand-wordmark"
-                          aria-hidden={!sidebarOpen || undefined}
-                        >
-                          <ThreadsWordmark collapsed={!sidebarOpen} />
+                        <div className="shell-brand-wordmark">
+                          <ThreadsWordmark />
                         </div>
                       </div>
                       <div
@@ -2363,20 +2320,17 @@ function Shell({
                         </Button>
                       </div>
                     </div>
-                    <div className="shell-sidebar-content">
+                    <div className="shell-sidebar-content" inert={!sidebarOpen}>
                       <div className="shell-company-row">
                         <div
                           className="shell-company-control"
                           style={noDragStyle}
                         >
-                          <CompanySwitcher
-                            variant={sidebarOpen ? "sidebar" : "rail"}
-                          />
+                          <CompanySwitcher variant="sidebar" />
                         </div>
                       </div>
                       <Navigation
                         id="desktop-navigation"
-                        collapsed={!sidebarOpen}
                         whatsapp={supportsWhatsAppTab()}
                         onNavigate={closeCalculatorForNavigation}
                       />
@@ -2384,12 +2338,10 @@ function Shell({
                         <CalculatorSidebarButton
                           open={calculatorOpen}
                           floating={floatingCalculator}
-                          collapsed={!sidebarOpen}
                           onOpen={openCalculator}
                         />
                         <RouteLinks
                           routes={settingsLinks}
-                          collapsed={!sidebarOpen}
                           onNavigate={closeCalculatorForNavigation}
                         />
                       </div>
@@ -2924,7 +2876,7 @@ function Shell({
                           }
                         />
                         <div className="shell-drawer-brand">
-                          <ThreadsWordmark collapsed={false} />
+                          <ThreadsWordmark />
                         </div>
                       </div>
                       <Drawer.Title className="sr-only">

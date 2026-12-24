@@ -413,7 +413,7 @@ async function expectWorkspaceNav(scope: Locator) {
   }
 }
 
-test("Workspace navigation lists every work area in the wide sidebar, collapsed rail and phone drawer", async ({
+test("Workspace navigation lists every work area in the wide sidebar and phone drawer", async ({
   page,
   isMobile,
 }) => {
@@ -426,14 +426,23 @@ test("Workspace navigation lists every work area in the wide sidebar, collapsed 
   }
   const sidebar = page.locator(".shell-sidebar");
   await expectWorkspaceNav(sidebar);
-  // The collapsed rail hides the words but keeps every row reachable under
-  // its label, so the same list is read there too.
+  // Closing the sidebar hides the panel below the top row; the top bar stays
+  // and reopening restores the same navigation list.
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
     .click();
   await expect(page.locator(".app-shell-root")).toHaveAttribute(
     "data-sidebar",
     "closed",
+  );
+  await expect(sidebar.locator(".shell-sidebar-content")).toBeHidden();
+  await expect(
+    sidebar.getByRole("link", { name: "Job work", exact: true }),
+  ).toBeHidden();
+  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(page.locator(".app-shell-root")).toHaveAttribute(
+    "data-sidebar",
+    "open",
   );
   await expectWorkspaceNav(sidebar);
   await expect(
@@ -1733,59 +1742,66 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
     "the Search icon sits left of the close toggle on the same row",
   ).toBeLessThanOrEqual(closeBox.x);
   expect(Math.abs(searchBox.y - closeBox.y)).toBeLessThanOrEqual(1);
+  const workPanel = page.locator(".app-shell-col > .shell-workspace");
+  const readWorkLeft = () =>
+    workPanel.evaluate((element) => element.getBoundingClientRect().left);
+  const readTabsLeft = () =>
+    page
+      .locator(".work-tabs")
+      .evaluate((element) => element.getBoundingClientRect().left);
+  const readTopBar = () =>
+    page.evaluate(() => {
+      const read = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        if (!rect) throw new Error(`Missing ${selector}`);
+        return {
+          x: Math.round(rect.x * 10) / 10,
+          y: Math.round(rect.y * 10) / 10,
+          width: Math.round(rect.width * 10) / 10,
+          height: Math.round(rect.height * 10) / 10,
+        };
+      };
+      return {
+        brandRow: read(".shell-brand-row"),
+        wordmark: read(".shell-brand-wordmark"),
+        search: read(".shell-search-trigger"),
+        toggle: read(".shell-sidebar-toggle"),
+        topbar: read(".shell-topbar"),
+        tabs: read(".work-tabs"),
+      };
+    });
+  const openTopBar = await readTopBar();
+  expect(await readWorkLeft()).toBe(252);
+  expect(await readTabsLeft()).toBe(252);
   await close.click();
   await expect(root).toHaveAttribute("data-sidebar", "closed");
   await expect(sidebar).toBeVisible();
-  await expect(sidebar).not.toHaveAttribute("inert", "");
   await expect
     .poll(() =>
       sidebar.evaluate((element) => element.getBoundingClientRect().width),
     )
-    .toBe(60);
+    .toBe(252);
   await expect(open).toBeFocused();
   await expect(open).not.toHaveAttribute("title");
   await open.hover();
   await expect(page.locator(".ui-tooltip")).toHaveText(/Ctrl or Cmd \+ B/);
   await page.mouse.move(0, 0);
-  const collapsedLink = sidebar.getByRole("link", {
-    name: "Orders",
-    exact: true,
-  });
-  await expect(collapsedLink).toBeVisible();
-  const openBox = await open.boundingBox();
-  const closedSearchBox = await searchBtn.boundingBox();
-  if (!openBox || !closedSearchBox)
-    throw new Error("Missing open control geometry");
-  // The same toggle stays on the top brand row, and Search sits directly
-  // below it on the closed rail.
-  expect(openBox.y).toBeGreaterThanOrEqual(brandBox.y);
-  expect(openBox.y + openBox.height).toBeLessThanOrEqual(
-    brandBox.y + brandBox.height,
-  );
-  expect(
-    Math.abs(openBox.x + openBox.width - (brandBox.x + 60 - 12)),
-    "the closed toggle stays on the rail's 12px end edge",
-  ).toBeLessThanOrEqual(1);
-  expect(
-    Math.abs(openBox.x + openBox.width / 2 - (brandBox.x + 30)),
-    "the closed toggle is centered in the 60px rail",
-  ).toBeLessThanOrEqual(1);
-  expect(
-    Math.abs(closedSearchBox.x - openBox.x),
-    "the closed Search icon aligns with the open toggle above it",
-  ).toBeLessThanOrEqual(1);
-  expect(
-    closedSearchBox.y - (openBox.y + openBox.height),
-    "the closed Search icon sits directly below the open toggle",
-  ).toBeCloseTo(4, 0);
-  // The closed rail paints no wordmark at all: the brand hides completely and
-  // leaves the accessibility tree, so a reader never announces a hidden mark.
-  const wordmarkClosed = sidebar.locator(".shell-brand-wordmark");
-  await expect(wordmarkClosed).toBeHidden();
-  await expect(wordmarkClosed).toHaveCSS("visibility", "hidden");
+  // Only the panel below the top row closes: the wordmark, Search, toggle and
+  // work tabs stay on the same pixels while the work area expands left.
+  const sidebarContent = sidebar.locator(".shell-sidebar-content");
+  await expect(sidebarContent).toBeHidden();
+  await expect(sidebarContent).toHaveAttribute("inert", "");
   await expect(
-    sidebar.getByRole("img", { name: "t.", exact: true }),
-  ).toHaveCount(0);
+    sidebar.getByRole("link", { name: "Orders", exact: true }),
+  ).toBeHidden();
+  await expect(sidebar.locator(".company-switcher-sidebar")).toBeHidden();
+  await expect(
+    sidebar.getByRole("img", { name: "threads.", exact: true }),
+  ).toBeVisible();
+  await expect(searchBtn).toBeVisible();
+  expect(await readTopBar()).toEqual(openTopBar);
+  expect(await readWorkLeft()).toBe(8);
+  expect(await readTabsLeft()).toBe(252);
   expect(await page.evaluate(() => localStorage.getItem("ks-sidebar.v1"))).toBe(
     "closed",
   );
@@ -1793,9 +1809,17 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await expect(root).toHaveAttribute("data-sidebar", "closed");
   await expect(sidebar).toBeVisible();
   await expect(open).toBeVisible();
+  await expect(sidebarContent).toBeHidden();
+  await expect(
+    sidebar.getByRole("img", { name: "threads.", exact: true }),
+  ).toBeVisible();
+  expect(await readWorkLeft()).toBe(8);
+  expect(await readTabsLeft()).toBe(252);
   await open.click();
   await expect(root).toHaveAttribute("data-sidebar", "open");
   await expect(close).toBeFocused();
+  await expect(sidebarContent).toBeVisible();
+  await expect.poll(readWorkLeft).toBe(252);
   await page.keyboard.press("Control+b");
   await expect(root).toHaveAttribute("data-sidebar", "closed");
   await expect(open).toBeFocused();
@@ -2046,6 +2070,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
         marginRight: style.marginRight,
         marginBottom: style.marginBottom,
         borderTopWidth: style.borderTopWidth,
+        background: style.backgroundColor,
       };
     });
   expect(workPanel).toMatchObject({
@@ -2060,7 +2085,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     Math.abs(workPanel.top - (topbar.top + topbar.height)),
     "the rounded work area starts on the tab strip's bottom edge",
   ).toBeLessThanOrEqual(1);
-  const sidebarPanel = await page
+  const sidebarSurface = await page
     .locator(".shell-sidebar-content")
     .evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -2073,33 +2098,68 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
         borderTopLeftRadius: style.borderTopLeftRadius,
         borderBottomRightRadius: style.borderBottomRightRadius,
         borderTopWidth: style.borderTopWidth,
+        borderRightWidth: style.borderRightWidth,
+        borderBottomWidth: style.borderBottomWidth,
+        borderLeftWidth: style.borderLeftWidth,
+        background: style.backgroundColor,
         boxShadow: style.boxShadow,
         backdropFilter: style.backdropFilter,
       };
     });
-  expect(sidebarPanel).toMatchObject({
-    left: 8,
-    borderTopLeftRadius: "20px",
-    borderBottomRightRadius: "20px",
-    borderTopWidth: "1px",
+  expect(sidebarSurface).toMatchObject({
+    left: 0,
+    borderTopLeftRadius: "0px",
+    borderBottomRightRadius: "0px",
+    borderTopWidth: "0px",
+    borderRightWidth: "0px",
+    borderBottomWidth: "0px",
+    borderLeftWidth: "0px",
     boxShadow: "none",
     backdropFilter: "none",
   });
-  expect(sidebarPanel.top).toBe(workPanel.top);
-  expect(sidebarPanel.bottom).toBe(workPanel.bottom);
-  expect(workPanel.left - sidebarPanel.right).toBe(8);
+  expect(sidebarSurface.top).toBe(workPanel.top);
+  expect(sidebarSurface.bottom).toBe(page.viewportSize()?.height ?? 0);
+  expect(workPanel.left - sidebarSurface.right).toBe(8);
   expect(workPanel.bottom).toBe((page.viewportSize()?.height ?? 0) - 8);
+  const sidebarTop = await page
+    .locator(".shell-sidebar-top")
+    .evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        top: rect.top,
+        left: rect.left,
+        right: rect.right,
+        height: rect.height,
+        background: style.backgroundColor,
+      };
+    });
+  expect(sidebarTop).toMatchObject({
+    top: 0,
+    left: 0,
+    right: 252,
+    height: 52,
+  });
   const shellColors = await page.evaluate(() => {
     const root = document.querySelector(".app-shell-root");
     if (!root) throw new Error("Missing shell root");
     const probe = document.createElement("div");
-    probe.style.backgroundColor = "var(--sidebar)";
     document.body.append(probe);
-    const expected = getComputedStyle(probe).backgroundColor;
+    probe.style.backgroundColor = "var(--sidebar)";
+    const sidebarTone = getComputedStyle(probe).backgroundColor;
+    probe.style.backgroundColor = "var(--background)";
+    const backgroundTone = getComputedStyle(probe).backgroundColor;
     probe.remove();
-    return { actual: getComputedStyle(root).backgroundColor, expected };
+    return {
+      root: getComputedStyle(root).backgroundColor,
+      sidebarTone,
+      backgroundTone,
+    };
   });
-  expect(shellColors.actual).toBe(shellColors.expected);
+  expect(shellColors.root).toBe(shellColors.sidebarTone);
+  expect(sidebarSurface.background).toBe(shellColors.backgroundTone);
+  expect(sidebarTop.background).toBe(shellColors.sidebarTone);
+  expect(workPanel.background).toBe(shellColors.backgroundTone);
 
   const firstTab = await page
     .locator(".work-tab")
@@ -2171,6 +2231,11 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   await expect(page).toHaveURL(/\/color-recipes$/);
 
   const sidebar = page.locator(".shell-sidebar");
+  const sidebarContent = sidebar.locator(".shell-sidebar-content");
+  const brandWordmark = sidebar.locator(".shell-brand-wordmark");
+  const searchButton = sidebar.locator(".shell-search-trigger");
+  const toggleButton = sidebar.locator(".shell-sidebar-toggle");
+  const workPanelLocator = page.locator(".app-shell-col > .shell-workspace");
   const openCompanyBox = await sidebar
     .locator(".shell-company-row .company-switcher")
     .boundingBox();
@@ -2178,28 +2243,63 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   const readSidebarWidth = () =>
     sidebar.evaluate((element) => element.getBoundingClientRect().width);
   const readWorkLeft = () =>
+    workPanelLocator.evaluate(
+      (element) => element.getBoundingClientRect().left,
+    );
+  const readTabsLeft = () =>
     page
       .locator(".work-tabs")
       .evaluate((element) => element.getBoundingClientRect().left);
-  const readIconLeft = () =>
-    page
-      .locator(".shell-sidebar .shell-nav-link svg")
-      .first()
-      .evaluate((element) => element.getBoundingClientRect().left);
-  const startWorkLeft = await readWorkLeft();
-  const startIconLeft = await readIconLeft();
+  const readTopBar = () =>
+    page.evaluate(() => {
+      const read = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        if (!rect) throw new Error(`Missing ${selector}`);
+        return {
+          x: Math.round(rect.x * 10) / 10,
+          y: Math.round(rect.y * 10) / 10,
+          width: Math.round(rect.width * 10) / 10,
+          height: Math.round(rect.height * 10) / 10,
+        };
+      };
+      return {
+        brandRow: read(".shell-brand-row"),
+        wordmark: read(".shell-brand-wordmark"),
+        search: read(".shell-search-trigger"),
+        toggle: read(".shell-sidebar-toggle"),
+        topbar: read(".shell-topbar"),
+        tabs: read(".work-tabs"),
+      };
+    });
+  const openTopBar = await readTopBar();
   const openSidebarWidth = await readSidebarWidth();
   expect(openSidebarWidth).toBe(252);
+  expect(await readWorkLeft()).toBe(252);
+  expect(await readTabsLeft()).toBe(252);
 
   const startSampler = () =>
     page.evaluate(() => {
       const host = window as unknown as {
         __sidebarMotion?: {
           done: boolean;
-          frames: { t: number; workLeft: number; iconLeft: number }[];
+          frames: {
+            t: number;
+            workLeft: number;
+            tabsLeft: number;
+            wordmarkLeft: number;
+            searchLeft: number;
+            toggleLeft: number;
+          }[];
         };
       };
-      const frames: { t: number; workLeft: number; iconLeft: number }[] = [];
+      const frames: {
+        t: number;
+        workLeft: number;
+        tabsLeft: number;
+        wordmarkLeft: number;
+        searchLeft: number;
+        toggleLeft: number;
+      }[] = [];
       const state = { done: false, frames };
       host.__sidebarMotion = state;
       const leftOf = (selector: string) => {
@@ -2209,15 +2309,25 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
         if (value === undefined) throw new Error(`Missing ${selector}`);
         return value;
       };
-      const initialWork = leftOf(".work-tabs");
+      const initialWork = leftOf(".app-shell-col > .shell-workspace");
       let stopAt: number | null = null;
       const hardStop = performance.now() + 5000;
       const tick = () => {
         const now = performance.now();
-        const workLeft = leftOf(".work-tabs");
-        const iconLeft = leftOf(".shell-sidebar .shell-nav-link svg");
+        const workLeft = leftOf(".app-shell-col > .shell-workspace");
+        const tabsLeft = leftOf(".work-tabs");
+        const wordmarkLeft = leftOf(".shell-brand-wordmark");
+        const searchLeft = leftOf(".shell-search-trigger");
+        const toggleLeft = leftOf(".shell-sidebar-toggle");
         if (stopAt === null && workLeft !== initialWork) stopAt = now + 420;
-        frames.push({ t: now, workLeft, iconLeft });
+        frames.push({
+          t: now,
+          workLeft,
+          tabsLeft,
+          wordmarkLeft,
+          searchLeft,
+          toggleLeft,
+        });
         if ((stopAt !== null && now >= stopAt) || now >= hardStop) {
           state.done = true;
           return;
@@ -2237,14 +2347,41 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     page.evaluate(() => {
       const host = window as unknown as {
         __sidebarMotion?: {
-          frames: { t: number; workLeft: number; iconLeft: number }[];
+          frames: {
+            workLeft: number;
+            tabsLeft: number;
+            wordmarkLeft: number;
+            searchLeft: number;
+            toggleLeft: number;
+          }[];
         };
       };
       return host.__sidebarMotion?.frames ?? [];
     });
+  const expectTopBarFixed = (
+    frames: {
+      tabsLeft: number;
+      wordmarkLeft: number;
+      searchLeft: number;
+      toggleLeft: number;
+    }[],
+  ) => {
+    for (const frame of frames) {
+      expect(Math.abs(frame.tabsLeft - 252)).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(frame.wordmarkLeft - openTopBar.wordmark.x),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(frame.searchLeft - openTopBar.search.x),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(frame.toggleLeft - openTopBar.toggle.x),
+      ).toBeLessThanOrEqual(1);
+    }
+  };
 
-  // Closing the sidebar glides left into the 60px icon rail with no rightward
-  // jump, and nav icons stay locked at the same x through the animation.
+  // Closing hides only the sidebar panel: the top bar stays on the same
+  // pixels while the work area expands left over the freed space.
   await startSampler();
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
@@ -2254,55 +2391,36 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     "data-sidebar",
     "closed",
   );
-  await expect.poll(readSidebarWidth).toBe(60);
+  await expect.poll(readSidebarWidth).toBe(252);
   const closeFrames = await readSampler();
   expect(closeFrames.length).toBeGreaterThan(0);
   const closingWork = closeFrames.map((frame) => frame.workLeft);
-  expect(Math.max(...closingWork)).toBeLessThanOrEqual(startWorkLeft + 1);
-  const endWorkLeft = await readWorkLeft();
-  expect(endWorkLeft).toBeLessThan(startWorkLeft - 150);
-  expect(
-    Math.abs(endWorkLeft - (startWorkLeft - (openSidebarWidth - 60))),
-  ).toBeLessThanOrEqual(1);
-  for (const frame of closeFrames) {
-    expect(Math.abs(frame.iconLeft - startIconLeft)).toBeLessThanOrEqual(1.5);
+  expect(Math.max(...closingWork)).toBeLessThanOrEqual(252.5);
+  expect(Math.min(...closingWork)).toBeGreaterThanOrEqual(7.5);
+  for (let index = 1; index < closeFrames.length; index += 1) {
+    expect(closeFrames[index].workLeft).toBeLessThanOrEqual(
+      closeFrames[index - 1].workLeft + 0.5,
+    );
   }
-
-  // Collapsed rail keeps navigation reachable, shows tooltips and the compact
-  // company switcher.
-  const ordersLink = sidebar.getByRole("link", {
-    name: "Orders",
-    exact: true,
-  });
-  await expect(ordersLink).toBeVisible();
-  await ordersLink.hover();
-  await expect(page.locator(".ui-tooltip")).toHaveText("Orders");
-  await page.mouse.move(0, 0);
-  await expect(page.locator(".ui-tooltip")).toHaveCount(0);
-  const closedCompany = sidebar.locator(
-    ".shell-company-row .company-switcher-rail",
-  );
-  await expect(closedCompany).toBeVisible();
-  const closedCompanyBox = await closedCompany.boundingBox();
-  const closedSearchBox = await sidebar
-    .locator(".shell-search-trigger")
-    .boundingBox();
-  if (!closedCompanyBox || !closedSearchBox)
-    throw new Error("Missing closed sidebar geometry");
-  expect(
-    closedCompanyBox.y,
-    "the closed company switcher sits below the stacked Search button",
-  ).toBeGreaterThanOrEqual(closedSearchBox.y + closedSearchBox.height);
-  await expect(sidebar.locator(".shell-company-control")).not.toHaveAttribute(
-    "inert",
-    "",
-  );
+  expectTopBarFixed(closeFrames);
+  expect(await readWorkLeft()).toBe(8);
+  expect(await readTabsLeft()).toBe(252);
+  expect(await readTopBar()).toEqual(openTopBar);
+  await expect(sidebarContent).toBeHidden();
+  await expect(sidebarContent).toHaveAttribute("inert", "");
   await expect(
-    sidebar.locator(".shell-sidebar-footer .company-switcher-rail"),
-  ).toHaveCount(0);
+    sidebar.getByRole("link", { name: "Orders", exact: true }),
+  ).toBeHidden();
+  await expect(sidebar.locator(".company-switcher-sidebar")).toBeHidden();
+  await expect(brandWordmark).toBeVisible();
+  await expect(
+    sidebar.getByRole("img", { name: "threads.", exact: true }),
+  ).toBeVisible();
+  await expect(searchButton).toBeVisible();
+  await expect(toggleButton).toBeVisible();
 
-  // Opening the sidebar glides right with no leftward jump and returns to
-  // the same open resting position.
+  // Opening restores the panel and returns the work area to its open edge
+  // while the top bar stays on the same pixels.
   const closedWorkLeft = await readWorkLeft();
   await startSampler();
   await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
@@ -2314,16 +2432,22 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   const openFrames = await readSampler();
   expect(openFrames.length).toBeGreaterThan(0);
   const openingWork = openFrames.map((frame) => frame.workLeft);
-  expect(Math.min(...openingWork)).toBeGreaterThanOrEqual(closedWorkLeft - 1);
-  for (const frame of openFrames) {
-    expect(Math.abs(frame.iconLeft - startIconLeft)).toBeLessThanOrEqual(1.5);
+  expect(Math.min(...openingWork)).toBeGreaterThanOrEqual(closedWorkLeft - 0.5);
+  expect(Math.max(...openingWork)).toBeLessThanOrEqual(252.5);
+  for (let index = 1; index < openFrames.length; index += 1) {
+    expect(openFrames[index].workLeft).toBeGreaterThanOrEqual(
+      openFrames[index - 1].workLeft - 0.5,
+    );
   }
+  expectTopBarFixed(openFrames);
   await expect
-    .poll(async () => Math.abs((await readWorkLeft()) - startWorkLeft))
-    .toBeLessThanOrEqual(2);
+    .poll(async () => Math.abs((await readWorkLeft()) - 252))
+    .toBeLessThanOrEqual(1);
   await expect
     .poll(async () => Math.abs((await readSidebarWidth()) - openSidebarWidth))
     .toBeLessThanOrEqual(0.5);
+  await expect(sidebarContent).toBeVisible();
+  await expect(sidebarContent).not.toHaveAttribute("inert", "");
   const reopenedCompanyBox = await sidebar
     .locator(".shell-company-row .company-switcher-sidebar")
     .boundingBox();

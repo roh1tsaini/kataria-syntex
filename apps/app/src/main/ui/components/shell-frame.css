@@ -212,17 +212,9 @@
 
 /* The app wordmark: lowercase `threads.` in Comfortaa at weight 700, the
    brand's one exception above the 600 ceiling every other rule keeps
-   (design.md Section 2.2). It weaves down to `t.` when the sidebar closes,
-   and the wide closed rail hides the whole mark (shell.css), so `t.` only
-   paints mid-transition. No separate logo mark exists; the wordmark is the
-   brand. The middle letters ride one grid column that animates between `1fr`
-   and `0fr`, so the trailing dot glides up beside the `t`: opening travels on
-   `--duration-navigation` (220ms) while closing tucks the middle letters on
-   `--duration-morph-exit` (120ms, `--ease-exit`), and each letter fades and
-   shifts on its own staggered delay (`--char-i`) so the word reads as weaving
-   shut instead of clipping. Every moving part is opacity or transform beside
-   that one small grid track: no JS timers, no layout reads, and reduced motion
-   drops the transitions for an instant swap. */
+   (design.md Section 2.2). No separate logo mark exists; the wordmark is the
+   brand. The wide sidebar always paints the full mark; the phone drawer
+   weaves the middle letters in on its open beat through `--char-i` (shell.css). */
 .threads-wordmark {
   display: inline-flex;
   flex: none;
@@ -237,56 +229,21 @@
 .threads-mark-mid-wrap {
   display: grid;
   grid-template-columns: 1fr;
-  transition: grid-template-columns var(--duration-navigation)
-    var(--ease-surface);
-}
-.threads-mark-mid-wrap[data-collapsed="true"] {
-  grid-template-columns: 0fr;
-  transition-duration: var(--duration-morph-exit);
-  transition-timing-function: var(--ease-exit);
 }
 .threads-mark-mid {
   display: inline-flex;
   min-width: 0;
   align-items: baseline;
   overflow: hidden;
-  /* Vertical room for the letters' ink and their weave offsets, handed back
-     with the negative margin so the wordmark's own box never grows. Baseline
-     alignment absorbs both, so the letters stay on the `t`'s baseline. */
+  /* Vertical room for the letters' ink, handed back with the negative margin
+     so the wordmark's own box never grows. Baseline alignment absorbs it, so
+     the letters stay on the `t`'s baseline. */
   padding-block: 0.2em;
   margin-block: -0.2em;
 }
 .threads-mark-char {
   opacity: 1;
   transform: translate(0, 0);
-  /* The opening weave lands inside one navigation beat: each letter starts
-     one small step after the previous and still finishes within the sidebar's
-     own 220ms. */
-  transition:
-    opacity var(--duration-brand-weave-open) var(--ease-surface),
-    transform var(--duration-brand-weave-open) var(--ease-surface);
-  transition-delay: calc(var(--char-i) * var(--delay-brand-char-open));
-}
-/* Collapsed, every letter has faded and tucked toward the `t`, the even and
-   odd letters resting at opposite small offsets. Opening weaves them in as an
-   alternating wave that settles on the surface curve; closing tucks them back
-   out from the dot end on the faster exit curve while the dot glides over. */
-.threads-mark-mid-wrap[data-collapsed="true"] .threads-mark-char {
-  opacity: 0;
-  transform: translate(-0.22em, 0.16em);
-  transition-duration: var(--duration-morph-exit);
-  transition-timing-function: var(--ease-exit);
-  transition-delay: calc((5 - var(--char-i)) * var(--delay-brand-char-close));
-}
-.threads-mark-mid-wrap[data-collapsed="true"]
-  .threads-mark-char:nth-child(even) {
-  transform: translate(-0.22em, -0.16em);
-}
-@media (prefers-reduced-motion: reduce) {
-  .threads-mark-mid-wrap,
-  .threads-mark-char {
-    transition: none;
-  }
 }
 
 /* The signed-out lockup is the wordmark alone, with no mark box beside it. */

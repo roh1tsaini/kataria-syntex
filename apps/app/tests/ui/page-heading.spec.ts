@@ -393,15 +393,11 @@ test("wide company and page controls remain visible while scrolling", async ({
   await expect(pagePicker).toBeVisible();
   await page.getByRole("button", { name: "Close sidebar" }).click();
   const sidebar = page.locator(".shell-sidebar");
-  const railCompany = sidebar.locator(
-    ".shell-company-row .company-switcher-rail",
-  );
-  await expect(railCompany).toBeVisible();
-  await expect(railCompany.locator(".company-switcher-label")).toHaveCount(0);
-  await expect(railCompany.locator(".company-switcher-mark")).toBeVisible();
-  const headerCompany = sidebar.locator(".shell-company-control");
-  await expect(headerCompany).not.toHaveAttribute("inert", "");
-  await expect(headerCompany).toHaveCSS("opacity", "1");
+  const sidebarContent = sidebar.locator(".shell-sidebar-content");
+  await expect(sidebarContent).toBeHidden();
+  await expect(company).toBeHidden();
+  await expect(sidebar.locator(".shell-brand-wordmark")).toBeVisible();
+  await expect(sidebar.locator(".shell-search-trigger")).toBeVisible();
   const open = sidebar.getByRole("button", { name: "Open sidebar" });
   await expect(open).toBeVisible();
   await expect(
@@ -409,6 +405,7 @@ test("wide company and page controls remain visible while scrolling", async ({
   ).toHaveCount(0);
   await expect(pagePicker).toBeVisible();
   await open.click();
+  await expect(sidebarContent).toBeVisible();
   await expect(company).toBeVisible();
   await expect(company).toHaveClass(/company-switcher-sidebar/);
   await expect(company.locator(".company-switcher-label")).toBeVisible();

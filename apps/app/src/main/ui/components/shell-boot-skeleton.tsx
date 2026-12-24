@@ -118,15 +118,12 @@ export function ShellBootSkeleton() {
           {!phone && (
             <div className="shell-sidebar-panel">
               {/* Mirrors the loaded shell: the wordmark, search icon and
-               * toggle sit on the outer frame above one rounded navigation
-               * panel. */}
+               * toggle sit on the outer `--sidebar` frame and never move; the
+               * panel below them hides when the sidebar closes. */}
               <div className="shell-sidebar-top">
                 <div className="shell-brand-row" style={dragStyle}>
-                  <div
-                    className="shell-brand-wordmark"
-                    aria-hidden={!sidebarOpen || undefined}
-                  >
-                    <ThreadsWordmark collapsed={!sidebarOpen} />
+                  <div className="shell-brand-wordmark">
+                    <ThreadsWordmark />
                   </div>
                 </div>
                 <div className="shell-sidebar-actions" style={noDragStyle}>
@@ -153,45 +150,30 @@ export function ShellBootSkeleton() {
                   </Button>
                 </div>
               </div>
-              <div className="shell-sidebar-content">
+              <div className="shell-sidebar-content" inert={!sidebarOpen}>
                 <div className="shell-company-row">
                   <div className="shell-company-control" style={noDragStyle}>
-                    {sidebarOpen ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        shape="control"
-                        aria-label={`Company: ${COMPANY_DETAILS.name}`}
-                        className="company-switcher company-switcher-sidebar"
-                        disabled
-                      >
-                        <span className="company-switcher-mark" aria-hidden>
-                          <Building2 />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      shape="control"
+                      aria-label={`Company: ${COMPANY_DETAILS.name}`}
+                      className="company-switcher company-switcher-sidebar"
+                      disabled
+                    >
+                      <span className="company-switcher-mark" aria-hidden>
+                        <Building2 />
+                      </span>
+                      <span className="company-switcher-text">
+                        <span className="company-switcher-label">
+                          {COMPANY_DETAILS.name}
                         </span>
-                        <span className="company-switcher-text">
-                          <span className="company-switcher-label">
-                            {COMPANY_DETAILS.name}
-                          </span>
-                        </span>
-                        <ChevronDown
-                          className="company-switcher-chevron"
-                          aria-hidden
-                        />
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        shape="control"
-                        aria-label={`Company: ${COMPANY_DETAILS.name}`}
-                        className="company-switcher company-switcher-rail"
-                        disabled
-                      >
-                        <span className="company-switcher-mark" aria-hidden>
-                          <Building2 />
-                        </span>
-                      </Button>
-                    )}
+                      </span>
+                      <ChevronDown
+                        className="company-switcher-chevron"
+                        aria-hidden
+                      />
+                    </Button>
                   </div>
                 </div>
                 <nav aria-label="Main navigation" className="shell-navigation">

@@ -2238,10 +2238,13 @@
   padding-top: var(--space-grid);
   border-top: var(--border-w) solid var(--border);
 }
-/* Wide desktop shell frame and collapsible icon rail. The sidebar tone fills
-   the outer shell frame, the work area column sits inside it as a rounded
-   inset panel, and the sidebar track transitions its own inline size between
-   the full panel and the compact rail. */
+/* Wide desktop shell frame. The sidebar tone fills the outer shell frame, the
+   work area column sits inside it as a rounded inset panel, and the sidebar
+   panel below the top row is one flat `--background` surface with no border
+   or radius. The top row (wordmark, Search, toggle) and the work tabs stay on
+   the outer `--sidebar` frame. The sidebar track keeps its width in both
+   states so the top bar never moves; closing the sidebar hides only the panel
+   below the top row and lets the work area expand left over the freed space. */
 @media (width >= 768px) {
   :root {
     --sidebar-rail-btn: max(
@@ -2249,20 +2252,10 @@
       calc(var(--icon-size) + var(--space-5))
     );
     --sidebar-toggle-size: var(--sidebar-rail-btn);
-    /* One rail button plus the 12px side padding on each side: the wordmark
-       leaves the rail entirely when the sidebar closes, so the toggle parks
-       centered in the rail on the top row at every text scale. */
-    --sidebar-collapsed-w: calc(var(--sidebar-rail-btn) + 2 * var(--space-3));
-    /* The top row shares the app bar's height. The rounded Company through
-       Settings panel below it shares the work area panel's top edge. */
+    /* The top row shares the app bar's height. The flat sidebar panel below
+       it shares the work area panel's top edge. */
     --shell-brand-row-h: var(--app-bar-h);
     --shell-company-row-h: var(--control-h-lg);
-    /* Keep every row icon on its old x inside the 8px panel inset and hairline.
-       That keeps collapse motion stable and gives the compact rail equal room
-       on both sides of its controls. */
-    --sidebar-row-inset: calc(
-      var(--space-3) - var(--shell-frame-inset) - var(--border-w)
-    );
   }
   .app-shell-root {
     background: var(--sidebar);
@@ -2271,21 +2264,26 @@
     position: relative;
     inset-block: auto;
     left: auto;
+    z-index: auto;
     flex: 0 0 auto;
     width: var(--sidebar-w);
     inline-size: var(--sidebar-w);
     overflow: clip;
     visibility: visible;
     transform: none;
-    transition: inline-size var(--duration-navigation) var(--ease-surface);
+    transition: none;
   }
   .app-shell-root[data-sidebar="closed"] .shell-sidebar {
-    width: var(--sidebar-collapsed-w);
-    inline-size: var(--sidebar-collapsed-w);
+    width: var(--sidebar-w);
+    inline-size: var(--sidebar-w);
     transform: none;
     visibility: visible;
-    transition: inline-size var(--duration-navigation) var(--ease-surface);
+    transition: none;
   }
+  /* The panel fills the track: the top row sits on the outer `--sidebar`
+     frame, and the content below leaves the 8px frame gap on its right edge
+     so the outer frame shows between the flat sidebar surface and the rounded
+     work area panel. */
   .shell-sidebar-panel {
     width: 100%;
     min-width: 0;
@@ -2293,13 +2291,11 @@
     border-right: 0;
     padding-top: max(var(--tl-inset), var(--safe-area-inset-top));
     padding-bottom: 0;
+    background: transparent;
   }
   .shell-sidebar-top {
     padding-bottom: 0;
-    transition: padding-bottom var(--duration-navigation) var(--ease-surface);
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-sidebar-top {
-    padding-bottom: calc(var(--sidebar-toggle-size) + var(--space-1));
+    background: var(--sidebar);
   }
   .shell-sidebar-actions {
     top: calc(
@@ -2307,59 +2303,41 @@
         (var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2
     );
   }
-  .app-shell-root[data-sidebar="closed"] .shell-sidebar-actions {
-    flex-direction: column-reverse;
-  }
-  /* The Company switcher through Settings form one opaque sibling of the
-     rounded work area. The brand, Search and toggle stay above it on the outer
-     frame. Open, both panels share the same top edge; closed, Search stacks
-     directly beneath Open and the panel starts cleanly below it. Both panels
-     end 8px above the window's bottom edge with no shadow or blur. */
+  /* The Company switcher through Settings form one flat `--background`
+     surface with no border or radius, flush with the left and bottom edges of
+     the window and starting at the top row's bottom edge. The brand, Search
+     and toggle stay on the outer `--sidebar` frame above it. Closing the
+     sidebar hides this panel and leaves the top row untouched. */
   .shell-sidebar-content {
     display: flex;
     min-width: 0;
     min-height: 0;
     flex: 1 1 auto;
     flex-direction: column;
-    margin: 0 var(--shell-frame-inset) var(--shell-frame-inset);
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-surface);
+    margin: 0 var(--shell-frame-inset) 0 0;
+    border: 0;
+    border-radius: 0;
     background: var(--background);
-    background-clip: padding-box;
     overflow: hidden;
+    transition:
+      opacity var(--duration-navigation) var(--ease-surface),
+      visibility 0s;
   }
-  .shell-sidebar-content
-    :is(.shell-company-row, .shell-navigation, .shell-sidebar-footer) {
-    padding-inline: var(--sidebar-row-inset);
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar-content {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--duration-navigation) var(--ease-surface),
+      visibility 0s var(--duration-navigation);
   }
   .shell-sidebar-content .shell-company-row {
-    min-height: calc(var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset));
+    min-height: calc(var(--sidebar-rail-btn) + var(--space-1-5));
     padding-top: 0;
     box-shadow: inset 0 calc(-1 * var(--border-w)) 0 var(--border);
   }
   .shell-sidebar-content .shell-company-row > .shell-company-control {
-    min-height: calc(var(--sidebar-rail-btn) + 2 * var(--sidebar-row-inset));
-  }
-  /* The company switcher sits in the panel's top corner, so its corner is the
-     surface radius minus the row inset and border; the brand mark follows the
-     same rule inside the switcher. */
-  .shell-sidebar-content .company-switcher-sidebar[data-slot="button"],
-  .shell-sidebar-content .company-switcher-rail[data-slot="button"] {
-    border-radius: calc(
-      var(--radius-surface) - var(--sidebar-row-inset) - var(--border-w)
-    );
-  }
-  .shell-sidebar-content .company-switcher-sidebar .company-switcher-mark {
-    border-radius: calc(
-      var(--radius-surface) - var(--sidebar-row-inset) - var(--border-w) -
-        var(--space-1-5)
-    );
-  }
-  .shell-sidebar-content .company-switcher-rail .company-switcher-mark {
-    border-radius: calc(
-      var(--radius-surface) - var(--sidebar-row-inset) - var(--border-w) -
-        (var(--sidebar-rail-btn) - 26px) / 2
-    );
+    min-height: calc(var(--sidebar-rail-btn) + var(--space-1-5));
   }
   .shell-sidebar-content .shell-sidebar-footer {
     padding-bottom: var(--space-3);
@@ -2370,17 +2348,21 @@
     height: 100%;
     padding-top: var(--safe-area-inset-top);
   }
-  .app-shell-root[data-sidebar="open"] .app-shell-col {
-    margin-inline-start: 0;
-  }
   /* Only the direct work area container: nested scrollers (the tab panes and
-     the Settings task workspace) keep their own edges. */
+     the Settings task workspace) keep their own edges. Closed, the work area
+     expands left over the hidden sidebar panel and keeps the same 8px frame
+     inset on its left edge. */
   .app-shell-col > .shell-workspace,
   .app-shell-col > .shell-scroll {
     margin: 0 var(--shell-frame-inset) var(--shell-frame-inset) 0;
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius-surface);
     background: var(--background);
+    transition: margin-left var(--duration-navigation) var(--ease-surface);
+  }
+  .app-shell-root[data-sidebar="closed"] .app-shell-col > .shell-workspace,
+  .app-shell-root[data-sidebar="closed"] .app-shell-col > .shell-scroll {
+    margin-left: calc(var(--shell-frame-inset) - var(--sidebar-w));
   }
   .app-shell-col > .shell-workspace {
     overflow: clip;
@@ -2397,78 +2379,6 @@
       calc((var(--sidebar-rail-btn) - var(--icon-size)) / 2);
     overflow: hidden;
     white-space: nowrap;
-  }
-  /* Closed, the whole wordmark leaves the rail: it fades out on the
-     morph-exit beat while its letters weave toward `t.`, and the brand row
-     keeps its height so the toggle stays on the top row, centered in the
-     narrow rail. Opening delays the fade-in until the rail has widened past
-     the toggle, so the two never overlap. The company row keeps its slot and
-     swaps to the compact mark, and every collapsed icon button keeps its icon
-     x locked while staying crisp. */
-  .shell-brand-wordmark {
-    transition:
-      opacity var(--duration-fast) var(--ease-out) var(--duration-morph-exit),
-      visibility 0s var(--duration-morph-exit);
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-brand-wordmark {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    overflow: hidden;
-    transition:
-      opacity var(--duration-morph-exit) var(--ease-exit),
-      visibility 0s var(--duration-morph-exit);
-  }
-  .app-shell-root[data-sidebar="closed"]
-    .shell-company-row
-    > .shell-company-control {
-    justify-content: center;
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-nav-link {
-    width: var(--sidebar-rail-btn);
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-nav-link > span {
-    opacity: 0;
-    pointer-events: none;
-  }
-  /* At enlarged text scales the open sidebar lets nav labels wrap; in the
-     collapsed rail keep them on one clipped line so each row stays a crisp
-     square-rounded icon button. */
-  :root[data-text-large]
-    .app-shell-root[data-sidebar="closed"]
-    .shell-nav-link
-    > span {
-    overflow: hidden;
-    text-overflow: clip;
-    white-space: nowrap;
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-nav-link {
-    gap: 0;
-  }
-  .app-shell-root[data-sidebar="closed"] .shell-navigation {
-    gap: var(--space-2);
-    padding: var(--space-2) var(--sidebar-row-inset) var(--space-3);
-  }
-  .app-shell-root[data-sidebar="closed"]
-    .shell-nav-section:first-child
-    .shell-section-label {
-    height: 0;
-    margin: 0;
-    opacity: 0;
-    overflow: hidden;
-  }
-  .app-shell-root[data-sidebar="closed"]
-    .shell-nav-section:not(:first-child)
-    .shell-section-label {
-    width: 20px;
-    height: var(--border-w);
-    margin: var(--space-1) 0 var(--space-2)
-      calc((var(--sidebar-rail-btn) - 20px) / 2);
-    background: var(--sidebar-border);
-    color: transparent;
-    font-size: 0;
-    line-height: 0;
-    overflow: hidden;
   }
 }
 /* A touch-primary screen at wide width needs the shell rows at the touch
@@ -3356,11 +3266,11 @@
 @media (prefers-reduced-motion: reduce) {
   .shell-sidebar,
   .app-shell-root[data-sidebar="closed"] .shell-sidebar,
-  .shell-sidebar-top,
-  .shell-brand-wordmark,
-  .app-shell-root[data-sidebar="closed"] .shell-brand-wordmark,
+  .shell-sidebar-content,
+  .app-shell-root[data-sidebar="closed"] .shell-sidebar-content,
+  .app-shell-col > .shell-workspace,
+  .app-shell-col > .shell-scroll,
   .shell-nav-link > span,
-  .shell-sidebar-panel,
   .shell-page-topic,
   .shell-page-topic-label-leaving,
   .mobile-shell-header-backdrop,

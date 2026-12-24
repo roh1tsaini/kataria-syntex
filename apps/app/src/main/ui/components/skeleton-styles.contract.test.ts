@@ -1609,29 +1609,28 @@ test("the phone header owns Calculator as one more circle of its own family", ()
     "Calculator sits directly above Settings",
   ).toBeLessThan(wideFooter.indexOf("routes={settingsLinks}"));
 
-  // The wide company row stays mounted in the closed rail: no closed-sidebar
-  // rule collapses it to zero height or hides the company control.
+  // Closing the sidebar hides only the panel below the top row: the closed
+  // rule targets the panel, never the top row or its controls.
   const closedRules = cssRules(shell).filter((rule) =>
     rule.selector.includes('[data-sidebar="closed"]'),
   );
-  const closedCompanyRow = closedRules.filter((rule) =>
-    /(?:^|[\s>])\.shell-company-row(?:$|[\s>.:])/.test(rule.selector),
+  const closedPanel = closedRules.filter((rule) =>
+    /\.shell-sidebar-content(?:$|[\s>.:])/.test(rule.selector),
   );
   expect(
-    closedCompanyRow.some((rule) =>
-      /grid-template-rows:\s*0fr/.test(rule.body),
+    closedPanel.some((rule) =>
+      /\b(?:opacity\s*:\s*0(?![.\d])|visibility\s*:\s*hidden|pointer-events\s*:\s*none)\b/.test(
+        rule.body,
+      ),
     ),
-    "the closed sidebar never collapses the company row",
-  ).toBe(false);
-  const closedCompanyControl = closedRules.filter((rule) =>
-    /\.shell-company-control(?:$|[\s>.:])/.test(rule.selector),
-  );
-  for (const rule of closedCompanyControl) {
+    "the closed sidebar hides the panel below the top row",
+  ).toBe(true);
+  for (const rule of closedRules) {
     expect(
-      rule.body,
-      "the closed sidebar never hides the company control",
+      rule.selector,
+      "no closed-sidebar rule touches the top bar or its controls",
     ).not.toMatch(
-      /\b(?:opacity\s*:\s*0(?![.\d])|display\s*:\s*none|visibility\s*:\s*hidden)\b/,
+      /\.shell-topbar|\.shell-sidebar-top|\.shell-brand|\.shell-sidebar-actions|\.shell-search-trigger|\.shell-sidebar-toggle/,
     );
   }
 
@@ -3161,8 +3160,8 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     "reduced motion removes the glyph",
   ).toContain(".mobile-glyph-cross{display:none;}");
   /* Wide desktop shell frame: the work tabs sit on the sidebar frame above an
-     inset rounded work area panel, and a sidebar track collapses to an icon
-     rail. */
+     inset rounded work area panel, and the sidebar is one flat surface whose
+     panel hides while the top bar stays. */
   expect(
     appShell,
     "the sidebar keeps one toggle control in its top row",
@@ -3174,15 +3173,27 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   const wideCss = mediaBlocks(shell, "@media (width >= 768px)").join("\n");
   expect(
     wideCss,
-    "the wide sidebar is a real track that travels its own inline size",
+    "the wide sidebar track keeps its width in both states",
   ).toMatch(
-    /\.shell-sidebar\s*\{[^}]*transition:\s*inline-size var\(--duration-navigation\) var\(--ease-surface\)/,
+    /\.shell-sidebar\s*\{[^}]*width:\s*var\(--sidebar-w\);[^}]*transition:\s*none;/,
   );
   expect(
     wideCss,
-    "a closed track collapses to the icon rail without hiding or transforming",
+    "the closed sidebar track stays visible and keeps its width",
   ).toMatch(
-    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*inline-size:\s*var\(--sidebar-collapsed-w\);[^}]*transform:\s*none;[^}]*visibility:\s*visible;/,
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*width:\s*var\(--sidebar-w\);[^}]*transform:\s*none;[^}]*visibility:\s*visible;/,
+  );
+  expect(wideCss, "the sidebar panel is flat with no border or radius").toMatch(
+    /\.shell-sidebar-content\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*var\(--background\);/,
+  );
+  expect(wideCss, "the sidebar top row sits on the outer frame").toMatch(
+    /\.shell-sidebar-top\s*\{[^}]*background:\s*var\(--sidebar\);/,
+  );
+  expect(
+    wideCss,
+    "closing the sidebar hides only the panel below the top row",
+  ).toMatch(
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar-content\s*\{[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/,
   );
   expect(
     wideCss,
@@ -3191,15 +3202,15 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     /\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*border:\s*var\(--border-w\) solid var\(--border\);[^}]*border-radius:\s*var\(--radius-surface\);/,
   );
   expect(
+    wideCss,
+    "the closed work area expands left over the hidden sidebar panel",
+  ).toMatch(
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*margin-left:\s*calc\(var\(--shell-frame-inset\) - var\(--sidebar-w\)\);/,
+  );
+  expect(
     tight(ruleBlock(shell, ".shell-topbar {")),
     "the top bar sits on the sidebar frame without a bottom divider",
   ).toContain("border-bottom:0;");
-  expect(
-    wideCss,
-    "the page column follows the track in layout, never as a translated copy",
-  ).toMatch(
-    /\.app-shell-root\[data-sidebar="open"\]\s+\.app-shell-col\s*\{\s*margin-inline-start:\s*0;/,
-  );
   expect(
     appShell,
     "the page column is never flown across the seam",
