@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Calendar as CalendarGlyph, X } from "lucide-react";
+import { CalendarDays, X } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared/format";
 
@@ -28,8 +28,9 @@ export { todayIso } from "../../lib/date-iso";
 
 /**
  * Date field and the shared calendar. The field is one button that opens the
- * calendar (a popover on wide, a sheet on phone); the chosen day fills the
- * field. Values stay local-time `YYYY-MM-DD` strings; converting through
+ * calendar (a popover on wide, a sheet on phone), with the CalendarDays glyph
+ * leading the date text inside that button; the chosen day fills the field.
+ * Values stay local-time `YYYY-MM-DD` strings; converting through
  * `toISOString` shifts the day for timezones east or west of UTC.
  */
 
@@ -231,13 +232,13 @@ export function DateField({
             {...(smallScreen ? { "aria-expanded": open } : {})}
             render={<button type="button" data-slot="input-group-control" />}
           >
+            <CalendarDays aria-hidden="true" className="date-field-icon" />
             <span
               className="date-field-value"
               data-placeholder={displayText ? undefined : ""}
             >
               {displayText || "Choose date"}
             </span>
-            <CalendarGlyph aria-hidden="true" className="date-field-icon" />
           </PopoverTrigger>
           {optional && value.length > 0 && (
             <InputGroupButton

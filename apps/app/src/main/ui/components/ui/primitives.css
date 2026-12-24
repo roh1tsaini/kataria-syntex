@@ -1100,13 +1100,13 @@
 }
 
 /* The date field is one button: the whole box opens the calendar, with the
-   calendar glyph at the trailing edge and the optional clear button sitting
-   inside the field just before it. */
+   calendar glyph leading the date text and the optional clear button sitting
+   inside the trailing edge of the field. */
 .date-field-trigger {
   display: flex;
   flex: 1;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--space-inline);
   min-width: 0;
   padding-block: 0;
@@ -1139,18 +1139,13 @@
   height: var(--icon-size-sm);
   flex-shrink: 0;
   color: var(--muted-foreground);
-}
-
-@media (hover: hover) {
-  .date-field-group:hover .date-field-icon {
-    color: var(--foreground);
-  }
+  pointer-events: none;
 }
 
 .date-field-group > .date-field-clear {
   position: absolute;
   top: 50%;
-  right: calc(var(--control-px) + var(--icon-size-sm) + var(--space-2));
+  right: var(--space-unit);
   margin: 0;
   transform: translateY(-50%);
   z-index: 1;
