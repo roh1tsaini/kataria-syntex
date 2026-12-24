@@ -730,6 +730,79 @@ describe("demo job work and linked operations", () => {
     ).toBe(200);
   });
 
+  test("job work saves resolve the delivery address from the worker's saved locations", async () => {
+    const api = createDemoApi();
+    const created = await api.request("/api/job-work/sends", {
+      method: "POST",
+      headers: operationHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: sendFields({
+          deliveryLocationId: "demo-worker-location-1",
+          deliveryLocationLabel: "Forged address",
+        }),
+      }),
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const detail = (await (
+      await api.request(`/api/job-work/sends/${id}?company=demo-company`)
+    ).json()) as {
+      record: {
+        deliveryLocationId: string | null;
+        deliveryLocationLabel: string;
+      };
+    };
+    expect(detail.record.deliveryLocationId).toBe("demo-worker-location-1");
+    expect(detail.record.deliveryLocationLabel).toContain(
+      "Surat Dye Works Unit 1",
+    );
+    const bad = await api.request("/api/job-work/sends", {
+      method: "POST",
+      headers: operationHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: sendFields({
+          deliveryLocationId: "demo-owner-location-1",
+        }),
+      }),
+    });
+    expect(bad.status).toBe(400);
+
+    const receive = await api.request("/api/job-work/receives", {
+      method: "POST",
+      headers: operationHeaders(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: receiveFields({
+          deliveryLocationId: "demo-worker-location-2",
+          deliveryLocationLabel: "Forged address",
+        }),
+      }),
+    });
+    expect(receive.status).toBe(201);
+    const receiveId = ((await receive.json()) as { id: string }).id;
+    const receiveDetail = (await (
+      await api.request(
+        `/api/job-work/receives/${receiveId}?company=demo-company`,
+      )
+    ).json()) as {
+      record: {
+        deliveryLocationId: string | null;
+        deliveryLocationLabel: string;
+      };
+    };
+    expect(receiveDetail.record.deliveryLocationId).toBe(
+      "demo-worker-location-2",
+    );
+    expect(receiveDetail.record.deliveryLocationLabel).toContain(
+      "Surat Dye Works Unit 2",
+    );
+  });
+
   test("receives close linked sends without creating packed stock", async () => {
     const api = createDemoApi();
     const created = await api.request("/api/job-work/receives", {

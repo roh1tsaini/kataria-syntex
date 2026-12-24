@@ -242,6 +242,14 @@ export function JobWorkSendDetails({
               )}
             </dd>
           </div>
+          {record.deliveryLocationLabel && (
+            <div>
+              <dt>Delivery address</dt>
+              <dd className="whitespace-pre-wrap wrap-anywhere">
+                {record.deliveryLocationLabel}
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Received cones</dt>
             <dd>

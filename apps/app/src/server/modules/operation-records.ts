@@ -59,7 +59,6 @@ import type { AuthContext } from "../auth/session";
 import {
   colors,
   companies,
-  locations,
   challanDrafts,
   operationRecords,
   operationSequences,
@@ -87,6 +86,7 @@ import {
   closeSends,
   hydrateJobWorkSends,
   receiveLinkedSendTotals,
+  validateDeliveryLocation,
   validateJobWorker,
   validateOrderReference,
   validateSendLinks,
@@ -153,6 +153,7 @@ export function operationSearchWord(kind: OperationKind, word: string) {
       sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
       sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
       sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
@@ -168,6 +169,7 @@ export function operationSearchWord(kind: OperationKind, word: string) {
     sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.workerChallanNo'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
@@ -1265,22 +1267,11 @@ async function validateChallanReferences(
   const party = partyById.get(fields.partyId);
   if (!party) throw new RegisterError("invalid_request", 400);
 
-  let deliveryLocationLabel = "";
-  if (fields.deliveryLocationId) {
-    const [location] = await tx
-      .select({ id: locations.id, address: locations.address })
-      .from(locations)
-      .where(
-        and(
-          eq(locations.id, fields.deliveryLocationId),
-          eq(locations.partyId, fields.partyId),
-        ),
-      )
-      .limit(1)
-      .for("update");
-    if (!location) throw new RegisterError("invalid_request", 400);
-    deliveryLocationLabel = location.address;
-  }
+  const deliveryLocationLabel = await validateDeliveryLocation(
+    tx,
+    fields.partyId,
+    fields.deliveryLocationId,
+  );
 
   return {
     partyName: party.name,
@@ -1426,6 +1417,11 @@ export function saveOperationRecord(
             fields.jobWorkerId,
             { allowDeleted: old?.jobWorkerId === fields.jobWorkerId },
           );
+          const deliveryLocationLabel = await validateDeliveryLocation(
+            tx,
+            fields.jobWorkerId,
+            fields.deliveryLocationId,
+          );
           const orderNo = fields.orderId
             ? await validateOrderReference(tx, company, fields.orderId)
             : "";
@@ -1469,7 +1465,12 @@ export function saveOperationRecord(
           record = buildJobWorkSendRecord(
             {
               ...save.input,
-              fields: { ...fields, jobWorkerName, orderNo },
+              fields: {
+                ...fields,
+                jobWorkerName,
+                deliveryLocationLabel,
+                orderNo,
+              },
             },
             old,
             recordId,
@@ -1500,6 +1501,11 @@ export function saveOperationRecord(
             tx,
             fields.jobWorkerId,
             { allowDeleted: old?.jobWorkerId === fields.jobWorkerId },
+          );
+          const deliveryLocationLabel = await validateDeliveryLocation(
+            tx,
+            fields.jobWorkerId,
+            fields.deliveryLocationId,
           );
           const orderNo = fields.orderId
             ? await validateOrderReference(tx, company, fields.orderId)
@@ -1547,6 +1553,7 @@ export function saveOperationRecord(
               fields: {
                 ...fields,
                 jobWorkerName,
+                deliveryLocationLabel,
                 orderNo,
                 sendLinks: linkedSends.map((send) => ({
                   sendId: send.id,
@@ -1675,12 +1682,19 @@ export function changeOperationDeletion(
       const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId, {
         allowDeleted: true,
       });
+      const deliveryLocationLabel = await validateDeliveryLocation(
+        tx,
+        previous.jobWorkerId,
+        previous.deliveryLocationId,
+        { allowMissing: true, fallbackLabel: previous.deliveryLocationLabel },
+      );
       const orderNo = previous.orderId
         ? await validateOrderReference(tx, company, previous.orderId)
         : "";
       record = {
         ...previous,
         jobWorkerName,
+        deliveryLocationLabel,
         orderNo,
         revision: previous.revision + 1,
         updatedAt: now,
@@ -1697,12 +1711,19 @@ export function changeOperationDeletion(
       const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId, {
         allowDeleted: true,
       });
+      const deliveryLocationLabel = await validateDeliveryLocation(
+        tx,
+        previous.jobWorkerId,
+        previous.deliveryLocationId,
+        { allowMissing: true, fallbackLabel: previous.deliveryLocationLabel },
+      );
       const orderNo = previous.orderId
         ? await validateOrderReference(tx, company, previous.orderId)
         : "";
       record = {
         ...previous,
         jobWorkerName,
+        deliveryLocationLabel,
         orderNo,
         sendLinks: sends.map((send) => ({
           sendId: send.id,
@@ -1767,10 +1788,21 @@ export function restoreOperationVersion(
       const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId, {
         allowDeleted: true,
       });
+      const deliveryLocationLabel = await validateDeliveryLocation(
+        tx,
+        restored.jobWorkerId,
+        restored.deliveryLocationId,
+        { allowMissing: true, fallbackLabel: restored.deliveryLocationLabel },
+      );
       const orderNo = restored.orderId
         ? await validateOrderReference(tx, company, restored.orderId)
         : "";
-      restored = { ...restored, jobWorkerName, orderNo };
+      restored = {
+        ...restored,
+        jobWorkerName,
+        deliveryLocationLabel,
+        orderNo,
+      };
       await assertSendEditSafe(
         tx,
         company,
@@ -1788,12 +1820,19 @@ export function restoreOperationVersion(
       const jobWorkerName = await validateJobWorker(tx, restored.jobWorkerId, {
         allowDeleted: true,
       });
+      const deliveryLocationLabel = await validateDeliveryLocation(
+        tx,
+        restored.jobWorkerId,
+        restored.deliveryLocationId,
+        { allowMissing: true, fallbackLabel: restored.deliveryLocationLabel },
+      );
       const orderNo = restored.orderId
         ? await validateOrderReference(tx, company, restored.orderId)
         : "";
       restored = {
         ...restored,
         jobWorkerName,
+        deliveryLocationLabel,
         orderNo,
         sendLinks: sends.map((send) => ({
           sendId: send.id,

@@ -3,6 +3,7 @@ import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import type { OrderRecord } from "@kataria-syntex/shared/orders";
 import {
   challanRecordSchema,
+  jobWorkReceiveRecordSchema,
   jobWorkSendRecordSchema,
 } from "@kataria-syntex/shared/challan";
 import {
@@ -10,6 +11,7 @@ import {
   challanFields,
   compareFields,
   diffField,
+  jobWorkReceiveFields,
   jobWorkSendFields,
   masterFields,
   orderFields,
@@ -380,6 +382,8 @@ test("challan diffs cover Delivery and Custom types with no Return type", () => 
       date: "2026-08-08",
       jobWorkerId: "p1",
       jobWorkerName: "Surat Dye Works",
+      deliveryLocationId: "loc-1",
+      deliveryLocationLabel: "Unit 1, GIDC",
       sendNo: "JW1-1",
       reason: "",
       totalRows: 1,
@@ -394,6 +398,56 @@ test("challan diffs cover Delivery and Custom types with no Return type", () => 
   expect(send.find((field) => field.key === "sendNo")).toMatchObject({
     label: "Challan no",
     value: "JW1-1",
+  });
+  expect(send.find((field) => field.key === "location")).toMatchObject({
+    label: "Delivery address",
+    value: "Unit 1, GIDC",
+    identity: "loc-1",
+  });
+  const receive = jobWorkReceiveFields(
+    jobWorkReceiveRecordSchema.parse({
+      id: "r1",
+      revision: 1,
+      updatedAt: "2026-08-08T10:00:00.000Z",
+      companyId: "c1",
+      date: "2026-08-08",
+      jobWorkerId: "p1",
+      jobWorkerName: "Surat Dye Works",
+      deliveryLocationId: "loc-2",
+      deliveryLocationLabel: "Unit 2, GIDC",
+      receiveNo: "JWR-1",
+      reason: "",
+      totalRows: 1,
+      totalBags: 0,
+      totalCones: 5,
+      totalGoodKg: 9,
+      totalRejectKg: 0,
+      totalGrossKg: 10,
+      totalLessKg: 1,
+      totalNetKg: 9,
+      rows: [
+        {
+          key: "r1",
+          boxNo: "",
+          lotNo: "L1",
+          denier: "150D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          grossKg: "10",
+          baseTareKg: "",
+          lessKg: "1",
+          isReject: false,
+          rejectNote: "",
+        },
+      ],
+    }),
+  );
+  expect(receive.find((field) => field.key === "location")).toMatchObject({
+    label: "Delivery address",
+    value: "Unit 2, GIDC",
+    identity: "loc-2",
   });
 });
 

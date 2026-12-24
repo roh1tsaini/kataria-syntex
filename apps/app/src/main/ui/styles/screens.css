@@ -2511,6 +2511,28 @@ button.receipt-title {
   }
 }
 
+/* Party and Delivery address sit together as one pair: side by side on wide
+   layouts and stacked on a phone. The pair fills the party's grid cell and
+   spans both columns when the header collapses to two. */
+.party-address-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-grid);
+  min-width: 0;
+}
+
+@container work-page (inline-size < 36rem) {
+  .receipt-details-grid > .party-address-pair {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width < 768px) {
+  .party-address-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .history-version {
   overflow: clip;
   padding: var(--surface-padding);

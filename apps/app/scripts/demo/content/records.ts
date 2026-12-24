@@ -177,6 +177,18 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       mobile: "+919876543221",
       city: "Surat",
       state: "Gujarat",
+      locations: [
+        {
+          id: "demo-worker-location-1",
+          address:
+            "Surat Dye Works Unit 1\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
+        },
+        {
+          id: "demo-worker-location-2",
+          address:
+            "Surat Dye Works Unit 2\nNear Sachin GIDC\nSurat, Gujarat 394230",
+        },
+      ],
     },
     "demo-quiet-buyer": {
       address:
@@ -409,6 +421,8 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     jobWorkerName: string;
     orderId?: string | null;
     orderNo?: string;
+    deliveryLocationId?: string | null;
+    deliveryLocationLabel?: string;
     remarks?: string;
     closedManually?: boolean;
     rows: Array<LooseRow>;
@@ -422,6 +436,8 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       jobWorkerName: input.jobWorkerName,
       orderId: input.orderId ?? null,
       orderNo: input.orderNo ?? "",
+      deliveryLocationId: input.deliveryLocationId ?? null,
+      deliveryLocationLabel: input.deliveryLocationLabel ?? "",
       remarks: input.remarks ?? "",
       closedManually: input.closedManually ?? false,
       rows: input.rows,
@@ -475,6 +491,8 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     workerChallanNo?: string;
     orderId?: string | null;
     orderNo?: string;
+    deliveryLocationId?: string | null;
+    deliveryLocationLabel?: string;
     sendLinks?: Array<{ sendId: string; sendNo: string }>;
     closeLinkedSends?: boolean;
     tareItems?: TareItemSnapshot[];
@@ -505,6 +523,8 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       workerChallanNo: input.workerChallanNo ?? "",
       orderId: input.orderId ?? null,
       orderNo: input.orderNo ?? "",
+      deliveryLocationId: input.deliveryLocationId ?? null,
+      deliveryLocationLabel: input.deliveryLocationLabel ?? "",
       sendLinks: input.sendLinks ?? [],
       closeLinkedSends: input.closeLinkedSends ?? false,
       tareItems,
@@ -583,6 +603,9 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     jobWorkerName: "Surat Dye Works",
     orderId: orderSeeds[0]?.id ?? null,
     orderNo: "ORD-1",
+    deliveryLocationId: "demo-worker-location-1",
+    deliveryLocationLabel:
+      "Surat Dye Works Unit 1\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
     remarks: "Dark shade dyeing, urgent.",
     rows: [
       looseRow({

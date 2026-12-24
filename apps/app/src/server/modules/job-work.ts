@@ -12,7 +12,13 @@ import type {
 } from "@kataria-syntex/shared/challan";
 import type { AuthContext } from "../auth/session";
 import { businessTransaction } from "../auth/permissions";
-import { companies, operationRecords, orders, parties } from "../db/schema";
+import {
+  companies,
+  locations,
+  operationRecords,
+  orders,
+  parties,
+} from "../db/schema";
 import type { Database, Db, Transaction } from "../lib/db";
 import { caseRowValues } from "../lib/case-row-values";
 import { appendVersion, appendVersions } from "../lib/history";
@@ -40,6 +46,33 @@ export async function validateJobWorker(
     .for("update");
   if (!party) throw new RegisterError("invalid_request", 400);
   return party.name;
+}
+
+/**
+ * A delivery address must belong to the record's party; returns its saved
+ * address text, or blank when no address is chosen. Restores may keep the
+ * stored label when the address was removed from the party since.
+ */
+export async function validateDeliveryLocation(
+  tx: Transaction,
+  partyId: string,
+  deliveryLocationId: string | null,
+  options: { allowMissing?: boolean; fallbackLabel?: string } = {},
+): Promise<string> {
+  if (!deliveryLocationId) return "";
+  const [location] = await tx
+    .select({ id: locations.id, address: locations.address })
+    .from(locations)
+    .where(
+      and(eq(locations.id, deliveryLocationId), eq(locations.partyId, partyId)),
+    )
+    .limit(1)
+    .for("update");
+  if (!location) {
+    if (options.allowMissing) return options.fallbackLabel ?? "";
+    throw new RegisterError("invalid_request", 400);
+  }
+  return location.address;
 }
 
 /** An optional Order link must be live in the same firm; returns its number. */

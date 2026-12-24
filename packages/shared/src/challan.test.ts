@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  challanDraftRecordSchema,
   challanFieldsSchema,
   challanRecordSchema,
   challanRegisterCriteriaSchema,
   challanSeriesSettingInputSchema,
+  draftToJobWorkSendFields,
   jobWorkReceiveFieldsSchema,
   jobWorkReceiveRowSchema,
   jobWorkReceiveRecordSchema,
@@ -688,7 +690,36 @@ describe("job work send", () => {
     expect(parsed.dueDate).toBeNull();
     expect(parsed.orderId).toBeNull();
     expect(parsed.orderNo).toBe("");
+    expect(parsed.deliveryLocationId).toBeNull();
+    expect(parsed.deliveryLocationLabel).toBe("");
     expect(parsed.closedManually).toBe(false);
+  });
+
+  test("keeps a chosen delivery address and carries it from a draft", () => {
+    const parsed = jobWorkSendFieldsSchema.parse({
+      ...send,
+      deliveryLocationId: "loc-1",
+      deliveryLocationLabel: "Unit 1",
+    });
+    expect(parsed.deliveryLocationId).toBe("loc-1");
+    expect(parsed.deliveryLocationLabel).toBe("Unit 1");
+    const draft = challanDraftRecordSchema.parse({
+      companyId: "company",
+      challanType: "job_work_send",
+      date: "2026-01-02",
+      jobWorkerId: "worker",
+      jobWorkerName: "Worker",
+      deliveryLocationId: "loc-1",
+      deliveryLocationLabel: "Unit 1",
+      rows: [sendRow],
+      id: "draft-1",
+      revision: 1,
+      createdAt: "2026-01-02T00:00:00.000Z",
+      updatedAt: "2026-01-02T00:00:00.000Z",
+    });
+    const fields = draftToJobWorkSendFields(draft);
+    expect(fields.deliveryLocationId).toBe("loc-1");
+    expect(fields.deliveryLocationLabel).toBe("Unit 1");
   });
 
   test("a row needs a lot or box number and a denier", () => {
@@ -791,6 +822,18 @@ describe("job work receive", () => {
     expect(parsed.closeLinkedSends).toBe(false);
     expect("alreadyPacked" in parsed).toBe(false);
     expect(parsed.tareItems).toEqual([]);
+    expect(parsed.deliveryLocationId).toBeNull();
+    expect(parsed.deliveryLocationLabel).toBe("");
+  });
+
+  test("keeps a chosen delivery address on a receive", () => {
+    const parsed = jobWorkReceiveFieldsSchema.parse({
+      ...receive,
+      deliveryLocationId: "loc-1",
+      deliveryLocationLabel: "Unit 1",
+    });
+    expect(parsed.deliveryLocationId).toBe("loc-1");
+    expect(parsed.deliveryLocationLabel).toBe("Unit 1");
   });
 
   test("a blank direct tare reads as zero and formula tare uses header items", () => {

@@ -471,6 +471,10 @@
   line-height: inherit;
 }
 
+.ui-select-value[data-placeholder] {
+  color: var(--muted-foreground);
+}
+
 .ui-select-trigger[data-layout="content"] .ui-select-value {
   flex-shrink: 0;
 }

@@ -1053,50 +1053,72 @@ export function OrderForm({
                 onInvalidChange={setInvalidDate}
                 required
               />
-              <PickerField
-                label="Party"
-                value={party}
-                options={partyOptions}
-                placeholder="Choose party"
-                error={errors.partyId}
-                required
-                onChange={(id) => {
-                  setParty(id);
-                  clearError("partyId");
-                  if (id !== party) {
-                    // A just-quick-added party keeps the location its add
-                    // created; switching to any other party clears it.
-                    const added =
-                      id === null
-                        ? undefined
-                        : quickAddLocationIds.current.get(id);
-                    if (id !== null && added !== undefined) {
-                      quickAddLocationIds.current.delete(id);
-                      setLocation(added);
-                    } else {
-                      setLocation(null);
+              <div className="party-address-pair">
+                <PickerField
+                  label="Party"
+                  value={party}
+                  options={partyOptions}
+                  placeholder="Choose party"
+                  error={errors.partyId}
+                  required
+                  onChange={(id) => {
+                    setParty(id);
+                    clearError("partyId");
+                    if (id !== party) {
+                      // A just-quick-added party keeps the location its add
+                      // created; switching to any other party clears it.
+                      const added =
+                        id === null
+                          ? undefined
+                          : quickAddLocationIds.current.get(id);
+                      if (id !== null && added !== undefined) {
+                        quickAddLocationIds.current.delete(id);
+                        setLocation(added);
+                      } else {
+                        setLocation(null);
+                      }
                     }
+                  }}
+                  addLabel="Add party"
+                  onAdd={async (name) => {
+                    // addParty patches the full record, locations included,
+                    // into the master-list cache, so the new address is
+                    // selectable without a refetch.
+                    const created = await addParty(name, quickAddAddress);
+                    setQuickAddAddress("");
+                    const locationId = created.locations[0]?.id;
+                    if (locationId)
+                      quickAddLocationIds.current.set(created.id, locationId);
+                    return created.id;
+                  }}
+                  addExtraField={{
+                    label: "Delivery address",
+                    value: quickAddAddress,
+                    onChange: setQuickAddAddress,
+                    maxLength: 1000,
+                  }}
+                />
+                <PickerField
+                  label="Delivery address"
+                  value={location}
+                  options={locationOptions}
+                  placeholder={
+                    !party
+                      ? "Choose party first"
+                      : locationOptions.length === 0 && partyQuery.isPending
+                        ? "Loading addresses…"
+                        : locationOptions.length === 0
+                          ? "No saved addresses"
+                          : "None"
                   }
-                }}
-                addLabel="Add party"
-                onAdd={async (name) => {
-                  // addParty patches the full record, locations included,
-                  // into the master-list cache, so the new address is
-                  // selectable without a refetch.
-                  const created = await addParty(name, quickAddAddress);
-                  setQuickAddAddress("");
-                  const locationId = created.locations[0]?.id;
-                  if (locationId)
-                    quickAddLocationIds.current.set(created.id, locationId);
-                  return created.id;
-                }}
-                addExtraField={{
-                  label: "Delivery address",
-                  value: quickAddAddress,
-                  onChange: setQuickAddAddress,
-                  maxLength: 1000,
-                }}
-              />
+                  optional={locationOptions.length > 0}
+                  disabled={
+                    !party ||
+                    (locationOptions.length === 0 && partyQuery.isPending)
+                  }
+                  onChange={setLocation}
+                />
+              </div>
               <DateField
                 key={`due:${currentOrder?.revision ?? "new"}`}
                 label="Due / Delivery date"
@@ -1110,16 +1132,6 @@ export function OrderForm({
                 onInvalidChange={setInvalidDue}
               />
             </div>
-            {locationOptions.length > 0 && (
-              <PickerField
-                label="Delivery address"
-                value={location}
-                options={locationOptions}
-                placeholder="None"
-                optional
-                onChange={setLocation}
-              />
-            )}
             {duplicates.length > 0 && (
               <ScreenNotice tone="warning">
                 Possible duplicate:{" "}

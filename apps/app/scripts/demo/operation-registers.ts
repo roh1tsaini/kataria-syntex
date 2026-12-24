@@ -546,6 +546,30 @@ export function demoOperationRegisters(
     throw new RegisterError("invalid_request", 400);
   }
 
+  function resolveDemoDeliveryLocation(
+    partyId: string,
+    deliveryLocationId: string | null,
+    allowDeletedParty: boolean,
+    options: { allowMissing?: boolean; fallbackLabel?: string } = {},
+  ) {
+    if (!deliveryLocationId) return "";
+    const { master } = findDemoParty(partyId);
+    const fallback =
+      !master && allowDeletedParty
+        ? deletedOrActiveMaster(partyId, "party")
+        : null;
+    const partyMaster =
+      master ?? (fallback?.kind === "party" ? fallback : null);
+    const location = partyMaster?.locations.find(
+      (loc) => loc.id === deliveryLocationId,
+    );
+    if (!location) {
+      if (options.allowMissing) return options.fallbackLabel ?? "";
+      throw new RegisterError("invalid_request", 400);
+    }
+    return location.address;
+  }
+
   function resolveOrderNo(
     companyId: string,
     orderId: string | null,
@@ -1128,6 +1152,7 @@ export function demoOperationRegisters(
         record.financialYear,
         record.jobWorkerName,
         record.orderNo,
+        record.deliveryLocationLabel,
         record.remarks,
         record.dueDate ?? "",
         ...record.rows.flatMap((r) => [
@@ -1148,6 +1173,7 @@ export function demoOperationRegisters(
         record.jobWorkerName,
         record.workerChallanNo,
         record.orderNo,
+        record.deliveryLocationLabel,
         record.remarks,
         ...record.rows.flatMap((r) => [
           r.lotNo,
@@ -1283,6 +1309,11 @@ export function demoOperationRegisters(
   ): JobWorkSendRecord {
     const fields = {
       ...input.fields,
+      deliveryLocationLabel: resolveDemoDeliveryLocation(
+        input.fields.jobWorkerId,
+        input.fields.deliveryLocationId,
+        previous?.jobWorkerId === input.fields.jobWorkerId,
+      ),
       orderNo: resolveOrderNo(
         input.fields.companyId,
         input.fields.orderId,
@@ -1321,6 +1352,11 @@ export function demoOperationRegisters(
   ): JobWorkReceiveRecord {
     const fields = {
       ...input.fields,
+      deliveryLocationLabel: resolveDemoDeliveryLocation(
+        input.fields.jobWorkerId,
+        input.fields.deliveryLocationId,
+        previous?.jobWorkerId === input.fields.jobWorkerId,
+      ),
       orderNo: resolveOrderNo(
         input.fields.companyId,
         input.fields.orderId,
@@ -1631,9 +1667,21 @@ export function demoOperationRegisters(
               : undefined,
           }),
         };
-      } else if (isSend(restored) && isSend(row.record)) {
+      } else if (isSend(restored)) {
+        restored = {
+          ...restored,
+          deliveryLocationLabel: resolveDemoDeliveryLocation(
+            restored.jobWorkerId,
+            restored.deliveryLocationId,
+            true,
+            {
+              allowMissing: true,
+              fallbackLabel: restored.deliveryLocationLabel,
+            },
+          ),
+        };
         // A restored send keeps its worker and rows while receives link it.
-        assertSendEditSafe(row.record, restored);
+        if (isSend(row.record)) assertSendEditSafe(row.record, restored);
       } else if (isReceive(restored)) {
         const linkedSends = validateSendLinks(
           restored.companyId,
@@ -1643,6 +1691,15 @@ export function demoOperationRegisters(
         );
         restored = {
           ...restored,
+          deliveryLocationLabel: resolveDemoDeliveryLocation(
+            restored.jobWorkerId,
+            restored.deliveryLocationId,
+            true,
+            {
+              allowMissing: true,
+              fallbackLabel: restored.deliveryLocationLabel,
+            },
+          ),
           sendLinks: linkedSends.map((send) => ({
             sendId: send.id,
             sendNo: send.sendNo,

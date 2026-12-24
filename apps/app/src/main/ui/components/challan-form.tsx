@@ -69,6 +69,10 @@ import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
+import {
+  DeliveryAddressField,
+  NONE_LOCATION,
+} from "@/ui/components/delivery-address-field";
 import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
@@ -97,7 +101,6 @@ import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import { fmtInt } from "@kataria-syntex/shared/format";
 
-const NONE_LOCATION = "__none__";
 const SERIES_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
 /** Retired return series that stays reserved for new records but remains
  *  editable on legacy records that already store it. */
@@ -1020,16 +1023,6 @@ export function ChallanForm({
     partyId,
     deliveryLocationId,
   ]);
-  const locationSelectItems = useMemo(
-    () => [
-      { value: NONE_LOCATION, label: "Use party address" },
-      ...partyLocations.map((location) => ({
-        value: location.id,
-        label: location.address,
-      })),
-    ],
-    [partyLocations],
-  );
   // While parties load, a reopened draft keeps its saved location; a location
   // missing from the party's list falls back to the party address.
   const activeLocationId =
@@ -1662,24 +1655,33 @@ export function ChallanForm({
             </FieldDescription>
           </Field>
 
-          <PickerField
-            label="Party"
-            value={partyId}
-            options={partyOptions}
-            placeholder="Choose party"
-            error={headerErrors.partyId}
-            required
-            addLabel="Add party"
-            onAdd={(name) => addParty(name).then((party) => party.id)}
-            onChange={(id) => {
-              setPartyId(id);
-              setHeaderErrors((current) => ({
-                ...current,
-                partyId: undefined,
-              }));
-              if (id !== partyId) setDeliveryLocationId(NONE_LOCATION);
-            }}
-          />
+          <div className="party-address-pair">
+            <PickerField
+              label="Party"
+              value={partyId}
+              options={partyOptions}
+              placeholder="Choose party"
+              error={headerErrors.partyId}
+              required
+              addLabel="Add party"
+              onAdd={(name) => addParty(name).then((party) => party.id)}
+              onChange={(id) => {
+                setPartyId(id);
+                setHeaderErrors((current) => ({
+                  ...current,
+                  partyId: undefined,
+                }));
+                if (id !== partyId) setDeliveryLocationId(NONE_LOCATION);
+              }}
+            />
+            <DeliveryAddressField
+              labelId={locationLabelId}
+              partyId={partyId}
+              locations={partyLocations}
+              value={activeLocationId}
+              onChange={setDeliveryLocationId}
+            />
+          </div>
           {challanType !== "custom" && (
             <PickerField
               label="Order"
@@ -1755,31 +1757,6 @@ export function ChallanForm({
               </FieldDescription>
             </Field>
           </div>
-        )}
-
-        {partyLocations.length > 0 && (
-          <Field>
-            <FieldLabel id={locationLabelId}>Delivery address</FieldLabel>
-            <Select
-              items={locationSelectItems}
-              value={activeLocationId}
-              onValueChange={(value) =>
-                setDeliveryLocationId(value ?? NONE_LOCATION)
-              }
-              sheetTitle="Delivery address"
-            >
-              <SelectTrigger aria-labelledby={locationLabelId} layout="field">
-                <SelectValue className="min-w-0 truncate" />
-              </SelectTrigger>
-              <SelectContent>
-                {locationSelectItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
         )}
 
         <div className="job-section">

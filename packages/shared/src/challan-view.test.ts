@@ -21,6 +21,8 @@ const record: JobWorkSendRecord = {
   jobWorkerName: "Shree Dyers",
   orderId: null,
   orderNo: "ORD-7",
+  deliveryLocationId: null,
+  deliveryLocationLabel: "",
   remarks: "Dye deep",
   closedManually: false,
   rows: [
@@ -76,6 +78,52 @@ describe("job work send print view", () => {
       color: "Coffee",
       lotNo: "L1",
     });
+  });
+
+  test("prints the job worker delivery address with the saved label as fallback", () => {
+    const worker = {
+      kind: "party" as const,
+      id: "worker",
+      name: "Shree Dyers",
+      address: "Surat",
+      gstin: "",
+      mobile: "",
+      locations: [{ id: "loc1", address: "Unit 1, GIDC" }],
+      jobWorker: null,
+      city: "",
+      state: "",
+    };
+    expect(
+      jobWorkSendView(
+        {
+          ...record,
+          deliveryLocationId: "loc1",
+          deliveryLocationLabel: "Saved label",
+        },
+        { ...sources, jobWorker: worker },
+      ).deliveryAt,
+    ).toEqual({ address: "Unit 1, GIDC" });
+    expect(
+      jobWorkSendView(
+        {
+          ...record,
+          deliveryLocationId: "removed-loc",
+          deliveryLocationLabel: "Saved label",
+        },
+        { ...sources, jobWorker: worker },
+      ).deliveryAt,
+    ).toEqual({ address: "Saved label" });
+    expect(
+      jobWorkSendView(
+        {
+          ...record,
+          deliveryLocationId: "loc1",
+          deliveryLocationLabel: "Saved label",
+        },
+        sources,
+      ).deliveryAt,
+    ).toEqual({ address: "Saved label" });
+    expect(jobWorkSendView(record, sources).deliveryAt).toBeNull();
   });
 
   test("adds a triplicate when asked", () => {

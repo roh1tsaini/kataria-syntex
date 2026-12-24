@@ -129,7 +129,10 @@ export type ChallanPrintSources = {
 };
 
 function resolveDeliveryAt(
-  record: ChallanRecord,
+  record: {
+    deliveryLocationId: string | null;
+    deliveryLocationLabel: string;
+  },
   party: PartyMaster | null,
 ): { address: string } | null {
   const location = record.deliveryLocationId
@@ -200,7 +203,7 @@ export function jobWorkSendView(
     financialYear: record.financialYear || financialYearLabel(record.date),
     firm,
     party: partyFromMaster(jobWorker, record.jobWorkerName),
-    deliveryAt: null,
+    deliveryAt: resolveDeliveryAt(record, jobWorker),
     orderNo: record.orderNo,
     remarks: record.remarks,
     rows: challanViewRows(record.rows, sources.colors),

@@ -334,6 +334,12 @@ export function jobWorkSendFields(data: JobWorkSendRecord): DiffField[] {
       value: data.jobWorkerName,
       identity: data.jobWorkerId,
     },
+    diffField(
+      "location",
+      "Delivery address",
+      data.deliveryLocationLabel,
+      data.deliveryLocationId ?? "",
+    ),
     diffField("order", "Order", data.orderNo, data.orderId ?? ""),
     diffField(
       "dueDate",
@@ -394,6 +400,12 @@ export function jobWorkReceiveFields(data: JobWorkReceiveRecord): DiffField[] {
       value: data.jobWorkerName,
       identity: data.jobWorkerId,
     },
+    diffField(
+      "location",
+      "Delivery address",
+      data.deliveryLocationLabel,
+      data.deliveryLocationId ?? "",
+    ),
     diffField("workerChallanNo", "Worker challan no", data.workerChallanNo),
     diffField("order", "Order", data.orderNo, data.orderId ?? ""),
     diffField(

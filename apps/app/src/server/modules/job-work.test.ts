@@ -152,6 +152,13 @@ function referenceDatabase(tables: Record<string, Row[]>) {
           const id = (idMatch[1] ?? "").replace(/''/g, "'");
           selected = selected.filter((row) => row.id === id);
         }
+        const partyMatch = new RegExp(
+          `\`${table}\`\\.\`party_id\` = '((?:[^']|'')*)'`,
+        ).exec(query);
+        if (partyMatch) {
+          const partyId = (partyMatch[1] ?? "").replace(/''/g, "'");
+          selected = selected.filter((row) => row.party_id === partyId);
+        }
       }
       return Response.json(
         {
@@ -1147,6 +1154,187 @@ describe("job work saves", () => {
         ),
       ),
     ).toBe(false);
+  });
+
+  test("a send and a receive save the job worker's delivery address from the saved location", async () => {
+    const locations = [
+      { id: "loc-1", party_id: "worker-1", address: "Unit 1, GIDC" },
+    ];
+    const sendInput = jobWorkSendSaveSchema.parse({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: company,
+        date: "2026-11-26",
+        jobWorkerId: "worker-1",
+        jobWorkerName: "Forged",
+        deliveryLocationId: "loc-1",
+        deliveryLocationLabel: "Forged address",
+        rows: [
+          {
+            key: "row-1",
+            boxNo: "",
+            lotNo: "LOT-1",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "5",
+            grossKg: "8",
+            lessKg: "0",
+          },
+        ],
+      },
+    });
+    const sendData = referenceDatabase({ ...authority, locations });
+    await expect(
+      saveOperationRecord(
+        sendData.db,
+        auth,
+        { kind: "job_work_send", input: sendInput },
+        null,
+        opRef,
+      ),
+    ).resolves.toMatchObject({ id: expect.any(String) });
+    const sendInsert = sendData.queries.find((query) =>
+      query.startsWith("insert into `operation_records`"),
+    );
+    expect(sendInsert).toContain("Unit 1, GIDC");
+    expect(sendInsert).not.toContain("Forged address");
+    expect(
+      sendData.queries.find((query) => query.includes("from `locations`")),
+    ).toContain("for update");
+
+    const receiveInput = jobWorkReceiveSaveSchema.parse({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: company,
+        date: "2026-11-26",
+        jobWorkerId: "worker-1",
+        jobWorkerName: "Forged",
+        deliveryLocationId: "loc-1",
+        deliveryLocationLabel: "Forged address",
+        rows: [
+          {
+            key: "row-1",
+            boxNo: "BOX-1",
+            lotNo: "LOT-1",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "5",
+            grossKg: "8",
+            baseTareKg: "",
+            lessKg: null,
+            isReject: false,
+            rejectNote: "",
+          },
+        ],
+      },
+    });
+    const receiveData = referenceDatabase({ ...authority, locations });
+    await expect(
+      saveOperationRecord(
+        receiveData.db,
+        auth,
+        { kind: "job_work_receive", input: receiveInput },
+        null,
+        opRef,
+      ),
+    ).resolves.toMatchObject({ id: expect.any(String) });
+    const receiveInsert = receiveData.queries.find((query) =>
+      query.startsWith("insert into `operation_records`"),
+    );
+    expect(receiveInsert).toContain("Unit 1, GIDC");
+    expect(receiveInsert).not.toContain("Forged address");
+  });
+
+  test("a job work save rejects a delivery address that belongs to another party", async () => {
+    const locations = [
+      { id: "loc-other", party_id: "worker-2", address: "Other address" },
+    ];
+    const input = jobWorkSendSaveSchema.parse({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: company,
+        date: "2026-11-26",
+        jobWorkerId: "worker-1",
+        jobWorkerName: "Rainbow Dyeing",
+        deliveryLocationId: "loc-other",
+        rows: [
+          {
+            key: "row-1",
+            boxNo: "",
+            lotNo: "LOT-1",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "5",
+            grossKg: "8",
+            lessKg: "0",
+          },
+        ],
+      },
+    });
+    const data = referenceDatabase({ ...authority, locations });
+    await expect(
+      saveOperationRecord(
+        data.db,
+        auth,
+        { kind: "job_work_send", input },
+        null,
+        opRef,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    expect(
+      data.queries.some((query) =>
+        query.startsWith("insert into `operation_records`"),
+      ),
+    ).toBe(false);
+  });
+
+  test("version restore keeps a send's saved delivery label when the location was removed", async () => {
+    const live = send({ revision: 2, remarks: "Current" });
+    const snapshotSend = send({
+      remarks: "Old",
+      deliveryLocationId: "removed-loc",
+      deliveryLocationLabel: "Saved address",
+    });
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const data = referenceDatabase({
+      ...authority,
+      parties: [{ id: "worker-1", name: "Rainbow Dyeing", deleted_at: recent }],
+      operation_records: [
+        {
+          id: live.id,
+          kind: "job_work_send",
+          company_id: company,
+          date: live.date,
+          data: JSON.stringify(live),
+          updated_at: at,
+          deleted_at: null,
+        },
+      ],
+      history: [{ data: JSON.stringify(snapshotSend), before_data: null, at }],
+    });
+    await expect(
+      restoreOperationVersion(
+        data.db,
+        auth,
+        "job_work_send",
+        company,
+        live.id,
+        1,
+      ),
+    ).resolves.toEqual({ id: live.id });
+    const update = data.queries.find((query) =>
+      query.startsWith("update `operation_records`"),
+    );
+    expect(update).toContain("Saved address");
   });
 
   test("editing a send keeps an unchanged binned job worker but rejects switching to another binned one", async () => {

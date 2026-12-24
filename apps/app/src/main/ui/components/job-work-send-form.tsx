@@ -60,6 +60,10 @@ import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
+import {
+  DeliveryAddressField,
+  NONE_LOCATION,
+} from "@/ui/components/delivery-address-field";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
@@ -271,7 +275,10 @@ export async function printJobWorkSendSlip(
     companyName,
     jobWorker:
       parties.find((row) => row.id === record.jobWorkerId) ??
-      savedPartyMaster(record.jobWorkerId, record.jobWorkerName),
+      savedPartyMaster(record.jobWorkerId, record.jobWorkerName, {
+        id: record.deliveryLocationId ?? "",
+        label: record.deliveryLocationLabel,
+      }),
     colors: colorMap(colors),
     // The JW1 series prints its own terms when set; blank prints no terms.
     seriesTerms: terms || null,
@@ -656,6 +663,10 @@ export function JobWorkSendForm({
     ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
+  const partyMastersQuery = useQuery({
+    ...masterListQuery(account, "party"),
+    enabled: Boolean(account),
+  });
   const orderPicker = useOrderOptions(companyId);
 
   const jobWorkerOptions = useMemo<PickerOption[]>(() => {
@@ -715,6 +726,11 @@ export function JobWorkSendForm({
   const [jobWorkerId, setJobWorkerId] = useState<string | null>(
     draftFields?.jobWorkerId ?? initialDraft?.jobWorkerId ?? null,
   );
+  const [deliveryLocationId, setDeliveryLocationId] = useState<string>(
+    draftFields?.deliveryLocationId ??
+      initialDraft?.deliveryLocationId ??
+      NONE_LOCATION,
+  );
   const [orderId, setOrderId] = useState<string | null>(
     draftFields?.orderId ?? initialDraft?.orderId ?? initialOrderId ?? null,
   );
@@ -769,6 +785,54 @@ export function JobWorkSendForm({
         ? []
         : [createSendRow()];
   });
+  const selectedWorkerRecord = useMemo(
+    () =>
+      (partyMastersQuery.data?.records ?? []).find(
+        (record) => record.kind === "party" && record.id === jobWorkerId,
+      ),
+    [partyMastersQuery.data, jobWorkerId],
+  );
+  const workerLocations = useMemo(() => {
+    if (selectedWorkerRecord?.kind === "party")
+      return selectedWorkerRecord.locations;
+    const savedLocationId =
+      draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId;
+    const savedLocationLabel =
+      draftFields?.deliveryLocationLabel ?? initialDraft?.deliveryLocationLabel;
+    const savedWorkerId = draftFields?.jobWorkerId ?? initialDraft?.jobWorkerId;
+    if (
+      savedLocationId &&
+      savedLocationLabel &&
+      jobWorkerId === savedWorkerId &&
+      deliveryLocationId === savedLocationId
+    ) {
+      return [{ id: savedLocationId, address: savedLocationLabel }];
+    }
+    return [];
+  }, [
+    selectedWorkerRecord,
+    draftFields?.deliveryLocationId,
+    draftFields?.deliveryLocationLabel,
+    draftFields?.jobWorkerId,
+    initialDraft,
+    jobWorkerId,
+    deliveryLocationId,
+  ]);
+  const activeLocationId =
+    !partyMastersQuery.isSuccess ||
+    workerLocations.some((loc) => loc.id === deliveryLocationId)
+      ? deliveryLocationId
+      : NONE_LOCATION;
+  const selectedLocation =
+    workerLocations.find((loc) => loc.id === activeLocationId) ?? null;
+  const locationLabel =
+    selectedLocation?.address ??
+    (activeLocationId ===
+    (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
+      ? (draftFields?.deliveryLocationLabel ??
+        initialDraft?.deliveryLocationLabel ??
+        "")
+      : "");
   const [headerErrors, setHeaderErrors] = useState<{
     date?: string;
     dueDate?: string;
@@ -802,8 +866,28 @@ export function JobWorkSendForm({
   }, [orderId, orderNo, orderOptions, orderDetail.data]);
 
   const snapshot = useMemo(
-    () => [date, dueDate, jobWorkerId, orderId, orderNo, remarks, rows, reason],
-    [date, dueDate, jobWorkerId, orderId, orderNo, remarks, rows, reason],
+    () => [
+      date,
+      dueDate,
+      jobWorkerId,
+      deliveryLocationId,
+      orderId,
+      orderNo,
+      remarks,
+      rows,
+      reason,
+    ],
+    [
+      date,
+      dueDate,
+      jobWorkerId,
+      deliveryLocationId,
+      orderId,
+      orderNo,
+      remarks,
+      rows,
+      reason,
+    ],
   );
   const [baseline, setBaseline] = useState(snapshot);
   // A deep-link prefill is the draft's starting point, not an unsaved change:
@@ -824,6 +908,7 @@ export function JobWorkSendForm({
   const printAfterSave = useRef(false);
   const remarksId = useId();
   const reasonId = useId();
+  const locationLabelId = useId();
 
   const totals = useMemo(() => {
     let totalBags = 0;
@@ -956,6 +1041,10 @@ export function JobWorkSendForm({
       jobWorkerName,
       orderId,
       orderNo: orderId ? orderNo : "",
+      deliveryLocationId:
+        activeLocationId === NONE_LOCATION ? null : activeLocationId,
+      deliveryLocationLabel:
+        activeLocationId === NONE_LOCATION ? "" : locationLabel,
       remarks: remarks.trim(),
       closedManually: initialDraft?.closedManually ?? false,
       rows: rows.map((row) => ({
@@ -1043,6 +1132,10 @@ export function JobWorkSendForm({
       jobWorkerName,
       orderId,
       orderNo: orderId ? orderNo : "",
+      deliveryLocationId:
+        activeLocationId === NONE_LOCATION ? null : activeLocationId,
+      deliveryLocationLabel:
+        activeLocationId === NONE_LOCATION ? "" : locationLabel,
       remarks: remarks.trim(),
       closedManually: initialDraft?.closedManually ?? false,
       rows: rows.map((row) => ({
@@ -1212,23 +1305,33 @@ export function JobWorkSendForm({
               }));
             }}
           />
-          <PickerField
-            label="Job worker"
-            value={jobWorkerId}
-            options={jobWorkerOptions}
-            placeholder="Choose job worker"
-            error={headerErrors.jobWorkerId}
-            required
-            addLabel="Add job worker"
-            onAdd={(name) => addParty(name).then((party) => party.id)}
-            onChange={(id) => {
-              setJobWorkerId(id);
-              setHeaderErrors((current) => ({
-                ...current,
-                jobWorkerId: undefined,
-              }));
-            }}
-          />
+          <div className="party-address-pair">
+            <PickerField
+              label="Job worker"
+              value={jobWorkerId}
+              options={jobWorkerOptions}
+              placeholder="Choose job worker"
+              error={headerErrors.jobWorkerId}
+              required
+              addLabel="Add job worker"
+              onAdd={(name) => addParty(name).then((party) => party.id)}
+              onChange={(id) => {
+                setJobWorkerId(id);
+                setHeaderErrors((current) => ({
+                  ...current,
+                  jobWorkerId: undefined,
+                }));
+                if (id !== jobWorkerId) setDeliveryLocationId(NONE_LOCATION);
+              }}
+            />
+            <DeliveryAddressField
+              labelId={locationLabelId}
+              partyId={jobWorkerId}
+              locations={workerLocations}
+              value={activeLocationId}
+              onChange={setDeliveryLocationId}
+            />
+          </div>
           <PickerField
             label="Order"
             value={orderId}
