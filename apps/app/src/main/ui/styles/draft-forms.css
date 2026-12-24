@@ -401,9 +401,6 @@
   .entry-table.challan-entry-table thead th {
     padding-block: var(--space-2);
   }
-  .challan-entry-table thead th.entry-th-required::after {
-    content: "\00a0*";
-  }
   .challan-entry-table td .ui-input,
   .challan-entry-table td .ui-select-trigger,
   .challan-entry-table td [data-slot="combobox-trigger"] {

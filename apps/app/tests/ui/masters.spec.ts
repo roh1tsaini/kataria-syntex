@@ -1528,6 +1528,7 @@ test("the color book form keeps only a name and saves and renames a color", asyn
 
 test("tare item master saves a kg weight and applies-to choice without a gram toggle", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/masters?list=tare_item");
   await page
@@ -1536,7 +1537,8 @@ test("tare item master saves a kg weight and applies-to choice without a gram to
   const form = page.locator('[data-work-page="master-form"]');
   // A tare item holds a name, a kg weight and what it applies to: no item
   // type, tube material, active toggle, gram input or weight-unit switch.
-  await expect(form.getByLabel("Name", { exact: true })).toBeVisible();
+  const name = form.getByLabel("Name", { exact: true });
+  await expect(name).toBeVisible();
   const weight = form.getByRole("textbox", {
     name: "Weight (kg)",
     exact: true,
@@ -1546,21 +1548,62 @@ test("tare item master saves a kg weight and applies-to choice without a gram to
   await expect(
     form.getByText("Leave blank for 0 kg.", { exact: true }),
   ).toHaveCount(0);
-  const appliesTo = form.getByRole("group", {
+  // Required labels keep their required state without a visible star.
+  const nameLabel = form
+    .locator('[data-slot="field-label"]', { hasText: "Name" })
+    .first();
+  await expect(nameLabel).toHaveAttribute("data-required", "true");
+  await expect
+    .poll(() =>
+      nameLabel.evaluate(
+        (element) => getComputedStyle(element, "::after").content,
+      ),
+    )
+    .toBe("none");
+  // The short form uses the compact dialog width, pairs Name with Weight on
+  // wide and stacks them on a phone, with Applies to below.
+  const dialogBox = await form.boundingBox();
+  const nameBox = await name.boundingBox();
+  const weightBox = await weight.boundingBox();
+  const appliesTo = form.getByRole("radiogroup", {
     name: "Applies to",
     exact: true,
   });
   await expect(appliesTo).toBeVisible();
-  const perCone = appliesTo.getByRole("button", {
+  const appliesBox = await appliesTo.boundingBox();
+  expect(dialogBox).not.toBeNull();
+  expect(nameBox).not.toBeNull();
+  expect(weightBox).not.toBeNull();
+  expect(appliesBox).not.toBeNull();
+  if (dialogBox && nameBox && weightBox && appliesBox) {
+    if (isMobile) {
+      expect(weightBox.y).toBeGreaterThan(nameBox.y + nameBox.height - 1);
+    } else {
+      expect(dialogBox.width).toBeLessThanOrEqual(512);
+      expect(dialogBox.width).toBeGreaterThanOrEqual(448);
+      expect(Math.abs(weightBox.y - nameBox.y)).toBeLessThan(8);
+    }
+    expect(appliesBox.y).toBeGreaterThan(
+      Math.max(nameBox.y + nameBox.height, weightBox.y + weightBox.height) - 1,
+    );
+  }
+  const perCone = appliesTo.getByRole("radio", {
     name: "Per cone",
     exact: true,
   });
-  const perRow = appliesTo.getByRole("button", {
+  const perRow = appliesTo.getByRole("radio", {
     name: "Per row",
     exact: true,
   });
-  await expect(perCone).toHaveAttribute("aria-pressed", "true");
-  await expect(perRow).toHaveAttribute("aria-pressed", "false");
+  await expect(perCone).toBeChecked();
+  await expect(perRow).not.toBeChecked();
+  // The tick-wise choice keeps native radio keyboard behavior.
+  await perCone.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(perRow).toBeChecked();
+  await expect(perCone).not.toBeChecked();
+  await perCone.click();
+  await expect(perCone).toBeChecked();
   await expect(
     form.getByRole("group", { name: "Weight unit", exact: true }),
   ).toHaveCount(0);
@@ -1587,11 +1630,11 @@ test("tare item master saves a kg weight and applies-to choice without a gram to
   ]) {
     await expect(form.getByText(gone, { exact: false })).toHaveCount(0);
   }
-  await form.getByLabel("Name", { exact: true }).fill("Measured tube");
+  await name.fill("Measured tube");
   await weight.fill("0.025");
   await perRow.click();
-  await expect(perRow).toHaveAttribute("aria-pressed", "true");
-  await expect(perCone).toHaveAttribute("aria-pressed", "false");
+  await expect(perRow).toBeChecked();
+  await expect(perCone).not.toBeChecked();
   await fits(page);
   await form.getByRole("button", { name: "Add tare item" }).click();
   await expect(form).not.toBeVisible();
@@ -1608,9 +1651,9 @@ test("tare item master saves a kg weight and applies-to choice without a gram to
   ).toHaveValue("0.025");
   await expect(
     edit
-      .getByRole("group", { name: "Applies to", exact: true })
-      .getByRole("button", { name: "Per row", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+      .getByRole("radiogroup", { name: "Applies to", exact: true })
+      .getByRole("radio", { name: "Per row", exact: true }),
+  ).toBeChecked();
   await edit.getByRole("button", { name: "Close", exact: true }).click();
   await expect(edit).toBeHidden();
 
@@ -2525,9 +2568,9 @@ test("entry pickers list quality and color names, and the tare strip lists every
     .fill("0.042");
   await expect(
     tare
-      .getByRole("group", { name: "Applies to", exact: true })
-      .getByRole("button", { name: "Per cone", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+      .getByRole("radiogroup", { name: "Applies to", exact: true })
+      .getByRole("radio", { name: "Per cone", exact: true }),
+  ).toBeChecked();
   await fits(page);
   await tare.getByRole("button", { name: "Add tare item" }).click();
   await expect(tare).not.toBeVisible();

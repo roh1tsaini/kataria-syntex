@@ -724,13 +724,6 @@
     vertical-align: bottom;
     overflow-wrap: break-word;
   }
-  /* A quiet asterisk marks a required column; the header text already names
-   * the field, so the mark stays decorative. */
-  .entry-table thead th.entry-th-required::after {
-    content: " *";
-    color: var(--muted-foreground);
-  }
-
   /* Top-aligned cells: an inline FieldError under one input never pushes the
    * neighbouring inputs down. The cell padding doubles as ring room: it keeps
    * focus rings and forced-colors outlines clear of the scroll wrap's edge,
@@ -1065,9 +1058,6 @@
   .entry-table.order-entry-table thead th:last-child,
   .entry-table.order-entry-table tbody tr > td:last-child {
     padding-inline-end: var(--space-2);
-  }
-  .order-entry-table thead th.entry-th-required::after {
-    content: "\00a0*";
   }
   .order-entry-table td .ui-input,
   .order-entry-table td .ui-select-trigger,

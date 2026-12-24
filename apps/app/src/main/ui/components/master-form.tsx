@@ -133,6 +133,7 @@ export function MasterFormPage({
         className="master-dialog"
         showCloseButton={false}
         data-work-page="master-form"
+        data-kind={kind}
         aria-describedby={undefined}
       >
         {dialog}

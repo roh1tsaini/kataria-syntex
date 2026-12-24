@@ -9,11 +9,16 @@
    phone bottom island on narrow. The chrome follows the settings dialog:
    edge-to-edge header and footer hairlines around a scrolling body. The window
    reads the shared --form-dialog-w token (780px), the same width every
-   dialog-hosted form uses, instead of a local override. */
+   dialog-hosted form uses; the short Tare items form overrides it to the
+   compact form width. */
 .master-dialog {
   --form-dialog-max-h: 46rem;
   gap: 0;
   padding: 0;
+}
+
+.master-dialog[data-kind="tare_item"] {
+  --form-dialog-w: 32rem;
 }
 
 .master-dialog-header {
@@ -85,6 +90,63 @@
 
 .master-field-grid > * {
   min-width: 0;
+}
+
+/* A tick-wise single choice: each option is a full-width row with the shared
+   checkbox tick, so the selected option shows a check mark and never relies
+   on color alone. */
+.tick-choice-list {
+  display: grid;
+  gap: var(--space-inline);
+}
+
+.tick-choice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-inline);
+  min-height: max(var(--control-h), var(--touch-min));
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-inner);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .tick-choice-row:hover {
+    border-color: var(--ring);
+  }
+  .tick-choice-row:has(input:checked):hover {
+    border-color: var(--primary-hover);
+  }
+}
+
+.tick-choice-row:is(:active, :has(input:active)) {
+  border-color: var(--ring);
+  background: var(--surface-active);
+}
+
+.tick-choice-row:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.tick-choice-label {
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+@media (forced-colors: active) {
+  .tick-choice-row {
+    border-color: CanvasText;
+  }
+  .tick-choice-row:has(input:checked) {
+    border-color: Highlight;
+  }
 }
 
 /* Phone numbers repeat as plain inline rows inside their labelled group. */

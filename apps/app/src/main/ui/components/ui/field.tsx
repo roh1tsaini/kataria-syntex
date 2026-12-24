@@ -21,7 +21,7 @@ function FieldLabel({
   required = false,
   ...props
 }: React.ComponentProps<typeof Label> & {
-  /** Adds the quiet required mark beside the label text. */
+  /** Marks the label as belonging to a required field. */
   required?: boolean;
 }) {
   return (

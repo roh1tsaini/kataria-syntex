@@ -1914,19 +1914,13 @@ export function JobWorkReceiveForm({
                     <th scope="col" className="entry-col-code">
                       Lot #
                     </th>
-                    <th
-                      scope="col"
-                      className="entry-th-required entry-col-picker"
-                    >
+                    <th scope="col" className="entry-col-picker">
                       Denier / quality
                     </th>
                     <th scope="col" className="entry-col-picker">
                       Color
                     </th>
-                    <th
-                      scope="col"
-                      className="entry-th-required entry-th-num entry-col-num"
-                    >
+                    <th scope="col" className="entry-th-num entry-col-num">
                       Gross weight (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">

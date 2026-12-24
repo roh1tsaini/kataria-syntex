@@ -14,16 +14,13 @@ import {
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
 import { Button } from "@/ui/components/ui/button";
+import { Radio } from "@/ui/components/ui/checkbox";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { WeightInput } from "@/ui/components/weight-input";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
 import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -396,7 +393,7 @@ export function MasterFields({
       : rows.findIndex((row) => row.id === sheet.id);
   return (
     <div className="master-fields">
-      {nameField}
+      {value.kind !== "tare_item" && nameField}
       {value.kind === "company" && (
         <>
           <TextField
@@ -547,9 +544,7 @@ export function MasterFields({
                     <thead>
                       <tr>
                         <th scope="col">#</th>
-                        <th scope="col" className="entry-th-required">
-                          Address
-                        </th>
+                        <th scope="col">Address</th>
                         <th scope="col" className="entry-th-actions">
                           <span className="sr-only">Actions</span>
                         </th>
@@ -694,40 +689,43 @@ export function MasterFields({
         </>
       )}
       {value.kind === "tare_item" && (
-        <div className="master-field-grid">
-          <WeightNumberField
-            label="Weight (kg)"
-            value={value.weightKg}
-            onChange={(weightKg) => onChange({ ...value, weightKg })}
-            error={errors.weightKg}
-          />
+        <>
+          <div className="master-field-grid">
+            {nameField}
+            <WeightNumberField
+              label="Weight (kg)"
+              value={value.weightKg}
+              onChange={(weightKg) => onChange({ ...value, weightKg })}
+              error={errors.weightKg}
+            />
+          </div>
           <Field data-invalid={Boolean(errors.appliesTo) || undefined}>
             <FieldLabel id={appliesToId}>Applies to</FieldLabel>
-            <SlidingChoiceGroup
-              role="group"
+            <div
+              role="radiogroup"
               aria-labelledby={appliesToId}
-              className="segmented-choice"
+              className="tick-choice-list"
             >
               {TARE_APPLIES_TO.map((option) => {
                 const active = value.appliesTo === option;
                 return (
-                  <Button
-                    key={option}
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={active}
-                    data-choice-item=""
-                    onClick={() => onChange({ ...value, appliesTo: option })}
-                  >
-                    <SlidingChoiceIndicator active={active} />
-                    {TARE_APPLIES_TO_LABELS[option]}
-                  </Button>
+                  <label key={option} className="tick-choice-row">
+                    <Radio
+                      name={`${appliesToId}-choice`}
+                      value={option}
+                      checked={active}
+                      aria-invalid={Boolean(errors.appliesTo) || undefined}
+                      onChange={() => onChange({ ...value, appliesTo: option })}
+                    />
+                    <span className="tick-choice-label">
+                      {TARE_APPLIES_TO_LABELS[option]}
+                    </span>
+                  </label>
                 );
               })}
-            </SlidingChoiceGroup>
+            </div>
           </Field>
-        </div>
+        </>
       )}
     </div>
   );

@@ -1127,10 +1127,7 @@ export function OrderForm({
                     <thead>
                       <tr>
                         <th scope="col">#</th>
-                        <th
-                          scope="col"
-                          className="entry-th-required entry-col-picker"
-                        >
+                        <th scope="col" className="entry-col-picker">
                           Denier / quality
                         </th>
                         <th scope="col" className="entry-col-picker">
