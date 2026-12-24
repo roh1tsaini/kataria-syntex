@@ -88,19 +88,6 @@ html[data-surface="menu"] body {
   display: none;
 }
 
-.wa-menu[data-kind="company"] {
-  width: max-content;
-  min-width: min(max(var(--anchor-width, 0px), 10rem), var(--available-width));
-  max-width: min(
-    max(var(--anchor-width, 0px), calc(24rem * var(--text-scale))),
-    var(--available-width)
-  );
-}
-
-.wa-menu[data-kind="company"][data-searchable] {
-  width: max(var(--anchor-width, 0px), calc(18rem * var(--text-scale)));
-}
-
 .wa-menu-group-label {
   padding: var(--space-2) var(--space-3);
   color: var(--muted-foreground);
@@ -180,24 +167,6 @@ html[data-surface="menu"] body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.wa-menu-item-select {
-  position: relative;
-  padding-right: calc(var(--space-3) + var(--icon-size) + var(--space-2));
-}
-
-.wa-menu[data-kind="company"] .wa-menu-item-label {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.wa-menu-check-end {
-  position: absolute;
-  right: var(--space-3);
-  color: var(--primary);
 }
 
 .wa-menu-logo {
@@ -311,11 +280,7 @@ html[data-surface="menu"] body {
 }
 
 @media (forced-colors: active) {
-  :is(
-      [data-slot="menu-content"],
-      [data-slot="select-content"],
-      [data-slot="combobox-content"]
-    )
+  [data-slot="menu-content"]
     :is(.ui-menu-item, .ui-menu-add-row):is(
       [data-highlighted],
       :focus-visible,
@@ -327,11 +292,7 @@ html[data-surface="menu"] body {
     forced-color-adjust: none;
   }
 
-  :is(
-      [data-slot="menu-content"],
-      [data-slot="select-content"],
-      [data-slot="combobox-content"]
-    )
+  [data-slot="menu-content"]
     :is(.ui-menu-item, .ui-menu-add-row):is(
       [data-highlighted],
       :focus-visible,

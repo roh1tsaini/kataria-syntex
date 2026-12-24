@@ -1506,29 +1506,49 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
         },
       }),
     ).toBe(false);
+    expect(
+      await invoke("kc:wa-menu:show", trusted, {
+        ...menuRequest(),
+        model: {
+          kind: "company",
+          ariaLabel: "Choose company",
+          entries: [{ type: "item", id: "x", label: "x" }],
+        },
+      }),
+    ).toBe(false);
+    expect(
+      await invoke("kc:wa-menu:show", trusted, {
+        ...menuRequest(),
+        model: {
+          kind: "account",
+          ariaLabel: "WhatsApp accounts",
+          entries: [{ type: "item", id: "x", label: "x", role: "option" }],
+        },
+      }),
+    ).toBe(false);
   });
 
-  test("the company search and new-tab menu models are accepted", async () => {
-    const company = {
+  test("the searchable account and new-tab menu models are accepted", async () => {
+    const searchable = {
       ...menuRequest("menu-6"),
       model: {
-        kind: "company",
-        ariaLabel: "Choose company",
+        kind: "account",
+        ariaLabel: "WhatsApp accounts",
         searchable: true,
         searchPlaceholder: "Search options",
         entries: [
           {
             type: "item",
-            id: "company",
-            value: "c1",
-            label: "Kataria Syntex",
+            id: "select",
+            value: "primary",
+            label: "Account 1",
             checked: true,
-            role: "option",
+            role: "menuitemradio",
           },
         ],
       },
     };
-    expect(await invoke("kc:wa-menu:show", trusted, company)).toBe(true);
+    expect(await invoke("kc:wa-menu:show", trusted, searchable)).toBe(true);
     invoke("kc:wa-menu:size", menuEvent(), 1, 320, 180);
     expect(menu!.visible).toBe(true);
     const newTab = {

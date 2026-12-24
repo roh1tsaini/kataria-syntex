@@ -6,7 +6,7 @@
  * - setWhatsAppTab / focusWhatsAppTab / WhatsApp account and state calls:
  *   host WhatsApp in the work pane
  * - showWhatsAppMenu / hideWhatsAppMenu / menu action and close events: draw
- *   the account, "+" and company menus on the overlay view above WhatsApp
+ *   the account and "+" menus on the overlay view above WhatsApp
  * - setToken: stores or clears the session token in the OS keychain. Main
  *   attaches the bearer itself in kc:api, so the token is never readable
  *   from renderer script

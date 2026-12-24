@@ -258,11 +258,7 @@ export function fitTabBounds(
 
 // ── Menu overlay ────────────────────────────────────────────────────────────
 
-const MENU_KINDS = new Set<WhatsAppMenuModel["kind"]>([
-  "account",
-  "new-tab",
-  "company",
-]);
+const MENU_KINDS = new Set<WhatsAppMenuModel["kind"]>(["account", "new-tab"]);
 const MENU_ICONS = new Set<WhatsAppMenuIconName>([
   "check",
   "plus",
@@ -280,7 +276,7 @@ const MENU_ICONS = new Set<WhatsAppMenuIconName>([
   "recycle-bin",
   "whatsapp",
 ]);
-const MENU_ROLES = new Set(["menuitem", "menuitemradio", "option"]);
+const MENU_ROLES = new Set(["menuitem", "menuitemradio"]);
 const MENU_LOGO_SOURCE =
   /^data:image\/(?:svg\+xml|png|x-icon|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const MENU_MAX_ENTRIES = 200;
@@ -392,15 +388,6 @@ function parseMenuModel(raw: unknown): WhatsAppMenuModel | null {
     )
       return null;
     model.searchPlaceholder = raw.searchPlaceholder;
-  }
-  if (raw.selectedValue !== undefined) {
-    if (
-      raw.selectedValue !== null &&
-      (typeof raw.selectedValue !== "string" ||
-        raw.selectedValue.length > MENU_MAX_LABEL)
-    )
-      return null;
-    model.selectedValue = raw.selectedValue;
   }
   return model;
 }

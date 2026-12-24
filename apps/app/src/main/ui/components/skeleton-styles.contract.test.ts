@@ -2611,7 +2611,7 @@ test("vignette fades and shade strips are gone from every surface", () => {
       `${name} never carries a mask or drop shadow itself`,
     ).toBe(false);
   }
-  // The WhatsApp account and company menus draw on the overlay view above
+  // The WhatsApp account and "+" menus draw on the overlay view above
   // WhatsApp; their page clips the popup and scrolls the inner viewport.
   const whatsappMenu = readSource("..", "..", "whatsapp", "menu.ts");
   const whatsappMenuCss = readSource("..", "..", "whatsapp", "menu.css");

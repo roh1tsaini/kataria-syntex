@@ -149,18 +149,17 @@ export type WhatsAppMenuEntry =
       addRow?: boolean;
       waiting?: boolean;
       waitingLabel?: string;
-      role?: "menuitem" | "menuitemradio" | "option";
+      role?: "menuitem" | "menuitemradio";
     }
   | { type: "empty"; label: string };
 
 export type WhatsAppMenuModel = {
-  kind: "account" | "new-tab" | "company";
+  kind: "account" | "new-tab";
   ariaLabel: string;
   entries: WhatsAppMenuEntry[];
   logo?: string | null;
   searchable?: boolean;
   searchPlaceholder?: string;
-  selectedValue?: string | null;
 };
 
 /** The business renderer asks for a menu anchored to a trigger in viewport

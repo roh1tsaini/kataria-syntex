@@ -525,8 +525,8 @@ function createMenuView(): WebContentsView {
 
 /**
  * The menu overlay's view, created on the first menu open. It is a separate
- * renderer so the account, "+" and company menus draw above WhatsApp without
- * hiding it; a launch that never opens a menu never pays for it.
+ * renderer so the account and "+" menus draw above WhatsApp without hiding
+ * it; a launch that never opens a menu never pays for it.
  */
 function ensureMenuView(s: Surfaces): WebContentsView | null {
   const existing = s.menu;

@@ -1,8 +1,7 @@
 /**
  * The menu overlay of the desktop WhatsApp tab (whatsapp-menu.html): the
- * account menu, the "+" new work tab menu and the company list, drawn on a
- * transparent view above WhatsApp so the native WhatsApp view stays visible
- * behind them.
+ * account menu and the "+" new work tab menu, drawn on a transparent view
+ * above WhatsApp so the native WhatsApp view stays visible behind them.
  *
  * Plain DOM, no React, so the menu opens fast. It talks only to its own narrow
  * preload bridge (electron/whatsapp/menu-preload.ts). Rules live in
@@ -330,18 +329,12 @@ function showTooltip(tag: HTMLElement, label: string) {
 function buildItem(
   entry: MenuItemEntry,
   index: number,
-  kind: WhatsAppMenuRequest["model"]["kind"],
   logo: string | null | undefined,
 ): HTMLElement {
   const role =
-    entry.role ??
-    (kind === "company"
-      ? "option"
-      : entry.checked !== undefined
-        ? "menuitemradio"
-        : "menuitem");
+    entry.role ?? (entry.checked !== undefined ? "menuitemradio" : "menuitem");
   const item = el("div", {
-    class: `ui-menu-item wa-menu-item${entry.addRow ? " ui-menu-add-row" : ""}${kind === "company" ? " wa-menu-item-select" : ""}`,
+    class: `ui-menu-item wa-menu-item${entry.addRow ? " ui-menu-add-row" : ""}`,
     role,
     id: itemId(index),
     tabindex: "-1",
@@ -354,8 +347,6 @@ function buildItem(
   if (entry.destructive) item.setAttribute("data-destructive", "");
   if (role === "menuitemradio")
     item.setAttribute("aria-checked", String(Boolean(entry.checked)));
-  if (role === "option")
-    item.setAttribute("aria-selected", String(Boolean(entry.checked)));
   if (role === "menuitemradio") {
     const check = el("span", { class: "wa-menu-check" });
     if (entry.checked) check.append(icon("check"));
@@ -382,11 +373,6 @@ function buildItem(
       tag.addEventListener("blur", hideTooltip);
     }
     item.append(tag);
-  }
-  if (role === "option") {
-    const check = el("span", { class: "wa-menu-check wa-menu-check-end" });
-    if (entry.checked) check.append(icon("check"));
-    item.append(check);
   }
   item.addEventListener("pointerenter", () => {
     if (!entry.disabled) setActive(index, true);
@@ -427,12 +413,9 @@ function renderMenu(render: WhatsAppMenuRender) {
   );
   const menu = el("div", {
     class: "ui-menu wa-menu",
-    "data-slot": model.kind === "company" ? "select-content" : "menu-content",
+    "data-slot": "menu-content",
     "data-kind": model.kind,
-    ...(model.kind === "company" && model.searchable
-      ? { "data-searchable": "" }
-      : {}),
-    role: model.kind === "company" ? "listbox" : "menu",
+    role: "menu",
     "aria-label": model.ariaLabel,
     tabindex: "-1",
   });
@@ -442,7 +425,7 @@ function renderMenu(render: WhatsAppMenuRender) {
   menu.style.setProperty("--transform-origin", "top left");
   menu.style.setProperty("--popup-viewport-inline-size", `${availableWidth}px`);
 
-  if (model.kind === "company" && model.searchable) {
+  if (model.searchable) {
     const wrap = el("div", { class: "ui-select-search" });
     const input = el("input", {
       type: "search",
@@ -487,12 +470,12 @@ function renderMenu(render: WhatsAppMenuRender) {
       continue;
     }
     const itemIndex = index++;
-    const item = buildItem(entry, itemIndex, model.kind, model.logo);
+    const item = buildItem(entry, itemIndex, model.logo);
     scroll.append(item);
     items.push({ entry, el: item, index: itemIndex });
   }
 
-  if (model.kind === "company" && model.searchable) {
+  if (model.searchable) {
     const noMatch = el(
       "p",
       { class: "wa-menu-empty", role: "status" },
