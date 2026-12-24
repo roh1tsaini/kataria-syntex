@@ -868,11 +868,11 @@
 ) {
   /* Selection is a filled primary capsule. A faint accent tint alone left a
      chosen tab reading as a slightly different hue from its neighbours, so
-     the fill, its ink and the border now state the choice outright. */
+     the fill, its ink and the border now state the choice outright without
+     changing text weight. */
   border-color: var(--primary);
   background: var(--primary);
   color: var(--primary-foreground);
-  font-weight: 600;
 }
 
 @media (hover: hover) {
@@ -1171,7 +1171,6 @@
 .register-filter-option[aria-checked="true"] {
   background: transparent;
   color: var(--popover-foreground);
-  font-weight: 500;
 }
 
 .register-filter-option[aria-checked="true"]:is(
@@ -1714,11 +1713,10 @@
   justify-content: flex-end;
 }
 
-/* The sorted column states its case: a bolder label and its full-strength
- * chevron in the action colour, in place of the faint idle one. */
+/* The sorted column states its case through foreground ink and its
+ * full-strength chevron in the action colour, without changing text weight. */
 .table-sort-button[data-active] {
   color: var(--foreground);
-  font-weight: 600;
 }
 
 .table-sort-button[data-active] .sort-icon {

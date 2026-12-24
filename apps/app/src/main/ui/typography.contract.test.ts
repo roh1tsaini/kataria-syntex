@@ -593,3 +593,35 @@ test("the tracking ladder gives each heading rank its own token", () => {
     "letter-spacing: var(--tracking-heading);",
   );
 });
+
+test("interactive and selected states never change font weight", () => {
+  const interactiveSelector =
+    /:(?:hover|active|focus|focus-visible|focus-within|checked|target)\b|\[(?:aria-(?:pressed|selected|checked|current|expanded)|data-(?:selected|highlighted|active|pressed|checked|state|popup-open))\b[^\]]*\]|(?:^|[\s.>])[\w-]*-(?:active|selected|highlighted|pressed|checked)(?=$|[\s.,:>~+[])/;
+  const interactiveTailwindWeight =
+    /\b(?:hover|active|focus|focus-visible|focus-within|checked|pressed|selected|highlighted|current|expanded|aria-[\w[\]="'.:-]+|data-[\w[\]="'.:-]+|group-(?:hover|active|focus|checked|selected|data-[\w[\]="'.:-]+)|peer-(?:hover|active|focus|checked|selected|data-[\w[\]="'.:-]+)):font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]+\])/;
+  const offenders: string[] = [];
+
+  for (const path of sourceFiles(mainDir, [".css"])) {
+    const label = path.slice(appRoot.length + 1);
+    const css = readFileSync(path, "utf8");
+    for (const rule of cssRules(css)) {
+      if (rule.body.includes("{")) continue;
+      if (!/font-weight\s*:/.test(rule.body)) continue;
+      const selector = rule.selector.replace(/\s+/g, " ");
+      if (!interactiveSelector.test(selector)) continue;
+      offenders.push(`${label} ${selector}`);
+    }
+  }
+
+  for (const path of sourceFiles(mainDir, [".ts", ".tsx"])) {
+    const label = path.slice(appRoot.length + 1);
+    const source = readFileSync(path, "utf8");
+    const match = interactiveTailwindWeight.exec(source);
+    if (match) offenders.push(`${label} ${match[0]}`);
+  }
+
+  expect(
+    offenders.join("\n"),
+    "controls keep their resting font-weight across click, hover, focus and selection",
+  ).toBe("");
+});

@@ -347,7 +347,6 @@
 .shell-nav-link-active:active {
   background: var(--sidebar-active);
   color: var(--sidebar-active-foreground);
-  font-weight: 600;
 }
 .shell-nav-link-active svg {
   color: var(--primary);
@@ -1622,12 +1621,11 @@
   background: var(--sidebar-pressed);
   color: var(--foreground);
 }
-/* The current section matches an active sidebar row: the same fill and text,
-   a primary icon and the same medium weight. */
+/* The current section matches an active sidebar row: the same fill and text
+   and a primary icon, keeping the same weight. */
 .settings-dialog-navigation .settings-nav-item[aria-current="page"] {
   background: var(--sidebar-active);
   color: var(--sidebar-active-foreground);
-  font-weight: 600;
 }
 @media (hover: hover) {
   .settings-dialog-navigation
@@ -3040,9 +3038,6 @@
     overflow-wrap: anywhere;
     text-overflow: clip;
     white-space: normal;
-  }
-  .shell-nav-drawer .shell-nav-link-active {
-    font-weight: 600;
   }
   /* The phone drawer footer places the Settings circle and the company pill
      parallel on one baseline at the bottom. `margin-top: auto` pins the row to

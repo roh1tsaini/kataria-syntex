@@ -351,7 +351,6 @@
   border-color: var(--primary);
   background: var(--accent);
   color: var(--accent-foreground);
-  font-weight: 600;
 }
 /* The chosen preset keeps its accent fill while pressed and deepens its edge. */
 .text-size-preset[aria-pressed="true"]:active {

@@ -752,9 +752,9 @@
   );
 }
 
-/* The waiting operator is unmistakable: the deeper armed tint, the app's own
-   pressed-toggle edge and a heavier glyph, with no ring inside the key that
-   would read as a keyboard focus outline. */
+/* The waiting operator is unmistakable: the deeper armed tint and the app's
+   own pressed-toggle edge, with no ring inside the key that would read as a
+   keyboard focus outline. Weight stays steady from the base operator rule. */
 .calculator-key[data-key-role="operator"][aria-pressed="true"] {
   border-color: var(--chip-active-border);
   background: color-mix(
@@ -767,7 +767,6 @@
     var(--primary) var(--calc-operator-armed-ink-mix),
     var(--foreground)
   );
-  font-weight: 600;
 }
 
 /* Equals is the one solid primary action in the instrument. */

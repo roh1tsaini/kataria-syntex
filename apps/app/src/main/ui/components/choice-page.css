@@ -169,7 +169,6 @@
 .search-scope-tab[aria-pressed="true"] {
   background: var(--palette-row-active);
   color: var(--palette-row-active-fg);
-  font-weight: 600;
 }
 @media (hover: hover) {
   .search-scope-tab[aria-pressed="true"]:hover {
@@ -294,7 +293,6 @@
 }
 .search-filter-option[aria-checked="true"] {
   background: transparent;
-  font-weight: 500;
 }
 @media (hover: hover) {
   .search-filter-option:hover {
@@ -706,19 +704,13 @@
   line-height: 1.35;
 }
 
-/* Match the sidebar active row: flat soft tonal fill with primary icon and
-   semibold title, paired with the trailing Enter keycap so selection never
-   relies on color alone. Zero border soup and zero thick left stripe. */
+/* Match the sidebar active row: flat soft tonal fill with primary icon,
+   paired with the trailing Enter keycap so selection never relies on color
+   alone. Zero border soup, zero thick left stripe and no weight shift. */
 .page-launcher
   .choice-option:is([data-highlighted="true"], :focus-visible, :active) {
   background: var(--palette-row-active);
   color: var(--palette-row-active-fg);
-}
-
-.page-launcher
-  .choice-option:is([data-highlighted="true"], :focus-visible, :active)
-  .choice-option-title {
-  font-weight: 600;
 }
 
 .page-launcher
