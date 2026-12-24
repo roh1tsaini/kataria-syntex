@@ -2028,6 +2028,101 @@ test("master tabs stay visible across viewports and keyboard navigation and keep
   await expectActiveMasterTabVisible(page, "Color book");
 });
 
+test("wide masters puts the chips above one row of search, sort and Add; phone keeps its floating controls", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/masters");
+  await expect(
+    page.getByRole("button", { name: "Edit Kataria Syntex", exact: true }),
+  ).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Master lists" });
+  const chips = page.locator(".master-list-nav");
+  const card = page.locator(".master-register");
+  if (isMobile) {
+    // Phone keeps its own layout: no inline toolbar, the floating Sort circle
+    // beside Search and the floating Add action, with the chips above the card.
+    await expect(page.locator(".register-toolbar")).toHaveCount(0);
+    await expect(page.locator(".register-search")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Sort", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Add company", exact: true }),
+    ).toBeVisible();
+    const navBox = await nav.boundingBox();
+    const cardBox = await card.boundingBox();
+    expect(navBox).not.toBeNull();
+    expect(cardBox).not.toBeNull();
+    expect((navBox?.y ?? 0) + (navBox?.height ?? 0)).toBeLessThanOrEqual(
+      (cardBox?.y ?? 0) + 1,
+    );
+    return;
+  }
+  // Wide: the chip tabs sit above one controls row holding the search field,
+  // the full sort select, the count pill and the Add action.
+  const toolbar = page.locator(".register-toolbar");
+  await expect(toolbar).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search companies" });
+  const searchField = page.locator(".register-search");
+  const sort = page.getByRole("combobox", {
+    name: "Sort records",
+    exact: true,
+  });
+  const add = page.getByRole("button", { name: "Add company", exact: true });
+  const heading = page.locator(".register-heading");
+  await expect(search).toBeVisible();
+  await expect(sort).toBeVisible();
+  await expect(sort).toContainText("Name: A to Z");
+  await expect(add).toBeVisible();
+  await expect(heading).toContainText("2");
+  // The page transition settles before the boxes are compared.
+  await expect
+    .poll(async () => {
+      const [chipsBox, searchBox] = await Promise.all([
+        chips.boundingBox(),
+        searchField.boundingBox(),
+      ]);
+      return chipsBox && searchBox
+        ? Math.abs(searchBox.x - chipsBox.x)
+        : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThanOrEqual(1);
+  const [navBox, searchBox, sortBox, headingBox, addBox, cardBox] =
+    await Promise.all([
+      chips.boundingBox(),
+      searchField.boundingBox(),
+      sort.boundingBox(),
+      heading.boundingBox(),
+      add.boundingBox(),
+      card.boundingBox(),
+    ]);
+  if (!navBox || !searchBox || !sortBox || !headingBox || !addBox || !cardBox)
+    throw new Error("Expected the Masters layout boxes");
+  // The chips row sits above the controls row, which sits above the card.
+  expect(navBox.y + navBox.height).toBeLessThanOrEqual(searchBox.y + 1);
+  expect(searchBox.y + searchBox.height).toBeLessThanOrEqual(cardBox.y + 1);
+  // Search, sort, count pill and Add share one row.
+  const centers = [searchBox, sortBox, headingBox, addBox].map(
+    (box) => box.y + box.height / 2,
+  );
+  for (const center of centers)
+    expect(Math.abs(center - centers[0])).toBeLessThanOrEqual(1.5);
+  // The row aligns with the page content edge: search starts on the chips'
+  // left edge and Add ends on the card's right edge.
+  expect(Math.abs(searchBox.x - navBox.x)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(addBox.x + addBox.width - (cardBox.x + cardBox.width)),
+  ).toBeLessThanOrEqual(1);
+  // The full sort select reorders the list.
+  await sort.click();
+  await page.getByRole("option", { name: "Name: Z to A", exact: true }).click();
+  await expect(sort).toContainText("Name: Z to A");
+  await expect(page.locator(".data-table tbody tr").first()).toContainText(
+    "Second demo company",
+  );
+});
+
 test("masters bounds cache to five pages and restores earlier records on upward scroll", async ({
   page,
 }) => {

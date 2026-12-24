@@ -931,6 +931,7 @@ export function MastersPage() {
               className="register-section"
               inert={changingList || records === null}
             >
+              {wide && listNav}
               <RegisterToolbar
                 srOnlyTitle
                 title={list.label}
@@ -949,7 +950,7 @@ export function MastersPage() {
                 onClearAll={() => setSearch("")}
                 actions={wide ? addAction : undefined}
               />
-              {listNav}
+              {!wide && listNav}
               <RegisterCard className="master-register">
                 {records === null ? (
                   <DelayedSkeleton

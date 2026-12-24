@@ -913,6 +913,21 @@ function MastersSkeleton() {
   const actions = (
     <StaticPageActions action={{ icon: Plus, label: `Add ${list.singular}` }} />
   );
+  const masterNav = (
+    <nav aria-hidden aria-label="Master lists">
+      <div className="section-chips register-section-chips master-list-nav">
+        {MASTER_LISTS.map((item) => (
+          <span
+            key={item.kind}
+            className="section-chip"
+            aria-current={item.kind === list.kind ? "page" : undefined}
+          >
+            {item.label}
+          </span>
+        ))}
+      </div>
+    </nav>
+  );
   return (
     <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader
@@ -922,6 +937,7 @@ function MastersSkeleton() {
         }
       />
       <section className="register-section" aria-hidden>
+        {wide && masterNav}
         <PendingRegisterToolbar
           showFilters={false}
           title={list.label}
@@ -931,19 +947,7 @@ function MastersSkeleton() {
           sortLabel="Name: A to Z"
           actions={wide ? actions : undefined}
         />
-        <nav aria-hidden aria-label="Master lists">
-          <div className="section-chips register-section-chips master-list-nav">
-            {MASTER_LISTS.map((item) => (
-              <span
-                key={item.kind}
-                className="section-chip"
-                aria-current={item.kind === list.kind ? "page" : undefined}
-              >
-                {item.label}
-              </span>
-            ))}
-          </div>
-        </nav>
+        {!wide && masterNav}
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton
             kind={rowLayout.skeletonKind}
