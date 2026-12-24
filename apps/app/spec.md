@@ -3,7 +3,7 @@
 ## How this file works
 
 - Only rules explicitly confirmed by Rohit live in this file.
-- Never assume unconfirmed rules or copy from [old-spec.md](old-spec.md) without Rohit's approval.
+- Never assume unconfirmed rules or copy from old-spec.md; it is dead.
 - Every decision not yet confirmed is discussed with Rohit first.
 
 ## Working method
@@ -274,5 +274,5 @@ flowchart LR
 
 ## Reference
 
-- [old-spec.md](old-spec.md) is archived reference inventory only, not current rules.
+- old-spec.md is dead: never follow, edit or write to it.
 - Pending items and open decisions: [backlog.md](backlog.md).
