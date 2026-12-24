@@ -180,17 +180,24 @@ const PRIMARY_ACTION_MIN_OVERFLOW = 72;
 const NavItemLink = memo(function NavItemLink({
   item,
   phone,
+  collapsed = false,
   circle = false,
   onNavigate,
 }: {
   item: NavItem;
   phone: boolean;
+  /** True on the collapsed wide icon rail, where rows show tooltips. */
+  collapsed?: boolean;
   /** True in the phone drawer footer, where the link is a floating circle. */
   circle?: boolean;
   onNavigate?: () => void;
 }) {
+  const tooltip = useTooltip(collapsed ? item.label : undefined, {
+    placement: "right",
+  });
   return (
     <NavLink
+      {...tooltip}
       to={item.to}
       end={item.end}
       aria-label={circle ? item.label : undefined}
@@ -202,19 +209,23 @@ const NavItemLink = memo(function NavItemLink({
             )
           : cn("shell-nav-link", isActive && "shell-nav-link-active")
       }
-      onPointerEnter={() => {
+      onPointerEnter={(event) => {
         prefetchRoute(item.to);
         prefetchRouteDataSoon(item.to);
+        tooltip.onPointerEnter(event);
       }}
       onPointerLeave={() => {
         cancelRouteDataPrefetch(item.to);
+        tooltip.onPointerLeave();
       }}
-      onFocus={() => {
+      onFocus={(event) => {
         prefetchRoute(item.to);
         prefetchRouteDataSoon(item.to);
+        tooltip.onFocus(event);
       }}
       onBlur={() => {
         cancelRouteDataPrefetch(item.to);
+        tooltip.onBlur();
       }}
       onClick={(event) => {
         const allowTabbedTask =
@@ -242,18 +253,29 @@ const NavItemLink = memo(function NavItemLink({
 
 /** Desktop wide sidebar: opens or selects the single WhatsApp work tab. */
 const WhatsAppNavLink = memo(function WhatsAppNavLink({
+  collapsed = false,
   onNavigate,
 }: {
+  /** True on the collapsed wide icon rail, where rows show tooltips. */
+  collapsed?: boolean;
   onNavigate?: () => void;
 }) {
+  const tooltip = useTooltip(collapsed ? "WhatsApp" : undefined, {
+    placement: "right",
+  });
   const active = useWorkTabs((state) => {
     const tab = state.tabs.find((item) => item.id === state.activeId);
     return tab ? isWhatsAppTab(tab) : false;
   });
   return (
     <NavLink
+      {...tooltip}
       to={WHATSAPP_TAB_PATH}
       className={cn("shell-nav-link", active && "shell-nav-link-active")}
+      onPointerEnter={(event) => tooltip.onPointerEnter(event)}
+      onPointerLeave={() => tooltip.onPointerLeave()}
+      onFocus={(event) => tooltip.onFocus(event)}
+      onBlur={() => tooltip.onBlur()}
       onClick={(event) => {
         if (blockWorkNavigation()) {
           event.preventDefault();
@@ -276,10 +298,13 @@ const WhatsAppNavLink = memo(function WhatsAppNavLink({
 const RouteLinks = memo(function RouteLinks({
   routes,
   onNavigate,
+  collapsed = false,
   circle = false,
 }: {
   routes: NavItem[];
   onNavigate?: () => void;
+  /** True on the collapsed wide icon rail, where rows show tooltips. */
+  collapsed?: boolean;
   /** True in the phone drawer footer, where links render as floating circles. */
   circle?: boolean;
 }) {
@@ -289,6 +314,7 @@ const RouteLinks = memo(function RouteLinks({
       key={item.to}
       item={item}
       phone={phone}
+      collapsed={collapsed}
       circle={circle}
       onNavigate={onNavigate}
     />
@@ -304,16 +330,23 @@ function CalculatorSidebarButton({
   open,
   floating,
   onOpen,
+  collapsed = false,
 }: {
   open: boolean;
   /** True where the calculator is the movable panel rather than a page. */
   floating: boolean;
   onOpen: (trigger: HTMLButtonElement) => void;
+  /** True on the collapsed wide icon rail, where the row shows a tooltip. */
+  collapsed?: boolean;
 }) {
   const prefetch = floating ? prefetchCalculatorPanel : prefetchCalculatorPage;
+  const tooltip = useTooltip(collapsed ? "Calculator" : undefined, {
+    placement: "right",
+  });
   return (
     <button
       type="button"
+      {...tooltip}
       className={cn(
         "shell-nav-link",
         open && !floating && "shell-nav-link-active",
@@ -321,11 +354,13 @@ function CalculatorSidebarButton({
       aria-current={open && !floating ? "page" : undefined}
       aria-haspopup={floating ? "dialog" : undefined}
       aria-expanded={floating ? open : undefined}
-      onPointerEnter={() => {
+      onPointerEnter={(event) => {
         prefetch();
+        tooltip.onPointerEnter(event);
       }}
-      onFocus={() => {
+      onFocus={(event) => {
         prefetch();
+        tooltip.onFocus(event);
       }}
       onClick={(event) => onOpen(event.currentTarget)}
     >
@@ -338,10 +373,13 @@ function CalculatorSidebarButton({
 const Navigation = memo(function Navigation({
   onNavigate,
   id,
+  collapsed = false,
   whatsapp = false,
 }: {
   onNavigate?: () => void;
   id: string;
+  /** True on the collapsed wide icon rail, where rows show tooltips. */
+  collapsed?: boolean;
   /** Desktop wide sidebar: offer the WhatsApp work tab in the menu. */
   whatsapp?: boolean;
 }) {
@@ -351,9 +389,13 @@ const Navigation = memo(function Navigation({
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
           <div className="shell-nav-list">
-            <RouteLinks routes={section.items} onNavigate={onNavigate} />
+            <RouteLinks
+              routes={section.items}
+              onNavigate={onNavigate}
+              collapsed={collapsed}
+            />
             {whatsapp && index === 0 && (
-              <WhatsAppNavLink onNavigate={onNavigate} />
+              <WhatsAppNavLink collapsed={collapsed} onNavigate={onNavigate} />
             )}
           </div>
         </div>
@@ -1639,14 +1681,11 @@ function Shell({
   }, [fallbackPath, settingsWide, workTabsAvailable]);
   const toggleSidebar = useShell((state) => state.toggleSidebar);
   const sidebarOpen = useSidebarOpen();
-  const searchTooltip = useTooltip("Search (Ctrl or Cmd + K)", {
-    placement: sidebarOpen ? "auto" : "right",
-  });
+  const searchTooltip = useTooltip("Search (Ctrl or Cmd + K)");
   const sidebarToggleTooltip = useTooltip(
     sidebarOpen
       ? "Close sidebar (Ctrl or Cmd + B)"
       : "Open sidebar (Ctrl or Cmd + B)",
-    { placement: sidebarOpen ? "auto" : "right" },
   );
   const openSettings = useOpenSettings();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -2320,17 +2359,20 @@ function Shell({
                         </Button>
                       </div>
                     </div>
-                    <div className="shell-sidebar-content" inert={!sidebarOpen}>
+                    <div className="shell-sidebar-content">
                       <div className="shell-company-row">
                         <div
                           className="shell-company-control"
                           style={noDragStyle}
                         >
-                          <CompanySwitcher variant="sidebar" />
+                          <CompanySwitcher
+                            variant={sidebarOpen ? "sidebar" : "rail"}
+                          />
                         </div>
                       </div>
                       <Navigation
                         id="desktop-navigation"
+                        collapsed={!sidebarOpen}
                         whatsapp={supportsWhatsAppTab()}
                         onNavigate={closeCalculatorForNavigation}
                       />
@@ -2338,10 +2380,12 @@ function Shell({
                         <CalculatorSidebarButton
                           open={calculatorOpen}
                           floating={floatingCalculator}
+                          collapsed={!sidebarOpen}
                           onOpen={openCalculator}
                         />
                         <RouteLinks
                           routes={settingsLinks}
+                          collapsed={!sidebarOpen}
                           onNavigate={closeCalculatorForNavigation}
                         />
                       </div>

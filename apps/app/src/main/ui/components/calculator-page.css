@@ -151,6 +151,15 @@
     padding-block-start: 0;
   }
 
+  /* Closed, the calculator page expands left beside the icon rail with the
+     work area panel it covers. */
+  .app-shell-root[data-sidebar="closed"] .calculator-page {
+    inset-inline-start: calc(
+      var(--shell-frame-inset) + var(--sidebar-collapsed-w) +
+        var(--shell-frame-inset) - var(--sidebar-w)
+    );
+  }
+
   .calculator-page-stage {
     max-inline-size: 54rem;
     padding-inline: var(--gutter);

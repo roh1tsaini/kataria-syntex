@@ -426,8 +426,8 @@ test("Workspace navigation lists every work area in the wide sidebar and phone d
   }
   const sidebar = page.locator(".shell-sidebar");
   await expectWorkspaceNav(sidebar);
-  // Closing the sidebar hides the panel below the top row; the top bar stays
-  // and reopening restores the same navigation list.
+  // Closing the sidebar narrows the panel to the icon rail: every link stays
+  // mounted and visible as an icon, and reopening restores the full rows.
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
     .click();
@@ -435,10 +435,13 @@ test("Workspace navigation lists every work area in the wide sidebar and phone d
     "data-sidebar",
     "closed",
   );
-  await expect(sidebar.locator(".shell-sidebar-content")).toBeHidden();
+  const sidebarContent = sidebar.locator(".shell-sidebar-content");
+  await expect(sidebarContent).toBeVisible();
+  await expect(sidebarContent).not.toHaveAttribute("inert", "");
+  await expectWorkspaceNav(sidebar);
   await expect(
     sidebar.getByRole("link", { name: "Job work", exact: true }),
-  ).toBeHidden();
+  ).toBeVisible();
   await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await expect(page.locator(".app-shell-root")).toHaveAttribute(
     "data-sidebar",
@@ -1786,21 +1789,23 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await open.hover();
   await expect(page.locator(".ui-tooltip")).toHaveText(/Ctrl or Cmd \+ B/);
   await page.mouse.move(0, 0);
-  // Only the panel below the top row closes: the wordmark, Search, toggle and
-  // work tabs stay on the same pixels while the work area expands left.
+  // Only the panel below the top row narrows to the icon rail: the wordmark,
+  // Search, toggle and work tabs stay on the same pixels while the work area
+  // expands left beside the rail.
   const sidebarContent = sidebar.locator(".shell-sidebar-content");
-  await expect(sidebarContent).toBeHidden();
-  await expect(sidebarContent).toHaveAttribute("inert", "");
+  await expect(sidebarContent).toBeVisible();
+  await expect(sidebarContent).not.toHaveAttribute("inert", "");
   await expect(
     sidebar.getByRole("link", { name: "Orders", exact: true }),
-  ).toBeHidden();
-  await expect(sidebar.locator(".company-switcher-sidebar")).toBeHidden();
+  ).toBeVisible();
+  await expect(sidebar.locator(".company-switcher-rail")).toBeVisible();
+  await expect(sidebar.locator(".company-switcher-sidebar")).toHaveCount(0);
   await expect(
     sidebar.getByRole("img", { name: "threads.", exact: true }),
   ).toBeVisible();
   await expect(searchBtn).toBeVisible();
   expect(await readTopBar()).toEqual(openTopBar);
-  expect(await readWorkLeft()).toBe(8);
+  expect(await readWorkLeft()).toBe(60);
   expect(await readTabsLeft()).toBe(252);
   expect(await page.evaluate(() => localStorage.getItem("ks-sidebar.v1"))).toBe(
     "closed",
@@ -1809,11 +1814,12 @@ test("wide navigation opens and closes the whole sidebar from its top controls",
   await expect(root).toHaveAttribute("data-sidebar", "closed");
   await expect(sidebar).toBeVisible();
   await expect(open).toBeVisible();
-  await expect(sidebarContent).toBeHidden();
+  await expect(sidebarContent).toBeVisible();
+  await expect(sidebar.locator(".company-switcher-rail")).toBeVisible();
   await expect(
     sidebar.getByRole("img", { name: "threads.", exact: true }),
   ).toBeVisible();
-  expect(await readWorkLeft()).toBe(8);
+  expect(await readWorkLeft()).toBe(60);
   expect(await readTabsLeft()).toBe(252);
   await open.click();
   await expect(root).toHaveAttribute("data-sidebar", "open");
@@ -2044,7 +2050,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       borderBottomWidth: getComputedStyle(element).borderBottomWidth,
     };
   });
-  expect(topbar).toEqual({ top: 0, height: 52, borderBottomWidth: "0px" });
+  expect(topbar).toEqual({ top: 0, height: 48, borderBottomWidth: "0px" });
   const brandRow = await page
     .locator(".shell-brand-row")
     .evaluate((element) => {
@@ -2053,7 +2059,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     });
   expect(brandRow, "the sidebar top row shares the tab strip's line").toEqual({
     top: 0,
-    height: 52,
+    height: 48,
   });
   const workPanel = await page
     .locator(".app-shell-col > .shell-workspace")
@@ -2077,8 +2083,8 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     borderTopLeftRadius: "20px",
     borderBottomRightRadius: "20px",
     marginTop: "0px",
-    marginRight: "8px",
-    marginBottom: "8px",
+    marginRight: "6px",
+    marginBottom: "6px",
     borderTopWidth: "1px",
   });
   expect(
@@ -2107,20 +2113,20 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
       };
     });
   expect(sidebarSurface).toMatchObject({
-    left: 0,
-    borderTopLeftRadius: "0px",
-    borderBottomRightRadius: "0px",
-    borderTopWidth: "0px",
-    borderRightWidth: "0px",
-    borderBottomWidth: "0px",
-    borderLeftWidth: "0px",
+    left: 6,
+    borderTopLeftRadius: "20px",
+    borderBottomRightRadius: "20px",
+    borderTopWidth: "1px",
+    borderRightWidth: "1px",
+    borderBottomWidth: "1px",
+    borderLeftWidth: "1px",
     boxShadow: "none",
     backdropFilter: "none",
   });
   expect(sidebarSurface.top).toBe(workPanel.top);
-  expect(sidebarSurface.bottom).toBe(page.viewportSize()?.height ?? 0);
-  expect(workPanel.left - sidebarSurface.right).toBe(8);
-  expect(workPanel.bottom).toBe((page.viewportSize()?.height ?? 0) - 8);
+  expect(sidebarSurface.bottom).toBe((page.viewportSize()?.height ?? 0) - 6);
+  expect(workPanel.left - sidebarSurface.right).toBe(6);
+  expect(workPanel.bottom).toBe((page.viewportSize()?.height ?? 0) - 6);
   const sidebarTop = await page
     .locator(".shell-sidebar-top")
     .evaluate((element) => {
@@ -2138,7 +2144,7 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     top: 0,
     left: 0,
     right: 252,
-    height: 52,
+    height: 48,
   });
   const shellColors = await page.evaluate(() => {
     const root = document.querySelector(".app-shell-root");
@@ -2380,8 +2386,8 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     }
   };
 
-  // Closing hides only the sidebar panel: the top bar stays on the same
-  // pixels while the work area expands left over the freed space.
+  // Closing narrows the sidebar panel to the icon rail: the top bar stays on
+  // the same pixels while the work area expands left beside the rail.
   await startSampler();
   await page
     .getByRole("button", { name: "Close sidebar", exact: true })
@@ -2396,22 +2402,23 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
   expect(closeFrames.length).toBeGreaterThan(0);
   const closingWork = closeFrames.map((frame) => frame.workLeft);
   expect(Math.max(...closingWork)).toBeLessThanOrEqual(252.5);
-  expect(Math.min(...closingWork)).toBeGreaterThanOrEqual(7.5);
+  expect(Math.min(...closingWork)).toBeGreaterThanOrEqual(59.5);
   for (let index = 1; index < closeFrames.length; index += 1) {
     expect(closeFrames[index].workLeft).toBeLessThanOrEqual(
       closeFrames[index - 1].workLeft + 0.5,
     );
   }
   expectTopBarFixed(closeFrames);
-  expect(await readWorkLeft()).toBe(8);
+  expect(await readWorkLeft()).toBe(60);
   expect(await readTabsLeft()).toBe(252);
   expect(await readTopBar()).toEqual(openTopBar);
-  await expect(sidebarContent).toBeHidden();
-  await expect(sidebarContent).toHaveAttribute("inert", "");
+  await expect(sidebarContent).toBeVisible();
+  await expect(sidebarContent).not.toHaveAttribute("inert", "");
   await expect(
     sidebar.getByRole("link", { name: "Orders", exact: true }),
-  ).toBeHidden();
-  await expect(sidebar.locator(".company-switcher-sidebar")).toBeHidden();
+  ).toBeVisible();
+  await expect(sidebar.locator(".company-switcher-rail")).toBeVisible();
+  await expect(sidebar.locator(".company-switcher-sidebar")).toHaveCount(0);
   await expect(brandWordmark).toBeVisible();
   await expect(
     sidebar.getByRole("img", { name: "threads.", exact: true }),

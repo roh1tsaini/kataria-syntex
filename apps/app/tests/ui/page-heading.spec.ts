@@ -394,8 +394,10 @@ test("wide company and page controls remain visible while scrolling", async ({
   await page.getByRole("button", { name: "Close sidebar" }).click();
   const sidebar = page.locator(".shell-sidebar");
   const sidebarContent = sidebar.locator(".shell-sidebar-content");
-  await expect(sidebarContent).toBeHidden();
-  await expect(company).toBeHidden();
+  await expect(sidebarContent).toBeVisible();
+  await expect(company).toBeVisible();
+  await expect(company).toHaveClass(/company-switcher-rail/);
+  await expect(company).toHaveAccessibleName(/^Company: /);
   await expect(sidebar.locator(".shell-brand-wordmark")).toBeVisible();
   await expect(sidebar.locator(".shell-search-trigger")).toBeVisible();
   const open = sidebar.getByRole("button", { name: "Open sidebar" });

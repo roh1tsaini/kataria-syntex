@@ -518,20 +518,24 @@ test("boot and the loaded shell paint the same sidebar top block", () => {
   const bootPanel = panelBlock(boot);
   expect(
     bootPanel,
-    "the boot company row paints the full company pill",
+    "the boot company row paints the full company pill when open",
   ).toContain("company-switcher-sidebar");
   expect(
     bootPanel,
-    "the boot company row keeps no compact rail variant",
-  ).not.toContain("company-switcher-rail");
+    "the boot company row paints the compact rail mark when closed",
+  ).toContain("company-switcher-rail");
   expect(
     bootPanel,
-    "the wide Search bar no longer sits inside the flat panel",
+    "the wide Search bar no longer sits inside the sidebar panel",
   ).not.toContain("shell-search-trigger");
   expect(
     panelBlock(shell),
-    "the loaded wide Search bar no longer sits inside the flat panel",
+    "the loaded wide Search bar no longer sits inside the sidebar panel",
   ).not.toContain("shell-search-trigger");
+  expect(
+    panelBlock(shell),
+    "the loaded company row swaps to the compact rail mark when closed",
+  ).toContain('variant={sidebarOpen ? "sidebar" : "rail"}');
   const bootFooterAt = boot.indexOf('className="shell-sidebar-footer"');
   expect(bootFooterAt).toBeGreaterThan(-1);
   expect(

@@ -251,10 +251,10 @@
   --icon-size-sm: calc(14px * var(--text-scale));
   --icon-stroke: 1.75px;
   --app-bar-h: 56px;
-  --work-tab-bar-h: 52px;
+  --work-tab-bar-h: 48px;
   --sidebar-w: 252px;
   --sidebar-icon-size: var(--icon-size);
-  --shell-frame-inset: var(--space-2);
+  --shell-frame-inset: var(--space-1-5);
   --phone-nav-max-w: 320px;
   --phone-nav-peek: 56px;
   --phone-nav-swipe-w: 20px;

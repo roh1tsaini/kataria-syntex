@@ -972,7 +972,7 @@ test("the + button stops new tabs once the strip is full for the window width", 
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
   const bar = await page.locator(".shell-topbar").boundingBox();
-  expect(bar?.height).toBe(52);
+  expect(bar?.height).toBe(48);
   expect(dimensions.height).toBeLessThanOrEqual(bar?.height ?? 0);
   expect(dimensions.scrollHeight).toBeLessThanOrEqual(dimensions.height);
   await page
@@ -1062,8 +1062,8 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
       )
       .toBe(252);
     const sidebarContent = sidebar.locator(".shell-sidebar-content");
+    await expect(sidebarContent).toBeVisible();
     if (!sidebarOpen) {
-      await expect(sidebarContent).toBeHidden();
       const open = sidebar.getByRole("button", {
         name: "Open sidebar",
         exact: true,
@@ -1084,8 +1084,6 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
         Math.abs(openBox.x + openBox.width - (sidebarBox.x + 252 - 12)),
       ).toBeLessThanOrEqual(1);
       await expect(sidebar.locator(".shell-brand-wordmark")).toBeVisible();
-    } else {
-      await expect(sidebarContent).toBeVisible();
     }
     const tabBox = await strip.boundingBox();
     const brandBox = await page.locator(".shell-brand-row").boundingBox();
@@ -1126,15 +1124,16 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
     expect(
       Math.abs(firstTabBox.x - (sidebarBox.x + sidebarBox.width)),
     ).toBeLessThanOrEqual(1);
-    // The company switcher lives in the sidebar panel: visible with its full
-    // label while open, hidden with the panel while closed.
+    // The company switcher lives in the sidebar panel: the full pill while
+    // open, the compact rail mark while closed.
+    await expect(company).toBeVisible();
     if (sidebarOpen) {
-      await expect(company).toBeVisible();
       await expect(company).toHaveClass(/company-switcher-sidebar/);
       await expect(company.locator(".company-switcher-label")).toHaveCount(1);
       expect(tabBox.y).toBeGreaterThanOrEqual(sidebarBox.y);
     } else {
-      await expect(company).toBeHidden();
+      await expect(company).toHaveClass(/company-switcher-rail/);
+      await expect(company.locator(".company-switcher-label")).toHaveCount(0);
     }
     expect(
       await company.evaluate((element) =>
@@ -1150,7 +1149,7 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
       0,
     );
     expect(addBox.x - (lastTabBox.x + lastTabBox.width)).toBeGreaterThan(0);
-    expect(topbarBox.height).toBe(52);
+    expect(topbarBox.height).toBe(48);
     expect(firstTabBox.y).toBeGreaterThan(topbarBox.y);
     expect(firstTabBox.height).toBe(36);
     expect(addBox.height).toBe(36);
@@ -1200,8 +1199,10 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
   await expect(company).toHaveClass(/company-switcher-sidebar/);
   await expect(company.locator(".company-switcher-label")).toBeVisible();
   await page.getByRole("button", { name: "Close sidebar" }).click();
-  await expect(company).toBeHidden();
-  await expect(page.locator(".shell-sidebar-content")).toBeHidden();
+  await expect(company).toBeVisible();
+  await expect(company).toHaveClass(/company-switcher-rail/);
+  await expect(company.locator(".company-switcher-label")).toHaveCount(0);
+  await expect(page.locator(".shell-sidebar-content")).toBeVisible();
   await expect(
     page.locator(".shell-sidebar .shell-brand-wordmark"),
   ).toBeVisible();

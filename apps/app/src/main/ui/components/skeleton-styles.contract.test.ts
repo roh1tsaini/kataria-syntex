@@ -1609,8 +1609,8 @@ test("the phone header owns Calculator as one more circle of its own family", ()
     "Calculator sits directly above Settings",
   ).toBeLessThan(wideFooter.indexOf("routes={settingsLinks}"));
 
-  // Closing the sidebar hides only the panel below the top row: the closed
-  // rule targets the panel, never the top row or its controls.
+  // Closing the sidebar narrows the panel below the top row to the icon rail:
+  // the closed rule targets the panel, never the top row or its controls.
   const closedRules = cssRules(shell).filter((rule) =>
     rule.selector.includes('[data-sidebar="closed"]'),
   );
@@ -1619,12 +1619,18 @@ test("the phone header owns Calculator as one more circle of its own family", ()
   );
   expect(
     closedPanel.some((rule) =>
+      /width\s*:\s*var\(--sidebar-collapsed-w\)/.test(rule.body),
+    ),
+    "the closed sidebar narrows the panel below the top row to the icon rail",
+  ).toBe(true);
+  expect(
+    closedPanel.some((rule) =>
       /\b(?:opacity\s*:\s*0(?![.\d])|visibility\s*:\s*hidden|pointer-events\s*:\s*none)\b/.test(
         rule.body,
       ),
     ),
-    "the closed sidebar hides the panel below the top row",
-  ).toBe(true);
+    "the closed sidebar keeps the rail visible and interactive",
+  ).toBe(false);
   for (const rule of closedRules) {
     expect(
       rule.selector,
@@ -3160,8 +3166,8 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
     "reduced motion removes the glyph",
   ).toContain(".mobile-glyph-cross{display:none;}");
   /* Wide desktop shell frame: the work tabs sit on the sidebar frame above an
-     inset rounded work area panel, and the sidebar is one flat surface whose
-     panel hides while the top bar stays. */
+     inset rounded work area panel, and the sidebar is a floating rounded card
+     that narrows to an icon rail while the top bar stays. */
   expect(
     appShell,
     "the sidebar keeps one toggle control in its top row",
@@ -3183,17 +3189,26 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   ).toMatch(
     /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar\s*\{[^}]*width:\s*var\(--sidebar-w\);[^}]*transform:\s*none;[^}]*visibility:\s*visible;/,
   );
-  expect(wideCss, "the sidebar panel is flat with no border or radius").toMatch(
-    /\.shell-sidebar-content\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*var\(--background\);/,
+  expect(
+    wideCss,
+    "the sidebar panel floats on all four sides with rounded corners and a border all around",
+  ).toMatch(
+    /\.shell-sidebar-content\s*\{[^}]*width:\s*calc\(var\(--sidebar-w\) - 2 \* var\(--shell-frame-inset\)\);[^}]*margin:\s*0 var\(--shell-frame-inset\) var\(--shell-frame-inset\)\s*var\(--shell-frame-inset\);[^}]*border:\s*var\(--border-w\) solid var\(--border\);[^}]*border-radius:\s*var\(--radius-surface\);[^}]*background:\s*var\(--background\);/,
   );
   expect(wideCss, "the sidebar top row sits on the outer frame").toMatch(
     /\.shell-sidebar-top\s*\{[^}]*background:\s*var\(--sidebar\);/,
   );
   expect(
     wideCss,
-    "closing the sidebar hides only the panel below the top row",
+    "closing the sidebar narrows the panel to the icon rail",
   ).toMatch(
-    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar-content\s*\{[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/,
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-sidebar-content\s*\{[^}]*width:\s*var\(--sidebar-collapsed-w\);/,
+  );
+  expect(
+    wideCss,
+    "the closed rail keeps the nav icons visible on one centered axis",
+  ).toMatch(
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.shell-nav-link\s*\{[^}]*width:\s*var\(--sidebar-rail-btn\);[^}]*gap:\s*0;/,
   );
   expect(
     wideCss,
@@ -3203,9 +3218,9 @@ test("whole-app morphs glide on the compositor and settle on no resting transfor
   );
   expect(
     wideCss,
-    "the closed work area expands left over the hidden sidebar panel",
+    "the closed work area expands left beside the icon rail",
   ).toMatch(
-    /\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*margin-left:\s*calc\(var\(--shell-frame-inset\) - var\(--sidebar-w\)\);/,
+    /\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-workspace,\s*\.app-shell-root\[data-sidebar="closed"\]\s+\.app-shell-col\s*>\s*\.shell-scroll\s*\{[^}]*margin-left:\s*calc\(\s*var\(--shell-frame-inset\) \+ var\(--sidebar-collapsed-w\) \+\s*var\(--shell-frame-inset\) - var\(--sidebar-w\)\s*\);/,
   );
   expect(
     tight(ruleBlock(shell, ".shell-topbar {")),
