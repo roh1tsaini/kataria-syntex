@@ -101,29 +101,29 @@ function StaticPageActions({
 }) {
   const Icon = action?.icon;
   if (!more && !(action && Icon)) return null;
+  const capsule = action && Icon && (
+    <PagePrimaryAction
+      type="button"
+      disabled
+      icon={<Icon aria-hidden />}
+      label={action.label}
+    />
+  );
+  if (!more) return capsule;
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {more && (
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          shape="circle"
-          aria-label={more}
-          title={more}
-          disabled
-        >
-          <Ellipsis aria-hidden />
-        </Button>
-      )}
-      {action && Icon && (
-        <PagePrimaryAction
-          type="button"
-          disabled
-          icon={<Icon aria-hidden />}
-          label={action.label}
-        />
-      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        shape="circle"
+        aria-label={more}
+        title={more}
+        disabled
+      >
+        <Ellipsis aria-hidden />
+      </Button>
+      {capsule}
     </div>
   );
 }

@@ -213,8 +213,6 @@ test("only choosing a work page from + creates a tab", async ({
   await expect(strip.getByRole("tab")).toHaveCount(1);
   await page.keyboard.press("Control+k");
   await expect(launcher).toBeVisible();
-  await launcher.getByRole("combobox", { name: "Search" }).fill("Orders");
-  await launcher.getByRole("button", { name: "All", exact: true }).click();
   await launcher
     .getByRole("combobox", { name: "Search" })
     .fill("Color recipes");
