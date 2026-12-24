@@ -349,9 +349,7 @@
   --duration-navigation: 220ms;
   --duration-theme: 200ms;
   --duration-settings-anchor-flash: 1600ms;
-  --duration-brand-weave-open: 160ms;
   --delay-brand-char-open: 12ms;
-  --delay-brand-char-close: 8ms;
   /* A centered dialog settles a touch slower than a small popup: the card is
      large enough that the extra travel needs one more beat to read as motion
      instead of a jump, and it leaves faster than it arrived. */

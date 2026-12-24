@@ -89,8 +89,9 @@ async function openCalculator(page: Page, phone: boolean) {
     name: "Open sidebar",
     exact: true,
   });
-  // The row is in the DOM from the first frame, hidden until its rail is open,
-  // so the shell has to be up before this decides which of the two it clicks.
+  // The row is in the DOM from the first frame, hidden until the sidebar is
+  // open, so the shell has to be up before this decides which of the two it
+  // clicks.
   await expect
     .poll(
       async () => (await row.isVisible()) || (await openSidebar.isVisible()),

@@ -1,23 +1,14 @@
-import { memo, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useMemo, useRef, useState } from "react";
 import { Building2, ChevronDown } from "lucide-react";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 
 import { useMasters } from "@/store/masters";
-import { isWhatsAppTab, useWorkTabs } from "@/store/work-tabs";
 import { lazyRoute } from "@/lib/lazy-route";
-import {
-  supportsWhatsAppTab,
-  type WhatsAppMenuAction,
-  type WhatsAppMenuEntry,
-  type WhatsAppMenuRequest,
-} from "@/lib/platform-whatsapp";
 import { Button } from "@/ui/components/ui/button";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
-import { blockWorkNavigation } from "@/ui/lib/save-guard";
-import { useWhatsAppOverlayMenu } from "@/ui/lib/whatsapp-menu";
 
 // The company list menu (the select overlay family) mounts only when the
 // switcher first opens, so it stays off the shell's first paint. The trigger
@@ -43,7 +34,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   variant,
   onNavigate,
 }: {
-  variant: "sidebar" | "rail" | "drawer";
+  variant: "sidebar" | "drawer";
   /**
    * Runs once a pick moves on, so the surface holding the switcher (the phone
    * drawer) closes itself before the next screen takes over, the same way the
@@ -71,75 +62,9 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const active = companies.find((c) => c.id === activeCompanyId) ?? null;
   const label = active?.name ?? (loaded ? "No company" : COMPANY_DETAILS.name);
   const drawer = variant === "drawer";
-  const rail = variant === "rail";
-  // The collapsed rail sits over the work pane, so its company list draws on
-  // the transparent view above WhatsApp while the WhatsApp tab is active.
-  const whatsAppActive = useWorkTabs(
-    (s) =>
-      supportsWhatsAppTab() &&
-      s.activeId !== null &&
-      s.tabs.some((tab) => tab.id === s.activeId && isWhatsAppTab(tab)),
-  );
-  const overlay = rail && whatsAppActive;
   // The pill truncates a long name, so the styled tooltip carries the full one
   // beside the accessible label, the way the wide sidebar toggles do.
-  const tooltip = useTooltip(`Company: ${label}`, {
-    placement: rail ? "right" : "auto",
-  });
-  const companyMenuRequest = (): Omit<WhatsAppMenuRequest, "menuId"> | null => {
-    const trigger = triggerRef.current;
-    if (!trigger) return null;
-    const rect = trigger.getBoundingClientRect();
-    const entries: WhatsAppMenuEntry[] =
-      companies.length === 0
-        ? [{ type: "empty", label: "No company yet." }]
-        : companies.map((company) => ({
-            type: "item",
-            id: "company",
-            value: company.id,
-            label: company.name,
-            checked: company.id === active?.id,
-            role: "option",
-          }));
-    return {
-      model: {
-        kind: "company",
-        ariaLabel: "Choose company",
-        entries,
-        searchable: companies.length > 8,
-        searchPlaceholder: "Search options",
-        selectedValue: active?.id ?? null,
-      },
-      anchor: {
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      side: "bottom",
-      align: "start",
-      sideOffset: 6,
-      collisionPadding: 12,
-    };
-  };
-  const onCompanyMenuAction = (action: WhatsAppMenuAction) => {
-    if (action.id !== "company" || !action.value) return;
-    // Switching is fine with no unfinished work; a pending save or an open
-    // work page keeps the current company and its draft.
-    if (blockWorkNavigation()) return;
-    setActiveCompany(action.value);
-    onNavigate?.();
-  };
-  const companyMenu = useWhatsAppOverlayMenu({
-    enabled: overlay,
-    triggerRef,
-    buildRequest: companyMenuRequest,
-    onAction: onCompanyMenuAction,
-  });
-  useEffect(() => {
-    if (overlay) setOpen(false);
-  }, [overlay]);
+  const tooltip = useTooltip(`Company: ${label}`);
 
   const trigger = (
     <Button
@@ -155,44 +80,31 @@ export const CompanySwitcher = memo(function CompanySwitcher({
       aria-haspopup="listbox"
       // The menu owns `open` once its chunk lands, so this pill states the same
       // thing the loaded trigger does instead of a fixed `false`.
-      aria-expanded={overlay ? companyMenu.open : wantMenu && open}
+      aria-expanded={wantMenu && open}
       className={cn(
         "company-switcher",
-        drawer
-          ? "company-switcher-drawer"
-          : rail
-            ? "company-switcher-rail"
-            : "company-switcher-sidebar",
+        drawer ? "company-switcher-drawer" : "company-switcher-sidebar",
       )}
       // The pill warms the menu chunk on the same hover and focus its label
       // waits on, so one handler runs both instead of a wrapper element.
       onPointerEnter={(event) => {
-        if (!overlay) prefetchCompanySelect();
+        prefetchCompanySelect();
         tooltip.onPointerEnter(event);
       }}
       onFocus={(event) => {
-        if (!overlay) prefetchCompanySelect();
+        prefetchCompanySelect();
         tooltip.onFocus(event);
       }}
       onPointerDown={() => {
         tooltip.onPointerDown();
-        if (overlay) companyMenu.onPointerDown();
       }}
-      onClick={(event) => {
-        if (overlay) {
-          companyMenu.onClick(event);
-          return;
-        }
+      onClick={() => {
         setWantMenu(true);
         setOpen(true);
       }}
       onKeyDown={(event) => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
-        if (overlay) {
-          companyMenu.openMenu();
-          return;
-        }
         setWantMenu(true);
         setOpen(true);
       }}
@@ -200,18 +112,14 @@ export const CompanySwitcher = memo(function CompanySwitcher({
       <span className="company-switcher-mark" aria-hidden>
         <Building2 />
       </span>
-      {!rail && (
-        <>
-          <span className="company-switcher-text">
-            <span className="company-switcher-label">{label}</span>
-          </span>
-          <ChevronDown className="company-switcher-chevron" aria-hidden />
-        </>
-      )}
+      <span className="company-switcher-text">
+        <span className="company-switcher-label">{label}</span>
+      </span>
+      <ChevronDown className="company-switcher-chevron" aria-hidden />
     </Button>
   );
 
-  if (overlay || !wantMenu) return trigger;
+  if (!wantMenu) return trigger;
   return (
     <LazyLoadBoundary
       fallback={trigger}

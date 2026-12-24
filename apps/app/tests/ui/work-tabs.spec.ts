@@ -1043,7 +1043,7 @@ test("wide shell keeps tabs flush and one page within the viewport", async ({
   for (const width of [1440, 1024, 768]) {
     await page.setViewportSize({ width, height: 700 });
     // The default is open at every wide width. Close it explicitly at 768px
-    // so this geometry pass also covers the 60px icon rail.
+    // so this geometry pass also covers the closed sidebar.
     const sidebarOpen = width > 768;
     if (!sidebarOpen) {
       await page

@@ -91,15 +91,12 @@
     transform var(--duration-navigation) var(--ease-surface),
     visibility 0s var(--duration-navigation);
 }
-/* Wide layouts open the sidebar as a real track: the track's inline size
-   travels on `--ease-surface` between the full 252px sidebar and the compact
-   icon rail while the page column follows in the same layout, so the seam
-   between the two is painted on one frame every frame. Inside the track, nav
-   icons keep a fixed leading inset while labels fade out and rows narrow into
-   centered square-rounded rail buttons. */
+/* Wide layouts keep the sidebar track at its full width in both states: the
+   top row stays on the outer `--sidebar` frame, and closing the sidebar hides
+   only the flat panel below it while the work area expands left. */
 /* The sidebar's top block holds the wordmark row with the Search and
-   open/close toggle pair on the outer frame: side by side beside the wordmark
-   while open, and stacked vertically (open toggle above Search) when closed. */
+   open/close toggle pair on the outer frame, side by side beside the wordmark
+   in both sidebar states. */
 .shell-sidebar-top {
   position: relative;
   z-index: 1;
@@ -126,8 +123,8 @@
   min-width: 0;
   align-items: center;
 }
-/* The company row keeps its slot in both sidebar states so the company
-   control stays in place while the sidebar collapses to the rail. */
+/* The company row sits at the top of the flat sidebar panel, below the top
+   row. */
 .shell-company-row {
   display: grid;
   grid-template-rows: 1fr;
@@ -145,9 +142,8 @@
   min-height: var(--shell-company-row-h);
   align-items: center;
 }
-/* Open/close and Search stay mounted on the outer frame: side by side at the
-   top row's right end beside `threads.` when open, and stacked vertically
-   (Open above Search) centered in the closed rail. */
+/* Open/close and Search stay mounted on the outer frame, side by side at the
+   top row's right end beside `threads.` in both sidebar states. */
 .shell-sidebar-actions {
   position: absolute;
   top: calc((var(--shell-brand-row-h) - var(--sidebar-toggle-size)) / 2);
@@ -259,7 +255,7 @@
   gap: var(--space-5);
   overflow-y: auto;
   /* The vertical scrollbar takes its width from the row, so a short viewport
-     would otherwise add a horizontal scrollbar under the rail icons too. */
+     would otherwise add a horizontal scrollbar under the nav rows too. */
   overflow-x: hidden;
   overscroll-behavior: contain;
   padding: var(--space-3) var(--space-3) var(--space-4);
@@ -613,40 +609,25 @@
   font-size: var(--text-sm);
   font-weight: 600;
 }
-.company-switcher-sidebar .company-switcher-mark,
-.company-switcher-rail .company-switcher-mark {
+.company-switcher-sidebar .company-switcher-mark {
   width: 26px;
   height: 26px;
   border-radius: var(--shape-md);
 }
-.company-switcher-sidebar .company-switcher-mark svg,
-.company-switcher-rail .company-switcher-mark svg {
+.company-switcher-sidebar .company-switcher-mark svg {
   width: var(--icon-size);
   height: var(--icon-size);
 }
-.company-switcher-rail[data-slot="button"] {
-  width: var(--sidebar-rail-btn);
-  height: var(--sidebar-rail-btn);
-  min-width: var(--sidebar-rail-btn);
-  min-height: var(--sidebar-rail-btn);
-  padding: 0;
-  justify-content: center;
-  border-radius: var(--radius-control);
-}
 .shell-sidebar
-  .company-switcher-sidebar[data-slot="button"][aria-expanded="true"],
-.shell-sidebar
-  .company-switcher-rail[data-slot="button"][aria-expanded="true"] {
+  .company-switcher-sidebar[data-slot="button"][aria-expanded="true"] {
   background: var(--sidebar-hover);
 }
 @media (hover: hover) {
-  .shell-sidebar .company-switcher-sidebar[data-slot="button"]:hover,
-  .shell-sidebar .company-switcher-rail[data-slot="button"]:hover {
+  .shell-sidebar .company-switcher-sidebar[data-slot="button"]:hover {
     background: var(--sidebar-hover);
   }
 }
-.shell-sidebar .company-switcher-sidebar[data-slot="button"]:active,
-.shell-sidebar .company-switcher-rail[data-slot="button"]:active {
+.shell-sidebar .company-switcher-sidebar[data-slot="button"]:active {
   background: var(--sidebar-pressed);
 }
 /* The phone drawer pill is a round capsule parallel to the Close circle beside

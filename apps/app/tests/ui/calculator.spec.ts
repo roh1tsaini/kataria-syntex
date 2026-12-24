@@ -198,9 +198,9 @@ async function sidebarCalculatorRow(page: Page) {
     name: "Open sidebar",
     exact: true,
   });
-  // A saved choice can leave the wide sidebar closed, so open the rail before
-  // using its row. The row itself is in the DOM either way, so the shell has
-  // to be up before this decides which of the two it clicks.
+  // A saved choice can leave the wide sidebar closed, so open the sidebar
+  // before using its row. The row itself is in the DOM either way, so the shell
+  // has to be up before this decides which of the two it clicks.
   await expect
     .poll(
       async () => (await row.isVisible()) || (await openSidebar.isVisible()),
