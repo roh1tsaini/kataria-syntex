@@ -1433,18 +1433,6 @@
 .settings-search-input::-webkit-search-cancel-button {
   display: none;
 }
-.settings-search-hint {
-  flex: none;
-  padding: var(--space-0-5) var(--space-1-5);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--shape-sm);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1.4;
-}
 .settings-search-clear {
   position: relative;
   display: grid;

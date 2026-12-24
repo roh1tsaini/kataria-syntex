@@ -213,6 +213,14 @@
   --shape-xl: 14px;
   --shape-2xl: 20px;
   --shape-3xl: 28px;
+  /* Keycaps: one shared face for every shortcut hint. The box follows the
+     text size setting so a 12px glyph never crowds its edge at 20px text. */
+  --keycap-h: calc(20px * var(--text-scale));
+  --keycap-min-w: calc(20px * var(--text-scale));
+  --keycap-px: calc(4px * var(--text-scale));
+  --keycap-radius: var(--shape-sm);
+  --keycap-border-w: var(--border-w);
+  --keycap-edge-w: 2px;
   --radius-none: 0px;
   --radius-control: var(--space-3);
   --radius-surface: var(--shape-2xl);
@@ -529,6 +537,14 @@
   --control-border: var(--border);
   --control-border-hover: var(--input-hover);
   --chip-active-border: color-mix(in srgb, var(--primary) 42%, var(--border));
+  /* Keycap face: a foreground tint over the card lifts the key off both the
+     card and popover surfaces in light and dark modes, and the edge mixes the
+     input and border tokens so contrast settings strengthen it with every
+     other control edge. */
+  --keycap-bg: color-mix(in srgb, var(--foreground) 8%, var(--card));
+  --keycap-border: color-mix(in srgb, var(--input) 55%, var(--border));
+  --keycap-edge: color-mix(in srgb, var(--input) 85%, var(--border));
+  --keycap-fg: var(--foreground);
   /* A soft badge keeps a hairline of its own ink, so the fill still reads as a
      status chip on a white card instead of a pale smudge. */
   --badge-border-mix: 28%;
@@ -1218,6 +1234,41 @@
     border-radius: var(--radius-surface);
     background: var(--card);
     background-clip: padding-box;
+  }
+}
+
+/* One keycap face for every shortcut hint: a compact key with a crisp edge
+   and a two-pixel front lip. Every keycap in the app uses this recipe through
+   the shared Kbd component, so light, dark, skins, contrast settings and
+   forced colors all read the same. */
+.ui-kbd {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-width: var(--keycap-min-w);
+  min-height: var(--keycap-h);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--keycap-px);
+  border: var(--keycap-border-w) solid var(--keycap-border);
+  border-block-end-width: var(--keycap-edge-w);
+  border-block-end-color: var(--keycap-edge);
+  border-radius: var(--keycap-radius);
+  background: var(--keycap-bg);
+  color: var(--keycap-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-feature-settings: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .ui-kbd {
+    border-color: ButtonText;
+    background: Canvas;
+    color: CanvasText;
   }
 }
 

@@ -382,29 +382,9 @@
   outline-offset: -2px;
 }
 
-/* One compact keycap recipe for footer hints and the active row's Enter key. */
-.choice-option-enter,
-.command-palette-key kbd {
-  min-width: var(--space-5);
-  min-height: var(--space-5);
-  align-items: center;
-  justify-content: center;
-  padding-inline: var(--space-1);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--shape-sm);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1;
-}
-
-.command-palette-key kbd {
-  display: inline-flex;
-}
-
-.choice-option-enter {
+/* The active row's Enter keycap stays hidden outside the wide palette; the
+   shared keycap recipe owns its face. */
+.choice-option .choice-option-enter {
   display: none;
 }
 
@@ -629,13 +609,8 @@
 
 .page-launcher .choice-option-enter {
   display: inline-flex;
-  min-width: var(--space-6);
-  min-height: var(--space-5);
   opacity: 0;
   transform: scale(0.94);
-  border-color: var(--chip-active-border);
-  background: var(--card);
-  color: var(--primary);
   transition:
     opacity var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
@@ -799,7 +774,7 @@
 }
 
 .command-palette-key kbd + kbd {
-  margin-inline-start: calc(var(--space-1) * -0.75);
+  margin-inline-start: calc(var(--space-1) * -0.5);
 }
 
 /* Touch screens have no arrow keys or Enter to hint at. */

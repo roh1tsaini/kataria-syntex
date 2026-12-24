@@ -49,6 +49,7 @@ import { workspaceSearchCatalog } from "./workspace-search-catalog";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { Kbd } from "@/ui/components/ui/kbd";
 // The wide Search dialog mounts only when Search opens, so its overlay
 // family stays off the shell's first paint. Search triggers preload it on
 // hover/focus (the app shell copies the Calculator pattern), and the wide
@@ -623,9 +624,9 @@ const SearchRow = memo(function SearchRow({
           className="choice-option-arrow size-(--icon-size) shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <kbd className="choice-option-enter" aria-hidden>
+        <Kbd className="choice-option-enter" aria-hidden>
           &#8629;
-        </kbd>
+        </Kbd>
       </span>
     </button>
   );
@@ -1236,12 +1237,12 @@ function RouteSearchList({
         </p>
         <div className="command-palette-keys" aria-hidden>
           <span className="command-palette-key">
-            <kbd>&uarr;</kbd>
-            <kbd>&darr;</kbd>
+            <Kbd>&uarr;</Kbd>
+            <Kbd>&darr;</Kbd>
             <span>Navigate</span>
           </span>
           <span className="command-palette-key">
-            <kbd>&#8629;</kbd>
+            <Kbd>&#8629;</Kbd>
             <span>Open</span>
           </span>
         </div>

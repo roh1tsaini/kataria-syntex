@@ -62,6 +62,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
+import { Kbd } from "@/ui/components/ui/kbd";
 import { noDragStyle } from "@/ui/components/title-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
@@ -458,10 +459,10 @@ function ControlsPane() {
  *  and the page action's own N handler). A phone has no keyboard, so the card
  *  appears only where one is likely. */
 const KEYBOARD_SHORTCUTS = [
-  { label: "Search", keys: "Ctrl K" },
-  { label: "Sidebar", keys: "Ctrl B" },
-  { label: "Settings", keys: "Ctrl ," },
-  { label: "New record", keys: "N" },
+  { label: "Search", keys: ["Ctrl", "K"] },
+  { label: "Sidebar", keys: ["Ctrl", "B"] },
+  { label: "Settings", keys: ["Ctrl", ","] },
+  { label: "New record", keys: ["N"] },
 ] as const;
 
 function KeyboardShortcuts() {
@@ -483,7 +484,11 @@ function KeyboardShortcuts() {
         {KEYBOARD_SHORTCUTS.map((shortcut) => (
           <li key={shortcut.label}>
             <span className="appearance-shortcut-label">{shortcut.label}</span>
-            <kbd className="appearance-shortcut-keys">{shortcut.keys}</kbd>
+            <span className="appearance-shortcut-keys">
+              {shortcut.keys.map((key) => (
+                <Kbd key={key}>{key}</Kbd>
+              ))}
+            </span>
           </li>
         ))}
       </ul>
@@ -1125,9 +1130,7 @@ function SettingsWindow() {
                   className="settings-search-input"
                 />
                 {query === "" ? (
-                  <kbd className="settings-search-hint" aria-hidden="true">
-                    /
-                  </kbd>
+                  <Kbd aria-hidden="true">/</Kbd>
                 ) : (
                   <button
                     type="button"

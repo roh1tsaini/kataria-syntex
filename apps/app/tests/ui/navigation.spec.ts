@@ -2359,11 +2359,15 @@ test("the Settings shortcut card lists the shortcuts the shell answers and stays
     "New record",
   ]);
   await expect(card.locator("kbd")).toHaveText([
-    "Ctrl K",
-    "Ctrl B",
-    "Ctrl ,",
+    "Ctrl",
+    "K",
+    "Ctrl",
+    "B",
+    "Ctrl",
+    ",",
     "N",
   ]);
+  await expect(card.locator('kbd[data-slot="kbd"]')).toHaveCount(7);
 });
 
 test("a settled phone drawer dims the peeking page with a flat tint and no blur", async ({

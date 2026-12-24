@@ -85,16 +85,10 @@
   min-width: 0;
 }
 .appearance-shortcut-keys {
-  flex-shrink: 0;
-  padding: var(--space-0-5) var(--space-2);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--shape-sm);
-  background: var(--muted);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  white-space: nowrap;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .appearance-section-head {
@@ -505,11 +499,6 @@ legend.contrast-group-title + * {
     background: Highlight;
     color: HighlightText;
   }
-  .appearance-shortcut-keys {
-    border: var(--border-w) solid ButtonText;
-    background: Canvas;
-    color: CanvasText;
-  }
   .appearance-shortcut-list {
     border-color: CanvasText;
   }
@@ -543,7 +532,7 @@ legend.contrast-group-title + * {
   }
 }
 
-@media (width >= 768px) {
+@media (width >= 768px) and (pointer: fine) {
   .appearance-section.appearance-shortcuts {
     display: flex;
   }
