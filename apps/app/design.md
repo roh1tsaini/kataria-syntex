@@ -743,6 +743,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - **Docked notifications** replace the corner stack while the tab is on screen: the region sits in the toolbar row, right-aligned against reload, at most 480px wide.
 - One notice shows at a time at the fixed dock height, with every line cut to one and its full text in the tooltip and the screen-reader announcement. Older notices fold behind the newest, peeking 4px per layer, and only the newest counts down.
 - **The attach card** is a card surface inside a transparent view up to 384px wide, sitting 4px from the canvas right edge and 84px above its bottom, which leaves 96px of clearance above WhatsApp's composer while every pixel outside the view stays clickable.
+- **Theme**: WhatsApp and its attach card follow the app's selected Light, Dark or System mode. A mode change applies live without reloading, every account view starts in the current mode, and WhatsApp's own Theme setting cannot override it.
 - **Keyboard and motion**: a bidirectional F6 and shift-F6 loop connects the selected tab, the toolbar, WhatsApp, the attach card and the docked notifications.
 - Escape in the toolbar or the attach card returns focus to WhatsApp, and the search and settings shortcuts forward from WhatsApp to the business app, while WhatsApp keeps the sidebar shortcut for bold text.
 

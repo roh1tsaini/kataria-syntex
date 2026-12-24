@@ -126,7 +126,7 @@ function syncThemeBackground() {
   themeColor?.setAttribute("content", background);
   themeColor?.removeAttribute("media");
   root.style.removeProperty("background-color");
-  syncNativeAppearance(theme, background, resolvedColor("--card"));
+  syncNativeAppearance(theme, background, resolvedColor("--card"), preference);
   return true;
 }
 

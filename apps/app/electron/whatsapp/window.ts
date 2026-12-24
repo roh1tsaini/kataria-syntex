@@ -83,6 +83,11 @@ import {
   whatsAppUserAgent,
 } from "./policy";
 import {
+  buildWhatsAppThemeScript,
+  isWhatsAppTheme,
+  type WhatsAppTheme,
+} from "./theme";
+import {
   ACTIVE_CHAT_KEY_EXPRESSION,
   ATTACH_BUTTON_POINT_EXPRESSION,
   CHAT_ELEMENT_EXPRESSIONS,
@@ -147,6 +152,8 @@ type WhatsAppHost = {
   getWindow: () => BrowserWindow | null;
   /** The renderer's `--card`, the canvas behind WhatsApp's first paint. */
   cardColor: () => string;
+  /** The app's resolved light or dark mode, for WhatsApp's own theme. */
+  themeMode: () => WhatsAppTheme;
   /** The business-app renderer guard (`isTrustedSender` in main.ts). */
   isTrustedAppSender: (event: IpcMainInvokeEvent) => boolean;
 };
@@ -178,6 +185,10 @@ type AccountView = {
   /** This page load already reported its icons; later reports are
    *  WhatsApp redrawing them with an unread count. */
   faviconSeen: boolean;
+  /** DevTools script id for the injected theme script, when attached. */
+  themeScriptId: string | null;
+  /** Serializes theme script updates for this guest. */
+  themeScriptQueue: Promise<void>;
 };
 
 type Surfaces = {
@@ -237,6 +248,8 @@ let logo: string | null = null;
 let logoRevision = 0;
 let logoFetch: AbortController | null = null;
 let cardColor: string | null = null;
+/** The app's resolved light or dark mode for WhatsApp's own theme. */
+let themeMode: WhatsAppTheme | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
 /** One pending layout while a resize burst runs; see scheduleLayout. */
 let layoutTimer: NodeJS.Timeout | null = null;
@@ -298,6 +311,112 @@ function strictHexColor(value: string): string | null {
 function currentCardColor(): string {
   const candidate = cardColor ?? requireHost().cardColor();
   return strictHexColor(candidate) ?? "#ffffff";
+}
+
+function currentTheme(): WhatsAppTheme {
+  if (themeMode !== null) return themeMode;
+  const fromHost = host?.themeMode();
+  return isWhatsAppTheme(fromHost) ? fromHost : "light";
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  fallback: T,
+): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(fallback);
+    }, ms);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
+async function installThemeScript(
+  entry: AccountView,
+  theme: WhatsAppTheme,
+): Promise<void> {
+  const wc = entry.view.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  if (typeof wc.executeJavaScript !== "function") return;
+  const dbg = wc.debugger;
+  try {
+    if (!dbg.isAttached()) dbg.attach("1.3");
+  } catch {
+    return;
+  }
+  const enabled = await withTimeout(
+    dbg.sendCommand("Page.enable").then(
+      () => true,
+      () => false,
+    ),
+    2_000,
+    false,
+  );
+  if (!enabled) return;
+  if (entry.themeScriptId) {
+    const previous = entry.themeScriptId;
+    entry.themeScriptId = null;
+    await withTimeout(
+      dbg
+        .sendCommand("Page.removeScriptToEvaluateOnNewDocument", {
+          identifier: previous,
+        })
+        .catch(() => undefined),
+      2_000,
+      undefined,
+    );
+  }
+  const result = await withTimeout(
+    dbg
+      .sendCommand("Page.addScriptToEvaluateOnNewDocument", {
+        source: buildWhatsAppThemeScript(theme),
+      })
+      .catch(() => null),
+    2_000,
+    null,
+  );
+  const identifier = (result as { identifier?: unknown } | null)?.identifier;
+  if (typeof identifier === "string") entry.themeScriptId = identifier;
+}
+
+function queueThemeScript(entry: AccountView, theme: WhatsAppTheme): void {
+  entry.themeScriptQueue = entry.themeScriptQueue
+    .then(() => installThemeScript(entry, theme))
+    .catch(() => {});
+}
+
+function applyThemeToView(entry: AccountView, theme: WhatsAppTheme): void {
+  const wc = entry.view.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  if (typeof wc.executeJavaScript !== "function") return;
+  if (!isWhatsAppAppUrl(wc.getURL())) return;
+  const call = `(() => { const api = window.__kcWhatsAppTheme; if (api && typeof api.apply === "function") { api.apply(${JSON.stringify(theme)}); return true; } return false; })()`;
+  void wc
+    .executeJavaScript(call)
+    .then((applied: unknown) => {
+      if (applied === true || wc.isDestroyed()) return;
+      return wc.executeJavaScript(buildWhatsAppThemeScript(theme));
+    })
+    .catch(() => {
+      // The page may be navigating or closing; the next load applies the theme.
+    });
 }
 
 // ── Sessions ────────────────────────────────────────────────────────────────
@@ -529,6 +648,8 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
     radius: 0,
     closing: false,
     faviconSeen: false,
+    themeScriptId: null,
+    themeScriptQueue: Promise.resolve(),
   };
   s.views.set(accountId, entry);
   partitionViews.set(partition, { surface: s, entry });
@@ -537,9 +658,12 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
     if (s.views.get(accountId) === entry) s.views.delete(accountId);
     if (entry.closing && !clearing.has(partition) && surfaces) layout();
   });
+  view.webContents.debugger?.on?.("detach", () => {
+    entry.themeScriptId = null;
+  });
   configureWhatsAppView(s, entry);
   configureGuestKeys(s, entry);
-  void loadWhatsApp(s, entry);
+  void startAccountView(s, entry);
   return entry;
 }
 
@@ -547,7 +671,26 @@ function ensureActiveView(s: Surfaces): AccountView | null {
   return activeEntry(s) ?? createAccountView(s, registry.activeAccountId);
 }
 
+/** Warms a new guest on about:blank so the theme script can be registered
+ *  before WhatsApp's first document runs its own scripts. */
+async function startAccountView(
+  s: Surfaces,
+  entry: AccountView,
+): Promise<void> {
+  if (surfaces !== s || s.views.get(entry.accountId) !== entry) return;
+  if (!viewAlive(entry)) return;
+  await entry.view.webContents.loadURL("about:blank").catch(() => {});
+  if (surfaces !== s || s.views.get(entry.accountId) !== entry) return;
+  if (!viewAlive(entry)) return;
+  queueThemeScript(entry, currentTheme());
+  await entry.themeScriptQueue;
+  await loadWhatsApp(s, entry);
+}
+
 async function loadWhatsApp(s: Surfaces, entry: AccountView): Promise<void> {
+  if (surfaces !== s || s.views.get(entry.accountId) !== entry) return;
+  if (!viewAlive(entry)) return;
+  await entry.themeScriptQueue;
   if (surfaces !== s || s.views.get(entry.accountId) !== entry) return;
   if (!viewAlive(entry)) return;
   entry.load = "loading";
@@ -987,16 +1130,25 @@ function configureWhatsAppView(s: Surfaces, entry: AccountView): void {
       if (surfaces === s) layout();
     }
   });
-  wc.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
+  wc.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
     if (!isMainFrame || code === LOAD_ABORTED || surfaces !== s) return;
+    if (url && !isWhatsAppAppUrl(url)) return;
     entry.load = "failed";
     layout();
   });
+  wc.on("dom-ready", () => {
+    if (surfaces !== s || entry.closing || !isWhatsAppAppUrl(wc.getURL()))
+      return;
+    applyThemeToView(entry, currentTheme());
+  });
   wc.on("did-finish-load", () => {
     if (surfaces !== s || entry.load === "failed") return;
+    if (!isWhatsAppAppUrl(wc.getURL())) return;
     // No pinch zoom inside the canvas. Applied per page: before a page
     // exists Electron never settles the call.
     void wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
+    applyThemeToView(entry, currentTheme());
+    if (!entry.themeScriptId) queueThemeScript(entry, currentTheme());
     entry.load = "ready";
     layout();
     void probePane();
@@ -2097,6 +2249,8 @@ function buildIpc(h: WhatsAppHost): Map<string, IpcHandler> {
 
 export function initWhatsApp(next: WhatsAppHost): void {
   host = next;
+  const initialTheme = next.themeMode();
+  themeMode = isWhatsAppTheme(initialTheme) ? initialTheme : "light";
   store = createAccountStore(next.dataDir);
   accountsReady = store
     .read()
@@ -2159,6 +2313,20 @@ export function setWhatsAppBackgroundColor(color: string): void {
     } catch {
       // Keep the previous color if Electron cannot apply the new value.
     }
+  }
+}
+
+/** Keeps every WhatsApp guest in the app's resolved light or dark theme. */
+export function setWhatsAppTheme(theme: unknown): void {
+  if (!isWhatsAppTheme(theme)) return;
+  if (themeMode === theme) return;
+  themeMode = theme;
+  const s = surfaces;
+  if (!s || s.win.isDestroyed()) return;
+  for (const entry of s.views.values()) {
+    if (!viewAlive(entry)) continue;
+    queueThemeScript(entry, theme);
+    applyThemeToView(entry, theme);
   }
 }
 

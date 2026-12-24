@@ -9,7 +9,7 @@
  *   attaches the bearer itself in kc:api, so the token is never readable
  *   from renderer script
  * - api: same-shape fetch that runs in the main process (no CORS)
- * - setThemeBackground: persists the resolved theme background for the shell
+ * - setThemeBackground: reports the resolved theme background, card and mode
  * - window controls for the custom title bar (minimize / toggle-maximize /
  *   close / maximized state) + host platform
  * - update bridge: check / status events / quit-and-install
@@ -162,10 +162,15 @@ const desktop = {
   /** /releases/* URLs only (main-validated): the macOS dmg download flow. */
   openReleaseUrl: (url: string): Promise<void> =>
     ipcRenderer.invoke("kc:open-external", url),
-  /** Reports the resolved theme background so the next launch paints in the
-   *  user's theme instead of flashing the built-in default. */
-  setThemeBackground: (background: string, card?: string): Promise<void> =>
-    ipcRenderer.invoke("kc:theme", background, card),
+  /** Reports the resolved theme background, card and mode so the next launch
+   *  paints in the user's theme and WhatsApp follows the app's mode. */
+  setThemeBackground: (
+    background: string,
+    card?: string,
+    theme?: "light" | "dark",
+    preference?: "light" | "dark" | "system",
+  ): Promise<void> =>
+    ipcRenderer.invoke("kc:theme", background, card, theme, preference),
 };
 
 export type DesktopBridge = typeof desktop;

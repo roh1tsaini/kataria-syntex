@@ -128,6 +128,9 @@ let lastThemeBackground: string | null = null;
  *  the report arrives; it reads this through the host's cardColor(). */
 let lastCardBackground: string | null = null;
 
+/** The resolved light or dark mode the renderer last reported. */
+let lastThemeMode: "light" | "dark" | null = null;
+
 // ── WhatsApp tab, loaded on first use ───────────────────────────────────────
 // The desktop WhatsApp tab is a second renderer plus ~3,100 lines of main
 // process code. A launch that only signs in and shows the dashboard needs
@@ -152,6 +155,8 @@ function whatsAppHost() {
     cardColor: () =>
       lastCardBackground ??
       (nativeTheme.shouldUseDarkColors ? "#181a1f" : "#ffffff"),
+    themeMode: () =>
+      lastThemeMode ?? (nativeTheme.shouldUseDarkColors ? "dark" : "light"),
     isTrustedAppSender: isTrustedSender,
   };
 }
@@ -795,10 +800,11 @@ function registerIpc(): void {
   ipcMain.handle("kc:api", (event, raw: unknown) =>
     isTrustedSender(event) ? handleApi(raw) : invalidRequest(),
   );
-  // The renderer reports its resolved background so the next launch paints in
-  // the user's theme instead of flashing the built-in default.
-  ipcMain.handle("kc:theme", (event, background: unknown, card: unknown) => {
+  // The renderer reports its resolved background and theme so the next launch
+  // paints in the user's theme instead of flashing the built-in default.
+  ipcMain.handle("kc:theme", (event, ...args: unknown[]) => {
     if (!isTrustedSender(event)) return;
+    const [background, card, theme, preference] = args;
     // Both colors are accepted only in strict `#rrggbb` form (see
     // strictHexColor): anything else is dropped before it can reach a
     // native API or the persisted desktop state. The two are independent;
@@ -811,6 +817,24 @@ function registerIpc(): void {
     if (hexCard !== null && hexCard !== lastCardBackground) {
       lastCardBackground = hexCard;
       wa?.setWhatsAppBackgroundColor(hexCard);
+    }
+    // System keeps following the OS; an explicit app mode also drives
+    // prefers-color-scheme in every renderer, including WhatsApp's guest.
+    const nextPreference =
+      preference === "light" || preference === "dark" || preference === "system"
+        ? preference
+        : null;
+    if (nextPreference !== null && nativeTheme.themeSource !== nextPreference)
+      nativeTheme.themeSource = nextPreference;
+    const nextTheme =
+      theme === "light" || theme === "dark"
+        ? theme
+        : nextPreference === "light" || nextPreference === "dark"
+          ? nextPreference
+          : null;
+    if (nextTheme !== null && nextTheme !== lastThemeMode) {
+      lastThemeMode = nextTheme;
+      wa?.setWhatsAppTheme(nextTheme);
     }
     const hexBackground = strictHexColor(background);
     if (hexBackground === null) return;

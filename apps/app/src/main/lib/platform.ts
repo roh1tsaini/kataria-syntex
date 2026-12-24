@@ -163,7 +163,12 @@ export function normalizeColorHex(value: string): string | undefined {
 
 /** The appearance a native shell already has: an identical sync must never
  *  reach the Capacitor bridge or the Electron IPC channel again. */
-type NativeAppearance = { light: boolean; background: string; card?: string };
+type NativeAppearance = {
+  light: boolean;
+  background: string;
+  card?: string;
+  preference?: "light" | "dark" | "system";
+};
 let lastNativeAppearance: NativeAppearance | null = null;
 
 /** Save the desktop canvas (and the card color behind WhatsApp) and keep
@@ -172,6 +177,7 @@ export function syncNativeAppearance(
   theme: "light" | "dark",
   background: string,
   card?: string,
+  preference?: "light" | "dark" | "system",
 ): void {
   const light = theme === "light";
   const host = detectHost();
@@ -189,21 +195,25 @@ export function syncNativeAppearance(
       light,
       background: hexBackground,
       card: hexCard,
+      preference,
     };
     const sent = lastNativeAppearance;
     if (
       sent &&
       sent.light === next.light &&
       sent.background === next.background &&
-      sent.card === next.card
+      sent.card === next.card &&
+      sent.preference === next.preference
     ) {
       return;
     }
     lastNativeAppearance = next;
-    void setThemeBackground(hexBackground, hexCard).catch(() => {
-      // Keep the renderer theme if the window is closing.
-      if (lastNativeAppearance === next) lastNativeAppearance = null;
-    });
+    void setThemeBackground(hexBackground, hexCard, theme, preference).catch(
+      () => {
+        // Keep the renderer theme if the window is closing.
+        if (lastNativeAppearance === next) lastNativeAppearance = null;
+      },
+    );
   } else if (host === "android") {
     const next: NativeAppearance = {
       light,
