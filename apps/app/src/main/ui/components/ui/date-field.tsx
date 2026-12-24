@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type Ref,
-} from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Calendar as CalendarGlyph, X } from "lucide-react";
 
@@ -22,13 +15,7 @@ import {
   useSmallScreen,
 } from "@/ui/components/ui/action-sheet";
 import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
-import { notifyFormErrors } from "@/ui/lib/form-errors";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/ui/components/ui/input-group";
+import { InputGroup, InputGroupButton } from "@/ui/components/ui/input-group";
 import {
   Popover,
   PopoverContent,
@@ -40,9 +27,10 @@ import { todayIso } from "../../lib/date-iso";
 export { todayIso } from "../../lib/date-iso";
 
 /**
- * Desktop date entry and the shared calendar. Values stay local-time
- * `YYYY-MM-DD` strings; converting
- * through `toISOString` shifts the day for timezones east or west of UTC.
+ * Date field and the shared calendar. The field is one button that opens the
+ * calendar (a popover on wide, a sheet on phone); the chosen day fills the
+ * field. Values stay local-time `YYYY-MM-DD` strings; converting through
+ * `toISOString` shifts the day for timezones east or west of UTC.
  */
 
 function makeLocalDate(
@@ -99,62 +87,11 @@ function addDaysIso(iso: string, days: number): string {
   return toIsoDate(date);
 }
 
-function parseTypedDate(text: string): string | undefined {
-  const value = text.trim();
-  let year: number;
-  let month: number;
-  let day: number;
-
-  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
-  if (isoMatch) {
-    year = Number(isoMatch[1]);
-    month = Number(isoMatch[2]);
-    day = Number(isoMatch[3]);
-  } else {
-    const numericMatch = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(value);
-    if (numericMatch) {
-      day = Number(numericMatch[1]);
-      month = Number(numericMatch[2]);
-      year = Number(numericMatch[3]);
-    } else {
-      const namedMatch = /^(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})$/i.exec(value);
-      if (!namedMatch) return undefined;
-
-      const monthNames = [
-        ["jan", "january"],
-        ["feb", "february"],
-        ["mar", "march"],
-        ["apr", "april"],
-        ["may"],
-        ["jun", "june"],
-        ["jul", "july"],
-        ["aug", "august"],
-        ["sep", "sept", "september"],
-        ["oct", "october"],
-        ["nov", "november"],
-        ["dec", "december"],
-      ];
-      const monthIndex = monthNames.findIndex((names) =>
-        names.includes(namedMatch[2].toLowerCase()),
-      );
-      if (monthIndex === -1) return undefined;
-
-      day = Number(namedMatch[1]);
-      month = monthIndex + 1;
-      year = Number(namedMatch[3]);
-    }
-  }
-
-  const date = makeLocalDate(year, month, day);
-  return date ? toIsoDate(date) : undefined;
-}
-
 export function DateField({
   label,
   value,
   onChange,
   onInvalidChange,
-  inputRef,
   optional = false,
   required = false,
   description,
@@ -164,7 +101,6 @@ export function DateField({
   value: string;
   onChange: (iso: string) => void;
   onInvalidChange?: (invalid: boolean) => void;
-  inputRef?: Ref<HTMLInputElement>;
   optional?: boolean;
   required?: boolean;
   description?: string;
@@ -176,44 +112,11 @@ export function DateField({
   const smallScreen = useSmallScreen();
   const selected = parseIso(value);
   const [open, setOpen] = useState(false);
-  const [focused, setFocused] = useState(false);
   const [view, setView] = useState(() => selected ?? new Date());
-  const [draft, setDraft] = useState(() => (selected ? fmtDay(value) : ""));
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
-  const lastInvalidNotice = useRef<string | null>(null);
-  const groupRef = useRef<HTMLDivElement>(null);
-  const pointerOutsideRef = useRef(false);
   const pickerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!focused || smallScreen) {
-      pointerOutsideRef.current = false;
-      return;
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        !groupRef.current?.contains(event.target)
-      ) {
-        pointerOutsideRef.current = true;
-      }
-    };
-    const onPointerEnd = () => {
-      if (!pointerOutsideRef.current) return;
-      pointerOutsideRef.current = false;
-      if (!groupRef.current?.contains(document.activeElement))
-        setFocused(false);
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("pointerup", onPointerEnd, true);
-    window.addEventListener("pointercancel", onPointerEnd, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("pointerup", onPointerEnd, true);
-      window.removeEventListener("pointercancel", onPointerEnd, true);
-    };
-  }, [focused, smallScreen]);
   const today = todayIso();
   const focusSelectedDate = () =>
     pickerRef.current?.querySelector<HTMLElement>(
@@ -224,56 +127,18 @@ export function DateField({
     const nextSelected = parseIso(value);
     const malformed = value.length > 0 && !nextSelected;
     const nextView = nextSelected ?? new Date();
-    const nextDraft = nextSelected ? fmtDay(value) : malformed ? value : "";
     // A value that parses to what is already shown leaves state untouched, so
     // it schedules no render.
     setView((current) =>
       current.getTime() === nextView.getTime() ? current : nextView,
     );
-    setDraft((current) => (current === nextDraft ? current : nextDraft));
     setInvalid((current) => (current === malformed ? current : malformed));
     onInvalidChange?.(malformed);
   }, [onInvalidChange, value]);
 
   const markInvalid = (nextInvalid: boolean) => {
-    if (!nextInvalid) lastInvalidNotice.current = null;
     setInvalid(nextInvalid);
     onInvalidChange?.(nextInvalid);
-  };
-
-  const notifyInvalidDate = (text: string) => {
-    const key = text.trim();
-    if (lastInvalidNotice.current === key) return;
-    lastInvalidNotice.current = key;
-    notifyFormErrors("Enter a real date as DD/MM/YYYY or YYYY-MM-DD.");
-  };
-
-  const commit = (text = draft): boolean => {
-    if (optional && !text.trim()) {
-      onChange("");
-      setDraft("");
-      markInvalid(false);
-      return true;
-    }
-    const iso = parseTypedDate(text);
-    if (!iso) {
-      markInvalid(true);
-      notifyInvalidDate(text);
-      return false;
-    }
-
-    const date = parseIso(iso);
-    if (!date) {
-      markInvalid(true);
-      notifyInvalidDate(text);
-      return false;
-    }
-
-    onChange(iso);
-    setView(date);
-    setDraft(fmtDay(iso));
-    markInvalid(false);
-    return true;
   };
 
   const pick = (iso: string) => {
@@ -281,7 +146,6 @@ export function DateField({
     if (!date) return;
 
     onChange(iso);
-    setDraft(fmtDay(iso));
     setView(date);
     markInvalid(false);
     setOpen(false);
@@ -290,12 +154,6 @@ export function DateField({
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) setView(selected ?? new Date());
     setOpen(nextOpen);
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing || event.key !== "Enter") return;
-    event.preventDefault();
-    commit();
   };
 
   const quickPicks = [
@@ -344,7 +202,6 @@ export function DateField({
           size="sm"
           onClick={() => {
             onChange("");
-            setDraft("");
             markInvalid(false);
             setOpen(false);
           }}
@@ -355,91 +212,47 @@ export function DateField({
     </div>
   );
 
+  const displayText = selected ? fmtDay(value) : value;
+
   return (
     <Field data-invalid={effectiveInvalid || undefined}>
       <FieldLabel id={labelId} htmlFor={inputId} required={required}>
         {label}
       </FieldLabel>
       <Popover open={open && !smallScreen} onOpenChange={handleOpenChange}>
-        <InputGroup
-          ref={groupRef}
-          className="touch-44"
-          onFocusCapture={() => setFocused(true)}
-          onBlurCapture={(event) => {
-            if (
-              !event.currentTarget.contains(event.relatedTarget) &&
-              !pointerOutsideRef.current
-            )
-              setFocused(false);
-          }}
-        >
-          <InputGroupInput
-            ref={inputRef}
+        <InputGroup className="touch-44 date-field-group">
+          <PopoverTrigger
             id={inputId}
-            value={draft}
-            readOnly={smallScreen}
-            onChange={(event) => {
-              setDraft(event.currentTarget.value);
-              if (invalid) markInvalid(false);
-            }}
-            onBlur={() => {
-              if (!smallScreen) commit();
-            }}
-            onClick={() => {
-              if (smallScreen) handleOpenChange(true);
-            }}
-            onKeyDown={(event) => {
-              if (smallScreen) {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                  return;
-                }
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  handleOpenChange(true);
-                }
-                return;
-              }
-              handleKeyDown(event);
-            }}
-            enterKeyHint={smallScreen ? undefined : "next"}
+            className="date-field-trigger"
+            aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
             aria-required={required ? "true" : undefined}
             aria-invalid={effectiveInvalid || undefined}
-            aria-haspopup={smallScreen ? "dialog" : undefined}
-            aria-expanded={smallScreen ? open : undefined}
             aria-describedby={description ? noteId : undefined}
-            autoComplete="off"
-            /* Text, not a numeric keypad: Android's numeric board has no slash,
-               and both accepted forms need one or a dash. The safer board is
-               the one that can finish the field. */
-            inputMode="text"
-            placeholder={smallScreen ? "Choose date" : "DD/MM/YYYY"}
-            spellCheck={false}
-          />
-          <InputGroupAddon align="inline-end" className="pr-1">
-            {optional && (value.length > 0 || draft.trim().length > 0) && (
-              <InputGroupButton
-                type="button"
-                size="icon-sm"
-                aria-label={`Clear ${label.toLowerCase()}`}
-                onClick={() => {
-                  onChange("");
-                  setDraft("");
-                  markInvalid(false);
-                }}
-              >
-                <X aria-hidden="true" />
-              </InputGroupButton>
-            )}
-            <PopoverTrigger
-              aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
-              aria-haspopup={smallScreen ? "dialog" : undefined}
-              aria-expanded={smallScreen ? open : undefined}
-              render={<InputGroupButton size="icon-sm" className="shrink-0" />}
+            {...(smallScreen ? { "aria-expanded": open } : {})}
+            render={<button type="button" data-slot="input-group-control" />}
+          >
+            <span
+              className="date-field-value"
+              data-placeholder={displayText ? undefined : ""}
             >
-              <CalendarGlyph aria-hidden="true" />
-            </PopoverTrigger>
-          </InputGroupAddon>
+              {displayText || "Choose date"}
+            </span>
+            <CalendarGlyph aria-hidden="true" className="date-field-icon" />
+          </PopoverTrigger>
+          {optional && value.length > 0 && (
+            <InputGroupButton
+              type="button"
+              size="icon-sm"
+              className="date-field-clear"
+              aria-label={`Clear ${label.toLowerCase()}`}
+              onClick={() => {
+                onChange("");
+                markInvalid(false);
+              }}
+            >
+              <X aria-hidden="true" />
+            </InputGroupButton>
+          )}
         </InputGroup>
         {description && (
           <FieldDescription id={noteId}>{description}</FieldDescription>

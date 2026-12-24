@@ -106,32 +106,23 @@ function monthStep(openedLabel: string, target: Date): number {
 }
 
 /**
- * Sets the Due date field. Wide types the ISO day; phone picks it from the
- * calendar sheet, where the input stays read-only.
+ * Sets the Due date field by picking the day from its calendar, in the wide
+ * popover or the phone sheet.
  */
-async function setDueDate(
-  page: Page,
-  form: Locator,
-  iso: string,
-  mobile: boolean,
-) {
-  if (!mobile) {
-    await form.getByLabel("Due date", { exact: true }).fill(iso);
-    return;
-  }
+async function setDueDate(page: Page, form: Locator, iso: string) {
   await form.getByRole("button", { name: /^Choose due date,/ }).click();
-  const sheet = page.getByRole("dialog", {
+  const picker = page.getByRole("dialog", {
     name: "Choose due date",
     exact: true,
   });
-  await expect(sheet).toBeVisible();
+  await expect(picker).toBeVisible();
   const target = isoDate(iso);
   // Walk the grid from the month it opens on to the target month.
-  const heading = sheet.locator(".calendar-heading .sr-only");
+  const heading = picker.locator(".calendar-heading .sr-only");
   const opened = ((await heading.textContent()) ?? "").trim();
   const step = monthStep(opened, target);
   for (let index = 0; index < Math.abs(step); index += 1) {
-    await sheet
+    await picker
       .getByRole("button", {
         name: step < 0 ? "Previous month" : "Next month",
         exact: true,
@@ -150,7 +141,7 @@ async function setDueDate(
     month: "2-digit",
     year: "numeric",
   }).format(target);
-  await sheet.getByRole("button", { name: dayLabel, exact: true }).click();
+  await picker.getByRole("button", { name: dayLabel, exact: true }).click();
 }
 
 /** Prints by writing an iframe's srcdoc, so a test can read every page printed. */
@@ -837,7 +828,6 @@ for (const theme of THEMES) {
 
   test(`${theme}: a send due date saves, shows overdue and stays editable with linked receives`, async ({
     page,
-    isMobile,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
 
@@ -855,7 +845,7 @@ for (const theme of THEMES) {
     const pastDate = new Date(Date.now() - 5 * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    await setDueDate(page, form, pastDate, isMobile);
+    await setDueDate(page, form, pastDate);
     await page
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
@@ -868,9 +858,9 @@ for (const theme of THEMES) {
       .getByRole("button", { name: "Edit Job Work Challan", exact: true })
       .click();
     await expect(form).toBeVisible();
-    await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
-      dayText(pastDate),
-    );
+    await expect(
+      form.getByRole("button", { name: /^Choose due date,/ }),
+    ).toHaveText(dayText(pastDate));
 
     // The past due date raises an overdue alert on Match & Analysis.
     await page.goto("/analysis");
@@ -891,7 +881,7 @@ for (const theme of THEMES) {
     const futureDate = new Date(Date.now() + 5 * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    await setDueDate(page, form, futureDate, isMobile);
+    await setDueDate(page, form, futureDate);
     await page
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
@@ -904,9 +894,9 @@ for (const theme of THEMES) {
       .getByRole("button", { name: "Edit Job Work Challan", exact: true })
       .click();
     await expect(form).toBeVisible();
-    await expect(form.getByLabel("Due date", { exact: true })).toHaveValue(
-      dayText(futureDate),
-    );
+    await expect(
+      form.getByRole("button", { name: /^Choose due date,/ }),
+    ).toHaveText(dayText(futureDate));
   });
 
   test(`${theme}: receive rows expose a plain optional Box number and stay editable`, async ({

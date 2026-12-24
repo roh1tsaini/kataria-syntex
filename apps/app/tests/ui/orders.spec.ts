@@ -912,15 +912,97 @@ test("Orders board drag-and-drop confirms completion with pending weight and rej
   );
 });
 
+const MONTH_NAMES: readonly string[] = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** A local Date for an ISO `YYYY-MM-DD` day, the way the app parses it. */
+function isoDate(iso: string): Date {
+  return new Date(
+    Number(iso.slice(0, 4)),
+    Number(iso.slice(5, 7)) - 1,
+    Number(iso.slice(8, 10)),
+  );
+}
+
+/** Shifts an ISO day by whole days in local time. */
+function shiftIsoDay(iso: string, days: number): string {
+  const date = isoDate(iso);
+  date.setDate(date.getDate() + days);
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/** Signed month distance from a "Month YYYY" calendar heading to a date. */
+function monthStep(openedLabel: string, target: Date): number {
+  const match = /^([A-Za-z]+) (\d{4})$/.exec(openedLabel);
+  const openedMonth = match ? MONTH_NAMES.indexOf(match[1]) : -1;
+  const openedYear = match ? Number(match[2]) : Number.NaN;
+  if (openedMonth < 0 || !Number.isInteger(openedYear)) {
+    throw new Error(`Unreadable calendar month heading: "${openedLabel}".`);
+  }
+  return (
+    (target.getFullYear() - openedYear) * 12 + target.getMonth() - openedMonth
+  );
+}
+
+/** Picks a day from a date field's calendar, in the wide popover or phone sheet. */
+async function pickDate(page: Page, form: Locator, label: string, iso: string) {
+  const lower = label.toLowerCase();
+  await form
+    .getByRole("button", { name: new RegExp(`^Choose ${lower},`) })
+    .click();
+  const picker = page.getByRole("dialog", {
+    name: `Choose ${lower}`,
+    exact: true,
+  });
+  await expect(picker).toBeVisible();
+  const target = isoDate(iso);
+  const heading = picker.locator(".calendar-heading .sr-only");
+  const opened = ((await heading.textContent()) ?? "").trim();
+  const step = monthStep(opened, target);
+  for (let index = 0; index < Math.abs(step); index += 1) {
+    await picker
+      .getByRole("button", {
+        name: step < 0 ? "Previous month" : "Next month",
+        exact: true,
+      })
+      .click();
+  }
+  await expect(heading).toHaveText(
+    new Intl.DateTimeFormat("en-IN", {
+      month: "long",
+      year: "numeric",
+    }).format(target),
+  );
+  const dayLabel = new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(target);
+  await picker.getByRole("button", { name: dayLabel, exact: true }).click();
+}
+
 test("due date validation focuses the field and duplicate warning is shown", async ({
   page,
   demoApi,
   isMobile,
 }) => {
-  test.skip(
-    isMobile,
-    "Phone date fields use the calendar instead of text entry.",
-  );
+  test.skip(isMobile, "Phone adds order items through the row sheet.");
   const result = (await (
     await demoApi.request("/api/orders?company=demo-company")
   ).json()) as { orders: { number: number; date: string }[] };
@@ -939,12 +1021,16 @@ test("due date validation focuses the field and duplicate warning is shown", asy
     .getByRole("option", { name: /Maroon/ })
     .first()
     .click();
-  const date = order.date.split("-").reverse().join("/");
-  await form.getByLabel("Order date", { exact: true }).fill(date);
-  const due = form.getByRole("textbox", {
-    name: "Due / Delivery date",
+  await pickDate(page, form, "Order date", order.date);
+  await pickDate(
+    page,
+    form,
+    "Due / Delivery date",
+    shiftIsoDay(order.date, -1),
+  );
+  const due = form.getByRole("button", {
+    name: /^Choose due \/ delivery date,/,
   });
-  await due.fill("01/01/2000");
   await form.getByRole("button", { name: "Save order" }).click();
   await expect(
     page.locator(".toast-slot", {
@@ -955,7 +1041,7 @@ test("due date validation focuses the field and duplicate warning is shown", asy
   await expect(due).toBeFocused();
   await expect(form.getByText(/Possible duplicate: ORD-1/)).toBeVisible();
   await form.getByRole("button", { name: "Clear due / delivery date" }).click();
-  await expect(due).toHaveValue("");
+  await expect(due).toHaveText("Choose date");
   await expect(due).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');
@@ -1002,8 +1088,8 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
     .getByRole("button", { name: "Today", exact: true })
     .click();
   await form.getByRole("button", { name: "Save order" }).click();
-  const due = form.getByRole("textbox", {
-    name: "Due / Delivery date",
+  const due = form.getByRole("button", {
+    name: /^Choose due \/ delivery date,/,
   });
   await expect(due).toBeFocused();
   await expect(due).toHaveAttribute("aria-invalid", "true");
@@ -1017,7 +1103,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
     .getByRole("dialog", { name: "Choose due / delivery date" })
     .getByRole("button", { name: "Clear date" })
     .click();
-  await expect(due).toHaveValue("");
+  await expect(due).toHaveText("Choose date");
   await expect(due).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');

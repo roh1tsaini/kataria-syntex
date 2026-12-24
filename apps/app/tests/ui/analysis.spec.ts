@@ -178,11 +178,10 @@ test("date filters narrow the Job Worker Balance tab", async ({
   await expect(surface).toBeVisible();
 
   // A From date of today excludes every seeded send and receive.
-  const fromDate = surface.getByLabel("From date", { exact: true });
   if (isMobile) {
-    // The phone date field is readonly: it opens the calendar dialog, where
-    // the Today shortcut picks the date.
-    await fromDate.click();
+    // The phone date field opens the calendar dialog, where the Today
+    // shortcut picks the date.
+    await surface.getByRole("button", { name: /^Choose from date,/ }).click();
     await page
       .getByRole("dialog", { name: "Choose from date" })
       .getByRole("button", { name: "Today", exact: true })

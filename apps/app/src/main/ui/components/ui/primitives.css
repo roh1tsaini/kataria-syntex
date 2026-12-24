@@ -1099,6 +1099,67 @@
   padding-bottom: 0;
 }
 
+/* The date field is one button: the whole box opens the calendar, with the
+   calendar glyph at the trailing edge and the optional clear button sitting
+   inside the field just before it. */
+.date-field-trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline);
+  min-width: 0;
+  padding-block: 0;
+  padding-inline: var(--control-px) calc(var(--control-px) + var(--space-unit));
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.date-field-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date-field-value[data-placeholder] {
+  color: var(--muted-foreground);
+}
+
+.date-field-icon {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+@media (hover: hover) {
+  .date-field-group:hover .date-field-icon {
+    color: var(--foreground);
+  }
+}
+
+.date-field-group > .date-field-clear {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--control-px) + var(--icon-size-sm) + var(--space-2));
+  margin: 0;
+  transform: translateY(-50%);
+  z-index: 1;
+}
+
+.date-field-group:has(.date-field-clear) .date-field-value {
+  margin-inline-end: calc(var(--touch-min) - var(--border-w) * 2);
+}
+
 /* Seven full day cells plus their six gaps and the popover's own padding are
    the grid's real minimum inline size. A 320px popover used to squeeze 44px
    cells down to 39px, which is under the touch minimum the token promises, so
