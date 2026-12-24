@@ -1105,25 +1105,14 @@
 }
 
 /* The date field is one button: the whole box opens the calendar, with the
-   calendar glyph at the leading edge, the date text centered in the field and
-   the optional clear button sitting inside the trailing edge. The trigger's
-   inline padding is symmetric so the text stays on the field's center line
-   whether or not the clear button is there, and wide enough to clear both the
-   glyph and the clear button at every text size. */
+   calendar glyph leading the date text at the same inset every other field
+   starts its text, and the optional clear button sitting inside the trailing
+   edge. The text is left-aligned after the glyph, so every date starts at the
+   same place whether or not the clear button is there, and the trailing
+   padding clears the clear button at every text size. */
 .date-field-group {
-  --date-field-icon-inset: calc(
-    var(--control-px) + var(--icon-size-sm) + var(--space-inline)
-  );
   --date-field-clear-inset: calc(
     var(--touch-min) - var(--border-w) * 2 + var(--space-unit) * 2
-  );
-  --date-field-inset: var(--date-field-icon-inset);
-}
-
-.date-field-group:has(.date-field-clear) {
-  --date-field-inset: max(
-    var(--date-field-icon-inset),
-    var(--date-field-clear-inset)
   );
 }
 
@@ -1132,18 +1121,23 @@
   display: flex;
   flex: 1;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: var(--space-inline);
   min-width: 0;
   padding-block: 0;
-  padding-inline: var(--date-field-inset);
+  padding-inline: var(--control-px) calc(var(--control-px) + var(--space-unit));
   border: 0;
   background: transparent;
   color: var(--foreground);
   font: inherit;
   font-size: var(--text-body);
   line-height: var(--leading-body);
-  text-align: center;
+  text-align: left;
   cursor: pointer;
+}
+
+.date-field-group:has(.date-field-clear) .date-field-trigger {
+  padding-inline-end: var(--date-field-clear-inset);
 }
 
 .date-field-value {
@@ -1151,6 +1145,7 @@
   min-width: 0;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1160,12 +1155,9 @@
 }
 
 .date-field-icon {
-  position: absolute;
-  inset-inline-start: var(--control-px);
-  top: 50%;
   width: var(--icon-size-sm);
   height: var(--icon-size-sm);
-  transform: translateY(-50%);
+  flex-shrink: 0;
   color: var(--muted-foreground);
   pointer-events: none;
 }

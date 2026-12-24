@@ -14,7 +14,7 @@ import {
   FieldActionSheet,
   useSmallScreen,
 } from "@/ui/components/ui/action-sheet";
-import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { InputGroup, InputGroupButton } from "@/ui/components/ui/input-group";
 import {
   Popover,
@@ -29,7 +29,7 @@ export { todayIso } from "../../lib/date-iso";
 /**
  * Date field and the shared calendar. The field is one button that opens the
  * calendar (a popover on wide, a sheet on phone), with the CalendarDays glyph
- * at the leading edge, the date text centered in the field and the optional
+ * at the leading edge, the date text left-aligned after it and the optional
  * clear button at the trailing edge; the chosen day fills the field.
  * Values stay local-time `YYYY-MM-DD` strings; converting through
  * `toISOString` shifts the day for timezones east or west of UTC.
@@ -96,7 +96,6 @@ export function DateField({
   onInvalidChange,
   optional = false,
   required = false,
-  description,
   error,
 }: {
   label: string;
@@ -105,12 +104,10 @@ export function DateField({
   onInvalidChange?: (invalid: boolean) => void;
   optional?: boolean;
   required?: boolean;
-  description?: string;
   error?: string;
 }) {
   const labelId = useId();
   const inputId = `${labelId}-input`;
-  const noteId = `${labelId}-note`;
   const smallScreen = useSmallScreen();
   const selected = parseIso(value);
   const [open, setOpen] = useState(false);
@@ -229,7 +226,6 @@ export function DateField({
             aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
             aria-required={required ? "true" : undefined}
             aria-invalid={effectiveInvalid || undefined}
-            aria-describedby={description ? noteId : undefined}
             {...(smallScreen ? { "aria-expanded": open } : {})}
             render={<button type="button" data-slot="input-group-control" />}
           >
@@ -256,9 +252,6 @@ export function DateField({
             </InputGroupButton>
           )}
         </InputGroup>
-        {description && (
-          <FieldDescription id={noteId}>{description}</FieldDescription>
-        )}
         <PopoverContent
           align="end"
           collisionPadding={12}

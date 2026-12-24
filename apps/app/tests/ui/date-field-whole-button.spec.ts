@@ -16,11 +16,15 @@ async function fieldGeometry(trigger: Locator) {
     const iconBox = icon.getBoundingClientRect();
     const clearBox = clear ? clear.getBoundingClientRect() : null;
     return {
+      fieldLeft: field.left,
       fieldCenter: field.left + field.width / 2,
       textCenter: text.left + text.width / 2,
       textLeft: text.left,
       textRight: text.right,
+      textAlign: getComputedStyle(value).textAlign,
+      iconLeft: iconBox.left,
       iconRight: iconBox.right,
+      iconGap: text.left - iconBox.right,
       clearLeft: clearBox ? clearBox.left : null,
       truncated: value.scrollWidth > value.clientWidth + 1,
     };
@@ -49,14 +53,24 @@ for (const theme of ["light", "dark"] as const) {
     if (!box || !iconBox) throw new Error("Missing date field geometry");
 
     const geometry = await fieldGeometry(trigger);
+    expect(geometry.textAlign, "the date text is left-aligned").toBe("left");
     expect(
-      Math.abs(geometry.textCenter - geometry.fieldCenter),
-      "the date text is centered in the field",
-    ).toBeLessThanOrEqual(1);
+      geometry.iconLeft - geometry.fieldLeft,
+      "the calendar glyph sits at the shared field inset",
+    ).toBeLessThanOrEqual(15);
+    expect(
+      geometry.iconGap,
+      "the date text sits one shared gap after the calendar glyph",
+    ).toBeGreaterThanOrEqual(7);
+    expect(geometry.iconGap).toBeLessThanOrEqual(9);
     expect(
       geometry.iconRight,
       "the calendar glyph stays left of the date text",
     ).toBeLessThanOrEqual(geometry.textLeft);
+    expect(
+      geometry.textCenter,
+      "the date text is not centered in the field",
+    ).toBeLessThan(geometry.fieldCenter - 10);
     expect(geometry.truncated, "the date text is not clipped").toBe(false);
 
     const points = [
@@ -101,7 +115,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(colorAfter).toBe(colorBefore);
   });
 
-  test(`${theme}: the date text stays centered with the clear button`, async ({
+  test(`${theme}: the date text stays left-aligned with the clear button`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
@@ -115,10 +129,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(due).toHaveText("Choose date");
 
     const placeholder = await fieldGeometry(due);
+    expect(placeholder.textAlign, "the placeholder is left-aligned").toBe(
+      "left",
+    );
     expect(
-      Math.abs(placeholder.textCenter - placeholder.fieldCenter),
-      "the placeholder is centered in the field",
-    ).toBeLessThanOrEqual(1);
+      placeholder.textCenter,
+      "the placeholder is not centered in the field",
+    ).toBeLessThan(placeholder.fieldCenter - 10);
     expect(placeholder.clearLeft).toBeNull();
 
     await due.click();
@@ -138,9 +155,16 @@ for (const theme of ["light", "dark"] as const) {
     });
     await expect(clear).toBeVisible();
     const selected = await fieldGeometry(due);
+    expect(selected.textAlign, "the selected date is left-aligned").toBe(
+      "left",
+    );
     expect(
-      Math.abs(selected.textCenter - selected.fieldCenter),
-      "the selected date is centered in the field",
+      selected.textCenter,
+      "the selected date is not centered in the field",
+    ).toBeLessThan(selected.fieldCenter - 10);
+    expect(
+      Math.abs(selected.textLeft - placeholder.textLeft),
+      "the selected date starts where the placeholder started",
     ).toBeLessThanOrEqual(1);
     expect(
       selected.iconRight,
@@ -158,8 +182,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(clear).toHaveCount(0);
     const cleared = await fieldGeometry(due);
     expect(
-      Math.abs(cleared.textCenter - cleared.fieldCenter),
-      "the placeholder returns to the field center",
+      Math.abs(cleared.textLeft - placeholder.textLeft),
+      "the placeholder returns to the same left edge",
     ).toBeLessThanOrEqual(1);
   });
 }
