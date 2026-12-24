@@ -69,11 +69,11 @@ function ruleBlocks(css: string, selector: string): string[] {
 
 const globals = readSource("globals.css");
 
-test("both entries load the self-hosted font faces once", () => {
+test("every entry loads the self-hosted font faces once", () => {
   const importLine = 'import "@/ui/fonts.css";';
 
-  // Two pages: the app and the separate desktop WhatsApp overlay.
-  for (const entry of ["main.tsx", "whatsapp/surface.ts"]) {
+  // Three pages: the app, the separate desktop WhatsApp overlay and its menu.
+  for (const entry of ["main.tsx", "whatsapp/surface.ts", "whatsapp/menu.ts"]) {
     const source = readSource("..", ...entry.split("/"));
     expect(source, `${entry} imports the Inter face`).toContain(importLine);
     expect(
@@ -195,8 +195,8 @@ test("no Geist reference survives in the renderer", () => {
   expect(offenders.join(", "), "zero Geist references").toBe("");
 });
 
-test("both pages allow bundled fonts and load none from a CDN", () => {
-  for (const page of ["index.html", "whatsapp.html"]) {
+test("every page allows bundled fonts and loads none from a CDN", () => {
+  for (const page of ["index.html", "whatsapp.html", "whatsapp-menu.html"]) {
     const html = readSource("..", "..", "..", page);
     expect(html, `${page} keeps font-src 'self' data:`).toContain(
       "font-src 'self' data:",

@@ -15,8 +15,11 @@
 const CALCULATOR_FLOATING_SELECTOR = '[data-calculator-scope="floating"]';
 const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_FLOATING_SELECTOR}), [role="alertdialog"]`;
 
-// Native WhatsApp views draw above every app layer, so any visible menu,
-// popup or dialog must hide them instead of being covered. Both calculator
+// Native WhatsApp views draw above the app's own layers, so an overlay that
+// overlaps the WhatsApp canvas hides it instead of being covered. Menus over
+// the WhatsApp tab draw on the transparent overlay view above WhatsApp and
+// never reach this list; dialogs, the calculator panel and the expanded
+// notification stack still hide the canvas when they cover it. Both calculator
 // presentations count here: a native canvas must never paint over either.
 export const APP_OVERLAY_SELECTOR = [
   WORK_DIALOG_SELECTOR,
@@ -31,25 +34,25 @@ export const APP_OVERLAY_SELECTOR = [
   '.toast-region[data-docked] .toast-stack[data-expanded="true"]',
 ].join(", ");
 
-function anyVisible(selector: string) {
-  const first = document.querySelector<HTMLElement>(selector);
-  if (!first) return false;
-  if (
-    !first.hidden &&
-    !first.hasAttribute("inert") &&
-    first.getClientRects().length > 0
-  ) {
-    const style = getComputedStyle(first);
-    if (style.display !== "none" && style.visibility !== "hidden") return true;
+/** Dialogs carry a full-window scrim and the calculator panel can be dragged
+ *  anywhere over the canvas, so both hide WhatsApp wherever their own box is. */
+const FULL_COVER_SELECTOR = `${WORK_DIALOG_SELECTOR}, [data-calculator-scope]:not([inert])`;
+
+function isVisible(element: HTMLElement) {
+  if (element.hidden || element.hasAttribute("inert")) return false;
+  if (element.getClientRects().length === 0) return false;
+  const style = getComputedStyle(element);
+  return style.display !== "none" && style.visibility !== "hidden";
+}
+
+function visibleOverlays(): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  for (const element of document.querySelectorAll<HTMLElement>(
+    APP_OVERLAY_SELECTOR,
+  )) {
+    if (isVisible(element)) found.push(element);
   }
-  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
-    if (element === first || element.hidden || element.hasAttribute("inert"))
-      continue;
-    if (element.getClientRects().length === 0) continue;
-    const style = getComputedStyle(element);
-    if (style.display !== "none" && style.visibility !== "hidden") return true;
-  }
-  return false;
+  return found;
 }
 
 /** True while any app overlay is open, including the Calculator page, menus,
@@ -59,5 +62,31 @@ export function hasOpenOverlay() {
 }
 
 export function appOverlayOpen() {
-  return anyVisible(APP_OVERLAY_SELECTOR);
+  return visibleOverlays().length > 0;
+}
+
+/** True while a visible app overlay covers the given canvas. Menus, popovers,
+ * selects and the expanded notification stack count only when their own box
+ * intersects the canvas; dialogs and the calculator panel always count. */
+export function appOverlayCovers(canvas: Element) {
+  const overlays = visibleOverlays();
+  if (overlays.length === 0) return false;
+  for (const overlay of overlays) {
+    if (overlay.matches(FULL_COVER_SELECTOR)) return true;
+  }
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  for (const overlay of overlays) {
+    const box = overlay.getBoundingClientRect();
+    if (
+      box.width > 0 &&
+      box.height > 0 &&
+      box.left < rect.right &&
+      box.right > rect.left &&
+      box.top < rect.bottom &&
+      box.bottom > rect.top
+    )
+      return true;
+  }
+  return false;
 }

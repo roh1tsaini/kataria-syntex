@@ -22,6 +22,11 @@ export const WHATSAPP_IPC_CHANNELS = [
   "kc:wa-overlay:reveal",
   "kc:wa-overlay:height",
   "kc:wa-overlay:move-focus",
+  "kc:wa-menu:show",
+  "kc:wa-menu:hide",
+  "kc:wa-menu:size",
+  "kc:wa-menu:pick",
+  "kc:wa-menu:close",
 ] as const;
 
 export type OverlayStatus =
@@ -109,3 +114,100 @@ export type WhatsAppAccountResult =
       ok: false;
       error: "busy" | "limit" | "invalid" | "not_found" | "failed";
     };
+
+/** Icons the WhatsApp menu overlay can draw (menu-icons.ts). */
+export type WhatsAppMenuIconName =
+  | "check"
+  | "plus"
+  | "pencil"
+  | "logout"
+  | "trash"
+  | "file"
+  | "home"
+  | "orders"
+  | "job-work"
+  | "challans"
+  | "analysis"
+  | "color-recipes"
+  | "masters"
+  | "recycle-bin"
+  | "whatsapp";
+
+/** One row of a menu drawn on the overlay view above WhatsApp. */
+export type WhatsAppMenuEntry =
+  | { type: "group-label"; label: string }
+  | { type: "separator" }
+  | {
+      type: "item";
+      id: string;
+      value?: string;
+      label: string;
+      icon?: WhatsAppMenuIconName;
+      checked?: boolean;
+      disabled?: boolean;
+      destructive?: boolean;
+      addRow?: boolean;
+      waiting?: boolean;
+      waitingLabel?: string;
+      role?: "menuitem" | "menuitemradio" | "option";
+    }
+  | { type: "empty"; label: string };
+
+export type WhatsAppMenuModel = {
+  kind: "account" | "new-tab" | "company";
+  ariaLabel: string;
+  entries: WhatsAppMenuEntry[];
+  logo?: string | null;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  selectedValue?: string | null;
+};
+
+/** The business renderer asks for a menu anchored to a trigger in viewport
+ *  CSS pixels. `menuId` identifies this opening so a late close from an older
+ *  menu never closes a newer one. */
+export type WhatsAppMenuRequest = {
+  menuId: string;
+  model: WhatsAppMenuModel;
+  anchor: WhatsAppTabBounds;
+  viewport: { width: number; height: number };
+  side?: "bottom" | "top";
+  align?: "start" | "end";
+  sideOffset?: number;
+  collisionPadding?: number;
+};
+
+export type WhatsAppMenuRender = {
+  seq: number;
+  request: WhatsAppMenuRequest;
+  /** The business renderer's zoom factor, so the menu page measures in DIPs. */
+  zoom: number;
+};
+
+/** The host's final placement: the overlay view is sized to `bounds`, and the
+ *  menu fills it. */
+export type WhatsAppMenuPlacement = {
+  seq: number;
+  bounds: WhatsAppTabBounds;
+  width: number;
+  height: number;
+  availableWidth: number;
+  availableHeight: number;
+  side: "bottom" | "top";
+  align: "start" | "end";
+  transformOrigin: string;
+};
+
+export type WhatsAppMenuAction = {
+  menuId: string;
+  id: string;
+  value?: string;
+};
+
+export type WhatsAppMenuCloseReason =
+  "escape" | "tab" | "outside" | "blur" | "action" | "hide";
+
+export type WhatsAppMenuClosed = {
+  menuId: string;
+  reason: WhatsAppMenuCloseReason;
+};

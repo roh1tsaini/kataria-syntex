@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-surface="menu">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, nofollow, nosnippet" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      The menu overlay of the desktop WhatsApp work tab, on its own
+      transparent view above WhatsApp. Never loaded into WhatsApp's page; it
+      talks only to its narrow preload bridge (menu-preload.ts). The dev-socket
+      placeholder below is the Vite HMR socket while serving and nothing in a
+      build (devWsSource in vite.config.ts).
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' CHANGE_ME_DEV_WS"
+    />
+    <script src="/theme-init.js"></script>
+    <title>WhatsApp</title>
+  </head>
+  <body class="wa-menu-body">
+    <div id="menu-root"></div>
+    <script type="module" src="/src/main/whatsapp/menu.ts"></script>
+  </body>
+</html>

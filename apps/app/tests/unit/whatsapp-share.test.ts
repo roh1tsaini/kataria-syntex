@@ -730,7 +730,6 @@ describe("WhatsApp accounts", () => {
 describe("WhatsApp Electron IPC with disposable storage", () => {
   const secondary = "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c";
   const tabId = "whatsapp-test";
-  const appUrl = "app://bundle/whatsapp.html";
   const bounds = { x: 0, y: 0, width: 800, height: 600 };
   const trusted = { trusted: true };
   const handlers = new Map<
@@ -742,6 +741,8 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
   const revealed: string[] = [];
   let directory: string;
   let overlay: FakeView;
+  let menu: FakeView | undefined;
+  let win: FakeWindow;
   let backend: typeof import("../../electron/whatsapp/window") | undefined;
   let printPdf: () => Promise<Buffer>;
   let clearData: () => Promise<void>;
@@ -764,8 +765,14 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     isDestroyed = () => this.destroyed;
     isFocused = () => false;
     isLoadingMainFrame = () => false;
-    focus() {}
-    send() {}
+    focusCount = 0;
+    sent: { channel: string; args: unknown[] }[] = [];
+    focus() {
+      this.focusCount++;
+    }
+    send(channel: string, ...args: unknown[]) {
+      this.sent.push({ channel, args });
+    }
     setUserAgent() {}
     setWindowOpenHandler() {}
     async setVisualZoomLevelLimits() {}
@@ -832,11 +839,14 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
       webPreferences: {
         session?: { partition: string };
         backgroundThrottling?: boolean;
+        preload?: string;
       };
     }) {
       this.backgroundThrottling = webPreferences.backgroundThrottling;
       if (webPreferences.session)
         guests.set(webPreferences.session.partition, this);
+      else if (webPreferences.preload?.endsWith("menu-preload.cjs"))
+        menu = this;
       else overlay = this;
     }
   }
@@ -932,11 +942,12 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
       },
     }));
     backend = await import("../../electron/whatsapp/window");
-    const win = new FakeWindow();
+    menu = undefined;
+    win = new FakeWindow();
     const store = createAccountStore(directory);
     await store.update((current) => addAccount(current, secondary));
     backend.initWhatsApp({
-      appPageUrl: () => appUrl,
+      appPageUrl: (page) => `app://bundle/${page}`,
       cardColor: () => "#ffffff",
       dataDir: directory,
       devTools: false,
@@ -1353,4 +1364,193 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     expect(guest(partition)).toBe(contents);
     expect(guests.get(partition)?.visible).toBe(true);
   }, 12_000);
+
+  const menuEvent = () => ({
+    sender: menu!.webContents,
+    senderFrame: menu!.webContents.mainFrame,
+  });
+  const menuRequest = (menuId = "menu-1") => ({
+    menuId,
+    model: {
+      kind: "account",
+      ariaLabel: "WhatsApp accounts",
+      entries: [
+        { type: "group-label", label: "WhatsApp accounts on this PC" },
+        {
+          type: "item",
+          id: "select",
+          value: "primary",
+          label: "Account 1",
+          checked: true,
+          role: "menuitemradio",
+        },
+      ],
+    },
+    anchor: { x: 12, y: 12, width: 180, height: 36 },
+    viewport: { width: 800, height: 600 },
+    side: "bottom",
+    align: "start",
+    sideOffset: 6,
+    collisionPadding: 12,
+  });
+
+  test("the account menu opens on the overlay view above WhatsApp without hiding it", async () => {
+    const visible = [...guests.values()].find((view) => view.visible);
+    expect(visible).toBeDefined();
+    expect(await invoke("kc:wa-menu:show", trusted, menuRequest())).toBe(true);
+    await Promise.resolve();
+    expect(menu).toBeDefined();
+    expect(menu!.webContents.mainFrame.url).toBe(
+      "app://bundle/whatsapp-menu.html",
+    );
+    expect(menu!.visible).toBe(false);
+    const render = menu!.webContents.sent.find(
+      (message) => message.channel === "kc:wa-menu:render",
+    );
+    expect(render?.args[0]).toMatchObject({
+      seq: 1,
+      zoom: 1,
+      request: { menuId: "menu-1" },
+    });
+    invoke("kc:wa-menu:size", menuEvent(), 1, 256, 255);
+    expect(menu!.visible).toBe(true);
+    expect(menu!.currentBounds).toEqual({
+      x: 12,
+      y: 54,
+      width: 256,
+      height: 255,
+    });
+    expect(visible!.visible).toBe(true);
+    const placed = menu!.webContents.sent.find(
+      (message) => message.channel === "kc:wa-menu:placed",
+    );
+    expect(placed?.args[0]).toMatchObject({
+      seq: 1,
+      width: 256,
+      height: 255,
+      side: "bottom",
+      align: "start",
+    });
+  });
+
+  test("picking a menu item closes the overlay and sends the action to the business app", async () => {
+    expect(
+      await invoke("kc:wa-menu:show", trusted, menuRequest("menu-2")),
+    ).toBe(true);
+    invoke("kc:wa-menu:size", menuEvent(), 1, 256, 255);
+    invoke("kc:wa-menu:pick", menuEvent(), 1, "select", "primary");
+    expect(menu!.visible).toBe(false);
+    const action = win.webContents.sent.find(
+      (message) => message.channel === "kc:wa-menu:action",
+    );
+    expect(action?.args[0]).toEqual({
+      menuId: "menu-2",
+      id: "select",
+      value: "primary",
+    });
+  });
+
+  test("Escape closes the menu and returns focus to the business app", async () => {
+    expect(
+      await invoke("kc:wa-menu:show", trusted, menuRequest("menu-3")),
+    ).toBe(true);
+    invoke("kc:wa-menu:size", menuEvent(), 1, 256, 255);
+    menu!.webContents.isFocused = () => true;
+    invoke("kc:wa-menu:close", menuEvent(), 1, "escape");
+    expect(menu!.visible).toBe(false);
+    expect(win.webContents.focusCount).toBe(1);
+    const closed = win.webContents.sent.find(
+      (message) => message.channel === "kc:wa-menu:closed",
+    );
+    expect(closed?.args[0]).toEqual({ menuId: "menu-3", reason: "escape" });
+  });
+
+  test("closing the tab hides the menu and stale size or pick calls are ignored", async () => {
+    expect(
+      await invoke("kc:wa-menu:show", trusted, menuRequest("menu-4")),
+    ).toBe(true);
+    invoke("kc:wa-menu:size", menuEvent(), 1, 256, 255);
+    expect(menu!.visible).toBe(true);
+    invoke("kc:wa:tab", trusted, null);
+    expect(menu!.visible).toBe(false);
+    invoke("kc:wa-menu:size", menuEvent(), 1, 256, 255);
+    expect(menu!.visible).toBe(false);
+    invoke("kc:wa-menu:pick", menuEvent(), 1, "select", "primary");
+    expect(
+      win.webContents.sent.some(
+        (message) => message.channel === "kc:wa-menu:action",
+      ),
+    ).toBe(false);
+  });
+
+  test("the menu refuses to open when WhatsApp is not on screen", async () => {
+    invoke("kc:wa:tab", trusted, null);
+    expect(
+      await invoke("kc:wa-menu:show", trusted, menuRequest("menu-5")),
+    ).toBe(false);
+  });
+
+  test("a menu request off-contract is rejected", async () => {
+    expect(
+      await invoke("kc:wa-menu:show", trusted, {
+        ...menuRequest(),
+        menuId: "",
+      }),
+    ).toBe(false);
+    expect(
+      await invoke("kc:wa-menu:show", trusted, {
+        ...menuRequest(),
+        model: {
+          kind: "account",
+          ariaLabel: "WhatsApp accounts",
+          entries: [{ type: "item", id: "x", label: "x", icon: "not-an-icon" }],
+        },
+      }),
+    ).toBe(false);
+  });
+
+  test("the company search and new-tab menu models are accepted", async () => {
+    const company = {
+      ...menuRequest("menu-6"),
+      model: {
+        kind: "company",
+        ariaLabel: "Choose company",
+        searchable: true,
+        searchPlaceholder: "Search options",
+        entries: [
+          {
+            type: "item",
+            id: "company",
+            value: "c1",
+            label: "Kataria Syntex",
+            checked: true,
+            role: "option",
+          },
+        ],
+      },
+    };
+    expect(await invoke("kc:wa-menu:show", trusted, company)).toBe(true);
+    invoke("kc:wa-menu:size", menuEvent(), 1, 320, 180);
+    expect(menu!.visible).toBe(true);
+    const newTab = {
+      ...menuRequest("menu-7"),
+      model: {
+        kind: "new-tab",
+        ariaLabel: "New work tab pages",
+        entries: [
+          { type: "group-label", label: "Workspace" },
+          {
+            type: "item",
+            id: "open-tab",
+            value: "/",
+            label: "Home",
+            icon: "home",
+          },
+        ],
+      },
+    };
+    expect(await invoke("kc:wa-menu:show", trusted, newTab)).toBe(true);
+    invoke("kc:wa-menu:size", menuEvent(), 2, 180, 120);
+    expect(menu!.visible).toBe(true);
+  });
 });

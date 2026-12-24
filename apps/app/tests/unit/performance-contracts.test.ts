@@ -239,6 +239,22 @@ test("the WhatsApp overlay reads appearance without joining the shell graph", ()
   ]) {
     expect(surface).not.toContain(excluded);
   }
+
+  // The menu overlay is plain DOM too: it copies the menu primitives into
+  // menu.css instead of importing the shell's shared stylesheets, which would
+  // pull the shell script chunk into its renderer.
+  const menu = stripJsComments(readApp("src/main/whatsapp/menu.ts"));
+  expect(menu).toContain('from "@/ui/lib/appearance"');
+  for (const excluded of [
+    'from "react"',
+    'from "react-router-dom"',
+    "@tanstack/react-query",
+    "shell-shared",
+    'from "@/ui/components/ui/primitives.css"',
+    'from "@/ui/components/work-tabs.css"',
+  ]) {
+    expect(menu).not.toContain(excluded);
+  }
 });
 
 test("Home lazy-loads its status sheet and date-only reads skip the picker", () => {

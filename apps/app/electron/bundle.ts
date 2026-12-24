@@ -19,6 +19,8 @@ export async function bundleElectron(options: ElectronBundleOptions = {}) {
       "./electron/preload.ts",
       // WhatsApp attach card (dist-electron/whatsapp/overlay-preload.cjs).
       "./electron/whatsapp/overlay-preload.ts",
+      // WhatsApp menu overlay (dist-electron/whatsapp/menu-preload.cjs).
+      "./electron/whatsapp/menu-preload.ts",
     ],
     outdir: "dist-electron",
     target: "node",

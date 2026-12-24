@@ -10,6 +10,13 @@ import type {
   WhatsAppAccountSummary,
   WhatsAppCommand,
   WhatsAppFocusTarget,
+  WhatsAppMenuAction,
+  WhatsAppMenuCloseReason,
+  WhatsAppMenuClosed,
+  WhatsAppMenuEntry,
+  WhatsAppMenuIconName,
+  WhatsAppMenuModel,
+  WhatsAppMenuRequest,
   WhatsAppPaneState,
   WhatsAppShareResult,
   WhatsAppState,
@@ -26,6 +33,13 @@ export type {
   WhatsAppAccountSummary,
   WhatsAppCommand,
   WhatsAppFocusTarget,
+  WhatsAppMenuAction,
+  WhatsAppMenuCloseReason,
+  WhatsAppMenuClosed,
+  WhatsAppMenuEntry,
+  WhatsAppMenuIconName,
+  WhatsAppMenuModel,
+  WhatsAppMenuRequest,
   WhatsAppPaneState,
   WhatsAppShareResult,
   WhatsAppState,
@@ -105,6 +119,36 @@ export function onWhatsAppCommand(
   cb: (command: WhatsAppCommand) => void,
 ): () => void {
   return desktopBridge()?.onWhatsAppCommand?.(cb) ?? (() => {});
+}
+
+/** Opens a menu on the transparent view above WhatsApp so the native WhatsApp
+ *  view stays visible behind it. Resolves false when no WhatsApp tab can host
+ *  it. */
+export async function showWhatsAppMenu(
+  request: WhatsAppMenuRequest,
+): Promise<boolean> {
+  return (await desktopBridge()?.showWhatsAppMenu?.(request)) === true;
+}
+
+/** Hides the overlay menu, if one is open. With a menu id, only that opening
+ *  is hidden. */
+export async function hideWhatsAppMenu(menuId?: string): Promise<void> {
+  await desktopBridge()?.hideWhatsAppMenu?.(menuId);
+}
+
+/** A menu item picked on the overlay view. */
+export function onWhatsAppMenuAction(
+  cb: (action: WhatsAppMenuAction) => void,
+): () => void {
+  return desktopBridge()?.onWhatsAppMenuAction?.(cb) ?? (() => {});
+}
+
+/** The overlay menu closed without a pick (Escape, Tab, outside click, blur
+ *  or the host hiding it). */
+export function onWhatsAppMenuClosed(
+  cb: (closed: WhatsAppMenuClosed) => void,
+): () => void {
+  return desktopBridge()?.onWhatsAppMenuClosed?.(cb) ?? (() => {});
 }
 
 const NO_WHATSAPP: WhatsAppAccountResult = { ok: false, error: "invalid" };

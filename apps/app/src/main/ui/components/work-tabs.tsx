@@ -41,8 +41,13 @@ import {
   setWhatsAppTab,
   supportsWhatsAppTab,
   whatsAppAccounts,
+  type WhatsAppMenuAction,
+  type WhatsAppMenuEntry,
+  type WhatsAppMenuIconName,
+  type WhatsAppMenuRequest,
   type WhatsAppTabBounds,
 } from "@/lib/platform-whatsapp";
+import { useWhatsAppOverlayMenu } from "@/ui/lib/whatsapp-menu";
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import {
@@ -56,7 +61,11 @@ import { Spinner } from "@/ui/components/ui/spinner";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
 import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
-import { APP_OVERLAY_SELECTOR, appOverlayOpen } from "@/ui/lib/app-overlays";
+import {
+  APP_OVERLAY_SELECTOR,
+  appOverlayCovers,
+  appOverlayOpen,
+} from "@/ui/lib/app-overlays";
 import { lazyRoute } from "@/lib/lazy-route";
 const WhatsAppToolbar = lazyRoute(() =>
   import("./whatsapp-toolbar").then((module) => ({
@@ -77,6 +86,17 @@ import { useLiveReducedMotion } from "@/ui/lib/motion";
 const pages = SECTIONS.flatMap((section) => section.items).filter(
   (item) => item.to !== "/settings",
 );
+/** The overlay menu draws the same icons as the "+" menu's page rows. */
+const TAB_MENU_ICONS: Record<string, WhatsAppMenuIconName> = {
+  "/": "home",
+  "/orders": "orders",
+  "/job-work": "job-work",
+  "/challans": "challans",
+  "/analysis": "analysis",
+  "/color-recipes": "color-recipes",
+  "/masters": "masters",
+  "/recycle-bin": "recycle-bin",
+};
 const paneId = (id: string) => `work-page-${encodeURIComponent(id)}`;
 const tabId = (id: string) => `work-tab-${encodeURIComponent(id)}`;
 const TAB_LIFT_SCALE = 1.03;
@@ -315,7 +335,6 @@ export function WorkTabBar({
   const [dropCommitted, setDropCommitted] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  useCloseOnChoiceOpen(() => setMenuOpen(false));
   const barRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const [maxTabs, setMaxTabs] = useState(Number.POSITIVE_INFINITY);
@@ -375,9 +394,98 @@ export function WorkTabBar({
       ? "No room for more tabs. Close a tab to open another."
       : "New work tab",
   );
+  // Over the WhatsApp tab, the `+` menu draws on the transparent view above
+  // WhatsApp so the tab stays visible; other tabs keep the in-page menu.
+  const whatsAppActive =
+    supportsWhatsAppTab() &&
+    tabs.some((tab) => tab.id === activeId && isWhatsAppTab(tab));
+  const whatsAppHost = useWhatsAppHostState();
+  const newTabMenuRequest = (): Omit<WhatsAppMenuRequest, "menuId"> | null => {
+    const trigger = addRef.current;
+    if (!trigger) return null;
+    const rect = trigger.getBoundingClientRect();
+    const entries: WhatsAppMenuEntry[] = [];
+    for (const section of SECTIONS) {
+      const items = section.items.filter((item) => item.to !== "/settings");
+      if (!items.length) continue;
+      entries.push({ type: "group-label", label: section.title });
+      for (const item of items) {
+        entries.push({
+          type: "item",
+          id: "open-tab",
+          value: item.to,
+          label: item.label,
+          icon: TAB_MENU_ICONS[item.to] ?? "file",
+        });
+      }
+    }
+    if (supportsWhatsAppTab()) {
+      entries.push({ type: "group-label", label: "Desktop" });
+      entries.push({
+        type: "item",
+        id: "open-whatsapp",
+        label: "WhatsApp",
+        icon: "whatsapp",
+      });
+    }
+    return {
+      model: {
+        kind: "new-tab",
+        ariaLabel: "New work tab pages",
+        entries,
+        logo: whatsAppHost?.logo ?? null,
+      },
+      anchor: {
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+      },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      side: "bottom",
+      align: "start",
+      sideOffset: 6,
+      collisionPadding: 12,
+    };
+  };
+  const onNewTabMenuAction = (action: WhatsAppMenuAction) => {
+    if (action.id === "open-tab" && action.value) {
+      if (atTabLimit || tabWorkBlocked()) return;
+      useWorkTabs.getState().open({ path: action.value, href: action.value });
+      navigate(action.value);
+      return;
+    }
+    if (action.id === "open-whatsapp") {
+      if (tabWorkBlocked()) return;
+      const state = useWorkTabs.getState();
+      const existing = state.tabs.find(isWhatsAppTab);
+      if (!existing && atTabLimit) {
+        toast.info("No room for more tabs", {
+          description: "Close a tab to open another.",
+        });
+        return;
+      }
+      state.openWhatsApp();
+      navigate(WHATSAPP_TAB_PATH);
+    }
+  };
+  const newTabMenu = useWhatsAppOverlayMenu({
+    enabled: whatsAppActive,
+    triggerRef: addRef,
+    buildRequest: newTabMenuRequest,
+    onAction: onNewTabMenuAction,
+  });
+  const closeNewTabMenu = newTabMenu.close;
+  useCloseOnChoiceOpen(() => {
+    setMenuOpen(false);
+    closeNewTabMenu();
+  });
   useEffect(() => {
-    if (atTabLimit) setMenuOpen(false);
-  }, [atTabLimit]);
+    if (atTabLimit) {
+      setMenuOpen(false);
+      closeNewTabMenu();
+    }
+  }, [atTabLimit, closeNewTabMenu]);
   useEffect(() => {
     if (!reducedMotion) return;
     setClosingGhosts([]);
@@ -981,14 +1089,10 @@ export function WorkTabBar({
       <span role="status" className="sr-only">
         {announcement}
       </span>
-      <Menu.Root
-        open={menuOpen}
-        onOpenChange={(open) => {
-          if (!open || (!atTabLimit && !tabWorkBlocked())) setMenuOpen(open);
-        }}
-      >
-        <Menu.Trigger
+      {whatsAppActive ? (
+        <button
           ref={addRef}
+          type="button"
           className="work-tab-add"
           style={noDragStyle}
           // `aria-disabled` instead of `disabled`, so the control keeps its
@@ -1000,100 +1104,143 @@ export function WorkTabBar({
               ? "New work tab unavailable. Close a tab to open another."
               : "New work tab"
           }
+          aria-haspopup="menu"
+          aria-expanded={newTabMenu.open}
+          data-popup-open={newTabMenu.open ? "" : undefined}
           {...addTooltip}
-          onClick={() => {
-            if (!atTabLimit) return;
-            toast.info("No room for more tabs", {
-              description: "Close a tab to open another.",
-            });
+          onPointerDown={(event) => {
+            addTooltip.onPointerDown();
+            newTabMenu.onPointerDown();
+            event.currentTarget.focus({ preventScroll: true });
+          }}
+          onClick={(event) => {
+            if (atTabLimit) {
+              toast.info("No room for more tabs", {
+                description: "Close a tab to open another.",
+              });
+              return;
+            }
+            if (tabWorkBlocked()) return;
+            newTabMenu.onClick(event);
           }}
         >
           <Plus aria-hidden="true" />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Positioner
-            side="bottom"
-            align="start"
-            sideOffset={6}
-            collisionPadding={12}
-            className="isolate z-50"
+        </button>
+      ) : (
+        <Menu.Root
+          open={menuOpen}
+          onOpenChange={(open) => {
+            if (!open || (!atTabLimit && !tabWorkBlocked())) setMenuOpen(open);
+          }}
+        >
+          <Menu.Trigger
+            ref={addRef}
+            className="work-tab-add"
+            style={noDragStyle}
+            // `aria-disabled` instead of `disabled`, so the control keeps its
+            // hover tooltip, its focus ring and the sentence that tells a person
+            // why it refuses, which a dead native button cannot.
+            aria-disabled={atTabLimit || undefined}
+            aria-label={
+              atTabLimit
+                ? "New work tab unavailable. Close a tab to open another."
+                : "New work tab"
+            }
+            {...addTooltip}
+            onClick={() => {
+              if (!atTabLimit) return;
+              toast.info("No room for more tabs", {
+                description: "Close a tab to open another.",
+              });
+            }}
           >
-            <Menu.Popup
-              aria-label="New work tab pages"
-              data-slot="menu-content"
-              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            <Plus aria-hidden="true" />
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner
+              side="bottom"
+              align="start"
+              sideOffset={6}
+              collisionPadding={12}
+              className="isolate z-50"
             >
-              {SECTIONS.map((section) => {
-                const items = section.items.filter(
-                  (item) => item.to !== "/settings",
-                );
-                if (!items.length) return null;
-                return (
-                  <Menu.Group key={section.title}>
+              <Menu.Popup
+                aria-label="New work tab pages"
+                data-slot="menu-content"
+                className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {SECTIONS.map((section) => {
+                  const items = section.items.filter(
+                    (item) => item.to !== "/settings",
+                  );
+                  if (!items.length) return null;
+                  return (
+                    <Menu.Group key={section.title}>
+                      <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
+                        {section.title}
+                      </Menu.GroupLabel>
+                      {items.map((item) => (
+                        <Menu.Item
+                          key={item.to}
+                          className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                          onMouseEnter={() => {
+                            prefetchRoute(item.to);
+                            prefetchRouteDataSoon(item.to);
+                          }}
+                          onMouseLeave={() => cancelRouteDataPrefetch(item.to)}
+                          onFocus={() => {
+                            prefetchRoute(item.to);
+                            prefetchRouteDataSoon(item.to);
+                          }}
+                          onBlur={() => cancelRouteDataPrefetch(item.to)}
+                          onClick={() => {
+                            if (atTabLimit || tabWorkBlocked()) return;
+                            useWorkTabs
+                              .getState()
+                              .open({ path: item.to, href: item.to });
+                            navigate(item.to);
+                            setMenuOpen(false);
+                          }}
+                        >
+                          <item.icon aria-hidden="true" />
+                          {item.label}
+                        </Menu.Item>
+                      ))}
+                    </Menu.Group>
+                  );
+                })}
+                {supportsWhatsAppTab() && (
+                  <Menu.Group>
                     <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
-                      {section.title}
+                      Desktop
                     </Menu.GroupLabel>
-                    {items.map((item) => (
-                      <Menu.Item
-                        key={item.to}
-                        className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
-                        onMouseEnter={() => {
-                          prefetchRoute(item.to);
-                          prefetchRouteDataSoon(item.to);
-                        }}
-                        onMouseLeave={() => cancelRouteDataPrefetch(item.to)}
-                        onFocus={() => {
-                          prefetchRoute(item.to);
-                          prefetchRouteDataSoon(item.to);
-                        }}
-                        onBlur={() => cancelRouteDataPrefetch(item.to)}
-                        onClick={() => {
-                          if (atTabLimit || tabWorkBlocked()) return;
-                          useWorkTabs
-                            .getState()
-                            .open({ path: item.to, href: item.to });
-                          navigate(item.to);
-                          setMenuOpen(false);
-                        }}
-                      >
-                        <item.icon aria-hidden="true" />
-                        {item.label}
-                      </Menu.Item>
-                    ))}
+                    <Menu.Item
+                      className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                      onClick={() => {
+                        if (tabWorkBlocked()) return;
+                        const state = useWorkTabs.getState();
+                        const existing = state.tabs.find(isWhatsAppTab);
+                        if (!existing && atTabLimit) {
+                          toast.info("No room for more tabs", {
+                            description: "Close a tab to open another.",
+                          });
+                          return;
+                        }
+                        state.openWhatsApp();
+                        navigate(WHATSAPP_TAB_PATH);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <WhatsAppLogo aria-hidden="true" />
+                      WhatsApp
+                    </Menu.Item>
                   </Menu.Group>
-                );
-              })}
-              {supportsWhatsAppTab() && (
-                <Menu.Group>
-                  <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
-                    Desktop
-                  </Menu.GroupLabel>
-                  <Menu.Item
-                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
-                    onClick={() => {
-                      if (tabWorkBlocked()) return;
-                      const state = useWorkTabs.getState();
-                      const existing = state.tabs.find(isWhatsAppTab);
-                      if (!existing && atTabLimit) {
-                        toast.info("No room for more tabs", {
-                          description: "Close a tab to open another.",
-                        });
-                        return;
-                      }
-                      state.openWhatsApp();
-                      navigate(WHATSAPP_TAB_PATH);
-                      setMenuOpen(false);
-                    }}
-                  >
-                    <WhatsAppLogo aria-hidden="true" />
-                    WhatsApp
-                  </Menu.Item>
-                </Menu.Group>
-              )}
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
+                )}
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
+      )}
       {closeTabDialog}
     </div>
   );
@@ -1253,7 +1400,8 @@ function tokenPx(name: string) {
  *  sits on the workspace canvas, above a framed rounded canvas that the
  *  host fills with WhatsApp Web. The canvas shows a quiet opening cue or a
  *  Retry while WhatsApp is not on screen, and a calm muted surface while a
- *  menu or dialog hides it. */
+ *  dialog or panel covers it. Menus draw on their own overlay view above
+ *  WhatsApp, so they never hide it. */
 const WhatsAppTabPane = memo(function WhatsAppTabPane({
   tab,
   visible,
@@ -1388,8 +1536,8 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         present(null, false);
         return;
       }
-      overlayShown = appOverlayOpen();
       placeDock();
+      overlayShown = appOverlayCovers(canvas);
       if (
         occluded ||
         held.current ||
@@ -1485,7 +1633,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     // appears on screen.
     const mutationFrame = createLayoutFrame(() => {
       onSidebarChange();
-      const shown = appOverlayOpen();
+      const shown = appOverlayCovers(canvas);
       if (shown === overlayShown) return;
       overlayShown = shown;
       if (shown) measure();
@@ -1666,6 +1814,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         <WhatsAppToolbar
           toolbarRef={setToolbarNode}
           tabId={tab.id}
+          active={visible}
           state={host}
           covered={covered}
           onCover={onCover}
@@ -1680,9 +1829,9 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
           data-covered={covered || undefined}
         >
           <div ref={canvasRef} className="whatsapp-canvas">
-            {/* Behind a menu or dialog the canvas shows only a quiet mark on
-                a muted surface, so opening one never flashes content or a
-                bright blank card under it. */}
+            {/* Behind a dialog or panel that covers the canvas, the canvas
+                shows only a quiet mark on a muted surface, so opening one
+                never flashes content or a bright blank card under it. */}
             {covered && (
               <div className="whatsapp-pane-covered" aria-hidden="true">
                 <WhatsAppLogo />

@@ -131,7 +131,11 @@ const THEME_INIT_TAG = '<script src="/theme-init.js"></script>';
 const THEME_INIT_COMMENT =
   "<!-- Color, skin and text size applied before paint. -->";
 /** The documents this app deploys; every other HTML entry is a test fixture. */
-const APP_PAGE_FILES = new Set(["index.html", "whatsapp.html"]);
+const APP_PAGE_FILES = new Set([
+  "index.html",
+  "whatsapp.html",
+  "whatsapp-menu.html",
+]);
 
 /**
  * The hashed asset path and bytes for public/theme-init.js. The hash is
@@ -322,6 +326,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
         input: {
           index: resolve(import.meta.dirname, "index.html"),
           whatsapp: resolve(import.meta.dirname, "whatsapp.html"),
+          whatsappMenu: resolve(import.meta.dirname, "whatsapp-menu.html"),
           ...(uiTest ? uiTestInputs() : {}),
         },
         output: {

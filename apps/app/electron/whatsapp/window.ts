@@ -71,6 +71,7 @@ import {
   WHATSAPP_URL,
   allowWhatsAppPermission,
   checkWhatsAppPermission,
+  fitMenuBounds,
   fitOverlayBounds,
   fitTabBounds,
   fitTabRadius,
@@ -78,6 +79,8 @@ import {
   isWhatsAppAppUrl,
   isWhatsAppFrameUrl,
   overlayHeightBudget,
+  parseMenuRequest,
+  parseMenuSize,
   parseOverlayHeight,
   parseTabPresentation,
   whatsAppUserAgent,
@@ -108,6 +111,12 @@ import type {
   WhatsAppAccountResult,
   WhatsAppCommand,
   WhatsAppFocusTarget,
+  WhatsAppMenuAction,
+  WhatsAppMenuCloseReason,
+  WhatsAppMenuClosed,
+  WhatsAppMenuPlacement,
+  WhatsAppMenuRender,
+  WhatsAppMenuRequest,
   WhatsAppPaneState,
   WhatsAppShareResult,
   WhatsAppState,
@@ -116,6 +125,7 @@ import type {
 } from "./types";
 
 const OVERLAY_PAGE = "whatsapp.html";
+const MENU_PAGE = "whatsapp-menu.html";
 const LAYOUT_EVENTS = [
   "resize",
   "maximize",
@@ -208,6 +218,15 @@ type Surfaces = {
   overlayReady: boolean;
   /** The card reported a height for the current files. */
   overlayMeasured: boolean;
+  /** The transparent menu overlay above WhatsApp, created on the first menu
+   *  open so a launch that never opens one never pays for that renderer. */
+  menu: WebContentsView | null;
+  menuReady: boolean;
+  /** The open menu, or null when none is open. */
+  menuRequest: WhatsAppMenuRequest | null;
+  menuSeq: number;
+  /** Window content size when the menu was placed, so a resize closes it. */
+  menuWindow: { width: number; height: number } | null;
   lastUserGesture: number;
 };
 
@@ -512,11 +531,14 @@ function openExternalHttps(url: string): void {
 
 function alive(s: Surfaces): boolean {
   const overlay = s.overlay;
+  const menu = s.menu;
   return (
     !s.win.isDestroyed() &&
     s.win.webContents?.isDestroyed() === false &&
-    // The card may not exist yet; a destroyed one still counts as gone.
-    (overlay === null || overlay.webContents?.isDestroyed() === false)
+    // The card and menu may not exist yet; a destroyed one still counts as
+    // gone.
+    (overlay === null || overlay.webContents?.isDestroyed() === false) &&
+    (menu === null || menu.webContents?.isDestroyed() === false)
   );
 }
 
@@ -596,6 +618,182 @@ function ensureOverlay(s: Surfaces): WebContentsView | null {
   });
   void overlay.webContents.loadURL(h.appPageUrl(OVERLAY_PAGE)).catch(() => {});
   return overlay;
+}
+
+function createMenuView(): WebContentsView {
+  const h = requireHost();
+  const view = new WebContentsView({
+    webPreferences: {
+      preload: join(h.preloadDir, "menu-preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      devTools: h.devTools,
+    },
+  });
+  view.setBackgroundColor("#00000000");
+  const wc = view.webContents;
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  wc.on("will-frame-navigate", (event) => event.preventDefault());
+  wc.on("will-redirect", (event) => event.preventDefault());
+  void wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  wc.on("zoom-changed", () => wc.setZoomLevel(0));
+  return view;
+}
+
+/**
+ * The menu overlay's view, created on the first menu open. It is a separate
+ * renderer so the account, "+" and company menus draw above WhatsApp without
+ * hiding it; a launch that never opens a menu never pays for it.
+ */
+function ensureMenuView(s: Surfaces): WebContentsView | null {
+  const existing = s.menu;
+  if (existing && existing.webContents?.isDestroyed() === false)
+    return existing;
+  const h = host;
+  if (!h || s.win.isDestroyed()) return null;
+  const menu = createMenuView();
+  menu.setVisible(false);
+  // Above the account views and the attach card.
+  s.win.contentView.addChildView(menu);
+  s.menu = menu;
+  s.menuReady = false;
+  menu.webContents.on("did-start-navigation", (details) => {
+    if (!details.isMainFrame || details.isSameDocument) return;
+    const wasReady = s.menuReady;
+    s.menuReady = false;
+    if (wasReady && surfaces === s && alive(s)) hideMenu(s, "hide");
+  });
+  menu.webContents.on("did-finish-load", () => {
+    if (surfaces !== s || s.menu !== menu) return;
+    s.menuReady = true;
+    const request = s.menuRequest;
+    if (!request) {
+      hideMenuView(s, false);
+      return;
+    }
+    menu.webContents.send("kc:wa-menu:render", {
+      seq: s.menuSeq,
+      request,
+      zoom: s.win.webContents.getZoomFactor(),
+    } satisfies WhatsAppMenuRender);
+  });
+  void menu.webContents.loadURL(h.appPageUrl(MENU_PAGE)).catch(() => {});
+  return menu;
+}
+
+function showMenu(s: Surfaces, request: WhatsAppMenuRequest): boolean {
+  if (!alive(s)) return false;
+  const entry = activeEntry(s);
+  if (!entry || !viewAlive(entry) || !entry.view.getVisible()) return false;
+  if (s.menuRequest) hideMenu(s, "hide");
+  s.menuRequest = request;
+  s.menuSeq++;
+  s.menuWindow = null;
+  const menu = ensureMenuView(s);
+  if (!menu) {
+    s.menuRequest = null;
+    return false;
+  }
+  if (s.menuReady) {
+    menu.webContents.send("kc:wa-menu:render", {
+      seq: s.menuSeq,
+      request,
+      zoom: s.win.webContents.getZoomFactor(),
+    } satisfies WhatsAppMenuRender);
+  }
+  return true;
+}
+
+function hideMenuView(s: Surfaces, focusApp: boolean): void {
+  const menu = s.menu;
+  if (!menu) return;
+  const visible = menu.getVisible();
+  const focused =
+    visible &&
+    menu.webContents?.isDestroyed() === false &&
+    menu.webContents.isFocused();
+  if (visible) menu.setVisible(false);
+  if (focusApp && focused && s.win.webContents?.isDestroyed() === false)
+    s.win.webContents.focus();
+}
+
+function hideMenu(
+  s: Surfaces,
+  reason: WhatsAppMenuCloseReason,
+  focusApp = false,
+): void {
+  const request = s.menuRequest;
+  s.menuRequest = null;
+  s.menuWindow = null;
+  hideMenuView(s, focusApp);
+  if (!request) return;
+  const win = s.win;
+  if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+  win.webContents.send("kc:wa-menu:closed", {
+    menuId: request.menuId,
+    reason,
+  } satisfies WhatsAppMenuClosed);
+}
+
+function sizeMenu(
+  s: Surfaces,
+  seq: number,
+  width: number,
+  height: number,
+): void {
+  const request = s.menuRequest;
+  const menu = s.menu;
+  if (!request || !menu || seq !== s.menuSeq) return;
+  const content = s.win.getContentBounds();
+  const zoom = s.win.webContents.getZoomFactor();
+  const placement = fitMenuBounds(request, { width, height }, content, zoom);
+  if (!placement) {
+    hideMenu(s, "hide");
+    return;
+  }
+  const previous = menu.getBounds();
+  const bounds = placement.bounds;
+  if (
+    bounds.x !== previous.x ||
+    bounds.y !== previous.y ||
+    bounds.width !== previous.width ||
+    bounds.height !== previous.height
+  ) {
+    menu.setBounds(bounds);
+  }
+  s.menuWindow = { width: content.width, height: content.height };
+  if (!menu.getVisible()) menu.setVisible(true);
+  menu.webContents.focus();
+  menu.webContents.send("kc:wa-menu:placed", {
+    ...placement,
+    seq,
+  } satisfies WhatsAppMenuPlacement);
+}
+
+function pickMenu(s: Surfaces, seq: number, id: string, value?: string): void {
+  const request = s.menuRequest;
+  if (!request || seq !== s.menuSeq) return;
+  s.menuRequest = null;
+  s.menuWindow = null;
+  hideMenuView(s, true);
+  const win = s.win;
+  if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+  win.webContents.send("kc:wa-menu:action", {
+    menuId: request.menuId,
+    id,
+    ...(value === undefined ? {} : { value }),
+  } satisfies WhatsAppMenuAction);
+}
+
+function closeMenu(
+  s: Surfaces,
+  seq: number,
+  reason: WhatsAppMenuCloseReason,
+): void {
+  if (seq !== s.menuSeq) return;
+  hideMenu(s, reason, reason === "escape" || reason === "tab");
 }
 
 function createAccountView(s: Surfaces, accountId: string): AccountView | null {
@@ -773,6 +971,17 @@ function layout(): void {
   }
   const show =
     !!entry && viewAlive(entry) && !!bounds && entry.load === "ready";
+  if (s.menuRequest) {
+    const content = s.win.getContentBounds();
+    if (
+      !show ||
+      (s.menuWindow !== null &&
+        (content.width !== s.menuWindow.width ||
+          content.height !== s.menuWindow.height))
+    ) {
+      hideMenu(s, "hide");
+    }
+  }
   if (!show) {
     if (entry && viewAlive(entry)) hideGuest(s, entry);
     stopPolling();
@@ -1018,6 +1227,12 @@ function createSurfaces(win: BrowserWindow, id: string): Surfaces {
     overlay: null,
     overlayReady: false,
     overlayMeasured: false,
+    // The menu overlay is created on the first menu open.
+    menu: null,
+    menuReady: false,
+    menuRequest: null,
+    menuSeq: 0,
+    menuWindow: null,
     lastUserGesture: -Infinity,
   };
   surfaces = next;
@@ -2081,6 +2296,29 @@ function fromCurrentCard(
   return s && revision === queueRevision && overlayWanted(s) ? s : null;
 }
 
+function fromMenuOverlay(
+  event: IpcMainInvokeEvent,
+  requireVisible = true,
+): Surfaces | null {
+  const s = surfaces;
+  const h = host;
+  const menu = s?.menu;
+  if (!s || !h || !menu || !alive(s)) return null;
+  if (
+    event.sender !== menu.webContents ||
+    (requireVisible && !menu.getVisible())
+  )
+    return null;
+  const frame = event.senderFrame;
+  if (
+    !frame ||
+    frame !== event.sender.mainFrame ||
+    frame.url !== h.appPageUrl(MENU_PAGE)
+  )
+    return null;
+  return s;
+}
+
 /** Builds this module's channel handlers. The shell registers the channels
  *  once and forwards to callWhatsAppIpc below, so ipcMain owns registration
  *  and this module can load on first use. */
@@ -2242,6 +2480,58 @@ function buildIpc(h: WhatsAppHost): Map<string, IpcHandler> {
     if (target === "whatsapp") focusGuest(s);
     if (target === "app") focusApp(s, "tab");
   });
+
+  // Menu overlay above WhatsApp.
+  on("kc:wa-menu:show", (event, raw: unknown) => {
+    if (!h.isTrustedAppSender(event)) return false;
+    const s = surfaces;
+    if (!s || !alive(s) || s.id === WARM_ID) return false;
+    const request = parseMenuRequest(raw);
+    if (!request) return false;
+    return showMenu(s, request);
+  });
+  on("kc:wa-menu:hide", (event, menuId: unknown) => {
+    if (!h.isTrustedAppSender(event)) return;
+    const s = surfaces;
+    if (!s || !alive(s) || !s.menuRequest) return;
+    if (menuId !== undefined && menuId !== s.menuRequest.menuId) return;
+    hideMenu(s, "hide");
+  });
+  on(
+    "kc:wa-menu:size",
+    (event, seq: unknown, width: unknown, height: unknown) => {
+      const s = fromMenuOverlay(event, false);
+      if (!s || typeof seq !== "number" || !Number.isSafeInteger(seq)) return;
+      const size = parseMenuSize(width, height);
+      if (!size) return;
+      sizeMenu(s, seq, size.width, size.height);
+    },
+  );
+  on("kc:wa-menu:pick", (event, seq: unknown, id: unknown, value: unknown) => {
+    const s = fromMenuOverlay(event);
+    if (!s || typeof seq !== "number" || !Number.isSafeInteger(seq)) return;
+    if (typeof id !== "string" || id.length === 0 || id.length > 80) return;
+    if (
+      value !== undefined &&
+      (typeof value !== "string" || value.length > 200)
+    )
+      return;
+    pickMenu(s, seq, id, value);
+  });
+  on("kc:wa-menu:close", (event, seq: unknown, reason: unknown) => {
+    const s = fromMenuOverlay(event);
+    if (!s || typeof seq !== "number" || !Number.isSafeInteger(seq)) return;
+    if (
+      reason !== "escape" &&
+      reason !== "tab" &&
+      reason !== "outside" &&
+      reason !== "blur" &&
+      reason !== "action" &&
+      reason !== "hide"
+    )
+      return;
+    closeMenu(s, seq, reason);
+  });
   return handlers;
 }
 
@@ -2390,6 +2680,7 @@ export function closeWhatsAppTab(): void {
   status = "ready";
   overlayHeight = 140;
   lastOverlayState = null;
+  hideMenu(s, "hide");
   layout();
 }
 
@@ -2414,8 +2705,10 @@ export function closeWhatsApp(): void {
     attaching?.controller.abort();
     const winAlive = !s.win.isDestroyed();
     const overlay = s.overlay;
+    const menu = s.menu;
     const views = [
       ...(overlay ? [overlay] : []),
+      ...(menu ? [menu] : []),
       ...[...s.views.values()].map((e) => e.view),
     ];
     const restoreFocus =
@@ -2426,19 +2719,21 @@ export function closeWhatsApp(): void {
     const windowEvents: NodeJS.EventEmitter = s.win;
     for (const event of LAYOUT_EVENTS)
       windowEvents.removeListener(event, scheduleLayout);
-    // The card may never have been created; a launch that never opened the
-    // WhatsApp tab closes without one.
+    // The card and menu may never have been created; a launch that never
+    // opened the WhatsApp tab closes without them.
     if (overlay && winAlive) s.win.contentView.removeChildView(overlay);
-    // A window teardown can destroy the card's contents between the check and
-    // the call, and `close()` throws on destroyed contents instead of
-    // reporting it, the same guarded shape the account views close with.
-    const overlayContents = overlay?.webContents;
-    if (overlayContents)
+    if (menu && winAlive) s.win.contentView.removeChildView(menu);
+    // A window teardown can destroy the card's or menu's contents between the
+    // check and the call, and `close()` throws on destroyed contents instead
+    // of reporting it, the same guarded shape the account views close with.
+    for (const contents of [overlay?.webContents, menu?.webContents]) {
+      if (!contents) continue;
       void Promise.resolve()
         .then(() => {
-          if (!overlayContents.isDestroyed()) overlayContents.close();
+          if (!contents.isDestroyed()) contents.close();
         })
         .catch(() => {});
+    }
     for (const entry of s.views.values()) {
       if (!entry.closing) void destroyAccountView(s, entry).catch(() => {});
     }

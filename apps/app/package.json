@@ -1,6 +1,6 @@
 {
   "name": "@kataria-syntex/biz-app",
-  "version": "1.52",
+  "version": "1.53",
   "minAppVersion": "0.71",
   "minNativeVersionCode": 1001000,
   "private": true,

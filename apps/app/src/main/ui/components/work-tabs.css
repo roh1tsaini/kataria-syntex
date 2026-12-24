@@ -695,8 +695,9 @@
   border-radius: var(--radius-surface);
   background: var(--card);
 }
-/* Behind a menu or dialog WhatsApp is hidden. The empty frame rests on a
-   calm muted surface instead of a bright blank card. */
+/* Behind a dialog, the calculator panel or the expanded notification stack
+   WhatsApp is hidden. The empty frame rests on a calm muted surface instead of
+   a bright blank card. */
 .whatsapp-canvas-frame[data-covered="true"] {
   background: color-mix(in srgb, var(--muted) 70%, var(--background));
 }

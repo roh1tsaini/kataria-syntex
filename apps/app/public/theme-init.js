@@ -94,9 +94,9 @@
     root.dataset.skin = selectedSkin;
     root.classList.toggle("dark", dark);
     root.style.colorScheme = mode;
-    // The WhatsApp attach card's view stays see-through around the card.
+    // The WhatsApp attach card and menu views stay see-through around them.
     root.style.backgroundColor =
-      root.dataset.surface === "overlay"
+      root.dataset.surface === "overlay" || root.dataset.surface === "menu"
         ? "transparent"
         : "var(--background, " + background + ")";
 

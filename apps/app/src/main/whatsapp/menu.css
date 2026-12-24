@@ -1,0 +1,423 @@
+/* The WhatsApp tab's menu overlay page (whatsapp-menu.html). Values match the
+   app's own menus: design.md "WhatsApp tab" and Section 4 recipes. */
+
+html[data-surface="menu"],
+html[data-surface="menu"] body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* The menu view is only as wide as the menu, so the phone breakpoint would
+   otherwise apply to a desktop menu. Keep the wide density, as the attach
+   card does. */
+@media (width < 768px) {
+  html[data-surface="menu"] {
+    --touch-min: 32px;
+    --radius-control: var(--space-3);
+    --row-h-menu: 36px;
+    --icon-size: calc(16px * var(--text-scale));
+    --control-h: 36px;
+    --control-h-sm: 32px;
+    --text-control-sm: var(--text-dense);
+  }
+}
+
+@media (width < 768px) and (pointer: coarse) {
+  html[data-surface="menu"] {
+    --touch-min: 44px;
+    --control-h: 44px;
+    --control-h-sm: 44px;
+  }
+}
+
+.wa-menu {
+  --menu-padding: var(--space-inline);
+  --radius-menu-item: max(
+    0px,
+    calc(var(--radius-surface) - var(--menu-padding))
+  );
+  /* The popup's own viewport is the menu, not the window: the available width
+     the host measured replaces the app's 100dvw calculation. */
+  --popup-viewport-inline-size: var(--available-width);
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  overflow: hidden;
+  padding: var(--menu-padding);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  outline: none;
+  transform-origin: var(--transform-origin, top left);
+  opacity: 1;
+  transition:
+    opacity var(--duration-morph-open) var(--ease-morph),
+    transform var(--duration-morph-open) var(--ease-morph);
+}
+
+.wa-menu[data-starting-style] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+.wa-menu[data-kind="account"] {
+  width: max-content;
+  min-width: min(16rem, var(--available-width));
+  max-width: min(20rem, var(--available-width));
+}
+
+.wa-menu[data-kind="new-tab"] {
+  width: max-content;
+  max-width: var(--available-width);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.wa-menu[data-kind="new-tab"]::-webkit-scrollbar {
+  display: none;
+}
+
+.wa-menu[data-kind="company"] {
+  width: max-content;
+  min-width: min(max(var(--anchor-width, 0px), 10rem), var(--available-width));
+  max-width: min(
+    max(var(--anchor-width, 0px), calc(24rem * var(--text-scale))),
+    var(--available-width)
+  );
+}
+
+.wa-menu[data-kind="company"][data-searchable] {
+  width: max(var(--anchor-width, 0px), calc(18rem * var(--text-scale)));
+}
+
+.wa-menu-group-label {
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+.wa-menu-separator {
+  flex: none;
+  height: var(--border-w);
+  margin: var(--space-1) var(--space-1);
+  background: var(--border);
+}
+
+.wa-menu-item {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--row-h-menu);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-menu-item);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  outline: none;
+  cursor: default;
+  user-select: none;
+  overflow-wrap: anywhere;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+
+.wa-menu[data-kind="new-tab"] .wa-menu-item {
+  font-size: var(--text-sm);
+}
+
+.wa-menu-item[data-highlighted] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.wa-menu-item[data-disabled] {
+  opacity: 0.45;
+}
+
+.wa-menu-item[data-destructive] {
+  color: var(--destructive);
+}
+
+.wa-menu-item[data-destructive][data-highlighted] {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+.wa-menu-item svg {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.wa-menu-item-icon,
+.wa-menu-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.wa-menu-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wa-menu-item-select {
+  position: relative;
+  padding-right: calc(var(--space-3) + var(--icon-size) + var(--space-2));
+}
+
+.wa-menu[data-kind="company"] .wa-menu-item-label {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wa-menu-check-end {
+  position: absolute;
+  right: var(--space-3);
+  color: var(--primary);
+}
+
+.wa-menu-logo {
+  display: block;
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.wa-menu-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+}
+
+.wa-menu-search-input {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--control-px);
+  border: var(--border-w) solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  outline: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.wa-menu-search-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.wa-menu-search-input:hover {
+  border-color: var(--input-hover);
+}
+
+.wa-menu-search-input:focus-visible {
+  border-color: var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.wa-menu-item[hidden] {
+  display: none;
+}
+
+/* The app's menu primitives, copied here so this overlay page loads only
+   globals.css and its own stylesheet instead of the shell's shared CSS and
+   script chunks. Values match primitives.css and work-tabs.css. */
+.ui-popup-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  contain: layout style;
+  scrollbar-width: none;
+}
+
+.ui-popup-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.ui-select-search {
+  margin-bottom: var(--space-inline);
+}
+
+.ui-menu > .ui-select-search {
+  flex: none;
+  margin-top: calc(-1 * var(--menu-padding));
+  margin-bottom: 0;
+  padding-top: var(--menu-padding);
+  padding-bottom: var(--space-inline);
+  background: var(--popover);
+}
+
+.ui-menu-item {
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    scale var(--duration-fast) var(--ease-out);
+}
+
+.ui-menu-add-row {
+  color: var(--primary);
+}
+
+@media (hover: hover) {
+  .ui-menu-add-row:hover:not([data-disabled]):not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
+
+.ui-menu-add-row:not([data-disabled]):not(:disabled):is(
+    :active,
+    :focus-visible,
+    [data-highlighted]
+  ) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+@media (forced-colors: active) {
+  :is(
+      [data-slot="menu-content"],
+      [data-slot="select-content"],
+      [data-slot="combobox-content"]
+    )
+    :is(.ui-menu-item, .ui-menu-add-row):is(
+      [data-highlighted],
+      :focus-visible,
+      :active
+    ):not([data-disabled], :disabled) {
+    background: Highlight;
+    outline-color: CanvasText;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  :is(
+      [data-slot="menu-content"],
+      [data-slot="select-content"],
+      [data-slot="combobox-content"]
+    )
+    :is(.ui-menu-item, .ui-menu-add-row):is(
+      [data-highlighted],
+      :focus-visible,
+      :active
+    ):not([data-disabled], :disabled)
+    :is(svg, span) {
+    color: inherit;
+  }
+}
+
+.ui-tooltip {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: max-content;
+  max-inline-size: min(240px, calc(100vw - 16px));
+  padding: var(--space-1) var(--space-inline);
+  border: var(--border-w) solid var(--foreground);
+  border-radius: var(--radius-control);
+  background: var(--foreground);
+  color: var(--background);
+  font-size: var(--text-meta);
+  line-height: var(--leading-heading);
+  overflow-wrap: break-word;
+  pointer-events: none;
+  text-align: center;
+  translate: -50% -100%;
+  margin-block-start: calc(-1 * var(--space-1-5));
+}
+
+.ui-tooltip[data-placement="bottom"] {
+  translate: -50% 0;
+  margin-block-start: var(--space-1-5);
+}
+
+.ui-tooltip[data-placement="right"] {
+  translate: 0 -50%;
+  margin-block-start: 0;
+  margin-inline-start: var(--space-2);
+}
+
+@media (forced-colors: active) {
+  .ui-tooltip {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+@media (hover: none) {
+  .ui-tooltip {
+    display: none;
+  }
+}
+
+.whatsapp-menu-waiting {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-1-5);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.whatsapp-menu-waiting svg {
+  width: calc(var(--icon-size) * 0.75);
+  height: calc(var(--icon-size) * 0.75);
+}
+
+:root:is([data-contrast="high"], [data-contrast="max"]) .whatsapp-menu-waiting {
+  border-color: var(--accent-foreground);
+}
+
+@media (prefers-contrast: more) {
+  .whatsapp-menu-waiting {
+    border-color: var(--accent-foreground);
+  }
+}
+
+@media (forced-colors: active) {
+  .whatsapp-menu-waiting {
+    border-color: CanvasText;
+  }
+}

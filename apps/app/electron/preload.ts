@@ -5,6 +5,8 @@
  * - printDocument / shareOnWhatsApp: app-generated documents only
  * - setWhatsAppTab / focusWhatsAppTab / WhatsApp account and state calls:
  *   host WhatsApp in the work pane
+ * - showWhatsAppMenu / hideWhatsAppMenu / menu action and close events: draw
+ *   the account, "+" and company menus on the overlay view above WhatsApp
  * - setToken: stores or clears the session token in the OS keychain. Main
  *   attaches the bearer itself in kc:api, so the token is never readable
  *   from renderer script
@@ -23,6 +25,9 @@ import type {
   WhatsAppAccountResult,
   WhatsAppCommand,
   WhatsAppFocusTarget,
+  WhatsAppMenuAction,
+  WhatsAppMenuClosed,
+  WhatsAppMenuRequest,
   WhatsAppShareRequest,
   WhatsAppShareResult,
   WhatsAppState,
@@ -72,6 +77,36 @@ const desktop = {
     ipcRenderer.on("kc:wa:tab-focus-return", listener);
     return () => {
       ipcRenderer.removeListener("kc:wa:tab-focus-return", listener);
+    };
+  },
+  /** Opens a menu on the transparent view above WhatsApp; false when no
+   *  WhatsApp tab can host it. */
+  showWhatsAppMenu: (request: WhatsAppMenuRequest): Promise<boolean> =>
+    ipcRenderer.invoke("kc:wa-menu:show", request),
+  hideWhatsAppMenu: (menuId?: string): Promise<void> =>
+    ipcRenderer.invoke("kc:wa-menu:hide", menuId),
+  onWhatsAppMenuAction: (
+    cb: (action: WhatsAppMenuAction) => void,
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      action: WhatsAppMenuAction,
+    ) => cb(action);
+    ipcRenderer.on("kc:wa-menu:action", listener);
+    return () => {
+      ipcRenderer.removeListener("kc:wa-menu:action", listener);
+    };
+  },
+  onWhatsAppMenuClosed: (
+    cb: (closed: WhatsAppMenuClosed) => void,
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      closed: WhatsAppMenuClosed,
+    ) => cb(closed);
+    ipcRenderer.on("kc:wa-menu:closed", listener);
+    return () => {
+      ipcRenderer.removeListener("kc:wa-menu:closed", listener);
     };
   },
   getWhatsAppState: (): Promise<WhatsAppState | null> =>
