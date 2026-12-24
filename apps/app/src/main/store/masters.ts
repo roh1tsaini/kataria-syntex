@@ -10,14 +10,9 @@ import { registerDataCache } from "@kataria-syntex/app-core/data-caches";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { Company, Party, Quality } from "@kataria-syntex/shared/business";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
-import type {
-  MasterRecord,
-  PartyMasterRecord,
-} from "@kataria-syntex/shared/masters";
+import type { MasterRecord } from "@kataria-syntex/shared/masters";
 
 import {
-  createParty,
-  createQuality,
   listCompanies,
   listParties,
   listQualities,
@@ -40,11 +35,6 @@ type MastersState = {
   acceptRecord: (record: MasterRecord) => void;
   removeRecord: (kind: MasterKind, id: string) => void;
   setActiveCompany: (id: string) => void;
-  addParty: (
-    name: string,
-    deliveryAddress?: string,
-  ) => Promise<PartyMasterRecord>;
-  addQuality: (name: string) => Promise<Quality>;
 };
 
 const ACTIVE_KEY = "ks-active-company";
@@ -254,30 +244,6 @@ export const useMasters = create<MastersState>()((set, get) => ({
     set({ activeCompanyId: id });
     const uid = accountId();
     if (uid) writeActive(uid, id);
-  },
-
-  addParty: async (name, deliveryAddress) => {
-    const started = generation;
-    const { party } = await createParty(name, deliveryAddress);
-    if (started !== generation) return party;
-    // Patch the full record, locations included, into the master-list cache
-    // so a quick-added delivery address is selectable without a refetch.
-    refreshMasterList("party", party);
-    set((state) => ({
-      parties: [...state.parties, { id: party.id, name: party.name }].sort(
-        byName,
-      ),
-    }));
-    return party;
-  },
-
-  addQuality: async (name) => {
-    const started = generation;
-    const { quality } = await createQuality(name);
-    if (started !== generation) return quality;
-    refreshMasterList("quality");
-    set((state) => ({ qualities: [...state.qualities, quality].sort(byName) }));
-    return quality;
   },
 }));
 

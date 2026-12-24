@@ -704,7 +704,6 @@ export function ChallanForm({
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const parties = useMasters((state) => state.parties);
-  const addParty = useMasters((state) => state.addParty);
   const qualities = useMasters((state) => state.qualities);
   const operationSave = useOperationSave("challan");
   const { save, locked, recovery } = operationSave;
@@ -1663,8 +1662,6 @@ export function ChallanForm({
               placeholder="Choose party"
               error={headerErrors.partyId}
               required
-              addLabel="Add party"
-              onAdd={(name) => addParty(name).then((party) => party.id)}
               onChange={(id) => {
                 setPartyId(id);
                 setHeaderErrors((current) => ({

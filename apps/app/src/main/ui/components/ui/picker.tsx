@@ -13,9 +13,7 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { ChevronDown, Plus } from "lucide-react";
-
-import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { ChevronDown } from "lucide-react";
 
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -30,20 +28,18 @@ import {
   ComboboxList,
   useComboboxAnchor,
 } from "@/ui/components/ui/combobox";
-import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
-import { Spinner } from "@/ui/components/ui/spinner";
 import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
-import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { foldSearch } from "@kataria-syntex/shared/format";
 
 /**
- * Reference pickers keep typing in the field. Their dropdown offers matches
- * and an explicit Add option, so a draft name is never saved as a selection.
+ * Reference pickers keep typing in the field. Their dropdown offers matching
+ * options only, so a draft name is never saved as a selection.
  */
 
 export type PickerOption = {
@@ -69,7 +65,6 @@ type PickerComboboxGroup = {
 
 /** Sentinel for the clear row: no record carries this id. */
 const NONE_ID = "__none__";
-const CREATE_ID = "__create__";
 
 /** HTML inputs strip newlines, which glues a multi-line picked name's words
     together; the input shows the picked name on one line instead. Typed
@@ -104,9 +99,6 @@ function indexOptions(options: PickerOption[]) {
     optionalIds: [NONE_ID, ...ids],
     groups: groupOptions(options),
     byId: new Map(options.map((option) => [option.id, option])),
-    exactNames: new Set(
-      options.map((option) => foldSearch(option.name.trim())),
-    ),
   };
 }
 
@@ -327,10 +319,6 @@ export function PickerField({
   options,
   onChange,
   placeholder,
-  description,
-  addLabel,
-  onAdd,
-  addExtraField,
   optional,
   required,
   disabled = false,
@@ -352,24 +340,6 @@ export function PickerField({
   onChange: (id: string | null) => void;
   /** Shown inside the input when nothing is picked. */
   placeholder?: string;
-  /** One-line hint under the input. */
-  description?: string;
-  /** Renders the `+ Add` row; the resolver creates the record and returns its
-   *  id, which the picker then selects. */
-  addLabel?: string;
-  onAdd?: (name: string) => Promise<string>;
-  /**
-   * Optional extra input shown inside the list popup exactly while the Add
-   * row is offered (a quick-add delivery address, say). Controlled by the
-   * parent, which reads the draft inside onAdd; the picker clears it through
-   * onChange when the list closes without adding.
-   */
-  addExtraField?: {
-    label: string;
-    value: string;
-    onChange: (value: string) => void;
-    maxLength?: number;
-  };
   /** Optional fields offer a clear row at the top of the list. */
   optional?: boolean;
   required?: boolean;
@@ -394,8 +364,6 @@ export function PickerField({
   const sheet = Boolean(host) && phone;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const creatingRef = useRef(false);
   const previousValueRef = useRef(value);
   const inputRef = useRef<HTMLInputElement>(null);
   // True while the field's own focus came from a tap, so the whole name is
@@ -407,16 +375,10 @@ export function PickerField({
   const anchorRef = useComboboxAnchor();
   const scrollToOption = useRef<ScrollToOption | null>(null);
   const fieldId = useId();
-  const descriptionId = `${fieldId}-description`;
   const optionIndex = getOptionIndex(options);
   const selected = value === null ? null : optionIndex.byId.get(value);
-  const typedName = query?.trim() ?? "";
-  const search = foldSearch(typedName);
-  const canCreate = Boolean(
-    onAdd && addLabel && typedName && !optionIndex.exactNames.has(search),
-  );
+  const search = foldSearch(query?.trim() ?? "");
   const visibleError = error;
-  const describedBy = description ? descriptionId : undefined;
 
   const clearOption = useMemo(
     () => ({ id: NONE_ID, name: clearLabel }),
@@ -430,7 +392,7 @@ export function PickerField({
       };
 
     // Words match in any order, as in the registers: "syntex kataria" still
-    // finds KATARIA SYNTEX instead of offering to create it as a duplicate.
+    // finds KATARIA SYNTEX.
     const searchWords = search.split(/\s+/).filter(Boolean);
     const matching: PickerOption[] = [];
     if (
@@ -442,42 +404,19 @@ export function PickerField({
       if (searchWords.every((word) => searchName.includes(word)))
         matching.push(option);
     }
-    const ids = matching.map((option) => option.id);
-    if (canCreate) ids.push(CREATE_ID);
     return {
-      ids,
-      groups: optional || canCreate ? null : groupOptions(matching),
+      ids: matching.map((option) => option.id),
+      groups: optional ? null : groupOptions(matching),
     };
-  }, [optional, clearLabel, clearOption, optionIndex, search, canCreate]);
+  }, [optional, clearLabel, clearOption, optionIndex, search]);
   const virtualized = options.length >= VIRTUALIZE_OPTIONS_AT;
   // On a phone island a short list needs no search: focusing one would raise
-  // the keyboard over half the island. Search stays for long lists and for
-  // fields that can add a new name.
+  // the keyboard over half the island. Search stays for long lists.
   const longList = options.length > SHEET_SEARCH_OVER;
-  const sheetSearch = longList || Boolean(onAdd && addLabel);
   const focusableOptions = sheet && !longList;
 
   const renderOption = (id: string, index?: number) => {
     const size = index === undefined ? undefined : ids.length;
-    if (id === CREATE_ID) {
-      return (
-        <ComboboxItem
-          key={id}
-          value={id}
-          index={index}
-          aria-setsize={size}
-          aria-posinset={index === undefined ? undefined : index + 1}
-          disabled={creating}
-          className="picker-create-option ui-menu-add-row"
-          data-only-option={ids.length === 1 || undefined}
-        >
-          {creating ? <Spinner aria-label="Adding…" /> : <Plus aria-hidden />}
-          <span className="min-w-0 flex-1 whitespace-normal wrap-anywhere">
-            {creating ? "Adding…" : `Add “${typedName}”`}
-          </span>
-        </ComboboxItem>
-      );
-    }
     const option = id === NONE_ID ? clearOption : optionIndex.byId.get(id);
     return option ? (
       <PickerItem
@@ -492,38 +431,9 @@ export function PickerField({
 
   const handleOpenChange = (next: boolean) => {
     if (disabled && next) return;
-    // A sheet stays open until a pending Add lands, so its result is visible.
-    if (!next && sheet && creatingRef.current) return;
     setOpen(next);
     if (next) previousValueRef.current = value;
-    else if (!creatingRef.current) {
-      setQuery(null);
-      // A draft extra value belongs to the add flow only; drop it on close.
-      addExtraField?.onChange("");
-    }
-  };
-
-  const createOption = async () => {
-    if (disabled || !onAdd || !canCreate || creatingRef.current) return;
-    creatingRef.current = true;
-    setCreating(true);
-    try {
-      const id = await onAdd(typedName);
-      // The new pick becomes the value a later close would restore.
-      previousValueRef.current = id;
-      onChange(id);
-      setQuery(null);
-      setOpen(false);
-      if (!sheet) inputRef.current?.focus();
-    } catch (cause) {
-      notifyFormErrors(
-        friendlyError(cause, "Could not add this name. Try again."),
-      );
-      setOpen(true);
-    } finally {
-      creatingRef.current = false;
-      setCreating(false);
-    }
+    else setQuery(null);
   };
 
   const listClassName = sheet ? "picker-sheet-list" : undefined;
@@ -572,28 +482,6 @@ export function PickerField({
         </Button>
       </div>
     ) : null;
-  // The quick-add extra field rides inside the same popup as the Add row, so
-  // it shows exactly while a new name can be created.
-  const addExtraInput =
-    addExtraField && canCreate ? (
-      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- The wrapper only keeps keystrokes inside the nested input; the input itself is the interactive element.
-      <div
-        className="px-3 pt-1 pb-2"
-        onKeyDown={(event) => {
-          // Keys stay in the field; Escape still closes the list.
-          if (event.key !== "Escape") event.stopPropagation();
-        }}
-      >
-        <Input
-          value={addExtraField.value}
-          placeholder={addExtraField.label}
-          aria-label={addExtraField.label}
-          maxLength={addExtraField.maxLength}
-          onChange={(event) => addExtraField.onChange(event.target.value)}
-        />
-      </div>
-    ) : null;
-
   const highlight = virtualized
     ? (
         id: string | undefined,
@@ -604,11 +492,7 @@ export function PickerField({
       }
     : undefined;
   const itemToStringLabel = (id: string) =>
-    id === CREATE_ID
-      ? typedName
-      : id === NONE_ID
-        ? clearLabel
-        : (optionIndex.byId.get(id)?.name ?? "");
+    id === NONE_ID ? clearLabel : (optionIndex.byId.get(id)?.name ?? "");
   const pickedValue = value ?? (optional ? NONE_ID : null);
   // An optional field whose clear label names a real default (an undyed color,
   // say) reads as filled rather than as an empty prompt. The sheet trigger
@@ -641,7 +525,6 @@ export function PickerField({
           aria-controls={open ? `${fieldId}-options` : undefined}
           aria-required={required ? "true" : undefined}
           aria-invalid={visibleError ? true : undefined}
-          aria-describedby={describedBy}
           data-layout="field"
           data-placeholder={selected || optional ? undefined : ""}
           className={cn(SELECT_TRIGGER_CLASS, "w-full text-left")}
@@ -682,7 +565,6 @@ export function PickerField({
             virtualized={virtualized}
             autoHighlight
             value={pickedValue}
-            readOnly={creating}
             onItemHighlighted={highlight}
             itemToStringLabel={itemToStringLabel}
             inputValue={query ?? ""}
@@ -696,10 +578,6 @@ export function PickerField({
               onSearchChange?.(text);
             }}
             onValueChange={(next) => {
-              if (next === CREATE_ID) {
-                void createOption();
-                return;
-              }
               onChange(!next || next === NONE_ID ? null : next);
               handleOpenChange(false);
             }}
@@ -712,15 +590,13 @@ export function PickerField({
               id={`${fieldId}-options`}
               onKeyDown={focusableOptions ? moveOptionFocus : undefined}
             >
-              {sheetSearch && (
+              {longList && (
                 <div className="picker-sheet-search">
                   <ComboboxPrimitive.Input
                     ref={searchRef}
                     render={<Input type="search" />}
                     aria-label={`Search ${label.toLowerCase()}`}
-                    placeholder={
-                      onAdd && addLabel ? "Search or type a new name" : "Search"
-                    }
+                    placeholder="Search"
                     autoComplete="off"
                     enterKeyHint="search"
                     maxLength={160}
@@ -731,14 +607,10 @@ export function PickerField({
                 No matches.
               </ComboboxEmpty>
               {list}
-              {addExtraInput}
               {loadMoreFooter}
             </div>
           </Combobox>
         </FieldActionSheet>
-        {description && (
-          <FieldDescription id={descriptionId}>{description}</FieldDescription>
-        )}
       </Field>
     );
   }
@@ -758,7 +630,7 @@ export function PickerField({
         virtualized={virtualized}
         autoHighlight
         value={pickedValue}
-        readOnly={creating || disabled}
+        readOnly={disabled}
         disabled={disabled}
         open={open && !disabled}
         onItemHighlighted={highlight}
@@ -785,11 +657,6 @@ export function PickerField({
         itemToStringLabel={itemToStringLabel}
         onValueChange={(next, details) => {
           if (disabled) return;
-          if (next === CREATE_ID) {
-            details.cancel();
-            void createOption();
-            return;
-          }
           if (
             details.reason === "input-change" ||
             details.reason === "input-clear"
@@ -806,7 +673,6 @@ export function PickerField({
           aria-label={accessibleLabel ?? label}
           aria-required={required ? "true" : undefined}
           aria-invalid={visibleError ? true : undefined}
-          aria-describedby={describedBy}
           placeholder={placeholder}
           triggerLabel={`Show ${label.toLowerCase()} options`}
           autoComplete="off"
@@ -843,13 +709,9 @@ export function PickerField({
         <ComboboxContent anchor={anchorRef} className="picker-dropdown">
           <ComboboxEmpty>No matches.</ComboboxEmpty>
           {list}
-          {addExtraInput}
           {loadMoreFooter}
         </ComboboxContent>
       </Combobox>
-      {description && (
-        <FieldDescription id={descriptionId}>{description}</FieldDescription>
-      )}
     </Field>
   );
 }

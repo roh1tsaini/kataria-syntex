@@ -168,7 +168,6 @@ flowchart TB
 - An active duplicate Denier and Color pair (same `qualityId` and `colorId`) is rejected (`409 color_recipe_taken`). Restoring a recipe requires an active Denier and Color and no active duplicate pair.
 - Labels: `Add recipe` and `Edit recipe`.
 - Color recipes have no manual permanent delete and no version history.
-- Quick-add Party on **Orders** includes an optional Delivery address.
 
 ```mermaid
 flowchart LR
@@ -182,7 +181,7 @@ flowchart LR
 
 - Linking Orders to Job work or Challans stays optional.
 - Every form with a Party or Job worker field pairs it with a Delivery address field beside it: Order, Challan, Job Work Challan and Job Work Receive. The address list comes from the selected party's saved delivery addresses; Challan and Job Work forms also offer `Use party address`. A Job Work Challan prints its chosen delivery address as `Delivery At`.
-- Every Order row has an optional job worker chosen from Parties, with Add job worker available; a new row starts with the previous row's job worker and can change or clear it. Order details show the job worker for each row, and change history reports worker changes. The choice is recorded only: it creates no Job Work Challan, has no stock effect and adds no Order filters.
+- Every Order row has an optional job worker chosen from Parties; a new row starts with the previous row's job worker and can change or clear it. Order details show the job worker for each row, and change history reports worker changes. The choice is recorded only: it creates no Job Work Challan, has no stock effect and adds no Order filters.
 - Order progress and Match & Analysis track Ordered, Sent to job worker, Received and Dispatched. There is no Packed stage or Packed stock total.
 - Reject rows on a Job Work Receive are in-app information only: never printed on challans. Receive totals count good rows separately from rejects, and Match & Analysis reports rejects separately. The reject count is shown in-app even at zero, and reject net weight is shown alongside it when rejects are above zero.
 - Receiving more yarn than sent from a job worker is allowed. The app shows a clear warning banner, and Match & Analysis flags it as `Received more than sent`.

@@ -663,7 +663,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await expectCompanyName(page, "Company from a long list");
 });
 
-test("master fields reset visible searches, retain all options and wrap long names when adding", async ({
+test("master fields reset visible searches, retain all options and wrap long names", async ({
   page,
   demoApi,
   isMobile,
@@ -690,13 +690,31 @@ test("master fields reset visible searches, retain all options and wrap long nam
   const shah = page.getByRole("option").filter({ hasText: "Shah Textiles" });
   if (isMobile) await shah.tap();
   else await shah.click();
-  const newCustomerName = "A new yarn packaging customer";
-  await party.fill(newCustomerName);
-  const add = page.getByRole("option", { name: /Add “A new yarn packaging/ });
-  await expectTextFits(add);
-  if (isMobile) await add.tap();
-  else await add.click();
-  await expect(party).toHaveValue(newCustomerName);
+  await expect(party).toHaveValue("Shah Textiles");
+  // Picking a name resets the search and keeps every option available.
+  await party.click();
+  await expect(
+    page.getByRole("option", { name: "Shreeji Yarns", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  // A long name wraps inside its option row instead of clipping.
+  await party.fill("Packaging and dyeing yarn supplier");
+  const longOption = page
+    .getByRole("option")
+    .filter({ hasText: "Packaging and dyeing yarn supplier" });
+  await expect(longOption).toHaveCount(1);
+  await expectTextFits(longOption);
+  if (isMobile) await longOption.tap();
+  else await longOption.click();
+  await expect(party).toHaveValue(longName);
+  // A name nobody carries shows the empty state and never offers to create it.
+  const missingName = "A new yarn packaging customer";
+  await party.fill(missingName);
+  await expect(page.getByRole("option", { name: /^Add / })).toHaveCount(0);
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
+  // Closing without picking restores the picked party, never the draft text.
+  await page.keyboard.press("Escape");
+  await expect(party).toHaveValue(longName);
 });
 
 test("sort pickers open as in-context lists that keep the register and draft visible; Escape returns focus", async ({

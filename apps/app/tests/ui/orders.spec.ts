@@ -1140,7 +1140,11 @@ test("party delivery addresses pick by address text and color choices sort by na
     }),
   });
   expect(update.status).toBe(200);
-  for (const name of ["General test color", "Other test color"]) {
+  for (const name of [
+    "General test color",
+    "New linked shade",
+    "Other test color",
+  ]) {
     const response = await demoApi.request("/api/masters/color", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1194,28 +1198,32 @@ test("party delivery addresses pick by address text and color choices sort by na
     names.findIndex((name) => name.includes("Other test color")),
   );
   if (isMobile) {
-    // The phone island searches and offers the typed name as an Add row;
-    // the trigger then reads the picked shade.
+    // The phone island searches existing colors; the trigger then reads the
+    // picked shade.
     await page
       .getByRole("combobox", { name: "Search color", exact: true })
       .fill("New linked shade");
-    await page.getByRole("option", { name: /New linked shade/ }).click();
+    await page
+      .getByRole("option", { name: "New linked shade", exact: true })
+      .click();
     await expect(color).toHaveText("New linked shade");
-    // The shade is already saved; discard the item draft.
+    // Discard the item draft.
     await colorScope
       .getByRole("button", { name: "Cancel", exact: true })
       .click();
   } else {
     await color.fill("New linked shade");
-    await page.getByRole("option", { name: /New linked shade/ }).click();
+    await page
+      .getByRole("option", { name: "New linked shade", exact: true })
+      .click();
     await expect(color).toHaveValue("New linked shade");
   }
   const colors = (await (
     await demoApi.request("/api/masters/color")
   ).json()) as { records: Array<{ name: string }> };
   expect(
-    colors.records.find((record) => record.name === "New linked shade"),
-  ).toBeDefined();
+    colors.records.filter((record) => record.name === "New linked shade"),
+  ).toHaveLength(1);
 });
 
 test("server sorting shows no partial warning banner and bounds loaded batches while scrolling both ways", async ({

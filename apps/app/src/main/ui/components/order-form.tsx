@@ -35,7 +35,6 @@ import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import {
   checkDuplicateOrders,
   fetchOrder,
-  saveMasterRecord,
   updateOrder,
 } from "@/lib/business-api";
 import { masterListQuery } from "@/lib/masters-api";
@@ -204,9 +203,6 @@ type LineOptions = {
   colorOptions: PickerOption[];
   jobWorkerOptions: PickerOption[];
   jobWorkerNameFor?: (id: string) => string | null;
-  onAddQuality?: (name: string) => Promise<string>;
-  onAddColor?: (name: string) => Promise<string>;
-  onAddJobWorker?: (name: string) => Promise<string>;
 };
 const lineErrors = (
   errors: Record<string, string>,
@@ -229,9 +225,6 @@ function OrderLineInputs({
   colorOptions,
   jobWorkerOptions,
   jobWorkerNameFor,
-  onAddQuality,
-  onAddColor,
-  onAddJobWorker,
 }: LineOptions & {
   line: Line;
   onChange: (change: Partial<Line>) => void;
@@ -247,8 +240,6 @@ function OrderLineInputs({
         error={errors.denier}
         required
         onChange={(denier) => onChange({ denier: denier ?? "" })}
-        addLabel="Add quality"
-        onAdd={onAddQuality}
       />
       <PickerField
         label="Color"
@@ -266,8 +257,6 @@ function OrderLineInputs({
               : null,
           })
         }
-        addLabel="Add color"
-        onAdd={onAddColor}
       />
       <PickerField
         label="Job worker"
@@ -284,8 +273,6 @@ function OrderLineInputs({
               : null,
           })
         }
-        addLabel="Add job worker"
-        onAdd={onAddJobWorker}
       />
       <OrderSuffixField
         label="Target weight"
@@ -330,9 +317,6 @@ const OrderLineRow = memo(function OrderLineRow({
   colorOptions,
   jobWorkerOptions,
   jobWorkerNameFor,
-  onAddQuality,
-  onAddColor,
-  onAddJobWorker,
 }: LineOptions & {
   line: Line;
   index: number;
@@ -370,8 +354,6 @@ const OrderLineRow = memo(function OrderLineRow({
           error={denierError}
           required
           onChange={(denier) => patch(line.key, { denier: denier ?? "" })}
-          addLabel="Add quality"
-          onAdd={onAddQuality}
         />
       </td>
       <td className="entry-col-picker">
@@ -392,8 +374,6 @@ const OrderLineRow = memo(function OrderLineRow({
                 : null,
             })
           }
-          addLabel="Add color"
-          onAdd={onAddColor}
         />
       </td>
       <td className="entry-col-picker">
@@ -413,8 +393,6 @@ const OrderLineRow = memo(function OrderLineRow({
                 : null,
             })
           }
-          addLabel="Add job worker"
-          onAdd={onAddJobWorker}
         />
       </td>
       <td>
@@ -484,9 +462,6 @@ export function OrderForm({
   const user = useAuth((state) => state.user);
   const parties = useMasters((state) => state.parties);
   const qualities = useMasters((state) => state.qualities);
-  const addParty = useMasters((state) => state.addParty);
-  const addQuality = useMasters((state) => state.addQuality);
-  const acceptRecord = useMasters((state) => state.acceptRecord);
   const notesId = useId();
   const [party, setParty] = useState<string | null>(order?.partyId ?? null);
   const [date, setDate] = useState(order?.date ?? todayIso());
@@ -496,12 +471,6 @@ export function OrderForm({
   const [location, setLocation] = useState<string | null>(
     order?.deliveryLocationId ?? null,
   );
-  // Quick-add Party draft: an optional first delivery address, plus the
-  // location ids quick-adds created, so the picker's follow-up onChange
-  // selects the new location instead of clearing it.
-  const [quickAddAddress, setQuickAddAddress] = useState("");
-  const quickAddLocationIds = useRef(new Map<string, string>());
-  const addedJobWorkerNames = useRef(new Map<string, string>());
   const [notes, setNotes] = useState(order?.notes ?? "");
   const [lines, setLines] = useState<Line[]>(() => {
     if (order) {
@@ -567,9 +536,8 @@ export function OrderForm({
     ...masterListQuery(account, "color"),
     enabled: Boolean(account),
   });
-  // Records derive straight from the cached queries. Quick-add patches the
-  // same cache (acceptRecord for color, addParty for party), so no local
-  // mirror is needed.
+  // Records derive straight from the cached queries, so no local mirror is
+  // needed.
   const records = partyQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const colors = colorQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const mastersError = partyQuery.error ?? colorQuery.error;
@@ -775,34 +743,10 @@ export function OrderForm({
     if (!commitLineSheet()) return;
     setLineSheet({ key: null, draft: newLine(lineSheet.draft), errors: {} });
   };
-  const addLineQuality = useCallback(
-    async (name: string) => (await addQuality(name)).name,
-    [addQuality],
-  );
-  const addJobWorker = useCallback(
-    async (name: string) => {
-      const party = await addParty(name);
-      addedJobWorkerNames.current.set(party.id, party.name);
-      return party.id;
-    },
-    [addParty],
-  );
   const jobWorkerNameFor = useCallback(
     (id: string) =>
-      jobWorkerOptions.find((option) => option.id === id)?.name ??
-      addedJobWorkerNames.current.get(id) ??
-      null,
+      jobWorkerOptions.find((option) => option.id === id)?.name ?? null,
     [jobWorkerOptions],
-  );
-  const addLineColor = useCallback(
-    async (name: string) => {
-      const result = await saveMasterRecord({ kind: "color", name });
-      // acceptRecord patches the master-list query cache, so the derived
-      // colors pick the new record up without a local state write.
-      acceptRecord(result.record);
-      return result.record.id;
-    },
-    [acceptRecord],
   );
   function getController() {
     if (!controller.current)
@@ -1064,38 +1008,7 @@ export function OrderForm({
                   onChange={(id) => {
                     setParty(id);
                     clearError("partyId");
-                    if (id !== party) {
-                      // A just-quick-added party keeps the location its add
-                      // created; switching to any other party clears it.
-                      const added =
-                        id === null
-                          ? undefined
-                          : quickAddLocationIds.current.get(id);
-                      if (id !== null && added !== undefined) {
-                        quickAddLocationIds.current.delete(id);
-                        setLocation(added);
-                      } else {
-                        setLocation(null);
-                      }
-                    }
-                  }}
-                  addLabel="Add party"
-                  onAdd={async (name) => {
-                    // addParty patches the full record, locations included,
-                    // into the master-list cache, so the new address is
-                    // selectable without a refetch.
-                    const created = await addParty(name, quickAddAddress);
-                    setQuickAddAddress("");
-                    const locationId = created.locations[0]?.id;
-                    if (locationId)
-                      quickAddLocationIds.current.set(created.id, locationId);
-                    return created.id;
-                  }}
-                  addExtraField={{
-                    label: "Delivery address",
-                    value: quickAddAddress,
-                    onChange: setQuickAddAddress,
-                    maxLength: 1000,
+                    if (id !== party) setLocation(null);
                   }}
                 />
                 <PickerField
@@ -1254,9 +1167,6 @@ export function OrderForm({
                           colorOptions={colorOptions}
                           jobWorkerOptions={jobWorkerOptions}
                           jobWorkerNameFor={jobWorkerNameFor}
-                          onAddQuality={addLineQuality}
-                          onAddColor={addLineColor}
-                          onAddJobWorker={addJobWorker}
                           patch={patch}
                           remove={removeLine}
                           denierError={errors[`lines.${index}.denier`]}
@@ -1300,9 +1210,6 @@ export function OrderForm({
                     colorOptions={colorOptions}
                     jobWorkerOptions={jobWorkerOptions}
                     jobWorkerNameFor={jobWorkerNameFor}
-                    onAddQuality={addLineQuality}
-                    onAddColor={addLineColor}
-                    onAddJobWorker={addJobWorker}
                   />
                 )}
                 {lineSheet?.key === null && (

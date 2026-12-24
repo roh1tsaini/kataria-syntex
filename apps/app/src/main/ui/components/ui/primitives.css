@@ -651,15 +651,16 @@
 }
 
 /* The row that adds a new record to a list menu or choice sheet, such as
-   Add company or Add party: `.ui-menu-add-row`, either paired with a ghost
-   Button through `MENU_ADD_ROW_CLASS` or carried by a select, menu or combobox
-   item on its own. It reads as an action in primary text at rest, then takes
-   the same accent fill and accent text a highlighted option row shows, so one
-   list never offers two highlight looks. A pointer hover covers the button
-   rows, and Base UI marks the option it reached by pointer or arrow keys with
-   `data-highlighted`. Hover sits behind `hover: hover` so a tap never leaves a
-   filled row behind, and a row that cannot be picked takes no fill at all:
-   neither one marked `data-disabled` nor a native disabled control. */
+   Add company or Add WhatsApp account: `.ui-menu-add-row`, either paired with
+   a ghost Button through `MENU_ADD_ROW_CLASS` or carried by a select, menu or
+   combobox item on its own. It reads as an action in primary text at rest,
+   then takes the same accent fill and accent text a highlighted option row
+   shows, so one list never offers two highlight looks. A pointer hover covers
+   the button rows, and Base UI marks the option it reached by pointer or arrow
+   keys with `data-highlighted`. Hover sits behind `hover: hover` so a tap
+   never leaves a filled row behind, and a row that cannot be picked takes no
+   fill at all: neither one marked `data-disabled` nor a native disabled
+   control. */
 .ui-menu-add-row {
   color: var(--primary);
 }
@@ -1428,21 +1429,6 @@
       calc(var(--shortcut-radius) - var(--shortcut-padding))
     );
   }
-}
-
-/* The picker's own add row: layout only. Its colors come from
-   `.ui-menu-add-row`, the one recipe every add row shares. */
-.picker-create-option:not([data-only-option]) {
-  margin-top: calc(var(--space-unit) * 2);
-}
-
-.picker-create-option:not([data-only-option])::before {
-  position: absolute;
-  inset-inline: var(--space-inline);
-  top: calc(var(--space-unit) * -1);
-  height: var(--border-w);
-  background: var(--border);
-  content: "";
 }
 
 /* Inside a phone island a searchable list fills the island: the search stays

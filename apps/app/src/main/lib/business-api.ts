@@ -48,9 +48,7 @@ export {
   restoreMasterVersion,
   listCompanies,
   listParties,
-  createParty,
   listQualities,
-  createQuality,
 } from "./masters-api";
 
 /** Dev mode only: a revoked local session is reopened from the sign-in screen. */

@@ -4,8 +4,9 @@ import { rowColors, rowStyle } from "./fixtures/row-colors";
 
 /**
  * Forced colors (design.md, Add rows in list menus): the system flattens a
- * highlighted row in a list, so an add row and the option rows beside it mark
- * themselves the same way, and an add row at rest paints no fill of its own.
+ * highlighted row in a list, so the company menu's add row and the option rows
+ * beside it mark themselves the same way, and an add row at rest paints no
+ * fill of its own.
  */
 
 /** The challan form's party picker, as a wide popup or a phone sheet. */
@@ -54,37 +55,6 @@ async function tabToAddRow(page: Page, add: Locator) {
 
 test.describe("forced colors", () => {
   test.use({ forcedColors: "active" });
-
-  test("a highlighted add row and a highlighted option row mark themselves alike", async ({
-    page,
-  }) => {
-    const list = await openPartyPicker(page);
-    const add = list.getByRole("option", { name: /^Add “Sh”/ });
-    // The first matching option is highlighted on either form factor, and
-    // that row is the mark an add row has to match.
-    const highlighted = list.locator('[role="option"][data-highlighted]');
-    await expect(highlighted).toHaveCount(1);
-    const highlight = await rowColors(highlighted.first());
-
-    // At rest the add row paints no fill of its own, exactly as an option row
-    // beside it that nothing has reached.
-    const plain = list
-      .locator('[role="option"]:not([data-highlighted])')
-      .filter({ hasNotText: /^Add “Sh”/ })
-      .first();
-    const rest = await rowColors(add);
-    expect(rest).toEqual(await rowColors(plain));
-    expect(rest.background).not.toBe(highlight.background);
-
-    // Arrow keys walk on from that option to the add row.
-    for (let step = 0; step < 4; step += 1) {
-      if (await add.evaluate((row) => row.hasAttribute("data-highlighted")))
-        break;
-      await page.keyboard.press("ArrowDown");
-    }
-    await expect(add).toHaveAttribute("data-highlighted", "");
-    await expect.poll(() => rowColors(add)).toEqual(highlight);
-  });
 
   test("the company menu's add button takes the mark of a highlighted company row", async ({
     page,

@@ -656,7 +656,6 @@ export function JobWorkSendForm({
   const [draftSaving, setDraftSaving] = useState(false);
   usePendingSaveGuard(draftSaving);
   const parties = useMasters((state) => state.parties);
-  const addParty = useMasters((state) => state.addParty);
   const qualities = useMasters((state) => state.qualities);
 
   const colorsQuery = useQuery({
@@ -1313,8 +1312,6 @@ export function JobWorkSendForm({
               placeholder="Choose job worker"
               error={headerErrors.jobWorkerId}
               required
-              addLabel="Add job worker"
-              onAdd={(name) => addParty(name).then((party) => party.id)}
               onChange={(id) => {
                 setJobWorkerId(id);
                 setHeaderErrors((current) => ({
