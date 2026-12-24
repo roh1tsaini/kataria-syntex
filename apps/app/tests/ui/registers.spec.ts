@@ -170,7 +170,7 @@ test("wide filters use compact keyboard-accessible cascading rows", async ({
   await expect(selected).toBeVisible();
   await choose(page, "Challan type", "Custom challan");
   await expect(filters).toBeVisible();
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
   const clearFilters = filters.getByRole("menuitem", {
     name: "Clear filters",
     exact: true,
@@ -194,7 +194,7 @@ test("wide filters stay open while choosing several options in one visit", async
   await expect(filters).toBeVisible();
   await choose(page, "Status", "Open");
   await expect(filters).toBeVisible();
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
   await expect(
     page.getByRole("button", {
       name: "Remove Status: Open filter",
@@ -203,7 +203,7 @@ test("wide filters stay open while choosing several options in one visit", async
   ).toBeVisible();
   await choose(page, "Party", "Shah Textiles");
   await expect(filters).toBeVisible();
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
   await expect(
     page.getByRole("button", {
       name: "Remove Party: Shah Textiles filter",
@@ -212,7 +212,7 @@ test("wide filters stay open while choosing several options in one visit", async
   ).toBeVisible();
   await choose(page, "Denier", "150/48");
   await expect(filters).toBeVisible();
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
   await expect(
     page.getByRole("button", {
       name: "Remove Denier: 150/48 filter",
@@ -221,9 +221,6 @@ test("wide filters stay open while choosing several options in one visit", async
   ).toBeVisible();
   await expect(filterTrigger(page, 3)).toBeVisible();
   await expect(visibleRows(page)).toHaveCount(1);
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
-  await expect(filters).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(filterSurface(page)).toHaveCount(0);
 });
@@ -335,13 +332,13 @@ test("wide date submenus apply and clear inclusive custom ranges", async ({
   await expect(filterTrigger(page)).toBeVisible();
   await filterTrigger(page).click();
   await choose(page, "Challan date", "Custom range…");
-  await page.getByLabel("From date", { exact: true }).fill("2026-01-01");
-  await page.getByLabel("To date", { exact: true }).fill("2026-12-31");
+  await page.getByLabel("From date", { exact: true }).fill("01/01/2026");
+  await page.getByLabel("To date", { exact: true }).fill("31/12/2026");
   await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
   await closeFilters(page);
   await expect(
     page.getByRole("button", {
-      name: "Remove Date: 01 Jan 2026 to 31 Dec 2026 filter",
+      name: "Remove Date: 01/01/2026 to 31/12/2026 filter",
       exact: true,
     }),
   ).toBeVisible();
@@ -360,7 +357,7 @@ test("wide date submenus apply and clear inclusive custom ranges", async ({
   await expect(page.locator(".register-filter-custom-dates")).toBeVisible();
   await choose(page, "Challan date", "Any date");
   await expect(filters).toBeVisible();
-  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(1);
+  await expect(page.locator(".register-filter-submenu:visible")).toHaveCount(0);
   await expect(filterTrigger(page)).toBeVisible();
   await closeFilters(page);
 });
@@ -748,7 +745,7 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
       entity: "order" as const,
       id: `bin-${String(index + 1).padStart(3, "0")}`,
       title: `Order ORD-${1000 + index} · Shah Textiles`,
-      description: `100 kg · deleted 26 Nov 2026`,
+      description: `100 kg · deleted 26/11/2026`,
       companyName: index % 2 === 0 ? "Kataria Syntex" : "Second demo company",
       deletedAt,
       purgeAt: new Date(Date.parse(deletedAt) + 30 * 86_400_000).toISOString(),

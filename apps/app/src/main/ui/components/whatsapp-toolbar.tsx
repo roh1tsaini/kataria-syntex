@@ -30,7 +30,8 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { Input } from "@/ui/components/ui/input";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +43,7 @@ export { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
 
 const PRIMARY_ACCOUNT_ID = "default";
 const LABEL_MAX = 40;
+const LABEL_ERROR = `Enter a name of 1 to ${LABEL_MAX} characters.`;
 
 // ── Copy ────────────────────────────────────────────────────────────────────
 
@@ -470,7 +472,6 @@ function RenameAccountDialog({
   onSave: (label: string) => Promise<boolean>;
 }) {
   const inputId = useId();
-  const errorId = useId();
   const [value, setValue] = useState(label);
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -479,11 +480,14 @@ function RenameAccountDialog({
   const selected = useRef(false);
   const trimmed = value.replace(/\s+/g, " ").trim();
   const valid = trimmed.length > 0 && trimmed.length <= LABEL_MAX;
-  const error = valid ? null : `Enter a name of 1 to ${LABEL_MAX} characters.`;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!valid || saving || busy) return;
+    if (saving || busy) return;
+    if (!valid) {
+      notifyFormErrors(LABEL_ERROR);
+      return;
+    }
     if (trimmed === label) {
       onOpenChange(false);
       return;
@@ -530,9 +534,7 @@ function RenameAccountDialog({
               }}
               onChange={(event) => setValue(event.target.value)}
               aria-invalid={!valid || undefined}
-              aria-describedby={error ? errorId : undefined}
             />
-            <FieldError id={errorId}>{error}</FieldError>
           </Field>
           <DialogFooter>
             <Button

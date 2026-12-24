@@ -231,8 +231,13 @@ test("delivery challan saves, reloads, edits with history and persists across re
   await expect(challanForm).toBeVisible();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(
-    page.getByText("Enter a reason for these changes."),
+    page.locator(".toast-slot", {
+      hasText: "Enter a reason for these changes.",
+    }),
   ).toBeVisible();
+  await expect(
+    challanForm.getByLabel("Reason for changes", { exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
   await challanForm
     .getByLabel("Reason for changes", { exact: true })
     .fill("Updated gate pass note");
@@ -484,9 +489,9 @@ test("challan saves without reference fields and series FY reset toggles cleanly
 }) => {
   const { partyName } = await demoParties();
 
-  // Configure DC1 financial-year reset in Series settings.
+  // Configure DC1 financial-year reset in Challan series.
   await page.goto("/challans");
-  await openChallanAction(page, "Series settings");
+  await openChallanAction(page, "Challan series");
   const seriesPage = page.locator('[data-work-page="challan-series"]');
   await expect(seriesPage).toBeVisible();
   const dcReset = seriesPage.getByLabel("Reset DC1 every 1 April", {
@@ -497,7 +502,7 @@ test("challan saves without reference fields and series FY reset toggles cleanly
   await expect(dcReset).toBeChecked();
   await seriesPage
     .getByRole("button", {
-      name: "Save settings",
+      name: "Save changes",
       exact: true,
     })
     .click();
@@ -563,7 +568,7 @@ test("series settings holds per-series terms and adds a custom numbering series"
   isMobile,
 }) => {
   await page.goto("/challans");
-  await openChallanAction(page, "Series settings");
+  await openChallanAction(page, "Challan series");
   const seriesPage = page.locator('[data-work-page="challan-series"]');
   await expect(seriesPage).toBeVisible();
 
@@ -572,9 +577,9 @@ test("series settings holds per-series terms and adds a custom numbering series"
   const dcSuffix = seriesPage.getByLabel("Suffix for DC1", { exact: true });
   await expect(dcPrefix).toHaveValue("DC1");
   await expect(dcSuffix).toHaveValue("");
-  await expect(
-    seriesPage.getByText("Preview: DC1-3", { exact: true }),
-  ).toBeVisible();
+  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
+    "DC1-3",
+  );
   if (isMobile) {
     await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
@@ -591,9 +596,9 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesPage.getByLabel("Suffix for CH1", { exact: true }),
   ).toHaveValue("");
-  await expect(
-    seriesPage.getByText("Preview: CH1-2", { exact: true }),
-  ).toBeVisible();
+  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
+    "CH1-2",
+  );
   if (isMobile) {
     await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
@@ -605,7 +610,10 @@ test("series settings holds per-series terms and adds a custom numbering series"
       .click();
   }
   await expect(
-    seriesPage.getByText("Job Work Challan (JW1)", { exact: true }).first(),
+    seriesPage.getByRole("heading", {
+      name: "Job Work Challan",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     seriesPage.getByLabel("Prefix for JW1", { exact: true }),
@@ -613,9 +621,9 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await expect(
     seriesPage.getByLabel("Suffix for JW1", { exact: true }),
   ).toHaveValue("");
-  await expect(
-    seriesPage.getByText("Preview: JW1-4", { exact: true }),
-  ).toBeVisible();
+  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
+    "JW1-4",
+  );
   if (isMobile) {
     await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
@@ -628,9 +636,9 @@ test("series settings holds per-series terms and adds a custom numbering series"
   }
   await dcPrefix.fill("KS/");
   await dcSuffix.fill("/26");
-  await expect(
-    seriesPage.getByText("Preview: KS/3/26", { exact: true }),
-  ).toBeVisible();
+  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
+    "KS/3/26",
+  );
 
   // The selected series keeps its terms field beside the numbering controls.
   const termsHint = seriesPage.getByText(
@@ -655,8 +663,8 @@ test("series settings holds per-series terms and adds a custom numbering series"
   await seriesPage.getByLabel("Prefix", { exact: true }).last().fill("EXP/");
   await seriesPage.getByLabel("Suffix", { exact: true }).last().fill("/26");
   await expect(
-    seriesPage.getByText("Preview: EXP/1/26", { exact: true }),
-  ).toBeVisible();
+    seriesPage.locator(".challan-series-preview-value").last(),
+  ).toHaveText("EXP/1/26");
   await seriesPage
     .getByLabel("Terms", { exact: true })
     .last()
@@ -674,25 +682,27 @@ test("series settings holds per-series terms and adds a custom numbering series"
       }),
     ).toContainText("EXP Export challan");
   } else {
-    await expect(seriesPage.getByText("EXP", { exact: true })).toBeVisible();
+    await expect(
+      seriesPage.getByRole("button", { name: /^EXP Export challan/ }),
+    ).toBeVisible();
   }
   await expect(
     seriesPage.getByText("Export challan", { exact: true }).first(),
   ).toBeVisible();
   await expect(
-    seriesPage.getByText("Preview: EXP/1/26", { exact: true }).first(),
-  ).toBeVisible();
+    seriesPage.locator(".challan-series-preview-value").first(),
+  ).toHaveText("EXP/1/26");
   await expect(
     seriesPage.getByText("New", { exact: true }).first(),
   ).toBeVisible();
 
   await seriesPage
-    .getByRole("button", { name: "Save settings", exact: true })
+    .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(seriesPage).toBeHidden();
 
   // Reopening shows the saved numbering and the custom series persisted.
-  await openChallanAction(page, "Series settings");
+  await openChallanAction(page, "Challan series");
   const reopened = page.locator('[data-work-page="challan-series"]');
   await expect(reopened).toBeVisible();
   await expect(
@@ -727,8 +737,8 @@ test("series settings holds per-series terms and adds a custom numbering series"
     reopened.getByLabel("Suffix for EXP", { exact: true }),
   ).toHaveValue("/26");
   await expect(
-    reopened.getByText("Preview: EXP/1/26", { exact: true }).first(),
-  ).toBeVisible();
+    reopened.locator(".challan-series-preview-value").first(),
+  ).toHaveText("EXP/1/26");
 });
 
 test("phone row sheet holds steady between pointerdown and click when tapping Tick straight after typing a weight", async ({
@@ -983,11 +993,17 @@ test("the phone challan island offers Add & next on a new item and keeps an inva
   await expect(
     sheet.getByRole("button", { name: "Add & next", exact: true }),
   ).toBeVisible();
-  // An invalid draft keeps the island open with its field errors.
+  // An invalid draft keeps the island open and reports the first problem as a toast.
   await sheet.getByLabel("Gross weight", { exact: true }).fill("10");
   await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
   await expect(sheet).toBeVisible();
   await expect(
-    sheet.getByText("Enter a lot number or box number."),
+    page.locator(".toast-slot", {
+      hasText: "Enter a lot number or box number.",
+    }),
   ).toBeVisible();
+  await expect(sheet.getByLabel("Lot number", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
 });

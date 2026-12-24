@@ -273,8 +273,14 @@ test("contact form: labels, inline errors and a failed send that keeps the data"
     await form.getByRole("button", { name: "Try again" }).isEnabled(),
   ).toBe(true);
 
-  // The draft survives a reload on this device.
+  // The draft survives a reload on this device. The form restores it after
+  // hydration, so wait for the value instead of reading the first frame.
   await page.reload();
+  await page.waitForFunction(
+    () =>
+      (document.querySelector<HTMLInputElement>('input[name="shade"]')?.value ??
+        "") === "88L",
+  );
   expect(await form.getByLabel("Shade code").inputValue()).toBe("88L");
   await page.close();
 }, 30000);

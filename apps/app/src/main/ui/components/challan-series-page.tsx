@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
@@ -21,16 +21,17 @@ import {
 import { financialYearDisplay } from "@kataria-syntex/shared/print-format";
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
+import { CloseButton } from "./icon-button";
 import { LoadingButton } from "./loading-button";
 import { Skeleton } from "./motion";
-import { factContent } from "./register-chrome";
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { todayIso } from "./ui/date-field";
-import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field";
+import { Field, FieldDescription, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import {
   Select,
@@ -45,6 +46,7 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "./challan-series-page.css";
 
 /** The job-work series offered beside the challan series even before the
@@ -53,9 +55,6 @@ const JOB_WORK_SERIES_ROWS = [
   { series: JOB_WORK_SERIES.send, label: JOB_WORK_SERIES_LABELS.send },
   { series: JOB_WORK_SERIES.receive, label: JOB_WORK_SERIES_LABELS.receive },
 ] as const;
-const JOB_WORK_SERIES_CODES: readonly string[] = JOB_WORK_SERIES_ROWS.map(
-  (row) => row.series,
-);
 const JOB_WORK_LABEL_BY_CODE: ReadonlyMap<string, string> = new Map(
   JOB_WORK_SERIES_ROWS.map((row) => [row.series, row.label]),
 );
@@ -125,38 +124,11 @@ function sequenceFromNextNumber(
 }
 
 /**
- * A page meta line joins its facts with the register-card clipped-dot
- * pattern: every fact carries its separator dot in a fixed-width box at the
- * inline start, the row shifts left by that width and the clip hides the dot
- * hanging at the start of every line, so a wrapped line begins with a word,
- * never a dot. Unlike a register card the page meta keeps every line
- * visible, so it carries no two-line clamp, and no fact takes the nowrap
- * shortcut: the meta column beside the row actions is narrow, and a nowrap
- * fact wider than it would clip away text.
- */
-function SeriesMetaFacts({ facts }: { facts: readonly string[] }) {
-  return (
-    <p className="challan-series-meta mt-0.5 text-(length:--text-meta) text-muted-foreground">
-      <span className="receipt-facts-row">
-        {facts.map((fact, index) => (
-          <span key={index} className="receipt-fact">
-            <span aria-hidden className="receipt-fact-dot">
-              {"·"}
-            </span>
-            <span>{factContent(fact)}</span>
-          </span>
-        ))}
-      </span>
-    </p>
-  );
-}
-
-/**
- * Per-company challan series settings as a dedicated work page: custom
- * numbering series with their own labels, 1 April financial-year resets and
- * printed terms per series. Wide uses a rail-and-pane frame with the series
- * list beside the editor; a phone puts the series picker above the editor.
- * Cancel and Save settings share the page action bar.
+ * Per-company challan series settings: custom numbering series with their own
+ * labels, 1 April financial-year resets and printed terms per series. Wide
+ * opens a Settings-style window with the series rail beside the editor and a
+ * pinned action footer; a phone keeps the work page with the series picker
+ * above the editor and Save in the bottom action bar.
  */
 export function ChallanSeriesPage({
   companyId,
@@ -203,7 +175,6 @@ export function ChallanSeriesPage({
   const [addDraft, setAddDraft] = useState<NewSeriesDraft>(EMPTY_DRAFT);
   const [addError, setAddError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
 
   const rows = useMemo<ChallanSeriesSetting[]>(() => {
     const settings = [...(settingsQuery.data?.settings ?? [])];
@@ -290,22 +261,27 @@ export function ChallanSeriesPage({
     setAdding(false);
   };
 
+  const failAdd = (message: string) => {
+    setAddError(message);
+    notifyFormErrors(message);
+  };
+
   const addSeries = () => {
     const code = addDraft.code.trim().toUpperCase();
     if (!SERIES_CODE_PATTERN.test(code)) {
-      setAddError("Use 1 to 16 uppercase letters, digits, slash or hyphen.");
+      failAdd("Use 1 to 16 uppercase letters, digits, slash or hyphen.");
       return;
     }
     if (RESERVED_SERIES_CODES.has(code)) {
-      setAddError("This series code is reserved. Choose a custom code.");
+      failAdd("This series code is reserved. Choose a custom code.");
       return;
     }
     if (existingCodes.has(code)) {
-      setAddError("This series code is already in the list.");
+      failAdd("This series code is already in the list.");
       return;
     }
     if (!addDraft.label.trim()) {
-      setAddError("Enter a name or heading for this series.");
+      failAdd("Enter a name or heading for this series.");
       return;
     }
     setPendingSeries((current) => [
@@ -409,17 +385,16 @@ export function ChallanSeriesPage({
       return;
     }
     setSaving(true);
-    setSaveError(null);
     try {
       await saveChallanSeriesSettings({
         companyId,
         settings: payload,
       });
       await invalidateOperations(companyId);
-      toast.success("Series settings saved");
+      toast.success("Challan series saved");
       onSaved();
     } catch (error) {
-      setSaveError(
+      notifyFormErrors(
         friendlyError(error, "Could not save challan series settings."),
       );
     } finally {
@@ -430,13 +405,24 @@ export function ChallanSeriesPage({
   const description =
     "Choose a series to edit its numbering, prefix, suffix, terms and reset rule.";
   const addPanelId = useId();
+  const descriptionId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const dialogTitleRef = useRef<HTMLHeadingElement>(null);
+
+  const restoreFocus = () => {
+    const trigger = document.querySelector<HTMLElement>(
+      '[aria-label="More challan actions"], [aria-label="More job work actions"]',
+    );
+    if (trigger?.isConnected && trigger.getClientRects().length > 0)
+      return trigger;
+    return document.getElementById("main-content") ?? false;
+  };
 
   const selectedExistingForm = selectedRow
     ? (() => {
         const row = selectedRow;
         const checked = resetValue(row.series, row.resetOnFinancialYear);
         const terms = termsValue(row.series, row.terms);
-        const isJobWork = JOB_WORK_SERIES_CODES.includes(row.series);
         const displayLabel =
           JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
         const currentPrefix = row.prefix ?? row.series;
@@ -455,119 +441,146 @@ export function ChallanSeriesPage({
             className="challan-series-selected"
             aria-label={`${displayLabel} settings`}
           >
-            <header className="challan-series-selected-head">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="challan-series-selected-title">
-                    {isJobWork
-                      ? `${displayLabel} (${row.series})`
-                      : displayLabel}
-                  </h2>
+            <div className="challan-series-summary">
+              <div className="challan-series-summary-head">
+                {!wide && (
+                  <h2 className="challan-series-title">{displayLabel}</h2>
+                )}
+                <div className="challan-series-badges">
+                  <span className="challan-series-code tabular-nums">
+                    {row.series}
+                  </span>
                   {row.isCustom && <Badge variant="secondary">Custom</Badge>}
                 </div>
-                <SeriesMetaFacts
-                  facts={
-                    checked
-                      ? [
-                          `Resets to 1 on 1 April (${financialYearDisplay(row.financialYear)})`,
-                        ]
-                      : [
-                          "Continuous numbering",
-                          `Next: ${row.nextNumber} (${financialYearDisplay(row.financialYear)})`,
-                        ]
-                  }
-                />
               </div>
-            </header>
-            <div className="challan-series-fields">
-              <div className="draft-pair-grid">
-                <Field>
-                  <FieldLabel htmlFor={`series-prefix-${row.series}`}>
-                    Prefix
-                  </FieldLabel>
-                  <Input
-                    id={`series-prefix-${row.series}`}
-                    value={prefix}
-                    maxLength={MAX_SERIES_PREFIX_LENGTH}
-                    disabled={saving}
-                    aria-label={`Prefix for ${row.series}`}
-                    placeholder="e.g. KS/"
-                    className="tabular-nums"
-                    onChange={(event) =>
-                      setPrefixOverrides((current) => ({
-                        ...current,
-                        [row.series]: event.target.value,
-                      }))
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={`series-suffix-${row.series}`}>
-                    Suffix
-                  </FieldLabel>
-                  <Input
-                    id={`series-suffix-${row.series}`}
-                    value={suffix}
-                    maxLength={MAX_SERIES_SUFFIX_LENGTH}
-                    disabled={saving}
-                    aria-label={`Suffix for ${row.series}`}
-                    placeholder="e.g. /26"
-                    className="tabular-nums"
-                    onChange={(event) =>
-                      setSuffixOverrides((current) => ({
-                        ...current,
-                        [row.series]: event.target.value,
-                      }))
-                    }
-                  />
-                </Field>
-              </div>
-              <p className="challan-series-preview text-(length:--text-meta) text-muted-foreground">
-                Preview:{" "}
-                <span className="tabular-nums text-foreground">{preview}</span>
-              </p>
-              <FieldDescription>
-                Blank prefix prints plain numbers.
-              </FieldDescription>
-              <label
-                htmlFor={`series-reset-${row.series}`}
-                className="challan-series-reset"
-              >
-                <Checkbox
-                  id={`series-reset-${row.series}`}
-                  checked={checked}
-                  disabled={saving}
-                  aria-label={`Reset ${row.series} every 1 April`}
-                  onChange={(event) =>
-                    setResetOverrides((current) => ({
-                      ...current,
-                      [row.series]: event.target.checked,
-                    }))
-                  }
-                />
-                <span>Reset on 1 April</span>
-              </label>
-              <Field>
-                <FieldLabel htmlFor={`series-terms-${row.series}`}>
-                  Terms
-                </FieldLabel>
-                <Textarea
-                  id={`series-terms-${row.series}`}
-                  value={terms}
-                  rows={4}
-                  maxLength={4000}
-                  disabled={saving}
-                  aria-label={`Terms for ${row.series}`}
-                  onChange={(event) =>
-                    setTermsOverrides((current) => ({
-                      ...current,
-                      [row.series]: event.target.value,
-                    }))
-                  }
-                />
-                <FieldDescription>{TERMS_HINT}</FieldDescription>
-              </Field>
+              <dl className="challan-series-facts">
+                <div className="challan-series-fact">
+                  <dt className="challan-series-fact-label">Numbering mode</dt>
+                  <dd className="challan-series-fact-value">
+                    {checked ? "Resets on 1 April" : "Continuous"}
+                  </dd>
+                </div>
+                <div className="challan-series-fact">
+                  <dt className="challan-series-fact-label">Next number</dt>
+                  <dd className="challan-series-fact-value tabular-nums">
+                    {row.nextNumber}
+                  </dd>
+                </div>
+                <div className="challan-series-fact">
+                  <dt className="challan-series-fact-label">Financial year</dt>
+                  <dd className="challan-series-fact-value tabular-nums">
+                    {financialYearDisplay(row.financialYear)}
+                  </dd>
+                </div>
+              </dl>
             </div>
+            <section className="challan-series-section">
+              <h3 className="challan-series-section-title">Numbering</h3>
+              <div className="challan-series-fields">
+                <div className="draft-pair-grid">
+                  <Field>
+                    <FieldLabel htmlFor={`series-prefix-${row.series}`}>
+                      Prefix
+                    </FieldLabel>
+                    <Input
+                      id={`series-prefix-${row.series}`}
+                      value={prefix}
+                      maxLength={MAX_SERIES_PREFIX_LENGTH}
+                      disabled={saving}
+                      aria-label={`Prefix for ${row.series}`}
+                      placeholder="e.g. KS/"
+                      className="tabular-nums"
+                      onChange={(event) =>
+                        setPrefixOverrides((current) => ({
+                          ...current,
+                          [row.series]: event.target.value,
+                        }))
+                      }
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`series-suffix-${row.series}`}>
+                      Suffix
+                    </FieldLabel>
+                    <Input
+                      id={`series-suffix-${row.series}`}
+                      value={suffix}
+                      maxLength={MAX_SERIES_SUFFIX_LENGTH}
+                      disabled={saving}
+                      aria-label={`Suffix for ${row.series}`}
+                      placeholder="e.g. /26"
+                      className="tabular-nums"
+                      onChange={(event) =>
+                        setSuffixOverrides((current) => ({
+                          ...current,
+                          [row.series]: event.target.value,
+                        }))
+                      }
+                    />
+                  </Field>
+                </div>
+                <div
+                  className="challan-series-preview"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className="challan-series-preview-label">
+                    Next number preview
+                  </span>
+                  <span className="challan-series-preview-value tabular-nums">
+                    {preview}
+                  </span>
+                </div>
+                <FieldDescription>
+                  Blank prefix prints plain numbers.
+                </FieldDescription>
+                <label
+                  htmlFor={`series-reset-${row.series}`}
+                  className="challan-series-reset"
+                >
+                  <Checkbox
+                    id={`series-reset-${row.series}`}
+                    checked={checked}
+                    disabled={saving}
+                    aria-label={`Reset ${row.series} every 1 April`}
+                    onChange={(event) =>
+                      setResetOverrides((current) => ({
+                        ...current,
+                        [row.series]: event.target.checked,
+                      }))
+                    }
+                  />
+                  <span className="challan-series-reset-copy">
+                    <span>Reset on 1 April</span>
+                    <span className="challan-series-reset-hint">
+                      Restarts numbering at 1 each financial year.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </section>
+            <section className="challan-series-section">
+              <h3 className="challan-series-section-title">Terms</h3>
+              <div className="challan-series-fields">
+                <Field>
+                  <Textarea
+                    id={`series-terms-${row.series}`}
+                    value={terms}
+                    rows={4}
+                    maxLength={4000}
+                    disabled={saving}
+                    aria-label={`Terms for ${row.series}`}
+                    onChange={(event) =>
+                      setTermsOverrides((current) => ({
+                        ...current,
+                        [row.series]: event.target.value,
+                      }))
+                    }
+                  />
+                  <FieldDescription>{TERMS_HINT}</FieldDescription>
+                </Field>
+              </div>
+            </section>
           </section>
         );
       })()
@@ -578,311 +591,366 @@ export function ChallanSeriesPage({
       className="challan-series-selected"
       aria-label={`${selectedPending.label} settings`}
     >
-      <header className="challan-series-selected-head">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="challan-series-selected-title">
-              {selectedPending.label}
-            </h2>
+      <div className="challan-series-summary">
+        <div className="challan-series-summary-head">
+          {!wide && (
+            <h2 className="challan-series-title">{selectedPending.label}</h2>
+          )}
+          <div className="challan-series-badges">
+            <span className="challan-series-code tabular-nums">
+              {selectedPending.code}
+            </span>
             <Badge variant="secondary">New</Badge>
             <Badge variant="outline">
               {CHALLAN_SERIES_LABELS[selectedPending.challanType]}
             </Badge>
           </div>
-          <SeriesMetaFacts
-            facts={[
-              selectedPending.resetOnFinancialYear
-                ? "Resets to 1 on 1 April"
-                : "Continuous numbering",
-              `Preview: ${formatOperationNumber(selectedPending.prefix, 1, selectedPending.suffix)}`,
-              ...(selectedPending.terms.trim() ? ["Own terms"] : []),
-            ]}
-          />
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={saving}
-          onClick={() => removePending(selectedPending.code)}
-        >
-          Remove
-        </Button>
-      </header>
-      <div className="challan-series-fields">
-        <div className="draft-pair-grid">
-          <Field>
-            <FieldLabel htmlFor={`series-prefix-${selectedPending.code}`}>
-              Prefix
-            </FieldLabel>
-            <Input
-              id={`series-prefix-${selectedPending.code}`}
-              value={selectedPending.prefix}
-              maxLength={MAX_SERIES_PREFIX_LENGTH}
-              disabled={saving}
-              aria-label={`Prefix for ${selectedPending.code}`}
-              placeholder="e.g. KS/"
-              className="tabular-nums"
-              onChange={(event) =>
-                updatePending(selectedPending.code, {
-                  prefix: event.target.value,
-                })
-              }
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`series-suffix-${selectedPending.code}`}>
-              Suffix
-            </FieldLabel>
-            <Input
-              id={`series-suffix-${selectedPending.code}`}
-              value={selectedPending.suffix}
-              maxLength={MAX_SERIES_SUFFIX_LENGTH}
-              disabled={saving}
-              aria-label={`Suffix for ${selectedPending.code}`}
-              placeholder="e.g. /26"
-              className="tabular-nums"
-              onChange={(event) =>
-                updatePending(selectedPending.code, {
-                  suffix: event.target.value,
-                })
-              }
-            />
-          </Field>
-        </div>
-        <p className="challan-series-preview text-(length:--text-meta) text-muted-foreground">
-          Preview:{" "}
-          <span className="tabular-nums text-foreground">
-            {formatOperationNumber(
-              selectedPending.prefix,
-              1,
-              selectedPending.suffix,
-            )}
-          </span>
-        </p>
-        <FieldDescription>Blank prefix prints plain numbers.</FieldDescription>
-        <label
-          htmlFor={`series-reset-${selectedPending.code}`}
-          className="challan-series-reset"
-        >
-          <Checkbox
-            id={`series-reset-${selectedPending.code}`}
-            checked={selectedPending.resetOnFinancialYear}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="challan-series-remove"
             disabled={saving}
-            aria-label={`Reset ${selectedPending.code} every 1 April`}
-            onChange={(event) =>
-              updatePending(selectedPending.code, {
-                resetOnFinancialYear: event.target.checked,
-              })
-            }
-          />
-          <span>Reset on 1 April</span>
-        </label>
-        <Field>
-          <FieldLabel htmlFor={`series-terms-${selectedPending.code}`}>
-            Terms
-          </FieldLabel>
-          <Textarea
-            id={`series-terms-${selectedPending.code}`}
-            value={selectedPending.terms}
-            rows={4}
-            maxLength={4000}
-            disabled={saving}
-            aria-label={`Terms for ${selectedPending.code}`}
-            onChange={(event) =>
-              updatePending(selectedPending.code, {
-                terms: event.target.value,
-              })
-            }
-          />
-          <FieldDescription>{TERMS_HINT}</FieldDescription>
-        </Field>
+            onClick={() => removePending(selectedPending.code)}
+          >
+            Remove
+          </Button>
+        </div>
+        <dl className="challan-series-facts">
+          <div className="challan-series-fact">
+            <dt className="challan-series-fact-label">Numbering mode</dt>
+            <dd className="challan-series-fact-value">
+              {selectedPending.resetOnFinancialYear
+                ? "Resets on 1 April"
+                : "Continuous"}
+            </dd>
+          </div>
+          <div className="challan-series-fact">
+            <dt className="challan-series-fact-label">Next number</dt>
+            <dd className="challan-series-fact-value tabular-nums">
+              {formatOperationNumber(
+                selectedPending.prefix,
+                1,
+                selectedPending.suffix,
+              )}
+            </dd>
+          </div>
+        </dl>
       </div>
+      <section className="challan-series-section">
+        <h3 className="challan-series-section-title">Numbering</h3>
+        <div className="challan-series-fields">
+          <div className="draft-pair-grid">
+            <Field>
+              <FieldLabel htmlFor={`series-prefix-${selectedPending.code}`}>
+                Prefix
+              </FieldLabel>
+              <Input
+                id={`series-prefix-${selectedPending.code}`}
+                value={selectedPending.prefix}
+                maxLength={MAX_SERIES_PREFIX_LENGTH}
+                disabled={saving}
+                aria-label={`Prefix for ${selectedPending.code}`}
+                placeholder="e.g. KS/"
+                className="tabular-nums"
+                onChange={(event) =>
+                  updatePending(selectedPending.code, {
+                    prefix: event.target.value,
+                  })
+                }
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`series-suffix-${selectedPending.code}`}>
+                Suffix
+              </FieldLabel>
+              <Input
+                id={`series-suffix-${selectedPending.code}`}
+                value={selectedPending.suffix}
+                maxLength={MAX_SERIES_SUFFIX_LENGTH}
+                disabled={saving}
+                aria-label={`Suffix for ${selectedPending.code}`}
+                placeholder="e.g. /26"
+                className="tabular-nums"
+                onChange={(event) =>
+                  updatePending(selectedPending.code, {
+                    suffix: event.target.value,
+                  })
+                }
+              />
+            </Field>
+          </div>
+          <div
+            className="challan-series-preview"
+            role="status"
+            aria-live="polite"
+          >
+            <span className="challan-series-preview-label">
+              Next number preview
+            </span>
+            <span className="challan-series-preview-value tabular-nums">
+              {formatOperationNumber(
+                selectedPending.prefix,
+                1,
+                selectedPending.suffix,
+              )}
+            </span>
+          </div>
+          <FieldDescription>
+            Blank prefix prints plain numbers.
+          </FieldDescription>
+          <label
+            htmlFor={`series-reset-${selectedPending.code}`}
+            className="challan-series-reset"
+          >
+            <Checkbox
+              id={`series-reset-${selectedPending.code}`}
+              checked={selectedPending.resetOnFinancialYear}
+              disabled={saving}
+              aria-label={`Reset ${selectedPending.code} every 1 April`}
+              onChange={(event) =>
+                updatePending(selectedPending.code, {
+                  resetOnFinancialYear: event.target.checked,
+                })
+              }
+            />
+            <span className="challan-series-reset-copy">
+              <span>Reset on 1 April</span>
+              <span className="challan-series-reset-hint">
+                Restarts numbering at 1 each financial year.
+              </span>
+            </span>
+          </label>
+        </div>
+      </section>
+      <section className="challan-series-section">
+        <h3 className="challan-series-section-title">Terms</h3>
+        <div className="challan-series-fields">
+          <Field>
+            <Textarea
+              id={`series-terms-${selectedPending.code}`}
+              value={selectedPending.terms}
+              rows={4}
+              maxLength={4000}
+              disabled={saving}
+              aria-label={`Terms for ${selectedPending.code}`}
+              onChange={(event) =>
+                updatePending(selectedPending.code, {
+                  terms: event.target.value,
+                })
+              }
+            />
+            <FieldDescription>{TERMS_HINT}</FieldDescription>
+          </Field>
+        </div>
+      </section>
     </section>
   ) : null;
 
   const addForm = (
     <section className="challan-series-selected" aria-label="Add custom series">
-      <header className="challan-series-selected-head">
-        <div className="min-w-0 flex-1">
-          <h2 className="challan-series-selected-title">Add custom series</h2>
-          <SeriesMetaFacts
-            facts={[
-              "Choose a unique code and heading, then set its numbering and terms.",
-            ]}
-          />
+      {!wide && (
+        <div className="challan-series-summary">
+          <div className="challan-series-summary-head">
+            <h2 className="challan-series-title">Add custom series</h2>
+          </div>
         </div>
-      </header>
-      <div className="challan-series-fields">
-        <div className="grid gap-(--space-3) md:grid-cols-2">
-          <Field data-invalid={Boolean(addError) || undefined}>
-            <FieldLabel htmlFor={`${addPanelId}-code`} required>
-              Series code
-            </FieldLabel>
-            <Input
-              id={`${addPanelId}-code`}
-              value={addDraft.code}
-              maxLength={16}
-              autoCapitalize="characters"
-              spellCheck={false}
-              placeholder="e.g. EXP"
-              className="tabular-nums"
-              disabled={saving}
-              aria-invalid={Boolean(addError) || undefined}
-              onChange={(event) => {
-                setAddDraft((current) => ({
-                  ...current,
-                  code: event.target.value.toUpperCase(),
-                }));
-                setAddError(null);
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${addPanelId}-label`} required>
-              Name / heading
-            </FieldLabel>
-            <Input
-              id={`${addPanelId}-label`}
-              value={addDraft.label}
-              maxLength={80}
-              placeholder="e.g. Export challan"
-              disabled={saving}
-              onChange={(event) => {
-                setAddDraft((current) => ({
-                  ...current,
-                  label: event.target.value,
-                }));
-                setAddError(null);
-              }}
-            />
-          </Field>
-        </div>
-        <div className="grid gap-(--space-3) md:grid-cols-2">
-          <Field>
-            <FieldLabel id={`${addPanelId}-type-label`}>Type</FieldLabel>
-            <Select
-              items={TYPE_OPTIONS}
-              value={addDraft.challanType}
-              onValueChange={(value) => {
-                if (value === "delivery" || value === "custom") {
+      )}
+      <section className="challan-series-section">
+        <h3 className="challan-series-section-title">Series details</h3>
+        <div className="challan-series-fields">
+          <div className="grid gap-(--space-3) md:grid-cols-2">
+            <Field data-invalid={Boolean(addError) || undefined}>
+              <FieldLabel htmlFor={`${addPanelId}-code`} required>
+                Series code
+              </FieldLabel>
+              <Input
+                id={`${addPanelId}-code`}
+                value={addDraft.code}
+                maxLength={16}
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="e.g. EXP"
+                className="tabular-nums"
+                disabled={saving}
+                aria-invalid={Boolean(addError) || undefined}
+                onChange={(event) => {
                   setAddDraft((current) => ({
                     ...current,
-                    challanType: value,
+                    code: event.target.value.toUpperCase(),
                   }));
-                }
-              }}
-              sheetTitle="Series type"
-            >
-              <SelectTrigger
-                aria-labelledby={`${addPanelId}-type-label`}
-                layout="field"
+                  setAddError(null);
+                }}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${addPanelId}-label`} required>
+                Name / heading
+              </FieldLabel>
+              <Input
+                id={`${addPanelId}-label`}
+                value={addDraft.label}
+                maxLength={80}
+                placeholder="e.g. Export challan"
+                disabled={saving}
+                onChange={(event) => {
+                  setAddDraft((current) => ({
+                    ...current,
+                    label: event.target.value,
+                  }));
+                  setAddError(null);
+                }}
+              />
+            </Field>
+          </div>
+          <div className="grid gap-(--space-3) md:grid-cols-2">
+            <Field>
+              <FieldLabel id={`${addPanelId}-type-label`}>Type</FieldLabel>
+              <Select
+                items={TYPE_OPTIONS}
+                value={addDraft.challanType}
+                onValueChange={(value) => {
+                  if (value === "delivery" || value === "custom") {
+                    setAddDraft((current) => ({
+                      ...current,
+                      challanType: value,
+                    }));
+                  }
+                }}
+                sheetTitle="Series type"
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TYPE_OPTIONS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <label
-            htmlFor={`${addPanelId}-reset`}
-            className="challan-series-reset"
+                <SelectTrigger
+                  aria-labelledby={`${addPanelId}-type-label`}
+                  layout="field"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TYPE_OPTIONS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <label
+              htmlFor={`${addPanelId}-reset`}
+              className="challan-series-reset"
+            >
+              <Checkbox
+                id={`${addPanelId}-reset`}
+                checked={addDraft.resetOnFinancialYear}
+                disabled={saving}
+                onChange={(event) =>
+                  setAddDraft((current) => ({
+                    ...current,
+                    resetOnFinancialYear: event.target.checked,
+                  }))
+                }
+              />
+              <span className="challan-series-reset-copy">
+                <span>Reset on 1 April</span>
+                <span className="challan-series-reset-hint">
+                  Restarts numbering at 1 each financial year.
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+      <section className="challan-series-section">
+        <h3 className="challan-series-section-title">Numbering</h3>
+        <div className="challan-series-fields">
+          <div className="draft-pair-grid">
+            <Field>
+              <FieldLabel htmlFor={`${addPanelId}-prefix`}>Prefix</FieldLabel>
+              <Input
+                id={`${addPanelId}-prefix`}
+                value={addDraft.prefix}
+                maxLength={MAX_SERIES_PREFIX_LENGTH}
+                placeholder="e.g. KS/"
+                className="tabular-nums"
+                disabled={saving}
+                onChange={(event) =>
+                  setAddDraft((current) => ({
+                    ...current,
+                    prefix: event.target.value,
+                  }))
+                }
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${addPanelId}-suffix`}>Suffix</FieldLabel>
+              <Input
+                id={`${addPanelId}-suffix`}
+                value={addDraft.suffix}
+                maxLength={MAX_SERIES_SUFFIX_LENGTH}
+                placeholder="e.g. /26"
+                className="tabular-nums"
+                disabled={saving}
+                onChange={(event) =>
+                  setAddDraft((current) => ({
+                    ...current,
+                    suffix: event.target.value,
+                  }))
+                }
+              />
+            </Field>
+          </div>
+          <div
+            className="challan-series-preview"
+            role="status"
+            aria-live="polite"
           >
-            <Checkbox
-              id={`${addPanelId}-reset`}
-              checked={addDraft.resetOnFinancialYear}
-              disabled={saving}
-              onChange={(event) =>
-                setAddDraft((current) => ({
-                  ...current,
-                  resetOnFinancialYear: event.target.checked,
-                }))
-              }
-            />
-            <span>Reset on 1 April</span>
-          </label>
+            <span className="challan-series-preview-label">
+              Next number preview
+            </span>
+            <span className="challan-series-preview-value tabular-nums">
+              {formatOperationNumber(addDraft.prefix, 1, addDraft.suffix)}
+            </span>
+          </div>
+          <FieldDescription>
+            Blank prefix prints plain numbers.
+          </FieldDescription>
         </div>
-        <div className="draft-pair-grid">
+      </section>
+      <section className="challan-series-section">
+        <h3 className="challan-series-section-title">Terms</h3>
+        <div className="challan-series-fields">
           <Field>
-            <FieldLabel htmlFor={`${addPanelId}-prefix`}>Prefix</FieldLabel>
-            <Input
-              id={`${addPanelId}-prefix`}
-              value={addDraft.prefix}
-              maxLength={MAX_SERIES_PREFIX_LENGTH}
-              placeholder="e.g. KS/"
-              className="tabular-nums"
+            <Textarea
+              id={`${addPanelId}-terms`}
+              value={addDraft.terms}
+              rows={4}
+              maxLength={4000}
               disabled={saving}
+              aria-label="Terms"
               onChange={(event) =>
                 setAddDraft((current) => ({
                   ...current,
-                  prefix: event.target.value,
+                  terms: event.target.value,
                 }))
               }
             />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${addPanelId}-suffix`}>Suffix</FieldLabel>
-            <Input
-              id={`${addPanelId}-suffix`}
-              value={addDraft.suffix}
-              maxLength={MAX_SERIES_SUFFIX_LENGTH}
-              placeholder="e.g. /26"
-              className="tabular-nums"
-              disabled={saving}
-              onChange={(event) =>
-                setAddDraft((current) => ({
-                  ...current,
-                  suffix: event.target.value,
-                }))
-              }
-            />
+            <FieldDescription>{TERMS_HINT}</FieldDescription>
           </Field>
         </div>
-        <p className="challan-series-preview text-(length:--text-meta) text-muted-foreground">
-          Preview:{" "}
-          <span className="tabular-nums text-foreground">
-            {formatOperationNumber(addDraft.prefix, 1, addDraft.suffix)}
-          </span>
-        </p>
-        <FieldDescription>Blank prefix prints plain numbers.</FieldDescription>
-        <Field>
-          <FieldLabel htmlFor={`${addPanelId}-terms`}>Terms</FieldLabel>
-          <Textarea
-            id={`${addPanelId}-terms`}
-            value={addDraft.terms}
-            rows={4}
-            maxLength={4000}
-            disabled={saving}
-            onChange={(event) =>
-              setAddDraft((current) => ({
-                ...current,
-                terms: event.target.value,
-              }))
-            }
-          />
-          <FieldDescription>{TERMS_HINT}</FieldDescription>
-        </Field>
-        {addError && <FieldError>{addError}</FieldError>}
-        <div className="flex flex-wrap gap-(--space-2)">
-          <Button type="button" size="sm" disabled={saving} onClick={addSeries}>
-            <Plus aria-hidden />
-            Add series
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={saving}
-            onClick={cancelAdd}
-          >
-            Cancel
-          </Button>
-        </div>
+      </section>
+      <div className="challan-series-add-actions">
+        <Button type="button" size="sm" disabled={saving} onClick={addSeries}>
+          <Plus aria-hidden />
+          Add series
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={saving}
+          onClick={cancelAdd}
+        >
+          Cancel
+        </Button>
       </div>
     </section>
   );
@@ -956,7 +1024,37 @@ export function ChallanSeriesPage({
     </DelayedSkeleton>
   );
 
-  const body = (() => {
+  const actions = (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={saving}
+        onClick={requestBack}
+      >
+        Cancel
+      </Button>
+      <LoadingButton
+        type="button"
+        loading={saving}
+        disabled={
+          !companyId ||
+          settingsQuery.isPending ||
+          rows.length === 0 ||
+          !hasChanges
+        }
+        onClick={() => void save()}
+      >
+        Save changes
+      </LoadingButton>
+    </>
+  );
+
+  const editor = adding
+    ? addForm
+    : (selectedPendingForm ?? selectedExistingForm);
+
+  const paneContent = (() => {
     if (!companyId) {
       return (
         <ScreenNotice>Pick a company to manage challan numbering.</ScreenNotice>
@@ -982,146 +1080,204 @@ export function ChallanSeriesPage({
       );
     }
     if (settingsQuery.isPending) return loadingSkeleton;
+    return editor;
+  })();
+
+  const selectedLabel = adding
+    ? "Add custom series"
+    : selectedPending
+      ? selectedPending.label
+      : selectedRow
+        ? (JOB_WORK_LABEL_BY_CODE.get(selectedRow.series) ?? selectedRow.label)
+        : null;
+
+  const rail = (
+    <>
+      <div className="settings-nav-group">
+        <p className="settings-nav-category">Challan types</p>
+        <div className="settings-nav-list">
+          {rows.map((row) => {
+            const displayLabel =
+              JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
+            const active = !adding && selectedRow?.series === row.series;
+            return (
+              <Button
+                key={row.series}
+                type="button"
+                variant="ghost"
+                className="settings-nav-item challan-series-nav-item"
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  setAdding(false);
+                  setSelectedCode(row.series);
+                }}
+              >
+                <span className="challan-series-nav-copy">
+                  <span className="challan-series-nav-code">{row.series}</span>
+                  <span className="challan-series-nav-label">
+                    {displayLabel}
+                  </span>
+                </span>
+                {row.isCustom && <Badge variant="secondary">Custom</Badge>}
+              </Button>
+            );
+          })}
+          {pendingSeries.map((draft) => {
+            const active = !adding && selectedPending?.code === draft.code;
+            return (
+              <Button
+                key={draft.code}
+                type="button"
+                variant="ghost"
+                className="settings-nav-item challan-series-nav-item"
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  setAdding(false);
+                  setSelectedCode(draft.code);
+                }}
+              >
+                <span className="challan-series-nav-copy">
+                  <span className="challan-series-nav-code">{draft.code}</span>
+                  <span className="challan-series-nav-label">
+                    {draft.label}
+                  </span>
+                </span>
+                <Badge variant="secondary">New</Badge>
+              </Button>
+            );
+          })}
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="challan-series-add"
+        disabled={saving || adding}
+        aria-expanded={adding}
+        aria-controls={addPanelId}
+        onClick={beginAdd}
+      >
+        <Plus aria-hidden />
+        Add custom series
+      </Button>
+    </>
+  );
+
+  if (wide) {
     return (
-      <>
-        {saveError && <ScreenNotice tone="error">{saveError}</ScreenNotice>}
-        {wide ? (
-          <div className="challan-series-layout">
+      <Dialog
+        open
+        onOpenChange={(next) => {
+          if (!next) requestBack();
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="settings-dialog challan-series-dialog"
+          data-work-page="challan-series"
+          aria-describedby={descriptionId}
+          initialFocus={() => titleRef.current ?? dialogTitleRef.current}
+          finalFocus={restoreFocus}
+        >
+          <header className="settings-dialog-header">
+            <DialogTitle
+              ref={dialogTitleRef}
+              className={
+                selectedLabel
+                  ? "settings-dialog-title"
+                  : "settings-dialog-title challan-series-dialog-title"
+              }
+            >
+              Challan series
+            </DialogTitle>
+            {selectedLabel && (
+              <>
+                <span className="settings-dialog-separator" aria-hidden="true">
+                  /
+                </span>
+                <h1
+                  ref={titleRef}
+                  tabIndex={-1}
+                  className="settings-dialog-section-title"
+                >
+                  {selectedLabel}
+                </h1>
+              </>
+            )}
+            <DialogClose
+              render={
+                <CloseButton
+                  label="Close challan series"
+                  className="settings-dialog-close"
+                />
+              }
+            />
+          </header>
+          <div className="settings-dialog-body">
             <nav
               className="settings-dialog-navigation challan-series-navigation"
               aria-label="Challan series"
             >
-              <div className="settings-nav-group">
-                <p className="settings-nav-category">Challan types</p>
-                <div className="settings-nav-list">
-                  {rows.map((row) => {
-                    const displayLabel =
-                      JOB_WORK_LABEL_BY_CODE.get(row.series) ?? row.label;
-                    const active =
-                      !adding && selectedRow?.series === row.series;
-                    return (
-                      <Button
-                        key={row.series}
-                        type="button"
-                        variant="ghost"
-                        className="settings-nav-item"
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => {
-                          setAdding(false);
-                          setSelectedCode(row.series);
-                        }}
-                      >
-                        <span className="challan-series-nav-copy">
-                          <span className="challan-series-nav-code">
-                            {row.series}
-                          </span>
-                          <span className="challan-series-nav-label">
-                            {displayLabel}
-                          </span>
-                        </span>
-                        {row.isCustom && (
-                          <Badge variant="secondary">Custom</Badge>
-                        )}
-                      </Button>
-                    );
-                  })}
-                  {pendingSeries.map((draft) => {
-                    const active =
-                      !adding && selectedPending?.code === draft.code;
-                    return (
-                      <Button
-                        key={draft.code}
-                        type="button"
-                        variant="ghost"
-                        className="settings-nav-item"
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => {
-                          setAdding(false);
-                          setSelectedCode(draft.code);
-                        }}
-                      >
-                        <span className="challan-series-nav-copy">
-                          <span className="challan-series-nav-code">
-                            {draft.code}
-                          </span>
-                          <span className="challan-series-nav-label">
-                            {draft.label}
-                          </span>
-                        </span>
-                        <Badge variant="secondary">New</Badge>
-                      </Button>
-                    );
-                  })}
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="challan-series-add"
-                disabled={saving || adding}
-                aria-expanded={adding}
-                aria-controls={addPanelId}
-                onClick={beginAdd}
-              >
-                <Plus aria-hidden />
-                Add custom series
-              </Button>
+              {rail}
             </nav>
-            <section
-              className="challan-series-pane"
-              id={addPanelId}
-              aria-label="Selected series"
-            >
-              {adding ? addForm : (selectedPendingForm ?? selectedExistingForm)}
-            </section>
+            <div className="settings-dialog-main challan-series-main">
+              <section
+                className="settings-dialog-pane challan-series-pane"
+                id={addPanelId}
+                aria-label="Selected series"
+              >
+                <p id={descriptionId} className="challan-series-intro">
+                  {description}
+                </p>
+                {paneContent}
+              </section>
+              <footer className="challan-series-footer">{actions}</footer>
+            </div>
           </div>
-        ) : (
-          <div className="challan-series-phone" id={addPanelId}>
-            {!adding && seriesPicker}
-            {adding ? addForm : (selectedPendingForm ?? selectedExistingForm)}
-          </div>
-        )}
-      </>
+          {dialog}
+        </DialogContent>
+      </Dialog>
     );
-  })();
+  }
 
   return (
     <WorkPage
       id="challan-series"
       width="compact"
-      title="Series settings"
+      title="Challan series"
       description={description}
       onBack={requestBack}
       backDisabled={saving}
-      actions={
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={requestBack}
-          >
-            Cancel
-          </Button>
-          <LoadingButton
-            type="button"
-            loading={saving}
-            disabled={
-              !companyId ||
-              settingsQuery.isPending ||
-              rows.length === 0 ||
-              !hasChanges
-            }
-            onClick={() => void save()}
-          >
-            Save settings
-          </LoadingButton>
-        </>
-      }
+      actions={actions}
     >
       {dialog}
-      {body}
+      {!companyId ? (
+        <ScreenNotice>Pick a company to manage challan numbering.</ScreenNotice>
+      ) : settingsQuery.isError ? (
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={settingsQuery.isFetching}
+              onClick={() => void settingsQuery.refetch()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          Could not load series settings. Check your connection.
+        </ScreenNotice>
+      ) : settingsQuery.isPending ? (
+        loadingSkeleton
+      ) : (
+        <div className="challan-series-phone" id={addPanelId}>
+          {!adding && seriesPicker}
+          {editor}
+        </div>
+      )}
     </WorkPage>
   );
 }

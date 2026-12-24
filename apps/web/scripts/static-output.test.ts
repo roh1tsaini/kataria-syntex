@@ -11,8 +11,10 @@ import {
   unhashableScript,
   withScriptHashes,
 } from "../../../scripts/csp-hashes";
+import { combineRscScripts } from "./combine-inline-scripts";
 
-const read = (path: string) => Bun.file(new URL(path, import.meta.url)).text();
+const read = (path: string) =>
+  Bun.file(path.startsWith(".") ? new URL(path, import.meta.url) : path).text();
 const exists = (path: string) =>
   Bun.file(new URL(path, import.meta.url)).exists();
 const outDir = join(import.meta.dir, "..", "out");
@@ -177,6 +179,33 @@ test("_headers allows scripts only from this origin and by exact hash", async ()
 
   for (const line of (await read("../out/_headers")).split(/\r?\n/))
     expect(line.length).toBeLessThanOrEqual(HEADERS_LINE_LIMIT);
+});
+
+test("adjacent RSC payload scripts combine into one hashable script", () => {
+  const html = [
+    "<script>document.documentElement.classList.add('js')</script>",
+    '<script src="/_next/static/chunks/a.js" async=""></script>',
+    "<script>(self.__next_f=self.__next_f||[]).push([0])</script>",
+    '<script>self.__next_f.push([1,"a"])</script>',
+    '<script>self.__next_f.push([1,"b"])</script>',
+    "<script>self.other()</script>",
+    '<script>self.__next_f.push([1,"c"])</script>',
+  ].join("\n");
+  const result = combineRscScripts(html);
+  expect(result.combined).toBe(2);
+  expect(result.html).toContain(
+    '<script>(self.__next_f=self.__next_f||[]).push([0]);\nself.__next_f.push([1,"a"]);\nself.__next_f.push([1,"b"]);</script>',
+  );
+  // The page class script, the external chunk and the non-RSC script stay put.
+  expect(result.html).toContain(
+    "<script>document.documentElement.classList.add('js')</script>",
+  );
+  expect(result.html).toContain(
+    '<script src="/_next/static/chunks/a.js" async=""></script>',
+  );
+  expect(result.html).toContain("<script>self.other()</script>");
+  // A second pass changes nothing.
+  expect(combineRscScripts(result.html).combined).toBe(0);
 });
 
 test("the source _headers carries no hashes; the build adds them", async () => {

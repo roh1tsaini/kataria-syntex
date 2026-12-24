@@ -14,15 +14,11 @@ import {
   type MasterInput,
 } from "@kataria-syntex/shared/masters";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { WeightInput } from "@/ui/components/weight-input";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import {
   SlidingChoiceGroup,
@@ -111,7 +107,7 @@ const TextField = memo(function TextField({
           readOnly={props.readOnly}
           required={props.required}
           aria-invalid={Boolean(error)}
-          aria-describedby={error || hint ? `${id}-help` : undefined}
+          aria-describedby={hint ? `${id}-help` : undefined}
         />
       ) : (
         <Input
@@ -120,13 +116,11 @@ const TextField = memo(function TextField({
           onChange={(e) => onChange(e.target.value)}
           autoComplete="off"
           aria-invalid={Boolean(error)}
-          aria-describedby={error || hint ? `${id}-help` : undefined}
+          aria-describedby={hint ? `${id}-help` : undefined}
           {...props}
         />
       )}
-      {error ? (
-        <FieldError id={`${id}-help`}>{error}</FieldError>
-      ) : hint ? (
+      {hint ? (
         <FieldDescription id={`${id}-help`}>{hint}</FieldDescription>
       ) : null}
     </Field>
@@ -231,11 +225,9 @@ const WeightNumberField = memo(function WeightNumberField({
           onChange(parsed);
         }}
         aria-invalid={Boolean(error)}
-        aria-describedby={error || hint ? `${id}-help` : undefined}
+        aria-describedby={hint ? `${id}-help` : undefined}
       />
-      {error ? (
-        <FieldError id={`${id}-help`}>{error}</FieldError>
-      ) : hint ? (
+      {hint ? (
         <FieldDescription id={`${id}-help`}>{hint}</FieldDescription>
       ) : null}
     </Field>
@@ -293,7 +285,6 @@ function PhoneListField({
     focusAt.current = null;
     inputRefs.current[index]?.focus();
   }, [rowCount]);
-  const groupError = errors.phones;
   const errorFor = (index: number) => errors[`phones.${index}`];
   const groupInvalid = hasError(errors, "phones");
   return (
@@ -302,17 +293,11 @@ function PhoneListField({
       <div
         role="group"
         aria-labelledby={`${id}-label`}
-        aria-describedby={groupError ? `${id}-error` : undefined}
         className="master-phone-list"
       >
         {rows.map((phone, index) => {
           const error = errorFor(index);
           const inputId = `${id}-phone-${index}`;
-          const errorId = `${inputId}-error`;
-          const describedBy =
-            [Boolean(error) && errorId, Boolean(groupError) && `${id}-error`]
-              .filter(Boolean)
-              .join(" ") || undefined;
           return (
             <div key={index} className="master-phone-row">
               <div className="master-phone-entry">
@@ -334,7 +319,6 @@ function PhoneListField({
                   aria-label={`Phone number ${index + 1}`}
                   placeholder="e.g. 98765 43210"
                   aria-invalid={Boolean(error)}
-                  aria-describedby={describedBy}
                 />
                 {rowCount > 1 && (
                   <RemovePartButton
@@ -349,12 +333,10 @@ function PhoneListField({
                   />
                 )}
               </div>
-              {error && <FieldError id={errorId}>{error}</FieldError>}
             </div>
           );
         })}
       </div>
-      {groupError && <FieldError id={`${id}-error`}>{groupError}</FieldError>}
       {rowCount < MAX_PHONES && (
         <div className="master-phone-add">
           <Button
@@ -429,6 +411,7 @@ export function MasterFields({
     const issues = rowIssues(next, `locations.${index}`);
     if (Object.keys(issues).length) {
       setLocationSheet({ ...locationSheet, errors: issues });
+      notifyFormErrors(issues);
       return false;
     }
     onChange(next);
@@ -719,9 +702,6 @@ export function MasterFields({
                     </tbody>
                   </table>
                 </div>
-                {errors.locations && (
-                  <FieldError>{errors.locations}</FieldError>
-                )}
                 {value.locations.length < MAX_LOCATIONS && (
                   <div className="entry-table-toolbar">
                     <Button
@@ -745,9 +725,6 @@ export function MasterFields({
             )}
             {phone && (
               <>
-                {errors.locations && (
-                  <FieldError>{errors.locations}</FieldError>
-                )}
                 {value.locations.length < MAX_LOCATIONS && (
                   <Button
                     type="button"
@@ -845,7 +822,6 @@ export function MasterFields({
                 );
               })}
             </SlidingChoiceGroup>
-            {errors.appliesTo && <FieldError>{errors.appliesTo}</FieldError>}
           </Field>
         </div>
       )}

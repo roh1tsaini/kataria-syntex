@@ -341,6 +341,7 @@ export function PendingRegisterToolbar({
   placeholder = "Search",
   sortLabel = "Date: newest first",
   view = "list",
+  actions,
 }: {
   showViewControl?: boolean;
   /** A screen-specific disabled view choice, such as List and Grid. */
@@ -362,6 +363,8 @@ export function PendingRegisterToolbar({
   sortLabel?: string;
   /** The register's initial view, for the List/Board pressed state. */
   view?: "list" | "board";
+  /** Disabled page actions that sit at the toolbar row's end on wide. */
+  actions?: ReactNode;
 }) {
   const phone = useFormFactor();
   // Phone holds the disabled Filter / Sort circle beside the bottom-left
@@ -437,6 +440,7 @@ export function PendingRegisterToolbar({
         <h2>{title}</h2>
         {/* The fetched count is the toolbar's only unknown. */}
         <CountPillSkeleton />
+        {actions && <div className="register-heading-actions">{actions}</div>}
         {description && (
           <p className="register-heading-description">{description}</p>
         )}

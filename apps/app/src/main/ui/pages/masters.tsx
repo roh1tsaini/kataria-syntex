@@ -84,7 +84,7 @@ import {
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { useConfirm } from "@/ui/components/confirm-dialog";
@@ -701,6 +701,7 @@ export function MastersPage() {
     [kind, searchQuery, sort],
   );
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const sentinelRef = useRef<HTMLDivElement>(null);
   const revealStart = (
     <RegisterServerStart
@@ -870,6 +871,35 @@ export function MastersPage() {
     );
   };
   const addLabel = `Add ${list.singular}`;
+  const addAction = (
+    <PagePrimaryAction
+      disabled={changingList || records === null}
+      onClick={() => startForm(null)}
+      icon={<Plus aria-hidden />}
+      label={addLabel}
+    />
+  );
+  const listNav = (
+    <nav aria-label="Master lists">
+      <div
+        ref={listNavRef}
+        className="section-chips register-section-chips master-list-nav"
+      >
+        {MASTER_LISTS.map((item) => (
+          <Link
+            key={item.kind}
+            to={`/masters?list=${item.kind}`}
+            aria-current={item.kind === requestedKind ? "page" : undefined}
+            onFocus={() => warmSiblingList(item.kind)}
+            onPointerEnter={() => warmSiblingList(item.kind)}
+            className="section-chip"
+          >
+            {item.label}
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
   return (
     <>
       <div className="work-page-host">
@@ -877,35 +907,8 @@ export function MastersPage() {
           <PageHeader
             title="Masters"
             titleRef={registerTitleRef}
-            action={
-              <PagePrimaryAction
-                disabled={changingList || records === null}
-                onClick={() => startForm(null)}
-                icon={<Plus aria-hidden />}
-                label={addLabel}
-              />
-            }
+            action={wide ? undefined : addAction}
           />
-          <div className="flex flex-col gap-2">
-            <nav aria-label="Master lists">
-              <div ref={listNavRef} className="section-chips master-list-nav">
-                {MASTER_LISTS.map((item) => (
-                  <Link
-                    key={item.kind}
-                    to={`/masters?list=${item.kind}`}
-                    aria-current={
-                      item.kind === requestedKind ? "page" : undefined
-                    }
-                    onFocus={() => warmSiblingList(item.kind)}
-                    onPointerEnter={() => warmSiblingList(item.kind)}
-                    className="section-chip"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-              </div>
-            </nav>
-          </div>
           {error && (
             <ScreenNotice
               tone="error"
@@ -944,7 +947,9 @@ export function MastersPage() {
                 filters={[]}
                 onClearFilters={() => undefined}
                 onClearAll={() => setSearch("")}
+                actions={wide ? addAction : undefined}
               />
+              {listNav}
               <RegisterCard className="master-register">
                 {records === null ? (
                   <DelayedSkeleton

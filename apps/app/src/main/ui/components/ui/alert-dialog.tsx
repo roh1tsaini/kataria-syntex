@@ -30,6 +30,9 @@ function AlertDialogOverlay({
   return (
     <AlertDialogPrimitive.Backdrop
       data-slot="alert-dialog-overlay"
+      // A confirmation opened over a form dialog is nested, and Base UI drops
+      // a nested backdrop by default. Keep it so the dialog behind dims too.
+      forceRender
       className={cn(
         "fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)",
         className,

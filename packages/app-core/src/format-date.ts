@@ -4,7 +4,7 @@ const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
-  month: "short",
+  month: "2-digit",
   year: "numeric",
 });
 
@@ -48,7 +48,7 @@ function formatTimeDate(date: Date): string {
 }
 
 /**
- * Formats a stored `YYYY-MM-DD` day or ISO timestamp as `"24 Nov 2026"`.
+ * Formats a stored `YYYY-MM-DD` day or ISO timestamp as `"24/11/2026"`.
  * Date-only values stay in local time and never shift across timezones.
  */
 export function fmtDay(value: string | Date): string {
@@ -65,7 +65,7 @@ export function fmtDay(value: string | Date): string {
   return DAY_FORMAT.format(value);
 }
 
-/** Formats a timestamp as `"24 Nov 2026, 6:58 pm"`. */
+/** Formats a timestamp as `"24/11/2026, 6:58 pm"`. */
 export function fmtDateTime(value: string | Date): string {
   if (typeof value === "string") {
     const cached = dateTimeCache.get(value);
@@ -81,9 +81,9 @@ export function fmtDateTime(value: string | Date): string {
 }
 
 export type RelativeTime = {
-  /** Short relative label such as `"6 min ago"`, `"Yesterday"`, or `"24 Nov 2026"`. */
+  /** Short relative label such as `"6 min ago"`, `"Yesterday"`, or `"24/11/2026"`. */
   text: string;
-  /** Exact timestamp such as `"24 Nov 2026, 6:58 pm"`, suitable for a `title` attribute. */
+  /** Exact timestamp such as `"24/11/2026, 6:58 pm"`, suitable for a `title` attribute. */
   exact: string;
 };
 

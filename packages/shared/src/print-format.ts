@@ -27,10 +27,10 @@ function dateParts(iso: string): [string, string, string] | null {
   return match ? [match[1], match[2], match[3]] : null;
 }
 
-/** "2026-08-08" becomes "08-08-26", the challan pad's date shape. */
+/** "2026-08-08" becomes "08-08-2026", the challan pad's date shape. */
 export function printShortDate(iso: string): string {
   const parts = dateParts(iso);
-  return parts ? `${parts[2]}-${parts[1]}-${parts[0].slice(2)}` : iso;
+  return parts ? `${parts[2]}-${parts[1]}-${parts[0]}` : iso;
 }
 
 /** "2026-08-08" becomes "08-08-2026", the report's date shape. */

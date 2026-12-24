@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { isPlainBrowser } from "@/lib/platform";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { Button } from "./ui/button";
 
 type Widget = {
@@ -28,9 +29,13 @@ export function AuthChallenge({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!isPlainBrowser()) return;
+    const fail = (message: string) => {
+      setError(message);
+      notifyFormErrors(message);
+    };
     callback.current(null);
     if (!siteKey) {
-      setError("Verification is unavailable. Try again later.");
+      fail("Verification is unavailable. Try again later.");
       return;
     }
     let cancelled = false;
@@ -50,12 +55,12 @@ export function AuthChallenge({
           "expired-callback": () => callback.current(null),
           "error-callback": () => {
             callback.current(null);
-            setError("Verification failed. Try again.");
+            fail("Verification failed. Try again.");
           },
         });
       } catch {
         callback.current(null);
-        setError("Verification could not start. Try again.");
+        fail("Verification could not start. Try again.");
       }
     };
     if (window.turnstile) render();
@@ -66,13 +71,13 @@ export function AuthChallenge({
       script.async = true;
       script.onload = render;
       script.onerror = () =>
-        setError(
+        fail(
           "Verification could not load. Check your connection and try again.",
         );
       document.head.appendChild(script);
       timeout = setTimeout(() => {
         if (!cancelled && !window.turnstile)
-          setError(
+          fail(
             "Verification could not load. Check your connection and try again.",
           );
       }, 10000);
@@ -98,24 +103,16 @@ export function AuthChallenge({
         ref={container}
         className="auth-challenge-widget flex min-h-0 justify-center"
       />
-      {error && (
+      {error && siteKey && (
         <div className="mt-2 flex flex-col items-center gap-2 text-center">
-          <p
-            role="alert"
-            className="text-(length:--text-meta) text-destructive break-words"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setAttempt((value) => value + 1)}
           >
-            {error}
-          </p>
-          {siteKey && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              Try again
-            </Button>
-          )}
+            Try again
+          </Button>
         </div>
       )}
     </div>

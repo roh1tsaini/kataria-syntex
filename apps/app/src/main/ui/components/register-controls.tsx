@@ -324,6 +324,7 @@ export function RegisterHeading({
   countLabel = "matching records",
   loading = false,
   srOnlyTitle = false,
+  actions,
 }: {
   /** Set when the section names itself through aria-labelledby. */
   id?: string;
@@ -348,6 +349,8 @@ export function RegisterHeading({
    * count pill stays visible and joins the toolbar row.
    */
   srOnlyTitle?: boolean;
+  /** Page actions that sit at the toolbar row's end on wide layouts. */
+  actions?: ReactNode;
 }) {
   const label = loading ? null : registerCountLabel(count, total);
   return (
@@ -369,6 +372,7 @@ export function RegisterHeading({
       ) : (
         loading && <CountPillSkeleton />
       )}
+      {actions && <div className="register-heading-actions">{actions}</div>}
       {description && (
         <p className="register-heading-description">{description}</p>
       )}
@@ -471,6 +475,7 @@ export function RegisterToolbar<Key extends string>({
   onClearFilters,
   onClearAll,
   viewControl,
+  actions,
   children,
 }: {
   title: string;
@@ -506,6 +511,8 @@ export function RegisterToolbar<Key extends string>({
    * its Filter / Sort control floats as the circle beside the Search circle.
    */
   viewControl?: ReactNode;
+  /** Page actions that sit at the toolbar row's end on wide layouts. */
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
@@ -681,6 +688,7 @@ export function RegisterToolbar<Key extends string>({
       {children && (
         <Button
           variant="ghost"
+          className="self-start"
           onClick={onClearFilters}
           disabled={!filters.length}
         >
@@ -764,6 +772,7 @@ export function RegisterToolbar<Key extends string>({
         description={description}
         loading={pending}
         srOnlyTitle={srOnlyTitle}
+        actions={actions}
       />
       <>
         {phone ? (

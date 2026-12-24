@@ -21,11 +21,6 @@ import { useLiveReducedMotion } from "@/ui/lib/motion";
 import { useHapticsEnabled, useTheme } from "@/ui/hooks/use-theme";
 import "./appearance-settings.css";
 
-const TEXT_SIZE_STOPS = Array.from(
-  { length: (MAX_TEXT_SIZE - MIN_TEXT_SIZE) / TEXT_SIZE_STEP + 1 },
-  (_, index) => MIN_TEXT_SIZE + index * TEXT_SIZE_STEP,
-);
-
 const DOUBLE_TAP_MS = 400;
 const DOUBLE_TAP_SLOP_PX = 10;
 const POINTER_DRAG_SLOP_PX = 6;
@@ -213,21 +208,6 @@ export function TextSizeControl() {
                 };
               }}
             />
-            <span className="text-size-ticks" aria-hidden="true">
-              {TEXT_SIZE_STOPS.map((stop) => (
-                <span
-                  key={stop}
-                  className="text-size-tick"
-                  data-major={
-                    (TEXT_SIZE_PRESETS as readonly number[]).includes(stop) ||
-                    undefined
-                  }
-                  data-default={stop === DEFAULT_TEXT_SIZE || undefined}
-                  data-filled={stop <= textSize || undefined}
-                  style={{ "--tick-at": textFraction(stop) } as CSSProperties}
-                />
-              ))}
-            </span>
           </div>
           <Button
             type="button"
@@ -260,63 +240,6 @@ export function TextSizeControl() {
             </button>
           ))}
         </div>
-      </div>
-    </section>
-  );
-}
-
-/** A small stock card that shows the current text size and contrast. */
-export function AppearancePreview() {
-  const titleId = useId();
-  return (
-    <section
-      id="setting-preview"
-      className="appearance-section"
-      aria-labelledby={titleId}
-    >
-      <h3 id={titleId} className="appearance-legend">
-        Preview
-      </h3>
-      <div
-        className="appearance-preview"
-        role="img"
-        aria-label="Sample stock card drawn with your text size and contrast"
-      >
-        <span className="appearance-preview-card">
-          <span className="appearance-preview-head">
-            <span className="appearance-preview-title">
-              Lot 2417 · Cotton 30s
-            </span>
-            <span className="appearance-preview-pill">In stock</span>
-          </span>
-          <span className="appearance-preview-body">
-            Raw white yarn, 12 bags on rack B.
-          </span>
-          <span className="appearance-preview-meta">
-            Received 24 Nov · Checked by store
-          </span>
-          <span className="appearance-preview-field">
-            <span className="appearance-preview-field-label">Net weight</span>
-            <span className="appearance-preview-field-value">142.50 kg</span>
-          </span>
-          <span className="appearance-preview-foot">
-            <span className="appearance-preview-chip">Dyeing</span>
-            <span className="appearance-preview-chip">Job work</span>
-            <span className="appearance-preview-focus">Save</span>
-          </span>
-        </span>
-        <span className="appearance-preview-peek">
-          <span className="appearance-preview-title">Lot 2418 · Viscose</span>
-          <span className="appearance-preview-meta">
-            Sent for dyeing · 86.00 kg
-          </span>
-        </span>
-        <span className="appearance-preview-surface-stage">
-          <span className="appearance-preview-bar">
-            <span>2 lots</span>
-            <span className="appearance-preview-bar-total">228.50 kg</span>
-          </span>
-        </span>
       </div>
     </section>
   );

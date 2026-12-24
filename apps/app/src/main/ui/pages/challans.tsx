@@ -64,7 +64,10 @@ import {
 } from "@/lib/operation-queries";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import { ChallanDetailsPage } from "@/ui/components/challan-details";
-import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
+import {
+  ChallanSeriesWindowSkeleton,
+  WorkLayerSkeleton,
+} from "@/ui/components/work-layer-skeleton";
 
 const OperationHistoryPage = lazyRoute(() =>
   import("@/ui/components/operation-history-page").then((module) => ({
@@ -128,7 +131,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
@@ -588,6 +591,7 @@ export function ChallansPage() {
   const drafts = draftsQuery.data?.drafts ?? [];
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
     () => challanLayers.parse(params.get(WORK_LAYER_PARAM)),
@@ -596,6 +600,10 @@ export function ChallansPage() {
   const { appendLayer, closeLayers } = useWorkLayers(challanLayers, setParams);
   const rootRef = useRef<HTMLDivElement>(null);
   useWorkLayerMemory(rootRef, layers.length);
+  // Wide Challan series is a dialog over the register, so the page behind
+  // stays painted and only stops answering pointers and keys.
+  const seriesOverlay =
+    wide && layers.length === 1 && layers[0].kind === "series";
 
   // A deep `?record` link opens the record's page as the top work layer.
   useEffect(() => {
@@ -863,8 +871,9 @@ export function ChallansPage() {
       {dialog}
       <div
         ref={rootRef}
-        hidden={layers.length > 0}
+        hidden={layers.length > 0 && !seriesOverlay}
         inert={layers.length > 0}
+        aria-hidden={layers.length > 0 ? "true" : undefined}
         className="work-page-host"
       >
         <PageLayout>
@@ -886,7 +895,7 @@ export function ChallansPage() {
                     items={[
                       {
                         id: "series-settings",
-                        label: "Series settings",
+                        label: "Challan series",
                         icon: Settings,
                         disabled: !companyId,
                         onSelect: () => appendLayer({ kind: "series" }),
@@ -1216,7 +1225,7 @@ export function ChallansPage() {
                   <WorkPage
                     id="challan-series"
                     width="compact"
-                    title="Series settings"
+                    title="Challan series"
                     onBack={back}
                   >
                     <ScreenNotice
@@ -1234,13 +1243,17 @@ export function ChallansPage() {
               >
                 <Suspense
                   fallback={
-                    <WorkLayerSkeleton
-                      width="compact"
-                      hasDescription
-                      title="Series settings"
-                      actionLabel="Save settings"
-                      onBack={back}
-                    />
+                    wide ? (
+                      <ChallanSeriesWindowSkeleton />
+                    ) : (
+                      <WorkLayerSkeleton
+                        width="compact"
+                        hasDescription
+                        title="Challan series"
+                        actionLabel="Save changes"
+                        onBack={back}
+                      />
+                    )
                   }
                 >
                   <ChallanSeriesPage

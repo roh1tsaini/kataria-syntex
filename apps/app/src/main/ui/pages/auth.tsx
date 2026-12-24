@@ -12,8 +12,8 @@ import { LoginForm } from "@/ui/components/login-form";
 import { QrLoginPanel } from "@/ui/components/qr-login-panel";
 import { AuthSkeleton } from "@/ui/components/public-skeletons";
 import { Button } from "@/ui/components/ui/button";
-import { FieldError } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import {
   Card,
   CardContent,
@@ -52,8 +52,10 @@ export function AuthPage() {
         if (current) setConfig(value);
       })
       .catch((err: unknown) => {
-        if (current)
-          setError(friendlyError(err, "Could not load sign-in settings."));
+        if (!current) return;
+        const message = friendlyError(err, "Could not load sign-in settings.");
+        setError(message);
+        notifyFormErrors(message);
       });
     return () => {
       current = false;
@@ -76,7 +78,9 @@ export function AuthPage() {
       await useAuth.getState().bootstrap();
       navigate(safeNextPath(params.get("next")), { replace: true });
     } catch (err) {
-      setError(friendlyError(err, "Could not open dev mode."));
+      const message = friendlyError(err, "Could not open dev mode.");
+      setError(message);
+      notifyFormErrors(message);
     } finally {
       setDevModeBusy(false);
     }
@@ -101,7 +105,6 @@ export function AuthPage() {
       {!config ? (
         error ? (
           <div className="flex flex-col gap-3">
-            <FieldError>{error}</FieldError>
             <Button
               variant="outline"
               onClick={() => setAttempt((value) => value + 1)}
@@ -123,7 +126,6 @@ export function AuthPage() {
       ) : (
         <LoginForm siteKey={siteKey} />
       )}
-      {config && <FieldError>{error}</FieldError>}
       {/* Dev mode has no accounts to sign in with, so the Dev mode button
           stays on every layout, like the skeleton. */}
       {devMode && (

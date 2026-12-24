@@ -132,7 +132,7 @@ describe("paper formats", () => {
   });
 
   test("dates and weights use the pad shapes", () => {
-    expect(printShortDate("2026-08-08")).toBe("08-08-26");
+    expect(printShortDate("2026-08-08")).toBe("08-08-2026");
     expect(printLongDate("2026-08-08")).toBe("08-08-2026");
     expect(printKg(36.65)).toBe("36.650");
     expect(printKg(0.1 + 0.2)).toBe("0.300");
@@ -281,7 +281,7 @@ describe("delivery challan", () => {
       "Receiver's Sign.",
       "AUTHORISED SIGNATORY",
       "FY 2026-27",
-      "08-08-26",
+      "08-08-2026",
       "@page{size:A5 landscape",
     ])
       expect(html).toContain(word);

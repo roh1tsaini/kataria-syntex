@@ -426,7 +426,7 @@
  * the destructive tone on destructive actions, a clear disabled step, and a
  * hairline before a destructive action that follows a safe one. */
 .register-menu-popover {
-  --menu-padding: var(--space-1-5);
+  --menu-padding: var(--space-inline);
   --radius-menu-item: max(
     0px,
     calc(var(--radius-surface) - var(--menu-padding))
@@ -449,7 +449,6 @@
   display: flex;
   min-height: 0;
   flex-direction: column;
-  gap: var(--space-unit);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -667,6 +666,13 @@
    * as the title's own second line, at the shared record rhythm. */
   column-gap: var(--space-inline);
   row-gap: var(--space-unit);
+}
+
+.register-heading-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-inline);
 }
 
 /* A register that explains its list keeps that line with the heading it
@@ -1139,12 +1145,14 @@
 
 .register-filter-menu-divider {
   block-size: 0;
-  margin: var(--menu-padding) calc(-1 * var(--menu-padding));
+  margin: var(--space-2-5) calc(-1 * var(--menu-padding));
   border: 0;
   border-top: var(--border-w) solid var(--border);
 }
 
 .register-filter-clear {
+  width: fit-content;
+  align-self: flex-start;
   color: var(--foreground);
 }
 
@@ -1634,7 +1642,7 @@
 .register-col-date {
   width: 9rem;
   /* A day and its month never split: the column keeps room for
-     `04 Dec 2026`, and the table scrolls sideways rather than squeezing it. */
+     `04/12/2026`, and the table scrolls sideways rather than squeezing it. */
   min-width: 9rem;
 }
 
@@ -1913,10 +1921,10 @@
   white-space: nowrap;
 }
 
-/* Every date stays on one line: the primary date never splits between
- * `04 Dec` and `2026`, and the due line under it stays whole rather than
- * breaking into `Due 20` and `Dec 2026`. A dates column too tight for a whole
- * date scrolls the table sideways under the pinned action column instead. */
+/* Every date stays on one line: the primary date never splits its day, month
+ * and year, and the due line under it stays whole rather than breaking
+ * mid-date. A dates column too tight for a whole date scrolls the table
+ * sideways under the pinned action column instead. */
 .data-table td.register-col-date > p,
 .data-table td.tabular-nums > p:not(.table-secondary) {
   white-space: nowrap;

@@ -71,7 +71,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
@@ -83,6 +83,7 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/color-recipes.css";
 import "@/ui/styles/masters.css";
 
@@ -499,9 +500,9 @@ function ColorRecipeFormDialog({
     }
     if (!parsed.success || Object.keys(errors).length) {
       setFieldErrors(errors);
-      setNotice(
+      notifyFormErrors(
         Object.keys(errors).length
-          ? null
+          ? errors
           : "Check the recipe fields and try again.",
       );
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
@@ -666,19 +667,11 @@ function ColorRecipeFormDialog({
                     maxLength={1000}
                     value={note}
                     aria-invalid={Boolean(fieldErrors.note) || undefined}
-                    aria-describedby={
-                      fieldErrors.note ? `${noteId}-error` : undefined
-                    }
                     onChange={(event) => {
                       setNote(event.target.value);
                       clearError("note");
                     }}
                   />
-                  {fieldErrors.note && (
-                    <FieldError id={`${noteId}-error`}>
-                      {fieldErrors.note}
-                    </FieldError>
-                  )}
                 </Field>
               </fieldset>
             </form>

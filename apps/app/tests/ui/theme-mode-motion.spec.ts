@@ -10,9 +10,7 @@ const themeMotionMs = (page: Page) =>
     return raw.endsWith("ms") ? parseFloat(raw) : parseFloat(raw) * 1000;
   });
 
-test("Light and Dark smoothly change real surface colors without a page dissolve", async ({
-  page,
-}) => {
+test("Light and Dark crossfade the page between themes", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/settings?section=appearance");
   const modes = page.locator(
@@ -20,64 +18,52 @@ test("Light and Dark smoothly change real surface colors without a page dissolve
   );
   await modes.locator('label:has(input[value="light"])').click();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-mode-transition",
+    "",
+  );
 
   const themeMs = await themeMotionMs(page);
-  const samples = await modes.evaluate((group, durationMs) => {
+  const result = await modes.evaluate(async (group, durationMs) => {
     const root = document.documentElement;
     const pageSurface = document.querySelector<HTMLElement>(".app-shell-root");
-    const preview = document.querySelector<HTMLElement>(
-      '.skin-preview[data-skin="matcha"]',
-    );
     const dark = group.querySelector<HTMLLabelElement>(
       'label:has(input[value="dark"])',
     );
-    if (!pageSurface || !dark || !preview)
-      throw new Error("Expected a live app, skin preview and Dark option");
-    const sample = () => ({
-      background: getComputedStyle(pageSurface).backgroundColor,
-      foreground: getComputedStyle(pageSurface).color,
-      token: getComputedStyle(root).getPropertyValue("--background").trim(),
-      preview: getComputedStyle(preview).getPropertyValue("--card").trim(),
-    });
-    const before = sample();
+    if (!pageSurface || !dark)
+      throw new Error("Expected a live app and Dark option");
+    const before = getComputedStyle(pageSurface).backgroundColor;
     dark.click();
     const active = root.hasAttribute("data-mode-transition");
-    // Seek equal positions in the real color animations. Headless frame
-    // delivery under load must not change the number of colors inspected.
-    const animations = document.getAnimations().filter((animation) => {
-      if (!(animation.effect instanceof KeyframeEffect)) return false;
-      const target = animation.effect.target;
-      return (
-        target instanceof HTMLElement &&
-        (target === root ||
-          target.matches("[data-skin]:not([data-mode-preview])"))
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    const animations = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.pseudoElement,
       );
-    });
-    for (const animation of animations) animation.pause();
-    const frames: ReturnType<typeof sample>[] = [];
-    const frameCount = Math.max(2, Math.ceil(durationMs / 16) + 1);
-    for (let i = 0; i < frameCount; i++) {
-      for (const animation of animations)
-        animation.currentTime = (durationMs * i) / (frameCount - 1);
-      frames.push(sample());
-    }
-    for (const animation of animations) animation.finish();
-    return { before, frames, active };
+    const fade = (pseudo: string) =>
+      animations.some(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.pseudoElement === pseudo &&
+          animation.effect.getComputedTiming().duration === durationMs,
+      );
+    return {
+      before,
+      active,
+      oldFade: fade("::view-transition-old(root)"),
+      newFade: fade("::view-transition-new(root)"),
+      after: getComputedStyle(pageSurface).backgroundColor,
+    };
   }, themeMs);
-  expect(samples.active).toBe(true);
-  expect(
-    samples.frames.some(
-      (frame) =>
-        frame.background !== samples.before.background &&
-        frame.background !== samples.frames.at(-1)?.background,
-    ),
-  ).toBe(true);
-  expect(
-    new Set(samples.frames.map((frame) => frame.background)).size,
-  ).toBeGreaterThan(5);
-  expect(
-    new Set(samples.frames.map((frame) => frame.preview)).size,
-  ).toBeGreaterThan(5);
+  expect(result.active).toBe(true);
+  expect(result.oldFade).toBe(true);
+  expect(result.newFade).toBe(true);
+  expect(result.after).not.toBe(result.before);
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-mode-transition",
@@ -85,7 +71,7 @@ test("Light and Dark smoothly change real surface colors without a page dissolve
   );
 });
 
-test("controls and labels follow the live palette without delayed color transitions", async ({
+test("controls and labels land on the destination palette with the crossfade", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
@@ -99,8 +85,7 @@ test("controls and labels follow the live palette without delayed color transiti
     "",
   );
 
-  const themeMs = await themeMotionMs(page);
-  const frames = await modes.evaluate(async (group, durationMs) => {
+  const result = await modes.evaluate(async (group) => {
     const dark = group.querySelector<HTMLLabelElement>(
       'label:has(input[value="dark"])',
     );
@@ -108,54 +93,44 @@ test("controls and labels follow the live palette without delayed color transiti
       ".text-size-step-button",
     );
     if (!dark || !outline) throw new Error("Appearance controls missing");
-
-    // A transition-free element using the same tokens gives the live color of
-    // each frame, so any trailing button or label color is measurable.
     const probe = document.createElement("div");
     probe.style.cssText =
       "position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--input);color:var(--foreground)";
     document.body.append(probe);
-
     dark.click();
-    // Sample the same timeline positions on every machine. Real-frame
-    // interpolation is covered below; this check isolates color tracking
-    // from dropped frames and compositor advancement between style reads.
-    const animations = document
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    const expected = getComputedStyle(probe);
+    const button = getComputedStyle(outline);
+    const label = getComputedStyle(dark);
+    const viewTransition = document
       .getAnimations()
-      .filter(
+      .some(
         (animation) =>
           animation.effect instanceof KeyframeEffect &&
-          animation.effect.target === document.documentElement,
+          animation.effect.pseudoElement === "::view-transition-new(root)",
       );
-    for (const animation of animations) animation.pause();
-    const result = [];
-    const frameCount = Math.max(2, Math.ceil(durationMs / 16) + 1);
-    for (let i = 0; i < frameCount; i++) {
-      for (const animation of animations)
-        animation.currentTime = (durationMs * i) / (frameCount - 1);
-      const expected = getComputedStyle(probe);
-      const button = getComputedStyle(outline);
-      const label = getComputedStyle(dark);
-      result.push({
-        card: expected.backgroundColor,
-        button: button.backgroundColor,
-        input: expected.borderTopColor,
-        buttonBorder: button.borderTopColor,
-        foreground: expected.color,
-        label: label.color,
-      });
-    }
-    for (const animation of animations) animation.finish();
+    const result = {
+      card: expected.backgroundColor,
+      button: button.backgroundColor,
+      input: expected.borderTopColor,
+      buttonBorder: button.borderTopColor,
+      foreground: expected.color,
+      label: label.color,
+      viewTransition,
+    };
     probe.remove();
     return result;
-  }, themeMs);
-
-  expect(new Set(frames.map((frame) => frame.card)).size).toBeGreaterThan(5);
-  for (const frame of frames) {
-    expect(frame.button).toBe(frame.card);
-    expect(frame.buttonBorder).toBe(frame.input);
-    expect(frame.label).toBe(frame.foreground);
-  }
+  });
+  expect(result.viewTransition).toBe(true);
+  expect(result.button).toBe(result.card);
+  expect(result.buttonBorder).toBe(result.input);
+  expect(result.label).toBe(result.foreground);
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-mode-transition",
+    "",
+  );
 });
 
 test("each skin keeps its own palette while smoothly switching appearance", async ({
@@ -190,7 +165,7 @@ test("each skin keeps its own palette while smoothly switching appearance", asyn
   }
 });
 
-test("rapid mode reversals continue from their current surface color", async ({
+test("rapid mode reversals settle on the final theme without a stuck transition", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
@@ -199,9 +174,15 @@ test("rapid mode reversals continue from their current surface color", async ({
     '.mode-options:has(input[name="appearance-mode"])',
   );
   await modes.locator('label:has(input[value="light"])').click();
-
-  const themeMs = await themeMotionMs(page);
-  const samples = await modes.evaluate(async (group, durationMs) => {
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-mode-transition",
+    "",
+  );
+  const surface = page.locator(".app-shell-root");
+  const light = await surface.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  const samples = await modes.evaluate(async (group) => {
     const light = group.querySelector<HTMLLabelElement>(
       'label:has(input[value="light"])',
     );
@@ -209,59 +190,28 @@ test("rapid mode reversals continue from their current surface color", async ({
       'label:has(input[value="dark"])',
     );
     if (!light || !dark) throw new Error("Expected Light and Dark options");
-    const surface = document.querySelector<HTMLElement>(".app-shell-root");
-    if (!surface) throw new Error("App surface missing");
-    const color = () => getComputedStyle(surface).backgroundColor;
-    const before = color();
     dark.click();
-    const midFrames = Math.max(3, Math.floor((durationMs * 0.4) / 16));
-    for (let index = 0; index < midFrames; index++)
-      await new Promise(requestAnimationFrame);
-    const atReversal = color();
+    await new Promise(requestAnimationFrame);
     light.click();
-    const immediatelyAfterReversal = color();
-    // The first frame establishes the new animation's start time; the next
-    // frame measures travel without assuming a fixed frame rate.
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-    );
-    const afterReversal = color();
-    const settleDeadline = performance.now() + durationMs + 500;
-    while (
-      document.documentElement.hasAttribute("data-mode-transition") &&
-      performance.now() < settleDeadline
-    ) {
-      await new Promise(requestAnimationFrame);
-    }
     return {
-      before,
-      atReversal,
-      immediatelyAfterReversal,
-      afterReversal,
-      end: color(),
-    };
-  }, themeMs);
-  expect(samples.atReversal).not.toBe(samples.before);
-  // Continuity is measured immediately after reversing. The next frame may
-  // advance more than 16ms on a busy device; it should still move homeward.
-  expect(samples.immediatelyAfterReversal).toBe(samples.atReversal);
-  const channelValues = (color: string) =>
-    (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-  const distanceToLight = (color: string) =>
-    Math.hypot(
-      ...channelValues(color).map(
-        (value, index) => value - channelValues(samples.before)[index],
+      dark: document.documentElement.classList.contains("dark"),
+      transitioning: document.documentElement.hasAttribute(
+        "data-mode-transition",
       ),
-    );
-  expect(distanceToLight(samples.afterReversal)).toBeLessThan(
-    distanceToLight(samples.atReversal),
-  );
+    };
+  });
+  expect(samples.dark).toBe(false);
   await expect(modes.locator('input[value="light"]')).toBeChecked();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-mode-transition",
     "",
   );
+  expect(
+    await surface.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).toBe(light);
 });
 
 test("System mode follows device appearance changes with the same motion", async ({

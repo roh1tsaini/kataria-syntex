@@ -44,7 +44,7 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
-  month: "short",
+  month: "2-digit",
   year: "numeric",
 });
 
@@ -95,9 +95,9 @@ export const fmtRelative = (
   return fmtDate(iso);
 };
 
-/** The one calendar-day formatter for stored `YYYY-MM-DD` values: "19 Oct
- * 2026" (date-only strings never parse as UTC). Timestamps pass through
- * the same shape. */
+/** The one calendar-day formatter for stored `YYYY-MM-DD` values: "19/10/2026"
+ * (date-only strings never parse as UTC). Timestamps pass through the same
+ * shape. */
 export const fmtDay = (iso: string): string => fmtDate(iso);
 
 /** Weights render up to 3 decimals, trailing zeros trimmed, en-IN grouping:

@@ -30,19 +30,15 @@ import {
   ComboboxList,
   useComboboxAnchor,
 } from "@/ui/components/ui/combobox";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
-import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { foldSearch } from "@kataria-syntex/shared/format";
 
 /**
@@ -391,15 +387,14 @@ export function PickerField({
    *  foldSearch filter keeps narrowing the loaded rows on top. */
   onSearchChange?: (query: string) => void;
 }) {
-  // Inside a phone island the options take over that island, so the list is
-  // never a cramped popup floating over the sheet.
+  // Inside a phone island the options open as their own action sheet over the
+  // form, so the list is never a cramped popup floating over the sheet.
   const host = useContext(SheetHostContext);
   const phone = useFormFactor();
   const sheet = Boolean(host) && phone;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
   const creatingRef = useRef(false);
   const previousValueRef = useRef(value);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -412,7 +407,6 @@ export function PickerField({
   const anchorRef = useComboboxAnchor();
   const scrollToOption = useRef<ScrollToOption | null>(null);
   const fieldId = useId();
-  const errorId = `${fieldId}-error`;
   const descriptionId = `${fieldId}-description`;
   const optionIndex = getOptionIndex(options);
   const selected = value === null ? null : optionIndex.byId.get(value);
@@ -421,11 +415,8 @@ export function PickerField({
   const canCreate = Boolean(
     onAdd && addLabel && typedName && !optionIndex.exactNames.has(search),
   );
-  const visibleError = createError ?? error;
-  const describedBy =
-    [description && descriptionId, visibleError && errorId]
-      .filter(Boolean)
-      .join(" ") || undefined;
+  const visibleError = error;
+  const describedBy = description ? descriptionId : undefined;
 
   const clearOption = useMemo(
     () => ({ id: NONE_ID, name: clearLabel }),
@@ -507,7 +498,6 @@ export function PickerField({
     if (next) previousValueRef.current = value;
     else if (!creatingRef.current) {
       setQuery(null);
-      if (sheet) setCreateError(null);
       // A draft extra value belongs to the add flow only; drop it on close.
       addExtraField?.onChange("");
     }
@@ -517,7 +507,6 @@ export function PickerField({
     if (disabled || !onAdd || !canCreate || creatingRef.current) return;
     creatingRef.current = true;
     setCreating(true);
-    setCreateError(null);
     try {
       const id = await onAdd(typedName);
       // The new pick becomes the value a later close would restore.
@@ -527,7 +516,7 @@ export function PickerField({
       setOpen(false);
       if (!sheet) inputRef.current?.focus();
     } catch (cause) {
-      setCreateError(
+      notifyFormErrors(
         friendlyError(cause, "Could not add this name. Try again."),
       );
       setOpen(true);
@@ -704,7 +693,6 @@ export function PickerField({
               )
                 return;
               setQuery(text);
-              setCreateError(null);
               onSearchChange?.(text);
             }}
             onValueChange={(next) => {
@@ -712,7 +700,6 @@ export function PickerField({
                 void createOption();
                 return;
               }
-              setCreateError(null);
               onChange(!next || next === NONE_ID ? null : next);
               handleOpenChange(false);
             }}
@@ -738,7 +725,6 @@ export function PickerField({
                     enterKeyHint="search"
                     maxLength={160}
                   />
-                  {createError && <FieldError>{createError}</FieldError>}
                 </div>
               )}
               <ComboboxEmpty className="picker-sheet-empty">
@@ -753,7 +739,6 @@ export function PickerField({
         {description && (
           <FieldDescription id={descriptionId}>{description}</FieldDescription>
         )}
-        {visibleError && <FieldError id={errorId}>{visibleError}</FieldError>}
       </Field>
     );
   }
@@ -795,7 +780,6 @@ export function PickerField({
           )
             return;
           setQuery(text);
-          setCreateError(null);
           onSearchChange?.(text);
         }}
         itemToStringLabel={itemToStringLabel}
@@ -812,7 +796,6 @@ export function PickerField({
           )
             return;
           handleOpenChange(false);
-          setCreateError(null);
           onChange(!next || next === NONE_ID ? null : next);
         }}
       >
@@ -867,7 +850,6 @@ export function PickerField({
       {description && (
         <FieldDescription id={descriptionId}>{description}</FieldDescription>
       )}
-      {visibleError && <FieldError id={errorId}>{visibleError}</FieldError>}
     </Field>
   );
 }

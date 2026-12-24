@@ -21,15 +21,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/ui/components/ui/card";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
 import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/signed-out.css";
 
 /**
@@ -62,7 +58,10 @@ export function ScanApprovePage() {
         if (!cancelled) setInfo(res);
       })
       .catch((err) => {
-        if (!cancelled) setInfoError(friendlyError(err));
+        if (cancelled) return;
+        const message = friendlyError(err);
+        setInfoError(message);
+        notifyFormErrors(message);
       });
     return () => {
       cancelled = true;
@@ -101,7 +100,9 @@ export function ScanApprovePage() {
         res.grantedSelf ? "you" : (res.grantedName ?? "the account"),
       );
     } catch (err) {
-      setSubmitError(friendlyError(err));
+      const message = friendlyError(err);
+      setSubmitError(message);
+      notifyFormErrors(message);
     } finally {
       setBusy(false);
     }
@@ -175,7 +176,6 @@ export function ScanApprovePage() {
               <CardContent className="flex flex-col gap-4">
                 {infoError ? (
                   <>
-                    <FieldError>{infoError}</FieldError>
                     <Button
                       type="button"
                       variant="outline"
@@ -250,13 +250,7 @@ export function ScanApprovePage() {
                               setSubmitError(null);
                             }}
                             error={submitError}
-                            describedBy="code-suffix-error"
                           />
-                          {submitError && (
-                            <FieldError id="code-suffix-error">
-                              {submitError}
-                            </FieldError>
-                          )}
                           <FieldDescription>
                             The last 4 characters of the code shown on the other
                             device.

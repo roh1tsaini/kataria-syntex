@@ -100,9 +100,12 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
-import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
+import {
+  ChallanSeriesWindowSkeleton,
+  WorkLayerSkeleton,
+} from "@/ui/components/work-layer-skeleton";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
@@ -924,6 +927,7 @@ export function JobWorkPage() {
   const noCompany = companiesLoaded && !companyId;
   const parties = useMasters((state) => state.parties);
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const { confirm, dialog } = useConfirm();
   const closeSend = useCloseJobWorkSend(companyId ?? "");
   const [params, setParams] = useLiveSearchParams();
@@ -935,6 +939,10 @@ export function JobWorkPage() {
   const { appendLayer, closeLayers } = useWorkLayers(jobWorkLayers, setParams);
   const rootRef = useRef<HTMLDivElement>(null);
   useWorkLayerMemory(rootRef, layers.length);
+  // Wide Challan series is a dialog over the register, so the page behind
+  // stays painted and only stops answering pointers and keys.
+  const seriesOverlay =
+    wide && layers.length === 1 && layers[0].kind === "series";
 
   const [sendSearch, setSendSearch] = useState("");
   const [sendFilters, setSendFilters] =
@@ -1398,74 +1406,72 @@ export function JobWorkPage() {
 
   const activeSummary = tab === "sent" ? sendSummary : receiveSummary;
   const totalSaved = activeSummary?.total ?? 0;
+  const pageActions = (
+    <>
+      <span className="contents" onPointerEnter={prefetchChallanSeriesPage}>
+        <MoreMenu
+          label="More job work actions"
+          items={[
+            {
+              id: "series-settings",
+              label: "Challan series",
+              icon: Settings,
+              disabled: !companyId,
+              onSelect: () => appendLayer({ kind: "series" }),
+            },
+          ]}
+        />
+      </span>
+      <PagePrimaryAction
+        disabled={!companyId}
+        onClick={newLayer}
+        icon={<Plus aria-hidden />}
+        label={
+          tab === "sent" ? "New Job Work Challan" : "Receive from job worker"
+        }
+      />
+    </>
+  );
+  const sectionSwitch = (
+    <div
+      className="section-chips register-section-chips"
+      role="group"
+      aria-label="Job work section"
+    >
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={tab === "sent"}
+        onClick={() => switchTab("sent")}
+      >
+        <span>Sent</span>
+      </button>
+      <button
+        type="button"
+        className="section-chip"
+        aria-pressed={tab === "received"}
+        onClick={() => switchTab("received")}
+      >
+        <span>Received</span>
+      </button>
+    </div>
+  );
 
   return (
     <>
       {dialog}
       <div
         ref={rootRef}
-        hidden={layers.length > 0}
+        hidden={layers.length > 0 && !seriesOverlay}
         inert={layers.length > 0}
+        aria-hidden={layers.length > 0 ? "true" : undefined}
         className="work-page-host"
       >
         <PageLayout>
           <PageHeader
             title="Job work"
-            action={
-              <>
-                <span
-                  className="contents"
-                  onPointerEnter={prefetchChallanSeriesPage}
-                >
-                  <MoreMenu
-                    label="More job work actions"
-                    items={[
-                      {
-                        id: "series-settings",
-                        label: "Series settings",
-                        icon: Settings,
-                        disabled: !companyId,
-                        onSelect: () => appendLayer({ kind: "series" }),
-                      },
-                    ]}
-                  />
-                </span>
-                <PagePrimaryAction
-                  disabled={!companyId}
-                  onClick={newLayer}
-                  icon={<Plus aria-hidden />}
-                  label={
-                    tab === "sent"
-                      ? "New Job Work Challan"
-                      : "Receive from job worker"
-                  }
-                />
-              </>
-            }
+            action={wide ? undefined : pageActions}
           />
-
-          <div
-            className="section-chips"
-            role="group"
-            aria-label="Job work section"
-          >
-            <button
-              type="button"
-              className="section-chip"
-              aria-pressed={tab === "sent"}
-              onClick={() => switchTab("sent")}
-            >
-              <span>Sent</span>
-            </button>
-            <button
-              type="button"
-              className="section-chip"
-              aria-pressed={tab === "received"}
-              onClick={() => switchTab("received")}
-            >
-              <span>Received</span>
-            </button>
-          </div>
 
           {tab === "sent" ? (
             <>
@@ -1528,6 +1534,7 @@ export function JobWorkPage() {
                   filters={sendActiveFilters}
                   onClearFilters={() => setSendFilters(EMPTY_SEND_FILTERS)}
                   onClearAll={clearSendAll}
+                  actions={wide ? pageActions : undefined}
                 >
                   <RegisterFilterField
                     label="Job worker"
@@ -1556,6 +1563,8 @@ export function JobWorkPage() {
                     }
                   />
                 </RegisterToolbar>
+
+                {sectionSwitch}
 
                 <RegisterCard>
                   {companyId && sendQuery.isError ? (
@@ -1715,6 +1724,7 @@ export function JobWorkPage() {
                     setReceiveFilters(EMPTY_RECEIVE_FILTERS)
                   }
                   onClearAll={clearReceiveAll}
+                  actions={wide ? pageActions : undefined}
                 >
                   <RegisterFilterField
                     label="Job worker"
@@ -1735,6 +1745,8 @@ export function JobWorkPage() {
                     }
                   />
                 </RegisterToolbar>
+
+                {sectionSwitch}
 
                 <RegisterCard>
                   {companyId && receiveQuery.isError ? (
@@ -1862,7 +1874,7 @@ export function JobWorkPage() {
                   <WorkPage
                     id="challan-series"
                     width="compact"
-                    title="Series settings"
+                    title="Challan series"
                     onBack={back}
                   >
                     <ScreenNotice
@@ -1880,13 +1892,17 @@ export function JobWorkPage() {
               >
                 <Suspense
                   fallback={
-                    <WorkLayerSkeleton
-                      width="compact"
-                      hasDescription
-                      title="Series settings"
-                      actionLabel="Save settings"
-                      onBack={back}
-                    />
+                    wide ? (
+                      <ChallanSeriesWindowSkeleton />
+                    ) : (
+                      <WorkLayerSkeleton
+                        width="compact"
+                        hasDescription
+                        title="Challan series"
+                        actionLabel="Save changes"
+                        onBack={back}
+                      />
+                    )
                   }
                 >
                   <ChallanSeriesPage

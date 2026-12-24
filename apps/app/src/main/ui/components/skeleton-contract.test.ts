@@ -1203,7 +1203,12 @@ test("the pending toolbar's phone control follows the register's filters", () =>
 
 test("the static page header keeps its wide actions apart", () => {
   const skeletons = readSource("page-skeletons.tsx");
+  const actions = componentSource(skeletons, "function StaticPageActions");
   const header = componentSource(skeletons, "function StaticPageHeader");
+  expect(
+    actions.length,
+    "the static page actions are still there",
+  ).toBeGreaterThan(0);
   expect(
     header.length,
     "the static page header frame is still there",
@@ -1213,19 +1218,19 @@ test("the static page header keeps its wide actions apart", () => {
   // wrapper whose own 8px gap separates them. Without it the two touch on
   // wide and jump apart when the page lands.
   const wrapper = 'className="flex flex-wrap items-center justify-end gap-2"';
-  expect(header, "the multi-action wrapper carries the loaded gap").toContain(
+  expect(actions, "the multi-action wrapper carries the loaded gap").toContain(
     wrapper,
   );
 
   // The More circle rides that wrapper on both form factors, the capsule only
   // where the loaded page keeps it beside the title.
-  const wrapperAt = header.indexOf(wrapper);
-  const moreAt = header.indexOf("<Ellipsis aria-hidden />");
+  const wrapperAt = actions.indexOf(wrapper);
+  const moreAt = actions.indexOf("<Ellipsis aria-hidden />");
   expect(moreAt, "the More circle is still rendered").toBeGreaterThan(
     wrapperAt,
   );
   expect(
-    header.slice(wrapperAt, moreAt),
+    actions.slice(wrapperAt, moreAt),
     "no hidden gate stands between the wrapper and the More circle",
   ).not.toContain("hidden");
 
@@ -1233,14 +1238,19 @@ test("the static page header keeps its wide actions apart", () => {
   // phone that component portals it into the shell's host, so the floating
   // action is in its final place from the route skeleton onward instead of
   // arriving after the rows.
-  expect(header, "the capsule routes through the shared action").toContain(
+  expect(actions, "the capsule routes through the shared action").toContain(
     "<PagePrimaryAction",
   );
-  expect(header, "the loading capsule cannot act yet").toContain("disabled");
+  expect(actions, "the loading capsule cannot act yet").toContain("disabled");
   expect(
-    header,
+    actions,
     "the capsule never hand-rolls the floating pill",
   ).not.toContain('className="page-primary-action"');
+
+  // The header delegates to that shared action group.
+  expect(header, "the header renders the shared action group").toContain(
+    "<StaticPageActions",
+  );
 });
 
 test("the work layer placeholder requires Back and paints no topline bar", () => {
@@ -1301,7 +1311,7 @@ test("the work layer placeholder requires Back and paints no topline bar", () =>
 });
 
 test("a phone card fact is its own element, so an exact-text lookup finds it", () => {
-  const facts = ["JW1-1", "10 Dec 2026", "2026-27", "SY-267"];
+  const facts = ["JW1-1", "10/12/2026", "2026-27", "SY-267"];
   const html = renderToStaticMarkup(
     createElement(RegisterCardFacts, { facts }),
   );

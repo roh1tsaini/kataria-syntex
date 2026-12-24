@@ -41,7 +41,7 @@ import {
 import { masterListQuery } from "@/lib/masters-api";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -62,6 +62,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -155,10 +156,8 @@ function OrderTextField({
         enterKeyHint="next"
         maxLength={maxLength}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onChange(event.target.value)}
       />
-      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </Field>
   );
 }
@@ -189,9 +188,7 @@ function OrderSuffixField({
         value={value}
         onChange={onChange}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
       />
-      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </Field>
   );
 }
@@ -347,9 +344,6 @@ const OrderLineRow = memo(function OrderLineRow({
   conesError?: string;
   notesError?: string;
 }) {
-  const kgErrorId = useId();
-  const conesErrorId = useId();
-  const notesErrorId = useId();
   const removeTooltip = useTooltip("Remove");
   return (
     <tr className="entry-row" aria-label={lineTitle(line, index)}>
@@ -366,7 +360,7 @@ const OrderLineRow = memo(function OrderLineRow({
           )}
         </div>
       </td>
-      <td>
+      <td className="entry-col-picker">
         <PickerField
           label="Denier / quality"
           hideLabel
@@ -380,7 +374,7 @@ const OrderLineRow = memo(function OrderLineRow({
           onAdd={onAddQuality}
         />
       </td>
-      <td>
+      <td className="entry-col-picker">
         <PickerField
           label="Color"
           hideLabel
@@ -402,7 +396,7 @@ const OrderLineRow = memo(function OrderLineRow({
           onAdd={onAddColor}
         />
       </td>
-      <td>
+      <td className="entry-col-picker">
         <PickerField
           label="Job worker"
           hideLabel
@@ -430,10 +424,8 @@ const OrderLineRow = memo(function OrderLineRow({
           onChange={(event) => patch(line.key, { kg: event.target.value })}
           aria-label="Target weight"
           aria-invalid={kgError ? true : undefined}
-          aria-describedby={kgError ? kgErrorId : undefined}
           className="entry-cell-num"
         />
-        <FieldError id={kgErrorId}>{kgError}</FieldError>
       </td>
       <td>
         <Input
@@ -442,10 +434,8 @@ const OrderLineRow = memo(function OrderLineRow({
           onChange={(event) => patch(line.key, { cones: event.target.value })}
           aria-label="Target cones"
           aria-invalid={conesError ? true : undefined}
-          aria-describedby={conesError ? conesErrorId : undefined}
           className="entry-cell-num"
         />
-        <FieldError id={conesErrorId}>{conesError}</FieldError>
       </td>
       <td>
         <Input
@@ -454,10 +444,8 @@ const OrderLineRow = memo(function OrderLineRow({
           maxLength={500}
           aria-label="Item note"
           aria-invalid={notesError ? true : undefined}
-          aria-describedby={notesError ? notesErrorId : undefined}
           onChange={(event) => patch(line.key, { notes: event.target.value })}
         />
-        <FieldError id={notesErrorId}>{notesError}</FieldError>
       </td>
       <td className="entry-cell-actions">
         {canRemove && (
@@ -500,7 +488,6 @@ export function OrderForm({
   const addQuality = useMasters((state) => state.addQuality);
   const acceptRecord = useMasters((state) => state.acceptRecord);
   const notesId = useId();
-  const linesErrorId = useId();
   const [party, setParty] = useState<string | null>(order?.partyId ?? null);
   const [date, setDate] = useState(order?.date ?? todayIso());
   const [due, setDue] = useState(order?.dueDate ?? "");
@@ -587,7 +574,7 @@ export function OrderForm({
   const colors = colorQuery.data?.records ?? EMPTY_MASTER_RECORDS;
   const mastersError = partyQuery.error ?? colorQuery.error;
   useEffect(() => {
-    if (mastersError) setError(friendlyError(mastersError));
+    if (mastersError) notifyFormErrors(friendlyError(mastersError));
   }, [mastersError]);
   useEffect(
     () => () => {
@@ -754,6 +741,7 @@ export function OrderForm({
       const next: Record<string, string> = {};
       for (const issue of parsed.error.issues)
         next[issue.path.join(".")] = mapOrderIssue(issue);
+      notifyFormErrors(next);
       setLineSheet({ ...lineSheet, errors: lineErrors(next, "") });
       return false;
     }
@@ -877,8 +865,8 @@ export function OrderForm({
     if (invalidDate) next.date = "Choose a valid order date.";
     if (invalidDue) next.dueDate = "Choose a valid delivery date.";
     setErrors(next);
-    setError(null);
     if (!parsed.success || Object.keys(next).length) {
+      notifyFormErrors(next);
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
@@ -895,7 +883,7 @@ export function OrderForm({
             cause.code === "order_revision_conflict"
           )
             setRevisionConflict(true);
-          else setError(friendlyError(cause));
+          else notifyFormErrors(friendlyError(cause));
         })
         .finally(() => setBusy(false));
     } else void run((instance) => instance.submit(parsed.data));
@@ -909,7 +897,6 @@ export function OrderForm({
       className="self-start"
       disabled={lines.length >= MAX_ORDER_LINES}
       aria-invalid={errors["lines"] ? true : undefined}
-      aria-describedby={errors["lines"] ? linesErrorId : undefined}
       onClick={() => {
         if (phone) {
           setLineSheet({
@@ -1270,9 +1257,6 @@ export function OrderForm({
                   </table>
                 </div>
               )}
-              {errors["lines"] && (
-                <FieldError id={linesErrorId}>{errors["lines"]}</FieldError>
-              )}
               {phone ? (
                 addItemButton
               ) : (
@@ -1329,12 +1313,8 @@ export function OrderForm({
                 value={notes}
                 maxLength={1000}
                 aria-invalid={errors.notes ? true : undefined}
-                aria-describedby={errors.notes ? `${notesId}-error` : undefined}
                 onChange={(event) => setNotes(event.target.value)}
               />
-              {errors.notes && (
-                <FieldError id={`${notesId}-error`}>{errors.notes}</FieldError>
-              )}
             </Field>
           </div>
         </fieldset>

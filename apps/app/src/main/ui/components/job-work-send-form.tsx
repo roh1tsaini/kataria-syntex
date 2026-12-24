@@ -60,7 +60,7 @@ import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
@@ -79,6 +79,7 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import "@/ui/styles/job-work.css";
@@ -303,7 +304,6 @@ function SendRowInputs({
   const grossId = useId();
   const lessId = useId();
   const netId = useId();
-  const netErrorId = useId();
   const metrics = computeRowMetrics(row);
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
 
@@ -335,12 +335,8 @@ function SendRowInputs({
             placeholder="e.g. KS-1048"
             className="tabular-nums"
             aria-invalid={Boolean(errors.lotNo) || undefined}
-            aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
             onChange={(event) => onChange({ lotNo: event.target.value })}
           />
-          {errors.lotNo && (
-            <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-          )}
         </Field>
         <PickerField
           label="Denier / quality"
@@ -382,12 +378,8 @@ function SendRowInputs({
             required
             value={row.grossKg}
             aria-invalid={Boolean(errors.grossKg) || undefined}
-            aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
             onChange={(grossKg) => onChange({ grossKg })}
           />
-          {errors.grossKg && (
-            <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={lessInvalid || undefined}>
           <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
@@ -398,16 +390,8 @@ function SendRowInputs({
             placeholder="0"
             value={row.lessKg}
             aria-invalid={lessInvalid || undefined}
-            aria-describedby={
-              [errors.lessKg && `${lessId}-error`, errors.netKg && netErrorId]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
             onChange={(lessKg) => onChange({ lessKg })}
           />
-          {errors.lessKg && (
-            <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={Boolean(errors.netKg) || undefined}>
           <FieldLabel htmlFor={netId}>Net weight</FieldLabel>
@@ -421,9 +405,6 @@ function SendRowInputs({
             <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
           </output>
-          {errors.netKg && (
-            <FieldError id={netErrorId}>{errors.netKg}</FieldError>
-          )}
         </Field>
       </div>
 
@@ -436,12 +417,8 @@ function SendRowInputs({
             inputMode="numeric"
             value={row.bags}
             aria-invalid={Boolean(errors.bags) || undefined}
-            aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
             onChange={(bags) => onChange({ bags })}
           />
-          {errors.bags && (
-            <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
-          )}
         </Field>
         <Field data-invalid={Boolean(errors.cones) || undefined}>
           <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
@@ -451,12 +428,8 @@ function SendRowInputs({
             inputMode="numeric"
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
-            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
             onChange={(cones) => onChange({ cones })}
           />
-          {errors.cones && (
-            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-          )}
         </Field>
       </div>
     </div>
@@ -467,8 +440,7 @@ function SendRowInputs({
  * One wide entry-table row. Phone keeps RowSummaryCard + RowSheetDialog; on
  * wide the Rows section reads as a single shared .entry-table, so the column
  * headers name each field and every control carries its full name plus the
- * row as an aria-label, with its FieldError directly beneath it in the cell.
- * The business logic matches SendRowInputs exactly.
+ * row as an aria-label. The business logic matches SendRowInputs exactly.
  */
 const SendRowTableRow = memo(function SendRowTableRow({
   row,
@@ -496,14 +468,9 @@ const SendRowTableRow = memo(function SendRowTableRow({
   const grossId = useId();
   const lessId = useId();
   const netId = useId();
-  const netErrorId = useId();
   const metrics = computeRowMetrics(row);
   // A negative net is fixed in the tare weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
-  const lessDescribedBy =
-    [errors.lessKg && `${lessId}-error`, errors.netKg && netErrorId]
-      .filter(Boolean)
-      .join(" ") || undefined;
   const rowLabel = `Row ${index + 1}`;
   const patch = (change: Partial<SendRowDraft>) => onPatch(row.key, change);
 
@@ -535,14 +502,10 @@ const SendRowTableRow = memo(function SendRowTableRow({
           placeholder="e.g. KS-1"
           className="tabular-nums"
           aria-invalid={Boolean(errors.lotNo) || undefined}
-          aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
           onChange={(event) => patch({ lotNo: event.target.value })}
         />
-        {errors.lotNo && (
-          <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-        )}
       </td>
-      <td>
+      <td className="entry-col-picker">
         <PickerField
           label="Denier / quality"
           accessibleLabel={`Denier / quality, ${rowLabel}`}
@@ -555,7 +518,7 @@ const SendRowTableRow = memo(function SendRowTableRow({
           onChange={(denier) => patch({ denier: denier ?? "" })}
         />
       </td>
-      <td>
+      <td className="entry-col-picker">
         <PickerField
           label="Color"
           accessibleLabel={`Color, ${rowLabel}`}
@@ -584,13 +547,9 @@ const SendRowTableRow = memo(function SendRowTableRow({
           required
           value={row.grossKg}
           aria-invalid={Boolean(errors.grossKg) || undefined}
-          aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
           onChange={(event) => patch({ grossKg: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.grossKg && (
-          <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <Input
@@ -600,13 +559,9 @@ const SendRowTableRow = memo(function SendRowTableRow({
           placeholder="0"
           value={row.lessKg}
           aria-invalid={lessInvalid || undefined}
-          aria-describedby={lessDescribedBy}
           onChange={(event) => patch({ lessKg: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.lessKg && (
-          <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <div
@@ -618,9 +573,6 @@ const SendRowTableRow = memo(function SendRowTableRow({
         >
           <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
         </div>
-        {errors.netKg && (
-          <FieldError id={netErrorId}>{errors.netKg}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <Input
@@ -629,13 +581,9 @@ const SendRowTableRow = memo(function SendRowTableRow({
           inputMode="numeric"
           value={row.bags}
           aria-invalid={Boolean(errors.bags) || undefined}
-          aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
           onChange={(event) => patch({ bags: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.bags && (
-          <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <Input
@@ -644,13 +592,9 @@ const SendRowTableRow = memo(function SendRowTableRow({
           inputMode="numeric"
           value={row.cones}
           aria-invalid={Boolean(errors.cones) || undefined}
-          aria-describedby={errors.cones ? `${conesId}-error` : undefined}
           onChange={(event) => patch({ cones: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.cones && (
-          <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-        )}
       </td>
       <td className="entry-cell-actions">
         {canRemove && (
@@ -880,7 +824,6 @@ export function JobWorkSendForm({
   const printAfterSave = useRef(false);
   const remarksId = useId();
   const reasonId = useId();
-  const rowsErrorId = useId();
 
   const totals = useMemo(() => {
     let totalBags = 0;
@@ -965,6 +908,7 @@ export function JobWorkSendForm({
     const issues = validateSendRow(rowSheet.draft);
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
+      notifyFormErrors(issues);
       return false;
     }
     const { key, draft } = rowSheet;
@@ -1022,9 +966,7 @@ export function JobWorkSendForm({
       })),
     });
     if (!parsed.success) {
-      toast.error("Could not save the draft", {
-        description: "Check the field lengths and try again.",
-      });
+      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
       return;
     }
     setDraftSaving(true);
@@ -1079,6 +1021,11 @@ export function JobWorkSendForm({
       Object.keys(nextRows).length ||
       nextRowsError
     ) {
+      notifyFormErrors([
+        ...Object.values(nextHeader),
+        nextRowsError,
+        ...Object.values(nextRows).flatMap((issues) => Object.values(issues)),
+      ]);
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
@@ -1114,7 +1061,7 @@ export function JobWorkSendForm({
       })),
     });
     if (!parsed.success) {
-      toast.error("Check the job worker, rows and weights");
+      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
       return;
     }
     save(
@@ -1367,8 +1314,6 @@ export function JobWorkSendForm({
             </div>
           )}
 
-          {rowsError && <FieldError id={rowsErrorId}>{rowsError}</FieldError>}
-
           {phone ? (
             rows.map((row, index) => {
               const metrics = computeRowMetrics(row);
@@ -1494,7 +1439,6 @@ export function JobWorkSendForm({
               variant="outline"
               size="sm"
               aria-invalid={rowsError ? true : undefined}
-              aria-describedby={rowsError ? rowsErrorId : undefined}
               onClick={() => {
                 const next = createSendRow();
                 if (phone) {

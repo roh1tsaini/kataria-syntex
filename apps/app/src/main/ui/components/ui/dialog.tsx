@@ -67,6 +67,9 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
+      // A dialog opened over another dialog is nested, and Base UI drops a
+      // nested backdrop by default. Keep it so the dialog behind dims too.
+      forceRender
       className={cn(
         "fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)",
         className,
@@ -100,7 +103,7 @@ function DialogContent({
   // save is pending, so the travel marker reads the layout painted now.
   const sheetMotion = !wide && presentation === "form";
   const sheetRef = useSheetResizeMotion(sheet);
-  const { choice, slot, context } = useSheetChoiceHost(sheet);
+  const { choice, slot, context } = useSheetChoiceHost(sheet, "form");
   const choiceTitleId = React.useId();
   const closeChoice = React.useContext(DialogChoiceCloseContext);
   // The shell's shortcut guard reads this registry instead of querying the

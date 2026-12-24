@@ -60,7 +60,7 @@ import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
@@ -83,6 +83,7 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { cn } from "@/ui/lib/cn";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
@@ -340,7 +341,6 @@ function ReceiveRowInputs({
   const baseId = useId();
   const lessId = useId();
   const netId = useId();
-  const netErrorId = useId();
   const rejectId = useId();
   const weights = receiveRowMetrics(row, tareItems);
   const breakdown = weights.breakdown;
@@ -353,8 +353,6 @@ function ReceiveRowInputs({
   const baseInvalid = Boolean(errors.baseTareKg);
   const lessInvalid =
     Boolean(errors.lessKg) || (netProblem && row.lessKg !== null);
-  const describe = (...ids: (string | false)[]) =>
-    ids.filter(Boolean).join(" ") || undefined;
 
   return (
     <div className="grid gap-(--space-grid)">
@@ -424,15 +422,8 @@ function ReceiveRowInputs({
             required
             value={row.grossKg}
             aria-invalid={grossInvalid || undefined}
-            aria-describedby={describe(
-              Boolean(errors.grossKg) && `${grossId}-error`,
-              netProblem && row.lessKg === null && netErrorId,
-            )}
             onChange={(grossKg) => onChange({ grossKg })}
           />
-          {errors.grossKg && (
-            <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={baseInvalid || undefined}>
           <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
@@ -443,12 +434,8 @@ function ReceiveRowInputs({
             placeholder="0"
             value={row.baseTareKg}
             aria-invalid={baseInvalid || undefined}
-            aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
             onChange={(baseTareKg) => onChange({ baseTareKg })}
           />
-          {errors.baseTareKg && (
-            <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={lessInvalid || undefined}>
           <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
@@ -460,10 +447,6 @@ function ReceiveRowInputs({
               placeholder="0"
               value={tareValue}
               aria-invalid={lessInvalid || undefined}
-              aria-describedby={describe(
-                Boolean(errors.lessKg) && `${lessId}-error`,
-                netProblem && row.lessKg !== null && netErrorId,
-              )}
               onChange={(lessKg) => onChange({ lessKg })}
             />
             <TareBreakdownTrigger
@@ -476,9 +459,6 @@ function ReceiveRowInputs({
               }
             />
           </div>
-          {errors.lessKg && (
-            <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-          )}
         </Field>
       </div>
 
@@ -495,9 +475,6 @@ function ReceiveRowInputs({
             <span>{weights.netKg === null ? "-" : fmtKg(weights.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
           </output>
-          {errors.netKg && (
-            <FieldError id={netErrorId}>{errors.netKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={Boolean(errors.bags) || undefined}>
           <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
@@ -509,7 +486,6 @@ function ReceiveRowInputs({
             aria-invalid={Boolean(errors.bags) || undefined}
             onChange={(bags) => onChange({ bags })}
           />
-          {errors.bags && <FieldError>{errors.bags}</FieldError>}
         </Field>
         <Field data-invalid={Boolean(errors.cones) || undefined}>
           <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
@@ -521,7 +497,6 @@ function ReceiveRowInputs({
             aria-invalid={Boolean(errors.cones) || undefined}
             onChange={(cones) => onChange({ cones })}
           />
-          {errors.cones && <FieldError>{errors.cones}</FieldError>}
         </Field>
       </div>
 
@@ -586,7 +561,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
   const baseId = useId();
   const lessId = useId();
   const netId = useId();
-  const netErrorId = useId();
   const rejectId = useId();
   const weights = receiveRowMetrics(row, tareItems);
   const breakdown = weights.breakdown;
@@ -600,8 +574,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
   const baseInvalid = Boolean(errors.baseTareKg);
   const lessInvalid =
     Boolean(errors.lessKg) || (netProblem && row.lessKg !== null);
-  const describe = (...ids: (string | false)[]) =>
-    ids.filter(Boolean).join(" ") || undefined;
   const rowLabel = `Row ${index + 1}`;
   const onChange = (change: Partial<ReceiveRowDraft>) =>
     onPatch(row.key, change);
@@ -644,14 +616,10 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             placeholder="e.g. KS-1"
             className="tabular-nums"
             aria-invalid={Boolean(errors.lotNo) || undefined}
-            aria-describedby={errors.lotNo ? `${lotId}-error` : undefined}
             onChange={(event) => onChange({ lotNo: event.target.value })}
           />
-          {errors.lotNo && (
-            <FieldError id={`${lotId}-error`}>{errors.lotNo}</FieldError>
-          )}
         </td>
-        <td>
+        <td className="entry-col-picker">
           <PickerField
             label="Denier / quality"
             accessibleLabel={`Denier / quality, ${rowLabel}`}
@@ -664,7 +632,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             onChange={(denier) => onChange({ denier: denier ?? "" })}
           />
         </td>
-        <td>
+        <td className="entry-col-picker">
           <PickerField
             label="Color"
             accessibleLabel={`Color, ${rowLabel}`}
@@ -693,16 +661,9 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             required
             value={row.grossKg}
             aria-invalid={grossInvalid || undefined}
-            aria-describedby={describe(
-              Boolean(errors.grossKg) && `${grossId}-error`,
-              netProblem && row.lessKg === null && netErrorId,
-            )}
             onChange={(event) => onChange({ grossKg: event.target.value })}
             className="entry-cell-num"
           />
-          {errors.grossKg && (
-            <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
-          )}
         </td>
         <td className="entry-cell-num">
           <Input
@@ -712,13 +673,9 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             placeholder="0"
             value={row.baseTareKg}
             aria-invalid={baseInvalid || undefined}
-            aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
             onChange={(event) => onChange({ baseTareKg: event.target.value })}
             className="entry-cell-num"
           />
-          {errors.baseTareKg && (
-            <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
-          )}
         </td>
         <td className="entry-cell-num">
           <div className="tare-input-wrap">
@@ -729,10 +686,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
               placeholder="0"
               value={tareValue}
               aria-invalid={lessInvalid || undefined}
-              aria-describedby={describe(
-                Boolean(errors.lessKg) && `${lessId}-error`,
-                netProblem && row.lessKg !== null && netErrorId,
-              )}
               onChange={(event) => onChange({ lessKg: event.target.value })}
               className="entry-cell-num"
             />
@@ -746,9 +699,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
               }
             />
           </div>
-          {errors.lessKg && (
-            <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-          )}
         </td>
         <td className="entry-cell-num">
           <output
@@ -764,9 +714,6 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
           >
             <span>{weights.netKg === null ? "-" : fmtKg(weights.netKg)}</span>
           </output>
-          {errors.netKg && (
-            <FieldError id={netErrorId}>{errors.netKg}</FieldError>
-          )}
         </td>
         <td className="entry-cell-num">
           <Input
@@ -775,13 +722,9 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             inputMode="numeric"
             value={row.bags}
             aria-invalid={Boolean(errors.bags) || undefined}
-            aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
             onChange={(event) => onChange({ bags: event.target.value })}
             className="entry-cell-num"
           />
-          {errors.bags && (
-            <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
-          )}
         </td>
         <td className="entry-cell-num">
           <Input
@@ -790,13 +733,9 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             inputMode="numeric"
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
-            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
             onChange={(event) => onChange({ cones: event.target.value })}
             className="entry-cell-num"
           />
-          {errors.cones && (
-            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-          )}
         </td>
         <td>
           <div className="entry-cell-check">
@@ -837,18 +776,10 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
                 maxLength={160}
                 placeholder="e.g. oil stain"
                 aria-invalid={Boolean(errors.rejectNote) || undefined}
-                aria-describedby={
-                  errors.rejectNote ? `${rejectId}-error` : undefined
-                }
                 onChange={(event) =>
                   onChange({ rejectNote: event.target.value })
                 }
               />
-              {errors.rejectNote && (
-                <FieldError id={`${rejectId}-error`}>
-                  {errors.rejectNote}
-                </FieldError>
-              )}
             </Field>
           </td>
         </tr>
@@ -1167,7 +1098,6 @@ export function JobWorkReceiveForm({
   const workerChallanId = useId();
   const remarksId = useId();
   const reasonId = useId();
-  const rowsErrorId = useId();
 
   const totals = useMemo(() => {
     let goodKg = 0;
@@ -1326,6 +1256,7 @@ export function JobWorkReceiveForm({
     const issues = validateReceiveRow(rowSheet.draft, tareItems);
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
+      notifyFormErrors(issues);
       return false;
     }
     const { key, draft } = rowSheet;
@@ -1378,6 +1309,11 @@ export function JobWorkReceiveForm({
       Object.keys(nextRows).length ||
       nextRowsError
     ) {
+      notifyFormErrors([
+        ...Object.values(nextHeader),
+        nextRowsError,
+        ...Object.values(nextRows).flatMap((issues) => Object.values(issues)),
+      ]);
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
@@ -1440,7 +1376,7 @@ export function JobWorkReceiveForm({
       })),
     });
     if (!parsed.success) {
-      toast.error("Check the job worker, linked sends and row weights");
+      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
       return;
     }
     const writeReceive = () =>
@@ -1493,7 +1429,6 @@ export function JobWorkReceiveForm({
       size="sm"
       className="self-start"
       aria-invalid={rowsError ? true : undefined}
-      aria-describedby={rowsError ? rowsErrorId : undefined}
       onClick={() => {
         const next = createReceiveRow();
         if (phone) {
@@ -1854,8 +1789,6 @@ export function JobWorkReceiveForm({
               )}
             </div>
           )}
-
-          {rowsError && <FieldError id={rowsErrorId}>{rowsError}</FieldError>}
 
           {phone ? (
             rows.map((row, index) => {

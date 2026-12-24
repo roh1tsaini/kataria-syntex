@@ -69,12 +69,7 @@ import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
@@ -96,6 +91,7 @@ import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
@@ -302,7 +298,6 @@ function ChallanRowInputs({
   const baseId = useId();
   const lessId = useId();
   const netId = useId();
-  const netErrorId = useId();
   const metrics = computeRowMetrics(row, tareItems);
   const breakdown = metrics.breakdown;
   const tareValue =
@@ -314,10 +309,6 @@ function ChallanRowInputs({
   // A negative net is fixed in the less weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const baseInvalid = Boolean(errors.baseTareKg);
-  const lessDescribedBy =
-    [errors.lessKg && `${lessId}-error`, errors.netKg && netErrorId]
-      .filter(Boolean)
-      .join(" ") || undefined;
 
   return (
     <div className="grid gap-(--space-grid)">
@@ -347,12 +338,8 @@ function ChallanRowInputs({
             placeholder="e.g. KS-1048"
             className="tabular-nums"
             aria-invalid={Boolean(errors.lotNo) || undefined}
-            aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
             onChange={(event) => onChange({ lotNo: event.target.value })}
           />
-          {errors.lotNo && (
-            <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-          )}
         </Field>
         <PickerField
           label="Denier / quality"
@@ -394,12 +381,8 @@ function ChallanRowInputs({
             required
             value={row.grossKg}
             aria-invalid={Boolean(errors.grossKg) || undefined}
-            aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
             onChange={(grossKg) => onChange({ grossKg })}
           />
-          {errors.grossKg && (
-            <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={baseInvalid || undefined}>
           <FieldLabel htmlFor={baseId}>Base tare</FieldLabel>
@@ -410,12 +393,8 @@ function ChallanRowInputs({
             placeholder="0"
             value={row.baseTareKg}
             aria-invalid={baseInvalid || undefined}
-            aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
             onChange={(baseTareKg) => onChange({ baseTareKg })}
           />
-          {errors.baseTareKg && (
-            <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={lessInvalid || undefined}>
           <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
@@ -427,7 +406,6 @@ function ChallanRowInputs({
               placeholder="0"
               value={tareValue}
               aria-invalid={lessInvalid || undefined}
-              aria-describedby={lessDescribedBy}
               onChange={(lessKg) => onChange({ lessKg })}
             />
             <TareBreakdownTrigger
@@ -440,9 +418,6 @@ function ChallanRowInputs({
               }
             />
           </div>
-          {errors.lessKg && (
-            <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-          )}
         </Field>
       </div>
 
@@ -459,9 +434,6 @@ function ChallanRowInputs({
             <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
           </output>
-          {errors.netKg && (
-            <FieldError id={netErrorId}>{errors.netKg}</FieldError>
-          )}
         </Field>
         <Field data-invalid={Boolean(errors.bags) || undefined}>
           <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
@@ -471,12 +443,8 @@ function ChallanRowInputs({
             inputMode="numeric"
             value={row.bags}
             aria-invalid={Boolean(errors.bags) || undefined}
-            aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
             onChange={(bags) => onChange({ bags })}
           />
-          {errors.bags && (
-            <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
-          )}
         </Field>
         <Field data-invalid={Boolean(errors.cones) || undefined}>
           <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
@@ -486,12 +454,8 @@ function ChallanRowInputs({
             inputMode="numeric"
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
-            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
             onChange={(cones) => onChange({ cones })}
           />
-          {errors.cones && (
-            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-          )}
         </Field>
       </div>
     </div>
@@ -527,7 +491,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
   const baseId = useId();
   const lessId = useId();
   const netId = useId();
-  const netErrorId = useId();
   const metrics = computeRowMetrics(row, tareItems);
   const breakdown = metrics.breakdown;
   const tareValue =
@@ -539,10 +502,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
   // A negative net is fixed in the less weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const baseInvalid = Boolean(errors.baseTareKg);
-  const lessDescribedBy =
-    [errors.lessKg && `${lessId}-error`, errors.netKg && netErrorId]
-      .filter(Boolean)
-      .join(" ") || undefined;
 
   const itemLabel = `Item ${index + 1}`;
   const patch = (change: Partial<ChallanItemDraft>) => onPatch(row.key, change);
@@ -575,14 +534,10 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           placeholder="e.g. KS-1"
           className="tabular-nums"
           aria-invalid={Boolean(errors.lotNo) || undefined}
-          aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
           onChange={(event) => patch({ lotNo: event.target.value })}
         />
-        {errors.lotNo && (
-          <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-        )}
       </td>
-      <td>
+      <td className="entry-col-picker">
         <PickerField
           label="Denier / quality"
           accessibleLabel={`Denier / quality, ${itemLabel}`}
@@ -595,7 +550,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           onChange={(denier) => patch({ denier: denier ?? "" })}
         />
       </td>
-      <td>
+      <td className="entry-col-picker">
         <PickerField
           label="Color"
           accessibleLabel={`Color, ${itemLabel}`}
@@ -624,13 +579,9 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           required
           value={row.grossKg}
           aria-invalid={Boolean(errors.grossKg) || undefined}
-          aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
           onChange={(event) => patch({ grossKg: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.grossKg && (
-          <FieldError id={`${grossId}-error`}>{errors.grossKg}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <Input
@@ -640,13 +591,9 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           placeholder="0"
           value={row.baseTareKg}
           aria-invalid={baseInvalid || undefined}
-          aria-describedby={errors.baseTareKg ? `${baseId}-error` : undefined}
           onChange={(event) => patch({ baseTareKg: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.baseTareKg && (
-          <FieldError id={`${baseId}-error`}>{errors.baseTareKg}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <div className="tare-input-wrap">
@@ -657,7 +604,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
             placeholder="0"
             value={tareValue}
             aria-invalid={lessInvalid || undefined}
-            aria-describedby={lessDescribedBy}
             onChange={(event) => patch({ lessKg: event.target.value })}
             className="entry-cell-num"
           />
@@ -671,9 +617,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
             }
           />
         </div>
-        {errors.lessKg && (
-          <FieldError id={`${lessId}-error`}>{errors.lessKg}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <div
@@ -685,9 +628,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
         >
           <span>{metrics.netKg === null ? "-" : fmtKg(metrics.netKg)}</span>
         </div>
-        {errors.netKg && (
-          <FieldError id={netErrorId}>{errors.netKg}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <Input
@@ -696,13 +636,9 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           inputMode="numeric"
           value={row.bags}
           aria-invalid={Boolean(errors.bags) || undefined}
-          aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
           onChange={(event) => patch({ bags: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.bags && (
-          <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
-        )}
       </td>
       <td className="entry-cell-num">
         <Input
@@ -711,13 +647,9 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           inputMode="numeric"
           value={row.cones}
           aria-invalid={Boolean(errors.cones) || undefined}
-          aria-describedby={errors.cones ? `${conesId}-error` : undefined}
           onChange={(event) => patch({ cones: event.target.value })}
           className="entry-cell-num"
         />
-        {errors.cones && (
-          <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-        )}
       </td>
       <td className="entry-cell-actions">
         {canRemove && (
@@ -1044,7 +976,6 @@ export function ChallanForm({
   const phone = useFormFactor();
   const typeLabelId = useId();
   const typeNoteId = `${typeLabelId}-note`;
-  const rowsErrorId = useId();
   const headingId = useId();
   const seriesId = useId();
   const locationLabelId = useId();
@@ -1350,6 +1281,7 @@ export function ChallanForm({
     const issues = validateChallanRow(rowSheet.draft, tareItems);
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
+      notifyFormErrors(issues);
       return false;
     }
     const { key, draft } = rowSheet;
@@ -1412,9 +1344,7 @@ export function ChallanForm({
       })),
     });
     if (!parsed.success) {
-      toast.error("Could not save the draft", {
-        description: "Check the field lengths and try again.",
-      });
+      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
       return;
     }
     setDraftSaving(true);
@@ -1496,6 +1426,11 @@ export function ChallanForm({
       Object.keys(nextRows).length ||
       nextRowsError
     ) {
+      notifyFormErrors([
+        ...Object.values(nextHeader),
+        ...Object.values(nextRows).flatMap((issues) => Object.values(issues)),
+        nextRowsError,
+      ]);
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
@@ -1542,7 +1477,7 @@ export function ChallanForm({
       })),
     });
     if (!parsed.success) {
-      toast.error("Check the challan series and item weights");
+      notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
       return;
     }
     save(
@@ -1779,9 +1714,6 @@ export function ChallanForm({
                 required
                 placeholder="e.g. Sample dispatch challan"
                 aria-invalid={Boolean(headerErrors.customHeading) || undefined}
-                aria-describedby={
-                  headerErrors.customHeading ? `${headingId}-error` : undefined
-                }
                 onChange={(event) => {
                   setCustomHeading(event.target.value);
                   setHeaderErrors((current) => ({
@@ -1790,11 +1722,6 @@ export function ChallanForm({
                   }));
                 }}
               />
-              {headerErrors.customHeading && (
-                <FieldError id={`${headingId}-error`}>
-                  {headerErrors.customHeading}
-                </FieldError>
-              )}
             </Field>
             <Field
               data-invalid={Boolean(headerErrors.customSeries) || undefined}
@@ -1815,9 +1742,6 @@ export function ChallanForm({
                 placeholder="e.g. SMP/26"
                 className="tabular-nums"
                 aria-invalid={Boolean(headerErrors.customSeries) || undefined}
-                aria-describedby={
-                  headerErrors.customSeries ? `${seriesId}-error` : undefined
-                }
                 onChange={(event) => {
                   setCustomSeries(event.target.value.toUpperCase());
                   setHeaderErrors((current) => ({
@@ -1826,15 +1750,9 @@ export function ChallanForm({
                   }));
                 }}
               />
-              {headerErrors.customSeries ? (
-                <FieldError id={`${seriesId}-error`}>
-                  {headerErrors.customSeries}
-                </FieldError>
-              ) : (
-                <FieldDescription>
-                  Up to 16 letters, digits, slash or hyphen.
-                </FieldDescription>
-              )}
+              <FieldDescription>
+                Up to 16 letters, digits, slash or hyphen.
+              </FieldDescription>
             </Field>
           </div>
         )}
@@ -1931,8 +1849,6 @@ export function ChallanForm({
             </div>
           )}
 
-          {rowsError && <FieldError id={rowsErrorId}>{rowsError}</FieldError>}
-
           {phone ? (
             rows.map((row, index) => {
               const metrics = computeRowMetrics(row, tareItems);
@@ -2024,7 +1940,7 @@ export function ChallanForm({
                       <th scope="col" className="entry-th-num entry-col-num">
                         Tare weight (kg)
                       </th>
-                      <th scope="col" className="entry-th-num">
+                      <th scope="col" className="entry-th-num entry-col-num">
                         Net weight (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-count">
@@ -2062,7 +1978,6 @@ export function ChallanForm({
                   variant="outline"
                   size="sm"
                   aria-invalid={rowsError ? true : undefined}
-                  aria-describedby={rowsError ? rowsErrorId : undefined}
                   onClick={() => {
                     const next = createItemRow();
                     setRows((current) => [...current, next]);
@@ -2083,7 +1998,6 @@ export function ChallanForm({
                 variant="outline"
                 size="sm"
                 aria-invalid={rowsError ? true : undefined}
-                aria-describedby={rowsError ? rowsErrorId : undefined}
                 onClick={() => {
                   const next = createItemRow();
                   setRowSheet({ key: null, draft: next, errors: {} });
@@ -2121,9 +2035,6 @@ export function ChallanForm({
                 required
                 placeholder="Explain what changed on this challan"
                 aria-invalid={Boolean(headerErrors.reason) || undefined}
-                aria-describedby={
-                  headerErrors.reason ? `${reasonId}-error` : undefined
-                }
                 onChange={(event) => {
                   setReason(event.target.value);
                   setHeaderErrors((current) => ({
@@ -2132,11 +2043,6 @@ export function ChallanForm({
                   }));
                 }}
               />
-              {headerErrors.reason && (
-                <FieldError id={`${reasonId}-error`}>
-                  {headerErrors.reason}
-                </FieldError>
-              )}
             </Field>
           )}
         </div>

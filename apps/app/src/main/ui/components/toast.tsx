@@ -530,6 +530,24 @@ export const Toaster = memo(function Toaster() {
     if (focus && !region?.contains(document.activeElement)) holdFocus(false);
     if (hover && !hoverInside.current) holdPointer(false);
   }, [items, focus, hover, holdPointer, holdFocus, holdPinned]);
+  // A modal dialog marks everything outside its portal aria-hidden, including
+  // this fixed stack. The notices sit above the overlay and stay usable, so
+  // keep the region in the accessibility tree while it holds notices.
+  useEffect(() => {
+    const region = regionRef.current;
+    if (!region || items.length === 0) return;
+    const keepAccessible = () => {
+      if (region.getAttribute("aria-hidden") === "true")
+        region.removeAttribute("aria-hidden");
+    };
+    keepAccessible();
+    const observer = new MutationObserver(keepAccessible);
+    observer.observe(region, {
+      attributes: true,
+      attributeFilter: ["aria-hidden"],
+    });
+    return () => observer.disconnect();
+  }, [items.length]);
   useEffect(() => {
     if (!hasDeck) {
       holdPinned(false);

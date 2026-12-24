@@ -82,7 +82,12 @@ for (const theme of ["light", "dark"] as const) {
       ).toBe(true);
       await page.setViewportSize({ width: 768, height: 900 });
       expect(
-        await wrap.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+        await wrap.evaluate((node) => node.scrollWidth > node.clientWidth),
+      ).toBe(true);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
       ).toBe(true);
       await page.setViewportSize({ width: 1440, height: 900 });
     }
@@ -90,12 +95,24 @@ for (const theme of ["light", "dark"] as const) {
     await form.getByRole("button", { name: "Save order", exact: true }).click();
     const detail = page.locator('[data-work-page="order-details"]');
     await expect(detail).toBeVisible();
-    const firstItem = detail.locator(".job-batch").nth(0);
-    const secondItem = detail.locator(".job-batch").nth(1);
-    await expect(firstItem).toContainText("Job worker");
-    await expect(firstItem).toContainText("Surat Dye Works");
-    await expect(secondItem).toContainText("Job worker");
-    await expect(secondItem).toContainText("Not set");
+    const firstItem = isMobile
+      ? detail.locator(".job-batch").nth(0)
+      : detail.locator(".order-details-items-table tbody tr").nth(0);
+    const secondItem = isMobile
+      ? detail.locator(".job-batch").nth(1)
+      : detail.locator(".order-details-items-table tbody tr").nth(1);
+    if (isMobile) {
+      await expect(firstItem).toContainText("Job worker");
+      await expect(firstItem).toContainText("Surat Dye Works");
+      await expect(secondItem).toContainText("Job worker");
+      await expect(secondItem).toContainText("Not set");
+    } else {
+      await expect(
+        detail.locator(".order-details-items-table thead"),
+      ).toContainText("Job worker");
+      await expect(firstItem).toContainText("Surat Dye Works");
+      await expect(secondItem).toContainText("Not set");
+    }
     const more = (name: string) =>
       page
         .getByRole("menuitem", { name, exact: true })
@@ -135,9 +152,11 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(detail).toBeVisible();
-    await expect(detail.locator(".job-batch").nth(1)).toContainText(
-      "Om Lace Works",
-    );
+    await expect(
+      isMobile
+        ? detail.locator(".job-batch").nth(1)
+        : detail.locator(".order-details-items-table tbody tr").nth(1),
+    ).toContainText("Om Lace Works");
     await detail
       .getByRole("button", { name: "More order actions", exact: true })
       .click();

@@ -28,6 +28,21 @@ const expiryTime = new Intl.DateTimeFormat("en-IN", {
   minute: "2-digit",
   hour12: false,
 });
+const istDateTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+function formatIstDateTime(value: string | number | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime()))
+    return typeof value === "string" ? value : "";
+  return istDateTime.format(date).replace(/\s+/g, " ").trim().toLowerCase();
+}
 
 export const TELEGRAM_ACTION_LABELS: Readonly<
   Record<TelegramActionKind, string>
@@ -174,7 +189,7 @@ export async function botDeviceList(
   keyboard.push([{ text: "Back to user", callback_data: `users:${id}` }]);
   await botReply(
     context,
-    `${person.name}'s devices\n\n${page.devices.length ? page.devices.map((device) => `${device.label} · ${device.platform}${device.revokedAt ? " · Revoked" : ""}\nID: ${device.id}\nLast active: ${device.lastSeenAt}`).join("\n\n") : "No devices found."}`,
+    `${person.name}'s devices\n\n${page.devices.length ? page.devices.map((device) => `${device.label} · ${device.platform}${device.revokedAt ? " · Revoked" : ""}\nID: ${device.id}\nLast active: ${formatIstDateTime(device.lastSeenAt)}`).join("\n\n") : "No devices found."}`,
     keyboard,
   );
 }
@@ -206,7 +221,7 @@ export async function botEventList(
             const actor = /^\d{1,16}$/.test(event.actorId)
               ? `By Telegram ${event.actorId}`
               : `Actor: ${event.actorId}`;
-            return `${TELEGRAM_ACTION_LABELS[event.action]}\nTarget: ${event.subjectId}\n${actor}\n${event.at}`;
+            return `${TELEGRAM_ACTION_LABELS[event.action]}\nTarget: ${event.subjectId}\n${actor}\n${formatIstDateTime(event.at)}`;
           })
           .join("\n\n")
       : "No management changes recorded yet.",
@@ -264,7 +279,7 @@ export async function botDiagnosticList(
       ? page.items
           .map(
             (item) =>
-              `${item.code} · ${item.platform}\n${item.route} · ${item.occurrences} occurrence(s)\nLast seen: ${new Date(item.lastSeen).toISOString()}\nReference: ${item.correlationId}`,
+              `${item.code} · ${item.platform}\n${item.route} · ${item.occurrences} occurrence(s)\nLast seen: ${formatIstDateTime(item.lastSeen)}\nReference: ${item.correlationId}`,
           )
           .join("\n\n")
       : "No recent failure logs.";

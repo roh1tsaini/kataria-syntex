@@ -505,7 +505,7 @@ test.describe("phone action sheets", () => {
     expect(Math.abs(settledTop - rest.top)).toBeLessThan(1);
   });
 
-  test("a nested choice opens inside the island without a second entry", async ({
+  test("a picker opens as its own action sheet over the form island", async ({
     page,
   }) => {
     await openSheet(page, "scan", "form");
@@ -514,10 +514,11 @@ test.describe("phone action sheets", () => {
       Math.round(element.getBoundingClientRect().bottom),
     );
     await page.getByRole("combobox", { name: "Weight unit" }).click();
-    const choice = page.locator('[data-slot="field-action-sheet-choice"]');
-    await expect(choice).toBeVisible();
-    // The island holds still and keeps one scrim. Its height may morph with
-    // the bottom edge anchored, but it never slides in a second time.
+    const sheet = page.locator(SURFACE.sheet);
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText("Weight unit");
+    // The form island stays visible behind the action sheet and holds still.
+    await expect(island).toBeVisible();
     await expect
       .poll(() =>
         island.evaluate((element) => ({
@@ -526,9 +527,8 @@ test.describe("phone action sheets", () => {
         })),
       )
       .toEqual({ transform: "none", bottom: restBottom });
-    expect(await page.locator("[data-sheet-scrim]").count()).toBe(1);
-    await page.getByRole("button", { name: "Back to form" }).click();
-    await expect(choice).toBeHidden();
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(sheet).toBeHidden();
     await expect
       .poll(() =>
         island.evaluate((element) =>

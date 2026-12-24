@@ -1499,6 +1499,7 @@ export function OrdersPage() {
             ) : layer.kind === "detail" ? (
               <OrderDetailsPage
                 order={record}
+                visible={visible}
                 onBack={back}
                 onEdit={() => appendLayer({ kind: "edit", id: layer.id })}
                 onHistory={() => history(layer.id)}

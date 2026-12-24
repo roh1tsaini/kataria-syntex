@@ -119,7 +119,6 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
   if (!process.env.KC_UI_SCREENSHOTS) return;
   for (const [part, selector] of [
     ["text-size", ".text-size-control"],
-    ["preview", ".appearance-preview"],
     ["contrast", "section:has(> .contrast-panel)"],
   ] as const) {
     // Each part lives in its own section now; skip what this page lacks.
@@ -141,8 +140,6 @@ test("text size quick sizes, Reset and double-click return to 100%", async ({
   const presets = page.getByRole("group", { name: "Quick text sizes" });
   // Reset only exists once the size differs from 100%.
   await expect(reset).toBeHidden();
-  await expect(page.locator(".text-size-tick")).toHaveCount(13);
-  await expect(page.locator(".text-size-tick[data-default]")).toHaveCount(1);
   await expect(presets.getByRole("button")).toHaveText([
     "90%",
     "100%",
@@ -163,7 +160,6 @@ test("text size quick sizes, Reset and double-click return to 100%", async ({
     presets.getByRole("button", { name: "130 percent" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".text-size-caption")).toHaveText("Larger text");
-  await expect(page.locator(".text-size-tick[data-filled]")).toHaveCount(9);
   expect(await stored(page, KEYS.textSize)).toBe("130");
 
   await reset.click();
@@ -537,45 +533,6 @@ test("surfaces are solid by default with no Solid surfaces switch", async ({
   }
 });
 
-test("the Appearance sample bar paints no backdrop filter in any mode", async ({
-  page,
-}) => {
-  await openAppearance(page, "light");
-  const bar = page.locator(".appearance-preview-bar");
-  await expect(bar).toBeVisible();
-  const barFilter = () =>
-    bar.evaluate((element) => getComputedStyle(element).backdropFilter);
-  // The bar paints a solid fill with no backdrop filter: surfaces are opaque
-  // by default, so no fallback setting changes a filter that no longer exists.
-  expect(await barFilter()).toBe("none");
-
-  // App contrast levels keep the same solid surface.
-  for (const level of ["High", "Maximum"] as const) {
-    await page.goto("/settings?section=contrast");
-    await choose(page, "App contrast", level);
-    await page.goto("/settings?section=appearance");
-    expect(await barFilter(), level).toBe("none");
-  }
-  await page.goto("/settings?section=contrast");
-  await choose(page, "App contrast", "Standard");
-  await page.goto("/settings?section=appearance");
-  expect(await barFilter()).toBe("none");
-
-  // The OS level contrast and reduced transparency settings reach the same
-  // solid surface.
-  await page.emulateMedia({ contrast: "more" });
-  expect(await barFilter()).toBe("none");
-  await page.emulateMedia({ forcedColors: "active" });
-  expect(await barFilter()).toBe("none");
-  await page.emulateMedia({ forcedColors: "none", contrast: "no-preference" });
-  expect(await barFilter()).toBe("none");
-
-  // Dark keeps the same solid surface.
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(root(page)).toHaveClass(/\bdark\b/);
-  expect(await barFilter()).toBe("none");
-});
-
 test("contrast choices survive reload and Reset contrast clears them", async ({
   page,
 }) => {
@@ -864,7 +821,7 @@ test("contrast clicks keep the wide Settings dialog anchored", async ({
 test.describe("mode motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("Light and Dark still interpolate with a contrast combination", async ({
+  test("Light and Dark still crossfade with a contrast combination", async ({
     page,
   }) => {
     // The contrast combination is set in the Contrast section...
@@ -881,7 +838,7 @@ test.describe("mode motion", () => {
     await modes.locator('label:has(input[value="light"])').click();
 
     const sampleTransition = async (targetMode: "light" | "dark") =>
-      modes.evaluate((group, nextMode) => {
+      modes.evaluate(async (group, nextMode) => {
         const html = document.documentElement;
         const target = group.querySelector<HTMLLabelElement>(
           `label:has(input[value="${nextMode}"])`,
@@ -905,41 +862,39 @@ test.describe("mode motion", () => {
         const before = read("--border");
         target.click();
         const active = html.hasAttribute("data-mode-transition");
-        const animations = document
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        const viewTransition = document
           .getAnimations()
-          .filter(
+          .some(
             (animation) =>
               animation.effect instanceof KeyframeEffect &&
-              animation.effect.target === html,
+              animation.effect.pseudoElement === "::view-transition-new(root)",
           );
-        for (const animation of animations) animation.pause();
-        const samples: string[] = [];
-        let endMuted: [number, number, number, number] = [0, 0, 0, 0];
-        for (let step = 0; step <= 10; step++) {
-          for (const animation of animations) {
-            const end = Number(animation.effect?.getComputedTiming().endTime);
-            animation.currentTime = (end * step) / 10;
-          }
-          samples.push(read("--border"));
-          if (step === 10) endMuted = toRgba("--muted-foreground");
-        }
-        for (const animation of animations) animation.finish();
-        return { before, active, samples, endMuted };
+        return {
+          before,
+          active,
+          viewTransition,
+          landedBorder: read("--border"),
+          landedMuted: toRgba("--muted-foreground"),
+        };
       }, targetMode);
 
     const highToDark = await sampleTransition("dark");
     expect(highToDark.active).toBe(true);
-    expect(new Set(highToDark.samples).size).toBeGreaterThan(5);
+    expect(highToDark.viewTransition).toBe(true);
     await expect(root(page)).not.toHaveAttribute("data-mode-transition", "");
     await expect(root(page)).toHaveClass(/\bdark\b/);
 
-    // The animation lands on the true destination canvas and text colors.
+    // The crossfade lands on the true destination canvas and text colors.
     const landedBorder = await rootToken(page, "--border");
     const landedMuted = (await colors(page, ["--muted-foreground"]))[
       "--muted-foreground"
     ];
     expect(landedBorder).not.toBe(highToDark.before);
-    expect(highToDark.endMuted).toEqual(landedMuted);
+    expect(highToDark.landedBorder).toBe(landedBorder);
+    expect(highToDark.landedMuted).toEqual(landedMuted);
     await page.reload();
     await expect(root(page)).toHaveClass(/\bdark\b/);
     expect(await rootToken(page, "--border")).toBe(landedBorder);
@@ -954,15 +909,16 @@ test.describe("mode motion", () => {
     await page.goto("/settings?section=appearance");
     const maxToLight = await sampleTransition("light");
     expect(maxToLight.active).toBe(true);
+    expect(maxToLight.viewTransition).toBe(true);
     await expect(root(page)).not.toHaveAttribute("data-mode-transition", "");
     await expect(root(page)).not.toHaveClass(/\bdark\b/);
-    expect(maxToLight.endMuted).toEqual(
+    expect(maxToLight.landedMuted).toEqual(
       (await colors(page, ["--muted-foreground"]))["--muted-foreground"],
     );
   });
 });
 
-test("Preview floating bar never overlaps content at 320px with 150% text and Maximum contrast", async ({
+test("Appearance fits at 320px with 150% text and Maximum contrast", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -971,41 +927,38 @@ test("Preview floating bar never overlaps content at 320px with 150% text and Ma
     .getByRole("group", { name: "Quick text sizes" })
     .getByRole("button", { name: "150 percent" })
     .click();
-  // The contrast choices live in the Contrast section...
   await page.goto("/settings?section=contrast");
   await choose(page, "App contrast", "Maximum");
   await choose(page, "Border contrast", "Bold");
-  // ...and the preview card they style lives in Appearance.
   await page.goto("/settings?section=appearance");
-  // The Settings route mounts lazily after load, so wait for the preview
+  // The Settings route mounts lazily after load, so wait for the control
   // before measuring it instead of racing the bootstrap.
-  await expect(page.locator(".appearance-preview")).toBeVisible();
-  await expect(page.locator(".appearance-preview-bar")).toBeVisible();
+  await expect(page.locator(".text-size-control")).toBeVisible();
 
   const layout = await page.evaluate(() => {
-    const preview = document.querySelector<HTMLElement>(".appearance-preview");
-    const bar = document.querySelector<HTMLElement>(".appearance-preview-bar");
-    if (!preview || !bar) throw new Error("Appearance preview missing");
-    const barBox = bar.getBoundingClientRect();
-    const content = [
-      ...preview.querySelectorAll<HTMLElement>(
-        ".appearance-preview-card, .appearance-preview-peek, .appearance-preview-meta, .appearance-preview-title, .appearance-preview-body, .appearance-preview-field, .appearance-preview-foot",
-      ),
+    const html = document.documentElement;
+    const control = document.querySelector<HTMLElement>(".text-size-control");
+    if (!control) throw new Error("Text size control missing");
+    const presets = [
+      ...control.querySelectorAll<HTMLElement>(".text-size-preset"),
     ];
-    const collisions = content
-      .filter(
-        (element) => element.getBoundingClientRect().bottom > barBox.top + 0.5,
-      )
-      .map((element) => element.className);
+    const controlBox = control.getBoundingClientRect();
     return {
-      collisions,
-      previewOverflow: preview.scrollWidth - preview.clientWidth,
-      barOverflow: bar.scrollWidth - bar.clientWidth,
+      pageOverflow: html.scrollWidth - html.clientWidth,
+      controlOverflow: control.scrollWidth - control.clientWidth,
+      outside: presets
+        .filter((element) => {
+          const box = element.getBoundingClientRect();
+          return (
+            box.left < controlBox.left - 1 || box.right > controlBox.right + 1
+          );
+        })
+        .map((element) => element.textContent),
     };
   });
-  expect(layout.collisions).toEqual([]);
-  expect(layout.previewOverflow).toBeLessThanOrEqual(1);
-  expect(layout.barOverflow).toBeLessThanOrEqual(1);
+  expect(layout.pageOverflow).toBeLessThanOrEqual(0);
+  expect(layout.controlOverflow).toBeLessThanOrEqual(1);
+  expect(layout.outside).toEqual([]);
 });
 
 for (const mode of MODES) {
@@ -1089,7 +1042,7 @@ for (const mode of MODES) {
       // ...and the Appearance pane must fit it at the same text size.
       await page.goto("/settings?section=appearance");
       // Wait out the lazy Settings mount before measuring the pane.
-      await expect(page.locator(".appearance-preview")).toBeVisible();
+      await expect(page.locator(".text-size-control")).toBeVisible();
       const appearanceOverflow = await page.evaluate(() => {
         const html = document.documentElement;
         const selectors = [
@@ -1098,8 +1051,7 @@ for (const mode of MODES) {
           ".text-size-control-heading",
           ".text-size-stepper",
           ".text-size-presets",
-          ".appearance-preview",
-          ".appearance-preview-card",
+          ".text-size-preset",
         ];
         const elements = selectors.flatMap((selector) => [
           ...document.querySelectorAll<HTMLElement>(selector),

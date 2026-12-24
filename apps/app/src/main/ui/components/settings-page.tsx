@@ -75,7 +75,6 @@ import {
   type ThemePreference,
 } from "@/ui/hooks/use-theme";
 import {
-  AppearancePreview,
   ContrastSettings,
   HapticSettings,
   TextSizeControl,
@@ -353,7 +352,6 @@ function AppearancePane() {
         </div>
       </fieldset>
       <TextSizeControl />
-      <AppearancePreview />
     </div>
   );
 }
@@ -822,12 +820,6 @@ const SETTING_CATALOG: SettingEntry[] = [
     title: "Text size",
     section: "appearance",
     keywords: "font scale zoom larger smaller",
-  },
-  {
-    id: "setting-preview",
-    title: "Preview",
-    section: "appearance",
-    keywords: "sample card",
   },
   {
     id: "setting-contrast",

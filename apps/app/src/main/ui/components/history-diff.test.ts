@@ -263,7 +263,7 @@ test("formats order dates, due date, weights and per-field item diffs", () => {
   };
   const fields = orderFields(base);
   expect(fields.find((field) => field.key === "date")?.value).toBe(
-    "24 Nov 2026",
+    "24/11/2026",
   );
   expect(fields.find((field) => field.key === "due")).toMatchObject({
     label: "Due / Delivery date",
@@ -295,7 +295,7 @@ test("formats order dates, due date, weights and per-field item diffs", () => {
       key: "due",
       label: "Due / Delivery date",
       before: "Not set",
-      after: "01 Dec 2026",
+      after: "01/12/2026",
       beforeBlank: false,
       afterBlank: false,
     },

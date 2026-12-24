@@ -1344,14 +1344,6 @@ test("surfaces are solid and opaque with no backdrop blur pass anywhere", () => 
     "the drawer Close circle states no backdrop filter",
   ).toEqual([]);
 
-  // The Appearance sample bar floats on the preview's own flat gradient, so
-  // it states no backdrop filter either.
-  const previewBar = rulesMatching(
-    readApp("src/main/ui/components/appearance-settings.css"),
-    ".appearance-preview-bar",
-  ).filter((rule) => rule.body.includes("backdrop-filter"));
-  expect(previewBar, "the sample bar states no backdrop filter").toEqual([]);
-
   // No saturation-stage token survives to tint a sample the glass no longer
   // paints.
   expect(

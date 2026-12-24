@@ -26,11 +26,11 @@ async function openSeriesPage(page: Page): Promise<Locator> {
     .getByRole("button", { name: "More challan actions", exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Series settings", exact: true })
+    .getByRole("menuitem", { name: "Challan series", exact: true })
     .or(
       page
         .getByRole("dialog", { name: "More challan actions", exact: true })
-        .getByRole("button", { name: "Series settings", exact: true }),
+        .getByRole("button", { name: "Challan series", exact: true }),
     )
     .click();
   const seriesPage = page.locator(SERIES_PAGE);
@@ -43,22 +43,35 @@ async function openSeriesPage(page: Page): Promise<Locator> {
 }
 
 function actionBar(scope: Locator): Locator {
-  return scope.locator(".work-page-actions");
+  return scope.locator(".challan-series-footer, .work-page-actions");
 }
 
 for (const theme of THEMES) {
-  test(`${theme}: wide series settings uses the rail-and-pane frame with actions in the action bar`, async ({
+  test(`${theme}: wide challan series opens a Settings-style window with the rail, pane and pinned actions`, async ({
     page,
     isMobile,
   }) => {
-    test.skip(isMobile, "The rail and pane are the wide presentation.");
+    test.skip(isMobile, "The window is the wide presentation.");
     await page.emulateMedia({ colorScheme: theme });
     const seriesPage = await openSeriesPage(page);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const dialog = page.getByRole("dialog", {
+      name: "Challan series",
+      exact: true,
+    });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveCount(1);
+
+    // The register stays painted behind the dialog, like Settings, and only
+    // stops answering pointers and keys.
+    const register = page.locator(".work-page-host").first();
+    await expect(register).not.toHaveAttribute("hidden");
+    await expect(register).toHaveAttribute("inert", "");
+    await expect(register.locator(".page-title")).toHaveText("Challans");
+    await expect(register.locator(".page-title")).toBeVisible();
 
     const heading = seriesPage.getByRole("heading", {
       level: 1,
-      name: "Series settings",
+      name: "Delivery challan",
       exact: true,
     });
     const description = seriesPage.getByText(DESCRIPTION, { exact: true });
@@ -66,20 +79,15 @@ for (const theme of THEMES) {
     await expect(description).toBeVisible();
     await expect(heading).toHaveCSS("text-align", "start");
     await expect(description).toHaveCSS("text-align", "start");
-    const headingBox = await heading.boundingBox();
-    const descriptionBox = await description.boundingBox();
-    expect(headingBox).not.toBeNull();
-    expect(descriptionBox).not.toBeNull();
-    expect(descriptionBox!.x).toBeCloseTo(headingBox!.x, 0);
 
     const actions = actionBar(seriesPage);
-    await expect(actions).toHaveAttribute("data-placement", "header");
+    await expect(actions).toHaveClass(/challan-series-footer/);
     const cancel = actions.getByRole("button", {
       name: "Cancel",
       exact: true,
     });
     const save = actions.getByRole("button", {
-      name: "Save settings",
+      name: "Save changes",
       exact: true,
     });
     await expect(cancel).toBeVisible();
@@ -98,15 +106,16 @@ for (const theme of THEMES) {
         top: element.getBoundingClientRect().top,
         bottom: element.getBoundingClientRect().bottom,
         width: element.getBoundingClientRect().width,
+        height: element.getBoundingClientRect().height,
       });
       const navigation = required(".settings-dialog-navigation");
       const navStyle = getComputedStyle(navigation);
       const add = required(".challan-series-add");
       return {
         root: measure(root as HTMLElement),
-        layout: measure(required(".challan-series-layout")),
         navigation: measure(navigation),
         pane: measure(required(".challan-series-pane")),
+        footer: measure(required(".challan-series-footer")),
         add: measure(add),
         navigationInner:
           navigation.clientWidth -
@@ -117,11 +126,16 @@ for (const theme of THEMES) {
           document.documentElement.scrollWidth > window.innerWidth,
       };
     });
+    expect(geometry.root.width).toBeLessThanOrEqual(960);
+    expect(geometry.root.height).toBeLessThanOrEqual(720);
     expect(geometry.navigation.left).toBeLessThan(geometry.pane.left);
     expect(geometry.navigation.right).toBeLessThanOrEqual(
       geometry.pane.left + 1,
     );
     expect(geometry.pane.right).toBeLessThanOrEqual(geometry.root.right + 1);
+    expect(geometry.footer.bottom).toBeLessThanOrEqual(
+      geometry.root.bottom + 1,
+    );
     expect(
       Math.abs(geometry.add.width - geometry.navigationInner),
     ).toBeLessThan(2);
@@ -131,6 +145,13 @@ for (const theme of THEMES) {
       .getByRole("button", { name: /^JW1 Job Work Challan/ })
       .click();
     await expect(
+      seriesPage.getByRole("heading", {
+        level: 1,
+        name: "Job Work Challan",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
       seriesPage.getByLabel("Prefix for JW1", { exact: true }),
     ).toHaveValue("JW1");
     await seriesPage
@@ -139,8 +160,8 @@ for (const theme of THEMES) {
     const prefix = seriesPage.getByLabel("Prefix for DC1", { exact: true });
     await prefix.fill("KS/");
     await expect(
-      seriesPage.getByText("Preview: KS/3", { exact: true }),
-    ).toBeVisible();
+      seriesPage.locator(".challan-series-preview-value"),
+    ).toHaveText("KS/3");
     await expect(save).toBeEnabled();
     await save.focus();
     await expect(save).toBeFocused();
@@ -166,11 +187,11 @@ for (const theme of THEMES) {
     await expect(page).not.toHaveURL(/task=series/);
   });
 
-  test(`${theme}: wide series page keeps its custom-series actions reachable and saves a long name`, async ({
+  test(`${theme}: wide challan series keeps its custom-series actions reachable and saves a long name`, async ({
     page,
     isMobile,
   }) => {
-    test.skip(isMobile, "The rail and pane are the wide presentation.");
+    test.skip(isMobile, "The window is the wide presentation.");
     await page.emulateMedia({ colorScheme: theme });
     const seriesPage = await openSeriesPage(page);
     const actions = actionBar(seriesPage);
@@ -179,7 +200,7 @@ for (const theme of THEMES) {
       exact: true,
     });
     const save = actions.getByRole("button", {
-      name: "Save settings",
+      name: "Save changes",
       exact: true,
     });
     const add = seriesPage.getByRole("button", {
@@ -189,10 +210,17 @@ for (const theme of THEMES) {
     await add.click();
     await expect(add).toBeDisabled();
     await expect(
+      seriesPage.getByRole("heading", {
+        level: 1,
+        name: "Add custom series",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
       seriesPage.getByLabel("Series code", { exact: true }),
     ).toBeVisible();
     await expect(seriesPage.locator(".challan-series-pane")).toContainText(
-      "Add custom series",
+      "Series details",
     );
 
     await seriesPage.getByLabel("Series code", { exact: true }).fill("DC1");
@@ -203,13 +231,13 @@ for (const theme of THEMES) {
       .getByRole("button", { name: "Add series", exact: true })
       .click();
     await expect(
-      seriesPage.getByText(
-        "This series code is reserved. Choose a custom code.",
-        {
-          exact: true,
-        },
-      ),
+      page.locator(".toast-slot", {
+        hasText: "This series code is reserved. Choose a custom code.",
+      }),
     ).toBeVisible();
+    await expect(
+      seriesPage.getByLabel("Series code", { exact: true }),
+    ).toHaveAttribute("aria-invalid", "true");
 
     await seriesPage
       .getByLabel("Series code", { exact: true })
@@ -225,8 +253,8 @@ for (const theme of THEMES) {
       .last()
       .fill("Export terms line.");
     await expect(
-      seriesPage.getByText("Preview: EXP/1/26", { exact: true }),
-    ).toBeVisible();
+      seriesPage.locator(".challan-series-preview-value").last(),
+    ).toHaveText("EXP/1/26");
     await seriesPage
       .getByRole("button", { name: "Add series", exact: true })
       .click();
@@ -238,6 +266,7 @@ for (const theme of THEMES) {
       }),
     ).toBeVisible();
     const heading = seriesPage.getByRole("heading", {
+      level: 1,
       name: longName,
       exact: true,
     });
@@ -248,8 +277,8 @@ for (const theme of THEMES) {
       ),
     ).toBe(true);
     await expect(
-      seriesPage.getByText("Preview: EXP/1/26", { exact: true }).first(),
-    ).toBeVisible();
+      seriesPage.locator(".challan-series-preview-value").first(),
+    ).toHaveText("EXP/1/26");
 
     const terms = seriesPage.getByLabel("Terms for LONG-CODE-123456", {
       exact: true,
@@ -272,8 +301,8 @@ for (const theme of THEMES) {
       reopened.getByLabel("Suffix for LONG-CODE-123456", { exact: true }),
     ).toHaveValue("/26");
     await expect(
-      reopened.getByText("Preview: EXP/1/26", { exact: true }).first(),
-    ).toBeVisible();
+      reopened.locator(".challan-series-preview-value").first(),
+    ).toHaveText("EXP/1/26");
     await actionBar(reopened)
       .getByRole("button", { name: "Cancel", exact: true })
       .click();
@@ -304,7 +333,7 @@ for (const theme of THEMES) {
       exact: true,
     });
     const save = actions.getByRole("button", {
-      name: "Save settings",
+      name: "Save changes",
       exact: true,
     });
     await expect(cancel).toBeVisible();
@@ -371,8 +400,8 @@ for (const theme of THEMES) {
     await seriesPage.getByLabel("Prefix for JW1", { exact: true }).fill("KS/");
     await seriesPage.getByLabel("Suffix for JW1", { exact: true }).fill("/26");
     await expect(
-      seriesPage.getByText("Preview: KS/4/26", { exact: true }),
-    ).toBeVisible();
+      seriesPage.locator(".challan-series-preview-value"),
+    ).toHaveText("KS/4/26");
     await expect(save).toBeEnabled();
 
     // Back and Cancel ask before an unsaved edit is discarded.
@@ -395,12 +424,13 @@ for (const theme of THEMES) {
       .click();
     await expect(discardDialog).toHaveCount(0);
 
-    // The page stays mounted across 768px: it renders the wide rail-and-pane
-    // inside the same page and keeps every edit, then returns to the phone
-    // column.
+    // The page stays mounted across 768px: it swaps to the wide window and
+    // keeps every edit, then returns to the phone column.
     await page.setViewportSize({ width: 768, height: 800 });
     await expect(seriesPage).toBeVisible();
-    await expect(seriesPage.locator(".challan-series-layout")).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "Challan series", exact: true }),
+    ).toBeVisible();
     await expect(seriesPage.locator(".challan-series-phone")).toHaveCount(0);
     await expect(
       seriesPage.getByLabel("Prefix for JW1", { exact: true }),
@@ -410,7 +440,7 @@ for (const theme of THEMES) {
     ).toHaveValue("/26");
     await expect(
       actionBar(seriesPage).getByRole("button", {
-        name: "Save settings",
+        name: "Save changes",
         exact: true,
       }),
     ).toBeInViewport();
@@ -489,13 +519,13 @@ for (const theme of THEMES) {
       .getByRole("button", { name: "Add series", exact: true })
       .click();
     await expect(
-      seriesPage.getByText(
-        "This series code is reserved. Choose a custom code.",
-        {
-          exact: true,
-        },
-      ),
+      page.locator(".toast-slot", {
+        hasText: "This series code is reserved. Choose a custom code.",
+      }),
     ).toBeVisible();
+    await expect(
+      seriesPage.getByLabel("Series code", { exact: true }),
+    ).toHaveAttribute("aria-invalid", "true");
     await seriesPage
       .getByLabel("Series code", { exact: true })
       .fill("LONG-CODE-123456");
@@ -524,7 +554,7 @@ for (const theme of THEMES) {
       ),
     ).toBe(true);
     const save = actionBar(seriesPage).getByRole("button", {
-      name: "Save settings",
+      name: "Save changes",
       exact: true,
     });
     await expect(save).toBeEnabled();

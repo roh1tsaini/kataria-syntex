@@ -1,4 +1,4 @@
-import { BackButton } from "@/ui/components/icon-button";
+import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton } from "@/ui/components/motion";
 import { usePageHeading } from "@/ui/components/page-heading";
@@ -22,6 +22,69 @@ function SkeletonBack({
   useShellBackAction({ onBack, label });
   return phone ? null : (
     <BackButton label={label} className="work-page-back" onClick={onBack} />
+  );
+}
+
+/** Wide Challan series opens as a Settings-style dialog; this placeholder
+ * wears the same frame and scrim so the window lands in one box. */
+export function ChallanSeriesWindowSkeleton() {
+  return (
+    <>
+      <span className="sr-only" role="status">
+        Loading challan series…
+      </span>
+      <div
+        data-slot="dialog-overlay"
+        className="fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)"
+        aria-hidden
+      />
+      <div
+        className="ui-dialog settings-dialog fixed z-(--z-overlay) rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
+        aria-hidden
+      >
+        <header className="settings-dialog-header">
+          <h2 className="settings-dialog-title">Challan series</h2>
+          <span className="settings-dialog-separator" aria-hidden="true">
+            /
+          </span>
+          <Skeleton className="h-6 w-32 max-w-full" />
+          <CloseButton
+            label="Close challan series"
+            className="settings-dialog-close"
+            disabled
+          />
+        </header>
+        <div className="settings-dialog-body">
+          <nav className="settings-dialog-navigation">
+            <div className="settings-nav-list">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="settings-nav-item">
+                  <Skeleton className="h-4 w-28 max-w-full" />
+                </div>
+              ))}
+            </div>
+          </nav>
+          <div className="settings-dialog-main">
+            <section className="settings-dialog-pane">
+              <div className="flex flex-col gap-(--space-4)">
+                <Skeleton className="h-4 w-72 max-w-full" />
+                <Skeleton className="h-28 w-full rounded-(--radius-surface)" />
+                <Skeleton className="h-5 w-28" />
+                <div className="grid grid-cols-2 gap-(--space-3)">
+                  <Skeleton className="h-(--control-h) w-full rounded-(--radius-control)" />
+                  <Skeleton className="h-(--control-h) w-full rounded-(--radius-control)" />
+                </div>
+                <Skeleton className="h-12 w-full rounded-(--radius-control)" />
+              </div>
+            </section>
+            <footer className="flex flex-none flex-wrap justify-end gap-(--space-2) border-t border-border bg-popover py-(--space-3) px-(--overlay-padding)">
+              <Skeleton className="h-(--control-h) w-20 rounded-(--radius-control)" />
+              <Skeleton className="h-(--control-h) w-28 rounded-(--radius-control)" />
+            </footer>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 

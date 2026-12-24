@@ -1285,10 +1285,16 @@ test("company details validate, survive a failed save, update the switcher and r
     .fill("https://katariasyntex.com");
   await form.getByLabel("GST number", { exact: true }).fill("BAD");
   await form.getByRole("button", { name: "Save changes" }).click();
-  await expect(form.getByText("Enter a 15-character GSTIN.")).toBeVisible();
+  await expect(
+    page.locator(".toast-slot", { hasText: "Enter a 15-character GSTIN." }),
+  ).toBeVisible();
+  await expect(form.getByLabel("GST number", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
   await form.getByLabel("GST number", { exact: true }).fill("24ABCDE1234F1Z5");
   await form.getByLabel("PAN number", { exact: true }).fill("ABCDE1234F");
-  // Challan terms live on each numbering series in Series settings; the
+  // Challan terms live on each numbering series in Challan series; the
   // Company form offers no terms field.
   await expect(
     form.getByLabel("Challan terms", { exact: true }),
@@ -1307,7 +1313,9 @@ test("company details validate, survive a failed save, update the switcher and r
   );
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(
-    form.getByText("Something went wrong on our side. Try again in a moment."),
+    page.locator(".toast-slot", {
+      hasText: "Something went wrong on our side. Try again in a moment.",
+    }),
   ).toBeVisible();
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "Kataria Syntex Trading",
@@ -2139,9 +2147,10 @@ test("a quality saves by name alone and a case and whitespace variant is refused
   await duplicate.getByLabel("Name", { exact: true }).fill("  3/30   spun ");
   await duplicate.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(
-    duplicate.getByText(
-      "This name already exists in the master lists. Open that record or use another name.",
-    ),
+    page.locator(".toast-slot", {
+      hasText:
+        "This name already exists in the master lists. Open that record or use another name.",
+    }),
   ).toBeVisible();
   await expect(duplicate.getByLabel("Name", { exact: true })).toHaveAttribute(
     "aria-invalid",

@@ -208,7 +208,6 @@
     animation: ui-enter-scale var(--duration-fast) var(--ease-out) backwards;
   }
 
-  [data-slot="field-error"],
   .row-summary-error {
     animation: ui-error-enter var(--duration-fast) var(--ease-out) backwards;
   }
@@ -546,6 +545,18 @@
     max(var(--anchor-width, 0px), calc(24rem * var(--text-scale))),
     var(--popup-available-inline-size)
   );
+}
+
+/* A picker dropdown grows past its field to fit the longest option, so short
+   names such as Undyed / Raw stay on one line even when the field sits in a
+   narrow table column. It still never passes the viewport gutter. */
+.ui-menu.picker-dropdown {
+  inline-size: max-content;
+  min-inline-size: min(
+    var(--anchor-width, 0px),
+    var(--popup-available-inline-size)
+  );
+  max-inline-size: var(--popup-available-inline-size);
 }
 
 .ui-select-menu[data-searchable] {

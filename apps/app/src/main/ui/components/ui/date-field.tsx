@@ -21,12 +21,8 @@ import {
   FieldActionSheet,
   useSmallScreen,
 } from "@/ui/components/ui/action-sheet";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import {
   InputGroup,
   InputGroupAddon,
@@ -115,7 +111,7 @@ function parseTypedDate(text: string): string | undefined {
     month = Number(isoMatch[2]);
     day = Number(isoMatch[3]);
   } else {
-    const numericMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
+    const numericMatch = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(value);
     if (numericMatch) {
       day = Number(numericMatch[1]);
       month = Number(numericMatch[2]);
@@ -177,7 +173,6 @@ export function DateField({
   const labelId = useId();
   const inputId = `${labelId}-input`;
   const noteId = `${labelId}-note`;
-  const errorId = `${labelId}-error`;
   const smallScreen = useSmallScreen();
   const selected = parseIso(value);
   const [open, setOpen] = useState(false);
@@ -186,6 +181,7 @@ export function DateField({
   const [draft, setDraft] = useState(() => (selected ? fmtDay(value) : ""));
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
+  const lastInvalidNotice = useRef<string | null>(null);
   const groupRef = useRef<HTMLDivElement>(null);
   const pointerOutsideRef = useRef(false);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -240,8 +236,16 @@ export function DateField({
   }, [onInvalidChange, value]);
 
   const markInvalid = (nextInvalid: boolean) => {
+    if (!nextInvalid) lastInvalidNotice.current = null;
     setInvalid(nextInvalid);
     onInvalidChange?.(nextInvalid);
+  };
+
+  const notifyInvalidDate = (text: string) => {
+    const key = text.trim();
+    if (lastInvalidNotice.current === key) return;
+    lastInvalidNotice.current = key;
+    notifyFormErrors("Enter a real date as DD/MM/YYYY or YYYY-MM-DD.");
   };
 
   const commit = (text = draft): boolean => {
@@ -254,12 +258,14 @@ export function DateField({
     const iso = parseTypedDate(text);
     if (!iso) {
       markInvalid(true);
+      notifyInvalidDate(text);
       return false;
     }
 
     const date = parseIso(iso);
     if (!date) {
       markInvalid(true);
+      notifyInvalidDate(text);
       return false;
     }
 
@@ -401,11 +407,7 @@ export function DateField({
             aria-invalid={effectiveInvalid || undefined}
             aria-haspopup={smallScreen ? "dialog" : undefined}
             aria-expanded={smallScreen ? open : undefined}
-            aria-describedby={
-              [description && noteId, effectiveInvalid && errorId]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
+            aria-describedby={description ? noteId : undefined}
             autoComplete="off"
             /* Text, not a numeric keypad: Android's numeric board has no slash,
                and both accepted forms need one or a dash. The safer board is
@@ -441,11 +443,6 @@ export function DateField({
         </InputGroup>
         {description && (
           <FieldDescription id={noteId}>{description}</FieldDescription>
-        )}
-        {effectiveInvalid && (
-          <FieldError id={errorId}>
-            {invalid ? "Enter a real date as DD/MM/YYYY or YYYY-MM-DD." : error}
-          </FieldError>
         )}
         <PopoverContent
           align="end"

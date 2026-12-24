@@ -13,13 +13,9 @@ import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { CodeInput } from "@/ui/components/code-input";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 
 /** A fresh request id and claim secret for one sign-in attempt. The claim
  * secret never leaves the device; the server returns it inside the challenge
@@ -82,7 +78,9 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
         setCode("");
       }
     } catch (err) {
-      setError(friendlyError(err));
+      const message = friendlyError(err);
+      setError(message);
+      notifyFormErrors(message);
       if (!challenge) {
         // A failed start invalidates the Turnstile token, so the widget
         // re-renders before the next attempt.
@@ -128,20 +126,11 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
             disabled={busy}
             enterKeyHint="go"
             aria-invalid={Boolean(error)}
-            aria-describedby={
-              error
-                ? "login-code-description login-error"
-                : "login-code-description"
-            }
+            aria-describedby="login-code-description"
             required
             // eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the code after the user requests sign-in.
             autoFocus
           />
-          {error && (
-            <FieldError id="login-error" className="break-words">
-              {error}
-            </FieldError>
-          )}
           <FieldDescription id="login-code-description">
             It works once and stops working after 5 minutes.
           </FieldDescription>
@@ -190,16 +179,10 @@ export function LoginForm({ siteKey }: { siteKey: string | null }) {
           maxLength={200}
           disabled={busy}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? "login-error" : undefined}
           required
           // eslint-disable-next-line jsx-a11y/no-autofocus -- Restore focus to the sign-in field on the form.
           autoFocus
         />
-        {error && (
-          <FieldError id="login-error" className="break-words">
-            {error}
-          </FieldError>
-        )}
       </Field>
       {needsChallenge && (
         <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />

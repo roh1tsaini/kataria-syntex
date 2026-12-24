@@ -30,7 +30,7 @@ const liftOf = (page: Page) =>
   sheetKeyboardState(page).then((state) => state.lift);
 
 for (const theme of ["light", "dark"] as const) {
-  test(`${theme} phone sheets float, morph between content sizes and reuse the surface for choices`, async ({
+  test(`${theme} phone sheets float, morph between content sizes and open pickers as their own action sheet`, async ({
     page,
     isMobile,
   }) => {
@@ -107,46 +107,44 @@ for (const theme of ["light", "dark"] as const) {
     ).toBe(true);
 
     await sheet.getByRole("combobox", { name: "Weight unit" }).click();
-    await expect(sheet).toHaveAttribute("data-choosing", "true");
+    const choice = page.locator(
+      '[data-slot="field-action-sheet-content"]:visible',
+    );
+    await expect(choice).toBeVisible();
     await expect(
       page.getByRole("dialog", { name: "Weight unit" }),
     ).toBeVisible();
-    await expect(sheet.getByText(/^Current:/)).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+    await expect(sheet).not.toHaveAttribute("data-choosing", "true");
     await expect(
-      sheet.getByRole("option", { name: "Kilograms", exact: true }),
+      choice.getByRole("option", { name: "Kilograms", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
-    await expect(
-      page.locator('[data-slot="field-action-sheet-content"]:visible'),
-    ).toHaveCount(0);
     await expect
       .poll(() =>
-        sheet.evaluate((element) =>
+        choice.evaluate((element) =>
           Boolean(
             element
-              .querySelector(".ui-form-sheet-choice-scroll")
+              .querySelector(".ui-field-sheet-scroll")
               ?.contains(document.activeElement),
           ),
         ),
       )
       .toBe(true);
-    await sheet.getByRole("option", { name: "Grams", exact: true }).click();
-    await expect(sheet).not.toHaveAttribute("data-choosing", "true");
-    await expect(
-      page.getByRole("dialog", { name: "Sheet motion" }),
-    ).toBeVisible();
+    await choice.getByRole("option", { name: "Grams", exact: true }).click();
+    await expect(choice).toBeHidden();
+    await expect(sheet).toBeVisible();
     await expect(
       sheet.getByRole("combobox", { name: "Weight unit" }),
     ).toContainText("Grams");
 
     await sheet.getByRole("combobox", { name: "Weight unit" }).click();
-    await expect(sheet).toHaveAttribute("data-choosing", "true");
+    await expect(choice).toBeVisible();
     await expect(
       page.getByRole("dialog", { name: "Weight unit" }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(
-      page.getByRole("dialog", { name: "Sheet motion" }),
-    ).toBeVisible();
+    await expect(choice).toBeHidden();
+    await expect(sheet).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   });

@@ -20,8 +20,8 @@ type CalendarProps = {
 };
 const dayLabelFormat = new Intl.DateTimeFormat("en-IN", {
   weekday: "long",
-  day: "numeric",
-  month: "long",
+  day: "2-digit",
+  month: "2-digit",
   year: "numeric",
 });
 // Month headings format once per month, not per render: the formatters are

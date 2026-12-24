@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Ban,
@@ -38,13 +38,17 @@ import {
   orderStatusBadgeVariant,
 } from "@/ui/lib/order-status";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useConfirm } from "./confirm-dialog";
+import { MutedValue } from "./detail-values";
+import { CloseButton } from "./icon-button";
 import { LoadingButton } from "./loading-button";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {
   Empty,
   EmptyContent,
@@ -57,6 +61,7 @@ import { Field, FieldLabel } from "./ui/field";
 import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
+import "@/ui/styles/order-details.css";
 
 export type OrderCompletionReasonDraft = {
   orderId: string;
@@ -191,6 +196,8 @@ export async function saveOrderCompletionReason(
 
 type OrderDetailsPageProps = {
   order: OrderRecord;
+  /** False while another layer sits above this one; the wide window closes. */
+  visible?: boolean;
   onBack: () => void;
   onEdit: () => void;
   onHistory: () => void;
@@ -330,6 +337,7 @@ function Status({
 }
 export function OrderDetailsPage({
   order,
+  visible = true,
   onBack,
   onEdit,
   onHistory,
@@ -341,10 +349,22 @@ export function OrderDetailsPage({
   onUndoCompleted,
   onOpenReason,
 }: OrderDetailsPageProps) {
+  const wide = useWideLayout();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const dialogTitleRef = useRef<HTMLHeadingElement>(null);
+  const descriptionId = useId();
+  const restoreFocus = () => {
+    const trigger = document.querySelector<HTMLElement>(
+      `[aria-label^="Details for ${CSS.escape(formatOrderNumber(order.number))}"]`,
+    );
+    if (trigger?.isConnected && trigger.getClientRects().length > 0)
+      return trigger;
+    return document.getElementById("main-content") ?? false;
+  };
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -859,6 +879,557 @@ export function OrderDetailsPage({
       {primary}
     </>
   );
+  const errorNotice = error ? (
+    <ScreenNotice
+      tone="error"
+      action={
+        conflict ? (
+          <LoadingButton
+            variant="outline"
+            size="sm"
+            loading={busy}
+            onClick={() => void reload()}
+          >
+            Reload order
+          </LoadingButton>
+        ) : undefined
+      }
+    >
+      {error}
+    </ScreenNotice>
+  ) : null;
+  const pendingSection = pending ? (
+    <section
+      className="ui-surface job-detail-section order-details-pending"
+      aria-label={pending.label}
+    >
+      <h2 className="job-detail-title">{pending.label}</h2>
+      {pending.target === "order" &&
+        (pending.status === "cancelled" || pending.status === "completed") &&
+        pendingKg > 0 && (
+          <ScreenNotice tone="warning">
+            {orderPendingWarning(
+              pendingKg,
+              pending.status === "cancelled" ? "cancel" : "complete",
+            )}
+          </ScreenNotice>
+        )}
+      <Field>
+        <FieldLabel htmlFor="order-status-reason">Reason</FieldLabel>
+        <Textarea
+          ref={reasonRef}
+          id="order-status-reason"
+          maxLength={1000}
+          value={reason}
+          disabled={busy}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="e.g. delivered 97 kg and party closed order"
+        />
+      </Field>
+      <div className="job-inline-actions">
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() => setPending(null)}
+        >
+          Cancel
+        </Button>
+        <LoadingButton loading={busy} disabled={conflict} onClick={submit}>
+          {pending.target === "reason" ? "Save reason" : pending.label}
+        </LoadingButton>
+      </div>
+    </section>
+  ) : null;
+  const lineMoreItems = (
+    line: OrderRecord["lines"][number],
+    index: number,
+  ): MoreMenuItem[] => {
+    const items: MoreMenuItem[] = [];
+    if (line.status === "open") {
+      items.push({
+        id: "in-progress",
+        label: "Mark in progress",
+        icon: RotateCcwClock,
+        disabled,
+        onSelect: () =>
+          void change({
+            target: "line",
+            lineId: line.id,
+            status: "in_progress",
+            reason: null,
+            revision: order.revision,
+          }),
+      });
+    }
+    if (line.status === "open" || line.status === "in_progress") {
+      items.push({
+        id: "complete",
+        label: "Complete",
+        icon: Check,
+        disabled,
+        onSelect: () =>
+          start({
+            label: `Complete item ${index + 1}`,
+            target: "line",
+            lineId: line.id,
+            status: "completed",
+          }),
+      });
+    }
+    if (line.status !== "cancelled") {
+      items.push({
+        id: "cancel",
+        label: "Cancel",
+        icon: Ban,
+        destructive: true,
+        disabled,
+        onSelect: () =>
+          start({
+            label: `Cancel item ${index + 1}`,
+            target: "line",
+            lineId: line.id,
+            status: "cancelled",
+          }),
+      });
+    }
+    if (line.status === "completed" || line.status === "cancelled") {
+      items.push({
+        id: "reopen",
+        label: "Reopen",
+        icon: RotateCcw,
+        disabled,
+        onSelect: () =>
+          void change({
+            target: "line",
+            lineId: line.id,
+            status: "open",
+            reason: null,
+            revision: order.revision,
+          }),
+      });
+    }
+    return items;
+  };
+  if (wide) {
+    if (!visible) return null;
+    return (
+      <Dialog
+        open
+        onOpenChange={(next) => {
+          if (!next) onBack();
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="settings-dialog order-details-dialog"
+          data-work-page="order-details"
+          aria-describedby={descriptionId}
+          initialFocus={() => titleRef.current ?? dialogTitleRef.current}
+          finalFocus={restoreFocus}
+        >
+          <header className="settings-dialog-header">
+            <DialogTitle ref={dialogTitleRef} className="settings-dialog-title">
+              Order
+            </DialogTitle>
+            <span className="settings-dialog-separator" aria-hidden="true">
+              /
+            </span>
+            <h1
+              ref={titleRef}
+              tabIndex={-1}
+              className="settings-dialog-section-title"
+            >
+              {order.partyName}
+            </h1>
+            <DialogClose
+              render={
+                <CloseButton
+                  label="Close order"
+                  className="settings-dialog-close"
+                />
+              }
+            />
+          </header>
+          <div className="order-details-body">
+            <section
+              className="settings-dialog-pane order-details-pane"
+              aria-label="Order details"
+            >
+              <p id={descriptionId} className="sr-only">
+                {formatOrderNumber(order.number)}
+              </p>
+              {errorNotice}
+              <section
+                className="ui-surface job-summary order-details-summary"
+                aria-label="Order summary"
+              >
+                <div className="job-summary-head">
+                  <div className="job-summary-lead">
+                    <span className="job-summary-label">Order target</span>
+                    <div className="job-summary-figure">
+                      <span className="job-summary-value">
+                        {hasTarget ? (
+                          <>
+                            {fmtKg(totalTargetKg)}{" "}
+                            <span className="receipt-weight-unit">kg</span>
+                          </>
+                        ) : (
+                          itemCountText
+                        )}
+                      </span>
+                      {hasTarget && (
+                        <span className="job-summary-tail">
+                          {" "}
+                          · {itemCountText}
+                        </span>
+                      )}
+                      <Badge
+                        variant={orderStatusBadgeVariant(order.status)}
+                        className="status-badge"
+                        data-status={order.status}
+                      >
+                        {orderStatusLabel(order.status)}
+                      </Badge>
+                      {overdue && (
+                        <Badge variant="destructive" className="status-badge">
+                          Overdue
+                        </Badge>
+                      )}
+                    </div>
+                    {statusChangedAt && (
+                      <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
+                        {orderStatusLabel(order.status)}{" "}
+                        <time dateTime={statusChangedAt}>
+                          {fmtDateTime(statusChangedAt)}
+                        </time>
+                        {statusChangeReason ? ` · ${statusChangeReason}` : null}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </section>
+              <section
+                className="order-details-section"
+                aria-label="Order details"
+              >
+                <h2 className="order-details-section-title">Order details</h2>
+                <div className="order-details-table-wrap">
+                  <table className="order-details-table order-details-facts-table">
+                    <tbody>
+                      <tr>
+                        <th scope="row">Order number</th>
+                        <td className="tabular-nums">
+                          {formatOrderNumber(order.number)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Order date</th>
+                        <td>{fmtDay(order.date)}</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Due / Delivery date</th>
+                        <td
+                          className={
+                            order.dueDate ? undefined : "text-muted-foreground"
+                          }
+                        >
+                          {order.dueDate
+                            ? fmtDay(order.dueDate)
+                            : "No due date"}
+                        </td>
+                      </tr>
+                      {order.deliveryLocationAddress && (
+                        <tr>
+                          <th scope="row">Delivery address</th>
+                          <td className="whitespace-pre-wrap wrap-anywhere">
+                            {order.deliveryLocationAddress}
+                          </td>
+                        </tr>
+                      )}
+                      {order.statusReason && (
+                        <tr>
+                          <th scope="row">Status reason</th>
+                          <td className="whitespace-pre-wrap wrap-anywhere">
+                            {order.statusReason}
+                          </td>
+                        </tr>
+                      )}
+                      {order.notes && (
+                        <tr>
+                          <th scope="row">Notes</th>
+                          <td className="whitespace-pre-wrap wrap-anywhere">
+                            {order.notes}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+              <section
+                className="order-details-section"
+                aria-label="Order progress"
+              >
+                <h2 className="order-details-section-title">Order progress</h2>
+                <div className="order-details-table-wrap">
+                  <table className="order-details-table order-details-progress-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Stage</th>
+                        <th scope="col" className="order-details-num">
+                          Weight (kg)
+                        </th>
+                        <th scope="col" className="order-details-num">
+                          Cones
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {progressStages.map((stage) => (
+                        <tr key={stage.label}>
+                          <th scope="row">{stage.label}</th>
+                          <td
+                            className={
+                              stage.kg === 0 && stage.cones === 0
+                                ? "order-details-num tabular-nums text-muted-foreground"
+                                : "order-details-num tabular-nums"
+                            }
+                          >
+                            {fmtKg(stage.kg)}
+                          </td>
+                          <td
+                            className={
+                              stage.kg === 0 && stage.cones === 0
+                                ? "order-details-num tabular-nums text-muted-foreground"
+                                : "order-details-num tabular-nums"
+                            }
+                          >
+                            {stage.cones > 0 ? fmtInt(stage.cones) : "-"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {handoffs.length > 0 && (
+                  <div className="order-details-handoffs">
+                    {handoffs.map(({ label, to, icon: Icon }) => (
+                      <Button
+                        key={label}
+                        variant="outline"
+                        nativeButton={false}
+                        render={<Link to={to} />}
+                      >
+                        <Icon aria-hidden="true" />
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </section>
+              <section
+                className="order-details-section"
+                aria-label="Linked movements"
+              >
+                <h2 className="order-details-section-title">
+                  Linked movements
+                </h2>
+                {linkedQuery.isPending ? (
+                  <p className="order-details-empty">
+                    Loading linked movements…
+                  </p>
+                ) : linkedQuery.isError ? (
+                  <div className="order-details-empty-row">
+                    <p className="order-details-empty">
+                      Linked movements could not load.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void linkedQuery.refetch()}
+                    >
+                      Try again
+                    </Button>
+                  </div>
+                ) : linkedRecords.length === 0 ? (
+                  <p className="order-details-empty">
+                    No linked job work or challans yet.
+                  </p>
+                ) : (
+                  <div className="order-details-table-wrap">
+                    <table className="order-details-table order-details-linked-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Record</th>
+                          <th scope="col">Type</th>
+                          <th scope="col">Status</th>
+                          <th scope="col">Date</th>
+                          <th scope="col">Party</th>
+                          <th scope="col" className="order-details-num">
+                            Net weight (kg)
+                          </th>
+                          <th scope="col" className="order-details-num">
+                            Cones
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {linkedRecords.map((item) => (
+                          <tr key={`${item.kind}-${item.id}`}>
+                            <td>
+                              <Link
+                                className="record-link"
+                                to={orderLinkedRecordHref(item)}
+                                aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
+                              >
+                                {item.number}
+                              </Link>
+                            </td>
+                            <td>{linkedRecordLabels[item.kind]}</td>
+                            <td>
+                              {item.status ? (
+                                <Badge variant="secondary">
+                                  {linkedRecordStatusLabel(item.status)}
+                                </Badge>
+                              ) : (
+                                <MutedValue>-</MutedValue>
+                              )}
+                            </td>
+                            <td>{fmtDay(item.date)}</td>
+                            <td>
+                              {item.partyName || <MutedValue>-</MutedValue>}
+                            </td>
+                            <td className="order-details-num tabular-nums">
+                              {fmtKg(item.netKg)}
+                            </td>
+                            <td className="order-details-num tabular-nums">
+                              {item.cones !== null && item.cones > 0
+                                ? fmtInt(item.cones)
+                                : "-"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+              {pendingSection}
+              <section className="order-details-section" aria-label="Items">
+                <h2 className="order-details-section-title">Items</h2>
+                <div className="order-details-table-wrap">
+                  <table className="order-details-table order-details-items-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="order-details-index">
+                          #
+                        </th>
+                        <th scope="col">Denier / quality</th>
+                        <th scope="col">Color</th>
+                        <th scope="col">Job worker</th>
+                        <th scope="col" className="order-details-num">
+                          Target weight (kg)
+                        </th>
+                        <th scope="col" className="order-details-num">
+                          Target cones
+                        </th>
+                        <th scope="col">Item note</th>
+                        {multiLine && <th scope="col">Status</th>}
+                        {multiLine && (
+                          <th scope="col" className="order-details-actions-col">
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lines.map((line, index) => (
+                        <tr key={line.id}>
+                          <td className="order-details-index tabular-nums">
+                            {index + 1}
+                          </td>
+                          <td>{line.denier}</td>
+                          <td>
+                            {line.colorId === null
+                              ? "Undyed / Raw"
+                              : (line.colorName ?? "")}
+                          </td>
+                          <td>
+                            {line.jobWorkerId === null ? (
+                              <MutedValue>Not set</MutedValue>
+                            ) : (
+                              (line.jobWorkerName ?? "")
+                            )}
+                          </td>
+                          <td className="order-details-num tabular-nums">
+                            {line.targetKg === null ? (
+                              <MutedValue>Not set</MutedValue>
+                            ) : (
+                              fmtKg(line.targetKg)
+                            )}
+                          </td>
+                          <td className="order-details-num tabular-nums">
+                            {line.targetCones === null ? (
+                              <MutedValue>Not set</MutedValue>
+                            ) : (
+                              fmtInt(line.targetCones)
+                            )}
+                          </td>
+                          <td className="order-details-note">
+                            {line.notes ? (
+                              <span className="whitespace-pre-wrap wrap-anywhere">
+                                {line.notes}
+                              </span>
+                            ) : (
+                              <MutedValue>-</MutedValue>
+                            )}
+                          </td>
+                          {multiLine && (
+                            <td>
+                              {line.status !== order.status ? (
+                                <Status
+                                  status={line.status}
+                                  reason={line.statusReason}
+                                  at={line.statusChangedAt}
+                                />
+                              ) : (
+                                <MutedValue>-</MutedValue>
+                              )}
+                            </td>
+                          )}
+                          {multiLine && (
+                            <td className="order-details-actions-col">
+                              <MoreMenu
+                                items={lineMoreItems(line, index)}
+                                label={`More actions for item ${index + 1}`}
+                                disabled={disabled}
+                              />
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </section>
+            <footer className="order-details-footer">
+              <Button
+                variant="destructive-outline"
+                disabled={disabled}
+                onClick={() => void remove()}
+              >
+                <Trash aria-hidden="true" />
+                Delete order
+              </Button>
+              <div className="order-details-footer-actions">{actions}</div>
+            </footer>
+          </div>
+          {dialog}
+        </DialogContent>
+      </Dialog>
+    );
+  }
   return (
     <WorkPage
       id="order-details"
@@ -870,25 +1441,7 @@ export function OrderDetailsPage({
       actions={actions}
       actionsClassName="job-detail-footer"
     >
-      {error && (
-        <ScreenNotice
-          tone="error"
-          action={
-            conflict ? (
-              <LoadingButton
-                variant="outline"
-                size="sm"
-                loading={busy}
-                onClick={() => void reload()}
-              >
-                Reload order
-              </LoadingButton>
-            ) : undefined
-          }
-        >
-          {error}
-        </ScreenNotice>
-      )}
+      {errorNotice}
       <section className="ui-surface job-summary" aria-label="Order summary">
         <div className="job-summary-head">
           <div className="job-summary-lead">
@@ -1071,49 +1624,7 @@ export function OrderDetailsPage({
           </ul>
         )}
       </section>
-      {pending && (
-        <section
-          className="ui-surface job-detail-section"
-          aria-label={pending.label}
-        >
-          <h2 className="job-detail-title">{pending.label}</h2>
-          {pending.target === "order" &&
-            (pending.status === "cancelled" ||
-              pending.status === "completed") &&
-            pendingKg > 0 && (
-              <ScreenNotice tone="warning">
-                {orderPendingWarning(
-                  pendingKg,
-                  pending.status === "cancelled" ? "cancel" : "complete",
-                )}
-              </ScreenNotice>
-            )}
-          <Field>
-            <FieldLabel htmlFor="order-status-reason">Reason</FieldLabel>
-            <Textarea
-              ref={reasonRef}
-              id="order-status-reason"
-              maxLength={1000}
-              value={reason}
-              disabled={busy}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="e.g. delivered 97 kg and party closed order"
-            />
-          </Field>
-          <div className="job-inline-actions">
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setPending(null)}
-            >
-              Cancel
-            </Button>
-            <LoadingButton loading={busy} disabled={conflict} onClick={submit}>
-              {pending.target === "reason" ? "Save reason" : pending.label}
-            </LoadingButton>
-          </div>
-        </section>
-      )}
+      {pendingSection}
       <section className="job-section">
         <h2 className="job-detail-title">Items</h2>
         {lines.map((line, index) => (

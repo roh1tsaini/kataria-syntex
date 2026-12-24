@@ -559,8 +559,8 @@ export async function listOrders(db: Database, query: ListQuery) {
     number: orders.number,
   }[sort];
   const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
-  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%e %b %Y'), ''))`;
-  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%e %b %Y'), ''))`;
+  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
+  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
   const base = and(
     eq(orders.companyId, query.companyId),
     isNull(orders.deletedAt),
@@ -756,8 +756,8 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
     number: orders.number,
   }[sort];
   const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
-  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%e %b %Y'), ''))`;
-  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%e %b %Y'), ''))`;
+  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
+  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
   const base = and(
     eq(orders.companyId, query.companyId),
     isNull(orders.deletedAt),

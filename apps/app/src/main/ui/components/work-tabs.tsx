@@ -1063,6 +1063,33 @@ export function WorkTabBar({
                   </Menu.Group>
                 );
               })}
+              {supportsWhatsAppTab() && (
+                <Menu.Group>
+                  <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
+                    Desktop
+                  </Menu.GroupLabel>
+                  <Menu.Item
+                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-sm) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
+                    onClick={() => {
+                      if (tabWorkBlocked()) return;
+                      const state = useWorkTabs.getState();
+                      const existing = state.tabs.find(isWhatsAppTab);
+                      if (!existing && atTabLimit) {
+                        toast.info("No room for more tabs", {
+                          description: "Close a tab to open another.",
+                        });
+                        return;
+                      }
+                      state.openWhatsApp();
+                      navigate(WHATSAPP_TAB_PATH);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <WhatsAppLogo aria-hidden="true" />
+                    WhatsApp
+                  </Menu.Item>
+                </Menu.Group>
+              )}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>
@@ -1732,7 +1759,6 @@ const WorkTabPage = memo(function WorkTabPage({
         id={paneId(tab.id)}
         role="tabpanel"
         aria-labelledby={tabId(tab.id)}
-        tabIndex={0}
         hidden={!visible}
         inert={!visible || occluded}
         aria-hidden={occluded ? "true" : undefined}

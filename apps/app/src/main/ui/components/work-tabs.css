@@ -394,8 +394,10 @@
   overscroll-behavior: contain;
   contain: style;
 }
-/* Panes fill the workspace edge to edge, so their ring sits inside. */
-.shell-tab-pane:focus-visible {
+/* Only the WhatsApp canvas pane takes keyboard focus (the F6 loop). Regular
+   work tab panes hold focusable page controls and are not tab stops, so the
+   rounded work area never draws a ring around the whole page. */
+.shell-tab-pane-whatsapp:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: calc(-1 * var(--focus-outline-w));
 }
@@ -724,6 +726,16 @@
   display: block;
   object-fit: contain;
   pointer-events: none;
+}
+.shell-nav-link .whatsapp-logo {
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+  flex-shrink: 0;
+}
+.ui-menu-item .whatsapp-logo {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
 }
 /* Fades in after the skeleton delay, so quick switches never flash it. */
 .whatsapp-pane-opening {

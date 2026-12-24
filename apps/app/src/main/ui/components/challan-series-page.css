@@ -1,12 +1,24 @@
-/* Series settings is a dedicated work page. Wide keeps the Settings
-   master-detail frame: the series list stays on the left, with the selected
-   series on the right. A phone keeps the series picker above the editor and
-   Save in the pinned bottom action bar. */
+/* Challan series opens as a Settings-style window on wide layouts: a framed
+   rail-and-pane dialog with the series list on the left, the editor on the
+   right and a pinned action footer. A phone keeps the dedicated work page with
+   the series picker above the editor and Save in the bottom action bar. */
+
+.challan-series-dialog-title {
+  color: var(--foreground);
+}
+
+.challan-series-dialog .settings-dialog-section-title {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
 .challan-series-navigation {
   gap: var(--space-4);
 }
 
-.challan-series-layout .settings-nav-item {
+.challan-series-nav-item {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -36,19 +48,48 @@
   align-self: flex-start;
 }
 
+.challan-series-main {
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-dialog-pane.challan-series-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+}
+
+.challan-series-intro {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
 .challan-series-selected {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
-.challan-series-selected-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+.challan-series-summary {
+  display: grid;
   gap: var(--space-3);
+  padding: var(--surface-padding) var(--space-grid);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
 }
 
-.challan-series-selected-title {
+.challan-series-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.challan-series-title {
   margin: 0;
   color: var(--foreground);
   font-family: var(--font-heading);
@@ -59,43 +100,157 @@
   overflow-wrap: anywhere;
 }
 
+.challan-series-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.challan-series-code {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-6);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.challan-series-remove {
+  margin-inline-start: auto;
+}
+
+.challan-series-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.challan-series-fact {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-0-5);
+}
+
+.challan-series-fact-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.challan-series-fact-value {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.challan-series-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.challan-series-section + .challan-series-section {
+  padding-top: var(--space-4);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.challan-series-section-title {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-body);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+}
+
 .challan-series-fields {
   display: grid;
   gap: var(--space-3);
 }
 
+.challan-series-preview {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--muted);
+}
+
+.challan-series-preview-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.challan-series-preview-value {
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  line-height: var(--leading-heading);
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
 .challan-series-reset {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   color: var(--foreground);
   cursor: pointer;
   font-size: var(--text-body);
 }
 
+.challan-series-reset-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.challan-series-reset-hint {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.challan-series-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.challan-series-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--overlay-padding);
+  border-top: var(--border-w) solid var(--border);
+  background: var(--popover);
+}
+
 @media (min-width: 768px) {
-  /* The rail holds the series list beside the pane and stays put while the
-     page scrolls, so the selected series never slides out of reach. */
-  .challan-series-layout {
-    display: grid;
-    align-items: start;
-    grid-template-columns: fit-content(260px) minmax(0, 1fr);
+  .challan-series-navigation {
+    gap: var(--space-4);
   }
 
-  .challan-series-layout .settings-dialog-navigation {
-    position: sticky;
-    top: 0;
-  }
-
-  .challan-series-layout .challan-series-add {
+  .challan-series-navigation .challan-series-add {
     align-self: stretch;
     justify-content: flex-start;
-  }
-
-  .challan-series-pane {
-    min-width: 0;
-    padding-block: var(--space-4) var(--space-8);
-    padding-inline-start: var(--overlay-padding);
   }
 }
 
@@ -122,14 +277,9 @@
   }
 
   .challan-series-phone .challan-series-preview {
-    display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-3);
-    border-radius: var(--radius-control);
-    background: var(--muted);
   }
 
   .challan-series-phone .challan-series-preview > span {

@@ -52,7 +52,7 @@ import {
 } from "@/ui/components/register-sections";
 import { Button } from "@/ui/components/ui/button";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 // The skeleton's classes live in the shell's own stylesheets, which load
 // with the lazy app-shell and page chunks. Self-importing them keeps the
 // boot skeleton styled from its first paint instead of flashing unstyled.
@@ -92,6 +92,42 @@ type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
  * real title and a disabled copy of its real primary action, so the header
  * the boot paints is the header the page lands on.
  */
+function StaticPageActions({
+  more,
+  action,
+}: {
+  more?: string;
+  action?: { icon: React.ComponentType<{ className?: string }>; label: string };
+}) {
+  const Icon = action?.icon;
+  if (!more && !(action && Icon)) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {more && (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          shape="circle"
+          aria-label={more}
+          title={more}
+          disabled
+        >
+          <Ellipsis aria-hidden />
+        </Button>
+      )}
+      {action && Icon && (
+        <PagePrimaryAction
+          type="button"
+          disabled
+          icon={<Icon aria-hidden />}
+          label={action.label}
+        />
+      )}
+    </div>
+  );
+}
+
 function StaticPageHeader({
   title,
   more,
@@ -103,39 +139,17 @@ function StaticPageHeader({
   /** The loaded page's primary action: its real icon and label, disabled. */
   action?: { icon: React.ComponentType<{ className?: string }>; label: string };
 }) {
-  const Icon = action?.icon;
   // The skeleton holds the action through the same component the page uses: on
   // a phone that means the floating capsule is in its final place, label and
   // size from the first paint, waiting in the shell's host for the rows. A bare
   // header capsule left the host empty until the page mounted, so the action
   // jumped in after the register had already painted.
-  const capsule = action && Icon && (
-    <PagePrimaryAction
-      type="button"
-      disabled
-      icon={<Icon aria-hidden />}
-      label={action.label}
+  return (
+    <PageHeader
+      title={title}
+      action={<StaticPageActions more={more} action={action} />}
     />
   );
-  const headerAction = more ? (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        shape="circle"
-        aria-label={more}
-        title={more}
-        disabled
-      >
-        <Ellipsis aria-hidden />
-      </Button>
-      {capsule}
-    </div>
-  ) : (
-    capsule
-  );
-  return <PageHeader title={title} action={headerAction} />;
 }
 
 /**
@@ -688,19 +702,22 @@ function OrdersSkeleton() {
 }
 
 function JobWorkSkeleton() {
+  const wide = useWideLayout();
+  const actions = (
+    <StaticPageActions
+      more="More job work actions"
+      action={{ icon: Plus, label: "New Job Work Challan" }}
+    />
+  );
   return (
     <PageLayout role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
-        more="More job work actions"
-        action={{ icon: Plus, label: "New Job Work Challan" }}
+        more={wide ? undefined : "More job work actions"}
+        action={
+          wide ? undefined : { icon: Plus, label: "New Job Work Challan" }
+        }
       />
-      {/* The two section chips are the loaded page's own tabs, disabled: the
-       * register below is the sent one, the tab the route opens on. */}
-      <div className="section-chips" aria-hidden>
-        <span className="section-chip">Sent</span>
-        <span className="section-chip">Received</span>
-      </div>
       <MetricStrip
         className="register-summary"
         label="Send summary"
@@ -717,7 +734,14 @@ function JobWorkSkeleton() {
           searchLabel="Search job work challans"
           placeholder="Search challan no, worker, lot or box"
           sortLabel="Sent: Date: newest first"
+          actions={wide ? actions : undefined}
         />
+        {/* The two section chips are the loaded page's own tabs, disabled: the
+         * register below is the sent one, the tab the route opens on. */}
+        <div className="section-chips register-section-chips" aria-hidden>
+          <span className="section-chip">Sent</span>
+          <span className="section-chip">Received</span>
+        </div>
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="jobWorkSend"
@@ -885,25 +909,18 @@ function MastersSkeleton() {
   // The route skeleton wears the row shape the addressed list paints, so the
   // handoff to the loaded page never changes the columns or the card layout.
   const rowLayout = masterListRowLayout(list.kind);
+  const wide = useWideLayout();
+  const actions = (
+    <StaticPageActions action={{ icon: Plus, label: `Add ${list.singular}` }} />
+  );
   return (
     <PageLayout role="status" aria-label="Loading Masters…">
       <StaticPageHeader
         title="Masters"
-        action={{ icon: Plus, label: `Add ${list.singular}` }}
+        action={
+          wide ? undefined : { icon: Plus, label: `Add ${list.singular}` }
+        }
       />
-      <nav aria-hidden aria-label="Master lists">
-        <div className="section-chips master-list-nav">
-          {MASTER_LISTS.map((item) => (
-            <span
-              key={item.kind}
-              className="section-chip"
-              aria-current={item.kind === list.kind ? "page" : undefined}
-            >
-              {item.label}
-            </span>
-          ))}
-        </div>
-      </nav>
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
           showFilters={false}
@@ -912,7 +929,21 @@ function MastersSkeleton() {
           searchLabel={MASTER_SEARCH[list.kind]}
           placeholder={MASTER_SEARCH[list.kind]}
           sortLabel="Name: A to Z"
+          actions={wide ? actions : undefined}
         />
+        <nav aria-hidden aria-label="Master lists">
+          <div className="section-chips register-section-chips master-list-nav">
+            {MASTER_LISTS.map((item) => (
+              <span
+                key={item.kind}
+                className="section-chip"
+                aria-current={item.kind === list.kind ? "page" : undefined}
+              >
+                {item.label}
+              </span>
+            ))}
+          </div>
+        </nav>
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton
             kind={rowLayout.skeletonKind}

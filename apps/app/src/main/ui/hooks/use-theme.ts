@@ -108,6 +108,15 @@ let contrastColor = parseContrastColor(read(CONTRAST_COLOR_KEY));
 let theme: Theme = resolveTheme(preference, systemMode.matches);
 let modeTransitionTimeout: ReturnType<typeof setTimeout> | undefined;
 let activeModeAnimations: Animation[] = [];
+type ViewTransitionLike = {
+  finished: Promise<void>;
+  skipTransition: () => void;
+};
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => ViewTransitionLike;
+};
+let activeViewTransition: ViewTransitionLike | undefined;
+let modeTransitionToken = 0;
 
 function emit() {
   listeners.forEach((listener) => listener());
@@ -178,6 +187,16 @@ function stopModeAnimations() {
   activeModeAnimations.forEach((animation) => animation.cancel());
   activeModeAnimations = [];
   modeTransitionTimeout = undefined;
+  modeTransitionToken += 1;
+  const transition = activeViewTransition;
+  activeViewTransition = undefined;
+  if (transition) {
+    try {
+      transition.skipTransition();
+    } catch {
+      // The transition already finished or was skipped.
+    }
+  }
 }
 
 function paletteColors(element: Element, names: readonly string[]) {
@@ -209,6 +228,33 @@ function applyThemeWithMotion() {
     typeof CSS !== "undefined" &&
     typeof CSS.registerProperty === "function" &&
     typeof root.animate === "function";
+  const startViewTransition = (document as ViewTransitionDocument)
+    .startViewTransition;
+
+  // A view transition snapshots the outgoing page and crossfades it into the
+  // incoming one on the compositor. It avoids interpolating every semantic
+  // color token on every element, which is what made the old switch stutter
+  // on large registers.
+  if (canAnimate && typeof startViewTransition === "function") {
+    stopModeAnimations();
+    const token = ++modeTransitionToken;
+    root.toggleAttribute("data-mode-transition", true);
+    try {
+      const transition = startViewTransition.call(document, () => {
+        apply();
+      });
+      activeViewTransition = transition;
+      void transition.finished.finally(() => {
+        if (token !== modeTransitionToken) return;
+        activeViewTransition = undefined;
+        root.removeAttribute("data-mode-transition");
+        syncThemeBackground();
+      });
+      return;
+    } catch {
+      root.removeAttribute("data-mode-transition");
+    }
+  }
 
   // Capture live colors before cancelling the old motion: this lets a quick
   // reverse start at exactly the color already visible on screen.
@@ -318,7 +364,9 @@ systemMode.addEventListener("change", () => {
 
 function cancelModeTransition() {
   const hadMotion =
-    activeModeAnimations.length > 0 || modeTransitionTimeout !== undefined;
+    activeModeAnimations.length > 0 ||
+    modeTransitionTimeout !== undefined ||
+    activeViewTransition !== undefined;
   stopModeAnimations();
   document.documentElement.removeAttribute("data-mode-transition");
   // Land on the destination palette immediately instead of easing there.

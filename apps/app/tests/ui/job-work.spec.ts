@@ -69,7 +69,7 @@ function isoDate(iso: string): Date {
 /** The day text the date field shows for a stored ISO day, mirroring fmtDay. */
 const DAY_TEXT_FORMAT = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
-  month: "short",
+  month: "2-digit",
   year: "numeric",
 });
 
@@ -146,8 +146,8 @@ async function setDueDate(
   );
   const dayLabel = new Intl.DateTimeFormat("en-IN", {
     weekday: "long",
-    day: "numeric",
-    month: "long",
+    day: "2-digit",
+    month: "2-digit",
     year: "numeric",
   }).format(target);
   await sheet.getByRole("button", { name: dayLabel, exact: true }).click();
@@ -969,11 +969,17 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
   isMobile,
 }) => {
   await page.goto("/job-work");
-  await chooseMoreAction(page, "More job work actions", "Series settings");
-  // Both layouts open the dedicated work page.
+  await chooseMoreAction(page, "More job work actions", "Challan series");
+  // Both layouts open the series editor; wide keeps the register painted
+  // behind the dialog.
   const seriesPage = page.locator('[data-work-page="challan-series"]');
   await expect(seriesPage).toBeVisible();
   await expect(page).toHaveURL(/task=series/);
+  if (!isMobile) {
+    const register = page.locator(".work-page-host").first();
+    await expect(register).not.toHaveAttribute("hidden");
+    await expect(register.locator(".page-title")).toHaveText("Job work");
+  }
   if (isMobile) {
     await seriesPage
       .getByRole("combobox", { name: "Challan series", exact: true })
@@ -985,22 +991,25 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
       .click();
   }
   await expect(
-    seriesPage.getByText("Job Work Challan (JW1)", { exact: true }).first(),
+    seriesPage.getByRole("heading", {
+      name: "Job Work Challan",
+      exact: true,
+    }),
   ).toBeVisible();
   const prefix = seriesPage.getByLabel("Prefix for JW1", { exact: true });
   const suffix = seriesPage.getByLabel("Suffix for JW1", { exact: true });
   await expect(prefix).toHaveValue("JW1");
   await expect(suffix).toHaveValue("");
-  await expect(
-    seriesPage.getByText("Preview: JW1-4", { exact: true }),
-  ).toBeVisible();
+  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
+    "JW1-4",
+  );
   await prefix.fill("KS/");
   await suffix.fill("/26");
-  await expect(
-    seriesPage.getByText("Preview: KS/4/26", { exact: true }),
-  ).toBeVisible();
+  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
+    "KS/4/26",
+  );
   await seriesPage
-    .getByRole("button", { name: "Save settings", exact: true })
+    .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await expect(seriesPage).toBeHidden();
   await expect(page).not.toHaveURL(/task=series/);
@@ -1033,12 +1042,17 @@ test("the phone send island offers Add & next on a new direct row and keeps an i
   await expect(
     sheet.getByRole("button", { name: "Add & next", exact: true }),
   ).toBeVisible();
-  // An invalid draft keeps the island open with its field errors.
+  // An invalid draft keeps the island open and shows its first problem as a
+  // toast instead of shifting the sheet with inline error text.
   await sheet.getByLabel("Gross weight", { exact: true }).fill("4");
   await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
   await expect(sheet).toBeVisible();
+  const lot = sheet.getByLabel("Lot number", { exact: true });
+  await expect(lot).toHaveAttribute("aria-invalid", "true");
   await expect(
-    sheet.getByText("Enter a lot number or box number."),
+    page.locator(".toast-slot", {
+      hasText: "Enter a lot number or box number.",
+    }),
   ).toBeVisible();
 });
 

@@ -33,13 +33,9 @@ import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Input } from "@/ui/components/ui/input";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/ui/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import "@/ui/styles/device-approval.css";
 
 const CODE_PLACEHOLDER = "XXXX-XXXX-XXXX-XXXX";
@@ -172,7 +168,9 @@ export function CodeEntryForm({
       setApproved(result);
       onSubStepChange(false);
     } catch (err) {
-      setError(friendlyError(err));
+      const message = friendlyError(err);
+      setError(message);
+      notifyFormErrors(message);
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -353,7 +351,6 @@ export function CodeEntryForm({
                         setError(null);
                       }}
                       error={error}
-                      describedBy={`${id}-error`}
                     />
                     <FieldDescription>
                       Read these from the login code on the other device.
@@ -400,7 +397,7 @@ export function CodeEntryForm({
                 spellCheck={false}
                 enterKeyHint="done"
                 aria-invalid={!!error}
-                aria-describedby={error ? `${id}-error` : `${id}-help`}
+                aria-describedby={`${id}-help`}
               />
               <FieldDescription id={`${id}-help`}>
                 Use the 16-character code below the QR on the other device’s
@@ -448,7 +445,6 @@ export function CodeEntryForm({
                 )}
               </dl>
             ))}
-          {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
           {!approveInBar && (!scanned || requestReady) && (
             <LoadingButton
               type="submit"

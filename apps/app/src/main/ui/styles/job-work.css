@@ -96,7 +96,7 @@
   min-width: 0;
   background: var(--muted);
   padding: var(--space-grid);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-surface);
 }
 .job-weight-summary span {
   display: grid;
@@ -689,7 +689,7 @@
     min-width: calc(88px * var(--text-scale));
   }
   .entry-col-picker {
-    min-width: calc(141px * var(--text-scale));
+    min-width: calc(170px * var(--text-scale));
   }
   .entry-col-num {
     min-width: calc(100px * var(--text-scale));
@@ -699,6 +699,30 @@
   }
   .entry-col-note {
     min-width: calc(150px * var(--text-scale));
+  }
+  /* The challan table carries eleven columns, so its tracks step down a
+     little to keep the whole table inside the frame at 1440px while the
+     order table keeps the wider picker track. */
+  .challan-entry-table .entry-col-code {
+    min-width: calc(80px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-picker {
+    min-width: calc(170px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-num {
+    min-width: calc(92px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-count {
+    min-width: calc(70px * var(--text-scale));
+  }
+  /* The challan table's weight headings wrap at word boundaries so the
+     eleven columns stay inside the frame at 1440px instead of forcing the
+     table wider than its wrap. */
+  .challan-entry-table thead th {
+    white-space: normal;
+    line-height: var(--leading-heading);
+    vertical-align: bottom;
+    overflow-wrap: break-word;
   }
   /* A quiet asterisk marks a required column; the header text already names
    * the field, so the mark stays decorative. */
@@ -959,11 +983,6 @@
     resize: none;
   }
 
-  /* An inline FieldError stays crisp and compact directly under its input. */
-  .entry-table td [data-slot="field-error"] {
-    margin-top: var(--space-1);
-  }
-
   /* Numeric entries and numeric cells read right-aligned on tabular figures. */
   .entry-table td input[type="number"],
   .entry-table td .entry-cell-num {
@@ -1071,13 +1090,13 @@
     width: 4%;
   }
   .order-entry-table th:nth-child(2) {
-    width: 18%;
+    width: 19%;
   }
   .order-entry-table th:nth-child(3) {
-    width: 16%;
+    width: 18%;
   }
   .order-entry-table th:nth-child(4) {
-    width: 16%;
+    width: 17%;
   }
   .order-entry-table th:nth-child(5) {
     width: 12%;

@@ -199,7 +199,9 @@ test("date filters narrow the Job Worker Balance tab", async ({
       .getByRole("menuitemradio", { name: "Custom range…", exact: true })
       .click();
     const customDates = period.locator(".register-filter-custom-dates");
-    const today = new Date().toISOString().slice(0, 10);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const [year, month, day] = todayIso.split("-");
+    const today = `${day}/${month}/${year}`;
     await customDates.getByLabel("From date", { exact: true }).fill(today);
     await customDates.getByLabel("To date", { exact: true }).fill(today);
   }

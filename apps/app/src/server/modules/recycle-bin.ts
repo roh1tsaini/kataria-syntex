@@ -217,7 +217,7 @@ export async function listRecycleBinPage(
     ' · ordered ',
     ${orders.date},
     ' ',
-    date_format(${orders.date}, '%e %b %Y')
+    date_format(${orders.date}, '%d/%m/%Y')
   )`;
   const ordersBase = and(
     isNotNull(orders.deletedAt),
@@ -244,7 +244,7 @@ export async function listRecycleBinPage(
   end`;
   const opTitleLower = sql<string>`lower(${opTitleExpr})`;
   const opNetKgExpr = sql`json_extract(${operationRecords.data}, '$.totalNetKg')`;
-  const opDescExpr = sql<string>`concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.date')), ''), ' ', coalesce(date_format(json_unquote(json_extract(${operationRecords.data}, '$.date')), '%e %b %Y'), ''), ' · ', coalesce(${opNetKgExpr}, ''), ' kg')`;
+  const opDescExpr = sql<string>`concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.date')), ''), ' ', coalesce(date_format(json_unquote(json_extract(${operationRecords.data}, '$.date')), '%d/%m/%Y'), ''), ' · ', coalesce(${opNetKgExpr}, ''), ' kg')`;
   const opsBase = and(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),

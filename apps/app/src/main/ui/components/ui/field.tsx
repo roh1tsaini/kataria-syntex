@@ -53,30 +53,4 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
   );
 }
 
-function FieldError({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<"div">) {
-  if (!children) {
-    return null;
-  }
-
-  return (
-    <div
-      // Polite, not assertive: a form with several problems reports each one
-      // in turn instead of every message cutting off the last.
-      role="status"
-      data-slot="field-error"
-      className={cn(
-        "text-(length:--text-meta) leading-normal font-medium wrap-anywhere text-destructive",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-}
-
-export { Field, FieldLabel, FieldDescription, FieldError };
+export { Field, FieldLabel, FieldDescription };

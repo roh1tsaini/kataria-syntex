@@ -259,10 +259,11 @@ test("a rejected code keeps the entry and starts no new request", async ({
   await code.fill(DEMO_CODE);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
-    page.getByText("That code was not accepted. Check it and try again.", {
-      exact: true,
+    page.locator(".toast-slot", {
+      hasText: "That code was not accepted. Check it and try again.",
     }),
   ).toBeVisible();
+  await expect(code).toHaveAttribute("aria-invalid", "true");
   await expect(code).toHaveValue(DEMO_CODE);
   expect(starts).toBe(1);
   await expectNeutralCopy(page);
@@ -418,9 +419,13 @@ test("an uncertain start retries the same request identity", async ({
   });
   await identifier.fill("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(identifier).toHaveAccessibleDescription(
-    "Could not reach the server. Check your connection and try again.",
-  );
+  await expect(
+    page.locator(".toast-slot", {
+      hasText:
+        "Could not reach the server. Check your connection and try again.",
+    }),
+  ).toBeVisible();
+  await expect(identifier).toHaveAttribute("aria-invalid", "true");
   await expect(identifier).toHaveValue("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByLabel("Code", { exact: true })).toBeVisible();

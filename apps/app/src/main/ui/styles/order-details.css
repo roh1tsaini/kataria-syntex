@@ -1,0 +1,168 @@
+/* Order details opens as a Settings-style window on wide layouts: a framed
+   header, one scrolling pane of tables and a pinned footer with the order
+   actions. Phone keeps the work page and its fact cards. */
+
+.order-details-dialog .settings-dialog-section-title {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.order-details-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.settings-dialog-pane.order-details-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+}
+
+.order-details-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.order-details-section-title {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-body);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+}
+
+.order-details-table-wrap {
+  overflow-x: auto;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.order-details-table {
+  --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: left;
+}
+
+.dark .order-details-table {
+  --table-head-surface: color-mix(in srgb, var(--foreground) 6%, var(--card));
+}
+
+.order-details-table th,
+.order-details-table td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.order-details-table thead th {
+  height: var(--table-head-h);
+  border-bottom: var(--border-w) solid var(--border);
+  background: var(--table-head-surface);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  font-weight: 500;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.order-details-table tbody tr + tr > th,
+.order-details-table tbody tr + tr > td {
+  border-top: var(--border-w) solid var(--border);
+}
+
+.order-details-table tbody th {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.order-details-facts-table th {
+  width: 1%;
+  min-width: 160px;
+}
+
+.order-details-facts-table td {
+  color: var(--foreground);
+}
+
+.order-details-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.order-details-index {
+  width: 1%;
+  color: var(--muted-foreground);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.order-details-note {
+  min-width: 160px;
+  max-width: 320px;
+}
+
+.order-details-actions-col {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.order-details-handoffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.order-details-empty {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.order-details-empty-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.order-details-pending {
+  margin: 0;
+}
+
+.order-details-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--overlay-padding);
+  border-top: var(--border-w) solid var(--border);
+  background: var(--popover);
+}
+
+.order-details-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}

@@ -193,14 +193,19 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         form.getByRole("region", { name: "Item 1", exact: true }),
       ).toHaveCount(0);
-      // Submitting an empty item list puts the group error on Add item and
-      // focuses it, once the party is chosen.
+      // Submitting an empty item list shows the error as a toast, marks Add
+      // item invalid, and focuses it, once the party is chosen.
       await form.getByRole("combobox", { name: "Party", exact: true }).click();
       await page.getByRole("option", { name: /Shah Textiles/ }).click();
       await form
         .getByRole("button", { name: "Save order", exact: true })
         .click();
-      await expect(form.getByText("Add at least one item.")).toBeVisible();
+      await expect(
+        page.locator(".toast-slot", { hasText: "Add at least one item." }),
+      ).toBeVisible();
+      await expect(
+        form.getByRole("button", { name: "Add item", exact: true }),
+      ).toHaveAttribute("aria-invalid", "true");
       await expect(
         form.getByRole("button", { name: "Add item", exact: true }),
       ).toBeFocused();
@@ -223,7 +228,14 @@ for (const theme of ["light", "dark"] as const) {
       await sheet
         .getByRole("button", { name: "Add item", exact: true })
         .click();
-      await expect(sheet.getByText("Choose a denier or quality")).toBeVisible();
+      await expect(
+        page.locator(".toast-slot", {
+          hasText: "Choose a denier or quality",
+        }),
+      ).toBeVisible();
+      await expect(
+        sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
+      ).toHaveAttribute("aria-invalid", "true");
       await sheet
         .getByRole("combobox", { name: "Denier / quality", exact: true })
         .click();
@@ -243,7 +255,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("option", { name: "75/36", exact: true }).click();
       await saveRowSheet(sheet, "Add item");
       // Both committed items render as cards with their own Edit and Remove,
-      // and the first commit cleared the empty-list error.
+      // and the first commit cleared the empty-list error highlight.
       const firstItem = form.getByRole("region", {
         name: "Item 1",
         exact: true,
@@ -258,7 +270,9 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         form.getByRole("region", { name: "Item 2", exact: true }),
       ).toContainText("75/36");
-      await expect(form.getByText("Add at least one item.")).toHaveCount(0);
+      await expect(
+        form.getByRole("button", { name: "Add item", exact: true }),
+      ).not.toHaveAttribute("aria-invalid", "true");
     } else {
       await form.getByRole("button", { name: "Add item" }).click();
     }
@@ -281,6 +295,7 @@ for (const theme of ["light", "dark"] as const) {
 test("partially completed order retains both cancellation choices", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const result = (await (
     await demoApi.request("/api/orders?company=demo-company&status=in_progress")
@@ -321,12 +336,27 @@ test("partially completed order retains both cancellation choices", async ({
   await expect(summary.locator(".job-summary-lead")).toContainText(
     /Completed .+ · Party cancelled remaining/,
   );
-  await expect(summary.locator(".job-remarks")).toContainText("Status reason");
-  await expect(summary.locator(".job-remarks")).toContainText(
-    "Party cancelled remaining",
-  );
-  await expect(detail.locator(".job-batch").nth(0)).not.toContainText("Status");
-  await expect(detail.locator(".job-batch").nth(1)).toContainText("Cancelled");
+  if (isMobile) {
+    await expect(summary.locator(".job-remarks")).toContainText(
+      "Status reason",
+    );
+    await expect(summary.locator(".job-remarks")).toContainText(
+      "Party cancelled remaining",
+    );
+    await expect(detail.locator(".job-batch").nth(0)).not.toContainText(
+      "Status",
+    );
+    await expect(detail.locator(".job-batch").nth(1)).toContainText(
+      "Cancelled",
+    );
+  } else {
+    await expect(
+      detail.getByRole("row", { name: /Status reason/ }),
+    ).toContainText("Party cancelled remaining");
+    const itemRows = detail.locator(".order-details-items-table tbody tr");
+    await expect(itemRows.nth(0)).not.toContainText("Status");
+    await expect(itemRows.nth(1)).toContainText("Cancelled");
+  }
 });
 
 test("Home leads with orders and opens order details", async ({
@@ -435,14 +465,28 @@ test("creates an order with two lines in the entered order", async ({
     summary.getByText("Order target", { exact: true }),
   ).toBeVisible();
   await expect(summary.locator(".job-summary-value")).toHaveText("100 kg");
-  await expect(detail.locator(".job-batch").nth(0)).toContainText("150/48");
-  await expect(detail.locator(".job-batch").nth(0)).toContainText("60 cones");
-  await expect(detail.locator(".job-batch").nth(0)).not.toContainText("Status");
-  await expect(detail.locator(".job-batch").nth(1)).toContainText("75/36");
-  await expect(detail.locator(".job-batch").nth(1)).toContainText(
-    "Undyed / Raw",
-  );
-  await expect(detail.locator(".job-batch").nth(1)).not.toContainText("Status");
+  if (isMobile) {
+    await expect(detail.locator(".job-batch").nth(0)).toContainText("150/48");
+    await expect(detail.locator(".job-batch").nth(0)).toContainText("60 cones");
+    await expect(detail.locator(".job-batch").nth(0)).not.toContainText(
+      "Status",
+    );
+    await expect(detail.locator(".job-batch").nth(1)).toContainText("75/36");
+    await expect(detail.locator(".job-batch").nth(1)).toContainText(
+      "Undyed / Raw",
+    );
+    await expect(detail.locator(".job-batch").nth(1)).not.toContainText(
+      "Status",
+    );
+  } else {
+    const itemRows = detail.locator(".order-details-items-table tbody tr");
+    await expect(itemRows.nth(0)).toContainText("150/48");
+    await expect(itemRows.nth(0)).toContainText("60");
+    await expect(itemRows.nth(0)).not.toContainText("Status");
+    await expect(itemRows.nth(1)).toContainText("75/36");
+    await expect(itemRows.nth(1)).toContainText("Undyed / Raw");
+    await expect(itemRows.nth(1)).not.toContainText("Status");
+  }
 });
 
 test("uncertain order save resolves without another post", async ({
@@ -528,6 +572,7 @@ test("uncertain order save resolves without another post", async ({
 test("edit conflict reloads, then history restores and recycle bin restores the order", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const result = (await (
     await demoApi.request("/api/orders?company=demo-company")
@@ -562,7 +607,15 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(detail).toBeVisible();
-  await expect(detail.locator(".job-remarks")).toContainText("Changed in test");
+  if (isMobile) {
+    await expect(detail.locator(".job-remarks")).toContainText(
+      "Changed in test",
+    );
+  } else {
+    await expect(detail.getByRole("row", { name: /Notes/ })).toContainText(
+      "Changed in test",
+    );
+  }
   await openOrderAction(page, detail, "Change history");
   const history = page.locator('[data-work-page="order-history"]');
   const edited = history.getByRole("listitem").filter({
@@ -894,15 +947,16 @@ test("due date validation focuses the field and duplicate warning is shown", asy
   await due.fill("01/01/2000");
   await form.getByRole("button", { name: "Save order" }).click();
   await expect(
-    form.getByText("Delivery date cannot be earlier than the order date."),
+    page.locator(".toast-slot", {
+      hasText: "Delivery date cannot be earlier than the order date.",
+    }),
   ).toBeVisible();
+  await expect(due).toHaveAttribute("aria-invalid", "true");
   await expect(due).toBeFocused();
   await expect(form.getByText(/Possible duplicate: ORD-1/)).toBeVisible();
   await form.getByRole("button", { name: "Clear due / delivery date" }).click();
   await expect(due).toHaveValue("");
-  await expect(
-    form.getByText("Delivery date cannot be earlier than the order date."),
-  ).toHaveCount(0);
+  await expect(due).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
@@ -952,8 +1006,11 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
     name: "Due / Delivery date",
   });
   await expect(due).toBeFocused();
+  await expect(due).toHaveAttribute("aria-invalid", "true");
   await expect(
-    form.getByText("Delivery date cannot be earlier than the order date."),
+    page.locator(".toast-slot", {
+      hasText: "Delivery date cannot be earlier than the order date.",
+    }),
   ).toBeVisible();
   await due.click();
   await page
@@ -961,9 +1018,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
     .getByRole("button", { name: "Clear date" })
     .click();
   await expect(due).toHaveValue("");
-  await expect(
-    form.getByText("Delivery date cannot be earlier than the order date."),
-  ).toHaveCount(0);
+  await expect(due).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
@@ -1336,7 +1391,13 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   await expect(
     page.getByRole("button", { name: "Undo", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  if (isMobile) {
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+  } else {
+    await detail
+      .getByRole("button", { name: "Close order", exact: true })
+      .click();
+  }
 
   // On a 320px phone the stacked notifications cover the card, so clear them
   // the way someone would before working the row again.

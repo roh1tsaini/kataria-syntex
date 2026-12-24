@@ -118,7 +118,7 @@ function rowMeta(item: RecycleItem) {
 /**
  * The phone card's facts line reads as one sentence, so a relative word keeps
  * its lowercase after "Deleted" ("Deleted yesterday") while a date is
- * unchanged ("Deleted 19 Nov 2026").
+ * unchanged ("Deleted 19/11/2026").
  */
 function deletedFact(label: string) {
   return `Deleted ${label.charAt(0).toLowerCase()}${label.slice(1)}`;

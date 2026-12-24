@@ -8,8 +8,8 @@ import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import { Button } from "@/ui/components/ui/button";
-import { FieldError } from "@/ui/components/ui/field";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 
 type QrStatus = "idle" | "starting" | "pending" | "expired" | "not_found";
 
@@ -32,7 +32,6 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
   const [result, setResult] = useState<QrLoginStartResult | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [reset, setReset] = useState(0);
-  const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(
     typeof IntersectionObserver === "undefined",
   );
@@ -71,7 +70,6 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
     const usedToken = token;
     startFlight.current = true;
     setStatus("starting");
-    setError(null);
     try {
       const next = await startQrLogin({
         ...(usedToken ? { turnstileToken: usedToken } : {}),
@@ -81,7 +79,7 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
       delay.current = 4000;
     } catch (err) {
       setStatus("idle");
-      setError(friendlyError(err, "Could not start QR sign-in."));
+      notifyFormErrors(friendlyError(err, "Could not start QR sign-in."));
       setToken(null);
       setReset((value) => value + 1);
     } finally {
@@ -131,7 +129,9 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
         } catch (err) {
           if (cancelled) return;
           delay.current = Math.min(delay.current * 2, 60000);
-          setError(friendlyError(err, "Could not check approval. Retrying."));
+          notifyFormErrors(
+            friendlyError(err, "Could not check approval. Retrying."),
+          );
         } finally {
           inFlight.current = false;
         }
@@ -148,7 +148,6 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
   function restart() {
     setResult(null);
     setStatus("idle");
-    setError(null);
     setToken(null);
     setReset((value) => value + 1);
   }
@@ -201,8 +200,6 @@ export function QrLoginPanel({ siteKey }: { siteKey: string | null }) {
             )}
           </>
         )}
-
-      <FieldError>{error}</FieldError>
     </div>
   );
 }

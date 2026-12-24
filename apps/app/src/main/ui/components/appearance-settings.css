@@ -121,7 +121,7 @@
   --text-thumb: 22px;
   --text-track-h: 6px;
   --text-track-rest: color-mix(in srgb, var(--input) 45%, var(--card));
-  --text-tick-rest: color-mix(in srgb, var(--input) 80%, var(--card));
+  container-type: inline-size;
   min-width: 0;
   padding: var(--space-3) var(--space-4) var(--space-4);
   border: var(--border-w) solid var(--border);
@@ -220,43 +220,40 @@
   height: var(--text-thumb);
   margin-top: calc((var(--text-track-h) - var(--text-thumb)) / 2);
   appearance: none;
-  border: 2px solid var(--primary);
+  border: 2px solid var(--card);
   border-radius: var(--radius-full);
-  background: radial-gradient(circle, var(--primary) 0 3px, var(--card) 3.5px);
+  background: var(--primary);
 }
 .text-size-range::-moz-range-thumb {
   box-sizing: border-box;
   width: var(--text-thumb);
   height: var(--text-thumb);
-  border: 2px solid var(--primary);
+  border: 2px solid var(--card);
   border-radius: var(--radius-full);
-  background: radial-gradient(circle, var(--primary) 0 3px, var(--card) 3.5px);
+  background: var(--primary);
 }
-/* Press and hover read through the thumb's own edge and fill, never a halo
-   ring: the design system carries no box-shadow spread on controls. The dot
-   inside the thumb grows on press, and the edge deepens on hover and press. */
+/* Press and hover read through the thumb's own fill, never a halo ring: the
+   design system carries no box-shadow spread on controls. */
 @media (hover: hover) {
   .text-size-range:hover::-webkit-slider-thumb {
-    border-color: var(--primary-hover);
+    background: var(--primary-hover);
   }
   .text-size-range:hover::-moz-range-thumb {
-    border-color: var(--primary-hover);
+    background: var(--primary-hover);
   }
 }
 .text-size-range:active::-webkit-slider-thumb {
-  border-color: var(--primary-active);
-  background: radial-gradient(circle, var(--primary) 0 5px, var(--card) 5.5px);
+  background: var(--primary-active);
 }
 .text-size-range:active::-moz-range-thumb {
-  border-color: var(--primary-active);
-  background: radial-gradient(circle, var(--primary) 0 5px, var(--card) 5.5px);
+  background: var(--primary-active);
 }
 @media (prefers-reduced-motion: no-preference) {
   .text-size-range::-webkit-slider-thumb {
-    transition: border-color var(--duration-fast) var(--ease-out);
+    transition: background-color var(--duration-fast) var(--ease-out);
   }
   .text-size-range::-moz-range-thumb {
-    transition: border-color var(--duration-fast) var(--ease-out);
+    transition: background-color var(--duration-fast) var(--ease-out);
   }
 }
 .text-size-range:focus-visible::-webkit-slider-thumb {
@@ -272,237 +269,75 @@
 .text-size-range:disabled {
   cursor: default;
 }
-/* One mark per 5% stop, longer at the quick sizes, plus a dot above the
-   track at the standard 100%. */
-.text-size-ticks {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.text-size-tick {
-  position: absolute;
-  top: calc(50% + var(--text-track-h) / 2 + var(--space-1));
-  left: calc(
-    var(--text-thumb) / 2 + (100% - var(--text-thumb)) * var(--tick-at)
-  );
-  width: var(--space-0-5);
-  height: var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--text-tick-rest);
-  translate: -50% 0;
-}
-.text-size-tick[data-major] {
-  height: 7px;
-}
-.text-size-tick[data-filled] {
-  background: var(--primary);
-}
-.text-size-tick[data-default]::before {
-  position: absolute;
-  bottom: calc(100% + var(--text-track-h) + var(--space-2));
-  left: 50%;
-  width: var(--space-1);
-  height: var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--muted-foreground);
-  translate: -50% 0;
-  content: "";
-}
 .text-size-presets {
+  --preset-columns: repeat(5, minmax(0, 1fr));
+  --preset-radius: var(--radius-full);
+  --preset-span: 1;
+  --preset-last-span: 1;
   display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(2.75rem * var(--text-scale))), 1fr)
-  );
-  gap: var(--space-inline);
+  grid-template-columns: var(--preset-columns);
+  gap: var(--space-0-5);
   margin-top: var(--space-3);
+  padding: var(--space-0-5);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--preset-radius);
+  background: var(--muted);
 }
 .text-size-preset {
+  grid-column: span var(--preset-span);
   min-width: 0;
   min-height: max(var(--control-h-sm), var(--touch-min));
-  padding: var(--space-1) var(--space-1-5);
-  border: var(--border-w) solid var(--control-border);
-  border-radius: var(--radius-full);
-  background: var(--card);
-  background-clip: padding-box;
-  color: var(--secondary-foreground);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--preset-radius);
+  background: transparent;
+  color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
+}
+.text-size-preset:nth-child(4),
+.text-size-preset:nth-child(5) {
+  grid-column: span var(--preset-last-span);
+}
+/* When the track is too narrow for five labels at the chosen text size, the
+   presets fold into a balanced three-then-two grid instead of clipping. */
+@container (max-width: 280px) and (style(--text-scale: 1.15) or style(--text-scale: 1.3) or style(--text-scale: 1.5)) {
+  .text-size-presets {
+    --preset-columns: repeat(6, minmax(0, 1fr));
+    --preset-radius: var(--radius-control);
+    --preset-span: 2;
+    --preset-last-span: 3;
+  }
+}
+@container (max-width: 330px) and style(--text-scale: 1.5) {
+  .text-size-presets {
+    --preset-columns: repeat(6, minmax(0, 1fr));
+    --preset-radius: var(--radius-control);
+    --preset-span: 2;
+    --preset-last-span: 3;
+  }
 }
 @media (hover: hover) {
   .text-size-preset:hover {
-    border-color: var(--control-border-hover);
     background: var(--surface-hover);
     color: var(--foreground);
   }
 }
 .text-size-preset:active {
-  border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
 }
 .text-size-preset[aria-pressed="true"] {
-  border-color: var(--primary);
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-/* The chosen preset keeps its accent fill while pressed and deepens its edge. */
-.text-size-preset[aria-pressed="true"]:active {
-  border-color: var(--primary-active);
-}
-
-/* ── Preview ────────────────────────────────────────────────────────────── */
-
-.appearance-preview {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-2);
-  overflow: hidden;
-  padding: var(--space-3);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--background);
-}
-.appearance-preview-card,
-.appearance-preview-peek {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--card);
-  overflow-wrap: anywhere;
-}
-.appearance-preview-head {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-.appearance-preview-title {
-  min-width: 0;
-  color: var(--foreground);
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  line-height: var(--leading-heading);
-}
-.appearance-preview-pill {
-  flex-shrink: 0;
-  padding: var(--space-0-5) var(--space-2);
-  border: var(--border-w) solid
-    color-mix(in srgb, var(--success) var(--status-edge-mix), var(--border));
-  border-radius: var(--radius-full);
-  background: var(--success-soft);
-  color: var(--success);
-  font-size: var(--text-meta);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.appearance-preview-body {
-  color: var(--secondary-foreground);
-  font-size: var(--text-body);
-}
-.appearance-preview-meta {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-}
-.appearance-preview-field {
-  display: flex;
-  min-width: 0;
-  min-height: var(--control-h-sm);
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-unit) var(--space-3);
-  margin-top: var(--space-1);
-  padding: var(--space-1) var(--control-px);
-  border: var(--border-w) solid var(--input);
-  border-radius: var(--radius-inner);
-  background: var(--card);
-}
-.appearance-preview-field-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-}
-.appearance-preview-field-value {
-  color: var(--foreground);
-  font-size: var(--text-body);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.appearance-preview-foot {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-  margin-top: var(--space-1);
-}
-.appearance-preview-chip {
-  padding: var(--space-0-5) var(--space-2-5);
-  border: var(--border-w) solid var(--control-border);
-  border-radius: var(--radius-full);
-  background: var(--muted);
-  background-clip: padding-box;
-  color: var(--secondary-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-}
-/* A keyboard-focused button, so the focus ring setting is visible. */
-.appearance-preview-focus {
-  margin-inline-start: auto;
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-full);
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: var(--text-meta);
-  font-weight: 600;
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
 }
-/* A flat opaque stage sits in normal flow below the cards so the sample bar
-   reads against a quiet surface without colliding with preview text at
-   narrow widths or enlarged text sizes. No gradient: every surface in the
-   design system is solid and opaque. */
-.appearance-preview-surface-stage {
-  display: block;
-  min-width: 0;
-  padding: var(--space-2);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-inner);
-  background: var(--background);
-}
-.appearance-preview-bar {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-1-5) var(--space-3);
-  border: var(--border-w) solid var(--navigation-control-border);
-  border-radius: var(--radius-full);
-  background: var(--navigation-control-surface);
-  background-clip: padding-box;
-  color: var(--foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.appearance-preview-bar-total {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.text-size-preset[aria-pressed="true"]:active {
+  background: var(--primary-active);
 }
 
 /* ── Contrast ───────────────────────────────────────────────────────────── */
@@ -857,18 +692,12 @@ legend.contrast-group-title + * {
     outline: var(--focus-outline-w) solid Highlight;
     outline-offset: var(--focus-outline-offset);
   }
-  .text-size-tick {
-    background: CanvasText;
-  }
-  .text-size-tick[data-filled] {
-    background: Highlight;
-  }
-  .text-size-tick[data-default]::before {
-    background: CanvasText;
+  .text-size-presets {
+    border-color: ButtonText;
+    background: Canvas;
   }
   .text-size-preset[aria-pressed="true"] {
     forced-color-adjust: none;
-    border-color: Highlight;
     background: Highlight;
     color: HighlightText;
   }

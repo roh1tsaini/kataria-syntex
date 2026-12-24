@@ -17,7 +17,6 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { MasterFields } from "@/ui/components/master-fields";
 import { CloseButton } from "@/ui/components/icon-button";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
-import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -26,6 +25,7 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -64,7 +64,6 @@ export function MasterFormPage({
     () => editing ?? { ...newMaster(kind), name: "" },
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   // A pending save holds the browser-history trap and blocks in-app navigation.
@@ -80,7 +79,6 @@ export function MasterFormPage({
     confirmBack();
   };
   const formRef = useRef<HTMLFormElement>(null);
-  const noticeRef = useRef<HTMLDivElement>(null);
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
@@ -97,13 +95,12 @@ export function MasterFormPage({
         ]),
       );
       setErrors(issues);
-      setError("Check the highlighted fields before saving.");
+      notifyFormErrors(issues);
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
     pending.current = true;
     setSaving(true);
-    setError(null);
     setErrors({});
     try {
       const { record } = await saveMasterRecord(parsed.data, editing?.id);
@@ -113,16 +110,10 @@ export function MasterFormPage({
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "master_name_taken") {
         setErrors({ name: friendlyError(cause) });
+        notifyFormErrors(friendlyError(cause));
         requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       } else {
-        setError(friendlyError(cause));
-        // Save sits in the pinned footer, so bring the problem into view.
-        requestAnimationFrame(() =>
-          noticeRef.current?.scrollIntoView({
-            block: "nearest",
-            behavior: "instant",
-          }),
-        );
+        notifyFormErrors(friendlyError(cause));
       }
     } finally {
       pending.current = false;
@@ -182,11 +173,6 @@ export function MasterFormPage({
             }}
           >
             <fieldset disabled={saving} className="work-page-form">
-              {error && (
-                <div ref={noticeRef}>
-                  <ScreenNotice tone="error">{error}</ScreenNotice>
-                </div>
-              )}
               <MasterFields value={draft} onChange={setDraft} errors={errors} />
             </fieldset>
           </form>

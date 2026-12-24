@@ -178,7 +178,14 @@ test("browser Back returns through the task and Forward reopens it", async ({
   const detail = orderDetail(page);
   await expect(detail).toBeVisible();
   const taskHref = page.url();
-  await expect(scroll).toHaveJSProperty("scrollTop", 0);
+  if (wide) {
+    await expect(detail.locator(".order-details-pane")).toHaveJSProperty(
+      "scrollTop",
+      0,
+    );
+  } else {
+    await expect(scroll).toHaveJSProperty("scrollTop", 0);
+  }
 
   await page.goBack();
   await expect(detail).toBeHidden();
@@ -550,8 +557,10 @@ test("wide Settings search filters parts with their section and jumps to the mat
   );
   await expect(dialog.locator(".settings-nav-group")).toHaveCount(0);
 
-  // Choosing the result switches to its section and scrolls the part into
-  // view, flashing the anchor so the eye finds it.
+  // Choosing the result switches to its section and brings the part into
+  // view, flashing the anchor so the eye finds it. The Appearance pane fits
+  // without scrolling now that the preview is gone, so only require scroll
+  // travel when the pane actually overflows.
   const pane = dialog.locator(".settings-dialog-pane");
   await hits.first().click();
   const anchor = page.locator("#setting-text-size");
@@ -560,9 +569,14 @@ test("wide Settings search filters parts with their section and jumps to the mat
   await expect(dialog.locator(".settings-dialog-header h1")).toHaveText(
     "Appearance",
   );
-  await expect
-    .poll(() => pane.evaluate((element) => element.scrollTop))
-    .toBeGreaterThan(0);
+  const overflows = await pane.evaluate(
+    (element) => element.scrollHeight > element.clientHeight + 1,
+  );
+  if (overflows) {
+    await expect
+      .poll(() => pane.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+  }
   await expect
     .poll(async () => {
       const part = await anchor.boundingBox();

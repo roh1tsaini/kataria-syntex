@@ -24,6 +24,7 @@ type SheetChoice = {
 
 type SheetHost = {
   open: boolean;
+  kind: "form" | "sheet";
   slot: RefObject<HTMLDivElement | null>;
   show: (choice: SheetChoice) => void;
   hide: (id: string) => void;
@@ -31,7 +32,10 @@ type SheetHost = {
 
 export const SheetHostContext = createContext<SheetHost | null>(null);
 
-export function useSheetChoiceHost(open: boolean) {
+export function useSheetChoiceHost(
+  open: boolean,
+  kind: "form" | "sheet" = "sheet",
+) {
   const [choice, setChoice] = useState<SheetChoice | null>(null);
   const slot = useRef<HTMLDivElement>(null);
   const show = useCallback((next: SheetChoice) => {
@@ -43,8 +47,8 @@ export function useSheetChoiceHost(open: boolean) {
     setChoice((current) => (current?.id === id ? null : current));
   }, []);
   const context = useMemo<SheetHost>(
-    () => ({ open, slot, show, hide }),
-    [open, show, hide],
+    () => ({ open, kind, slot, show, hide }),
+    [open, kind, show, hide],
   );
 
   useEffect(() => {
