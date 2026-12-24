@@ -328,8 +328,8 @@ export function ShellBootSkeleton() {
           ) : null}
           <div className="shell-scroll">
             {/* The loaded tabbed shell zeroes `.shell-main`'s own padding
-             * and moves it onto the tab page (16px top, gutter inline), so
-             * the boot frame wears the same pair and the wide page holds
+             * and moves it onto the tab page (page top gap, gutter inline),
+             * so the boot frame wears the same pair and the wide page holds
              * its boxes through the handoff. */}
             <main
               id="main-content"

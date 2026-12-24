@@ -400,7 +400,7 @@
   outline-offset: calc(-1 * var(--focus-outline-w));
 }
 .shell-tab-page {
-  padding: var(--space-grid) var(--gutter)
+  padding: var(--page-top-gap) var(--gutter)
     max(var(--space-8), var(--safe-area-inset-bottom));
   container-type: inline-size;
 }
