@@ -1,12 +1,11 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 import { rowColors, rowStyle } from "./fixtures/row-colors";
 
 /**
- * Forced colors (design.md, Add rows in list menus): the system flattens a
- * highlighted row in a list, so the company menu's add row and the option rows
- * beside it mark themselves the same way, and an add row at rest paints no
- * fill of its own.
+ * Forced colors (design.md, Selection cue): the system flattens a highlighted
+ * row in a list, so a highlighted menu row and an option row mark themselves
+ * with the system Highlight and HighlightText.
  */
 
 /** The challan form's party picker, as a wide popup or a phone sheet. */
@@ -23,78 +22,6 @@ async function openPartyPicker(page: Page) {
   await expect(list).toBeVisible();
   return list;
 }
-
-/**
- * The company list menu: the sidebar picker on wide, the drawer's pill on
- * phone, which opens the same list inside a choice sheet.
- */
-async function openCompanyMenu(page: Page) {
-  if (
-    (page.viewportSize()?.width ?? 1440) < 768 &&
-    !(await page.locator(".shell-nav-drawer").isVisible())
-  ) {
-    await page
-      .getByRole("button", { name: "Open navigation", exact: true })
-      .click();
-  }
-  await page.locator(".company-switcher:visible").click();
-  const menu = page.locator('[data-slot="select-content"]');
-  await expect(menu).toBeVisible();
-  return menu;
-}
-
-/** Tabs from the option list to the footer's add row, which follows it. */
-async function tabToAddRow(page: Page, add: Locator) {
-  for (let step = 0; step < 12; step += 1) {
-    if (await add.evaluate((element) => element === document.activeElement))
-      break;
-    await page.keyboard.press("Tab");
-  }
-  await expect(add).toBeFocused();
-}
-
-test.describe("forced colors", () => {
-  test.use({ forcedColors: "active" });
-
-  test("the company menu's add button takes the mark of a highlighted company row", async ({
-    page,
-    isMobile,
-  }) => {
-    await page.goto("/orders");
-    const menu = await openCompanyMenu(page);
-    const add = menu.getByRole("button", { name: "Add company", exact: true });
-    await expect(add).toBeVisible();
-
-    if (isMobile) {
-      // The sheet opens on the selected company, so its highlight is the
-      // reference; one Tab step lands on the add row in the footer.
-      const reference = menu.getByRole("option", { selected: true });
-      await expect(reference).toBeFocused();
-      const highlight = await rowColors(reference);
-
-      await tabToAddRow(page, add);
-      await expect.poll(() => rowColors(add)).toEqual(highlight);
-      return;
-    }
-
-    // Wide: the pointer's hover on a company row is the reference highlight.
-    const company = menu.getByRole("option", {
-      name: "Second demo company",
-      exact: true,
-    });
-    await company.hover();
-    await expect(company).toHaveAttribute("data-highlighted", "");
-    const highlight = await rowColors(company);
-
-    await page.keyboard.press("Escape");
-    await expect(menu).toBeHidden();
-    await page.locator(".company-switcher:visible").focus();
-    await page.keyboard.press("Enter");
-    await expect(menu).toBeVisible();
-    await tabToAddRow(page, add);
-    await expect.poll(() => rowColors(add)).toEqual(highlight);
-  });
-});
 
 /** The system pair the browser paints under forced colors. */
 async function systemPair(page: Page) {

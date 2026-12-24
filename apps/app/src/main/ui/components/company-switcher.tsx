@@ -36,9 +36,9 @@ export const CompanySwitcher = memo(function CompanySwitcher({
 }: {
   variant: "sidebar" | "rail" | "drawer";
   /**
-   * Runs once a pick or the add row moves on, so the surface holding the
-   * switcher (the phone drawer) closes itself before the next screen takes
-   * over, the same way the drawer's navigation links do.
+   * Runs once a pick moves on, so the surface holding the switcher (the phone
+   * drawer) closes itself before the next screen takes over, the same way the
+   * drawer's navigation links do.
    */
   onNavigate?: () => void;
 }) {

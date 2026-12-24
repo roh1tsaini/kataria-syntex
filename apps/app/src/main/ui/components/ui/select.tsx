@@ -173,17 +173,6 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
 export const SELECT_TRIGGER_CLASS =
   "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-clip-padding bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
-/**
- * The row that adds a new record at the end of a list menu or choice sheet,
- * such as Add company. Pair it with a ghost `Button` under the menu's own
- * divider, or put `ui-menu-add-row` on a select, menu or combobox item on its
- * own: that class supplies primary text at rest and the accent fill and accent
- * text a highlighted option shows on hover, highlight, press and keyboard
- * focus.
- */
-export const MENU_ADD_ROW_CLASS =
-  "ui-menu-add-row w-full justify-start gap-2 rounded-(--radius-menu-item) px-3 font-medium";
-
 function SelectTrigger({
   className,
   size = "default",
@@ -245,12 +234,11 @@ type SelectContentProps = SelectPrimitive.Popup.Props &
   Pick<
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
-  > & { footer?: React.ReactNode };
+  >;
 
 function SelectContent({
   className,
   children,
-  footer,
   side = "bottom",
   sideOffset = 6,
   align = "start",
@@ -373,7 +361,6 @@ function SelectContent({
             {...props}
           >
             {list}
-            {footer}
           </SelectPrimitive.Popup>
         </SelectPrimitive.Positioner>
       </FieldActionSheet>
@@ -401,7 +388,6 @@ function SelectContent({
           {...props}
         >
           {list}
-          {footer}
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>

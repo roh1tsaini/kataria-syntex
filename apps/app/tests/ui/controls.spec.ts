@@ -472,7 +472,7 @@ test("challan tare controls and kg suffixes fit every skin and larger text", asy
   }
 });
 
-test("company dropdown keeps every option after switching, keyboard selection and adding a company", async ({
+test("company dropdown keeps every option after switching and keyboard selection, and a company added from Masters appears in it", async ({
   page,
 }) => {
   await page.goto("/orders");
@@ -499,6 +499,17 @@ test("company dropdown keeps every option after switching, keyboard selection an
     await expectCompanyName(page, chosen);
   }
   await trigger.click();
+  const menu = page.locator('[data-slot="select-content"]:visible');
+  await expect(menu).toBeVisible();
+  await expect(
+    menu.getByRole("button", { name: "Add company", exact: true }),
+  ).toHaveCount(0);
+  await expect(menu.locator(".ui-menu-add-row")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  // Adding a company stays on Masters > Companies; the new company joins the
+  // switcher list without changing the active company.
+  await page.goto("/masters?list=company");
   await page.getByRole("button", { name: "Add company", exact: true }).click();
   const form = page.locator('[data-work-page="master-form"]');
   await expect(form).toBeVisible();
@@ -510,14 +521,17 @@ test("company dropdown keeps every option after switching, keyboard selection an
     .fill("Third company for regression");
   await form.getByRole("button", { name: "Add company", exact: true }).click();
   await expect(form).toBeHidden();
-  await expectCompanyName(page, "Third company for regression");
-  await trigger.click();
+  const nextTrigger = await companyControl(page);
+  await nextTrigger.click();
   await expect(page.getByRole("option")).toHaveCount(3);
   await expect(
     page.getByRole("option", {
       name: "Third company for regression",
       exact: true,
     }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: "Kataria Syntex", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
 });
 
@@ -646,21 +660,15 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await expect(
     page.getByRole("option", { name: "Second demo company", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Add company", exact: true }).click();
-  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-  const create = page.locator('[data-work-page="master-form"]');
-  await expect(create).toBeVisible();
+  const sheet = page.getByRole("dialog", {
+    name: "Choose company",
+    exact: true,
+  });
   await expect(
-    create.getByRole("heading", { name: "Add company", exact: true }),
-  ).toBeVisible();
-  await create
-    .getByLabel("Name", { exact: true })
-    .fill("Company from a long list");
-  await create
-    .getByRole("button", { name: "Add company", exact: true })
-    .click();
-  await expect(create).toBeHidden();
-  await expectCompanyName(page, "Company from a long list");
+    sheet.getByRole("button", { name: "Add company", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
 });
 
 test("master fields reset visible searches, retain all options and wrap long names", async ({
