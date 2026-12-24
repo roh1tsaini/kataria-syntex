@@ -85,33 +85,15 @@ export function onWhatsAppFocusReturn(
   return desktopBridge()?.onWhatsAppFocusReturn?.(cb) ?? (() => {});
 }
 
-const WHATSAPP_LOGO_SOURCE =
-  /^data:image\/(?:svg\+xml|png|x-icon|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-
-/** WhatsApp's own logo arrives from the host as an image data URL; anything
- *  else falls back to the generic WhatsApp icon. */
-function withCheckedLogo(state: WhatsAppState): WhatsAppState {
-  const logo: unknown = state.logo;
-  return {
-    ...state,
-    logo:
-      typeof logo === "string" && WHATSAPP_LOGO_SOURCE.test(logo) ? logo : null,
-  };
-}
-
 /** The WhatsApp tab's accounts and status, or null where there is none. */
 export async function getWhatsAppState(): Promise<WhatsAppState | null> {
-  const state = await desktopBridge()?.getWhatsAppState?.();
-  return state ? withCheckedLogo(state) : null;
+  return (await desktopBridge()?.getWhatsAppState?.()) ?? null;
 }
 
 export function onWhatsAppState(
   cb: (state: WhatsAppState) => void,
 ): () => void {
-  return (
-    desktopBridge()?.onWhatsAppState?.((state) => cb(withCheckedLogo(state))) ??
-    (() => {})
-  );
+  return desktopBridge()?.onWhatsAppState?.(cb) ?? (() => {});
 }
 
 /** App shortcuts pressed while WhatsApp had keyboard focus. */

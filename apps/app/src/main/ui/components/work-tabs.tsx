@@ -59,7 +59,7 @@ import { setToastsDocked } from "@/ui/components/toast-store";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { useTooltip } from "@/ui/components/ui/tooltip";
-import { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
+import { WhatsAppIcon, useWhatsAppHostState } from "./whatsapp-host";
 import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
 import {
   APP_OVERLAY_SELECTOR,
@@ -101,10 +101,10 @@ const paneId = (id: string) => `work-page-${encodeURIComponent(id)}`;
 const tabId = (id: string) => `work-tab-${encodeURIComponent(id)}`;
 const TAB_LIFT_SCALE = 1.03;
 
-/** A Lucide icon, or WhatsApp's own logo for the WhatsApp tab. */
+/** A Lucide icon, or the app's WhatsApp mark for the WhatsApp tab. */
 type TabIcon = ComponentType<{ "aria-hidden"?: boolean | "true" | "false" }>;
 type TabMeta = { label: string; icon: TabIcon };
-const WHATSAPP_TAB_META: TabMeta = { label: "WhatsApp", icon: WhatsAppLogo };
+const WHATSAPP_TAB_META: TabMeta = { label: "WhatsApp", icon: WhatsAppIcon };
 
 /** The label and icon a tab shows. The Desktop WhatsApp tab is not a `+`
  *  picker page, so it carries its own. */
@@ -399,7 +399,6 @@ export function WorkTabBar({
   const whatsAppActive =
     supportsWhatsAppTab() &&
     tabs.some((tab) => tab.id === activeId && isWhatsAppTab(tab));
-  const whatsAppHost = useWhatsAppHostState();
   const newTabMenuRequest = (): Omit<WhatsAppMenuRequest, "menuId"> | null => {
     const trigger = addRef.current;
     if (!trigger) return null;
@@ -433,7 +432,6 @@ export function WorkTabBar({
         kind: "new-tab",
         ariaLabel: "New work tab pages",
         entries,
-        logo: whatsAppHost?.logo ?? null,
       },
       anchor: {
         x: rect.left,
@@ -1231,7 +1229,7 @@ export function WorkTabBar({
                         setMenuOpen(false);
                       }}
                     >
-                      <WhatsAppLogo aria-hidden="true" />
+                      <WhatsAppIcon aria-hidden="true" />
                       WhatsApp
                     </Menu.Item>
                   </Menu.Group>
@@ -1834,7 +1832,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
                 never flashes content or a bright blank card under it. */}
             {covered && (
               <div className="whatsapp-pane-covered" aria-hidden="true">
-                <WhatsAppLogo />
+                <WhatsAppIcon />
               </div>
             )}
             {!covered && load === "loading" && (

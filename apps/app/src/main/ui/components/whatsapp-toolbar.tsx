@@ -32,7 +32,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
-export { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
 
 const PRIMARY_ACCOUNT_ID = "default";
 const LABEL_MAX = 40;

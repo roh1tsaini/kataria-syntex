@@ -62,12 +62,6 @@ import {
   type ShareDocument,
 } from "./files";
 import {
-  LOGO_LIMITS,
-  createLogoCache,
-  fetchBestLogo,
-  type LogoCache,
-} from "./logo";
-import {
   WHATSAPP_URL,
   allowWhatsAppPermission,
   checkWhatsAppPermission,
@@ -185,9 +179,6 @@ type AccountView = {
   /** Border radius last applied, so an unchanged layout skips the native call. */
   radius: number;
   closing: boolean;
-  /** This page load already reported its icons; later reports are
-   *  WhatsApp redrawing them with an unread count. */
-  faviconSeen: boolean;
 };
 
 type Surfaces = {
@@ -245,16 +236,8 @@ let queueSeq = 0;
  *  the toolbar are re-checked on every layout frame, and serializing the whole
  *  state per frame was the cost on the resize hot path. */
 let lastOverlayState: Omit<OverlayState, "seq"> | null = null;
-/** The state the toolbar was last sent, with the logo revision that stood in
- *  for comparing the logo's data URL. */
-let lastRendererState: { state: WhatsAppState; logoRevision: number } | null =
-  null;
-let logoCache: LogoCache | null = null;
-/** WhatsApp's own logo for the tab, as an image data URL (logo.ts). */
-let logo: string | null = null;
-/** Changes with the logo, so state pushes compare a number, not the image. */
-let logoRevision = 0;
-let logoFetch: AbortController | null = null;
+/** The state the toolbar was last sent. */
+let lastRendererState: WhatsAppState | null = null;
 let cardColor: string | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
 /** One pending layout while a resize burst runs; see scheduleLayout. */
@@ -726,7 +709,6 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
     boundsRevision: 0,
     radius: 0,
     closing: false,
-    faviconSeen: false,
   };
   s.views.set(accountId, entry);
   partitionViews.set(partition, { surface: s, entry });
@@ -1011,7 +993,6 @@ function rendererState(): WhatsAppState {
       queue && queue.files.length > 0
         ? { accountId: queue.accountId, count: queue.files.length }
         : null,
-    logo,
   };
 }
 
@@ -1034,8 +1015,7 @@ function sameAccountList(
   return true;
 }
 
-/** Everything the toolbar sees, compared field by field; the logo's data URL
- *  is compared by revision instead of by bytes (see pushState). */
+/** Everything the toolbar sees, compared field by field. */
 function sameRendererState(a: WhatsAppState, b: WhatsAppState): boolean {
   return (
     a.activeAccountId === b.activeAccountId &&
@@ -1052,13 +1032,8 @@ function pushState(): void {
   if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
   const next = rendererState();
   const sent = lastRendererState;
-  if (
-    sent &&
-    sent.logoRevision === logoRevision &&
-    sameRendererState(next, sent.state)
-  )
-    return;
-  lastRendererState = { state: next, logoRevision };
+  if (sent && sameRendererState(next, sent)) return;
+  lastRendererState = next;
   win.webContents.send("kc:wa:state", next);
 }
 
@@ -1196,7 +1171,6 @@ function configureWhatsAppView(s: Surfaces, entry: AccountView): void {
   });
   wc.on("did-start-navigation", (details) => {
     if (details.isMainFrame && !details.isSameDocument) {
-      entry.faviconSeen = false;
       entry.load = "loading";
       resetPane(s, entry);
       if (surfaces === s) layout();
@@ -1216,44 +1190,12 @@ function configureWhatsAppView(s: Surfaces, entry: AccountView): void {
     layout();
     void probePane();
   });
-  // The first icons a fresh page declares are WhatsApp's plain logo.
-  wc.on("page-favicon-updated", (_event, favicons) => {
-    if (entry.faviconSeen || !isWhatsAppAppUrl(wc.getURL())) return;
-    entry.faviconSeen = true;
-    void refreshLogo(wc.session, favicons);
-  });
   wc.on("render-process-gone", () => {
     if (surfaces !== s) return;
     entry.load = "failed";
     resetPane(s, entry);
     layout();
   });
-}
-
-/** Fetches the icon WhatsApp declares through that account's session and
- *  keeps it when it differs, so the tab follows WhatsApp's own logo. */
-async function refreshLogo(ses: Session, favicons: string[]): Promise<void> {
-  logoFetch?.abort();
-  const controller = new AbortController();
-  logoFetch = controller;
-  const timer = setTimeout(() => controller.abort(), LOGO_LIMITS.timeoutMs);
-  try {
-    const next = await fetchBestLogo(
-      favicons,
-      (url, init) => ses.fetch(url, init),
-      controller.signal,
-    );
-    if (!next || controller.signal.aborted || next.dataUrl === logo) return;
-    logo = next.dataUrl;
-    logoRevision++;
-    pushState();
-    await logoCache?.write(next.dataUrl);
-  } catch {
-    // Keep the current logo; the next page load tries again.
-  } finally {
-    clearTimeout(timer);
-    if (logoFetch === controller) logoFetch = null;
-  }
 }
 
 function resetPane(s: Surfaces, entry: AccountView): void {
@@ -2401,14 +2343,6 @@ export function initWhatsApp(next: WhatsAppHost): void {
     .finally(() => {
       accountsLoaded = true;
     });
-  logoCache = createLogoCache(next.dataDir);
-  void logoCache.read().then((saved) => {
-    // A logo fetched meanwhile is newer than the saved one.
-    if (!saved || logo !== null) return;
-    logo = saved;
-    logoRevision++;
-    pushState();
-  });
   // The channels this module owns. The shell registers forwarders at launch
   // (so a tab can be presented before this module has loaded) and drops them
   // right before this call; from here the module answers directly, and
@@ -2528,7 +2462,6 @@ export function closeWhatsApp(): void {
   preloadDeadline = null;
   cancelShare();
   stopPolling();
-  logoFetch?.abort();
   if (layoutTimer) {
     clearTimeout(layoutTimer);
     layoutTimer = null;

@@ -53,7 +53,7 @@ import {
 import { ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
-import { WhatsAppLogo } from "./whatsapp-host";
+import { WhatsAppIcon } from "./whatsapp-host";
 import {
   PageHeadingProvider,
   ScrolledPageTitle,
@@ -267,7 +267,7 @@ const WhatsAppNavLink = memo(function WhatsAppNavLink({
         onNavigate?.();
       }}
     >
-      <WhatsAppLogo aria-hidden />
+      <WhatsAppIcon aria-hidden />
       <span>WhatsApp</span>
     </NavLink>
   );

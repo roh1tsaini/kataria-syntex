@@ -169,15 +169,6 @@ html[data-surface="menu"] body {
   white-space: nowrap;
 }
 
-.wa-menu-logo {
-  display: block;
-  flex: none;
-  width: var(--icon-size);
-  height: var(--icon-size);
-  object-fit: contain;
-  pointer-events: none;
-}
-
 .wa-menu-empty {
   padding: var(--space-2) var(--space-3);
   color: var(--muted-foreground);

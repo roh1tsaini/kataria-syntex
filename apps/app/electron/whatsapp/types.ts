@@ -96,9 +96,6 @@ export type WhatsAppState = {
   busy: "attaching" | "clearing" | null;
   /** Files waiting for WhatsApp, and the account they were prepared for. */
   waiting: { accountId: string; count: number } | null;
-  /** WhatsApp's own logo as an image data URL (logo.ts), shown only as an
-   *  image source; null until one has been fetched or read from the cache. */
-  logo: string | null;
 };
 
 /** Where focus goes when it leaves WhatsApp's own views. */
@@ -157,7 +154,6 @@ export type WhatsAppMenuModel = {
   kind: "account" | "new-tab";
   ariaLabel: string;
   entries: WhatsAppMenuEntry[];
-  logo?: string | null;
   searchable?: boolean;
   searchPlaceholder?: string;
 };

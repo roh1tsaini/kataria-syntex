@@ -120,25 +120,6 @@ function icon(name: WhatsAppMenuIconName): SVGSVGElement {
   return svg;
 }
 
-const LOGO_SOURCE =
-  /^data:image\/(?:svg\+xml|png|x-icon|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-
-function logoNode(logo: string | null | undefined): Node {
-  if (typeof logo === "string" && LOGO_SOURCE.test(logo)) {
-    const img = el("img", {
-      class: "wa-menu-logo",
-      src: logo,
-      alt: "",
-      "aria-hidden": "true",
-      draggable: "false",
-    });
-    return img;
-  }
-  const wrap = el("span", { class: "wa-menu-item-icon" });
-  wrap.append(icon("whatsapp"));
-  return wrap;
-}
-
 // ── Menu state ──────────────────────────────────────────────────────────────
 
 let seq = 0;
@@ -326,11 +307,7 @@ function showTooltip(tag: HTMLElement, label: string) {
 
 // ── Rendering ───────────────────────────────────────────────────────────────
 
-function buildItem(
-  entry: MenuItemEntry,
-  index: number,
-  logo: string | null | undefined,
-): HTMLElement {
+function buildItem(entry: MenuItemEntry, index: number): HTMLElement {
   const role =
     entry.role ?? (entry.checked !== undefined ? "menuitemradio" : "menuitem");
   const item = el("div", {
@@ -353,13 +330,9 @@ function buildItem(
     item.append(check);
   }
   if (entry.icon) {
-    if (entry.icon === "whatsapp") {
-      item.append(logoNode(logo));
-    } else {
-      const wrap = el("span", { class: "wa-menu-item-icon" });
-      wrap.append(icon(entry.icon));
-      item.append(wrap);
-    }
+    const wrap = el("span", { class: "wa-menu-item-icon" });
+    wrap.append(icon(entry.icon));
+    item.append(wrap);
   }
   item.append(el("span", { class: "wa-menu-item-label" }, entry.label));
   if (entry.waiting) {
@@ -470,7 +443,7 @@ function renderMenu(render: WhatsAppMenuRender) {
       continue;
     }
     const itemIndex = index++;
-    const item = buildItem(entry, itemIndex, model.logo);
+    const item = buildItem(entry, itemIndex);
     scroll.append(item);
     items.push({ entry, el: item, index: itemIndex });
   }

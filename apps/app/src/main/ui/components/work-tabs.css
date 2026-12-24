@@ -266,7 +266,6 @@
   white-space: nowrap;
 }
 .work-tab svg,
-.work-tab .whatsapp-logo,
 .work-tab-add svg {
   width: var(--icon-size);
   height: var(--icon-size);
@@ -717,26 +716,9 @@
   background: var(--background);
   color: var(--muted-foreground);
 }
-.whatsapp-pane-covered svg,
-.whatsapp-pane-covered .whatsapp-logo {
+.whatsapp-pane-covered svg {
   width: calc(var(--icon-size) * 1.25);
   height: calc(var(--icon-size) * 1.25);
-}
-/* WhatsApp's own logo is an image, so it keeps its colours in both themes. */
-.whatsapp-logo {
-  display: block;
-  object-fit: contain;
-  pointer-events: none;
-}
-.shell-nav-link .whatsapp-logo {
-  width: var(--sidebar-icon-size);
-  height: var(--sidebar-icon-size);
-  flex-shrink: 0;
-}
-.ui-menu-item .whatsapp-logo {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  flex-shrink: 0;
 }
 /* Fades in after the skeleton delay, so quick switches never flash it. */
 .whatsapp-pane-opening {

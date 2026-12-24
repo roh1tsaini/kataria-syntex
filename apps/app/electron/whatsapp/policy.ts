@@ -57,12 +57,6 @@ export function isWhatsAppFrameUrl(raw: string): boolean {
   );
 }
 
-/** WhatsApp's own icon (logo.ts) is fetched only over https from WhatsApp
- *  and Meta static hosts, never from a page-chosen address elsewhere. */
-export function isWhatsAppIconUrl(raw: string): boolean {
-  return raw.startsWith("https:") && isWhatsAppFrameUrl(raw);
-}
-
 /** Links leaving WhatsApp open in the default browser only over https. */
 export function isSafeExternalHttps(raw: string): boolean {
   return parseHttps(raw) !== null;
@@ -277,8 +271,6 @@ const MENU_ICONS = new Set<WhatsAppMenuIconName>([
   "whatsapp",
 ]);
 const MENU_ROLES = new Set(["menuitem", "menuitemradio"]);
-const MENU_LOGO_SOURCE =
-  /^data:image\/(?:svg\+xml|png|x-icon|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const MENU_MAX_ENTRIES = 200;
 const MENU_MAX_LABEL = 200;
 const MENU_MAX_ID = 80;
@@ -371,12 +363,6 @@ function parseMenuModel(raw: unknown): WhatsAppMenuModel | null {
     ariaLabel,
     entries,
   };
-  if (raw.logo !== undefined && raw.logo !== null) {
-    model.logo =
-      typeof raw.logo === "string" && MENU_LOGO_SOURCE.test(raw.logo)
-        ? raw.logo
-        : null;
-  }
   if (raw.searchable !== undefined) {
     if (typeof raw.searchable !== "boolean") return null;
     model.searchable = raw.searchable;

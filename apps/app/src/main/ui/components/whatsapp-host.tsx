@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { MessageCircle } from "lucide-react";
 import {
   getWhatsAppState,
@@ -45,31 +45,16 @@ export function useWhatsAppHostState(): WhatsAppState | null {
   );
 }
 
-type WhatsAppLogoProps = {
+type WhatsAppIconProps = {
   className?: string;
   "aria-hidden"?: boolean | "true" | "false";
 };
 
-/** Desktop: WhatsApp's own current logo, fetched by the host from WhatsApp.
- *  Shown only as an image source so nothing in it can run. The generic chat
- *  icon stands in until a logo is available, and always on web and Android. */
-export function WhatsAppLogo({
+/** The WhatsApp mark: the app's own chat icon in currentColor, so it matches
+ *  sibling icons in every context, state and theme. */
+export function WhatsAppIcon({
   className,
   "aria-hidden": ariaHidden,
-}: WhatsAppLogoProps) {
-  const logo = useWhatsAppHostState()?.logo ?? null;
-  const [broken, setBroken] = useState<string | null>(null);
-  if (!logo || logo === broken)
-    return <MessageCircle className={className} aria-hidden={ariaHidden} />;
-  return (
-    <img
-      src={logo}
-      alt=""
-      aria-hidden={ariaHidden}
-      draggable={false}
-      decoding="async"
-      className={className ? `whatsapp-logo ${className}` : "whatsapp-logo"}
-      onError={() => setBroken(logo)}
-    />
-  );
+}: WhatsAppIconProps) {
+  return <MessageCircle className={className} aria-hidden={ariaHidden} />;
 }
