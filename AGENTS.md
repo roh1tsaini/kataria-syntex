@@ -15,7 +15,9 @@
 - Use the routing table when no target is named. Clarify only if choosing incorrectly risks a significant mistake.
 - When defaulting to `apps/app`, disclose the assumption if it affects the result.
 - Business-app parity: Section 2.3. Only Rohit can narrow shell scope.
-- Implement confirmed rebuild requirements while discussion continues. Ask grouped multiple-choice questions only where an unresolved business rule blocks dependent work, and keep independent work moving. The rejected specification and unreviewed code are inventory, not proof of intent. Keep rules and Mermaid maps in `apps/app/spec.md`, and remaining decisions and implementation gaps in `apps/app/backlog.md`.
+- Implement confirmed rebuild requirements while discussion continues. Ask grouped multiple-choice questions only where an unresolved business rule blocks dependent work, and keep independent work moving. Unreviewed code is inventory, not proof of intent. Keep rules and Mermaid maps in `apps/app/spec.md`, and remaining decisions and implementation gaps in `apps/app/backlog.md`.
+- `apps/app/old-spec.md` is dead: never follow it, never edit it, never write to it.
+- `apps/app/spec.md` is the only current spec. Only rules Rohit has explicitly confirmed go there, never assumptions or recommendations.
 
 ## 1. Communication
 

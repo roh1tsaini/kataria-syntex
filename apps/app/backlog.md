@@ -18,7 +18,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Changed or reassigned user identifiers:** decide what happens when a user's phone number or email changes or is reassigned.
 - **Code and log views:** decide exact visibility and delivery-outcome rules for the Telegram `/codes`, `/code` and `/logs` views.
 
-**Companies, stock and workflows** ([Firms and money](spec.md#firms-and-money), [Orders](old-spec.md#orders), [Flexible processing, job work and matching](old-spec.md#flexible-processing-job-work-and-matching))
+**Companies, stock and workflows** ([Firms and money](spec.md#firms-and-money))
 
 - **Inter-firm movement rules:** confirm whether stock or records can move between own firms and what history they keep. Visibility across own firms and shared Masters data are settled in [spec.md](spec.md#firms-and-money).
 - **Party-owned stock boundary:** the unreviewed inventory says party-owned stock is processed and returned, never sold, and an ownership transfer uses **Change owner**. Confirm that rule and its stock and history effects before treating it as approved behavior.
@@ -51,7 +51,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
   - **Sales and purchase invoices (Tally):** per-kg yarn rate, `per` unit, item/bill discounts, GST slabs (`5%` or `12%` on yarn), credit/debit notes, and party outstanding/broker pending-payment ledgers.
   - **Consumables and materials:** dye and chemical per-kg rates (`₹` per kg per batch).
   - **Adjacent non-yarn records found in folders:** older Rajlaxmi **Servani fabrics** price list (sold by metre `"Metter"` with design codes `D.No-501..711` / `RC-5001`, shed numbers, `GST 5%`, deduction, and party price) and **staff daily-wage attendance & payroll** (`1` / `0.5` / `2` day grid, daily rate, `CASH`, `BANK`, `ADVANCE`, `NET`); decide whether fabric trading and payroll stay permanently outside this yarn app.
-- **Long-term storage capacity:** verify the 10 to 20 year storage horizon under the $0 provider baseline ([AGENTS.md](../../AGENTS.md) Section 4.2, [old-spec.md](old-spec.md#11-infra-facts)).
+- **Long-term storage capacity:** verify the 10 to 20 year storage horizon under the $0 provider baseline ([AGENTS.md](../../AGENTS.md) Section 4.2).
 
 **Assumptions awaiting owner confirmation**
 
@@ -61,7 +61,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **Pre-change order-history snapshots:** dev database history rows still holding the removed `colorCode`, `colorPartyId` and `colorPartyName` keys need a reset or cleanup before old order history is read again, because order snapshots are strict-parsed with no legacy parser (pre-change party snapshots stay readable; `masterInputSchema` strips unknown keys).
 
-**Desktop WhatsApp sharing** ([WhatsApp sharing](old-spec.md#desktop-whatsapp-sharing))
+**Desktop WhatsApp sharing**
 
 - **More file types:** only challan PDFs can be shared today; decide whether other documents (reports, spreadsheets, photos) should get the same action.
 - **WhatsApp terms risk:** the WhatsApp tab runs the official WhatsApp Web site unmodified, and every attach is started by a user click with no automatic sending. WhatsApp's terms still restrict automated or unofficial access, so WhatsApp could treat the desktop wrapper or the trusted file drop as such and log out or limit the linked account. Rohit must accept this risk or drop the feature.
@@ -71,12 +71,12 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Orders, job work and challans**
 
-- **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed ([old-spec.md](old-spec.md#orders)).
+- **Orders:** add optional server multi-column sorting beyond newest order date if needed, and build stock reservation once its rules are agreed.
 - **Operation follow-up:** build further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`) and additional dispatch and return movements after their rules are confirmed.
 
 **UI and shell follow-ups**
 
-- **Home board drag-and-drop (deferred for later discussion):** implement drag and phone or keyboard **Move** so each action opens the relevant prefilled form. Do not write stock or status directly from a Home board move. Keep Orders board status behavior separate ([old-spec.md](old-spec.md#kanban-lists-and-orders)).
+- **Home board drag-and-drop (deferred for later discussion):** implement drag and phone or keyboard **Move** so each action opens the relevant prefilled form. Do not write stock or status directly from a Home board move. Keep Orders board status behavior separate.
 
 **Data access and recovery**
 
@@ -86,13 +86,13 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Tests, tooling and release preparation**
 
-- **Client version floor on release:** when a release is explicitly authorized, raise `minAppVersion` to cover breaking auth and profile, Electron IPC and haptics preference changes ([old-spec.md](old-spec.md#12-updates--versioning)).
+- **Client version floor on release:** when a release is explicitly authorized, raise `minAppVersion` to cover breaking auth and profile, Electron IPC and haptics preference changes.
 
 ### TiDB launch work
 
 - **App sign-in Turnstile (owner action):** create the app-origin Turnstile widget in the Cloudflare dashboard, then set GitHub Actions variable `APP_TURNSTILE_SITE_KEY` and secret `APP_TURNSTILE_SECRET_KEY` ([DEPLOY.md](../../DEPLOY.md) App sign-in Turnstile). Keep this app setup distinct from the website widget.
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
-- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, job work and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production ([old-spec.md](old-spec.md#6-database)).
+- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, Orders, job work and challans) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, retry idempotency, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production.
 - **Live migration backup check:** take and verify a database backup before applying pending `apps/app/drizzle/` migrations on any live database ([DEPLOY.md](../../DEPLOY.md) Database changes). Confirm the backup before any migration that deletes legacy records, Packaging stock tables or retained history snapshots.
 - **Sign-in rate limit under load:** the reservation in `apps/app/src/server/lib/rate-limit.ts` takes each budget in one conditional statement, which depends on MySQL assigning the `SET` columns left to right. Confirm it on the live database with the database contract tests (`bun run test:db`, `apps/app/src/server/db/tidb.test.ts`) before the sign-in path is trusted under load.
 - **Unified sign-in and shared-IP acceptance:** complete shared browser and native sign-in journeys; verify live locks, revocation, persistent sessions and a 50-user shared-office burst against the current 30 starts per IP per 15 minutes limit.
@@ -100,7 +100,7 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Shell and device acceptance:** recheck Electron (`APP_URL`) and Android APK (`VITE_API_URL` or `APP_URL`) builds against the configured origin; verify packaged Electron window behavior, app-close and restart persistent sign-in and live revocation across web, Electron and Android.
 - **Android keyboard insets on real phones (owner-verified pending):** verify the APK keyboard flow (`adjustResize` with edge-to-edge `setDecorFitsSystemWindows(false)`, `SystemBars` `insetsHandling: "disable"` and `KeyboardInsetsPlugin.kt`) across Android API 24 to 29 (stepped keyboard insets), API 30 to 34 (animated insets) and API 35 to 36 (edge-to-edge), plus the physical phone feel of minimal-lift sheets above the keyboard ([Soft keyboard](design.md#soft-keyboard)).
 - **Owner-verified pending (physical devices and print):** verify Android physical layout, permissions setup, camera, device sign-in QR scanning and yarn color accuracy under factory light on real phones, in-place updates, signed web-bundle background/restart application, offline continuation and startup rollback, motion and signed-APK install; desktop and Android challan printing, Save as PDF and physical A5 layout; physical proofs of the two-up A5 delivery challan and the A4 sales challan report.
-- **Backup and capacity verification:** verify the provider-managed snapshot and restore procedure in [DEPLOY.md](../../DEPLOY.md) Backups, and measure real database and image growth against [old-spec.md](old-spec.md#11-infra-facts) for the 10–20 year horizon.
+- **Backup and capacity verification:** verify the provider-managed snapshot and restore procedure in [DEPLOY.md](../../DEPLOY.md) Backups, and measure real database and image growth for the 10–20 year horizon.
 
 ## Security and reliability work
 
@@ -121,15 +121,15 @@ Review evidence lives in [SECURITY-REVIEW.md](../../SECURITY-REVIEW.md) ([checks
 
 Unmeasured engineering targets, not provider guarantees; adjust after live measurement within the $0 free budget. Application caps do not reserve shared Cloudflare account quotas ([D1 accounting](https://developers.cloudflare.com/d1/platform/pricing/), [Worker limits](https://developers.cloudflare.com/workers/platform/limits/#daily-requests)).
 
-| Area                        | Proposed initial setting                                                                                                                                                     | Guard and verification                                                                                                                      |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| List batches and cache      | 50 rows default, at most 100 internally; retain at most 5 cursor batches per infinite query; 60-second freshness, 5-minute inactive garbage collection                       | Internal controls only, no page-size UI. Verify byte bounds, stable cursor order, row recycling, both scroll directions and no focus jumps. |
-| Read and write retries      | At most 1 retry for eligible transient reads; none for auth denials, forbidden responses or stock writes                                                                     | Honor backoff, pause hidden or offline loading, deduplicate reconnect and focus reads and never replay an uncertain save.                   |
-| Request bodies              | 16 KiB auth, 128 KiB business JSON; bound depth, arrays and field lengths                                                                                                    | Enforce before buffering, including chunked bodies; verify largest valid forms before tightening.                                           |
-| Private diagnostics         | Up to 1,000 persistence actions per UTC day; at most 10,000 reports of 4 KiB each (about 39 MiB payload before indexes); 30-day retention ([old-spec.md](old-spec.md#7-api)) | Reserve admission atomically and fail closed on excess; drop or truncate safely without failing or replaying stock saves.                   |
-| Diagnostics D1 size         | 100 MiB safety target for the separate D1 database. Published D1 allowances and dated evidence live in [old-spec.md](old-spec.md#11-infra-facts).                            | Measure actual table and index size and row read and write costs; stop nonessential ingestion first to protect inquiries.                   |
-| Operational Telegram alerts | Group per incident; at most 1 repeat per 10 minutes; at most 30 per day including retries, reserving 5 for recovery and security                                             | Operational alerts only, separate from login OTP messages; never alert per rejected bot request or block business saves.                    |
-| Per-device burst handling   | Generous per-device emergency threshold set only after measuring real journeys                                                                                               | No account-wide daily cap or auto sign-out; cooldowns leave other devices and sign-out usable.                                              |
+| Area                        | Proposed initial setting                                                                                                                               | Guard and verification                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| List batches and cache      | 50 rows default, at most 100 internally; retain at most 5 cursor batches per infinite query; 60-second freshness, 5-minute inactive garbage collection | Internal controls only, no page-size UI. Verify byte bounds, stable cursor order, row recycling, both scroll directions and no focus jumps. |
+| Read and write retries      | At most 1 retry for eligible transient reads; none for auth denials, forbidden responses or stock writes                                               | Honor backoff, pause hidden or offline loading, deduplicate reconnect and focus reads and never replay an uncertain save.                   |
+| Request bodies              | 16 KiB auth, 128 KiB business JSON; bound depth, arrays and field lengths                                                                              | Enforce before buffering, including chunked bodies; verify largest valid forms before tightening.                                           |
+| Private diagnostics         | Up to 1,000 persistence actions per UTC day; at most 10,000 reports of 4 KiB each (about 39 MiB payload before indexes); 30-day retention              | Reserve admission atomically and fail closed on excess; drop or truncate safely without failing or replaying stock saves.                   |
+| Diagnostics D1 size         | 100 MiB safety target for the separate D1 database.                                                                                                    | Measure actual table and index size and row read and write costs; stop nonessential ingestion first to protect inquiries.                   |
+| Operational Telegram alerts | Group per incident; at most 1 repeat per 10 minutes; at most 30 per day including retries, reserving 5 for recovery and security                       | Operational alerts only, separate from login OTP messages; never alert per rejected bot request or block business saves.                    |
+| Per-device burst handling   | Generous per-device emergency threshold set only after measuring real journeys                                                                         | No account-wide daily cap or auto sign-out; cooldowns leave other devices and sign-out usable.                                              |
 
 ### Free signed-update design
 

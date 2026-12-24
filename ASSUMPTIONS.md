@@ -60,7 +60,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** cartons, pads and transporters use plain running numbers, and the series owns the terms a customer sees.
   - **Undo:** print the `BOX-` prefix, count only boxes, add company-level or default terms, or add empty transport write-in lines.
 - **Decision:** the sales challan report covers delivery challans matching the Challans search and dates and always prints party names.
-  - **Why:** it is an internal register, and challans always print party names under the confirmed [Party master](apps/app/old-spec.md#party-master) rules.
+  - **Why:** it is an internal register, and challans always print party names.
   - **Undo:** add a separate party filter.
 
 ### Masters and color recipes
@@ -98,7 +98,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** wide entry forms (`width="form"`) align to the left page gutter instead of centering, Orders shows party name first with order number and dates on the second line across every view, and clicking anywhere on a wide table row opens its details. See [Density and type](apps/app/design.md#22-density-and-type) and [Orders and order form](apps/app/design.md#orders-and-order-form).
   - **Why:** page titles stay aligned between registers and forms, Orders stays consistent across views, and wide rows open as easily as phone cards.
   - **Undo:** re-center `.page-layout[data-width="form"]` in `apps/app/src/main/ui/components/shell.css`, move `ORD-N` back to the Orders title, or remove row click handling in `apps/app/src/main/ui/components/register-card.tsx`.
-- **Decision:** haptic feedback is one device preference, on by default, fired only where the app already gives visible feedback: phone sidebar open and close, Calculator keys and copy, a QR scan and notices. Android uses the official `@capacitor/haptics` plugin, and web and desktop fire `navigator.vibrate` on any host that exposes it, whatever the pointer type; hosts without vibration hardware stay silent. See [Haptic feedback](apps/app/old-spec.md#haptic-feedback).
+- **Decision:** haptic feedback is one device preference, on by default, fired only where the app already gives visible feedback: phone sidebar open and close, Calculator keys and copy, a QR scan and notices. Android uses the official `@capacitor/haptics` plugin, and web and desktop fire `navigator.vibrate` on any host that exposes it, whatever the pointer type; hosts without vibration hardware stay silent.
   - **Why:** short vibration helps staff confirm a scan or save without looking at the screen, while a single switch keeps it quiet wherever it is not wanted.
   - **Undo:** remove the switch and the `triggerHaptic` calls, or narrow the trigger list.
 

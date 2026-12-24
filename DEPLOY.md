@@ -6,7 +6,6 @@
 - Hosting policy and free budget: [AGENTS.md](AGENTS.md) Section 4.2.
 - Version bump rules: [AGENTS.md](AGENTS.md) Section 4.0.1.
 - Approval and secret-file rules: [AGENTS.md](AGENTS.md) Sections 4.1 and 5.
-- App bindings and provider allowances: [old-spec.md](apps/app/old-spec.md#11-infra-facts).
 - Website bindings: [APP.md](apps/web/APP.md) Section 8.
 - Rebuild gate: confirmed rules in [spec.md](apps/app/spec.md) are the contract. Deployment, provisioning and live migration stay paused until authorized and the open auth and Telegram control launch checks are reviewed.
 
@@ -35,7 +34,7 @@
 
 ### App sign-in Turnstile
 
-Browser login and wide QR start on the app origin use their own Turnstile widget, separate from the website widget above; website keys do not work for the app host. Sign-in behavior: [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security); bindings: [old-spec.md](apps/app/old-spec.md#bindings--vars).
+Browser login and wide QR start on the app origin use their own Turnstile widget, separate from the website widget above; website keys do not work for the app host. Sign-in behavior: [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security).
 
 - GitHub Actions variable `APP_TURNSTILE_SITE_KEY` reaches the app Worker as the `TURNSTILE_SITE_KEY` var, and GitHub Actions secret `APP_TURNSTILE_SECRET_KEY` reaches it as the `TURNSTILE_SECRET_KEY` secret.
 - Deploy injects both bindings only when both values are non-empty, and the deploy run warns while either is unset.
@@ -113,7 +112,7 @@ Quick setup:
 - `web-ci` and `app-build` build once and upload `ks-web-out`, `ks-app-renderer` and `ks-app-electron`; the deploy jobs download those artifacts and never rebuild.
 - `ks-app-renderer` is built once with the normalized API origin and reused by the desktop matrix, the Android APK and the deployed app Worker. `ks-app-electron` is compiled once and reused across the desktop matrix.
 - `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations and deploys the Worker with `bunx wrangler deploy` from the downloaded export.
-- Each browser shard uses two workers and the built Dev mode bundle that `apps/app/scripts/demo/serve-ui-test.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and commands: [old-spec.md](apps/app/old-spec.md#14-dev--test).
+- Each browser shard uses two workers and the built Dev mode bundle that `apps/app/scripts/demo/serve-ui-test.ts` serves. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation.
 - Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup, and tolerates artifacts or runs a concurrent job already deleted.
 - Desktop packaging runs on a planned release and matching manual dispatch targets, not routine pushes or PRs. Android packaging runs only for a release that changes `apps/android/`, the initial release (live manifest returns 404) or explicit `native` and `all` targets; an ordinary app/UI version release publishes its web bundle and desktop installers without forcing an APK. Publication downloads `ks-biz-app-*` installers when desktop or Android ran and `ks-app-renderer` for the web bundle.
 - A planned release deploys the app Worker only after successful `publish-releases`. A routine push deploys it with publication skipped. A failed release or publication never deploys a newer app Worker.
@@ -123,8 +122,8 @@ Quick setup:
 - `release-publish-*` serializes web-only and native publication so one release cannot overwrite another's metadata or retention; `deploy-app-*` holds a separate fixed group ordered after publication by `needs`.
 - Jobs have explicit timeouts. Temporary handoff artifacts retain for 1 day as a cleanup fallback; R2 remains release distribution.
 - Planned release safeguards:
-  - R2 budget: verify account-wide free allowance headroom, bound publication storage/operations (including release overlap and failed-upload cleanup) and refuse over-budget publication while preserving the last working release. Evidence and allowances: [S16](SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance) and [old-spec.md](apps/app/old-spec.md#11-infra-facts).
-  - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Setup: Update signing below. Requirements: [old-spec.md](apps/app/old-spec.md#12-updates--versioning) and [backlog.md](apps/app/backlog.md).
+  - R2 budget: verify account-wide free allowance headroom, bound publication storage/operations (including release overlap and failed-upload cleanup) and refuse over-budget publication while preserving the last working release. Evidence and allowances: [S16](SECURITY-REVIEW.md#s16---budget-verification-gap-bound-r2-storage-and-operations-within-the-free-allowance).
+  - Signed update metadata: keep signing access separate from R2 credentials and reject invalid releases before activation. Setup: Update signing below. Requirements: [backlog.md](apps/app/backlog.md).
 
 ## 5. Android signing
 
@@ -143,7 +142,6 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 | `ANDROID_KEY_PASSWORD` | Keystore/key password |
 
 - CI decodes the key into `apps/android/android/keystore.properties` on the runner, builds the release APK with Gradle and verifies its signature with `apksigner`. Missing signing secrets fail the job.
-- Native targets, application ID, permissions and version code: [old-spec.md](apps/app/old-spec.md#52-android-native-project).
 
 ### Update signing
 
@@ -169,7 +167,7 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 
 ## Database setup
 
-1. Provision a **TiDB Cloud Starter Free** MySQL-compatible instance with zero spending and no payment method (allowances: [old-spec.md](apps/app/old-spec.md#provider-allowances)).
+1. Provision a **TiDB Cloud Starter Free** MySQL-compatible instance with zero spending and no payment method.
 2. In the TiDB console, create an empty `kataria_syntex` database with character set `utf8mb4` and collation `utf8mb4_bin`. Create a separate `kataria_syntex_dev` database for local API development. Each is one complete business database, never a shard.
 3. Copy the instance's MySQL connection URL, select the database, keep its explicit port (usually `4000`) and percent-encode special characters in the username or password. Keep the URL private.
 4. Add the deployment URL as GitHub Actions secret `TIDB_DATABASE_URL`. CI uses it for migrations and writes it to Worker secret `DATABASE_URL`.
@@ -179,11 +177,11 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
 - Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial setup runs through the configured Telegram admin's private `/setup MOBILE` on an empty database ([spec.md](apps/app/spec.md#people-access-and-telegram-control)); remaining open items live in [backlog.md](apps/app/backlog.md#rebuild-requirements).
 - Local migration files are prepared but unapplied. The rebuild's auth/profile and Electron IPC changes require an appropriate `minAppVersion` floor at an authorized release ([AGENTS.md](AGENTS.md) Section 4.0.1).
 - History maintenance: the app Worker runs a five-minute cron (`*/5 * * * *`) with `HISTORY_PURGE_ENABLED=false` by default in `apps/app/wrangler.jsonc`. Complete migration snapshot validation and the checkpointed backfill before enabling `HISTORY_PURGE_ENABLED` during an authorized rollout; app requests never run physical purge.
-- Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0003_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then ([old-spec.md](apps/app/old-spec.md#part-2---tech)).
+- Diagnostics D1 setup (live operation, paused until the owner authorizes the rollout): the prepared schema is `apps/app/diagnostics-migrations/0003_diagnostics.sql`, and the optional `DIAGNOSTICS_DB` binding stays unprovisioned until then.
 - Pre-production live verification (after authorized setup):
   - TiDB HTTP interactive transactions are marked experimental; local contract tests do not prove live database correctness.
   - Verify owner setup through the private Telegram chat, user management commands and confirmations, OTP delivery routing, QR self-sign-in, automatic code request/claim and concurrent single-use claims, reset/revocation, strict budgets, stock transactions and history rollback ([spec.md](apps/app/spec.md#people-access-and-telegram-control), [spec.md](apps/app/spec.md#sign-in-otp-and-anti-abuse-security), [spec.md](apps/app/spec.md#qr-code-sign-in)).
-  - Verify bounded history expiry cleanup, read/restore cutoff, durable version numbering/save deduplication, retained evidence and scoped cursor lists across all shells ([old-spec.md](apps/app/old-spec.md#7-api), [old-spec.md](apps/app/old-spec.md#13-caching)).
+  - Verify bounded history expiry cleanup, read/restore cutoff, durable version numbering/save deduplication, retained evidence and scoped cursor lists across all shells.
   - Verify diagnostics Telegram admin-only access, redaction, expiry, row/byte/write caps, inquiry headroom and failure isolation (stock saves must succeed and never replay if D1 or Telegram fails).
 
 ## Database changes
@@ -222,7 +220,6 @@ openssl ec -in update-signing-key.pkcs8.pem -pubout -out update-public-key.pem
   - `app/android/Threads-<nativeVersion>.apk`: CI-signed private APK, published only for native Android releases.
 - Manual dispatch `targets`: `auto` applies the same path routing as a push, `web` and `app` build and deploy that target, `desktop` and `android` package that platform only, `native` packages desktop and Android, publishes the web bundle, installers and APK and deploys the app, `all` runs every lane with full checks and deploys every target, and `validate` runs every validation lane without deploying. `web`, `app`, `native` and `all` must run from `main`.
 - Manual `targets: desktop` or `targets: android` builds that target only without publishing a combined release; cleanup removes the temporary artifacts at run end.
-- Installer names, manifest fields, feeds and version floor: [old-spec.md](apps/app/old-spec.md#12-updates--versioning).
 - Windows and Linux packaged installs require `resources/app-update.yml` and a baked feed URL; missing feed config reports `update_feed_missing`.
 
 ## Monitoring and upgrades
