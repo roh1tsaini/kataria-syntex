@@ -522,6 +522,12 @@ export function PageLauncher() {
   const [dialogFailed, setDialogFailed] = useState(false);
   const [dialogRetry, setDialogRetry] = useState(0);
   const wideInputRef = useRef<HTMLInputElement>(null);
+  const dialogActionsRef = useRef<{
+    close: () => void;
+    unmount: () => void;
+  } | null>(null);
+  const dialogOpenRef = useRef(false);
+  const dialogClosingFromStateRef = useRef(false);
   const searchContext = useContext(SearchStateContext);
   if (current && currentId && retained?.id !== currentId) {
     setRetained({ id: currentId, request: current });
@@ -554,6 +560,22 @@ export function PageLauncher() {
       active = false;
     };
   }, [phone, current, dialogReady, dialogRetry]);
+  // The launcher mounts its dialog already open so the popup's own starting
+  // style carries it in on the first painted frame. A close that starts
+  // outside the dialog (browser Back, a chosen row) has to close it through
+  // its actions handle so the exit motion still runs.
+  useEffect(() => {
+    if (current) {
+      dialogOpenRef.current = true;
+      return;
+    }
+    if (!retained || !dialogOpenRef.current) return;
+    dialogOpenRef.current = false;
+    const actions = dialogActionsRef.current;
+    if (!actions) return;
+    dialogClosingFromStateRef.current = true;
+    actions.close();
+  }, [current, retained]);
   const displayed =
     current && currentId ? { id: currentId, request: current } : retained;
   if (!displayed) return null;
@@ -620,9 +642,16 @@ export function PageLauncher() {
       <Suspense fallback={null}>
         <Dialog
           key={displayed.id}
-          open={Boolean(current)}
+          defaultOpen
+          actionsRef={dialogActionsRef}
           onOpenChange={(open) => {
-            if (!open) closeChoice();
+            if (open) return;
+            dialogOpenRef.current = false;
+            if (dialogClosingFromStateRef.current) {
+              dialogClosingFromStateRef.current = false;
+              return;
+            }
+            closeChoice();
           }}
           onOpenChangeComplete={(open) => {
             if (!open) finishClose();

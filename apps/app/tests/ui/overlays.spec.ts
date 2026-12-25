@@ -361,8 +361,7 @@ test("the wide search launcher settles in on the dialog step, and lands at once 
     .toBeGreaterThan(1);
   const frames = await launcherFrames(page);
   const first = frames[0];
-  const last = frames.at(-1);
-  if (!first || !last) throw new Error("The launcher painted no frames.");
+  if (!first) throw new Error("The launcher painted no frames.");
   // The first painted frame is the step's own start: 6px up from a 0.96 scale,
   // carried in by one 200ms opacity and transform transition.
   expect(Number(first.opacity)).toBeLessThan(1);
@@ -381,7 +380,13 @@ test("the wide search launcher settles in on the dialog step, and lands at once 
   ).toEqual(["opacity:200", "transform:200"]);
   for (const { easing } of first.transitions)
     expect(easing).toBe("cubic-bezier(0.32, 0.72, 0, 1)");
-  expect(Number(last.opacity)).toBeGreaterThan(Number(first.opacity));
+  // The transition starts on the first painted frame; a busy runner can delay
+  // that frame past the helper's 100ms sample, so poll the live opacity.
+  await expect
+    .poll(() =>
+      palette.evaluate((element) => Number(getComputedStyle(element).opacity)),
+    )
+    .toBeGreaterThan(Number(first.opacity));
   await expect(palette).toHaveCSS("opacity", "1");
 
   // Reduced motion lands the same popup at once, in its final state.
@@ -393,10 +398,12 @@ test("the wide search launcher settles in on the dialog step, and lands at once 
   await expect(palette).toBeVisible();
   await expect
     .poll(async () => (await launcherFrames(page)).length)
-    .toBeGreaterThan(0);
+    .toBeGreaterThan(1);
   const reduced = await launcherFrames(page);
-  expect(reduced[0]?.opacity).toBe("1");
-  expect(reduced[0]?.transform).toBe("none");
+  for (const frame of reduced) {
+    expect(frame.opacity).toBe("1");
+    expect(frame.transform).toBe("none");
+  }
   expect(reduced.flatMap((frame) => frame.transitions)).toEqual([]);
 });
 
