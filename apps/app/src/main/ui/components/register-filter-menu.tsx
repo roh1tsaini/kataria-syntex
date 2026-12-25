@@ -96,11 +96,15 @@ const ParentFilterPopupContext =
   createContext<RefObject<HTMLDivElement | null> | null>(null);
 
 export function RegisterFilterMenu({
+  open,
+  onOpenChange,
   trigger,
   children,
   activeCount,
   onClearFilters,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   trigger: ReactElement;
   children: ReactNode;
   activeCount: number;
@@ -108,7 +112,7 @@ export function RegisterFilterMenu({
 }) {
   const popupRef = useRef<HTMLDivElement | null>(null);
   return (
-    <>
+    <Menu.Root open={open} onOpenChange={onOpenChange}>
       <Menu.Trigger render={trigger} />
       <Menu.Portal>
         <Menu.Positioner
@@ -144,11 +148,11 @@ export function RegisterFilterMenu({
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
-    </>
+    </Menu.Root>
   );
 }
 
-export function RegisterFilterMenuField<Value extends string>({
+export function RegisterFilterMenuField({
   label,
   value,
   options,
@@ -156,9 +160,9 @@ export function RegisterFilterMenuField<Value extends string>({
   period = false,
 }: {
   label: string;
-  value: Value;
-  options: readonly { value: Value; label: string }[];
-  onChange: (value: Value) => void;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string) => void;
   period?: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -250,7 +254,7 @@ export function RegisterFilterMenuField<Value extends string>({
               <Menu.RadioGroup
                 value={value}
                 onValueChange={(next) => {
-                  const nextValue = next as Value;
+                  const nextValue = next as string;
                   onChange(nextValue);
                   // A chosen option closes the side menu so the main filter
                   // box stays put for the next choice. A custom date range
@@ -284,9 +288,7 @@ export function RegisterFilterMenuField<Value extends string>({
                   value={custom.first}
                   max={custom.last || undefined}
                   onChange={(iso) =>
-                    onChange(
-                      makeCustomRegisterPeriod(iso, custom.last) as Value,
-                    )
+                    onChange(makeCustomRegisterPeriod(iso, custom.last))
                   }
                 />
                 <IndianDateInput
@@ -294,9 +296,7 @@ export function RegisterFilterMenuField<Value extends string>({
                   value={custom.last}
                   min={custom.first || undefined}
                   onChange={(iso) =>
-                    onChange(
-                      makeCustomRegisterPeriod(custom.first, iso) as Value,
-                    )
+                    onChange(makeCustomRegisterPeriod(custom.first, iso))
                   }
                 />
               </div>

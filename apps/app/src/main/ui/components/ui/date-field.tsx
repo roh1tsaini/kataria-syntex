@@ -1,9 +1,17 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { CalendarDays, X } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared/format";
 
+import { lazyRoute } from "@/lib/lazy-route";
 import { Button } from "@/ui/components/ui/button";
 import {
   SlidingChoiceGroup,
@@ -16,15 +24,15 @@ import {
 } from "@/ui/components/ui/action-sheet";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { InputGroup, InputGroupButton } from "@/ui/components/ui/input-group";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/ui/components/ui/popover";
 import { todayIso } from "../../lib/date-iso";
 
 export { todayIso } from "../../lib/date-iso";
+
+const DateFieldPopover = lazyRoute(() =>
+  import("@/ui/components/ui/date-field-popover").then((module) => ({
+    default: module.DateFieldPopover,
+  })),
+);
 
 /**
  * Date field and the shared calendar. The field is one button that opens the
@@ -111,10 +119,30 @@ export function DateField({
   const smallScreen = useSmallScreen();
   const selected = parseIso(value);
   const [open, setOpen] = useState(false);
+  const [popoverReady, setPopoverReady] = useState(false);
+  const [popoverOpened, setPopoverOpened] = useState(false);
   const [view, setView] = useState(() => selected ?? new Date());
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const preloadPopover = useCallback(() => {
+    if (smallScreen || popoverReady) return;
+    void DateFieldPopover.preload()
+      .then(() => setPopoverReady(true))
+      .catch(() => {});
+  }, [smallScreen, popoverReady]);
+  const openPopover = () => {
+    setOpen(true);
+    if (smallScreen) return;
+    setPopoverOpened(true);
+    if (popoverReady) return;
+    void DateFieldPopover.preload()
+      .then(() => setPopoverReady(true))
+      .catch(() => {
+        setOpen(false);
+        setPopoverOpened(false);
+      });
+  };
 
   const today = todayIso();
   const focusSelectedDate = () =>
@@ -212,58 +240,76 @@ export function DateField({
   );
 
   const displayText = selected ? fmtDay(value) : value;
+  const clearDate = () => {
+    onChange("");
+    markInvalid(false);
+  };
+  const triggerButton = (
+    <InputGroup className="touch-44 date-field-group">
+      {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- Matches the loaded PopoverTrigger's attributes on the same button. */}
+      <button
+        id={inputId}
+        type="button"
+        data-slot="input-group-control"
+        className="date-field-trigger"
+        aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
+        aria-required={required ? "true" : undefined}
+        aria-invalid={effectiveInvalid || undefined}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onPointerEnter={preloadPopover}
+        onFocus={preloadPopover}
+        onClick={openPopover}
+      >
+        <CalendarDays aria-hidden="true" className="date-field-icon" />
+        <span
+          className="date-field-value"
+          data-placeholder={displayText ? undefined : ""}
+        >
+          {displayText || "Choose date"}
+        </span>
+      </button>
+      {optional && value.length > 0 && (
+        <InputGroupButton
+          type="button"
+          size="icon-sm"
+          className="date-field-clear"
+          aria-label={`Clear ${label.toLowerCase()}`}
+          onClick={clearDate}
+        >
+          <X aria-hidden="true" />
+        </InputGroupButton>
+      )}
+    </InputGroup>
+  );
 
   return (
     <Field data-invalid={effectiveInvalid || undefined}>
       <FieldLabel id={labelId} htmlFor={inputId} required={required}>
         {label}
       </FieldLabel>
-      <Popover open={open && !smallScreen} onOpenChange={handleOpenChange}>
-        <InputGroup className="touch-44 date-field-group">
-          <PopoverTrigger
-            id={inputId}
-            className="date-field-trigger"
-            aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
-            aria-required={required ? "true" : undefined}
-            aria-invalid={effectiveInvalid || undefined}
-            {...(smallScreen ? { "aria-expanded": open } : {})}
-            render={<button type="button" data-slot="input-group-control" />}
+      {!smallScreen && popoverReady && popoverOpened ? (
+        <Suspense fallback={triggerButton}>
+          <DateFieldPopover
+            open={open}
+            onOpenChange={handleOpenChange}
+            inputId={inputId}
+            label={label}
+            value={value}
+            displayText={displayText}
+            selected={Boolean(selected)}
+            required={required}
+            invalid={effectiveInvalid}
+            optional={optional}
+            onClear={clearDate}
+            initialFocus={focusSelectedDate}
           >
-            <CalendarDays aria-hidden="true" className="date-field-icon" />
-            <span
-              className="date-field-value"
-              data-placeholder={displayText ? undefined : ""}
-            >
-              {displayText || "Choose date"}
-            </span>
-          </PopoverTrigger>
-          {optional && value.length > 0 && (
-            <InputGroupButton
-              type="button"
-              size="icon-sm"
-              className="date-field-clear"
-              aria-label={`Clear ${label.toLowerCase()}`}
-              onClick={() => {
-                onChange("");
-                markInvalid(false);
-              }}
-            >
-              <X aria-hidden="true" />
-            </InputGroupButton>
-          )}
-        </InputGroup>
-        <PopoverContent
-          align="end"
-          collisionPadding={12}
-          className="date-picker-popover"
-          initialFocus={focusSelectedDate}
-        >
-          <PopoverTitle className="sr-only">
-            {`Choose ${label.toLowerCase()}`}
-          </PopoverTitle>
-          <div className="ui-popup-scroll">{pickerContent}</div>
-        </PopoverContent>
-      </Popover>
+            {pickerContent}
+          </DateFieldPopover>
+        </Suspense>
+      ) : (
+        triggerButton
+      )}
       {smallScreen && (
         <FieldActionSheet
           open={open}

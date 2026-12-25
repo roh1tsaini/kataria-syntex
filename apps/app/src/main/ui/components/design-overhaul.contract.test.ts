@@ -364,28 +364,40 @@ test("no token is defined for a value every control already states", () => {
 
 test("row actions are one solid three-dot menu, never inline groups", () => {
   const card = readSource("register-card.tsx");
+  const menu = readSource("register-more-menu.tsx");
   const loading = readSource("register-loading.tsx");
   const screens = readSource("..", "styles", "screens.css");
 
   // One trigger per record on every viewport, with every action inside it:
   // the trigger names the record, and the row hands its whole action list to
-  // that one menu directly. The loading frame holds the same trigger.
-  expect(card, "the row renders one three-dot menu").toContain(
-    "function RegisterMoreMenu(",
-  );
-  expect(card, "the trigger names the record").toContain(
-    "`More actions for ${record}`",
-  );
-  expect(card, "the trigger wears the shared class").toContain(
-    '"register-more-button"',
+  // that one menu directly. The menu chunk loads on hover, focus or the first
+  // press, so the row keeps a matching trigger meanwhile. The loading frame
+  // holds the same trigger.
+  expect(card, "the row lazy-loads the one three-dot menu").toContain(
+    'import("@/ui/components/register-more-menu")',
   );
   expect(card, "the row hands every action to the one menu").toContain(
-    "<RegisterMoreMenu record={record} actions={actions} />",
+    "<LazyRegisterMoreMenu record={record} actions={actions} />",
   );
-  expect(card, "menu items wear the shared item class").toContain(
+  expect(card, "the fallback trigger names the record").toContain(
+    "`More actions for ${record}`",
+  );
+  expect(card, "the fallback trigger wears the shared class").toContain(
+    '"register-more-button"',
+  );
+  expect(menu, "the menu component owns the loaded trigger").toContain(
+    "function RegisterMoreMenu(",
+  );
+  expect(menu, "the loaded trigger names the record").toContain(
+    "`More actions for ${record}`",
+  );
+  expect(menu, "the loaded trigger wears the shared class").toContain(
+    '"register-more-button"',
+  );
+  expect(menu, "menu items wear the shared item class").toContain(
     "register-menu-item",
   );
-  expect(card, "destructive items carry their mark").toContain(
+  expect(menu, "destructive items carry their mark").toContain(
     "data-destructive",
   );
   expect(loading, "the loading frame holds the same trigger").toContain(

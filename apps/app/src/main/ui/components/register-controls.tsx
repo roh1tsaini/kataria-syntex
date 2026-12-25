@@ -1,5 +1,6 @@
 import {
   Fragment,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -24,7 +25,7 @@ import {
   SearchX,
   X,
 } from "lucide-react";
-import { Menu } from "@base-ui/react/menu";
+import { lazyRoute } from "@/lib/lazy-route";
 import {
   defaultRangeExtractor,
   measureElement as measureVirtualElement,
@@ -51,10 +52,6 @@ import {
 import { CountPill } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
-import {
-  RegisterFilterMenu,
-  RegisterFilterMenuField,
-} from "./register-filter-menu";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
@@ -84,6 +81,48 @@ import { nearestScrollContainer } from "@/ui/components/work-page";
 import { cn } from "@/ui/lib/cn";
 import { createLayoutFrame } from "@/ui/lib/layout-frame";
 import { getMotionTiming } from "@/ui/lib/motion";
+
+const RegisterFilterMenu = lazyRoute(() =>
+  import("./register-filter-menu").then((module) => ({
+    default: module.RegisterFilterMenu,
+  })),
+);
+const LazyRegisterFilterMenuField = lazyRoute(() =>
+  import("./register-filter-menu").then((module) => ({
+    default: module.RegisterFilterMenuField,
+  })),
+);
+
+/**
+ * The wide filter menu's submenu field. The menu chunk loads on hover, focus
+ * or the first press of the Filters button, so register pages never carry the
+ * overlay menu family until the filter menu opens.
+ */
+function RegisterFilterMenuField<Value extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  period,
+}: {
+  label: string;
+  value: Value;
+  options: readonly { value: Value; label: string }[];
+  onChange: (value: Value) => void;
+  period?: boolean;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <LazyRegisterFilterMenuField
+        label={label}
+        value={value}
+        options={options}
+        onChange={(next) => onChange(next as Value)}
+        period={period}
+      />
+    </Suspense>
+  );
+}
 
 export const REGISTER_PERIOD_OPTIONS = [
   { value: "all", label: "Any date" },
@@ -528,7 +567,27 @@ export function RegisterToolbar<Key extends string>({
   const filterVisible = useAnchorVisible(filterAnchorRef, filterPortaled);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filtersMounted, setFiltersMounted] = useState(false);
+  const [filterMenuReady, setFilterMenuReady] = useState(false);
+  const [filterMenuOpened, setFilterMenuOpened] = useState(false);
   const pendingFiltersOpen = useRef(false);
+  const preloadFilterMenu = useCallback(() => {
+    void RegisterFilterMenu.preload().catch(() => {});
+    void LazyRegisterFilterMenuField.preload().catch(() => {});
+  }, []);
+  const openWideFilters = () => {
+    setFiltersOpen(true);
+    setFilterMenuOpened(true);
+    if (filterMenuReady) return;
+    void RegisterFilterMenu.preload()
+      .then(() => {
+        setFilterMenuReady(true);
+        void LazyRegisterFilterMenuField.preload().catch(() => {});
+      })
+      .catch(() => {
+        setFiltersOpen(false);
+        setFilterMenuOpened(false);
+      });
+  };
   // Mount the phone Filter sheet lazily on first tap, flipping `filtersOpen`
   // before paint so Base UI keeps its entrance animation, and unmount it once
   // its exit animation finishes.
@@ -635,7 +694,15 @@ export function RegisterToolbar<Key extends string>({
       }
       aria-haspopup={phone ? "dialog" : "menu"}
       aria-expanded={filtersOpen}
-      onClick={phone ? openPhoneFilters : undefined}
+      onPointerEnter={phone ? undefined : preloadFilterMenu}
+      onFocus={phone ? undefined : preloadFilterMenu}
+      onClick={
+        phone
+          ? openPhoneFilters
+          : filterMenuReady && filterMenuOpened
+            ? undefined
+            : openWideFilters
+      }
     >
       {phone && !hasFilters ? (
         <ArrowDownUp aria-hidden />
@@ -839,17 +906,22 @@ export function RegisterToolbar<Key extends string>({
                 </InputGroupButton>
               )}
             </InputGroup>
-            {children && (
-              <Menu.Root open={filtersOpen} onOpenChange={setFiltersOpen}>
-                <RegisterFilterMenu
-                  trigger={filterButton}
-                  activeCount={filters.length}
-                  onClearFilters={onClearFilters}
-                >
-                  {children}
-                </RegisterFilterMenu>
-              </Menu.Root>
-            )}
+            {children &&
+              (filterMenuReady && filterMenuOpened ? (
+                <Suspense fallback={filterButton}>
+                  <RegisterFilterMenu
+                    open={filtersOpen}
+                    onOpenChange={setFiltersOpen}
+                    trigger={filterButton}
+                    activeCount={filters.length}
+                    onClearFilters={onClearFilters}
+                  >
+                    {children}
+                  </RegisterFilterMenu>
+                </Suspense>
+              ) : (
+                filterButton
+              ))}
             <Select
               value={sortValue}
               items={sortItems}

@@ -2600,7 +2600,12 @@ test("vignette fades and shade strips are gone from every surface", () => {
   const combobox = readSource("..", "components", "ui", "combobox.tsx");
   const moreMenu = readSource("..", "components", "more-menu.tsx");
   const filterMenu = readSource("..", "components", "register-filter-menu.tsx");
-  const dateField = readSource("..", "components", "ui", "date-field.tsx");
+  const dateFieldPopover = readSource(
+    "..",
+    "components",
+    "ui",
+    "date-field-popover.tsx",
+  );
   for (const [name, source] of [
     ["the select popup", select],
     ["the combobox popup", combobox],
@@ -2642,7 +2647,7 @@ test("vignette fades and shade strips are gone from every surface", () => {
   ).toContain("ui-popup-scroll");
   for (const [name, source] of [
     ["the More menu", moreMenu],
-    ["the calendar", dateField],
+    ["the calendar", dateFieldPopover],
   ] as const) {
     expect(source, `${name} scrolls its rows in the popup viewport`).toContain(
       '<div className="ui-popup-scroll">',
@@ -3331,6 +3336,7 @@ test("a register loading frame holds its real row actions, disabled", () => {
     "68rem",
   );
   const actions = readSource("register-card.tsx");
+  const menu = readSource("register-more-menu.tsx");
   for (const gone of [
     "register-row-action-full",
     "register-row-action-compact",
@@ -3344,23 +3350,36 @@ test("a register loading frame holds its real row actions, disabled", () => {
 
   // The loaded row renders the same single three-dot menu with every action
   // inside it: the trigger names the record, and the row hands its whole
-  // action list to that one menu directly.
-  expect(actions, "a row renders one three-dot menu").toContain(
-    "function RegisterMoreMenu(",
-  );
-  expect(actions, "the trigger names the record").toContain(
-    "`More actions for ${record}`",
-  );
-  expect(actions, "the trigger wears the shared class").toContain(
-    '"register-more-button"',
+  // action list to that one menu directly. The menu chunk loads on hover,
+  // focus or the first press, so the row keeps a matching trigger meanwhile.
+  expect(actions, "the row lazy-loads the one three-dot menu").toContain(
+    'import("@/ui/components/register-more-menu")',
   );
   expect(actions, "the row hands every action to the one menu").toContain(
-    "<RegisterMoreMenu record={record} actions={actions} />",
+    "<LazyRegisterMoreMenu record={record} actions={actions} />",
   );
-  expect(actions, "menu items wear the shared item class").toContain(
+  expect(actions, "the lazy menu receives every action").toContain(
+    "actions={actions}",
+  );
+  expect(actions, "the fallback trigger names the record").toContain(
+    "`More actions for ${record}`",
+  );
+  expect(actions, "the fallback trigger wears the shared class").toContain(
+    '"register-more-button"',
+  );
+  expect(menu, "the menu component owns the loaded trigger").toContain(
+    "function RegisterMoreMenu(",
+  );
+  expect(menu, "the loaded trigger names the record").toContain(
+    "`More actions for ${record}`",
+  );
+  expect(menu, "the loaded trigger wears the shared class").toContain(
+    '"register-more-button"',
+  );
+  expect(menu, "menu items wear the shared item class").toContain(
     "register-menu-item",
   );
-  expect(actions, "destructive items carry their mark").toContain(
+  expect(menu, "destructive items carry their mark").toContain(
     "data-destructive",
   );
 
