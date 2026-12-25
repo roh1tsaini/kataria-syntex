@@ -1,5 +1,4 @@
 import { strictObject, string, uuid } from "zod";
-import type { infer as ZodInfer } from "zod";
 import { isCanonicalUtcTimestamp } from "./stock-operation-core";
 
 const LOWERCASE_UUID =
@@ -18,6 +17,3 @@ export const stockOperationReferenceSchema = strictObject({
     "Expected a canonical UTC ISO timestamp.",
   ),
 });
-export type StockOperationReference = ZodInfer<
-  typeof stockOperationReferenceSchema
->;

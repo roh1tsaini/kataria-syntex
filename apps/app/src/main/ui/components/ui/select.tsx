@@ -9,6 +9,7 @@ import {
 import { Input } from "./input";
 import "./primitives.css";
 import { foldSearch } from "@kataria-syntex/shared/format";
+import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 
 type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
   SelectPrimitive.Root.Props<Value, Multiple>,
@@ -168,10 +169,6 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
     />
   );
 }
-
-/** Field-shaped choice trigger; shared with pickers that open a phone sheet. */
-export const SELECT_TRIGGER_CLASS =
-  "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-clip-padding bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 function SelectTrigger({
   className,

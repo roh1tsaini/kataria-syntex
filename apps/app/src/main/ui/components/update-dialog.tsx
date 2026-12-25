@@ -33,8 +33,6 @@ import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { RefreshCw } from "lucide-react";
 
-export { UPDATE_ACTION_COPY };
-
 /** What the in-flight status line says, one line per step it can be in. */
 const STATUS_COPY = {
   checking: "Checking for the update…",

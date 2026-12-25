@@ -5,6 +5,7 @@ import { lazyRoute } from "@/lib/lazy-route";
 import { useTheme, type ThemePreference } from "@/ui/hooks/use-theme";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
+import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import { LazyLoadBoundary } from "./lazy-boundary";
 
 // The appearance menu (the select overlay family) mounts only when the
@@ -31,11 +32,6 @@ export const THEME_OPTIONS: {
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
 ];
-
-// The trigger's own classes (`SELECT_TRIGGER_CLASS` in ui/select.tsx plus
-// the size variant), copied so the fallback button needs no select import.
-const TRIGGER_CLASS =
-  "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-clip-padding bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 export function ThemeSelect({
   variant = "default",
@@ -69,7 +65,7 @@ export function ThemeSelect({
       aria-haspopup="listbox"
       aria-expanded={false}
       className={cn(
-        TRIGGER_CLASS,
+        SELECT_TRIGGER_CLASS,
         variant === "icon"
           ? "size-(--control-h) justify-center rounded-(--radius-full) p-0 [&_svg:not([class*='size-'])]:size-(--icon-size) [&>svg:last-of-type]:hidden"
           : "[&_svg:not([class*='size-'])]:size-(--icon-size)",

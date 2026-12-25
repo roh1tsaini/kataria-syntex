@@ -1,5 +1,5 @@
 import { parseQrScanId } from "@kataria-syntex/shared/next-path";
-import { loginQrOrigins } from "./platform";
+import { loginQrOrigins } from "./platform-origin";
 import type {
   QrCrop,
   QrRaster,

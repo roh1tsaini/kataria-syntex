@@ -25,7 +25,6 @@ import {
 } from "@/ui/components/register-loading";
 export {
   CountPill,
-  RegisterBar,
   RegisterCard,
   RegisterCardActions,
   RegisterCardFacts,

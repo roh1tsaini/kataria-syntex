@@ -4,7 +4,7 @@ import {
   httpsApiOrigin,
   loginQrOrigin,
   loginQrOrigins,
-} from "./platform";
+} from "./platform-origin";
 
 const savedUrl = process.env.VITE_API_URL;
 const savedDev = process.env.DEV;

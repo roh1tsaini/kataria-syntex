@@ -787,11 +787,9 @@ function exportedReaders(source: string): string[] {
 test("vite splits boot from overlays and hashes the theme script", () => {
   const viteConfig = readApp("vite.config.ts");
 
-  // The boot base-ui modules ride inside `shell-shared`: that chunk's
-  // priority-30 capture takes its own dependencies before any vendor group is
-  // considered, so a narrower vendor group with the `$initial` tag matched
-  // nothing and emitted no chunk. The build splits only the overlay families
-  // and their catch-all, which is what this asserts.
+  // `shell-shared` claims its own dependencies first, so the boot chunk
+  // reaches no overlay family and the build splits the overlay families and
+  // their catch-all, which is what this asserts.
   expect(viteConfig).not.toContain("vendor-ui-core");
   const uiOverlays = enclosingBlock(viteConfig, 'name: "vendor-ui-overlays"');
   expect(uiOverlays).toContain("@base-ui");
@@ -804,6 +802,28 @@ test("vite splits boot from overlays and hashes the theme script", () => {
   const shellMotion = enclosingBlock(viteConfig, 'name: "shell-motion"');
   expect(shellMotion).toContain("motion-helpers");
   expect(viteConfig.indexOf('name: "shell-motion"')).toBeLessThan(
+    viteConfig.indexOf('name: "ui-form-fields"'),
+  );
+
+  // Dialog and sheet primitives are claimed ahead of `ui-form-fields` so the
+  // shell never pulls the picker, calendar and virtualizer stack for a
+  // dialog, and field/label are claimed ahead of it so guest pages never pull
+  // the overlay stack through a form primitive.
+  const uiDialog = enclosingBlock(viteConfig, 'name: "ui-dialog"');
+  expect(uiDialog).toContain("dialog|alert-dialog|action-sheet");
+  expect(uiDialog).toContain("priority: 14");
+  const uiFormPrimitives = enclosingBlock(
+    viteConfig,
+    'name: "ui-form-primitives"',
+  );
+  expect(uiFormPrimitives).toContain("field|label");
+  expect(uiFormPrimitives).toContain("priority: 13");
+  const uiFormFields = enclosingBlock(viteConfig, 'name: "ui-form-fields"');
+  expect(uiFormFields).not.toContain("field|label");
+  expect(viteConfig.indexOf('name: "ui-dialog"')).toBeLessThan(
+    viteConfig.indexOf('name: "ui-form-fields"'),
+  );
+  expect(viteConfig.indexOf('name: "ui-form-primitives"')).toBeLessThan(
     viteConfig.indexOf('name: "ui-form-fields"'),
   );
 

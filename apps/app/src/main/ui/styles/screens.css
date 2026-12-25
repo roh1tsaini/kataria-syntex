@@ -507,16 +507,6 @@
   border-top: var(--border-w) solid var(--border);
 }
 
-.register-bar {
-  display: flex;
-  min-height: var(--row-h-data);
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline) var(--space-grid);
-  padding-block: var(--space-unit);
-}
-
 .register-row-actions {
   display: flex;
   min-width: 0;

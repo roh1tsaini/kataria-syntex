@@ -13,7 +13,7 @@ import {
   useAnchorVisible,
 } from "@/ui/components/phone-bottom-search";
 import { Button } from "@/ui/components/ui/button";
-import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
+import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import {
   InputGroup,
@@ -292,30 +292,6 @@ export function CountPillSkeleton() {
       shape="pill"
       className="inline-block h-[max(var(--space-5),calc(var(--text-meta)*var(--leading-body)+var(--space-1)))] w-8 align-middle"
     />
-  );
-}
-
-export function RegisterBar({
-  title,
-  count,
-  children,
-}: {
-  title: ReactNode;
-  count?: number;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="register-bar">
-      <div className="register-heading font-heading text-(length:--text-section) font-semibold tracking-(--tracking-section) text-foreground">
-        {title}
-        {count !== undefined && <CountPill>{count}</CountPill>}
-      </div>
-      {children && (
-        <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
-          {children}
-        </div>
-      )}
-    </div>
   );
 }
 

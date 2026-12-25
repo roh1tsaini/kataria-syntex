@@ -38,14 +38,7 @@ import {
 import { searchResponseSchema } from "@kataria-syntex/shared/search";
 import type { ServerSearchCategory } from "@kataria-syntex/shared/search-core";
 
-export {
-  listMasterRecords,
-  saveMasterRecord,
-  deleteMasterRecord,
-  listCompanies,
-  listParties,
-  listQualities,
-} from "./masters-api";
+export { saveMasterRecord, deleteMasterRecord } from "./masters-api";
 
 /** Dev mode only: a revoked local session is reopened from the sign-in screen. */
 export async function openDevSession() {

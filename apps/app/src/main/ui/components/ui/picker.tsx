@@ -31,7 +31,7 @@ import {
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
-import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
+import { SELECT_TRIGGER_CLASS } from "@/ui/lib/select-trigger-class";
 import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";

@@ -227,9 +227,7 @@ test("sessions stay simple and open device details from the row menu", async ({
     }),
   ).toHaveCount(0);
   await expect(
-    settingsSurface(page).locator(
-      ".register-toolbar, .register-pagination, .register-bar",
-    ),
+    settingsSurface(page).locator(".register-toolbar, .register-pagination"),
   ).toHaveCount(0);
 
   // The menu opens from the keyboard and Details opens the popup.
