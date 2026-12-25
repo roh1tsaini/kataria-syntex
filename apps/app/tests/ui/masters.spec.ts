@@ -2277,7 +2277,7 @@ test("a deleted master waits in the shared Recycle bin without a firm label and 
     .first()
     .click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("Move to Recycle bin for 30 days?");
+  await expect(confirm).toContainText("Move to Recycle bin?");
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(
@@ -2338,7 +2338,7 @@ test("deleting the last active firm is blocked with a clear message", async ({
     .first()
     .click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("Move to Recycle bin for 30 days?");
+  await expect(confirm).toContainText("Move to Recycle bin?");
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(
@@ -2362,7 +2362,7 @@ test("deleting the last active firm is blocked with a clear message", async ({
     .first()
     .click();
   const lastConfirm = page.getByRole("alertdialog");
-  await expect(lastConfirm).toContainText("Move to Recycle bin for 30 days?");
+  await expect(lastConfirm).toContainText("Move to Recycle bin?");
   await lastConfirm
     .getByRole("button", { name: "Delete", exact: true })
     .click();

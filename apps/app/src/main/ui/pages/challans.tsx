@@ -62,7 +62,6 @@ import {
   useOperationRegister,
 } from "@/lib/operation-queries";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
-import { ChallanDetailsPage } from "@/ui/components/challan-details";
 import {
   ChallanSeriesWindowSkeleton,
   WorkLayerSkeleton,
@@ -73,6 +72,19 @@ const JobWorkSendForm = lazyRoute(() =>
     default: module.JobWorkSendForm,
   })),
 );
+const ChallanForm = lazyRoute(() =>
+  import("@/ui/components/challan-form").then((module) => ({
+    default: module.ChallanForm,
+  })),
+);
+const ChallanDetailsPage = lazyRoute(() =>
+  import("@/ui/components/challan-details").then((module) => ({
+    default: module.ChallanDetailsPage,
+  })),
+);
+const preloadChallanForm = () => {
+  void ChallanForm.preload().catch(() => {});
+};
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
@@ -81,7 +93,7 @@ import { Skeleton } from "@/ui/components/motion";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useMasters } from "@/store/masters";
 import type { ChallanDraft } from "@/store/draft-workspaces";
-import { CHALLAN_TYPE_ITEMS, ChallanForm } from "@/ui/components/challan-form";
+import { CHALLAN_TYPE_ITEMS } from "@/lib/challan-type-items";
 import type { ChallanDraftRecord } from "@kataria-syntex/shared/challan";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
@@ -171,6 +183,31 @@ function draftTypeLabel(draft: ChallanDraftRecord): string {
   return "Delivery challan";
 }
 
+function ChallanLoadError({
+  title,
+  width,
+  onBack,
+}: {
+  title: string;
+  width: "compact" | "wide";
+  onBack: () => void;
+}) {
+  return (
+    <WorkPage id="challan-error" width={width} title={title} onBack={onBack}>
+      <ScreenNotice
+        tone="error"
+        action={
+          <Button variant="outline" size="sm" onClick={onBack}>
+            Close
+          </Button>
+        }
+      >
+        This page could not load. Close it and try again.
+      </ScreenNotice>
+    </WorkPage>
+  );
+}
+
 function ChallanDraftLayer({
   companyId,
   id,
@@ -233,14 +270,35 @@ function ChallanDraftLayer({
     );
   }
   return (
-    <ChallanForm
-      companyId={companyId}
-      initialDraft={null}
-      draft={draft}
-      onBack={onBack}
-      onSaved={onSaved}
-      onPrintSaved={onPrintSaved}
-    />
+    <LazyLoadBoundary
+      fallback={
+        <ChallanLoadError
+          title="Edit challan draft"
+          width="wide"
+          onBack={onBack}
+        />
+      }
+    >
+      <Suspense
+        fallback={
+          <WorkLayerSkeleton
+            width="wide"
+            hasDescription
+            title="Edit challan draft"
+            onBack={onBack}
+          />
+        }
+      >
+        <ChallanForm
+          companyId={companyId}
+          initialDraft={null}
+          draft={draft}
+          onBack={onBack}
+          onSaved={onSaved}
+          onPrintSaved={onPrintSaved}
+        />
+      </Suspense>
+    </LazyLoadBoundary>
   );
 }
 
@@ -863,39 +921,32 @@ export function ChallansPage() {
             title="Challans"
             action={
               <>
-                {/* Hover intent on the menu trigger warms the series page's
-                 * chunk. A focus handler would trip the accessibility rule
-                 * for static elements, so the span tracks the pointer only.
-                 * `contents` keeps the span out of the flex geometry, so the
-                 * header action's child rules see the same shapes as before. */}
-                <span
-                  className="contents"
-                  onPointerEnter={prefetchChallanSeriesPage}
-                >
-                  <MoreMenu
-                    label="More challan actions"
-                    items={[
-                      {
-                        id: "series-settings",
-                        label: "Challan series",
-                        icon: Settings,
-                        disabled: !companyId,
-                        onSelect: () => appendLayer({ kind: "series" }),
-                      },
-                      {
-                        id: "sales-report",
-                        label: "Sales report",
-                        icon: Printer,
-                        disabled:
-                          !companyId || totalSaved === 0 || reportPrinting,
-                        onSelect: printReport,
-                      },
-                    ]}
-                  />
-                </span>
+                <MoreMenu
+                  label="More challan actions"
+                  onPreload={prefetchChallanSeriesPage}
+                  items={[
+                    {
+                      id: "series-settings",
+                      label: "Challan series",
+                      icon: Settings,
+                      disabled: !companyId,
+                      onSelect: () => appendLayer({ kind: "series" }),
+                    },
+                    {
+                      id: "sales-report",
+                      label: "Sales report",
+                      icon: Printer,
+                      disabled:
+                        !companyId || totalSaved === 0 || reportPrinting,
+                      onSelect: printReport,
+                    },
+                  ]}
+                />
                 <PagePrimaryAction
                   disabled={!companyId}
                   onClick={() => appendLayer({ kind: "new" })}
+                  onPointerEnter={preloadChallanForm}
+                  onFocus={preloadChallanForm}
                   icon={<Plus aria-hidden />}
                   label="New challan"
                 />
@@ -914,9 +965,14 @@ export function ChallansPage() {
                 value: companyId
                   ? summary
                     ? fmtKg(summary.totalNetKg)
-                    : undefined
+                    : recordsQuery.isError
+                      ? "-"
+                      : undefined
                   : fmtKg(0),
-                unit: "kg",
+                unit:
+                  companyId && recordsQuery.isError && !summary
+                    ? undefined
+                    : "kg",
               },
               {
                 label: "Saved challans",
@@ -924,7 +980,9 @@ export function ChallansPage() {
                 value: companyId
                   ? summary
                     ? fmtInt(summary.count)
-                    : undefined
+                    : recordsQuery.isError
+                      ? "-"
+                      : undefined
                   : "0",
               },
               {
@@ -932,7 +990,9 @@ export function ChallansPage() {
                 value: companyId
                   ? summary
                     ? fmtInt(summary.totalRows)
-                    : undefined
+                    : recordsQuery.isError
+                      ? "-"
+                      : undefined
                   : "0",
               },
             ]}
@@ -1047,11 +1107,23 @@ export function ChallansPage() {
 
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
-              loading={recordsQuery.isPending}
+              loading={recordsQuery.isPending && !recordsQuery.isError}
               srOnlyTitle
               title="Challans"
-              count={companyId && summary ? matchingCount : undefined}
-              total={companyId && summary ? totalSaved : undefined}
+              count={
+                companyId && summary
+                  ? matchingCount
+                  : recordsQuery.isError
+                    ? 0
+                    : undefined
+              }
+              total={
+                companyId && summary
+                  ? totalSaved
+                  : recordsQuery.isError
+                    ? 0
+                    : undefined
+              }
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search challan entries"
@@ -1240,6 +1312,7 @@ export function ChallansPage() {
                 >
                   <ChallanSeriesPage
                     companyId={companyId}
+                    initialSeries={CHALLAN_SERIES.delivery}
                     onBack={back}
                     onSaved={() => closeLayers(index)}
                   />
@@ -1255,15 +1328,37 @@ export function ChallansPage() {
                 skeletonHasDescription
               >
                 {(record) => (
-                  <ChallanDetailsPage
-                    record={record}
-                    typeTitle={challanTypeTitle(record)}
-                    onBack={back}
-                    onEdit={() => appendLayer({ kind: "edit", id: record.id })}
-                    onPrint={() => printChallan(record, false)}
-                    onPrintTriplicate={() => printChallan(record, true)}
-                    onDelete={deleteChallan}
-                  />
+                  <LazyLoadBoundary
+                    fallback={
+                      <ChallanLoadError
+                        title="Challan"
+                        width="compact"
+                        onBack={back}
+                      />
+                    }
+                  >
+                    <Suspense
+                      fallback={
+                        <WorkLayerSkeleton
+                          width="compact"
+                          hasDescription
+                          onBack={back}
+                        />
+                      }
+                    >
+                      <ChallanDetailsPage
+                        record={record}
+                        typeTitle={challanTypeTitle(record)}
+                        onBack={back}
+                        onEdit={() =>
+                          appendLayer({ kind: "edit", id: record.id })
+                        }
+                        onPrint={() => printChallan(record, false)}
+                        onPrintTriplicate={() => printChallan(record, true)}
+                        onDelete={deleteChallan}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
                 )}
               </OperationRecordPage>
             ) : layer.kind === "edit" ? (
@@ -1275,13 +1370,33 @@ export function ChallansPage() {
                 skeletonActionLabel="Save changes"
               >
                 {(record) => (
-                  <ChallanForm
-                    companyId={companyId}
-                    initialDraft={record}
-                    onBack={back}
-                    onSaved={() => closeLayers(index)}
-                    onPrintSaved={printSavedChallan}
-                  />
+                  <LazyLoadBoundary
+                    fallback={
+                      <ChallanLoadError
+                        title="Challan"
+                        width="wide"
+                        onBack={back}
+                      />
+                    }
+                  >
+                    <Suspense
+                      fallback={
+                        <WorkLayerSkeleton
+                          width="wide"
+                          actionLabel="Save changes"
+                          onBack={back}
+                        />
+                      }
+                    >
+                      <ChallanForm
+                        companyId={companyId}
+                        initialDraft={record}
+                        onBack={back}
+                        onSaved={() => closeLayers(index)}
+                        onPrintSaved={printSavedChallan}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
                 )}
               </OperationRecordPage>
             ) : layer.kind === "draft" ? (
@@ -1293,14 +1408,35 @@ export function ChallansPage() {
                 onPrintSaved={printSavedChallan}
               />
             ) : (
-              <ChallanForm
-                companyId={companyId}
-                initialDraft={null}
-                prefillOrderId={params.get("orderId")}
-                onBack={back}
-                onSaved={() => closeLayers(index)}
-                onPrintSaved={printSavedChallan}
-              />
+              <LazyLoadBoundary
+                fallback={
+                  <ChallanLoadError
+                    title="New challan"
+                    width="wide"
+                    onBack={back}
+                  />
+                }
+              >
+                <Suspense
+                  fallback={
+                    <WorkLayerSkeleton
+                      width="wide"
+                      title="New challan"
+                      actionLabel="Save challan"
+                      onBack={back}
+                    />
+                  }
+                >
+                  <ChallanForm
+                    companyId={companyId}
+                    initialDraft={null}
+                    prefillOrderId={params.get("orderId")}
+                    onBack={back}
+                    onSaved={() => closeLayers(index)}
+                    onPrintSaved={printSavedChallan}
+                  />
+                </Suspense>
+              </LazyLoadBoundary>
             )}
           </div>
         );

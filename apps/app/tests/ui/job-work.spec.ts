@@ -951,14 +951,19 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
     await expect(register.locator(".page-title")).toHaveText("Job work");
   }
   if (isMobile) {
-    await seriesPage
-      .getByRole("combobox", { name: "Challan series", exact: true })
-      .click();
+    const picker = seriesPage.getByRole("combobox", {
+      name: "Challan series",
+      exact: true,
+    });
+    await expect(picker).toContainText("JW1 Job Work Challan");
+    await picker.click();
     await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
   } else {
-    await seriesPage
-      .getByRole("button", { name: /^JW1 Job Work Challan/ })
-      .click();
+    const jw1 = seriesPage.getByRole("button", {
+      name: /^JW1 Job Work Challan/,
+    });
+    await expect(jw1).toHaveAttribute("aria-current", "page");
+    await jw1.click();
   }
   await expect(
     seriesPage.getByRole("heading", {

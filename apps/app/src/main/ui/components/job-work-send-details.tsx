@@ -23,38 +23,15 @@ import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { toast } from "./toast";
 import { WorkPage } from "./work-page";
-import { printJobWorkSendSlip } from "./job-work-send-form";
+import { printJobWorkSendSlip } from "@/lib/job-work-send-print";
+import {
+  jobWorkSendPendingKg,
+  jobWorkSendPendingWarning,
+  sendStatus,
+} from "@/lib/job-work-send-status";
 import "@/ui/styles/job-work.css";
 
-/** The one pending badge every send list and detail shows. */
-export function sendStatus(record: JobWorkSendRecord): {
-  label: string;
-  variant: "info" | "warning" | "success" | "secondary";
-} {
-  if (record.closedManually) return { label: "Closed", variant: "secondary" };
-  if (record.pendingStatus === "completed")
-    return { label: "Received", variant: "success" };
-  if (record.pendingStatus === "partial")
-    return { label: "Partial", variant: "warning" };
-  return { label: "Pending", variant: "info" };
-}
-
-export function jobWorkSendPendingKg(record: JobWorkSendRecord): number {
-  return roundKg3(
-    Math.max(
-      0,
-      record.totalNetKg -
-        ((record.receivedGoodKg ?? 0) + (record.receivedRejectKg ?? 0)),
-    ),
-  );
-}
-
-export function jobWorkSendPendingWarning(
-  pendingKg: number,
-  closing: boolean,
-): string {
-  return `${fmtKg(pendingKg)} kg is still pending. You can still ${closing ? "close" : "reopen"} this Job Work Challan.`;
-}
+export { jobWorkSendPendingKg, jobWorkSendPendingWarning, sendStatus };
 
 export function JobWorkSendDetails({
   record,

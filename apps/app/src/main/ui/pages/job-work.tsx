@@ -23,9 +23,10 @@ import {
 } from "lucide-react";
 import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import type {
-  JobWorkReceiveSortKey,
-  JobWorkSendSortKey,
+import {
+  JOB_WORK_SERIES,
+  type JobWorkReceiveSortKey,
+  type JobWorkSendSortKey,
 } from "@kataria-syntex/shared/challan-core";
 import {
   jobWorkReceiveRecordSchema,
@@ -109,18 +110,33 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import { toast } from "@/ui/components/toast";
-import { JobWorkReceiveForm } from "@/ui/components/job-work-receive-form";
-import { JobWorkReceiveDetails } from "@/ui/components/job-work-receive-details";
+import { printJobWorkSendSlip } from "@/lib/job-work-send-print";
 import {
-  JobWorkSendForm,
-  printJobWorkSendSlip,
-} from "@/ui/components/job-work-send-form";
-import {
-  JobWorkSendDetails,
   jobWorkSendPendingKg,
   jobWorkSendPendingWarning,
   sendStatus,
-} from "@/ui/components/job-work-send-details";
+} from "@/lib/job-work-send-status";
+
+const JobWorkSendForm = lazyRoute(() =>
+  import("@/ui/components/job-work-send-form").then((module) => ({
+    default: module.JobWorkSendForm,
+  })),
+);
+const JobWorkSendDetails = lazyRoute(() =>
+  import("@/ui/components/job-work-send-details").then((module) => ({
+    default: module.JobWorkSendDetails,
+  })),
+);
+const JobWorkReceiveForm = lazyRoute(() =>
+  import("@/ui/components/job-work-receive-form").then((module) => ({
+    default: module.JobWorkReceiveForm,
+  })),
+);
+const JobWorkReceiveDetails = lazyRoute(() =>
+  import("@/ui/components/job-work-receive-details").then((module) => ({
+    default: module.JobWorkReceiveDetails,
+  })),
+);
 
 const loadChallanSeriesPage = () =>
   import("@/ui/components/challan-series-page").then((module) => ({
@@ -130,6 +146,31 @@ const ChallanSeriesPage = lazyRoute(loadChallanSeriesPage);
 const prefetchChallanSeriesPage = () => {
   void ChallanSeriesPage.preload().catch(() => {});
 };
+
+function JobWorkLoadError({
+  title,
+  width,
+  onBack,
+}: {
+  title: string;
+  width: "compact" | "wide";
+  onBack: () => void;
+}) {
+  return (
+    <WorkPage id="job-work-error" width={width} title={title} onBack={onBack}>
+      <ScreenNotice
+        tone="error"
+        action={
+          <Button variant="outline" size="sm" onClick={onBack}>
+            Close
+          </Button>
+        }
+      >
+        This page could not load. Close it and try again.
+      </ScreenNotice>
+    </WorkPage>
+  );
+}
 
 type JobWorkTab = "sent" | "received";
 
@@ -777,6 +818,10 @@ export function JobWorkPage() {
     [params],
   );
   const { appendLayer, closeLayers } = useWorkLayers(jobWorkLayers, setParams);
+  const [newPrefill, setNewPrefill] = useState<{
+    orderId: string | null;
+    sendId: string | null;
+  }>({ orderId: null, sendId: null });
   const rootRef = useRef<HTMLDivElement>(null);
   useWorkLayerMemory(rootRef, layers.length);
   // Wide Challan series is a dialog over the register, so the page behind
@@ -918,11 +963,16 @@ export function JobWorkPage() {
     );
   }, [params, setParams]);
 
-  // The new-entry form captures its link prefill on mount; drop it from the
-  // address afterwards so a later New send or receive starts clean.
+  // The new-entry form captures its link prefill on mount; keep the values
+  // for the lazy form and drop them from the address so a later New send or
+  // receive starts clean.
   useEffect(() => {
     if (!params.has("orderId") && !params.has("sendId")) return;
     if (!layers.some((layer) => layer.kind === "new")) return;
+    setNewPrefill({
+      orderId: params.get("orderId"),
+      sendId: params.get("sendId"),
+    });
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -933,6 +983,11 @@ export function JobWorkPage() {
       { replace: true },
     );
   }, [layers, params, setParams]);
+
+  useEffect(() => {
+    if (layers.some((layer) => layer.kind === "new")) return;
+    setNewPrefill({ orderId: null, sendId: null });
+  }, [layers]);
 
   const resetCompanyRef = useRef(companyId);
   useEffect(() => {
@@ -1032,6 +1087,7 @@ export function JobWorkPage() {
 
   const receiveBack = useCallback(
     (row: JobWorkSendRecord) => {
+      setNewPrefill({ orderId: null, sendId: row.id });
       setParams((current) => {
         const next = new URLSearchParams(current);
         next.set("tab", "received");
@@ -1227,7 +1283,13 @@ export function JobWorkPage() {
     setReceiveFilters(EMPTY_RECEIVE_FILTERS);
   };
 
+  const preloadNewForm = () => {
+    void (tab === "sent" ? JobWorkSendForm : JobWorkReceiveForm)
+      .preload()
+      .catch(() => {});
+  };
   const newLayer = () => {
+    setNewPrefill({ orderId: null, sendId: null });
     clearSendPrefills();
     appendLayer({ kind: "new" });
   };
@@ -1236,23 +1298,24 @@ export function JobWorkPage() {
   const totalSaved = activeSummary?.total ?? 0;
   const pageActions = (
     <>
-      <span className="contents" onPointerEnter={prefetchChallanSeriesPage}>
-        <MoreMenu
-          label="More job work actions"
-          items={[
-            {
-              id: "series-settings",
-              label: "Challan series",
-              icon: Settings,
-              disabled: !companyId,
-              onSelect: () => appendLayer({ kind: "series" }),
-            },
-          ]}
-        />
-      </span>
+      <MoreMenu
+        label="More job work actions"
+        onPreload={prefetchChallanSeriesPage}
+        items={[
+          {
+            id: "series-settings",
+            label: "Challan series",
+            icon: Settings,
+            disabled: !companyId,
+            onSelect: () => appendLayer({ kind: "series" }),
+          },
+        ]}
+      />
       <PagePrimaryAction
         disabled={!companyId}
         onClick={newLayer}
+        onPointerEnter={preloadNewForm}
+        onFocus={preloadNewForm}
         icon={<Plus aria-hidden />}
         label={
           tab === "sent" ? "New Job Work Challan" : "Receive from job worker"
@@ -1316,18 +1379,28 @@ export function JobWorkPage() {
                     value: companyId
                       ? sendSummary
                         ? fmtKg(sendSummary.totalNetKg)
-                        : undefined
+                        : sendQuery.isError
+                          ? "-"
+                          : undefined
                       : fmtKg(0),
-                    unit: "kg",
+                    unit:
+                      companyId && sendQuery.isError && !sendSummary
+                        ? undefined
+                        : "kg",
                   },
                   {
                     label: "Pending",
                     value: companyId
                       ? sendSummary
                         ? fmtKg(sendSummary.pendingKg)
-                        : undefined
+                        : sendQuery.isError
+                          ? "-"
+                          : undefined
                       : fmtKg(0),
-                    unit: "kg",
+                    unit:
+                      companyId && sendQuery.isError && !sendSummary
+                        ? undefined
+                        : "kg",
                   },
                   {
                     label: "Saved sends",
@@ -1335,7 +1408,9 @@ export function JobWorkPage() {
                     value: companyId
                       ? sendSummary
                         ? fmtInt(sendSummary.count)
-                        : undefined
+                        : sendQuery.isError
+                          ? "-"
+                          : undefined
                       : "0",
                   },
                 ]}
@@ -1343,14 +1418,22 @@ export function JobWorkPage() {
 
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
-                  loading={sendQuery.isPending}
+                  loading={sendQuery.isPending && !sendQuery.isError}
                   srOnlyTitle
                   title="Sent to job workers"
                   count={
-                    companyId && sendSummary ? sendSummary.count : undefined
+                    companyId && sendSummary
+                      ? sendSummary.count
+                      : sendQuery.isError
+                        ? 0
+                        : undefined
                   }
                   total={
-                    companyId && sendSummary ? sendSummary.total : undefined
+                    companyId && sendSummary
+                      ? sendSummary.total
+                      : sendQuery.isError
+                        ? 0
+                        : undefined
                   }
                   search={sendSearch}
                   onSearchChange={setSendSearch}
@@ -1500,18 +1583,28 @@ export function JobWorkPage() {
                     value: companyId
                       ? receiveSummary
                         ? fmtKg(receiveSummary.totalGoodKg)
-                        : undefined
+                        : receiveQuery.isError
+                          ? "-"
+                          : undefined
                       : fmtKg(0),
-                    unit: "kg",
+                    unit:
+                      companyId && receiveQuery.isError && !receiveSummary
+                        ? undefined
+                        : "kg",
                   },
                   {
                     label: "Reject kg",
                     value: companyId
                       ? receiveSummary
                         ? fmtKg(receiveSummary.totalRejectKg)
-                        : undefined
+                        : receiveQuery.isError
+                          ? "-"
+                          : undefined
                       : fmtKg(0),
-                    unit: "kg",
+                    unit:
+                      companyId && receiveQuery.isError && !receiveSummary
+                        ? undefined
+                        : "kg",
                   },
                   {
                     label: "Saved receives",
@@ -1519,7 +1612,9 @@ export function JobWorkPage() {
                     value: companyId
                       ? receiveSummary
                         ? fmtInt(receiveSummary.count)
-                        : undefined
+                        : receiveQuery.isError
+                          ? "-"
+                          : undefined
                       : "0",
                   },
                 ]}
@@ -1527,18 +1622,22 @@ export function JobWorkPage() {
 
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
-                  loading={receiveQuery.isPending}
+                  loading={receiveQuery.isPending && !receiveQuery.isError}
                   srOnlyTitle
                   title="Received from job workers"
                   count={
                     companyId && receiveSummary
                       ? receiveSummary.count
-                      : undefined
+                      : receiveQuery.isError
+                        ? 0
+                        : undefined
                   }
                   total={
                     companyId && receiveSummary
                       ? receiveSummary.total
-                      : undefined
+                      : receiveQuery.isError
+                        ? 0
+                        : undefined
                   }
                   search={receiveSearch}
                   onSearchChange={setReceiveSearch}
@@ -1735,6 +1834,11 @@ export function JobWorkPage() {
                 >
                   <ChallanSeriesPage
                     companyId={companyId}
+                    initialSeries={
+                      tab === "sent"
+                        ? JOB_WORK_SERIES.send
+                        : JOB_WORK_SERIES.receive
+                    }
                     onBack={back}
                     onSaved={close}
                   />
@@ -1751,14 +1855,36 @@ export function JobWorkPage() {
                   skeletonHasDescription
                 >
                   {(record) => (
-                    <JobWorkSendDetails
-                      record={record}
-                      onBack={back}
-                      onEdit={() =>
-                        appendLayer({ kind: "edit", id: record.id })
+                    <LazyLoadBoundary
+                      fallback={
+                        <JobWorkLoadError
+                          title="Job Work Challan"
+                          width="compact"
+                          onBack={back}
+                        />
                       }
-                      onDelete={(row) => deleteOperation("job_work_send", row)}
-                    />
+                    >
+                      <Suspense
+                        fallback={
+                          <WorkLayerSkeleton
+                            width="compact"
+                            hasDescription
+                            onBack={back}
+                          />
+                        }
+                      >
+                        <JobWorkSendDetails
+                          record={record}
+                          onBack={back}
+                          onEdit={() =>
+                            appendLayer({ kind: "edit", id: record.id })
+                          }
+                          onDelete={(row) =>
+                            deleteOperation("job_work_send", row)
+                          }
+                        />
+                      </Suspense>
+                    </LazyLoadBoundary>
                   )}
                 </OperationRecordPage>
               ) : layer.kind === "edit" ? (
@@ -1770,22 +1896,65 @@ export function JobWorkPage() {
                   skeletonActionLabel="Save changes"
                 >
                   {(record) => (
-                    <JobWorkSendForm
-                      companyId={companyId}
-                      initialDraft={record}
-                      onBack={back}
-                      onSaved={close}
-                    />
+                    <LazyLoadBoundary
+                      fallback={
+                        <JobWorkLoadError
+                          title="Job Work Challan"
+                          width="wide"
+                          onBack={back}
+                        />
+                      }
+                    >
+                      <Suspense
+                        fallback={
+                          <WorkLayerSkeleton
+                            width="wide"
+                            actionLabel="Save changes"
+                            onBack={back}
+                          />
+                        }
+                      >
+                        <JobWorkSendForm
+                          companyId={companyId}
+                          initialDraft={record}
+                          onBack={back}
+                          onSaved={close}
+                        />
+                      </Suspense>
+                    </LazyLoadBoundary>
                   )}
                 </OperationRecordPage>
               ) : (
-                <JobWorkSendForm
-                  companyId={companyId}
-                  initialDraft={null}
-                  initialOrderId={params.get("orderId")}
-                  onBack={back}
-                  onSaved={close}
-                />
+                <LazyLoadBoundary
+                  fallback={
+                    <JobWorkLoadError
+                      title="New Job Work Challan"
+                      width="wide"
+                      onBack={back}
+                    />
+                  }
+                >
+                  <Suspense
+                    fallback={
+                      <WorkLayerSkeleton
+                        width="wide"
+                        title="New Job Work Challan"
+                        actionLabel="Save Job Work Challan"
+                        onBack={back}
+                      />
+                    }
+                  >
+                    <JobWorkSendForm
+                      companyId={companyId}
+                      initialDraft={null}
+                      initialOrderId={
+                        newPrefill.orderId ?? params.get("orderId")
+                      }
+                      onBack={back}
+                      onSaved={close}
+                    />
+                  </Suspense>
+                </LazyLoadBoundary>
               )
             ) : layer.kind === "view" ? (
               <OperationRecordPage
@@ -1797,16 +1966,43 @@ export function JobWorkPage() {
                 skeletonHasDescription
               >
                 {(record) => (
-                  <JobWorkReceiveDetails
-                    record={record}
-                    linkedSendSentKg={receiveDetailQuery.data?.linkedSendSentKg}
-                    linkedSendCumulativeReceivedKg={
-                      receiveDetailQuery.data?.linkedSendCumulativeReceivedKg
+                  <LazyLoadBoundary
+                    fallback={
+                      <JobWorkLoadError
+                        title="Job work receive"
+                        width="compact"
+                        onBack={back}
+                      />
                     }
-                    onBack={back}
-                    onEdit={() => appendLayer({ kind: "edit", id: record.id })}
-                    onDelete={(row) => deleteOperation("job_work_receive", row)}
-                  />
+                  >
+                    <Suspense
+                      fallback={
+                        <WorkLayerSkeleton
+                          width="compact"
+                          hasDescription
+                          onBack={back}
+                        />
+                      }
+                    >
+                      <JobWorkReceiveDetails
+                        record={record}
+                        linkedSendSentKg={
+                          receiveDetailQuery.data?.linkedSendSentKg
+                        }
+                        linkedSendCumulativeReceivedKg={
+                          receiveDetailQuery.data
+                            ?.linkedSendCumulativeReceivedKg
+                        }
+                        onBack={back}
+                        onEdit={() =>
+                          appendLayer({ kind: "edit", id: record.id })
+                        }
+                        onDelete={(row) =>
+                          deleteOperation("job_work_receive", row)
+                        }
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
                 )}
               </OperationRecordPage>
             ) : layer.kind === "edit" ? (
@@ -1818,22 +2014,63 @@ export function JobWorkPage() {
                 skeletonActionLabel="Save changes"
               >
                 {(record) => (
-                  <JobWorkReceiveForm
-                    companyId={companyId}
-                    initialDraft={record}
-                    onBack={back}
-                    onSaved={close}
-                  />
+                  <LazyLoadBoundary
+                    fallback={
+                      <JobWorkLoadError
+                        title="Job work receive"
+                        width="wide"
+                        onBack={back}
+                      />
+                    }
+                  >
+                    <Suspense
+                      fallback={
+                        <WorkLayerSkeleton
+                          width="wide"
+                          actionLabel="Save changes"
+                          onBack={back}
+                        />
+                      }
+                    >
+                      <JobWorkReceiveForm
+                        companyId={companyId}
+                        initialDraft={record}
+                        onBack={back}
+                        onSaved={close}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
                 )}
               </OperationRecordPage>
             ) : (
-              <JobWorkReceiveForm
-                companyId={companyId}
-                initialDraft={null}
-                initialSendId={params.get("sendId")}
-                onBack={back}
-                onSaved={close}
-              />
+              <LazyLoadBoundary
+                fallback={
+                  <JobWorkLoadError
+                    title="Receive from job worker"
+                    width="wide"
+                    onBack={back}
+                  />
+                }
+              >
+                <Suspense
+                  fallback={
+                    <WorkLayerSkeleton
+                      width="wide"
+                      title="Receive from job worker"
+                      actionLabel="Save receive"
+                      onBack={back}
+                    />
+                  }
+                >
+                  <JobWorkReceiveForm
+                    companyId={companyId}
+                    initialDraft={null}
+                    initialSendId={newPrefill.sendId ?? params.get("sendId")}
+                    onBack={back}
+                    onSaved={close}
+                  />
+                </Suspense>
+              </LazyLoadBoundary>
             )}
           </div>
         );

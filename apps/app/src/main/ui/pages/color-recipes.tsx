@@ -1,5 +1,6 @@
 import {
   memo,
+  Suspense,
   useCallback,
   useDeferredValue,
   useId,
@@ -29,6 +30,7 @@ import {
   type ColorRecipeRecord,
 } from "@kataria-syntex/shared/color-recipes";
 import { foldSearch } from "@kataria-syntex/shared/format";
+import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { colorPickerOptions } from "@/lib/master-options";
@@ -76,7 +78,6 @@ import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
-import { YarnColorScannerDialog } from "@/ui/components/yarn-color-scanner-dialog";
 import { YarnSwatch } from "@/ui/components/yarn-swatch";
 import { useCameraScanSupported } from "@/ui/hooks/use-camera-available";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -88,6 +89,15 @@ import "@/ui/styles/color-recipes.css";
 import "@/ui/styles/masters.css";
 
 /** The account-scoped cache key every read and write of this register uses. */
+const YarnColorScannerDialog = lazyRoute(() =>
+  import("@/ui/components/yarn-color-scanner-dialog").then((module) => ({
+    default: module.YarnColorScannerDialog,
+  })),
+);
+const preloadScanner = () => {
+  void YarnColorScannerDialog.preload().catch(() => {});
+};
+
 function colorRecipesKey(account: string | null) {
   return ["color-recipes", account] as const;
 }
@@ -639,6 +649,8 @@ function ColorRecipeFormDialog({
                             type="button"
                             variant="outline"
                             disabled={saving}
+                            onPointerEnter={preloadScanner}
+                            onFocus={preloadScanner}
                             onClick={() => setScannerOpen(true)}
                           >
                             <ScanLine aria-hidden />
@@ -698,15 +710,17 @@ function ColorRecipeFormDialog({
         </DialogContent>
       </Dialog>
       {scannerOpen && scanSupported && (
-        <YarnColorScannerDialog
-          open={scannerOpen}
-          onOpenChange={setScannerOpen}
-          finalFocus={() => scanButtonRef.current ?? false}
-          onUseColor={(hex) => {
-            setSwatchHex(hex);
-            setScannerOpen(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <YarnColorScannerDialog
+            open={scannerOpen}
+            onOpenChange={setScannerOpen}
+            finalFocus={() => scanButtonRef.current ?? false}
+            onUseColor={(hex) => {
+              setSwatchHex(hex);
+              setScannerOpen(false);
+            }}
+          />
+        </Suspense>
       )}
     </>
   );
@@ -780,7 +794,8 @@ export function ColorRecipesPage() {
     (record: ColorRecipeRecord) => {
       void confirm({
         title: "Delete this recipe?",
-        description: "The recipe moves to the Recycle bin for 30 days.",
+        description:
+          "The recipe moves to the Recycle bin. It stays there until deleted.",
         confirmLabel: "Delete",
         destructive: true,
         onConfirm: async () => {
@@ -872,9 +887,9 @@ export function ColorRecipesPage() {
             <RegisterToolbar
               srOnlyTitle
               title="Color recipes"
-              loading={loading}
-              count={loading || failed ? undefined : filtered.length}
-              total={loading || failed ? undefined : items.length}
+              loading={loading && !failed}
+              count={failed ? 0 : loading ? undefined : filtered.length}
+              total={failed ? 0 : loading ? undefined : items.length}
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search color recipes"

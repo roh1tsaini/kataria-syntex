@@ -22,6 +22,7 @@ export function DeliveryAddressField({
   value,
   onChange,
   disabled = false,
+  placeholder = "Choose party first",
 }: {
   labelId: string;
   partyId: string | null;
@@ -29,6 +30,7 @@ export function DeliveryAddressField({
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  placeholder?: string;
 }) {
   const items = useMemo(
     () => [
@@ -51,10 +53,7 @@ export function DeliveryAddressField({
         sheetTitle="Delivery address"
       >
         <SelectTrigger aria-labelledby={labelId} layout="field">
-          <SelectValue
-            className="min-w-0 truncate"
-            placeholder="Choose party first"
-          />
+          <SelectValue className="min-w-0 truncate" placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
           {items.map((item) => (

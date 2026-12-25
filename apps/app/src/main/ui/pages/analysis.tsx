@@ -234,7 +234,7 @@ function lossGainKgText(value: number): string {
 function lossGainPercentText(kg: number, percent: number): string {
   return kg === 0
     ? lossGainWord(kg)
-    : `${lossGainWord(kg)} ${fmtKg(Math.abs(percent))}\u00a0%`;
+    : `${lossGainWord(kg)} ${fmtKg(Math.round(Math.abs(percent) * 10) / 10)}\u00a0%`;
 }
 
 /** A stored status reads as words: "in_progress" becomes "In progress". */
@@ -443,6 +443,29 @@ function OrderFlow({ row, compact }: { row: OrderFlowRow; compact?: boolean }) {
   );
 }
 
+function AnalysisCardLine({ facts }: { facts: readonly string[] }) {
+  return (
+    <p className="analysis-card-line">
+      <span className="analysis-card-facts">
+        {facts.map((fact, index) => (
+          <Fragment key={index}>
+            {index > 0 && " "}
+            <span
+              className={
+                fact.length <= 24
+                  ? "analysis-card-fact analysis-card-fact-nowrap"
+                  : "analysis-card-fact"
+              }
+            >
+              {fact}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </p>
+  );
+}
+
 function AnalysisAlertRow({
   alert,
 }: {
@@ -468,7 +491,15 @@ function AnalysisAlertRow({
       <span className="analysis-alert-body">
         <span className="analysis-alert-head">
           <span className="analysis-alert-kind">{meta.label}</span>
-          <span className="analysis-alert-ref">{alert.refNo}</span>
+          <span
+            className={
+              alert.kind === "pending_job_work"
+                ? "analysis-alert-name"
+                : "analysis-alert-ref"
+            }
+          >
+            {alert.refNo}
+          </span>
         </span>
         <span className="analysis-alert-message">{alert.message}</span>
       </span>
@@ -700,8 +731,12 @@ export function AnalysisPage() {
     return [
       {
         label: "Pending at job workers",
-        value: data ? fmtKg(data.totals.pendingKg) : undefined,
-        unit: "kg",
+        value: data
+          ? fmtKg(data.totals.pendingKg)
+          : analysis.isError
+            ? "-"
+            : undefined,
+        unit: analysis.isError && !data ? undefined : "kg",
         detail:
           workerCones === undefined
             ? undefined
@@ -709,10 +744,14 @@ export function AnalysisPage() {
       },
       {
         label: "Unmatched alerts",
-        value: data ? fmtInt(data.alerts.length) : undefined,
+        value: data
+          ? fmtInt(data.alerts.length)
+          : analysis.isError
+            ? "-"
+            : undefined,
       },
     ];
-  }, [data]);
+  }, [data, analysis.isError]);
 
   const filters = useMemo(
     () => [
@@ -797,12 +836,13 @@ export function AnalysisPage() {
       <RegisterCardFacts
         facts={[`Lot ${row.lotNo}`, row.denier, row.colorLabel]}
       />
-      <p className="analysis-card-line">
-        Sent {fmtKg(row.sentKg)}
-        {"\u00a0"}kg · Received {fmtKg(row.receivedKg)}
-        {"\u00a0"}kg ·{" "}
-        {lossGainPercentText(row.lossGainKg, row.lossGainPercent)}
-      </p>
+      <AnalysisCardLine
+        facts={[
+          `Sent ${fmtKg(row.sentKg)}\u00a0kg`,
+          `Received ${fmtKg(row.receivedKg)}\u00a0kg`,
+          lossGainPercentText(row.lossGainKg, row.lossGainPercent),
+        ]}
+      />
       <RegisterCardActions>
         <RegisterActions
           record={row.jobWorkerName}
@@ -837,13 +877,16 @@ export function AnalysisPage() {
       <td className="analysis-num">
         <p className="analysis-figure">{lossGainKgText(row.lossGainKg)}</p>
         <p className="analysis-figure-note">
-          {fmtKg(Math.abs(row.lossGainPercent))}%
+          {fmtKg(Math.round(Math.abs(row.lossGainPercent) * 10) / 10)}%
         </p>
       </td>
       <td className="analysis-num">
-        <p className="analysis-figure">{fmtInt(row.daysPending)}</p>
-        <p className="analysis-figure-note">
-          {row.daysPending === 1 ? "day" : "days"}
+        <p className="analysis-figure">
+          {fmtInt(row.daysPending)}
+          {"\u00a0"}
+          <span className="analysis-unit">
+            {row.daysPending === 1 ? "day" : "days"}
+          </span>
         </p>
       </td>
       <td className="register-col-actions" data-actions="">
@@ -1016,10 +1059,16 @@ export function AnalysisPage() {
           )}
           <section className="register-section">
             <RegisterToolbar
-              loading={analysis.isPending}
+              loading={analysis.isPending && !analysis.isError}
               srOnlyTitle
               title={activeMeta.title}
-              count={data?.tab === tab ? rows.length : undefined}
+              count={
+                data?.tab === tab
+                  ? rows.length
+                  : analysis.isError
+                    ? 0
+                    : undefined
+              }
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search match and analysis"

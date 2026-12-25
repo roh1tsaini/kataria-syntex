@@ -2974,10 +2974,16 @@
     flex: 1 1 0;
   }
   /* The floating action leaves only its marker span in the header on phone, so
-     the action cell must not reserve a row below the page title. */
+     the action cell must not reserve a row below the page title. A floating
+     More menu adds its own hidden anchor beside that marker, so hidden
+     children are ignored when checking that nothing visible remains. */
   .page-header-action:has(
-    > :is(.page-primary-action, .page-primary-action-anchor):only-child
-  ) {
+      > :is(.page-primary-action, .page-primary-action-anchor)
+    ):not(
+      :has(
+        > :not(:is(.page-primary-action, .page-primary-action-anchor, [hidden]))
+      )
+    ) {
     display: contents;
   }
   /* Pages with a header More button and pages without one keep the title on
@@ -3423,6 +3429,22 @@
 @media (width < 768px) {
   .mobile-shell-header .mobile-shell-circle {
     pointer-events: auto;
+  }
+  /* The phone More circle joins the floating primary action beside its
+     capsule, measured from the capsule's live left edge. */
+  .more-menu-fab {
+    position: fixed;
+    right: var(
+      --more-fab-right,
+      max(var(--gutter), var(--safe-area-inset-right))
+    );
+    bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
+    z-index: var(--z-fab);
+  }
+  .mobile-primary-action-host[data-search-open="true"] .more-menu-fab {
+    opacity: 0;
+    scale: 0.96;
+    pointer-events: none;
   }
   /* Search owns the screen: the floating action steps back with the header
      controls instead of hovering over the results. */

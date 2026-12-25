@@ -1,5 +1,6 @@
 import { cn } from "@/ui/lib/cn";
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -972,6 +973,28 @@ function BoardRecord<T extends { id: string }>({
 
 const MemoBoardRecord = memo(BoardRecord) as typeof BoardRecord;
 
+function BoardFacts({ text }: { text: string }) {
+  const facts = text.split(/\s*·\s*/);
+  return (
+    <span className="register-board-facts">
+      {facts.map((fact, index) => (
+        <Fragment key={index}>
+          {index > 0 && " "}
+          <span
+            className={
+              fact.length <= 24
+                ? "register-board-fact register-board-fact-nowrap"
+                : "register-board-fact"
+            }
+          >
+            {fact}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 function BoardCardContents({
   movable,
   name,
@@ -1010,7 +1033,7 @@ function BoardCardContents({
         </div>
         {content.meta && (
           <p className="register-board-meta" {...metaTooltip}>
-            {content.meta}
+            <BoardFacts text={content.meta} />
           </p>
         )}
         <div className="register-board-figures">
@@ -1019,7 +1042,11 @@ function BoardCardContents({
             data-text={content.quantityIsText ? "" : undefined}
             {...quantityTooltip}
           >
-            {content.quantity}
+            {content.quantityIsText ? (
+              <BoardFacts text={content.quantity} />
+            ) : (
+              content.quantity
+            )}
           </p>
           {content.detail && (
             <p className="register-board-detail" {...detailTooltip}>

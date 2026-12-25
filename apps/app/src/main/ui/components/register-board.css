@@ -527,6 +527,37 @@
   overflow-wrap: break-word;
 }
 
+.register-board-meta,
+.register-board-quantity[data-text] {
+  --board-fact-dot-w: 0.923em;
+  overflow: visible;
+  clip-path: inset(0 0 0 calc(-1 * var(--board-fact-dot-w) - 1px));
+}
+
+.register-board-facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: calc(-1 * var(--board-fact-dot-w));
+}
+
+.register-board-fact {
+  min-width: 0;
+  padding-inline-start: var(--board-fact-dot-w);
+}
+
+.register-board-fact::before {
+  content: "·" / "";
+  display: inline-block;
+  width: var(--board-fact-dot-w);
+  margin-inline-start: calc(-1 * var(--board-fact-dot-w));
+  text-align: center;
+}
+
+.register-board-fact-nowrap {
+  min-width: auto;
+  white-space: nowrap;
+}
+
 .register-board-meta {
   color: var(--muted-foreground);
   font-size: var(--text-meta);

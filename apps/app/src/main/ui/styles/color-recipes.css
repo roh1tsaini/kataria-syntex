@@ -149,12 +149,10 @@
 }
 
 .color-recipe-tile-note {
-  display: -webkit-box;
+  display: block;
+  max-height: 2.8em;
   overflow: hidden;
   margin-top: var(--space-1-5);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: 1.4;
@@ -252,10 +250,13 @@
     gap: var(--space-0-5);
   }
 
-  .color-recipe-grid[data-view="list"] .color-recipe-tile-color,
-  .color-recipe-grid[data-view="list"] .color-recipe-tile-note {
+  .color-recipe-grid[data-view="list"] .color-recipe-tile-color {
     -webkit-line-clamp: 2;
     line-clamp: 2;
+  }
+
+  .color-recipe-grid[data-view="list"] .color-recipe-tile-note {
+    max-height: 2.8em;
   }
 }
 

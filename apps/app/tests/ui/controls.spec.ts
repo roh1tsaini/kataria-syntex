@@ -461,9 +461,7 @@ test("challan tare controls and kg suffixes fit every skin and larger text", asy
     // Wide keeps the units in the column headings and the weight inputs
     // plain, so the table fits its frame without per-input suffixes.
     const headings = form.locator(".challan-entry-table thead th");
-    await expect(
-      headings.filter({ hasText: "Gross weight (kg)" }),
-    ).not.toHaveCount(0);
+    await expect(headings.filter({ hasText: "Gross (kg)" })).not.toHaveCount(0);
     await expect(headings.filter({ hasText: "Cones" })).not.toHaveCount(0);
     await checkAcrossSkins(async () => {
       await expectTextFits(tareStrip);

@@ -705,6 +705,9 @@ test("pending register toolbar uses the loaded sort trigger geometry", async ({
     },
   );
   await page.goto("/orders");
+  await expect(
+    page.locator('[role="status"][aria-label="Loading app…"]'),
+  ).toHaveCount(0);
   const sort = page.locator(".register-sort-picker");
   await expect(sort).toBeVisible();
   await expect(sort).toHaveClass(/ui-select-trigger/);
@@ -1565,17 +1568,24 @@ test("phone section chip strips keep balanced air above and below everywhere", a
         if (!firstChip || !lastChip) return null;
         const firstRect = firstChip.getBoundingClientRect();
         const lastRect = lastChip.getBoundingClientRect();
+        const stripRect = row.getBoundingClientRect();
 
         // The strip sits above the register card on every screen, so the box
         // above it is the nearest preceding sibling box (the page header, the
-        // register toolbar or note) or the page column's top edge.
+        // register toolbar or note) or the page column's top edge. A sibling
+        // that overlaps the row vertically sits beside it, such as the count
+        // pill in the side-by-side layout, so it is not the box above.
         let reference: number | null = null;
         let node: Element | null = row;
         while (node && reference === null) {
           let sibling = node.previousElementSibling;
           while (sibling) {
             const rect = sibling.getBoundingClientRect();
-            if (rect.height > 0 && rect.width > 0) {
+            if (
+              rect.height > 0 &&
+              rect.width > 0 &&
+              rect.bottom <= stripRect.top + 1
+            ) {
               reference = rect.bottom;
               break;
             }

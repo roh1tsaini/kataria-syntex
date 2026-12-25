@@ -433,7 +433,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Delete this recipe?");
   await expect(confirm).toContainText(
-    "The recipe moves to the Recycle bin for 30 days.",
+    "The recipe moves to the Recycle bin. It stays there until deleted.",
   );
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(updatedRow).toHaveCount(0);

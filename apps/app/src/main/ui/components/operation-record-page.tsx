@@ -84,7 +84,7 @@ export function OperationRecordPage<K extends OperationKind>({
             <EmptyTitle>Entry not found</EmptyTitle>
             <EmptyDescription>
               This entry was deleted, or the link is out of date. Deleted
-              entries stay in the Recycle bin for 30 days.
+              entries stay in the Recycle bin until deleted.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

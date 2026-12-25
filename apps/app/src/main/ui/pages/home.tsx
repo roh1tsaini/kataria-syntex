@@ -102,6 +102,7 @@ export function HomePage() {
     [params],
   );
   const [statusOrder, setStatusOrder] = useState<OrderRecord | null>(null);
+  const statusReturnFocus = useRef<HTMLElement | null>(null);
   const { openSheet, closeSheet } = useOverlaySheet(
     statusSheets,
     setTaskParams,
@@ -324,13 +325,18 @@ export function HomePage() {
   );
   const summaryMetrics = useMemo(() => {
     const summary = overview?.summary;
+    const failed = Boolean(overviewError);
     return [
       ...(summary?.ordersCount !== null
         ? [
             {
               label: "Active orders",
               singular: "Active order",
-              value: summary ? fmtInt(summary.ordersCount ?? 0) : undefined,
+              value: summary
+                ? fmtInt(summary.ordersCount ?? 0)
+                : failed
+                  ? "-"
+                  : undefined,
             },
           ]
         : []),
@@ -339,7 +345,11 @@ export function HomePage() {
             {
               label: "With job workers",
               singular: "Job Work Challan",
-              value: summary ? fmtInt(summary.jobWorkCount ?? 0) : undefined,
+              value: summary
+                ? fmtInt(summary.jobWorkCount ?? 0)
+                : failed
+                  ? "-"
+                  : undefined,
               detail: summary
                 ? `${fmtKg(summary.jobWorkPendingKg ?? 0)} kg pending`
                 : undefined,
@@ -351,7 +361,11 @@ export function HomePage() {
             {
               label: "Challans",
               singular: "Challan",
-              value: summary ? fmtInt(summary.challansCount ?? 0) : undefined,
+              value: summary
+                ? fmtInt(summary.challansCount ?? 0)
+                : failed
+                  ? "-"
+                  : undefined,
               detail: summary
                 ? `${fmtKg(summary.challansNetKg ?? 0)} kg on challans`
                 : undefined,
@@ -359,9 +373,18 @@ export function HomePage() {
           ]
         : []),
     ];
-  }, [overview?.summary]);
+  }, [overview?.summary, overviewError]);
   const openOrderStatus = useCallback(
     (order: OrderRecord) => {
+      const card = document.querySelector<HTMLElement>(
+        `[data-record-id="${CSS.escape(order.id)}"]`,
+      );
+      statusReturnFocus.current =
+        card?.querySelector<HTMLElement>(
+          'button[aria-label^="More actions for"]',
+        ) ??
+        card ??
+        null;
       setStatusOrder(order);
       openSheet({ id: order.id });
     },
@@ -421,7 +444,7 @@ export function HomePage() {
             )
           ) : (
             <>
-              {overviewErrors.length > 0 && (
+              {overviewErrors.length > 0 && overview && (
                 <ScreenNotice
                   tone="error"
                   action={
@@ -443,30 +466,47 @@ export function HomePage() {
                   metrics={summaryMetrics}
                 />
               )}
-              <ProcessOverview
-                loading={initialQuery.isPending && !overview}
-                ordersLoading={!overview && !overviewError}
-                jobWorkLoading={!overview && !overviewError}
-                challansLoading={!overview && !overviewError}
-                orders={orderItems}
-                jobWork={jobWorkItems}
-                challans={challanItems}
-                ordersReady={Boolean(overview?.orders)}
-                jobWorkReady={Boolean(overview?.job_work)}
-                challansReady={Boolean(overview?.challans)}
-                counts={overviewCounts}
-                totalCount={totalMatching}
-                search={search}
-                criteriaKey={deferredSearch}
-                onSearch={setSearch}
-                view={view}
-                onView={setView}
-                onOrderStatus={openOrderStatus}
-                onOpenTask={openTask}
-                sentinelRef={sentinelRef}
-                revealStart={revealStart}
-                revealEnd={revealEnd}
-              />
+              {overviewError && !overview ? (
+                <RegisterCard>
+                  <div className="m-3 md:m-4">
+                    <ScreenNotice
+                      tone="error"
+                      action={
+                        <Button variant="outline" size="sm" onClick={refresh}>
+                          Try again
+                        </Button>
+                      }
+                    >
+                      {overviewError}
+                    </ScreenNotice>
+                  </div>
+                </RegisterCard>
+              ) : (
+                <ProcessOverview
+                  loading={initialQuery.isPending && !overview}
+                  ordersLoading={!overview && !overviewError}
+                  jobWorkLoading={!overview && !overviewError}
+                  challansLoading={!overview && !overviewError}
+                  orders={orderItems}
+                  jobWork={jobWorkItems}
+                  challans={challanItems}
+                  ordersReady={Boolean(overview?.orders)}
+                  jobWorkReady={Boolean(overview?.job_work)}
+                  challansReady={Boolean(overview?.challans)}
+                  counts={overviewCounts}
+                  totalCount={totalMatching}
+                  search={search}
+                  criteriaKey={deferredSearch}
+                  onSearch={setSearch}
+                  view={view}
+                  onView={setView}
+                  onOrderStatus={openOrderStatus}
+                  onOpenTask={openTask}
+                  sentinelRef={sentinelRef}
+                  revealStart={revealStart}
+                  revealEnd={revealEnd}
+                />
+              )}
             </>
           )}
         </PageLayout>
@@ -479,6 +519,7 @@ export function HomePage() {
             initialOrder={
               statusOrder?.id === statusSheet.id ? statusOrder : null
             }
+            returnFocus={statusReturnFocus.current}
             onClose={closeOrderStatus}
             onChanged={() => {
               refresh();

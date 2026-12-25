@@ -1,3 +1,5 @@
+import { useContext, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import {
   ChevronRight,
@@ -21,7 +23,10 @@ import { useDevicePermissionsSupported } from "@/lib/device-permissions";
 import { useMasters } from "@/store/masters";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
-import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import {
+  PagePrimaryAction,
+  PhonePrimaryActionHostContext,
+} from "@/ui/components/page-primary-action";
 import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { Skeleton } from "@/ui/components/motion";
@@ -53,6 +58,7 @@ import {
 import { Button } from "@/ui/components/ui/button";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
+import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 // The skeleton's classes live in the shell's own stylesheets, which load
 // with the lazy app-shell and page chunks. Self-importing them keeps the
 // boot skeleton styled from its first paint instead of flashing unstyled.
@@ -91,6 +97,29 @@ type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
  * real title and a disabled copy of its real primary action, so the header
  * the boot paints is the header the page lands on.
  */
+function BootMoreAction({ label }: { label: string }) {
+  const phone = useFormFactor();
+  const host = useContext(PhonePrimaryActionHostContext);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useMoreFabOffset(phone && host !== null, host, triggerRef);
+  if (!phone || !host) return null;
+  return createPortal(
+    <Button
+      ref={triggerRef}
+      type="button"
+      variant="outline"
+      size="icon"
+      shape="circle"
+      className="more-menu-fab"
+      aria-label={label}
+      disabled
+    >
+      <Ellipsis aria-hidden />
+    </Button>,
+    host,
+  );
+}
+
 function StaticPageActions({
   more,
   action,
@@ -98,6 +127,8 @@ function StaticPageActions({
   more?: string;
   action?: { icon: React.ComponentType<{ className?: string }>; label: string };
 }) {
+  const phone = useFormFactor();
+  const host = useContext(PhonePrimaryActionHostContext);
   const Icon = action?.icon;
   if (!more && !(action && Icon)) return null;
   const capsule = action && Icon && (
@@ -108,6 +139,14 @@ function StaticPageActions({
       label={action.label}
     />
   );
+  if (phone && host) {
+    return (
+      <>
+        {more && <BootMoreAction label={more} />}
+        {capsule}
+      </>
+    );
+  }
   if (!more) return capsule;
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -590,7 +629,10 @@ function RecycleBinSkeleton() {
          * when data lands. */}
         <div className="register-note">
           <Info aria-hidden />
-          <p>Deleted records stay here for 30 days.</p>
+          <p>
+            Deleted records are listed here for 30 days. Older records stay
+            stored until deleted.
+          </p>
         </div>
         <RegisterCard>
           <RegisterRowsSkeleton

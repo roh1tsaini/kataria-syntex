@@ -53,12 +53,12 @@ test("wide Challan items table keeps units in headings and fits its frame", asyn
   await expect(table).toBeVisible();
   await expect(
     table.getByRole("columnheader", {
-      name: "Gross weight (kg)",
-      exact: false,
+      name: "Gross (kg)",
+      exact: true,
     }),
   ).toBeVisible();
   await expect(
-    table.getByRole("columnheader", { name: "Tare weight (kg)", exact: false }),
+    table.getByRole("columnheader", { name: "Tare (kg)", exact: true }),
   ).toBeVisible();
   const unitSuffixes = await table
     .locator("tbody [data-slot='input-group-addon']")

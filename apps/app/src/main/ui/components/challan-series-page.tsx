@@ -129,10 +129,12 @@ function sequenceFromNextNumber(
  */
 export function ChallanSeriesPage({
   companyId,
+  initialSeries,
   onBack,
   onSaved,
 }: {
   companyId: string;
+  initialSeries?: string;
   onBack: () => void;
   onSaved: () => void;
 }) {
@@ -166,7 +168,7 @@ export function ChallanSeriesPage({
   >({});
   const [pendingSeries, setPendingSeries] = useState<NewSeriesDraft[]>([]);
   const [selectedCode, setSelectedCode] = useState<string | null>(
-    CHALLAN_SERIES.delivery,
+    initialSeries ?? CHALLAN_SERIES.delivery,
   );
   const [adding, setAdding] = useState(false);
   const [addDraft, setAddDraft] = useState<NewSeriesDraft>(EMPTY_DRAFT);

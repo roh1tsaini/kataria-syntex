@@ -42,6 +42,7 @@ import {
   storeChallanDraft,
 } from "@/lib/operation-queries";
 import { orderDetailQuery, orderOptionsQuery } from "@/lib/orders-queries";
+import { CHALLAN_TYPE_ITEMS } from "@/lib/challan-type-items";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
@@ -109,19 +110,6 @@ const RESERVED_SERIES_CODES = new Set<string>([
   JOB_WORK_SERIES.receive,
   LEGACY_RETURN_SERIES,
 ]);
-
-export const CHALLAN_TYPE_ITEMS: {
-  value: ChallanType;
-  label: string;
-  series: string;
-}[] = [
-  {
-    value: "delivery",
-    label: "Delivery challan (DC1)",
-    series: CHALLAN_SERIES.delivery,
-  },
-  { value: "custom", label: "Custom challan", series: CHALLAN_SERIES.custom },
-];
 
 type RowErrors = {
   lotNo?: string;
@@ -1858,16 +1846,16 @@ export function ChallanForm({
                         Color
                       </th>
                       <th scope="col" className="entry-th-num entry-col-num">
-                        Gross weight (kg)
+                        Gross (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-num">
                         Base tare (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-num">
-                        Tare weight (kg)
+                        Tare (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-num">
-                        Net weight (kg)
+                        Net (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-count">
                         Bags

@@ -406,7 +406,7 @@ function periodIsoBounds(period: RecycleFilters["period"]) {
   };
 }
 
-/** Scheduled cleanup expires ordinary records after 30 days. */
+/** Records older than 30 days are hidden from the list but stay stored. */
 export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const companyId = useMasters((state) => state.activeCompanyId);
@@ -589,7 +589,7 @@ export function RecycleBinPage() {
         ) : null
       ) : (
         <>
-          {loadError && (
+          {loadError && query.data && (
             <ScreenNotice
               tone="error"
               action={
@@ -607,106 +607,126 @@ export function RecycleBinPage() {
             </ScreenNotice>
           )}
 
-          {!(loadError && !query.data) && (
-            <section ref={registerSectionRef} className="register-section">
-              <RegisterToolbar
-                loading={!query.data}
-                srOnlyTitle
-                title="Deleted records"
-                count={summary?.count ?? rows.length}
-                total={summary?.total}
-                search={search}
-                onSearchChange={setSearch}
-                searchLabel="Search deleted records"
-                placeholder="Search deleted records"
-                sort={sort}
-                sortOptions={SORT_OPTIONS}
-                onSortChange={setSort}
-                filters={activeFilters}
-                onClearFilters={() => setFilters(EMPTY_FILTERS)}
-                onClearAll={clearAll}
-              >
-                <RegisterPeriodFilterField
-                  label="Deleted date"
-                  value={filters.period}
-                  onChange={(period) =>
-                    setFilters((current) => ({ ...current, period }))
-                  }
-                />
-                <RegisterFilterField
-                  label="Restore deadline"
-                  value={filters.deadline}
-                  options={DEADLINE_OPTIONS}
-                  onChange={(deadline) =>
-                    setFilters((current) => ({ ...current, deadline }))
-                  }
-                />
-              </RegisterToolbar>
-              {/* The note is static policy copy, so it rides the loading state
+          <section ref={registerSectionRef} className="register-section">
+            <RegisterToolbar
+              loading={!query.data && !loadError}
+              srOnlyTitle
+              title="Deleted records"
+              count={summary?.count ?? (loadError ? 0 : rows.length)}
+              total={summary?.total ?? (loadError ? 0 : undefined)}
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel="Search deleted records"
+              placeholder="Search deleted records"
+              sort={sort}
+              sortOptions={SORT_OPTIONS}
+              onSortChange={setSort}
+              filters={activeFilters}
+              onClearFilters={() => setFilters(EMPTY_FILTERS)}
+              onClearAll={clearAll}
+            >
+              <RegisterPeriodFilterField
+                label="Deleted date"
+                value={filters.period}
+                onChange={(period) =>
+                  setFilters((current) => ({ ...current, period }))
+                }
+              />
+              <RegisterFilterField
+                label="Restore deadline"
+                value={filters.deadline}
+                options={DEADLINE_OPTIONS}
+                onChange={(deadline) =>
+                  setFilters((current) => ({ ...current, deadline }))
+                }
+              />
+            </RegisterToolbar>
+            {/* The note is static policy copy, so it rides the loading state
               too: the card keeps its place when data lands, and an empty
               bin hides the note because its empty state already explains
               the rule. */}
-              {(query.isPending || (summary?.total ?? 0) > 0) && (
-                <div className="register-note" role="note">
-                  <Info aria-hidden />
-                  <p>Deleted records stay here for 30 days.</p>
-                </div>
-              )}
-              <RegisterCard>
-                {!query.data ? (
-                  <DelayedSkeleton
-                    reserve={
-                      <div className="register-loading-reserve" aria-hidden />
+            {(query.isPending || (summary?.total ?? 0) > 0) && (
+              <div className="register-note" role="note">
+                <Info aria-hidden />
+                <p>
+                  Deleted records are listed here for 30 days. Older records
+                  stay stored until deleted.
+                </p>
+              </div>
+            )}
+            <RegisterCard>
+              {loadError && !query.data ? (
+                <div className="m-3 md:m-4">
+                  <ScreenNotice
+                    tone="error"
+                    action={
+                      <LoadingButton
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void query.refetch()}
+                        loading={query.isRefetching}
+                      >
+                        Try again
+                      </LoadingButton>
                     }
                   >
-                    <RegisterRowsSkeleton
-                      kind="recycle"
-                      rows={3}
-                      label="Loading deleted records…"
+                    {loadError}
+                  </ScreenNotice>
+                </div>
+              ) : !query.data ? (
+                <DelayedSkeleton
+                  reserve={
+                    <div className="register-loading-reserve" aria-hidden />
+                  }
+                >
+                  <RegisterRowsSkeleton
+                    kind="recycle"
+                    rows={3}
+                    label="Loading deleted records…"
+                  />
+                </DelayedSkeleton>
+              ) : (summary?.total ?? 0) === 0 ? (
+                <Empty className="register-empty">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Trash aria-hidden />
+                    </EmptyMedia>
+                    <EmptyTitle>Nothing in the bin</EmptyTitle>
+                    <EmptyDescription>
+                      Deleted records come here and can be restored. Records
+                      older than 30 days are hidden from this list but stay
+                      stored until deleted.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : rows.length === 0 ? (
+                <RegisterNoMatches onClear={clearAll} />
+              ) : (
+                <>
+                  {revealStart}
+                  {!phone ? (
+                    <RecycleTableList
+                      rows={rows}
+                      windowKey={viewKey}
+                      sort={sort}
+                      onSortChange={setSort}
+                      restoringId={restoringId}
+                      onRestore={onRestore}
+                      footer={revealEnd}
                     />
-                  </DelayedSkeleton>
-                ) : (summary?.total ?? 0) === 0 ? (
-                  <Empty className="register-empty">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Trash aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>Nothing in the bin</EmptyTitle>
-                      <EmptyDescription>
-                        Deleted records come here and can be restored. Most are
-                        removed for good after 30 days.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : rows.length === 0 ? (
-                  <RegisterNoMatches onClear={clearAll} />
-                ) : (
-                  <>
-                    {revealStart}
-                    {!phone ? (
-                      <RecycleTableList
-                        rows={rows}
-                        windowKey={viewKey}
-                        sort={sort}
-                        onSortChange={setSort}
-                        restoringId={restoringId}
-                        onRestore={onRestore}
-                        footer={revealEnd}
-                      />
-                    ) : (
-                      <RecycleCardList
-                        rows={rows}
-                        windowKey={viewKey}
-                        restoringId={restoringId}
-                        onRestore={onRestore}
-                      />
-                    )}
-                    {presentation !== "table" && revealEnd}
-                  </>
-                )}
-              </RegisterCard>
-            </section>
-          )}
+                  ) : (
+                    <RecycleCardList
+                      rows={rows}
+                      windowKey={viewKey}
+                      restoringId={restoringId}
+                      onRestore={onRestore}
+                    />
+                  )}
+                  {presentation !== "table" && revealEnd}
+                </>
+              )}
+            </RegisterCard>
+          </section>
         </>
       )}
     </PageLayout>

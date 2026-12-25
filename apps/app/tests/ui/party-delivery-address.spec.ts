@@ -11,6 +11,7 @@ const FORMS = [
     partyName: "Shah Textiles",
     addressOption: "Shah Textiles Godown",
     addressField: "input",
+    placeholder: "Choose party first",
   },
   {
     name: "Challan",
@@ -20,6 +21,7 @@ const FORMS = [
     partyName: "Shah Textiles",
     addressOption: "Shah Textiles Warehouse",
     addressField: "select",
+    placeholder: "Choose party first",
   },
   {
     name: "Job Work Challan",
@@ -29,6 +31,7 @@ const FORMS = [
     partyName: "Surat Dye Works",
     addressOption: "Surat Dye Works Unit 2",
     addressField: "select",
+    placeholder: "Choose job worker first",
   },
   {
     name: "Job Work Receive",
@@ -38,6 +41,7 @@ const FORMS = [
     partyName: "Surat Dye Works",
     addressOption: "Surat Dye Works Unit 1",
     addressField: "select",
+    placeholder: "Choose job worker first",
   },
 ] as const;
 
@@ -123,12 +127,9 @@ test("Party and Delivery address sit together and the address follows the party"
     });
     await expect(address).toBeDisabled();
     if (form.addressField === "input") {
-      await expect(address).toHaveAttribute(
-        "placeholder",
-        "Choose party first",
-      );
+      await expect(address).toHaveAttribute("placeholder", form.placeholder);
     } else {
-      await expect(address).toContainText("Choose party first");
+      await expect(address).toContainText(form.placeholder);
     }
 
     await pickOption(

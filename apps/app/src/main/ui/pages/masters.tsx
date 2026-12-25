@@ -1,6 +1,7 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -27,6 +28,7 @@ import {
 } from "@kataria-syntex/shared/masters";
 import { fmtKg } from "@kataria-syntex/shared/format";
 import { deleteMasterRecord } from "@/lib/business-api";
+import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import {
   masterDetailQuery,
@@ -34,7 +36,7 @@ import {
 } from "@/lib/master-register-queries";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useMasters } from "@/store/masters";
-import { MasterFormPage } from "@/ui/components/master-form";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -93,6 +95,15 @@ import {
 } from "@/ui/components/ui/empty";
 import "@/ui/styles/masters.css";
 
+const MasterFormPage = lazyRoute(() =>
+  import("@/ui/components/master-form").then((module) => ({
+    default: module.MasterFormPage,
+  })),
+);
+const preloadMasterForm = () => {
+  void MasterFormPage.preload().catch(() => {});
+};
+
 const SORTS: RegisterSortOption<"name">[] = [
   { label: "Name: A to Z", sort: { key: "name", direction: "asc" } },
   { label: "Name: Z to A", sort: { key: "name", direction: "desc" } },
@@ -122,40 +133,33 @@ const masterLayers = createWorkLayers<MasterLayer>(
 );
 
 /** The line under a master's name on both layouts. */
-type MasterDetail = {
-  text: string;
-  /** True when the record holds no fact yet and the line is only a stand-in,
-   * so a sentence never reads like recorded data. */
-  missing: boolean;
-};
+type MasterDetail = { text: string };
 
-/** Joins the facts a record holds, or states that it holds none. */
+/** Joins the facts a record holds, or omits the line when it holds none. */
 function facts(
   parts: readonly (string | false | null | undefined)[],
-  fallback: string,
-): MasterDetail {
+): MasterDetail | undefined {
   const text = parts.filter(Boolean).join(" · ");
-  return text ? { text, missing: false } : { text: fallback, missing: true };
+  return text ? { text } : undefined;
 }
 
 function details(record: MasterRecord): MasterDetail | undefined {
   switch (record.kind) {
     case "company":
-      return facts(
-        [record.phones.join(", "), record.email, record.gstin, record.address],
-        "Company details not filled in",
-      );
+      return facts([
+        record.phones.join(", "),
+        record.email,
+        record.gstin,
+        record.address,
+      ]);
     case "party":
-      return facts(
-        [
-          record.city,
-          record.mobile,
-          record.locations.length
-            ? `${record.locations.length} delivery address${record.locations.length === 1 ? "" : "es"}`
-            : "",
-        ],
-        "Party details not filled in",
-      );
+      return facts([
+        record.city,
+        record.mobile,
+        record.locations.length
+          ? `${record.locations.length} delivery address${record.locations.length === 1 ? "" : "es"}`
+          : "",
+      ]);
     case "color":
       // A color holds only its name, so its row carries no details line.
       return undefined;
@@ -165,7 +169,6 @@ function details(record: MasterRecord): MasterDetail | undefined {
     case "tare_item":
       return {
         text: `${fmtKg(record.weightKg ?? 0)} kg · ${TARE_APPLIES_TO_LABELS[record.appliesTo]}`,
-        missing: false,
       };
   }
 }
@@ -221,9 +224,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       </button>
     );
     const infoLine = info ? (
-      <p className="master-card-info" data-missing={info.missing || undefined}>
-        {info.text}
-      </p>
+      <p className="master-card-info">{info.text}</p>
     ) : null;
     const menu = <RegisterActions record={record.name} actions={actions} />;
     return (
@@ -267,10 +268,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
         </button>
       </td>
       {hasDetails && (
-        <td
-          className="text-(length:--text-dense) text-muted-foreground"
-          data-missing={info?.missing || undefined}
-        >
+        <td className="text-(length:--text-dense) text-muted-foreground">
           {info?.text}
         </td>
       )}
@@ -474,10 +472,12 @@ function MasterErrorDialog({
   message,
   onBack,
   onRetry,
+  retryLabel = "Try again",
 }: {
   message: string;
   onBack: () => void;
   onRetry: () => void;
+  retryLabel?: string;
 }) {
   const phone = useFormFactor();
   return (
@@ -511,7 +511,7 @@ function MasterErrorDialog({
             tone="error"
             action={
               <Button variant="outline" size="sm" onClick={onRetry}>
-                Try again
+                {retryLabel}
               </Button>
             }
           >
@@ -721,7 +721,7 @@ export function MastersPage() {
   const deleteRecord = useCallback(
     (record: MasterRecord) => {
       void confirm({
-        title: "Move to Recycle bin for 30 days?",
+        title: "Move to Recycle bin?",
         confirmLabel: "Delete",
         destructive: true,
         onConfirm: async () => {
@@ -783,31 +783,73 @@ export function MastersPage() {
     }
     if (layer.id === null) {
       return (
-        <MasterFormPage
+        <LazyLoadBoundary
           key={`${kind}:form:new`}
-          kind={kind}
-          editing={null}
-          onBack={() => closeLayers(index)}
-          onSaved={(savedRecord) => formSaved(savedRecord, false)}
-        />
+          fallback={
+            <MasterErrorDialog
+              message="This form could not load. Close it and try again."
+              retryLabel="Close"
+              onBack={() => closeLayers(index)}
+              onRetry={() => closeLayers(index)}
+            />
+          }
+        >
+          <Suspense
+            fallback={
+              <MasterLoadingDialog
+                title={`Add ${list.singular}`}
+                onBack={() => closeLayers(index)}
+              />
+            }
+          >
+            <MasterFormPage
+              kind={kind}
+              editing={null}
+              onBack={() => closeLayers(index)}
+              onSaved={(savedRecord) => formSaved(savedRecord, false)}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       );
     }
     if (!record) return null;
     return (
-      <MasterFormPage
+      <LazyLoadBoundary
         key={`${kind}:form:${record.id}`}
-        kind={kind}
-        editing={record}
-        onBack={() => closeLayers(index)}
-        onSaved={(savedRecord) => formSaved(savedRecord, true)}
-      />
+        fallback={
+          <MasterErrorDialog
+            message="This form could not load. Close it and try again."
+            retryLabel="Close"
+            onBack={() => closeLayers(index)}
+            onRetry={() => closeLayers(index)}
+          />
+        }
+      >
+        <Suspense
+          fallback={
+            <MasterLoadingDialog
+              title={`Edit ${list.singular}`}
+              onBack={() => closeLayers(index)}
+            />
+          }
+        >
+          <MasterFormPage
+            kind={kind}
+            editing={record}
+            onBack={() => closeLayers(index)}
+            onSaved={(savedRecord) => formSaved(savedRecord, true)}
+          />
+        </Suspense>
+      </LazyLoadBoundary>
     );
   };
   const addLabel = `Add ${list.singular}`;
   const addAction = (
     <PagePrimaryAction
-      disabled={changingList || records === null}
+      disabled={changingList || (records === null && !error)}
       onClick={() => startForm(null)}
+      onPointerEnter={preloadMasterForm}
+      onFocus={preloadMasterForm}
       icon={<Plus aria-hidden />}
       label={addLabel}
     />
@@ -842,7 +884,7 @@ export function MastersPage() {
             titleRef={registerTitleRef}
             action={wide ? undefined : addAction}
           />
-          {error && (
+          {error && records !== null && (
             <ScreenNotice
               tone="error"
               action={
@@ -859,91 +901,107 @@ export function MastersPage() {
               {error}
             </ScreenNotice>
           )}
-          {!(error && records === null) && (
-            <section
-              className="register-section"
-              inert={changingList || records === null}
-            >
-              {wide && listNav}
-              <RegisterToolbar
-                srOnlyTitle
-                title={list.label}
-                loading={records === null}
-                count={firstPage?.count}
-                total={firstPage?.total}
-                search={search}
-                onSearchChange={setSearch}
-                searchLabel={SEARCH_PLACEHOLDERS[kind]}
-                placeholder={SEARCH_PLACEHOLDERS[kind]}
-                sort={sort}
-                sortOptions={SORTS}
-                onSortChange={setSort}
-                filters={[]}
-                onClearFilters={() => undefined}
-                onClearAll={() => setSearch("")}
-                actions={wide ? addAction : undefined}
-              />
-              {!wide && listNav}
-              <RegisterCard className="master-register">
-                {records === null ? (
-                  <DelayedSkeleton
-                    reserve={
-                      <div className="register-loading-reserve" aria-hidden />
+          <section
+            className="register-section"
+            inert={changingList || (records === null && !error)}
+          >
+            {wide && listNav}
+            <RegisterToolbar
+              srOnlyTitle
+              title={list.label}
+              loading={records === null && !error}
+              count={firstPage?.count ?? (error ? 0 : undefined)}
+              total={firstPage?.total ?? (error ? 0 : undefined)}
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel={SEARCH_PLACEHOLDERS[kind]}
+              placeholder={SEARCH_PLACEHOLDERS[kind]}
+              sort={sort}
+              sortOptions={SORTS}
+              onSortChange={setSort}
+              filters={[]}
+              onClearFilters={() => undefined}
+              onClearAll={() => setSearch("")}
+              actions={wide ? addAction : undefined}
+            />
+            {!wide && listNav}
+            <RegisterCard className="master-register">
+              {error && records === null ? (
+                <div className="m-3 md:m-4">
+                  <ScreenNotice
+                    tone="error"
+                    action={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void query.refetch()}
+                        disabled={query.isFetching}
+                      >
+                        Try again
+                      </Button>
                     }
                   >
-                    <RegisterRowsSkeleton
-                      kind={rowLayout.skeletonKind}
-                      cardMenu={rowLayout.titleRowMenu ? "title" : "footer"}
-                      cardDetails={rowLayout.hasDetails}
-                      label={`Loading ${list.label.toLowerCase()}…`}
+                    {error}
+                  </ScreenNotice>
+                </div>
+              ) : records === null ? (
+                <DelayedSkeleton
+                  reserve={
+                    <div className="register-loading-reserve" aria-hidden />
+                  }
+                >
+                  <RegisterRowsSkeleton
+                    kind={rowLayout.skeletonKind}
+                    cardMenu={rowLayout.titleRowMenu ? "title" : "footer"}
+                    cardDetails={rowLayout.hasDetails}
+                    label={`Loading ${list.label.toLowerCase()}…`}
+                  />
+                </DelayedSkeleton>
+              ) : firstPage?.total === 0 ? (
+                <Empty className="register-empty">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <BookOpen aria-hidden />
+                    </EmptyMedia>
+                    <EmptyTitle>{list.emptyTitle}</EmptyTitle>
+                  </EmptyHeader>
+                </Empty>
+              ) : filtered.length === 0 ? (
+                <RegisterNoMatches onClear={() => setSearch("")} />
+              ) : (
+                <>
+                  {revealStart}
+                  {!phone ? (
+                    <MasterTableList
+                      // The table names its register kind from its own
+                      // column labels once, so a list switch remounts it
+                      // rather than keeping the previous list's kind.
+                      key={kind}
+                      records={filtered}
+                      windowKey={viewKey}
+                      label={list.label}
+                      sort={sort}
+                      onSortChange={setSort}
+                      hasDetails={rowLayout.hasDetails}
+                      detailsById={detailsById}
+                      startForm={startForm}
+                      onDelete={deleteRecord}
+                      footer={revealEnd}
                     />
-                  </DelayedSkeleton>
-                ) : firstPage?.total === 0 ? (
-                  <Empty className="register-empty">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <BookOpen aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>{list.emptyTitle}</EmptyTitle>
-                    </EmptyHeader>
-                  </Empty>
-                ) : filtered.length === 0 ? (
-                  <RegisterNoMatches onClear={() => setSearch("")} />
-                ) : (
-                  <>
-                    {revealStart}
-                    {!phone ? (
-                      <MasterTableList
-                        // The table names its register kind from its own
-                        // column labels once, so a list switch remounts it
-                        // rather than keeping the previous list's kind.
-                        key={kind}
-                        records={filtered}
-                        windowKey={viewKey}
-                        label={list.label}
-                        sort={sort}
-                        onSortChange={setSort}
-                        hasDetails={rowLayout.hasDetails}
-                        detailsById={detailsById}
-                        startForm={startForm}
-                        onDelete={deleteRecord}
-                        footer={revealEnd}
-                      />
-                    ) : (
-                      <MasterCardList
-                        records={filtered}
-                        windowKey={viewKey}
-                        detailsById={detailsById}
-                        startForm={startForm}
-                        onDelete={deleteRecord}
-                      />
-                    )}
-                    {phone && revealEnd}
-                  </>
-                )}
-              </RegisterCard>
-            </section>
-          )}
+                  ) : (
+                    <MasterCardList
+                      records={filtered}
+                      windowKey={viewKey}
+                      detailsById={detailsById}
+                      startForm={startForm}
+                      onDelete={deleteRecord}
+                    />
+                  )}
+                  {phone && revealEnd}
+                </>
+              )}
+            </RegisterCard>
+          </section>
         </PageLayout>
       </div>
       {layers.map(renderLayer)}

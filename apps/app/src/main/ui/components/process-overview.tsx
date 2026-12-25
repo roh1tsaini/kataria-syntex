@@ -333,6 +333,7 @@ const ProcessOverviewCardRow = memo(function ProcessOverviewCardRow({
   return (
     <article
       className="receipt-card"
+      data-record-id={row.kind === "order" ? row.order.id : row.record.id}
       data-index={index}
       data-last={isLast ? "" : undefined}
       ref={measure}
@@ -390,7 +391,12 @@ const ProcessOverviewTableRow = memo(function ProcessOverviewTableRow({
   const itemFacts = factsFor(row);
   const isKg = itemFacts.quantityKg !== undefined;
   return (
-    <tr data-index={index} data-opens-record="" ref={measure}>
+    <tr
+      data-record-id={row.kind === "order" ? row.order.id : row.record.id}
+      data-index={index}
+      data-opens-record=""
+      ref={measure}
+    >
       <td>
         <Link className="record-link" to={itemFacts.link}>
           {itemFacts.name}

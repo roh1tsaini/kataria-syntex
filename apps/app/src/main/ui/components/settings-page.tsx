@@ -75,11 +75,6 @@ import {
   type Skin,
   type ThemePreference,
 } from "@/ui/hooks/use-theme";
-import {
-  ContrastSettings,
-  HapticSettings,
-  TextSizeControl,
-} from "@/ui/components/appearance-settings";
 import { cn } from "@/ui/lib/cn";
 import "./shell.css";
 
@@ -107,6 +102,21 @@ const DevicesPanel = lazyRoute(() =>
 const QrApproveDialog = lazyRoute(() =>
   import("@/ui/components/qr-approve-dialog").then((m) => ({
     default: m.QrApproveDialog,
+  })),
+);
+const TextSizeControl = lazyRoute(() =>
+  import("@/ui/components/appearance-settings").then((m) => ({
+    default: m.TextSizeControl,
+  })),
+);
+const ContrastSettings = lazyRoute(() =>
+  import("@/ui/components/appearance-settings").then((m) => ({
+    default: m.ContrastSettings,
+  })),
+);
+const HapticSettings = lazyRoute(() =>
+  import("@/ui/components/appearance-settings").then((m) => ({
+    default: m.HapticSettings,
   })),
 );
 
@@ -352,7 +362,15 @@ function AppearancePane() {
           ))}
         </div>
       </fieldset>
-      <TextSizeControl />
+      <Suspense
+        fallback={
+          <DelayedSkeleton>
+            <SettingsRowsSkeleton rows={1} label="Loading text size…" />
+          </DelayedSkeleton>
+        }
+      >
+        <TextSizeControl />
+      </Suspense>
     </div>
   );
 }
@@ -360,7 +378,19 @@ function AppearancePane() {
 function ContrastPane() {
   return (
     <div className="settings-appearance">
-      <ContrastSettings />
+      <Suspense
+        fallback={
+          <DelayedSkeleton>
+            <SettingsRowsSkeleton
+              rows={3}
+              twoLine
+              label="Loading contrast settings…"
+            />
+          </DelayedSkeleton>
+        }
+      >
+        <ContrastSettings />
+      </Suspense>
     </div>
   );
 }
@@ -449,7 +479,15 @@ function ControlsPane() {
   return (
     <div className="settings-appearance">
       <DesktopStartupSettings />
-      <HapticSettings />
+      <Suspense
+        fallback={
+          <DelayedSkeleton>
+            <SettingsRowsSkeleton rows={1} label="Loading haptic settings…" />
+          </DelayedSkeleton>
+        }
+      >
+        <HapticSettings />
+      </Suspense>
       <KeyboardShortcuts />
     </div>
   );

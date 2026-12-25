@@ -5,7 +5,10 @@ import {
   challanRowWeights,
   challanTareBreakdown,
 } from "@kataria-syntex/shared/challan-core";
-import { financialYearLabel } from "@kataria-syntex/shared/print-format";
+import {
+  financialYearDisplay,
+  financialYearLabel,
+} from "@kataria-syntex/shared/print-format";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
 import { KgValue, MutedValue } from "./detail-values";
@@ -13,6 +16,7 @@ import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { TareBreakdownTrigger } from "./tare-controls";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
+import { useWorkTabLabel } from "@/ui/lib/work-tab-label";
 import "@/ui/styles/job-work.css";
 import { fmtInt } from "@kataria-syntex/shared/format";
 
@@ -42,6 +46,9 @@ export function ChallanDetailsPage({
   onDelete,
 }: ChallanDetailsPageProps) {
   const financialYear = record.financialYear || financialYearLabel(record.date);
+  useWorkTabLabel(
+    record.challanType === "custom" ? "Custom challan" : "Delivery challan",
+  );
   const facts: { label: string; value: ReactNode }[] = [
     ...(record.challanType !== "custom" && record.orderId
       ? [
@@ -88,7 +95,7 @@ export function ChallanDetailsPage({
       id="challan-detail"
       width="compact"
       title={`${record.challanNo} · ${record.partyName}`}
-      description={`${typeTitle} · ${fmtDay(record.date)} · ${financialYear}`}
+      description={`${typeTitle} · ${fmtDay(record.date)} · ${financialYearDisplay(financialYear)}`}
       onBack={onBack}
       actions={actions}
       actionsClassName="job-detail-footer"

@@ -77,6 +77,54 @@ export const SECTIONS: NavSection[] = [
   },
 ];
 
+const WORKSPACE_ORIGIN = "https://workspace.invalid";
+
+/** The label a tab shows for its open task layer, or null for a plain register. */
+export function taskTabLabel(path: string, href: string): string | null {
+  if (!href.startsWith("/") || href.startsWith("//")) return null;
+  let url: URL;
+  try {
+    url = new URL(href, WORKSPACE_ORIGIN);
+  } catch {
+    return null;
+  }
+  if (url.origin !== WORKSPACE_ORIGIN) return null;
+  const task = url.searchParams.get("task");
+  if (!task) return null;
+  const layers = task
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const top = layers[layers.length - 1];
+  if (!top) return null;
+  if (path === "/orders") {
+    if (top === "new") return "New order";
+    if (top.startsWith("detail:")) return "Order";
+    if (top.startsWith("edit:")) return "Edit order";
+  }
+  if (path === "/challans") {
+    if (top === "new") return "New challan";
+    if (top === "series") return "Challan series";
+    if (top.startsWith("view:")) return "Challan";
+    if (top.startsWith("edit:")) return "Edit challan";
+    if (top.startsWith("draft:")) return "Challan draft";
+  }
+  if (path === "/job-work") {
+    const received = url.searchParams.get("tab") === "received";
+    if (top === "new") return received ? "New receive" : "New Job Work Challan";
+    if (top === "series") return "Challan series";
+    if (top.startsWith("view:"))
+      return received ? "Job work receive" : "Job Work Challan";
+    if (top.startsWith("edit:"))
+      return received ? "Edit receive" : "Edit Job Work Challan";
+  }
+  if (path === "/masters") {
+    if (top === "form") return "Add master";
+    if (top.startsWith("form:")) return "Edit master";
+  }
+  return null;
+}
+
 export function firstWorkPath(): string {
   return (
     SECTIONS.flatMap((section) => section.items).find(

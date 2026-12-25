@@ -29,7 +29,7 @@ import {
   type OrderRecord,
   type OrderStatusAction,
 } from "@kataria-syntex/shared/orders";
-import { changeOrderStatus, deleteOrder, fetchOrder } from "@/lib/business-api";
+import { changeOrderStatus, deleteOrder } from "@/lib/business-api";
 import { orderEnvelopeQuery } from "@/lib/orders-queries";
 import { registerAccountKey } from "@/lib/query";
 import {
@@ -63,136 +63,25 @@ import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/order-details.css";
 
-export type OrderCompletionReasonDraft = {
-  orderId: string;
-  previousOrder: OrderRecord;
+import {
+  OrderReopenedError,
+  orderLoadFailure,
+  orderStatusLabel,
+  saveOrderCompletionReason,
+  undoOrderCompletion,
+  type OrderCompletionReasonDraft,
+  type OrderLoadFailure,
+} from "@/lib/order-details-helpers";
+
+export {
+  OrderReopenedError,
+  orderLoadFailure,
+  orderStatusLabel,
+  saveOrderCompletionReason,
+  undoOrderCompletion,
+  type OrderCompletionReasonDraft,
+  type OrderLoadFailure,
 };
-
-/**
- * The reopen's first step landed but its second did not: the order now sits
- * at Open, so staff must hear that exact state, not a generic failure.
- */
-export class OrderReopenedError extends Error {
-  readonly orderId: string;
-  constructor(orderId: string) {
-    super(
-      "Order was reopened to Open, but could not be moved back to In progress.",
-    );
-    this.name = "OrderReopenedError";
-    this.orderId = orderId;
-  }
-}
-
-/**
- * Reopens an order completed in one step back to its pre-completion line
- * statuses while keeping existing revision checks intact.
- */
-export async function undoOrderCompletion(
-  previousOrder: OrderRecord,
-  savedOrder: OrderRecord,
-): Promise<OrderRecord> {
-  // Undo from the newest copy: another edit or device may have moved the
-  // order on since the notice appeared, and an old revision would conflict.
-  const completedOrder = await fetchOrder(savedOrder.companyId, savedOrder.id);
-  if (completedOrder.status !== "completed") return completedOrder;
-  const changedLines = previousOrder.lines.filter(
-    (line) => line.status === "open" || line.status === "in_progress",
-  );
-  if (previousOrder.status === "open") {
-    return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
-      target: "order",
-      status: "open",
-      revision: completedOrder.revision,
-      reason: null,
-    });
-  }
-  const [firstChanged] = changedLines;
-  if (
-    changedLines.length === previousOrder.lines.length &&
-    changedLines.every((line) => line.status === "in_progress")
-  ) {
-    if (changedLines.length === 1 && firstChanged) {
-      return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
-        target: "line",
-        lineId: firstChanged.id,
-        status: "in_progress",
-        revision: completedOrder.revision,
-        reason: null,
-      });
-    }
-    const reopened = await changeOrderStatus(
-      completedOrder.companyId,
-      completedOrder.id,
-      {
-        target: "order",
-        status: "open",
-        revision: completedOrder.revision,
-        reason: null,
-      },
-    );
-    try {
-      return await changeOrderStatus(reopened.companyId, reopened.id, {
-        target: "order",
-        status: "in_progress",
-        revision: reopened.revision,
-        reason: null,
-      });
-    } catch {
-      throw new OrderReopenedError(reopened.id);
-    }
-  }
-  let current = completedOrder;
-  for (const line of changedLines) {
-    current = await changeOrderStatus(current.companyId, current.id, {
-      target: "line",
-      lineId: line.id,
-      status: line.status,
-      revision: current.revision,
-      reason: null,
-    });
-  }
-  return current;
-}
-
-/**
- * Attaches a completion reason to an already-completed order using the
- * existing revision-checked status endpoint.
- */
-export async function saveOrderCompletionReason(
-  previousOrder: OrderRecord,
-  completedOrder: OrderRecord,
-  reasonText: string | null,
-): Promise<OrderRecord> {
-  const changedLines = previousOrder.lines.filter(
-    (line) => line.status === "open" || line.status === "in_progress",
-  );
-  if (changedLines.length === 0) return completedOrder;
-  let current = completedOrder;
-  if (changedLines.length === previousOrder.lines.length) {
-    current = await changeOrderStatus(current.companyId, current.id, {
-      target: "order",
-      status: "open",
-      revision: current.revision,
-      reason: null,
-    });
-  } else {
-    for (const line of changedLines) {
-      current = await changeOrderStatus(current.companyId, current.id, {
-        target: "line",
-        lineId: line.id,
-        status: "open",
-        revision: current.revision,
-        reason: null,
-      });
-    }
-  }
-  return changeOrderStatus(current.companyId, current.id, {
-    target: "order",
-    status: "completed",
-    revision: current.revision,
-    reason: reasonText,
-  });
-}
 
 type OrderDetailsPageProps = {
   order: OrderRecord;
@@ -215,14 +104,6 @@ type OrderDetailsPageProps = {
   ) => void;
 };
 
-export function orderStatusLabel(status: OrderStatus): string {
-  return {
-    open: "Open",
-    in_progress: "In progress",
-    completed: "Completed",
-    cancelled: "Cancelled",
-  }[status];
-}
 const linkedRecordLabels: Record<OrderLinkedRecordKind, string> = {
   job_work_send: "Job work sent",
   job_work_receive: "Job work received",
@@ -248,18 +129,6 @@ function linkedRecordStatusLabel(status: string): string {
   const text = status.replace(/[_-]+/g, " ").trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : status;
 }
-/** A load failure that can never succeed on retry is not an error state. */
-export type OrderLoadFailure =
-  { kind: "missing" } | { kind: "error"; message: string };
-/**
- * A 404 means the order is gone for good, so it opens the not-found state
- * instead of a Retry button that would fail every time.
- */
-export function orderLoadFailure(cause: unknown): OrderLoadFailure {
-  return cause instanceof ApiError && cause.code === "not_found"
-    ? { kind: "missing" }
-    : { kind: "error", message: friendlyError(cause) };
-}
 /** Deleted or missing order: say what happened and offer the way back. */
 export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
   return (
@@ -277,7 +146,7 @@ export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
           <EmptyTitle>Order not found</EmptyTitle>
           <EmptyDescription>
             This order was deleted, or the link is out of date. Deleted orders
-            stay in the Recycle bin for 30 days.
+            stay in the Recycle bin until deleted.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
@@ -616,7 +485,7 @@ export function OrderDetailsPage({
     const approved = await confirm({
       title: "Delete order?",
       description:
-        "This order moves to the Recycle bin for 30 days. Its order number is never reused.",
+        "This order moves to the Recycle bin. It stays there until deleted. Its order number is never reused.",
       confirmLabel: "Delete order",
       destructive: true,
     });

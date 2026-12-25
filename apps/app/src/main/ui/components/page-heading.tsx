@@ -110,16 +110,28 @@ export function usePageHeading(
     const header = headingRef.current?.closest<HTMLElement>(".page-header");
     if (!header) return;
     const action = header.querySelector(".page-header-action");
-    setHeaderFlag(
-      header,
-      "data-has-action",
-      hasVisibleHeaderAction(action, phone),
-    );
-    setHeaderFlag(
-      header,
-      "data-has-description",
-      header.querySelector(".page-description") !== null,
-    );
+    const update = () => {
+      setHeaderFlag(
+        header,
+        "data-has-action",
+        hasVisibleHeaderAction(action, phone),
+      );
+      setHeaderFlag(
+        header,
+        "data-has-description",
+        header.querySelector(".page-description") !== null,
+      );
+    };
+    update();
+    if (!action) return;
+    const observer = new MutationObserver(update);
+    observer.observe(action, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden", "class"],
+    });
+    return () => observer.disconnect();
   });
   // The ref callback answers mounting only: `title` is read through a ref and
   // pushed into the existing stack entry by the layout effect below, so a

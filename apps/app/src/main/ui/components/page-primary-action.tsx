@@ -85,6 +85,8 @@ export function PagePrimaryAction({
   ref,
   title,
   "aria-label": ariaLabel,
+  onPointerEnter,
+  onFocus,
   ...props
 }: PagePrimaryActionProps) {
   const phone = useFormFactor();
@@ -276,6 +278,14 @@ export function PagePrimaryAction({
       shape="capsule"
       className={cn("page-primary-action", className)}
       {...tooltip}
+      onPointerEnter={(event) => {
+        tooltip.onPointerEnter(event);
+        onPointerEnter?.(event);
+      }}
+      onFocus={(event) => {
+        tooltip.onFocus(event);
+        onFocus?.(event);
+      }}
       aria-label={ariaLabel ?? label}
       data-fab-handoff={handoff ? "true" : undefined}
       {...props}

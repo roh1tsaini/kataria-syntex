@@ -382,7 +382,7 @@ for (const theme of THEMES) {
     });
     expect(layout.pickerTop).toBeLessThan(layout.editorTop);
     expect(layout.pickerWidth).toBeCloseTo(layout.editorWidth, 0);
-    expect(layout.columns.trim().split(/\s+/)).toHaveLength(1);
+    expect(layout.columns.match(/minmax\([^)]*\)|\S+/g) ?? []).toHaveLength(1);
     expect(layout.prefix).toBeCloseTo(layout.available, 0);
     expect(layout.suffix).toBeCloseTo(layout.available, 0);
     expect(layout.previewDisplay).toBe("flex");

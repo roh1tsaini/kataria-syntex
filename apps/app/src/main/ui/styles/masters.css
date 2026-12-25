@@ -17,6 +17,8 @@
   padding: 0;
 }
 
+.master-dialog[data-kind="color"],
+.master-dialog[data-kind="quality"],
 .master-dialog[data-kind="tare_item"] {
   --form-dialog-w: 32rem;
 }
@@ -219,13 +221,6 @@
   font-size: var(--text-meta);
   line-height: 1.35;
   overflow-wrap: break-word;
-}
-
-/* A record with no facts yet carries a stand-in sentence instead of data, so
-   it reads as a note and never as something somebody entered. */
-.master-card-info[data-missing],
-.master-table td[data-missing] {
-  font-style: italic;
 }
 
 @media (width < 768px) {

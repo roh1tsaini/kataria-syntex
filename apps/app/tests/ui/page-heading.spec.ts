@@ -729,7 +729,7 @@ test("phone: the 404 title appears centered in the phone header", async ({
  * of its own at large text, which is the case the header used to lose: the
  * action dropped to the left gutter and the header grew past it.
  */
-test("a phone page action stays inside the header on the content's right edge", async ({
+test("a phone page action floats beside the More circle on the content's right edge", async ({
   page,
   isMobile,
 }) => {
@@ -760,11 +760,34 @@ test("a phone page action stays inside the header on the content's right edge", 
       await expect
         .poll(async () => (await action.boundingBox())?.width ?? 0)
         .toBeCloseTo(44 * scale, 0);
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const host = document.querySelector(
+                ".mobile-primary-action-host",
+              );
+              const more = host?.querySelector(".more-menu-fab");
+              const capsule = host?.querySelector(".page-primary-action");
+              if (!more || !capsule) return 999;
+              return Math.abs(
+                capsule.getBoundingClientRect().x -
+                  more.getBoundingClientRect().right -
+                  8,
+              );
+            }),
+          { message: `${where}: the More circle sits 8px left of the capsule` },
+        )
+        .toBeLessThanOrEqual(1);
       const geometry = await page.evaluate(() => {
         const header = document.querySelector(".page-header");
-        const cell = header?.querySelector(".page-header-action");
-        const circle = cell?.querySelector("button") ?? null;
-        if (!header || !circle) throw new Error("Missing page header action");
+        const host = document.querySelector(".mobile-primary-action-host");
+        const more = host?.querySelector(".more-menu-fab") ?? null;
+        const capsule = host?.querySelector(".page-primary-action") ?? null;
+        const summary = document.querySelector(".register-summary");
+        if (!header || !host || !more || !capsule) {
+          throw new Error("Missing floating phone actions");
+        }
         const box = (element: Element) => {
           const rect = element.getBoundingClientRect();
           return {
@@ -780,35 +803,54 @@ test("a phone page action stays inside the header on the content's right edge", 
         const next = header.nextElementSibling;
         return {
           header: headerBox,
-          circle: box(circle),
-          title: box(header.querySelector(".page-title") ?? header),
+          more: box(more),
+          capsule: box(capsule),
+          moreInHeader: header.contains(more),
+          headerActionButtons: header.querySelectorAll(
+            ".page-header-action button",
+          ).length,
           nextTop: next ? next.getBoundingClientRect().top : headerBox.bottom,
-          summaryTop: (() => {
-            const summary = document.querySelector(".register-summary");
-            return summary ? summary.getBoundingClientRect().top : null;
-          })(),
+          summary: summary ? box(summary) : null,
         };
       });
-      const { header, circle } = geometry;
+      const { header, more, capsule, summary } = geometry;
       expect(
-        circle.y,
-        `${where}: action starts inside the header`,
-      ).toBeGreaterThanOrEqual(header.y - 0.5);
+        geometry.moreInHeader,
+        `${where}: the More circle leaves the page header`,
+      ).toBe(false);
       expect(
-        circle.bottom,
-        `${where}: the header's height holds the action's box`,
-      ).toBeLessThanOrEqual(header.bottom + 0.5);
+        geometry.headerActionButtons,
+        `${where}: the page header keeps no visible action button`,
+      ).toBe(0);
       expect(
-        Math.abs(circle.right - header.right),
-        `${where}: action ends on the content's right edge`,
+        more.bottom,
+        `${where}: the More circle sits inside the viewport`,
+      ).toBeLessThanOrEqual(height + 0.5);
+      expect(
+        more.x,
+        `${where}: the More circle stays inside the viewport`,
+      ).toBeGreaterThanOrEqual(-0.5);
+      expect(
+        Math.abs(more.bottom - capsule.bottom),
+        `${where}: the More circle shares the capsule's bottom edge`,
       ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(capsule.x - more.right - 8),
+        `${where}: the More circle sits 8px left of the capsule`,
+      ).toBeLessThanOrEqual(1);
+      if (summary) {
+        expect(
+          Math.abs(capsule.right - summary.right),
+          `${where}: the capsule ends on the content's right edge`,
+        ).toBeLessThanOrEqual(1);
+      }
       expect(
         geometry.nextTop - header.bottom,
         `${where}: the next region starts at or below the header`,
       ).toBeGreaterThanOrEqual(-0.5);
-      if (geometry.summaryTop !== null) {
+      if (summary) {
         expect(
-          geometry.summaryTop,
+          summary.y,
           `${where}: the summary card starts below the header`,
         ).toBeGreaterThanOrEqual(header.bottom - 0.5);
       }
@@ -816,7 +858,7 @@ test("a phone page action stays inside the header on the content's right edge", 
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
-        `${where}: the header never widens the page`,
+        `${where}: the floating actions never widen the page`,
       ).toBe(true);
     }
   }

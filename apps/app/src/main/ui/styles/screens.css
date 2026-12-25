@@ -2707,6 +2707,45 @@ button.receipt-title {
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
   }
+  /* When the heading is hidden and the chips already carry counts, the
+     register toolbar has no height, so the page stack gap sits above the
+     strip. Pull the strip up by that gap so the air above and below the
+     chips stays balanced. */
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):not(
+      :has(
+        > .section-chips:not([data-has-counts]),
+        > nav > .section-chips:not([data-has-counts]),
+        > .color-recipe-view-bar
+      )
+    )
+    > .section-chips.register-section-chips {
+    margin-block-start: calc(-1 * var(--focus-room) - var(--space-section));
+  }
+  /* When the count pill joins the chips in the same grid row, the strip is
+     the section's first row and the page stack gap sits above it. Pull it up
+     by half that gap so the air above and below the chips stays balanced. */
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(> .section-chips:not([data-has-counts]))
+    > .section-chips.register-section-chips {
+    margin-block-start: calc(-1 * var(--focus-room) - var(--space-section) / 2);
+  }
+  /* Masters' strip sits inside a nav beside the count pill, and the page's
+     top gap is smaller than the section gap. Pull it up by the difference
+     between that top gap and the gap below the strip so the air stays
+     balanced. */
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(> nav > .section-chips:not([data-has-counts]))
+    > nav
+    > .section-chips.register-section-chips {
+    margin-block-start: calc(
+      -1 * var(--focus-room) - var(--page-top-gap) + var(--space-3) -
+        var(--border-w)
+    );
+  }
   /* Home's overview section already sits inside the page gutter, so the
      strip's full-bleed negative margins pushed the section one gutter past
      the phone edge (scrollWidth 372 against clientWidth 354 at 390px). The
@@ -2802,10 +2841,10 @@ button.receipt-title {
     > nav
     > .section-chips {
     margin-block: calc(-1 * var(--focus-room));
-    margin-inline: 0;
+    margin-inline: calc(-1 * var(--focus-room));
     padding-block: var(--focus-room);
-    padding-inline: 0;
-    scroll-padding-inline: 0;
+    padding-inline: var(--focus-room);
+    scroll-padding-inline: var(--focus-room);
   }
   .register-section:has(
       > .register-tools > .register-heading[data-title-hidden="true"]

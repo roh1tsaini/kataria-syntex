@@ -1572,6 +1572,7 @@ export function JobWorkReceiveForm({
               partyId={jobWorkerId}
               locations={workerLocations}
               value={activeLocationId}
+              placeholder="Choose job worker first"
               onChange={setDeliveryLocationId}
             />
           </div>
@@ -1921,16 +1922,16 @@ export function JobWorkReceiveForm({
                       Color
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">
-                      Gross weight (kg)
+                      Gross (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">
                       Base tare (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-num">
-                      Tare weight (kg)
+                      Tare (kg)
                     </th>
                     <th scope="col" className="entry-th-num">
-                      Net weight (kg)
+                      Net (kg)
                     </th>
                     <th scope="col" className="entry-th-num entry-col-count">
                       Bags

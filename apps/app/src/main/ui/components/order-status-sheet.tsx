@@ -113,6 +113,7 @@ export function OrderStatusSheet({
   companyId,
   orderId,
   initialOrder,
+  returnFocus,
   onClose,
   onChanged,
 }: {
@@ -120,6 +121,8 @@ export function OrderStatusSheet({
   orderId: string;
   /** The record behind the row that opened the sheet; a deep link loads it. */
   initialOrder: OrderRecord | null;
+  /** The card control that opened the sheet, so closing returns to it. */
+  returnFocus?: HTMLElement | null;
   onClose: () => void;
   onChanged: (order: OrderRecord) => void;
 }) {
@@ -227,6 +230,11 @@ export function OrderStatusSheet({
         showCloseButton={!phone}
         // Start on the heading, never on the bar's Close.
         initialFocus={phone ? titleRef : undefined}
+        finalFocus={
+          returnFocus
+            ? () => (returnFocus.isConnected ? returnFocus : false)
+            : undefined
+        }
       >
         {phone ? (
           <SheetTopBar

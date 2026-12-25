@@ -736,7 +736,7 @@ test("open forms allow tab switching and keep each tab's draft", async ({
   await mastersTab.click();
   await expect(page).toHaveURL(/\/masters$/);
   await expect(form).toBeHidden();
-  await ordersTab.click();
+  await strip.getByRole("tab", { name: "New order", exact: true }).click();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   await expect(
     form.getByLabel("Target weight", { exact: false }).first(),
@@ -764,7 +764,7 @@ test("closing a dirty inactive tab focuses it and warns before discard", async (
   await strip.getByRole("tab", { name: "Masters", exact: true }).click();
   await expect(page).toHaveURL(/\/masters$/);
   await strip
-    .getByRole("button", { name: "Close Orders tab", exact: true })
+    .getByRole("button", { name: "Close New order tab", exact: true })
     .click();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   const warning = page.getByRole("alertdialog", {
@@ -782,14 +782,14 @@ test("closing a dirty inactive tab focuses it and warns before discard", async (
     form.getByLabel("Target weight", { exact: false }).first(),
   ).toHaveValue("42");
   await strip
-    .getByRole("button", { name: "Close Orders tab", exact: true })
+    .getByRole("button", { name: "Close New order tab", exact: true })
     .click();
   await page
     .getByRole("alertdialog", { name: "Close tab with unsaved changes?" })
     .getByRole("button", { name: "Close tab", exact: true })
     .click();
   await expect(
-    strip.getByRole("tab", { name: "Orders", exact: true }),
+    strip.getByRole("tab", { name: "New order", exact: true }),
   ).toHaveCount(0);
   await expect(page).toHaveURL(/\/masters$/);
 });
@@ -843,7 +843,7 @@ test("another tab cannot open the record already being edited", async ({
   await expect(form).toBeVisible();
   await openTab(page, "Orders");
   const strip = page.getByRole("tablist", { name: "Open work pages" });
-  const tabs = strip.getByRole("tab", { name: "Orders", exact: true });
+  const tabs = strip.getByRole("tab");
   await expect(tabs).toHaveCount(2);
   const firstTabId = await tabs.first().getAttribute("id");
   const row = page
@@ -906,11 +906,11 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
   if (!original) throw new Error("Missing viewport");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
-    page.locator(".work-tab").filter({ hasText: "Orders" }),
+    page.locator(".work-tab").filter({ hasText: "New order" }),
   ).toBeHidden();
   await page.setViewportSize(original);
   const strip = page.getByRole("tablist", { name: "Open work pages" });
-  await strip.getByRole("tab", { name: "Orders", exact: true }).click();
+  await strip.getByRole("tab", { name: "New order", exact: true }).click();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   await expect(
     form.getByLabel("Target weight", { exact: false }).first(),
