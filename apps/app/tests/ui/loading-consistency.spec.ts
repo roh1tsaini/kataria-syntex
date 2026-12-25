@@ -565,3 +565,69 @@ for (const { path, request } of [
     ).toEqual([]);
   });
 }
+
+test("phone Orders keeps its section chips and card in place while the first page loads", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone chips row only");
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/orders**", async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  await page.goto("/masters?list=company");
+  await expect(page.locator("button.receipt-title").first()).toBeVisible();
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  await page
+    .getByRole("link", { name: "Orders", exact: true })
+    .filter({ visible: true })
+    .click();
+  const loading = page.locator(".register-loading");
+  await expect(loading).toBeVisible();
+  const chips = page.getByRole("group", {
+    name: "Order sections",
+    exact: true,
+  });
+  await expect(chips).toBeVisible();
+  const measure = () =>
+    page.evaluate(() => {
+      const box = (selector: string) => {
+        const node = document.querySelector<HTMLElement>(selector);
+        if (!node) return null;
+        const rect = node.getBoundingClientRect();
+        return { top: rect.top, height: rect.height };
+      };
+      return {
+        chips: box(".section-chips.register-section-chips"),
+        card: box(".register-section .ui-register"),
+      };
+    });
+  const before = await measure();
+  release();
+  await expect(
+    page.locator(".receipt-card:not(.register-loading-card)").first(),
+  ).toBeVisible();
+  await expect(loading).toHaveCount(0);
+  const after = await measure();
+  expect(before.chips, "the chips row is mounted while loading").not.toBeNull();
+  expect(
+    after.chips,
+    "the chips row stays mounted after loading",
+  ).not.toBeNull();
+  expect(before.card, "the card is mounted while loading").not.toBeNull();
+  expect(after.card, "the card stays mounted after loading").not.toBeNull();
+  expect(
+    Math.abs((after.chips?.top ?? 0) - (before.chips?.top ?? 0)),
+    "the chips row does not move when the rows arrive",
+  ).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs((after.card?.top ?? 0) - (before.card?.top ?? 0)),
+    "the card does not move when the rows arrive",
+  ).toBeLessThanOrEqual(2);
+});

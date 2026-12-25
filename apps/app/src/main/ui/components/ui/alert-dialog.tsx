@@ -1,6 +1,7 @@
 import * as React from "react";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "@/ui/lib/utils";
+import { useDeferredOpen } from "@/ui/hooks/use-deferred-open";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
 import { useSheetResizeMotion } from "./sheet-morph";
@@ -9,9 +10,22 @@ import "./primitives.css";
 
 import { Button } from "@/ui/components/ui/button";
 
-function AlertDialog({ children, ...props }: AlertDialogPrimitive.Root.Props) {
+function AlertDialog({
+  open,
+  children,
+  ...props
+}: AlertDialogPrimitive.Root.Props) {
+  // A confirmation dialog mounts already open (useConfirm renders it only
+  // while a request is queued), so Base UI would skip its starting-style frame
+  // and show it at rest. Deferring the initial open by one painted frame gives
+  // it the same enter motion as every other dialog and sheet.
+  const deferredOpen = useDeferredOpen(open === true);
   return (
-    <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props}>
+    <AlertDialogPrimitive.Root
+      data-slot="alert-dialog"
+      {...(open === undefined ? {} : { open: deferredOpen })}
+      {...props}
+    >
       {children}
     </AlertDialogPrimitive.Root>
   );

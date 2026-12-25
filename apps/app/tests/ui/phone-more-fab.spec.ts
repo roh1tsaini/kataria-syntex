@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
+import { openTab } from "./fixtures/work-tab";
 
 type Box = {
   x: number;
@@ -478,4 +479,76 @@ test("wide to phone resize keeps an open work layer mounted", async ({
   await expect(form).toBeVisible();
   await expect(form).toHaveAttribute("data-probe-form", "keep");
   await expect(page).toHaveURL(/\/orders\?task=new/);
+});
+
+test("wide to phone resize keeps the page content mounted and work tabs working", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "wide", "Wide layout only");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/orders");
+  const search = page.getByRole("searchbox", { name: "Search orders" });
+  await expect(search).toBeVisible();
+  await search.fill("ORD-1");
+  await expect(
+    page.getByRole("button", { name: /^Details for ORD-1/ }).first(),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    const pageNode = document.querySelector<HTMLElement>(
+      ".shell-page-transition",
+    );
+    if (!pageNode) throw new Error("Missing the page transition stage");
+    pageNode.dataset.probePage = "keep";
+    (window as unknown as { __probePage?: HTMLElement }).__probePage = pageNode;
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".shell-tab-pane-phone")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const node = (window as unknown as { __probePage?: HTMLElement })
+          .__probePage;
+        return {
+          connected: Boolean(node?.isConnected),
+          marker: node?.dataset.probePage ?? null,
+          phonePane: document.querySelectorAll(".shell-tab-pane-phone").length,
+          workTabs: document.querySelectorAll(".work-tab").length,
+        };
+      }),
+    )
+    .toEqual({ connected: true, marker: "keep", phonePane: 1, workTabs: 0 });
+
+  // Back to wide: the same page node and its search text survive.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(search).toHaveValue("ORD-1");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const node = (window as unknown as { __probePage?: HTMLElement })
+          .__probePage;
+        return {
+          connected: Boolean(node?.isConnected),
+          marker: node?.dataset.probePage ?? null,
+          phonePane: document.querySelectorAll(".shell-tab-pane-phone").length,
+        };
+      }),
+    )
+    .toEqual({ connected: true, marker: "keep", phonePane: 0 });
+
+  // Work tabs still open and switch; the Orders tab keeps the same page node.
+  await openTab(page, "Masters");
+  await expect(page).toHaveURL(/\/masters/);
+  await page.getByRole("tab", { name: "Orders", exact: true }).click();
+  await expect(page).toHaveURL(/\/orders/);
+  await expect(search).toHaveValue("ORD-1");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const node = (window as unknown as { __probePage?: HTMLElement })
+          .__probePage;
+        return Boolean(node?.isConnected);
+      }),
+    )
+    .toBe(true);
 });

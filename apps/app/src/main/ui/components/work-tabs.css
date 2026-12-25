@@ -461,6 +461,20 @@
   height: 100%;
   overflow: hidden;
 }
+/* Phone renders the page through the same tab-page chain as the wide
+   workspace so a clean resize keeps it mounted. The wrappers carry no box on
+   phone: the shell's own scroll container and `.shell-main` padding stay in
+   charge, and the page frame lands directly under the company-keyed host.
+   The class, not a media query, states the presentation, so a held phone
+   layout on a wide window keeps the same boxless chain. */
+.work-tab-pages-phone,
+.shell-tab-pane-phone,
+.shell-tab-page-phone {
+  display: contents;
+}
+.shell-tab-pane-phone[hidden] {
+  display: none;
+}
 .shell-tab-pane[hidden] {
   display: none;
 }

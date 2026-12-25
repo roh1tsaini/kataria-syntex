@@ -59,6 +59,7 @@ import {
   hasWorkTabs,
   isWhatsAppTab,
   useWorkTabs,
+  type WorkTab,
 } from "@/store/work-tabs";
 import { ThreadsWordmark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
@@ -606,13 +607,64 @@ function ChoiceResetOnCompanySwitch({ switches }: { switches: number }) {
  */
 function WorkspaceRegion({
   enabled,
+  wide,
   children,
 }: {
   enabled: boolean;
+  wide: boolean;
   children: (tabs: ReturnType<typeof useCurrentWorkTabs>) => ReactNode;
 }) {
-  const workTabs = useCurrentWorkTabs(enabled);
+  const workTabs = useCurrentWorkTabs(enabled, wide);
   return <>{children(workTabs)}</>;
+}
+
+/**
+ * Renders the work-tab page host on both layouts. Wide shows every retained
+ * tab; phone shows the one active page through the same component chain, so a
+ * clean resize across 768px keeps the page mounted instead of remounting it.
+ */
+function WorkTabPagesHost({
+  workTabs,
+  workspacePhone,
+  currentHref,
+  pathname,
+  renderPage,
+  occluded,
+  scrollRef,
+}: {
+  workTabs: ReturnType<typeof useCurrentWorkTabs>;
+  workspacePhone: boolean;
+  currentHref: string;
+  pathname: string;
+  renderPage: (href: string) => ReactNode;
+  occluded: boolean;
+  scrollRef: RefObject<HTMLDivElement | null>;
+}) {
+  const activeTab =
+    workTabs.tabs.find((tab) => tab.id === workTabs.activeId) ?? null;
+  const phonePath = workTabPath(pathname);
+  const phoneTab = useMemo<WorkTab | null>(() => {
+    if (!workspacePhone) return null;
+    if (workTabs.permitted) {
+      if (!activeTab || isWhatsAppTab(activeTab)) return null;
+      return { ...activeTab, path: phonePath, href: currentHref };
+    }
+    return { id: `phone:${phonePath}`, path: phonePath, href: currentHref };
+  }, [workspacePhone, workTabs.permitted, activeTab, phonePath, currentHref]);
+  return (
+    <WorkTabPages
+      tabs={workTabs.tabs}
+      activeId={workTabs.activeId}
+      renderPage={renderPage}
+      // Phone's shell marks the scroll container inert for Search and
+      // Calculator; the page wrapper stays non-inert so its floating More
+      // circle keeps its slot and fades with the capsule.
+      occluded={workspacePhone ? false : occluded}
+      phone={workspacePhone}
+      phoneScrollRef={scrollRef}
+      phoneTab={phoneTab}
+    />
+  );
 }
 
 function ShellNetwork() {
@@ -1799,8 +1851,8 @@ function Shell({
     (item) =>
       item.to === workTabPath(location.pathname) && item.to !== "/settings",
   );
-  const workTabsAvailable =
-    !workspacePhone && supportsWorkTabs() && Boolean(renderPage);
+  const workTabsSupported = supportsWorkTabs() && Boolean(renderPage);
+  const workTabsAvailable = !workspacePhone && workTabsSupported;
   // Desktop: the WhatsApp tab's address keeps the strip while a workspace is
   // open. With the tab closed (Back or Forward), the workspace returns to the
   // current tab; after a reload the route opens the first work page instead.
@@ -2729,7 +2781,11 @@ function Shell({
                   rootRef={rootRef}
                   pageRef={pageRef}
                 />
-                <WorkspaceRegion key={workspaceKey} enabled={tabbed}>
+                <WorkspaceRegion
+                  key={workspaceKey}
+                  enabled={workTabsSupported}
+                  wide={!workspacePhone}
+                >
                   {(workTabs) => (
                     <>
                       {hasTopbar && (
@@ -2870,12 +2926,17 @@ function Shell({
                                 tabbed && workspaceOccluded ? "true" : undefined
                               }
                             >
-                              {tabbed && renderPage ? (
-                                <WorkTabPages
-                                  tabs={workTabs.tabs}
-                                  activeId={workTabs.activeId}
+                              {workTabsSupported &&
+                              renderPage &&
+                              (tabbed || workspacePhone) ? (
+                                <WorkTabPagesHost
+                                  workTabs={workTabs}
+                                  workspacePhone={workspacePhone}
+                                  currentHref={currentHref}
+                                  pathname={location.pathname}
                                   renderPage={renderPage}
                                   occluded={workspaceOccluded}
+                                  scrollRef={scrollRef}
                                 />
                               ) : (
                                 <Suspense

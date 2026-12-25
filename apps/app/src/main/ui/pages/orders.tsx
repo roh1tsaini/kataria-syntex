@@ -1276,18 +1276,18 @@ export function OrdersPage() {
                   />
                 </RegisterToolbar>
                 {/* Phone picks the order status from the chip strip above the
-                    card, never from inside the card itself. */}
-                {phone &&
-                  (firstPage || error) &&
-                  (rows.length > 0 || status || Boolean(error)) && (
-                    <RegisterSectionChips
-                      label="Order sections"
-                      sections={sections}
-                      value={status || "all"}
-                      onChange={(next) => setStatus(next === "all" ? "" : next)}
-                      allCount={sectionTotal}
-                    />
-                  )}
+                    card, never from inside the card itself. The strip stays
+                    mounted while the first page loads so the card below does
+                    not drop when the rows arrive. */}
+                {phone && (
+                  <RegisterSectionChips
+                    label="Order sections"
+                    sections={sections}
+                    value={status || "all"}
+                    onChange={(next) => setStatus(next === "all" ? "" : next)}
+                    allCount={sectionTotal}
+                  />
+                )}
                 <RegisterCard>
                   {error && !firstPage ? (
                     <div className="m-3 md:m-4">

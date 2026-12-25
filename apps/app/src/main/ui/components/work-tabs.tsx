@@ -202,7 +202,7 @@ function tabWorkBlocked() {
   return hasOpenWorkDialog() || blockTabNavigation();
 }
 
-export function useCurrentWorkTabs(enabled: boolean) {
+export function useCurrentWorkTabs(enabled: boolean, wide = true) {
   const location = useLocation();
   const navigate = useNavigate();
   const tabs = useWorkTabs((state) => state.tabs);
@@ -244,6 +244,26 @@ export function useCurrentWorkTabs(enabled: boolean) {
   useLayoutEffect(() => {
     if (!permitted) return;
     if (location.pathname === WHATSAPP_TAB_PATH) {
+      if (!wide) {
+        // Phone has no WhatsApp tab: return to the active work page, or open
+        // the first work page when the WhatsApp tab was the only one.
+        const state = useWorkTabs.getState();
+        const active = state.tabs.find((tab) => tab.id === state.activeId);
+        if (active && !isWhatsAppTab(active)) {
+          navigate(active.href, { replace: true });
+          return;
+        }
+        const other = state.tabs.find((tab) => !isWhatsAppTab(tab));
+        if (other) {
+          state.select(other.id);
+          navigate(other.href, { replace: true });
+          return;
+        }
+        const target = firstWorkPath();
+        state.open({ path: workTabPath(target), href: target });
+        navigate(target, { replace: true });
+        return;
+      }
       // The WhatsApp tab is opened only by a share. Back or Forward to it
       // selects that single tab and never turns another tab into WhatsApp.
       const state = useWorkTabs.getState();
@@ -260,7 +280,9 @@ export function useCurrentWorkTabs(enabled: boolean) {
     // Only a committed URL change replaces page content. Selecting or opening a
     // tab updates its identity first and must not sync the outgoing URL into it.
     const state = useWorkTabs.getState();
-    const owner = workTabEditingConflict(href, state.activeId);
+    // Phone shows one page, so a hidden tab editing the same record must not
+    // steal the address while the person works there.
+    const owner = wide ? workTabEditingConflict(href, state.activeId) : null;
     if (owner) {
       state.select(owner.id);
       if (owner.href !== href) navigate(owner.href, { replace: true });
@@ -270,11 +292,12 @@ export function useCurrentWorkTabs(enabled: boolean) {
       return;
     }
     state.navigate({ path, href });
-  }, [href, location.pathname, navigate, path, permitted]);
+  }, [href, location.pathname, navigate, path, permitted, wide]);
 
   return {
     tabs: visibleTabs,
     activeId: visibleActiveId,
+    permitted,
   };
 }
 
@@ -1260,12 +1283,21 @@ export function WorkTabPages({
   activeId,
   renderPage,
   occluded = false,
+  phone = false,
+  phoneScrollRef,
+  phoneTab = null,
 }: {
   tabs: WorkTab[];
   activeId: string | null;
   renderPage: (href: string) => ReactNode;
   /** Settings or Search is open over the workspace. */
   occluded?: boolean;
+  /** Phone renders the one active page through the same tab-page chain. */
+  phone?: boolean;
+  /** The shell's phone scroll container, which owns the page scroll. */
+  phoneScrollRef?: RefObject<HTMLDivElement | null>;
+  /** The single page a phone layout shows; null while the store syncs. */
+  phoneTab?: WorkTab | null;
 }) {
   // Desktop: the host keeps WhatsApp alive until told the tab is gone. Only a
   // tab this workspace actually hosted is ever closed, so a share still
@@ -1282,23 +1314,31 @@ export function WorkTabPages({
   }, [whatsAppId]);
   // Workspace reset: sign-out, account, firm or form-factor change.
   useEffect(() => () => releaseWhatsApp(hostedWhatsApp), []);
+  const renderedTabs = phone ? (phoneTab ? [phoneTab] : []) : tabs;
+  const renderedActiveId = phone ? (phoneTab?.id ?? null) : activeId;
   return (
-    <div className="work-tab-pages">
-      {tabs.map((tab) =>
+    <div
+      className={
+        phone ? "work-tab-pages work-tab-pages-phone" : "work-tab-pages"
+      }
+    >
+      {renderedTabs.map((tab) =>
         isWhatsAppTab(tab) ? (
           <WhatsAppTabPane
             key={tab.id}
             tab={tab}
-            visible={tab.id === activeId}
+            visible={tab.id === renderedActiveId}
             occluded={occluded}
           />
         ) : (
           <WorkTabPage
             key={tab.id}
             tab={tab}
-            visible={tab.id === activeId}
+            visible={tab.id === renderedActiveId}
             occluded={occluded}
             renderPage={renderPage}
+            phone={phone}
+            phoneScrollRef={phoneScrollRef}
           />
         ),
       )}
@@ -1763,6 +1803,17 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     document.addEventListener("transitioncancel", onTransitionEnd);
     return () => {
       measureRef.current = () => undefined;
+      // A pane unmounted while its tab is still live (a resize to phone) hides
+      // the native view instead of leaving it over the phone layout.
+      if (liveWhatsAppTab(tab.id)) {
+        presentationRevision += 1;
+        void setWhatsAppTab({
+          id: tab.id,
+          revision: presentationRevision,
+          bounds: null,
+          radius: 0,
+        }).catch(() => undefined);
+      }
       setToastsDocked(false);
       DOCK_VARS.forEach((name) => root.style.removeProperty(name));
       cancelAnimationFrame(frameId);
@@ -1889,12 +1940,17 @@ const WorkTabPage = memo(function WorkTabPage({
   visible,
   occluded = false,
   renderPage,
+  phone = false,
+  phoneScrollRef,
 }: {
   tab: WorkTab;
   visible: boolean;
   /** Settings or Search covers the retained workspace. */
   occluded?: boolean;
   renderPage: (href: string) => ReactNode;
+  /** Phone renders the page inline in the shell's own scroll container. */
+  phone?: boolean;
+  phoneScrollRef?: RefObject<HTMLDivElement | null>;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const position = useRef(0);
@@ -1902,31 +1958,40 @@ const WorkTabPage = memo(function WorkTabPage({
   const pathname = tab.href.split(/[?#]/, 1)[0] ?? tab.path;
   const lastPath = useRef(pathname);
   useLayoutEffect(() => {
+    if (phone) {
+      position.current = 0;
+      return;
+    }
     if (visible && scroll.current) scroll.current.scrollTop = position.current;
-  }, [visible]);
+  }, [phone, visible]);
   useLayoutEffect(() => {
     if (lastPath.current === pathname) return;
     lastPath.current = pathname;
     position.current = 0;
-    if (scroll.current) scroll.current.scrollTop = 0;
-  }, [pathname]);
+    if (!phone && scroll.current) scroll.current.scrollTop = 0;
+  }, [pathname, phone]);
   return (
-    <WorkTabIdContext.Provider value={tab.id}>
+    <WorkTabIdContext.Provider value={phone ? null : tab.id}>
       <div
         ref={scroll}
-        id={paneId(tab.id)}
-        role="tabpanel"
-        aria-labelledby={tabId(tab.id)}
+        id={phone ? undefined : paneId(tab.id)}
+        role={phone ? undefined : "tabpanel"}
+        aria-labelledby={phone ? undefined : tabId(tab.id)}
         hidden={!visible}
         inert={!visible || occluded}
         aria-hidden={occluded ? "true" : undefined}
         onScroll={(event) => {
-          if (visible) position.current = event.currentTarget.scrollTop;
+          if (!phone && visible)
+            position.current = event.currentTarget.scrollTop;
         }}
-        className={`shell-tab-pane${visible ? " shell-scroll" : ""}`}
+        className={
+          phone
+            ? "shell-tab-pane-phone"
+            : `shell-tab-pane${visible ? " shell-scroll" : ""}`
+        }
       >
         <Activity mode={visible ? "visible" : "hidden"}>
-          <div className="shell-tab-page">
+          <div className={phone ? "shell-tab-page-phone" : "shell-tab-page"}>
             <Suspense
               fallback={
                 <DelayedSkeleton>{routeSkeleton(pathname)}</DelayedSkeleton>
@@ -1934,8 +1999,8 @@ const WorkTabPage = memo(function WorkTabPage({
             >
               <PageTransitionStage
                 href={deferredHref}
-                phone={false}
-                scrollRef={scroll}
+                phone={phone}
+                scrollRef={phone ? (phoneScrollRef ?? scroll) : scroll}
               >
                 <ErrorBoundary resetOn={deferredHref}>
                   {renderPage(deferredHref)}

@@ -60,9 +60,19 @@ async function captureEnter(
           return animate(...args);
         };
       }
-      new MutationObserver(() => {
-        if (document.querySelector(".shell-transition-ghost"))
-          counts.ghosts += 1;
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (
+              node instanceof Element &&
+              (node.matches(".shell-transition-ghost") ||
+                node.querySelector(".shell-transition-ghost"))
+            ) {
+              counts.ghosts += 1;
+              return;
+            }
+          }
+        }
       }).observe(document.body, { childList: true, subtree: true });
 
       const result = await new Promise<EnterCapture>((resolve) => {
@@ -147,50 +157,63 @@ async function captureExit(
   sheetSelector: string,
   close: () => Promise<void>,
 ): Promise<{ property: string; duration: number }[] | null> {
-  const exit = page.evaluate(
-    (sheetSelector) =>
-      new Promise<{ property: string; duration: number }[] | null>(
-        (resolve) => {
-          const sheet = document.querySelector<HTMLElement>(sheetSelector);
-          if (!sheet) {
-            resolve(null);
-            return;
-          }
-          let deadline = 0;
-          const observer = new MutationObserver(() => {
-            if (!sheet.hasAttribute("data-ending-style")) return;
-            observer.disconnect();
-            clearTimeout(deadline);
-            const animations = sheet.getAnimations();
-            for (const animation of animations) animation.pause();
-            const properties = animations.map((animation) => ({
-              property:
-                animation instanceof CSSTransition
-                  ? animation.transitionProperty
-                  : animation.id || "other",
-              duration: Math.round(
-                Number(
-                  animation.effect?.getComputedTiming().activeDuration ?? 0,
-                ),
-              ),
-            }));
-            for (const animation of animations) animation.play();
-            resolve(properties);
-          });
-          observer.observe(sheet, {
-            attributes: true,
-            attributeFilter: ["data-ending-style"],
-          });
-          deadline = window.setTimeout(() => {
-            observer.disconnect();
-            resolve(null);
-          }, 8_000);
-        },
-      ),
-    sheetSelector,
+  const key = `__kataExit_${Date.now()}_${Math.random()}`;
+  const attached = await page.evaluate(
+    ({ sheetSelector, key }) => {
+      const sheet = document.querySelector<HTMLElement>(sheetSelector);
+      if (!sheet) return false;
+      const capture = () => {
+        const animations = sheet.getAnimations();
+        for (const animation of animations) animation.pause();
+        const properties = animations.map((animation) => ({
+          property:
+            animation instanceof CSSTransition
+              ? animation.transitionProperty
+              : animation.id || "other",
+          duration: Math.round(
+            Number(animation.effect?.getComputedTiming().activeDuration ?? 0),
+          ),
+        }));
+        for (const animation of animations) animation.play();
+        return properties;
+      };
+      const result = new Promise<
+        { property: string; duration: number }[] | null
+      >((resolve) => {
+        if (sheet.hasAttribute("data-ending-style")) {
+          resolve(capture());
+          return;
+        }
+        let deadline = 0;
+        const observer = new MutationObserver(() => {
+          if (!sheet.hasAttribute("data-ending-style")) return;
+          observer.disconnect();
+          clearTimeout(deadline);
+          resolve(capture());
+        });
+        observer.observe(sheet, {
+          attributes: true,
+          attributeFilter: ["data-ending-style"],
+        });
+        deadline = window.setTimeout(() => {
+          observer.disconnect();
+          resolve(null);
+        }, 8_000);
+      });
+      (window as unknown as Record<string, unknown>)[key] = result;
+      return true;
+    },
+    { sheetSelector, key },
   );
+  if (!attached) return null;
   await close();
-  return exit;
+  return page.evaluate(
+    (key) =>
+      (window as unknown as Record<string, unknown>)[key] as Promise<
+        { property: string; duration: number }[] | null
+      >,
+    key,
+  );
 }
 
 async function waitForRest(page: Page, selector: string) {
@@ -317,4 +340,78 @@ test("wide: a master row opens the centered form dialog without a page push and 
   expectEnter(capture, { centered: true });
   await expect(page).toHaveURL(/task=form(%3A|:)/);
   await expect(page.locator(FORM_SHEET)).toBeVisible();
+});
+
+test("phone: closing the master form sheet plays its exit before the layer closes", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone sheet presentation");
+  await page.goto("/masters?list=company");
+  const row = page.locator("button.receipt-title").first();
+  await expect(row).toBeVisible();
+  await row.click();
+  const form = page.locator(FORM_SHEET);
+  await expect(form).toBeVisible();
+  await waitForRest(page, FORM_SHEET);
+  const exit = await captureExit(page, FORM_SHEET, async () => {
+    await form.getByRole("button", { name: "Close", exact: true }).click();
+  });
+  expect(exit, "the master form sheet ran its exit").not.toBeNull();
+  expect(exit?.map((entry) => entry.property)).toContain("opacity");
+  expect(exit?.map((entry) => entry.property)).toContain("transform");
+  for (const entry of exit ?? []) expect(entry.duration).toBeGreaterThan(0);
+  await expect(form).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=form/);
+  await expect(row).toBeFocused();
+});
+
+test("wide: closing the master form dialog plays its exit before the layer closes", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(Boolean(isMobile), "Wide dialog presentation");
+  await page.goto("/masters?list=company");
+  const row = page.locator("button.record-link").first();
+  await expect(row).toBeVisible();
+  await row.click();
+  const form = page.locator(FORM_SHEET);
+  await expect(form).toBeVisible();
+  await waitForRest(page, FORM_SHEET);
+  const exit = await captureExit(page, FORM_SHEET, async () => {
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  });
+  expect(exit, "the master form dialog ran its exit").not.toBeNull();
+  expect(exit?.map((entry) => entry.property)).toContain("opacity");
+  expect(exit?.map((entry) => entry.property)).toContain("transform");
+  for (const entry of exit ?? []) expect(entry.duration).toBeGreaterThan(0);
+  await expect(form).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=form/);
+  await expect(row).toBeFocused();
+});
+
+test("wide: saving the master form plays its exit before the layer closes", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(Boolean(isMobile), "Wide dialog presentation");
+  await page.goto("/masters?list=company");
+  const row = page.locator("button.record-link").first();
+  await expect(row).toBeVisible();
+  await row.click();
+  const form = page.locator(FORM_SHEET);
+  await expect(form).toBeVisible();
+  await waitForRest(page, FORM_SHEET);
+  const exit = await captureExit(page, FORM_SHEET, async () => {
+    await form
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+  });
+  expect(exit, "the saved master form ran its exit").not.toBeNull();
+  expect(exit?.map((entry) => entry.property)).toContain("opacity");
+  expect(exit?.map((entry) => entry.property)).toContain("transform");
+  for (const entry of exit ?? []) expect(entry.duration).toBeGreaterThan(0);
+  await expect(form).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=form/);
+  await expect(row).toBeVisible();
 });

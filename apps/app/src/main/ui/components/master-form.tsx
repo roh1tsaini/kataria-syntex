@@ -60,22 +60,42 @@ export function MasterFormPage({
   onSaved: (record: MasterRecord) => void;
 }) {
   const phone = useFormFactor();
+  // The layer closes by removing its URL task, which unmounts this form at
+  // once. Holding a local open flag lets Base UI play the sheet or dialog exit
+  // first, then the layer closes when the exit reports back.
+  const [open, setOpen] = useState(true);
   const [draft, setDraft] = useState(
     () => editing ?? { ...newMaster(kind), name: "" },
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const pendingClose = useRef<"back" | { saved: MasterRecord } | null>(null);
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+  const beginClose = (action: "back" | { saved: MasterRecord }) => {
+    if (pendingClose.current) return;
+    pendingClose.current = action;
+    setOpen(false);
+  };
+  const finishClose = () => {
+    const action = pendingClose.current;
+    pendingClose.current = null;
+    if (action === "back") onBackRef.current();
+    else if (action) onSavedRef.current(action.saved);
+  };
   // A pending save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(saving);
   const [baseline] = useState(draft);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
     isSnapshotDirty(comparableMaster(baseline), comparableMaster(draft)),
-    onBack,
+    () => beginClose("back"),
   );
   // The Back action leaves only when no save is in flight.
   const requestBack = () => {
-    if (pending.current) return;
+    if (pending.current || pendingClose.current) return;
     confirmBack();
   };
   const formRef = useRef<HTMLFormElement>(null);
@@ -104,7 +124,7 @@ export function MasterFormPage({
     setErrors({});
     try {
       const { record } = await saveMasterRecord(parsed.data, editing?.id);
-      onSaved(record);
+      beginClose({ saved: record });
       if (editing) toastUpdate("Details saved");
       else toastSuccess("Record added");
     } catch (cause) {
@@ -123,9 +143,12 @@ export function MasterFormPage({
 
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(next) => {
         if (!next) requestBack();
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) finishClose();
       }}
     >
       <DialogContent
