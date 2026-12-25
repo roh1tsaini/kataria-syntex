@@ -156,11 +156,15 @@ function registerDb(options: {
       queries.push(query);
       let reply: Reply;
       if (query.includes("json_contains")) {
+        const listed = [
+          ...query.matchAll(/json_quote\('((?:[^']|'')*)'\)/g),
+        ].map((match) => (match[1] ?? "").replace(/''/g, "'"));
         reply = {
-          rows: options.receives.map((receive) => [
-            receive.id,
-            JSON.stringify(receive),
-          ]),
+          rows: options.receives
+            .filter((receive) =>
+              receive.sendLinks.some((link) => listed.includes(link.sendId)),
+            )
+            .map((receive) => [receive.id, JSON.stringify(receive)]),
           names: ["id", "data"],
         };
       } else if (query.includes("count(*)")) {
@@ -395,16 +399,19 @@ describe("pending job work register hydration", () => {
       "scope-1",
     );
 
-    // One extra statement fetches the sibling send the filter excluded; the
-    // receive scan still runs once.
-    expect(queries).toHaveLength(6);
-    expect(hydrationQueries(queries)).toHaveLength(1);
+    // The closure fetches the sibling send the filter excluded and then scans
+    // the receives naming that sibling, so its own earlier receive counts.
+    expect(queries).toHaveLength(7);
+    expect(hydrationQueries(queries)).toHaveLength(2);
     const siblingFetch = queries.find(
       (query) =>
         query.includes("`operation_records`.`id` in (") &&
         !query.includes("limit 51"),
     );
     expect(siblingFetch).toContain("'send-b'");
+    expect(
+      hydrationQueries(queries).some((query) => query.includes("'send-b'")),
+    ).toBe(true);
 
     // Only send-a is returned and it keeps just the 2 kg the shared receive
     // left it, so it stays pending with 8 kg.
@@ -424,6 +431,128 @@ describe("pending job work register hydration", () => {
       pendingStatus: "partial",
     });
     expect(result.next).toBeNull();
+  });
+
+  test("a filtered pending register credits a shared receive after the excluded sibling's earlier receive", async () => {
+    const sendA = makeSend("send-a", {
+      sendNo: "JW1-1",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const sendB = makeSend("send-b", {
+      sendNo: "JW1-2",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const recvB = makeReceive(
+      "recv-b",
+      [{ sendId: "send-b", sendNo: "JW1-2" }],
+      15,
+    );
+    const recvShared = makeReceive(
+      "recv-shared",
+      [
+        { sendId: "send-b", sendNo: "JW1-2" },
+        { sendId: "send-a", sendNo: "JW1-1" },
+      ],
+      12,
+    );
+    const { db, queries } = registerDb({
+      sends: [sendA],
+      allSends: [sendA, sendB],
+      receives: [recvB, recvShared],
+      page: [sendA],
+      total: 2,
+      matched: [1, 1, 20],
+    });
+
+    const result = await listOperationRecords(
+      db,
+      "job_work_send",
+      { ...criteria, q: "JW1-1" },
+      "scope-1",
+    );
+
+    expect(queries).toHaveLength(7);
+    expect(hydrationQueries(queries)).toHaveLength(2);
+    const siblingFetch = queries.find(
+      (query) =>
+        query.includes("`operation_records`.`id` in (") &&
+        !query.includes("limit 51"),
+    );
+    expect(siblingFetch).toContain("'send-b'");
+    expect(
+      hydrationQueries(queries).some((query) => query.includes("'send-b'")),
+    ).toBe(true);
+    expect(result.summary).toEqual({
+      total: 2,
+      count: 1,
+      totalRows: 1,
+      totalNetKg: 20,
+      pendingKg: 13,
+    });
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({
+      id: "send-a",
+      receivedGoodKg: 7,
+      receivedCones: 5,
+      pendingKg: 13,
+      pendingStatus: "partial",
+    });
+  });
+
+  test("a plain send register page credits a shared receive after the excluded sibling's earlier receive", async () => {
+    const sendA = makeSend("send-a", {
+      sendNo: "JW1-1",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const sendB = makeSend("send-b", {
+      sendNo: "JW1-2",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const recvB = makeReceive(
+      "recv-b",
+      [{ sendId: "send-b", sendNo: "JW1-2" }],
+      15,
+    );
+    const recvShared = makeReceive(
+      "recv-shared",
+      [
+        { sendId: "send-b", sendNo: "JW1-2" },
+        { sendId: "send-a", sendNo: "JW1-1" },
+      ],
+      12,
+    );
+    const { db } = registerDb({
+      sends: [sendA],
+      allSends: [sendA, sendB],
+      receives: [recvB, recvShared],
+      page: [sendA],
+      total: 2,
+      matched: [1, 1, 20],
+    });
+
+    const result = await listOperationRecords(
+      db,
+      "job_work_send",
+      { ...criteria, q: "JW1-1", pendingOnly: false },
+      "scope-1",
+    );
+
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({
+      id: "send-a",
+      receivedGoodKg: 7,
+      receivedCones: 5,
+      pendingKg: 13,
+      pendingStatus: "partial",
+    });
   });
 
   test("a plain send register page reuses the pending pass instead of scanning receives twice", async () => {
@@ -509,7 +638,43 @@ describe("pending job work register hydration", () => {
     expect(pendingQuery).toContain("$.date");
     expect(pendingQuery).toContain("$.sendNo");
     expect(pendingQuery).toContain("$.rows");
+    expect(pendingQuery).toContain("$.revision");
+    expect(pendingQuery).toContain("$.jobWorkerId");
+    expect(pendingQuery).toContain("$.jobWorkerName");
+    expect(pendingQuery).toContain("$.updatedAt");
+    expect(pendingQuery).toContain("$.reason");
+    expect(pendingQuery).toContain("$.totalRows");
+    expect(pendingQuery).toContain("$.totalBags");
+    expect(pendingQuery).toContain("$.totalGrossKg");
+    expect(pendingQuery).toContain("$.totalLessKg");
+    expect(pendingQuery).toContain("json_length");
     expect(pendingQuery).toContain("'BOOLEAN'");
     expect(pendingQuery).toContain("'UNSIGNED INTEGER'");
+  });
+
+  test("a corrupt page row is skipped instead of failing the register", async () => {
+    const sendA = makeSend("send-a");
+    const corrupt = {
+      ...makeSend("send-b"),
+      revision: undefined,
+    } as unknown as JobWorkSendRecord;
+    const { db } = registerDb({
+      sends: [sendA],
+      allSends: [sendA, corrupt],
+      receives: [],
+      page: [sendA, corrupt],
+      total: 2,
+      matched: [2, 2, 20],
+    });
+
+    const result = await listOperationRecords(
+      db,
+      "job_work_send",
+      { ...criteria, pendingOnly: false },
+      "scope-1",
+    );
+
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({ id: "send-a" });
   });
 });

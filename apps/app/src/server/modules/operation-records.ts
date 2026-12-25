@@ -80,6 +80,7 @@ import {
   closeSends,
   hydrateJobWorkSends,
   jobWorkSendProgress,
+  jobWorkSendRowGuards,
   loadJobWorkSendCreditContext,
   receiveLinkedSendTotals,
   validateDeliveryLocation,
@@ -247,14 +248,7 @@ async function pendingJobWorkSendPass(
             )
           : undefined,
         ...words.map((word) => operationSearchWord("job_work_send", word)),
-        sql`json_valid(${operationRecords.data}) = 1`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.date')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.sendNo')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.rows')) = 'ARRAY'`,
-        sql`(json_type(json_extract(${operationRecords.data}, '$.closedManually')) is null or json_type(json_extract(${operationRecords.data}, '$.closedManually')) = 'BOOLEAN')`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
+        ...jobWorkSendRowGuards(),
       ),
     );
   const sends: PendingSendInput[] = rows.flatMap((row) =>
@@ -308,31 +302,21 @@ async function pendingJobWorkSendPass(
 
 /**
  * Page rows use the same receive split the standalone page hydration would
- * compute: receives linked to the page sends, plus every sibling send those
- * receives name. The matching pass already read both sets, so no second
- * receive scan runs.
+ * compute: the full connected component the matching pass already read, so
+ * no second receive scan runs.
  */
 function hydrateJobWorkSendPage(
   pageSends: JobWorkSendRecord[],
   pass: PendingSendPass,
 ): JobWorkSendRecord[] {
-  const pageIds = new Set(pageSends.map((send) => send.id));
-  const pageReceives = pass.receives.filter((receive) =>
-    receive.sendLinks.some((link) => pageIds.has(link.sendId)),
+  const creditSends = new Map<string, JobWorkSendCreditInput>();
+  for (const send of pass.sendsById.values()) creditSends.set(send.id, send);
+  for (const send of pass.siblings) creditSends.set(send.id, send);
+  for (const send of pageSends) creditSends.set(send.id, send);
+  const credits = allocateReceiveCredits(
+    [...creditSends.values()],
+    pass.receives,
   );
-  const siblingIds = new Set<string>();
-  for (const receive of pageReceives) {
-    for (const link of receive.sendLinks) {
-      if (!pageIds.has(link.sendId)) siblingIds.add(link.sendId);
-    }
-  }
-  const siblingsById = new Map(pass.siblings.map((send) => [send.id, send]));
-  const creditSends: JobWorkSendCreditInput[] = [...pageSends];
-  for (const id of siblingIds) {
-    const sibling = pass.sendsById.get(id) ?? siblingsById.get(id);
-    if (sibling) creditSends.push(sibling);
-  }
-  const credits = allocateReceiveCredits(creditSends, pageReceives);
   return pageSends.map((send) => ({
     ...send,
     ...jobWorkSendProgress(send, credits.get(send.id)),
@@ -549,7 +533,10 @@ export async function listOperationRecords<K extends OperationKind>(
     ) as OperationSummary[K];
   }
 
-  let records: OperationRecord[] = page.map((item) => decode(kind, item.row));
+  let records: OperationRecord[] = page.flatMap((item) => {
+    const record = safeDecodeOperationRecord(kind, item.row);
+    return record ? [record] : [];
+  });
   if (records.length && kind === "job_work_send") {
     const pageSends = records as JobWorkSendRecord[];
     if (pendingOnly && pass) {

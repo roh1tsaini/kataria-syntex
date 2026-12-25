@@ -261,8 +261,11 @@ export async function validateSendLinks(
   if (sends.some((send) => send.jobWorkerId !== jobWorkerId)) {
     throw new RegisterError("operation_job_work_unavailable");
   }
-  const receives = await receivesForSends(tx, company, ids);
-  const credits = allocateReceiveCredits(sends, receives);
+  const context = await loadJobWorkSendCreditContext(tx, company, ids);
+  const credits = allocateReceiveCredits(
+    [...sends, ...context.siblings],
+    context.receives,
+  );
   const allowed = new Set(alreadyLinked.map((link) => link.sendId));
   for (const send of sends) {
     const progress = jobWorkSendProgress(send, credits.get(send.id));
@@ -519,11 +522,12 @@ export type JobWorkSendCreditContext = {
 };
 
 /**
- * The receives naming any of these sends and the live sibling sends those
- * receives also name. A receive splits across every send it names, in link
- * order, so a send outside the set still takes its share before the set is
- * credited. Callers that already read the receives pass them in to avoid a
- * second scan.
+ * The full connected component of these sends: every live receive naming a
+ * send in the component and every live sibling send those receives also name,
+ * repeated until no new send or receive joins. A receive splits across every
+ * send it names, in link order, so a sibling's own earlier receives still
+ * take their share before the set is credited. Callers that already read the
+ * receives for the starting sends pass them in to avoid a second scan.
  */
 export async function loadJobWorkSendCreditContext(
   db: Db,
@@ -531,23 +535,76 @@ export async function loadJobWorkSendCreditContext(
   sendIds: readonly string[],
   options: { receives?: readonly JobWorkReceiveRecord[] } = {},
 ): Promise<JobWorkSendCreditContext> {
-  const receives = options.receives
-    ? [...options.receives]
-    : await receivesForSends(db, company, sendIds);
   const known = new Set(sendIds);
-  const siblingIds = [
-    ...new Set(
-      receives.flatMap((receive) =>
-        receive.sendLinks.map((link) => link.sendId),
+  const receivesById = new Map<string, JobWorkReceiveRecord>();
+  const addReceives = (list: readonly JobWorkReceiveRecord[]) => {
+    for (const receive of list) receivesById.set(receive.id, receive);
+  };
+  if (options.receives) addReceives(options.receives);
+  else addReceives(await receivesForSends(db, company, sendIds));
+  const siblingsById = new Map<string, JobWorkSendRecord>();
+  while (true) {
+    const nextIds = [
+      ...new Set(
+        [...receivesById.values()].flatMap((receive) =>
+          receive.sendLinks.map((link) => link.sendId),
+        ),
       ),
-    ),
-  ]
-    .filter((id) => !known.has(id))
-    .sort();
-  const siblings = siblingIds.length
-    ? await liveSendsByIds(db, company, siblingIds)
-    : [];
-  return { receives, siblings };
+    ]
+      .filter((id) => !known.has(id))
+      .sort();
+    if (!nextIds.length) break;
+    for (const id of nextIds) known.add(id);
+    const loaded = await liveSendsByIds(db, company, nextIds);
+    for (const send of loaded) siblingsById.set(send.id, send);
+    if (!loaded.length) continue;
+    addReceives(
+      await receivesForSends(
+        db,
+        company,
+        loaded.map((send) => send.id),
+      ),
+    );
+  }
+  return {
+    receives: [...receivesById.values()],
+    siblings: [...siblingsById.values()],
+  };
+}
+
+/**
+ * SQL guards for every top-level field the send record schema requires, so a
+ * corrupt row is skipped before it can enter pending totals or a page.
+ */
+export function jobWorkSendRowGuards() {
+  const data = operationRecords.data;
+  const type = (path: string) => sql`json_type(json_extract(${data}, ${path}))`;
+  const numeric = (path: string) =>
+    sql`${type(path)} in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`;
+  return [
+    sql`json_valid(${data}) = 1`,
+    sql`${type("$.id")} = 'STRING'`,
+    sql`${type("$.companyId")} = 'STRING'`,
+    sql`${type("$.date")} = 'STRING'`,
+    sql`${type("$.sendNo")} = 'STRING'`,
+    sql`json_unquote(json_extract(${data}, '$.sendNo')) <> ''`,
+    sql`${type("$.jobWorkerId")} = 'STRING'`,
+    sql`${type("$.jobWorkerName")} = 'STRING'`,
+    sql`json_unquote(json_extract(${data}, '$.jobWorkerName')) <> ''`,
+    sql`${type("$.rows")} = 'ARRAY'`,
+    sql`json_length(json_extract(${data}, '$.rows')) between 1 and 100`,
+    sql`(${type("$.closedManually")} is null or ${type("$.closedManually")} = 'BOOLEAN')`,
+    sql`${type("$.revision")} in ('INTEGER', 'UNSIGNED INTEGER')`,
+    sql`cast(json_extract(${data}, '$.revision') as signed) between 1 and 2147483647`,
+    sql`${type("$.updatedAt")} = 'STRING'`,
+    sql`${type("$.reason")} = 'STRING'`,
+    numeric("$.totalRows"),
+    numeric("$.totalBags"),
+    numeric("$.totalCones"),
+    numeric("$.totalGrossKg"),
+    numeric("$.totalLessKg"),
+    numeric("$.totalNetKg"),
+  ];
 }
 
 /** Fill each send's received figures and pending badge from live receives. */

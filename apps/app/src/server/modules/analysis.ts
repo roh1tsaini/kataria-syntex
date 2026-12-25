@@ -48,7 +48,12 @@ import {
 import type { Database } from "../lib/db";
 import { containsWord } from "../lib/register-read";
 import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
-import { allocateReceiveCredits, jobWorkSendProgress } from "./job-work";
+import {
+  allocateReceiveCredits,
+  jobWorkSendProgress,
+  loadJobWorkSendCreditContext,
+  type JobWorkSendCreditContext,
+} from "./job-work";
 
 type AnalysisFilter = Omit<AnalysisCriteria, "company">;
 
@@ -258,9 +263,19 @@ function balanceKey(
   return `${jobWorkerId}|${lotNo}|${denier}|${colorId ?? ""}`;
 }
 
-function jobWorkerBalances(decoded: Decoded): JobWorkerBalanceRow[] {
+function jobWorkerBalances(
+  decoded: Decoded,
+  creditContext?: JobWorkSendCreditContext,
+): JobWorkerBalanceRow[] {
   // Send-level pending first, so daysPending only counts sends still waiting.
-  const credits = allocateReceiveCredits(decoded.sends, decoded.receives);
+  // The credit split reads the full connected component, so a sibling send
+  // or receive outside the analysis filters still takes its share.
+  const credits = allocateReceiveCredits(
+    creditContext
+      ? [...decoded.sends, ...creditContext.siblings]
+      : decoded.sends,
+    creditContext ? creditContext.receives : decoded.receives,
+  );
   const sendPending = new Map(
     decoded.sends.map((send) => {
       const progress = jobWorkSendProgress(send, credits.get(send.id));
@@ -674,13 +689,20 @@ export async function readAnalysis(
   ]);
 
   const decoded = filterRecords(decodeRows(rows), criteria);
+  const creditContext = decoded.sends.length
+    ? await loadJobWorkSendCreditContext(
+        db,
+        companyId,
+        decoded.sends.map((send) => send.id),
+      )
+    : undefined;
   const unmatchedChallans = hasQuery
     ? decoded.challans.filter((challan) => !challan.orderId)
     : (challanSummary?.unmatched ?? []);
   const dispatchedKg = hasQuery
     ? decoded.challans.reduce((sum, record) => sum + record.totalNetKg, 0)
     : (challanSummary?.dispatchedKg ?? 0);
-  const balances = jobWorkerBalances(decoded);
+  const balances = jobWorkerBalances(decoded, creditContext);
   return analysisResponseSchema.parse({
     tab,
     jobWorkerRows: tab === "job_worker" ? balances : [],

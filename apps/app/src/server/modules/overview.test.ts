@@ -193,6 +193,77 @@ function receiveFixture(
   };
 }
 
+function challanRow(id: string, date: string, corrupt = false): SqlRecord {
+  const record = {
+    companyId: "c1",
+    challanType: "delivery",
+    seriesCode: "DC1",
+    customHeading: "",
+    date,
+    partyId: "party-1",
+    partyName: "Customer",
+    orderId: null,
+    orderNo: "",
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    remarks: "",
+    rows: [
+      {
+        key: "row-1",
+        boxNo: "",
+        lotNo: "L1",
+        denier: "100D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "30",
+        lessKg: "0",
+      },
+    ],
+    id,
+    revision: 1,
+    updatedAt: timestamp,
+    challanNo: `DC1-${id}`,
+    financialYear: "FY 2026-27",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGrossKg: 30,
+    totalLessKg: 0,
+    totalNetKg: 30,
+  };
+  return {
+    id,
+    kind: "challan",
+    company_id: "c1",
+    date,
+    data: JSON.stringify(
+      corrupt ? { id, date, challanType: "delivery", totalNetKg: 30 } : record,
+    ),
+    updated_at: timestamp,
+    deleted_at: null,
+  };
+}
+
+function corruptSendRow(id: string, date: string): SqlRecord {
+  return {
+    id,
+    kind: "job_work_send",
+    company_id: "c1",
+    date,
+    data: JSON.stringify({
+      id,
+      date,
+      totalNetKg: 20,
+      totalCones: 10,
+    }),
+    updated_at: timestamp,
+    deleted_at: null,
+  };
+}
+
 /** Distinguishes the job-work lane reads from the challan lane. */
 function jobWorkLaneHandler(
   sends: SqlRecord[],
@@ -208,31 +279,45 @@ function jobWorkLaneHandler(
       query.includes("json_valid") &&
       !query.includes("count(*)")
     ) {
-      return sends.map((row) => {
-        const record = JSON.parse(String(row.data)) as {
-          id: string;
-          date: string;
-          totalNetKg: number;
-          totalCones: number;
-          closedManually?: boolean;
-        };
-        return {
+      return sends
+        .map((row) => {
+          const record = JSON.parse(String(row.data)) as {
+            id: string;
+            date: string;
+            totalNetKg: number;
+            totalCones: number;
+            closedManually?: boolean;
+          };
+          return { row, record };
+        })
+        .filter(({ record }) => !record.closedManually)
+        .map(({ row, record }) => ({
           id: row.id,
           send_id: record.id,
           send_date: record.date,
           total_net_kg: record.totalNetKg,
           total_cones: record.totalCones,
-          closed_manually: record.closedManually ? 1 : 0,
-        };
-      });
+          closed_manually: 0,
+        }));
     }
-    // Receive read for the split: only receives naming a matching send.
+    // Receive read for the split: only receives naming a queried send.
     if (
       query.includes("`operation_records`.`kind` = 'job_work_receive'") &&
       query.includes("json_contains") &&
       !query.includes("count(*)")
-    )
-      return receives.map((r) => ({ id: r.id, data: r.data }));
+    ) {
+      const listed = [...query.matchAll(/json_quote\('((?:[^']|'')*)'\)/g)].map(
+        (match) => (match[1] ?? "").replace(/''/g, "'"),
+      );
+      return receives
+        .filter((row) => {
+          const record = JSON.parse(String(row.data)) as {
+            sendLinks?: { sendId: string }[];
+          };
+          return record.sendLinks?.some((link) => listed.includes(link.sendId));
+        })
+        .map((row) => ({ id: row.id, data: row.data }));
+    }
     // Full rows for the page alone, fetched by row id after pagination.
     if (
       query.includes("`operation_records`.`kind` = 'job_work_send'") &&
@@ -372,6 +457,57 @@ describe("readOverview", () => {
     });
   });
 
+  test("the job work lane credits a shared receive after a closed sibling's earlier receive", async () => {
+    const scope = "s".repeat(43);
+    const sendA = sendFixture("send-a", {
+      date: "2099-12-01",
+      totalCones: 5,
+    });
+    const sendB = sendFixture("send-b", {
+      date: "2099-12-02",
+      totalCones: 5,
+      closedManually: true,
+    });
+    const recvB = receiveFixture("recv-b", ["send-b"], {
+      date: "2099-12-03",
+      totalGoodKg: 15,
+      totalNetKg: 15,
+      totalGrossKg: 15,
+      totalCones: 5,
+    });
+    const recvShared = receiveFixture("recv-shared", ["send-b", "send-a"], {
+      date: "2099-12-04",
+      totalGoodKg: 12,
+      totalNetKg: 12,
+      totalGrossKg: 12,
+      totalCones: 5,
+    });
+    const { db } = makeMockDb(
+      jobWorkLaneHandler([sendA, sendB], [recvB, recvShared]),
+    );
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
+      scope,
+    );
+    expect(result).toMatchObject({
+      lane: "job_work",
+      count: 1,
+      job_work: {
+        records: [
+          expect.objectContaining({
+            id: "send-a",
+            receivedGoodKg: 7,
+            receivedCones: 5,
+            pendingKg: 13,
+            pendingStatus: "partial",
+          }),
+        ],
+      },
+    });
+  });
+
   test("the job work lane reads minimal send fields, linked receives and only the page rows", async () => {
     const scope = "s".repeat(43);
     const sends = [
@@ -439,7 +575,7 @@ describe("readOverview", () => {
         totalCones: 10,
       }),
     };
-    const { db } = makeMockDb((query) => {
+    const { db, queries } = makeMockDb((query) => {
       if (
         query.includes("`operation_records`.`kind` = 'job_work_send'") &&
         query.includes("$.totalNetKg") &&
@@ -483,6 +619,22 @@ describe("readOverview", () => {
       overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
       scope,
     );
+    const minimal = queries.find(
+      (query) => query.includes("$.totalNetKg") && query.includes("json_valid"),
+    );
+    for (const guard of [
+      "$.revision",
+      "$.jobWorkerId",
+      "$.jobWorkerName",
+      "$.updatedAt",
+      "$.reason",
+      "$.totalRows",
+      "$.totalBags",
+      "$.totalGrossKg",
+      "$.totalLessKg",
+      "json_length",
+    ])
+      expect(minimal).toContain(guard);
     expect(result).toMatchObject({
       lane: "job_work",
       count: 2,
@@ -569,6 +721,112 @@ describe("readOverview", () => {
       challans: {
         records: [expect.objectContaining({ id: "challan-1" })],
       },
+    });
+  });
+
+  test("the challan lane advances the cursor past a corrupt last page row", async () => {
+    const scope = "s".repeat(43);
+    const rows = Array.from({ length: 51 }, (_, index) => {
+      const id = `challan-${String(51 - index).padStart(2, "0")}`;
+      return challanRow(id, "2026-12-01", id === "challan-02");
+    });
+    const { db } = makeMockDb((query) => {
+      if (query.includes("count(*)")) return [{ count: 51, netKg: 1530 }];
+      if (query.includes("from `operation_records`")) return rows;
+      throw new Error(`Unexpected query: ${query}`);
+    });
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "challans" }),
+      scope,
+    );
+    if (!("challans" in result) || !result.challans)
+      throw new Error("missing challans lane");
+    expect(result.challans.records).toHaveLength(49);
+    expect(result.challans.nextCursor).toEqual({
+      scope,
+      lane: "challans",
+      date: "2026-12-01",
+      id: "challan-02",
+    });
+  });
+
+  test("the challan lane keeps paginating when every page row is corrupt", async () => {
+    const scope = "s".repeat(43);
+    const rows = Array.from({ length: 51 }, (_, index) => {
+      const id = `challan-${String(51 - index).padStart(2, "0")}`;
+      return challanRow(id, "2026-12-01", true);
+    });
+    const { db } = makeMockDb((query) => {
+      if (query.includes("count(*)")) return [{ count: 51, netKg: 1530 }];
+      if (query.includes("from `operation_records`")) return rows;
+      throw new Error(`Unexpected query: ${query}`);
+    });
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "challans" }),
+      scope,
+    );
+    if (!("challans" in result) || !result.challans)
+      throw new Error("missing challans lane");
+    expect(result.challans.records).toEqual([]);
+    expect(result.challans.nextCursor).toEqual({
+      scope,
+      lane: "challans",
+      date: "2026-12-01",
+      id: "challan-02",
+    });
+  });
+
+  test("the job work lane advances the cursor past a corrupt last page row", async () => {
+    const scope = "s".repeat(43);
+    const sends = Array.from({ length: 51 }, (_, index) => {
+      const id = `send-${String(51 - index).padStart(2, "0")}`;
+      return id === "send-02"
+        ? corruptSendRow(id, "2026-12-01")
+        : sendFixture(id, { date: "2026-12-01" });
+    });
+    const { db } = makeMockDb(jobWorkLaneHandler(sends, []));
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
+      scope,
+    );
+    if (!("job_work" in result) || !result.job_work)
+      throw new Error("missing job work lane");
+    expect(result.job_work.records).toHaveLength(49);
+    expect(result.job_work.nextCursor).toEqual({
+      scope,
+      lane: "job_work",
+      date: "2026-12-01",
+      id: "send-02",
+    });
+  });
+
+  test("the job work lane keeps paginating when every page row is corrupt", async () => {
+    const scope = "s".repeat(43);
+    const sends = Array.from({ length: 51 }, (_, index) => {
+      const id = `send-${String(51 - index).padStart(2, "0")}`;
+      return corruptSendRow(id, "2026-12-01");
+    });
+    const { db } = makeMockDb(jobWorkLaneHandler(sends, []));
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
+      scope,
+    );
+    if (!("job_work" in result) || !result.job_work)
+      throw new Error("missing job work lane");
+    expect(result.job_work.records).toEqual([]);
+    expect(result.job_work.nextCursor).toEqual({
+      scope,
+      lane: "job_work",
+      date: "2026-12-01",
+      id: "send-02",
     });
   });
 

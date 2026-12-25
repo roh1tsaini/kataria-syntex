@@ -43,7 +43,8 @@ import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
 import {
   allocateReceiveCredits,
   jobWorkSendProgress,
-  receivesForSends,
+  jobWorkSendRowGuards,
+  loadJobWorkSendCreditContext,
   type JobWorkSendCreditInput,
 } from "./job-work";
 import {
@@ -253,16 +254,16 @@ async function queryChallansLane(
     const record = safeDecodeOperationRecord("challan", row);
     return record ? [record] : [];
   });
-  const first = records[0];
-  const last = records.at(-1);
+  const firstRow = pageRows[0];
+  const lastRow = pageRows.at(-1);
   const makeCursor = (
-    record: OperationRecords["challan"],
+    row: Pick<OperationRecords["challan"], "date" | "id">,
     edge?: "prev",
   ): OverviewCursor => ({
     scope,
     lane: "challans",
-    date: record.date,
-    id: record.id,
+    date: row.date,
+    id: row.id,
     ...(edge ? { edge } : {}),
   });
 
@@ -272,14 +273,14 @@ async function queryChallansLane(
     slice: {
       records,
       nextCursor:
-        (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
-          ? makeCursor(last)
+        (reverse ? Boolean(lastRow) : hasMore && Boolean(lastRow)) && lastRow
+          ? makeCursor(lastRow)
           : null,
       prevCursor:
         (reverse
-          ? hasMore && Boolean(first)
-          : Boolean(cursor) && Boolean(first)) && first
-          ? makeCursor(first, "prev")
+          ? hasMore && Boolean(firstRow)
+          : Boolean(cursor) && Boolean(firstRow)) && firstRow
+          ? makeCursor(firstRow, "prev")
           : null,
     },
   };
@@ -357,19 +358,7 @@ async function queryJobWorkLane(
           .as("closed_manually"),
     })
     .from(operationRecords)
-    .where(
-      and(
-        matching,
-        sql`json_valid(${operationRecords.data}) = 1`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.date')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.sendNo')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.rows')) = 'ARRAY'`,
-        sql`(json_type(json_extract(${operationRecords.data}, '$.closedManually')) is null or json_type(json_extract(${operationRecords.data}, '$.closedManually')) = 'BOOLEAN')`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
-      ),
-    )
+    .where(and(matching, ...jobWorkSendRowGuards()))
     .orderBy(desc(operationRecords.date), desc(operationRecords.id));
 
   const sends: JobWorkLaneSend[] = sendRows.flatMap((row) =>
@@ -394,7 +383,7 @@ async function queryJobWorkLane(
   };
   if (!sends.length) return empty;
 
-  const receives = await receivesForSends(
+  const context = await loadJobWorkSendCreditContext(
     db,
     company,
     sends.map((send) => send.id),
@@ -402,7 +391,10 @@ async function queryJobWorkLane(
 
   // The same split the register and Match & Analysis use, so a receive shared
   // by two sends is not credited whole to both.
-  const credits = allocateReceiveCredits(sends, receives);
+  const credits = allocateReceiveCredits(
+    [...sends, ...context.siblings],
+    context.receives,
+  );
   const hydrated = sends.map((send) => ({
     ...send,
     ...jobWorkSendProgress(send, credits.get(send.id)),
@@ -469,16 +461,16 @@ async function queryJobWorkLane(
       },
     ];
   });
-  const first = records[0];
-  const last = records.at(-1);
+  const firstItem = pageItems[0];
+  const lastItem = pageItems.at(-1);
   const makeCursor = (
-    record: JobWorkSendRecord,
+    item: Pick<JobWorkLaneSend, "date" | "id">,
     edge?: "prev",
   ): OverviewCursor => ({
     scope,
     lane: "job_work",
-    date: record.date,
-    id: record.id,
+    date: item.date,
+    id: item.id,
     ...(edge ? { edge } : {}),
   });
 
@@ -488,14 +480,14 @@ async function queryJobWorkLane(
     slice: {
       records,
       nextCursor:
-        (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
-          ? makeCursor(last)
+        (reverse ? Boolean(lastItem) : hasMore && Boolean(lastItem)) && lastItem
+          ? makeCursor(lastItem)
           : null,
       prevCursor:
         (reverse
-          ? hasMore && Boolean(first)
-          : Boolean(cursor) && Boolean(first)) && first
-          ? makeCursor(first, "prev")
+          ? hasMore && Boolean(firstItem)
+          : Boolean(cursor) && Boolean(firstItem)) && firstItem
+          ? makeCursor(firstItem, "prev")
           : null,
     },
   };

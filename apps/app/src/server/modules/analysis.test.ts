@@ -194,8 +194,17 @@ function challanSummarySteps(dispatchedKg = 0, unmatched: Row[] = []): Step[] {
   ];
 }
 
+/** The receive scan that loads the full credit component for decoded sends. */
+function receiveLookupStep(receives: Row[] = []): Step {
+  return {
+    query: /^select .* from `operation_records`.*json_contains/,
+    rows: receives,
+  };
+}
+
 describe("readAnalysis", () => {
   test("balances sent versus received per worker, lot, denier and shade", async () => {
+    const receive = receiveRow({ date: istDaysAgo(1) });
     const fixture = database([
       ...challanSummarySteps(),
       {
@@ -206,13 +215,10 @@ describe("readAnalysis", () => {
             "job_work_send",
             sendRow({ date: istDaysAgo(2) }),
           ),
-          operationRecord(
-            "receive-1",
-            "job_work_receive",
-            receiveRow({ date: istDaysAgo(1) }),
-          ),
+          operationRecord("receive-1", "job_work_receive", receive),
         ],
       },
+      receiveLookupStep([{ id: "receive-1", data: JSON.stringify(receive) }]),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -317,6 +323,15 @@ describe("readAnalysis", () => {
             ]
           : []),
       ];
+      const receive = receiveRow({
+        date: istDaysAgo(1),
+        rows,
+        totalGoodKg: goodKg,
+        totalRejectKg: rejectKg,
+        totalNetKg: goodKg + rejectKg,
+        totalGrossKg: goodKg + rejectKg,
+        totalCones: rejectKg > 0 ? 18 : 9,
+      });
       const fixture = database([
         ...challanSummarySteps(),
         {
@@ -327,21 +342,10 @@ describe("readAnalysis", () => {
               "job_work_send",
               sendRow({ date: istDaysAgo(2) }),
             ),
-            operationRecord(
-              "receive-1",
-              "job_work_receive",
-              receiveRow({
-                date: istDaysAgo(1),
-                rows,
-                totalGoodKg: goodKg,
-                totalRejectKg: rejectKg,
-                totalNetKg: goodKg + rejectKg,
-                totalGrossKg: goodKg + rejectKg,
-                totalCones: rejectKg > 0 ? 18 : 9,
-              }),
-            ),
+            operationRecord("receive-1", "job_work_receive", receive),
           ],
         },
+        receiveLookupStep([{ id: "receive-1", data: JSON.stringify(receive) }]),
       ]);
       const result = await readAnalysis(fixture.db, "company", {
         tab: "job_worker",
@@ -365,6 +369,30 @@ describe("readAnalysis", () => {
   );
 
   test("rounds the process loss alert percent to one decimal", async () => {
+    const receive = receiveRow({
+      rows: [
+        {
+          key: "row-1",
+          boxNo: "B-2",
+          lotNo: "L1",
+          denier: "100D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          grossKg: "40.851",
+          baseTareKg: "",
+          lessKg: null,
+          isReject: false,
+          rejectNote: "",
+        },
+      ],
+      totalGoodKg: 40.851,
+      totalRejectKg: 0,
+      totalNetKg: 40.851,
+      totalGrossKg: 40.851,
+      totalCones: 5,
+    });
     const fixture = database([
       ...challanSummarySteps(),
       {
@@ -392,36 +420,10 @@ describe("readAnalysis", () => {
               totalNetKg: 100,
             }),
           ),
-          operationRecord(
-            "receive-1",
-            "job_work_receive",
-            receiveRow({
-              rows: [
-                {
-                  key: "row-1",
-                  boxNo: "B-2",
-                  lotNo: "L1",
-                  denier: "100D",
-                  colorId: null,
-                  colorLabel: "",
-                  bags: "1",
-                  cones: "5",
-                  grossKg: "40.851",
-                  baseTareKg: "",
-                  lessKg: null,
-                  isReject: false,
-                  rejectNote: "",
-                },
-              ],
-              totalGoodKg: 40.851,
-              totalRejectKg: 0,
-              totalNetKg: 40.851,
-              totalGrossKg: 40.851,
-              totalCones: 5,
-            }),
-          ),
+          operationRecord("receive-1", "job_work_receive", receive),
         ],
       },
+      receiveLookupStep([{ id: "receive-1", data: JSON.stringify(receive) }]),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -434,6 +436,7 @@ describe("readAnalysis", () => {
   });
 
   test("skips corrupt rows in analysis totals and guards challan summary fields", async () => {
+    const receive = receiveRow({ date: istDaysAgo(1) });
     const fixture = database([
       {
         query: /^select .* from `operation_records`/,
@@ -466,11 +469,7 @@ describe("readAnalysis", () => {
             date: "2026-12-10",
             totalNetKg: 50,
           }),
-          operationRecord(
-            "receive-1",
-            "job_work_receive",
-            receiveRow({ date: istDaysAgo(1) }),
-          ),
+          operationRecord("receive-1", "job_work_receive", receive),
           operationRecord("receive-corrupt", "job_work_receive", {
             id: "receive-corrupt",
             date: "2026-12-10",
@@ -478,6 +477,7 @@ describe("readAnalysis", () => {
           }),
         ],
       },
+      receiveLookupStep([{ id: "receive-1", data: JSON.stringify(receive) }]),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -492,6 +492,45 @@ describe("readAnalysis", () => {
   });
 
   test("raises both over-receipt and process-loss alerts", async () => {
+    const receive = receiveRow({
+      rows: [
+        {
+          key: "row-1",
+          boxNo: "B-2",
+          lotNo: "L1",
+          denier: "100D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "8",
+          grossKg: "80",
+          baseTareKg: "",
+          lessKg: null,
+          isReject: false,
+          rejectNote: "",
+        },
+        {
+          key: "row-2",
+          boxNo: "B-3",
+          lotNo: "L1",
+          denier: "100D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "2",
+          grossKg: "25",
+          baseTareKg: "",
+          lessKg: null,
+          isReject: true,
+          rejectNote: "Damaged",
+        },
+      ],
+      totalGoodKg: 80,
+      totalRejectKg: 25,
+      totalNetKg: 105,
+      totalGrossKg: 105,
+      totalCones: 10,
+    });
     const fixture = database([
       ...challanSummarySteps(),
       {
@@ -519,51 +558,10 @@ describe("readAnalysis", () => {
               totalNetKg: 100,
             }),
           ),
-          operationRecord(
-            "receive-1",
-            "job_work_receive",
-            receiveRow({
-              rows: [
-                {
-                  key: "row-1",
-                  boxNo: "B-2",
-                  lotNo: "L1",
-                  denier: "100D",
-                  colorId: null,
-                  colorLabel: "",
-                  bags: "1",
-                  cones: "8",
-                  grossKg: "80",
-                  baseTareKg: "",
-                  lessKg: null,
-                  isReject: false,
-                  rejectNote: "",
-                },
-                {
-                  key: "row-2",
-                  boxNo: "B-3",
-                  lotNo: "L1",
-                  denier: "100D",
-                  colorId: null,
-                  colorLabel: "",
-                  bags: "1",
-                  cones: "2",
-                  grossKg: "25",
-                  baseTareKg: "",
-                  lessKg: null,
-                  isReject: true,
-                  rejectNote: "Damaged",
-                },
-              ],
-              totalGoodKg: 80,
-              totalRejectKg: 25,
-              totalNetKg: 105,
-              totalGrossKg: 105,
-              totalCones: 10,
-            }),
-          ),
+          operationRecord("receive-1", "job_work_receive", receive),
         ],
       },
+      receiveLookupStep([{ id: "receive-1", data: JSON.stringify(receive) }]),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -585,6 +583,31 @@ describe("readAnalysis", () => {
   });
 
   test("raises unmatched, reject and loss alerts", async () => {
+    const receive = receiveRow({
+      sendLinks: [],
+      rows: [
+        {
+          key: "row-1",
+          boxNo: "B-2",
+          lotNo: "L1",
+          denier: "100D",
+          colorId: null,
+          colorLabel: "",
+          bags: "1",
+          cones: "5",
+          grossKg: "5",
+          baseTareKg: "",
+          lessKg: null,
+          isReject: false,
+          rejectNote: "",
+        },
+      ],
+      totalGoodKg: 5,
+      totalRejectKg: 2,
+      totalNetKg: 7,
+      totalGrossKg: 7,
+      totalCones: 5,
+    });
     const fixture = database([
       ...challanSummarySteps(),
       {
@@ -595,37 +618,10 @@ describe("readAnalysis", () => {
             "job_work_send",
             sendRow({ date: istDaysAgo(30) }),
           ),
-          operationRecord(
-            "receive-1",
-            "job_work_receive",
-            receiveRow({
-              sendLinks: [],
-              rows: [
-                {
-                  key: "row-1",
-                  boxNo: "B-2",
-                  lotNo: "L1",
-                  denier: "100D",
-                  colorId: null,
-                  colorLabel: "",
-                  bags: "1",
-                  cones: "5",
-                  grossKg: "5",
-                  baseTareKg: "",
-                  lessKg: null,
-                  isReject: false,
-                  rejectNote: "",
-                },
-              ],
-              totalGoodKg: 5,
-              totalRejectKg: 2,
-              totalNetKg: 7,
-              totalGrossKg: 7,
-              totalCones: 5,
-            }),
-          ),
+          operationRecord("receive-1", "job_work_receive", receive),
         ],
       },
+      receiveLookupStep(),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -641,6 +637,7 @@ describe("readAnalysis", () => {
   });
 
   test("reads challan totals and unmatched challans from SQL without loading every challan", async () => {
+    const receive = receiveRow({ date: istDaysAgo(1) });
     const fixture = database([
       {
         query: /^select .* from `operation_records`/,
@@ -667,11 +664,7 @@ describe("readAnalysis", () => {
             "job_work_send",
             sendRow({ date: istDaysAgo(2) }),
           ),
-          operationRecord(
-            "receive-1",
-            "job_work_receive",
-            receiveRow({ date: istDaysAgo(1) }),
-          ),
+          operationRecord("receive-1", "job_work_receive", receive),
         ],
         inspect: (query) => {
           expect(query).toContain("'job_work_send'");
@@ -679,6 +672,7 @@ describe("readAnalysis", () => {
           expect(query).not.toContain("'challan'");
         },
       },
+      receiveLookupStep([{ id: "receive-1", data: JSON.stringify(receive) }]),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -723,6 +717,7 @@ describe("readAnalysis", () => {
           expect(query).toContain("json_valid");
         },
       },
+      receiveLookupStep(),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -773,6 +768,7 @@ describe("readAnalysis", () => {
           expect(query).toContain("'l1'");
         },
       },
+      receiveLookupStep(),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -780,6 +776,104 @@ describe("readAnalysis", () => {
     });
     expect(result.jobWorkerRows).toHaveLength(1);
     expect(result.jobWorkerRows[0]?.lotNo).toBe("L1");
+    fixture.done();
+  });
+
+  test("credits a sibling's earlier receive outside the date filter for days pending", async () => {
+    const sendRowWith = (id: string, sendNo: string, date: string) =>
+      sendRow({
+        id,
+        sendNo,
+        date,
+        totalNetKg: 10,
+        totalGrossKg: 10,
+        totalCones: 10,
+        rows: [
+          {
+            key: "row-1",
+            boxNo: "B-1",
+            lotNo: "L1",
+            denier: "100D",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "10",
+            grossKg: "10",
+            lessKg: "0",
+          },
+        ],
+      });
+    const receiveWith = (
+      id: string,
+      receiveNo: string,
+      date: string,
+      sendIds: string[],
+      kg: number,
+    ) =>
+      receiveRow({
+        id,
+        receiveNo,
+        date,
+        sendLinks: sendIds.map((sendId) => ({ sendId })),
+        totalGoodKg: kg,
+        totalRejectKg: 0,
+        totalNetKg: kg,
+        totalGrossKg: kg,
+        totalCones: kg,
+        rows: [
+          {
+            key: "row-1",
+            boxNo: "B-2",
+            lotNo: "L1",
+            denier: "100D",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: String(kg),
+            grossKg: String(kg),
+            baseTareKg: "",
+            lessKg: null,
+            isReject: false,
+            rejectNote: "",
+          },
+        ],
+      });
+    const sendA = sendRowWith("send-a", "JW1-1", istDaysAgo(2));
+    const sendB = sendRowWith("send-b", "JW1-2", istDaysAgo(10));
+    const recvB = receiveWith("recv-b", "JWR-1", istDaysAgo(9), ["send-b"], 8);
+    const recvShared = receiveWith(
+      "recv-shared",
+      "JWR-2",
+      istDaysAgo(1),
+      ["send-b", "send-a"],
+      10,
+    );
+    const fixture = database([
+      ...challanSummarySteps(),
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          operationRecord("send-a", "job_work_send", sendA),
+          operationRecord("recv-shared", "job_work_receive", recvShared),
+        ],
+      },
+      receiveLookupStep([
+        { id: "recv-shared", data: JSON.stringify(recvShared) },
+      ]),
+      {
+        query: /^select .* from `operation_records`.*`id` in \('send-b'\)/,
+        rows: [{ id: "send-b", data: JSON.stringify(sendB) }],
+      },
+      receiveLookupStep([
+        { id: "recv-b", data: JSON.stringify(recvB) },
+        { id: "recv-shared", data: JSON.stringify(recvShared) },
+      ]),
+    ]);
+    const result = await readAnalysis(fixture.db, "company", {
+      tab: "job_worker",
+      first: istDaysAgo(5),
+    });
+    expect(result.jobWorkerRows[0]?.daysPending).toBe(2);
     fixture.done();
   });
 

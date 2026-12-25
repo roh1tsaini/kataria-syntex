@@ -115,6 +115,87 @@ function database(tables: Record<string, Row[]>) {
 }
 
 /**
+ * Answers operation-record reads by SQL shape: send lookups by id in-list,
+ * receive lookups by the json_quote send ids they name, and transaction
+ * control statements with empty rows.
+ */
+function creditDatabase(options: {
+  sends: JobWorkSendRecord[];
+  receives: JobWorkReceiveRecord[];
+}) {
+  const queries: string[] = [];
+  const sendRows = options.sends.map((send) => ({
+    id: send.id,
+    kind: "job_work_send",
+    company_id: send.companyId,
+    date: send.date,
+    data: JSON.stringify(send),
+    updated_at: send.updatedAt,
+    deleted_at: null,
+  }));
+  const receiveRows = options.receives.map((receive) => ({
+    id: receive.id,
+    kind: "job_work_receive",
+    company_id: receive.companyId,
+    date: receive.date,
+    data: JSON.stringify(receive),
+    updated_at: receive.updatedAt,
+    deleted_at: null,
+  }));
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(String(init?.body ?? "{}"));
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      )
+        throw new Error("bad_request");
+      const query = body.query;
+      queries.push(query);
+      let selected: Row[] = [];
+      if (query.includes("json_contains")) {
+        const listed = [
+          ...query.matchAll(/json_quote\('((?:[^']|'')*)'\)/g),
+        ].map((match) => (match[1] ?? "").replace(/''/g, "'"));
+        selected = receiveRows.filter((row) => {
+          const receive = options.receives.find((item) => item.id === row.id);
+          return receive?.sendLinks.some((link) =>
+            listed.includes(link.sendId),
+          );
+        });
+      } else if (query.includes("`operation_records`.`id` in (")) {
+        const listed = [...query.matchAll(/'((?:[^']|'')*)'/g)].map((match) =>
+          (match[1] ?? "").replace(/''/g, "'"),
+        );
+        selected = sendRows.filter((row) => listed.includes(String(row.id)));
+      } else if (query.includes("from `operation_records`")) {
+        selected = [...sendRows, ...receiveRows];
+      }
+      const fields = selectedFields(query);
+      return Response.json(
+        {
+          rows: selected.map((row) =>
+            fields.map((field) =>
+              row[field] == null ? null : String(row[field]),
+            ),
+          ),
+          types: fields.map((name) => ({ name, type: "VARCHAR" })),
+          rowsAffected: 0,
+        },
+        { headers: { "TiDB-Session": "job-work-credit-session" } },
+      );
+    },
+  });
+  return { db: drizzle({ client }), queries };
+}
+
+/**
  * Answers reads from table fixtures like `database`, but applies the
  * active-only deleted_at predicate and single-row id equality filters so a
  * binned or unknown master can be told apart from a live one.
@@ -819,6 +900,60 @@ describe("job work progress", () => {
     ).toHaveLength(2);
   });
 
+  test("a sibling's earlier receive takes its share of a shared receive", async () => {
+    const sendA = send({
+      id: "send-a",
+      sendNo: "JW1-1",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const sendB = send({
+      id: "send-b",
+      sendNo: "JW1-2",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const recvB = receive({
+      id: "recv-b",
+      date: "2026-11-03",
+      sendLinks: [{ sendId: "send-b", sendNo: "JW1-2" }],
+      totalGoodKg: 15,
+      totalRejectKg: 0,
+      totalCones: 5,
+      totalGrossKg: 15,
+      totalLessKg: 0,
+      totalNetKg: 15,
+    });
+    const recvShared = receive({
+      id: "recv-shared",
+      date: "2026-11-04",
+      sendLinks: [
+        { sendId: "send-b", sendNo: "JW1-2" },
+        { sendId: "send-a", sendNo: "JW1-1" },
+      ],
+      totalGoodKg: 12,
+      totalRejectKg: 0,
+      totalCones: 5,
+      totalGrossKg: 12,
+      totalLessKg: 0,
+      totalNetKg: 12,
+    });
+    const data = creditDatabase({
+      sends: [sendA, sendB],
+      receives: [recvB, recvShared],
+    });
+    const [hydrated] = await hydrateJobWorkSends(data.db, [sendA]);
+    expect(hydrated).toMatchObject({
+      id: "send-a",
+      receivedGoodKg: 7,
+      receivedCones: 5,
+      pendingKg: 13,
+      pendingStatus: "partial",
+    });
+  });
+
   test("send progress comes from linked receives", async () => {
     const target = send();
     const linked = receive({
@@ -870,6 +1005,45 @@ describe("send link rules", () => {
         ),
       ),
     ).resolves.toHaveLength(1);
+  });
+
+  test("validateSendLinks credits a shared receive with its sibling sends", async () => {
+    const sendA = send({
+      id: "send-a",
+      sendNo: "JW1-1",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const sendB = send({
+      id: "send-b",
+      sendNo: "JW1-2",
+      totalNetKg: 20,
+      totalCones: 5,
+      totalGrossKg: 20,
+    });
+    const recvShared = receive({
+      id: "recv-shared",
+      date: "2026-11-04",
+      sendLinks: [
+        { sendId: "send-b", sendNo: "JW1-2" },
+        { sendId: "send-a", sendNo: "JW1-1" },
+      ],
+      totalGoodKg: 20,
+      totalRejectKg: 0,
+      totalCones: 5,
+      totalGrossKg: 20,
+      totalLessKg: 0,
+      totalNetKg: 20,
+    });
+    const data = creditDatabase({
+      sends: [sendA, sendB],
+      receives: [recvShared],
+    });
+    const result = await data.db.transaction((tx) =>
+      validateSendLinks(tx, company, "worker-1", [{ sendId: "send-a" }]),
+    );
+    expect(result.map((item) => item.id)).toEqual(["send-a"]);
   });
 
   test("a send with a live receive keeps its rows under an edit", async () => {
