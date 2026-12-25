@@ -426,7 +426,6 @@ const REQUIRED_EAGER_CSS = [
   "ui/components/ui/primitives.css",
   "ui/styles/screens.css",
   "ui/components/process-overview.css",
-  "ui/styles/job-work.css",
   "ui/components/register-board.css",
   "ui/styles/signed-out.css",
   "ui/components/toast.css",
@@ -528,7 +527,6 @@ test("ShellBootSkeleton mirrors the shell's phone DOM and carries its stylesheet
   for (const specifier of [
     "@/ui/components/shell.css",
     "@/ui/components/process-overview.css",
-    "@/ui/styles/job-work.css",
   ]) {
     expect(
       skeletons,

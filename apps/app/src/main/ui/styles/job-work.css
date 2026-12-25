@@ -1000,36 +1000,6 @@
   }
 }
 
-/* Challan series settings: on narrow phone widths the series title cannot
- * share its row with the Terms toggle and the reset checkbox, so the controls
- * wrap onto a clean row of their own below the title and meta, separated by
- * a hairline. */
-@media (width < 480px) {
-  .challan-series-head {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .challan-series-actions {
-    flex-basis: 100%;
-    justify-content: flex-start;
-    margin-top: var(--space-2);
-    padding-top: var(--space-2);
-    border-top: var(--border-w) solid var(--border);
-  }
-}
-
-/* The series dialog meta reuses the register-card fact classes
- * (.receipt-facts-row, .receipt-fact, .receipt-fact-dot from screens.css),
- * which read their dot width from --receipt-fact-dot-w: the register card
- * states it on .receipt-details, so the dialog meta states it here. The clip
- * hides the separator dot hanging at the start of every wrapped line; unlike
- * .receipt-details the meta keeps every line visible, so it states no
- * max-height clamp. */
-.challan-series-meta {
-  --receipt-fact-dot-w: 0.923em;
-  overflow-x: clip;
-}
-
 /* Order rows carry eight columns including the job worker. A fixed layout
    with balanced tracks keeps every column header over its control with clean
    gutters, while the wrap keeps its horizontal scroll on smaller PC windows.

@@ -32,7 +32,6 @@ import "@/ui/components/shell-frame.css";
 import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
-import "@/ui/styles/job-work.css";
 
 /**
  * The signed-in boot frame: the shell's real chrome (company switcher, nav

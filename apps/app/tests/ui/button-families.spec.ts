@@ -178,20 +178,6 @@ test.describe("full motion", () => {
     const canHover = await page.evaluate(
       () => matchMedia("(hover: hover)").matches,
     );
-    // Press feedback is fill and border colour only: both depth steps are one,
-    // so no control shrinks under a finger.
-    const depth = await page.evaluate(() => {
-      const root = getComputedStyle(document.documentElement);
-      const read = (name: string) =>
-        Number.parseFloat(root.getPropertyValue(name));
-      return {
-        subtle: read("--press-scale-subtle"),
-        full: read("--press-scale"),
-      };
-    });
-    expect(depth.subtle).toBe(1);
-    expect(depth.full).toBe(1);
-
     for (const name of ["Plain outline", "Delete"]) {
       const control = section.getByRole("button", { name });
       const resting = await style(control, "background-color");

@@ -1,8 +1,6 @@
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 /* Native palette interpolation keeps each surface and glyph as live UI.
    Unlike a full-page image dissolve, it never overlays duplicate text. */
 @property --background {
@@ -373,10 +371,6 @@
   --ease-theme: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-linear: linear;
   --ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
-  /* Press feedback is fill and border color only: buttons and controls never
-     shrink or scale, so both steps stay at one. */
-  --press-scale: 1;
-  --press-scale-subtle: 1;
   /* The stacking ladder. Every layer that portals, floats or pins reads one
      step, so two features can never land on the same integer by accident. */
   --z-base: 1;
@@ -955,9 +949,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-qr-canvas: var(--qr-canvas);
-  --color-wc-close-hover: var(--wc-close-hover);
-  --color-wc-close-active: var(--wc-close-active);
-  --color-wc-close-foreground: var(--wc-close-foreground);
 }
 
 /* Skeleton motion is owned here beside the tokens that time it, never by an

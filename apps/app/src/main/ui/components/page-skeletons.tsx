@@ -60,7 +60,6 @@ import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
 import "@/ui/styles/analysis-skeleton.css";
-import "@/ui/styles/job-work.css";
 export { ScanApproveSkeleton } from "@/ui/components/public-skeletons";
 
 /**
