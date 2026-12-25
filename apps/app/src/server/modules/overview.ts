@@ -26,12 +26,7 @@ import type {
   OverviewLanePage,
   OverviewResponse,
 } from "@kataria-syntex/shared/overview";
-import {
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/challan";
 import type {
-  JobWorkReceiveRecord,
   JobWorkSendRecord,
   OperationRecords,
 } from "@kataria-syntex/shared/challan";
@@ -48,7 +43,8 @@ import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
 import {
   allocateReceiveCredits,
   jobWorkSendProgress,
-  type JobWorkSendProgress,
+  receivesForSends,
+  type JobWorkSendCreditInput,
 } from "./job-work";
 import {
   decodeOperationRecord,
@@ -300,6 +296,12 @@ function jobWorkSearchWord(word: string) {
   );
 }
 
+type JobWorkLaneSend = JobWorkSendCreditInput & {
+  rowId: string;
+  date: string;
+  closedManually: boolean;
+};
+
 async function queryJobWorkLane(
   db: Database,
   company: string,
@@ -321,56 +323,79 @@ async function queryJobWorkLane(
   );
 
   const sendRows = await db
-    .select()
+    .select({
+      rowId: operationRecords.id,
+      id: sql<
+        string | null
+      >`json_unquote(json_extract(${operationRecords.data}, '$.id'))`.as(
+        "send_id",
+      ),
+      date: sql<
+        string | null
+      >`json_unquote(json_extract(${operationRecords.data}, '$.date'))`.as(
+        "send_date",
+      ),
+      totalNetKg:
+        sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`
+          .mapWith(Number)
+          .as("total_net_kg"),
+      totalCones:
+        sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalCones'), 0) as double)`
+          .mapWith(Number)
+          .as("total_cones"),
+      closedManually:
+        sql<number>`coalesce(cast(json_extract(${operationRecords.data}, '$.closedManually') as signed), 0)`
+          .mapWith(Number)
+          .as("closed_manually"),
+    })
     .from(operationRecords)
-    .where(matching)
+    .where(
+      and(
+        matching,
+        sql`json_valid(${operationRecords.data}) = 1`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.date')) = 'STRING'`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
+      ),
+    )
     .orderBy(desc(operationRecords.date), desc(operationRecords.id));
 
-  const parsedSends: JobWorkSendRecord[] = sendRows.flatMap((row) => {
-    try {
-      const parsed = jobWorkSendRecordSchema.safeParse(JSON.parse(row.data));
-      return parsed.success ? [parsed.data] : [];
-    } catch {
-      return [];
-    }
-  });
+  const sends: JobWorkLaneSend[] = sendRows.flatMap((row) =>
+    row.id && row.date
+      ? [
+          {
+            rowId: row.rowId,
+            id: row.id,
+            date: row.date,
+            totalNetKg: Number(row.totalNetKg),
+            totalCones: Number(row.totalCones),
+            closedManually: Number(row.closedManually) !== 0,
+          },
+        ]
+      : [],
+  );
 
   const empty = {
     count: 0,
     pendingKg: 0,
     slice: { records: [], nextCursor: null, prevCursor: null },
   };
-  if (!parsedSends.length) return empty;
+  if (!sends.length) return empty;
 
-  const receiveRows = await db
-    .select({ data: operationRecords.data })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.companyId, company),
-        eq(operationRecords.kind, "job_work_receive"),
-        isNull(operationRecords.deletedAt),
-      ),
-    );
-
-  const receives: JobWorkReceiveRecord[] = receiveRows.flatMap((row) => {
-    try {
-      const parsed = jobWorkReceiveRecordSchema.safeParse(JSON.parse(row.data));
-      return parsed.success ? [parsed.data] : [];
-    } catch {
-      return [];
-    }
-  });
+  const receives = await receivesForSends(
+    db,
+    company,
+    sends.map((send) => send.id),
+  );
 
   // The same split the register and Match & Analysis use, so a receive shared
   // by two sends is not credited whole to both.
-  const credits = allocateReceiveCredits(parsedSends, receives);
-  const hydrated: (JobWorkSendRecord & JobWorkSendProgress)[] = parsedSends.map(
-    (send) => ({
-      ...send,
-      ...jobWorkSendProgress(send, credits.get(send.id)),
-    }),
-  );
+  const credits = allocateReceiveCredits(sends, receives);
+  const hydrated = sends.map((send) => ({
+    ...send,
+    ...jobWorkSendProgress(send, credits.get(send.id)),
+  }));
   const pending = hydrated.filter(
     (send) =>
       !send.closedManually &&
@@ -398,8 +423,44 @@ async function queryJobWorkLane(
   const pageItems = reverse
     ? curated.slice(0, limit).reverse()
     : curated.slice(0, limit);
-  const first = pageItems[0];
-  const last = pageItems.at(-1);
+  const pageRowIds = pageItems.map((item) => item.rowId);
+  const fullRows = pageRowIds.length
+    ? await db
+        .select()
+        .from(operationRecords)
+        .where(
+          and(
+            eq(operationRecords.companyId, company),
+            eq(operationRecords.kind, "job_work_send"),
+            isNull(operationRecords.deletedAt),
+            inArray(operationRecords.id, pageRowIds),
+          ),
+        )
+    : [];
+  const fullById = new Map(
+    fullRows.map((row) => [
+      row.id,
+      decodeOperationRecord("job_work_send", row),
+    ]),
+  );
+  const progressById = new Map(hydrated.map((item) => [item.id, item]));
+  const records = pageItems.flatMap((item) => {
+    const record = fullById.get(item.rowId);
+    const progress = progressById.get(item.id);
+    if (!record || !progress) return [];
+    return [
+      {
+        ...record,
+        receivedGoodKg: progress.receivedGoodKg,
+        receivedRejectKg: progress.receivedRejectKg,
+        receivedCones: progress.receivedCones,
+        pendingKg: progress.pendingKg,
+        pendingStatus: progress.pendingStatus,
+      },
+    ];
+  });
+  const first = records[0];
+  const last = records.at(-1);
   const makeCursor = (
     record: JobWorkSendRecord,
     edge?: "prev",
@@ -415,7 +476,7 @@ async function queryJobWorkLane(
     count,
     pendingKg,
     slice: {
-      records: pageItems,
+      records,
       nextCursor:
         (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
           ? makeCursor(last)

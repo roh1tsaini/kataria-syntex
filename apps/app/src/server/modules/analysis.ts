@@ -1,4 +1,17 @@
-import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  getTableColumns,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import {
   boxWeights,
   challanRowWeights,
@@ -25,8 +38,15 @@ import type {
 } from "@kataria-syntex/shared/analysis-core";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 
-import { operationRecords, orders } from "../db/schema";
+import {
+  colors,
+  operationRecords,
+  orderLines,
+  orders,
+  parties,
+} from "../db/schema";
 import type { Database } from "../lib/db";
+import { containsWord } from "../lib/register-read";
 import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
 import { allocateReceiveCredits, jobWorkSendProgress } from "./job-work";
 
@@ -63,6 +83,72 @@ function matchesQuery(text: string, query: string | undefined): boolean {
   if (!query) return true;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return words.every((word) => text.includes(word));
+}
+
+/**
+ * SQL prefilter words stay ASCII and free of JSON escapes, so a JSON array
+ * extract still contains any value the JavaScript haystack would match. The
+ * JavaScript filter stays authoritative; unsafe words simply skip the SQL
+ * narrowing and load the wider set.
+ */
+function safeSqlWord(word: string): boolean {
+  return /^[\x21-\x7e]+$/.test(word) && !/["\\]/.test(word);
+}
+
+const jsonField = (path: string) =>
+  sql`json_unquote(json_extract(${operationRecords.data}, ${path}))`;
+const jsonList = (path: string) =>
+  sql`cast(json_extract(${operationRecords.data}, ${path}) as char)`;
+
+function challanSearchWord(word: string): SQL {
+  return containsWord(
+    word,
+    jsonField("$.challanNo"),
+    jsonField("$.partyName"),
+    jsonField("$.orderNo"),
+    jsonField("$.remarks"),
+    jsonList("$.rows[*].lotNo"),
+    jsonList("$.rows[*].denier"),
+  )!;
+}
+
+function sendSearchWord(word: string): SQL {
+  return containsWord(
+    word,
+    jsonField("$.sendNo"),
+    jsonField("$.jobWorkerName"),
+    jsonField("$.orderNo"),
+    jsonField("$.remarks"),
+    jsonList("$.rows[*].lotNo"),
+    jsonList("$.rows[*].denier"),
+    jsonList("$.rows[*].colorLabel"),
+  )!;
+}
+
+function receiveSearchWord(word: string): SQL {
+  return containsWord(
+    word,
+    jsonField("$.receiveNo"),
+    jsonField("$.jobWorkerName"),
+    jsonField("$.workerChallanNo"),
+    jsonField("$.orderNo"),
+    jsonField("$.remarks"),
+    jsonList("$.rows[*].lotNo"),
+    jsonList("$.rows[*].denier"),
+    jsonList("$.rows[*].colorLabel"),
+  )!;
+}
+
+function operationSearchCondition(word: string): SQL {
+  return or(
+    and(eq(operationRecords.kind, "challan"), challanSearchWord(word)),
+    and(eq(operationRecords.kind, "job_work_send"), sendSearchWord(word)),
+    and(eq(operationRecords.kind, "job_work_receive"), receiveSearchWord(word)),
+  )!;
+}
+
+function guardedJson(condition: SQL): SQL {
+  return sql`case when json_valid(${operationRecords.data}) = 1 then (${condition}) else 0 end`;
 }
 
 function decodeRows(rows: readonly { kind: string; data: string }[]): Decoded {
@@ -300,15 +386,42 @@ async function orderFlows(
   companyId: string,
   criteria: AnalysisFilter,
 ): Promise<OrderFlowRow[]> {
+  const qWords = (criteria.q ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  const safeWords = qWords.filter(safeSqlWord);
+  const partyName = sql`coalesce(${parties.name}, 'Unknown party')`;
+  const orderSearch = (word: string) =>
+    or(
+      containsWord(word, sql`concat('ORD-', ${orders.number})`),
+      containsWord(word, partyName),
+      containsWord(word, orders.status),
+      exists(
+        db
+          .select({ id: orderLines.id })
+          .from(orderLines)
+          .leftJoin(colors, eq(colors.id, orderLines.colorId))
+          .where(
+            and(
+              eq(orderLines.orderId, orders.id),
+              containsWord(word, orderLines.denier, colors.name),
+            ),
+          ),
+      ),
+    );
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(orders), partyName: parties.name })
     .from(orders)
+    .leftJoin(parties, eq(parties.id, orders.partyId))
     .where(
       and(
         eq(orders.companyId, companyId),
         isNull(orders.deletedAt),
         criteria.first ? gte(orders.date, criteria.first) : undefined,
         criteria.last ? lte(orders.date, criteria.last) : undefined,
+        ...safeWords.map((word) => orderSearch(word)),
       ),
     )
     .orderBy(asc(orders.date), asc(orders.id));
@@ -348,9 +461,16 @@ async function orderFlows(
   });
 }
 
+type UnmatchedChallan = {
+  id: string;
+  challanNo: string;
+  totalNetKg: number;
+};
+
 function alerts(
   decoded: Decoded,
   balances: readonly JobWorkerBalanceRow[],
+  unmatchedChallans: readonly UnmatchedChallan[],
 ): AnalysisAlertRow[] {
   const result: AnalysisAlertRow[] = [];
   for (const receive of decoded.receives) {
@@ -363,8 +483,7 @@ function alerts(
       netKg: roundKg3(receive.totalGoodKg),
     });
   }
-  for (const challan of decoded.challans) {
-    if (challan.orderId) continue;
+  for (const challan of unmatchedChallans) {
     result.push({
       kind: "unmatched_challan",
       refId: challan.id,
@@ -407,7 +526,7 @@ function alerts(
   return result;
 }
 
-function totals(decoded: Decoded) {
+function totals(decoded: Decoded, dispatchedKg: number) {
   const sentKg = decoded.sends.reduce(
     (sum, record) => sum + record.totalNetKg,
     0,
@@ -420,15 +539,73 @@ function totals(decoded: Decoded) {
     (sum, record) => sum + record.totalRejectKg,
     0,
   );
-  const dispatchedKg = decoded.challans.reduce(
-    (sum, record) => sum + record.totalNetKg,
-    0,
-  );
   return {
     sentKg: roundKg3(sentKg),
     receivedKg: roundKg3(receivedKg),
     pendingKg: roundKg3(Math.max(0, sentKg - (receivedKg + receivedRejectKg))),
     dispatchedKg: roundKg3(dispatchedKg),
+  };
+}
+
+type ChallanSummary = {
+  dispatchedKg: number;
+  unmatched: UnmatchedChallan[];
+};
+
+async function readChallanSummary(
+  db: Database,
+  companyId: string,
+  criteria: AnalysisFilter,
+): Promise<ChallanSummary> {
+  const validChallan = and(
+    eq(operationRecords.kind, "challan"),
+    eq(operationRecords.companyId, companyId),
+    isNull(operationRecords.deletedAt),
+    criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
+    criteria.last ? lte(operationRecords.date, criteria.last) : undefined,
+    sql`json_valid(${operationRecords.data}) = 1`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.challanNo')) = 'STRING'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.challanType')) = 'STRING'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.challanType')) <> 'custom'`,
+  );
+  const [sumRows, unmatchedRows] = await Promise.all([
+    db
+      .select({
+        dispatchedKg:
+          sql<number>`coalesce(sum(cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)), 0)`
+            .mapWith(Number)
+            .as("dispatched_kg"),
+      })
+      .from(operationRecords)
+      .where(validChallan),
+    db
+      .select({
+        id: sql<string>`json_unquote(json_extract(${operationRecords.data}, '$.id'))`.as(
+          "challan_id",
+        ),
+        challanNo:
+          sql<string>`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`.as(
+            "challan_no",
+          ),
+        totalNetKg:
+          sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`
+            .mapWith(Number)
+            .as("total_net_kg"),
+      })
+      .from(operationRecords)
+      .where(
+        and(
+          validChallan,
+          sql`(json_extract(${operationRecords.data}, '$.orderId') is null or json_type(json_extract(${operationRecords.data}, '$.orderId')) = 'NULL' or json_unquote(json_extract(${operationRecords.data}, '$.orderId')) = '')`,
+        ),
+      )
+      .orderBy(asc(operationRecords.date), asc(operationRecords.id)),
+  ]);
+  return {
+    dispatchedKg: sumRows[0]?.dispatchedKg ?? 0,
+    unmatched: unmatchedRows,
   };
 }
 
@@ -438,8 +615,28 @@ export async function readAnalysis(
   criteria: AnalysisFilter,
 ): Promise<AnalysisResponse> {
   const tab: AnalysisTab = criteria.tab ?? "job_worker";
-
-  const rows = await db
+  const qWords = (criteria.q ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  const hasQuery = qWords.length > 0;
+  const safeWords = qWords.filter(safeSqlWord);
+  const jobWorkerCondition = criteria.jobWorker
+    ? sql`case when json_valid(${operationRecords.data}) = 1 then (${operationRecords.kind} = 'challan' or json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerId')) = ${criteria.jobWorker}) else 0 end`
+    : undefined;
+  const qConditions = safeWords.map((word) =>
+    guardedJson(operationSearchCondition(word)),
+  );
+  const baseWhere = and(
+    eq(operationRecords.companyId, companyId),
+    isNull(operationRecords.deletedAt),
+    criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
+    criteria.last ? lte(operationRecords.date, criteria.last) : undefined,
+    jobWorkerCondition,
+    ...qConditions,
+  );
+  const rowsQuery = db
     .select({
       id: operationRecords.id,
       kind: operationRecords.kind,
@@ -449,25 +646,41 @@ export async function readAnalysis(
     .from(operationRecords)
     .where(
       and(
-        eq(operationRecords.companyId, companyId),
-        isNull(operationRecords.deletedAt),
-        inArray(operationRecords.kind, [...OPERATION_KINDS]),
-        criteria.first ? gte(operationRecords.date, criteria.first) : undefined,
-        criteria.last ? lte(operationRecords.date, criteria.last) : undefined,
+        baseWhere,
+        hasQuery
+          ? inArray(operationRecords.kind, [...OPERATION_KINDS])
+          : inArray(operationRecords.kind, [
+              "job_work_send",
+              "job_work_receive",
+            ]),
       ),
     )
     .orderBy(asc(operationRecords.date), asc(operationRecords.id));
 
-  const decoded = filterRecords(decodeRows(rows), criteria);
-  const balances = jobWorkerBalances(decoded);
+  const rowsPromise = (async () => rowsQuery)();
+  const [rows, flows, challanSummary] = await Promise.all([
+    rowsPromise,
+    tab === "order_flow"
+      ? orderFlows(db, companyId, criteria)
+      : Promise.resolve<OrderFlowRow[]>([]),
+    hasQuery
+      ? Promise.resolve<ChallanSummary | undefined>(undefined)
+      : readChallanSummary(db, companyId, criteria),
+  ]);
 
-  const flows =
-    tab === "order_flow" ? await orderFlows(db, companyId, criteria) : [];
+  const decoded = filterRecords(decodeRows(rows), criteria);
+  const unmatchedChallans = hasQuery
+    ? decoded.challans.filter((challan) => !challan.orderId)
+    : (challanSummary?.unmatched ?? []);
+  const dispatchedKg = hasQuery
+    ? decoded.challans.reduce((sum, record) => sum + record.totalNetKg, 0)
+    : (challanSummary?.dispatchedKg ?? 0);
+  const balances = jobWorkerBalances(decoded);
   return analysisResponseSchema.parse({
     tab,
     jobWorkerRows: tab === "job_worker" ? balances : [],
     orderFlowRows: flows,
-    alerts: alerts(decoded, balances),
-    totals: totals(decoded),
+    alerts: alerts(decoded, balances, unmatchedChallans),
+    totals: totals(decoded, dispatchedKg),
   });
 }

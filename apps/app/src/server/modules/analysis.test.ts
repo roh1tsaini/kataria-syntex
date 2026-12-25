@@ -8,7 +8,11 @@ import {
 import { readAnalysis } from "./analysis";
 
 type Row = Record<string, string | number | null>;
-type Step = { query: RegExp; rows?: Row[] };
+type Step = {
+  query: RegExp;
+  rows?: Row[];
+  inspect?: (query: string) => void;
+};
 
 function database(steps: Step[]) {
   let cursor = 0;
@@ -30,6 +34,7 @@ function database(steps: Step[]) {
       const step = steps[cursor++];
       if (!step) throw new Error(`Unexpected query: ${query}`);
       expect(query).toMatch(step.query);
+      step.inspect?.(query);
       const rows = step.rows ?? [];
       const rawSelect =
         /^select (?:distinct )?(.+?) from /is.exec(query)?.[1] ?? "";
@@ -64,7 +69,16 @@ function database(steps: Step[]) {
                 : String(value);
             }),
           ),
-          types: fields.map((name) => ({ name, type: "VARCHAR" })),
+          types: fields.map((name) => {
+            const camel = name.replace(/_([a-z])/g, (_, ch: string) =>
+              ch.toUpperCase(),
+            );
+            const sample = rows[0]?.[name] ?? rows[0]?.[camel];
+            return {
+              name,
+              type: typeof sample === "number" ? "DOUBLE" : "VARCHAR",
+            };
+          }),
           rowsAffected: 0,
         },
         { headers: { "TiDB-Session": "analysis-test-session" } },
@@ -166,6 +180,20 @@ function operationRecord(id: string, kind: string, data: unknown): Row {
   return { id, kind, date: "2026-12-10", data: JSON.stringify(data) };
 }
 
+/** The challan aggregate and unmatched-challan reads that follow the main rows. */
+function challanSummarySteps(dispatchedKg = 0, unmatched: Row[] = []): Step[] {
+  return [
+    {
+      query: /^select .* from `operation_records`/,
+      rows: [{ dispatched_kg: dispatchedKg }],
+    },
+    {
+      query: /^select .* from `operation_records`/,
+      rows: unmatched,
+    },
+  ];
+}
+
 describe("readAnalysis", () => {
   test("balances sent versus received per worker, lot, denier and shade", async () => {
     const fixture = database([
@@ -184,6 +212,7 @@ describe("readAnalysis", () => {
           ),
         ],
       },
+      ...challanSummarySteps(),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -312,6 +341,7 @@ describe("readAnalysis", () => {
             ),
           ],
         },
+        ...challanSummarySteps(),
       ]);
       const result = await readAnalysis(fixture.db, "company", {
         tab: "job_worker",
@@ -406,6 +436,7 @@ describe("readAnalysis", () => {
           ),
         ],
       },
+      ...challanSummarySteps(),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -467,6 +498,7 @@ describe("readAnalysis", () => {
           ),
         ],
       },
+      ...challanSummarySteps(),
     ]);
     const result = await readAnalysis(fixture.db, "company", {
       tab: "job_worker",
@@ -478,6 +510,230 @@ describe("readAnalysis", () => {
     expect(
       result.alerts.find((alert) => alert.kind === "pending_job_work")?.message,
     ).toContain("Process loss");
+    fixture.done();
+  });
+
+  test("reads challan totals and unmatched challans from SQL without loading every challan", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          operationRecord(
+            "send-1",
+            "job_work_send",
+            sendRow({ date: istDaysAgo(2) }),
+          ),
+          operationRecord(
+            "receive-1",
+            "job_work_receive",
+            receiveRow({ date: istDaysAgo(1) }),
+          ),
+        ],
+        inspect: (query) => {
+          expect(query).toContain("'job_work_send'");
+          expect(query).toContain("'job_work_receive'");
+          expect(query).not.toContain("'challan'");
+        },
+      },
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [{ dispatched_kg: 30.5 }],
+        inspect: (query) => {
+          expect(query).toContain("$.challanType");
+          expect(query).toContain("<> 'custom'");
+          expect(query).toContain("json_valid");
+        },
+      },
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [{ challan_id: "ch-1", challan_no: "DC1-7", total_net_kg: 30.5 }],
+        inspect: (query) => {
+          expect(query).toContain("$.orderId");
+          expect(query).toContain("json_type");
+        },
+      },
+    ]);
+    const result = await readAnalysis(fixture.db, "company", {
+      tab: "job_worker",
+    });
+    expect(result.totals.dispatchedKg).toBe(30.5);
+    expect(result.alerts).toContainEqual({
+      kind: "unmatched_challan",
+      refId: "ch-1",
+      refNo: "DC1-7",
+      message: "Challan DC1-7 has no order link.",
+      netKg: 30.5,
+    });
+    fixture.done();
+  });
+
+  test("pushes the job worker filter into SQL while keeping the JavaScript filter authoritative", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          operationRecord(
+            "send-1",
+            "job_work_send",
+            sendRow({ date: istDaysAgo(2) }),
+          ),
+          operationRecord(
+            "send-2",
+            "job_work_send",
+            sendRow({
+              id: "send-2",
+              sendNo: "JW1-2",
+              jobWorkerId: "worker-2",
+              jobWorkerName: "Other Dyers",
+              date: istDaysAgo(1),
+            }),
+          ),
+        ],
+        inspect: (query) => {
+          expect(query).toContain("$.jobWorkerId");
+          expect(query).toContain("'worker-1'");
+          expect(query).toContain("json_valid");
+        },
+      },
+      ...challanSummarySteps(),
+    ]);
+    const result = await readAnalysis(fixture.db, "company", {
+      tab: "job_worker",
+      jobWorker: "worker-1",
+    });
+    expect(result.jobWorkerRows).toHaveLength(1);
+    expect(result.jobWorkerRows[0]?.jobWorkerId).toBe("worker-1");
+    fixture.done();
+  });
+
+  test("pushes safe query words into SQL and keeps the exact JavaScript filter", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [
+          operationRecord(
+            "send-1",
+            "job_work_send",
+            sendRow({ date: istDaysAgo(2) }),
+          ),
+          operationRecord(
+            "send-2",
+            "job_work_send",
+            sendRow({
+              id: "send-2",
+              sendNo: "JW1-2",
+              date: istDaysAgo(1),
+              rows: [
+                {
+                  key: "row-1",
+                  boxNo: "B-1",
+                  lotNo: "L2",
+                  denier: "100D",
+                  colorId: null,
+                  colorLabel: "",
+                  bags: "1",
+                  cones: "10",
+                  grossKg: "20",
+                  lessKg: "0",
+                },
+              ],
+            }),
+          ),
+        ],
+        inspect: (query) => {
+          expect(query).toContain("case when json_valid");
+          expect(query).toContain("instr(lower");
+          expect(query).toContain("'l1'");
+        },
+      },
+    ]);
+    const result = await readAnalysis(fixture.db, "company", {
+      tab: "job_worker",
+      q: "l1",
+    });
+    expect(result.jobWorkerRows).toHaveLength(1);
+    expect(result.jobWorkerRows[0]?.lotNo).toBe("L1");
+    fixture.done();
+  });
+
+  test("order flow hydrates only SQL-matching orders and skips the separate party read", async () => {
+    const order = {
+      id: "order-1",
+      company_id: "company",
+      number: 1,
+      date: "2026-12-01",
+      due_date: null,
+      party_id: "party-1",
+      delivery_location_id: null,
+      delivery_location_name: null,
+      delivery_location_address: null,
+      notes: null,
+      status: "open",
+      status_reason: null,
+      status_changed_at: null,
+      revision: 1,
+      created_by: "user",
+      created_at: timestamp,
+      updated_at: timestamp,
+      deleted_at: null,
+      name: "Customer",
+    };
+    const line = {
+      id: "line-1",
+      order_id: "order-1",
+      position: 0,
+      denier: "100D",
+      color_id: null,
+      job_worker_id: null,
+      target_kg: 100,
+      target_cones: 10,
+      notes: null,
+      status: "open",
+      status_reason: null,
+      status_changed_at: null,
+      created_at: timestamp,
+      updated_at: timestamp,
+      joined_color_id: null,
+      joined_color_name: null,
+      joined_job_worker_name: null,
+    };
+    const fixture = database([
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [],
+      },
+      {
+        query: /^select .* from `orders`/,
+        rows: [order],
+        inspect: (query) => {
+          expect(query).toContain("left join `parties`");
+          expect(query).toContain("instr(lower");
+          expect(query).toContain("'customer'");
+          expect(query).toContain("exists");
+        },
+      },
+      {
+        query: /^select .* from `order_lines`/,
+        rows: [line],
+      },
+      {
+        query: /^select .* from `operation_records`/,
+        rows: [],
+      },
+    ]);
+    const result = await readAnalysis(fixture.db, "company", {
+      tab: "order_flow",
+      q: "customer",
+    });
+    expect(result.orderFlowRows).toEqual([
+      expect.objectContaining({
+        orderId: "order-1",
+        orderNumber: 1,
+        partyName: "Customer",
+        orderedKg: 100,
+        orderedCones: 10,
+      }),
+    ]);
     fixture.done();
   });
 });

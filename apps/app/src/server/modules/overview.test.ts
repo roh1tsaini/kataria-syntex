@@ -200,21 +200,56 @@ function jobWorkLaneHandler(
   extra?: (query: string) => SqlRecord[] | undefined,
 ) {
   return (query: string): SqlRecord[] => {
-    // Full-row send read: the select lists every operation_records column.
+    // Minimal send read for the pending split: only the fields the credit
+    // math reads travel for the whole matching set.
     if (
       query.includes("`operation_records`.`kind` = 'job_work_send'") &&
-      query.startsWith("select `id`") &&
+      query.includes("$.totalNetKg") &&
+      query.includes("json_valid") &&
       !query.includes("count(*)")
-    )
-      return sends;
-    // Receive read for the split: selects only the data payload.
+    ) {
+      return sends.map((row) => {
+        const record = JSON.parse(String(row.data)) as {
+          id: string;
+          date: string;
+          totalNetKg: number;
+          totalCones: number;
+          closedManually?: boolean;
+        };
+        return {
+          id: row.id,
+          send_id: record.id,
+          send_date: record.date,
+          total_net_kg: record.totalNetKg,
+          total_cones: record.totalCones,
+          closed_manually: record.closedManually ? 1 : 0,
+        };
+      });
+    }
+    // Receive read for the split: only receives naming a matching send.
     if (
       query.includes("`operation_records`.`kind` = 'job_work_receive'") &&
-      query.startsWith("select `data`") &&
-      !query.includes("count(*)") &&
-      !query.includes("operation_box_links")
+      query.includes("json_contains") &&
+      !query.includes("count(*)")
     )
-      return receives.map((r) => ({ data: r.data }));
+      return receives.map((r) => ({ id: r.id, data: r.data }));
+    // Full rows for the page alone, fetched by row id after pagination.
+    if (
+      query.includes("`operation_records`.`kind` = 'job_work_send'") &&
+      query.includes("`operation_records`.`id` in (") &&
+      !query.includes("count(*)")
+    ) {
+      const listed =
+        /`operation_records`\.`id` in \(([^)]*)\)/.exec(query)?.[1] ?? "";
+      const ids = [...listed.matchAll(/'((?:[^']|'')*)'/g)].map((match) =>
+        (match[1] ?? "").replace(/''/g, "'"),
+      );
+      const byId = new Map(sends.map((row) => [String(row.id), row]));
+      return ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [row] : [];
+      });
+    }
     if (extra) {
       const rows = extra(query);
       if (rows) return rows;
@@ -335,6 +370,61 @@ describe("readOverview", () => {
         records: [expect.objectContaining({ id: "send-b" })],
       },
     });
+  });
+
+  test("the job work lane reads minimal send fields, linked receives and only the page rows", async () => {
+    const scope = "s".repeat(43);
+    const sends = [
+      sendFixture("send-1", { date: "2099-12-01" }),
+      sendFixture("send-2", { date: "2099-12-03" }),
+      sendFixture("send-closed", {
+        date: "2099-12-04",
+        closedManually: true,
+      }),
+    ];
+    const receives = [
+      receiveFixture("recv-1", ["send-1"]),
+      receiveFixture("recv-unlinked", []),
+    ];
+    const { db, queries } = makeMockDb(jobWorkLaneHandler(sends, receives));
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
+      scope,
+    );
+    expect(result).toMatchObject({
+      lane: "job_work",
+      count: 1,
+      job_work: {
+        records: [
+          expect.objectContaining({
+            id: "send-2",
+            pendingKg: 20,
+            pendingStatus: "open",
+          }),
+        ],
+      },
+    });
+    // Minimal send fields, one linked-receive lookup and the page rows alone.
+    expect(queries).toHaveLength(3);
+    const minimal = queries.find(
+      (query) => query.includes("$.totalNetKg") && query.includes("json_valid"),
+    );
+    expect(minimal).toContain("$.totalCones");
+    expect(minimal).toContain("closedManually");
+    expect(minimal).not.toMatch(/^select `id`, `kind`/);
+    const receiveQuery = queries.find((query) =>
+      query.includes("job_work_receive"),
+    );
+    expect(receiveQuery).toContain("json_contains");
+    expect(receiveQuery).toContain("'send-1'");
+    expect(receiveQuery).toContain("'send-2'");
+    const pageQuery = queries.find((query) =>
+      query.includes("`operation_records`.`id` in ("),
+    );
+    expect(pageQuery).toContain("'send-2'");
+    expect(pageQuery).not.toContain("'send-1'");
   });
 
   test("the home response fills the job work summary beside stock lanes", async () => {
