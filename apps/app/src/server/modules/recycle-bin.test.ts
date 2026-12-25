@@ -47,45 +47,24 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
       queries.push(queryText);
       const rows = handler(queryText);
       const fields = splitSelectFields(queryText);
-      const isCount =
-        queryText.includes("count(*)") && !queryText.includes("`order_lines`");
       return Response.json(
         {
           rows: rows.map((row) =>
-            isCount
-              ? [row.total, row.count].map((v) =>
-                  v === undefined || v === null ? null : String(v),
-                )
-              : fields.map((field, colIdx) => {
-                  const camel = field.replace(/_([a-z])/g, (_, ch: string) =>
-                    ch.toUpperCase(),
-                  );
-                  let value =
-                    row[field] ??
-                    row[camel] ??
-                    (fields.length === 1 ? Object.values(row)[0] : undefined);
-                  if (
-                    value === undefined &&
-                    queryText.includes("from `orders`") &&
-                    colIdx === 5
-                  ) {
-                    value = row.lineCount;
-                  }
-                  return value === undefined || value === null
-                    ? null
-                    : String(value);
-                }),
+            fields.map((field) => {
+              const camel = field.replace(/_([a-z])/g, (_, ch: string) =>
+                ch.toUpperCase(),
+              );
+              const value = row[field] ?? row[camel];
+              return value === undefined || value === null
+                ? null
+                : String(value);
+            }),
           ),
-          types: (isCount ? ["total", "count"] : fields).map((name, colIdx) => {
+          types: fields.map((name) => {
             const camel = name.replace(/_([a-z])/g, (_, ch: string) =>
               ch.toUpperCase(),
             );
-            const sample =
-              rows[0]?.[name] ??
-              rows[0]?.[camel] ??
-              (queryText.includes("from `orders`") && colIdx === 5
-                ? rows[0]?.lineCount
-                : undefined);
+            const sample = rows[0]?.[name] ?? rows[0]?.[camel];
             return {
               name,
               type: typeof sample === "number" ? "DOUBLE" : "VARCHAR",
@@ -101,9 +80,15 @@ function makeMockDb(handler: (query: string) => SqlRecord[]) {
 }
 
 function emptyMasterReply(query: string): SqlRecord[] | null {
+  if (
+    query.includes("from `operation_records`") ||
+    query.includes("from `orders`") ||
+    query.includes("from `color_recipes`")
+  )
+    return null;
   if (!/from `(companies|parties|qualities|colors|tare_items)`/.test(query))
     return null;
-  return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+  return [{ total: 0, count: 0 }];
 }
 
 describe("listRecycleBinPage", () => {
@@ -167,23 +152,12 @@ describe("listRecycleBinPage", () => {
     const { db, queries } = makeMockDb((query) => {
       const masterReply = emptyMasterReply(query);
       if (masterReply) return masterReply;
-      if (query.includes("limit 51") && query.includes("from `orders`"))
-        return orderRows;
-      if (query.includes("count(*)") && query.includes("from `orders`"))
-        return [{ total: 40, count: 35 }];
-      if (
-        query.includes("limit 51") &&
-        query.includes("from `operation_records`")
-      )
-        return operationRows;
-      if (
-        query.includes("count(*)") &&
-        query.includes("from `operation_records`")
-      )
-        return [{ total: 30, count: 25 }];
-      if (query.includes("count(*)") && query.includes("from `color_recipes`"))
+      if (query.includes("from `orders`"))
+        return orderRows.map((row) => ({ ...row, total: 40, count: 35 }));
+      if (query.includes("from `operation_records`"))
+        return operationRows.map((row) => ({ ...row, total: 30, count: 25 }));
+      if (query.includes("from `color_recipes`"))
         return [{ total: 0, count: 0 }];
-      if (query.includes("from `color_recipes`")) return [];
       throw new Error(`Unexpected query: ${query}`);
     });
 
@@ -225,6 +199,37 @@ describe("listRecycleBinPage", () => {
   });
 });
 
+describe("recycle bin round trips", () => {
+  test("combines rows and counts into one query per table", async () => {
+    const scope = "s".repeat(43);
+    const now = new Date("2026-11-26T12:00:00.000Z");
+    const { db, queries } = makeMockDb((query) => {
+      const masterReply = emptyMasterReply(query);
+      if (masterReply) return masterReply;
+      if (query.includes("from `orders`")) return [{ total: 0, count: 0 }];
+      if (query.includes("from `operation_records`"))
+        return [{ total: 0, count: 0 }];
+      if (query.includes("from `color_recipes`"))
+        return [{ total: 0, count: 0 }];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+    const page = await listRecycleBinPage(
+      db,
+      recycleBinCriteriaSchema.parse({ company: "company-1" }),
+      scope,
+      undefined,
+      now,
+    );
+    expect(page.items).toEqual([]);
+    expect(page.summary).toEqual({ count: 0, total: 0 });
+    expect(queries).toHaveLength(8);
+    for (const query of queries) {
+      expect(query).toContain("count(*)");
+      expect(query).toContain("limit 51");
+    }
+  });
+});
+
 describe("job work recycle items", () => {
   test("lists binned job work sends with the operation records query", async () => {
     const scope = "s".repeat(43);
@@ -263,14 +268,7 @@ describe("job work recycle items", () => {
     const { db, queries } = makeMockDb((query) => {
       const masterReply = emptyMasterReply(query);
       if (masterReply) return masterReply;
-      if (query.includes("from `orders`") && query.includes("count(*)"))
-        return [{ total: 0, count: 0 }];
-      if (query.includes("from `orders`")) return [];
-      if (
-        query.includes("from `operation_records`") &&
-        query.includes("count(*)")
-      )
-        return [{ total: 1, count: 1 }];
+      if (query.includes("from `orders`")) return [{ total: 0, count: 0 }];
       if (query.includes("from `operation_records`"))
         return [
           {
@@ -279,11 +277,12 @@ describe("job work recycle items", () => {
             companyName: "Kataria Syntex",
             data: JSON.stringify(send),
             deletedAt: "2026-11-25T08:00:00.000Z",
+            total: 1,
+            count: 1,
           },
         ];
-      if (query.includes("from `color_recipes`") && query.includes("count(*)"))
+      if (query.includes("from `color_recipes`"))
         return [{ total: 0, count: 0 }];
-      if (query.includes("from `color_recipes`")) return [];
       throw new Error(`Unexpected query: ${query}`);
     });
     const page = await listRecycleBinPage(
@@ -299,10 +298,8 @@ describe("job work recycle items", () => {
       id: "send-1",
       title: "JW1-1 · Shree Dyers",
     });
-    const opQuery = queries.find(
-      (query) =>
-        query.includes("from `operation_records`") &&
-        !query.includes("count(*)"),
+    const opQuery = queries.find((query) =>
+      query.includes("from `operation_records`"),
     );
     expect(opQuery).toContain("'job_work_send'");
     expect(opQuery).toContain("'job_work_receive'");
@@ -334,12 +331,11 @@ describe("color recipe recycle items", () => {
     const { db, queries } = makeMockDb((query) => {
       const masterReply = emptyMasterReply(query);
       if (masterReply) return masterReply;
-      if (query.includes("from `color_recipes`") && query.includes("count(*)"))
-        return [{ total: 2, count: 1 }];
-      if (query.includes("from `color_recipes`")) return recipeRows;
-      if (query.includes("count(*)")) return [{ total: 0, count: 0 }];
-      if (query.includes("from `orders`")) return [];
-      if (query.includes("from `operation_records`")) return [];
+      if (query.includes("from `color_recipes`"))
+        return recipeRows.map((row) => ({ ...row, total: 2, count: 1 }));
+      if (query.includes("from `orders`")) return [{ total: 0, count: 0 }];
+      if (query.includes("from `operation_records`"))
+        return [{ total: 0, count: 0 }];
       throw new Error(`Unexpected query: ${query}`);
     });
 
@@ -379,9 +375,8 @@ describe("color recipe recycle items", () => {
     ]);
     expect(page.summary).toEqual({ count: 1, total: 2 });
 
-    const recipeQuery = queries.find(
-      (query) =>
-        query.includes("from `color_recipes`") && !query.includes("count(*)"),
+    const recipeQuery = queries.find((query) =>
+      query.includes("from `color_recipes`"),
     );
     expect(recipeQuery).toContain("left join `qualities`");
     expect(recipeQuery).toContain("left join `colors`");
@@ -417,10 +412,7 @@ describe("color recipe recycle items", () => {
     );
     const cursorRecipeQuery = queries
       .slice(beforeCursorCount)
-      .find(
-        (query) =>
-          query.includes("from `color_recipes`") && !query.includes("count(*)"),
-      );
+      .find((query) => query.includes("from `color_recipes`"));
     expect(cursorRecipeQuery).toContain("150/48 · maroon");
   });
 });
@@ -489,16 +481,17 @@ describe("firm scoping in the recycle bin", () => {
       if (masterReply) return masterReply;
       const firmA = query.includes("'firm-a'");
       if (query.includes("from `orders`")) {
-        if (query.includes("limit 51")) return firmA ? [orderRow] : [];
-        return [firmA ? { total: 1, count: 1 } : { total: 0, count: 0 }];
+        return firmA
+          ? [{ ...orderRow, total: 1, count: 1 }]
+          : [{ total: 0, count: 0 }];
       }
       if (query.includes("from `operation_records`")) {
-        if (query.includes("limit 51")) return firmA ? [operationRow] : [];
-        return [firmA ? { total: 1, count: 1 } : { total: 0, count: 0 }];
+        return firmA
+          ? [{ ...operationRow, total: 1, count: 1 }]
+          : [{ total: 0, count: 0 }];
       }
       if (query.includes("from `color_recipes`")) {
-        if (query.includes("limit 51")) return [recipeRow];
-        return [{ total: 1, count: 1 }];
+        return [{ ...recipeRow, total: 1, count: 1 }];
       }
       throw new Error(`Unexpected query: ${query}`);
     });
@@ -589,17 +582,17 @@ describe("master recycle items", () => {
     };
     const { db, queries } = makeMockDb((query) => {
       if (query.includes("from `color_recipes`")) {
-        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+        return [{ total: 0, count: 0 }];
       }
       if (query.includes("from `orders`")) {
-        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+        return [{ total: 0, count: 0 }];
       }
       if (query.includes("from `operation_records`")) {
-        return query.includes("count(*)") ? [{ total: 0, count: 0 }] : [];
+        return [{ total: 0, count: 0 }];
       }
       for (const [table, rows] of Object.entries(rowsByTable)) {
         if (query.includes(`from \`${table}\``)) {
-          return query.includes("count(*)") ? [{ total: 1, count: 1 }] : rows;
+          return rows.map((row) => ({ ...row, total: 1, count: 1 }));
         }
       }
       throw new Error(`Unexpected query: ${query}`);

@@ -372,163 +372,281 @@ export async function listRecycleBinPage(
         table.deletedAt,
         table.id,
       );
-      const [rows, counts] = await Promise.all([
-        db
-          .select({
-            id: table.id,
-            name: table.name,
-            description: descSelect,
-            deletedAt: table.deletedAt,
-          })
-          .from(table)
-          .where(and(base, masterCriteria, masterCursor))
-          .orderBy(
-            ...tableOrder(
-              criteria.sort,
-              criteria.direction,
-              reverse,
-              titleLower,
-              table.deletedAt,
-              table.id,
-            ),
-          )
-          .limit(REGISTER_BATCH + 1),
-        db
-          .select({
-            total: count(),
-            count: masterCriteria
-              ? sql<number>`count(case when ${masterCriteria} then 1 end)`.mapWith(
-                  Number,
-                )
-              : count(),
-          })
-          .from(table)
-          .where(base),
-      ]);
-      return { kind, rows, counts };
+      const counts = db
+        .select({
+          total: sql<number>`count(*)`.mapWith(Number).as("total"),
+          count:
+            sql<number>`count(case when ${masterCriteria ?? sql`1 = 1`} then 1 end)`
+              .mapWith(Number)
+              .as("count"),
+        })
+        .from(table)
+        .where(base)
+        .as("counts");
+      const page = db
+        .select({
+          id: table.id,
+          name: table.name,
+          description: descSelect,
+          deletedAt: table.deletedAt,
+        })
+        .from(table)
+        .where(and(base, masterCriteria, masterCursor))
+        .orderBy(
+          ...tableOrder(
+            criteria.sort,
+            criteria.direction,
+            reverse,
+            titleLower,
+            table.deletedAt,
+            table.id,
+          ),
+        )
+        .limit(REGISTER_BATCH + 1)
+        .as("page");
+      const combined = await db
+        .select({
+          total: counts.total,
+          count: counts.count,
+          id: page.id,
+          name: page.name,
+          description: page.description,
+          deletedAt: page.deletedAt,
+        })
+        .from(counts)
+        .leftJoin(page, sql`true`);
+      const rows = combined.flatMap((row) =>
+        row.id === null
+          ? []
+          : [
+              {
+                id: row.id,
+                name: row.name!,
+                description: row.description,
+                deletedAt: row.deletedAt,
+              },
+            ],
+      );
+      const countsRows = combined[0]
+        ? [{ total: combined[0].total, count: combined[0].count }]
+        : [{ total: 0, count: 0 }];
+      return { kind, rows, counts: countsRows };
     }),
   );
 
-  const [
-    orderRows,
-    orderCounts,
-    opRows,
-    opCounts,
-    recipeRows,
-    recipeCounts,
-    masterResults,
-  ] = await Promise.all([
-    db
-      .select({
-        id: orders.id,
-        number: orders.number,
-        partyName: parties.name,
-        date: orders.date,
-        deletedAt: orders.deletedAt,
-        lineCount: orderLineCountExpr.mapWith(Number),
-        companyName: companies.name,
-      })
-      .from(orders)
-      .innerJoin(parties, eq(parties.id, orders.partyId))
-      .leftJoin(companies, eq(companies.id, orders.companyId))
-      .where(and(ordersBase, ordersCriteria, ordersCursor))
-      .orderBy(
-        ...tableOrder(
-          criteria.sort,
-          criteria.direction,
-          reverse,
-          orderTitleLower,
-          orders.deletedAt,
-          orders.id,
-        ),
-      )
-      .limit(REGISTER_BATCH + 1),
-    db
-      .select({
-        total: count(),
-        count: ordersCriteria
-          ? sql<number>`count(case when ${ordersCriteria} then 1 end)`.mapWith(
-              Number,
-            )
-          : count(),
-      })
-      .from(orders)
-      .innerJoin(parties, eq(parties.id, orders.partyId))
-      .where(ordersBase),
-    // The bin only renders a title and a removal date, so the register
-    // payload and the timestamps it does not read stay in the table.
-    db
-      .select({
-        id: operationRecords.id,
-        kind: operationRecords.kind,
-        data: operationRecords.data,
-        deletedAt: operationRecords.deletedAt,
-        companyName: companies.name,
-      })
-      .from(operationRecords)
-      .leftJoin(companies, eq(companies.id, operationRecords.companyId))
-      .where(and(opsBase, opsCriteria, opsCursor))
-      .orderBy(
-        ...tableOrder(
-          criteria.sort,
-          criteria.direction,
-          reverse,
-          opTitleLower,
-          operationRecords.deletedAt,
-          operationRecords.id,
-        ),
-      )
-      .limit(REGISTER_BATCH + 1),
-    db
-      .select({
-        total: count(),
-        count: opsCriteria
-          ? sql<number>`count(case when ${opsCriteria} then 1 end)`.mapWith(
-              Number,
-            )
-          : count(),
-      })
-      .from(operationRecords)
-      .where(opsBase),
-    db
-      .select({
-        id: colorRecipes.id,
-        denier: sql<string>`${qualities.name}`.as("denier"),
-        colorName: sql<string>`${colors.name}`.as("color_name"),
-        note: colorRecipes.note,
-        swatchHex: colorRecipes.swatchHex,
-        deletedAt: colorRecipes.deletedAt,
-      })
-      .from(colorRecipes)
-      .leftJoin(qualities, eq(qualities.id, colorRecipes.qualityId))
-      .leftJoin(colors, eq(colors.id, colorRecipes.colorId))
-      .where(and(recipesBase, recipesCriteria, recipesCursor))
-      .orderBy(
-        ...tableOrder(
-          criteria.sort,
-          criteria.direction,
-          reverse,
-          recipeTitleLower,
-          colorRecipes.deletedAt,
-          colorRecipes.id,
-        ),
-      )
-      .limit(REGISTER_BATCH + 1),
-    db
-      .select({
-        total: count(),
-        count: recipesCriteria
-          ? sql<number>`count(case when ${recipesCriteria} then 1 end)`.mapWith(
-              Number,
-            )
-          : count(),
-      })
-      .from(colorRecipes)
-      .leftJoin(qualities, eq(qualities.id, colorRecipes.qualityId))
-      .leftJoin(colors, eq(colors.id, colorRecipes.colorId))
-      .where(recipesBase),
-    masterResultsPromise,
-  ]);
+  const orderCountsQuery = db
+    .select({
+      total: sql<number>`count(*)`.mapWith(Number).as("total"),
+      count:
+        sql<number>`count(case when ${ordersCriteria ?? sql`1 = 1`} then 1 end)`
+          .mapWith(Number)
+          .as("count"),
+    })
+    .from(orders)
+    .innerJoin(parties, eq(parties.id, orders.partyId))
+    .where(ordersBase)
+    .as("counts");
+  const orderPageQuery = db
+    .select({
+      id: orders.id,
+      number: orders.number,
+      partyName: sql<string>`${parties.name}`.as("party_name"),
+      date: orders.date,
+      deletedAt: orders.deletedAt,
+      lineCount: sql<number>`${orderLineCountExpr}`
+        .mapWith(Number)
+        .as("line_count"),
+      companyName: sql<string>`${companies.name}`.as("company_name"),
+    })
+    .from(orders)
+    .innerJoin(parties, eq(parties.id, orders.partyId))
+    .leftJoin(companies, eq(companies.id, orders.companyId))
+    .where(and(ordersBase, ordersCriteria, ordersCursor))
+    .orderBy(
+      ...tableOrder(
+        criteria.sort,
+        criteria.direction,
+        reverse,
+        orderTitleLower,
+        orders.deletedAt,
+        orders.id,
+      ),
+    )
+    .limit(REGISTER_BATCH + 1)
+    .as("page");
+  const orderCombinedQuery = db
+    .select({
+      total: orderCountsQuery.total,
+      count: orderCountsQuery.count,
+      id: orderPageQuery.id,
+      number: orderPageQuery.number,
+      partyName: orderPageQuery.partyName,
+      date: orderPageQuery.date,
+      deletedAt: orderPageQuery.deletedAt,
+      lineCount: orderPageQuery.lineCount,
+      companyName: orderPageQuery.companyName,
+    })
+    .from(orderCountsQuery)
+    .leftJoin(orderPageQuery, sql`true`);
+
+  const opCountsQuery = db
+    .select({
+      total: sql<number>`count(*)`.mapWith(Number).as("total"),
+      count:
+        sql<number>`count(case when ${opsCriteria ?? sql`1 = 1`} then 1 end)`
+          .mapWith(Number)
+          .as("count"),
+    })
+    .from(operationRecords)
+    .where(opsBase)
+    .as("counts");
+  const opPageQuery = db
+    .select({
+      id: operationRecords.id,
+      kind: operationRecords.kind,
+      data: operationRecords.data,
+      deletedAt: operationRecords.deletedAt,
+      companyName: sql<string>`${companies.name}`.as("company_name"),
+    })
+    .from(operationRecords)
+    .leftJoin(companies, eq(companies.id, operationRecords.companyId))
+    .where(and(opsBase, opsCriteria, opsCursor))
+    .orderBy(
+      ...tableOrder(
+        criteria.sort,
+        criteria.direction,
+        reverse,
+        opTitleLower,
+        operationRecords.deletedAt,
+        operationRecords.id,
+      ),
+    )
+    .limit(REGISTER_BATCH + 1)
+    .as("page");
+  const opCombinedQuery = db
+    .select({
+      total: opCountsQuery.total,
+      count: opCountsQuery.count,
+      id: opPageQuery.id,
+      kind: opPageQuery.kind,
+      data: opPageQuery.data,
+      deletedAt: opPageQuery.deletedAt,
+      companyName: opPageQuery.companyName,
+    })
+    .from(opCountsQuery)
+    .leftJoin(opPageQuery, sql`true`);
+
+  const recipeCountsQuery = db
+    .select({
+      total: sql<number>`count(*)`.mapWith(Number).as("total"),
+      count:
+        sql<number>`count(case when ${recipesCriteria ?? sql`1 = 1`} then 1 end)`
+          .mapWith(Number)
+          .as("count"),
+    })
+    .from(colorRecipes)
+    .leftJoin(qualities, eq(qualities.id, colorRecipes.qualityId))
+    .leftJoin(colors, eq(colors.id, colorRecipes.colorId))
+    .where(recipesBase)
+    .as("counts");
+  const recipePageQuery = db
+    .select({
+      id: colorRecipes.id,
+      denier: sql<string>`${qualities.name}`.as("denier"),
+      colorName: sql<string>`${colors.name}`.as("color_name"),
+      note: colorRecipes.note,
+      swatchHex: colorRecipes.swatchHex,
+      deletedAt: colorRecipes.deletedAt,
+    })
+    .from(colorRecipes)
+    .leftJoin(qualities, eq(qualities.id, colorRecipes.qualityId))
+    .leftJoin(colors, eq(colors.id, colorRecipes.colorId))
+    .where(and(recipesBase, recipesCriteria, recipesCursor))
+    .orderBy(
+      ...tableOrder(
+        criteria.sort,
+        criteria.direction,
+        reverse,
+        recipeTitleLower,
+        colorRecipes.deletedAt,
+        colorRecipes.id,
+      ),
+    )
+    .limit(REGISTER_BATCH + 1)
+    .as("page");
+  const recipeCombinedQuery = db
+    .select({
+      total: recipeCountsQuery.total,
+      count: recipeCountsQuery.count,
+      id: recipePageQuery.id,
+      denier: recipePageQuery.denier,
+      colorName: recipePageQuery.colorName,
+      note: recipePageQuery.note,
+      swatchHex: recipePageQuery.swatchHex,
+      deletedAt: recipePageQuery.deletedAt,
+    })
+    .from(recipeCountsQuery)
+    .leftJoin(recipePageQuery, sql`true`);
+
+  const [orderCombined, opCombined, recipeCombined, masterResults] =
+    await Promise.all([
+      orderCombinedQuery,
+      opCombinedQuery,
+      recipeCombinedQuery,
+      masterResultsPromise,
+    ]);
+
+  const orderRows = orderCombined.flatMap((row) =>
+    row.id === null
+      ? []
+      : [
+          {
+            id: row.id,
+            number: row.number!,
+            partyName: row.partyName!,
+            date: row.date!,
+            deletedAt: row.deletedAt,
+            lineCount: row.lineCount ?? 0,
+            companyName: row.companyName,
+          },
+        ],
+  );
+  const orderCounts = orderCombined[0]
+    ? [{ total: orderCombined[0].total, count: orderCombined[0].count }]
+    : [{ total: 0, count: 0 }];
+  const opRows = opCombined.flatMap((row) =>
+    row.id === null
+      ? []
+      : [
+          {
+            id: row.id,
+            kind: row.kind!,
+            data: row.data!,
+            deletedAt: row.deletedAt,
+            companyName: row.companyName,
+          },
+        ],
+  );
+  const opCounts = opCombined[0]
+    ? [{ total: opCombined[0].total, count: opCombined[0].count }]
+    : [{ total: 0, count: 0 }];
+  const recipeRows = recipeCombined.flatMap((row) =>
+    row.id === null
+      ? []
+      : [
+          {
+            id: row.id,
+            denier: row.denier!,
+            colorName: row.colorName,
+            note: row.note,
+            swatchHex: row.swatchHex,
+            deletedAt: row.deletedAt,
+          },
+        ],
+  );
+  const recipeCounts = recipeCombined[0]
+    ? [{ total: recipeCombined[0].total, count: recipeCombined[0].count }]
+    : [{ total: 0, count: 0 }];
 
   const candidates: RecycleItem[] = [];
   for (const row of orderRows) {
