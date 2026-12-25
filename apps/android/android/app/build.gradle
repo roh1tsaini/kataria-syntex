@@ -7,6 +7,10 @@ apply plugin: 'org.jetbrains.kotlin.android'
 // and local/dev builds don't need a keystore.
 def propsFile = rootProject.file('keystore.properties')
 
+// Demo builds install beside the production app: their own application id and
+// launcher label, pointed at the seeded demo API host.
+def demoBuild = (project.findProperty('DEMO_BUILD') ?: 'false').toString() == 'true'
+
 // App version comes from apps/app/package.json, the single source of truth
 // shared by the web build, Electron and this Android shell. The checked code
 // formula keeps each release number unique and increasing.
@@ -69,7 +73,7 @@ android {
     namespace = "com.katariasyntex.bizapp"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.katariasyntex.bizapp"
+        applicationId demoBuild ? "com.katariasyntex.bizapp.demo" : "com.katariasyntex.bizapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode APP_VERSION_CODE
@@ -79,7 +83,8 @@ android {
         // bakes as VITE_API_URL; a local build without it gets a placeholder so
         // the manifest still merges; the filter just matches nothing real.
         manifestPlaceholders = [
-            APP_HOST: APP_HOST_VALUE
+            APP_HOST: APP_HOST_VALUE,
+            appLabel: demoBuild ? "threads. demo" : "@string/app_name"
         ]
         // The same value reaches the installer plugin, which refuses to feed
         // the system installer an APK from any other origin.
