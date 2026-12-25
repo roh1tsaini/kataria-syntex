@@ -60,19 +60,41 @@ const loadSearchDialog = () =>
     DialogContent: module.DialogContent,
     DialogTitle: module.DialogTitle,
   }));
+type SearchDialogModule = Awaited<ReturnType<typeof loadSearchDialog>>;
+let searchDialogModule: SearchDialogModule | null = null;
+let searchDialogLoad: Promise<SearchDialogModule> | null = null;
+const loadSearchDialogOnce = () => {
+  if (searchDialogModule) return Promise.resolve(searchDialogModule);
+  return (searchDialogLoad ??= loadSearchDialog()
+    .then((module) => {
+      searchDialogModule = module;
+      return module;
+    })
+    .catch((error: unknown) => {
+      searchDialogLoad = null;
+      throw error;
+    }));
+};
 const Dialog = lazyRoute(() =>
-  loadSearchDialog().then((module) => ({ default: module.Dialog })),
+  loadSearchDialogOnce().then((module) => ({ default: module.Dialog })),
 );
 const DialogContent = lazyRoute(() =>
-  loadSearchDialog().then((module) => ({ default: module.DialogContent })),
+  loadSearchDialogOnce().then((module) => ({ default: module.DialogContent })),
 );
 const DialogTitle = lazyRoute(() =>
-  loadSearchDialog().then((module) => ({ default: module.DialogTitle })),
+  loadSearchDialogOnce().then((module) => ({ default: module.DialogTitle })),
 );
 
 /** Warms the wide Search dialog chunk before Search opens. */
-export function preloadSearchDialog(): void {
-  void loadSearchDialog().catch(() => {});
+export function preloadSearchDialog(): Promise<void> {
+  return Promise.all([
+    Dialog.preload(),
+    DialogContent.preload(),
+    DialogTitle.preload(),
+  ]).then(
+    () => undefined,
+    () => undefined,
+  );
 }
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -491,6 +513,9 @@ export function PageLauncher() {
     id: string;
     request: RouteSearchChoice;
   } | null>(null);
+  const [dialogReady, setDialogReady] = useState(
+    () => searchDialogModule !== null,
+  );
   const wideInputRef = useRef<HTMLInputElement>(null);
   const searchContext = useContext(SearchStateContext);
   if (current && currentId && retained?.id !== currentId) {
@@ -501,6 +526,23 @@ export function PageLauncher() {
     // Only clear on a viewport change, not on a normal close.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phone]);
+  // The wide dialog renders only once its module is in hand, so the first
+  // open paints on the same frame instead of waiting on a Suspense retry.
+  useEffect(() => {
+    if (phone) return;
+    if (!current) {
+      if (!dialogReady) setRetained(null);
+      return;
+    }
+    if (dialogReady || searchDialogModule) return;
+    let active = true;
+    void preloadSearchDialog().then(() => {
+      if (active) setDialogReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [phone, current, dialogReady]);
   const displayed =
     current && currentId ? { id: currentId, request: current } : retained;
   if (!displayed) return null;
@@ -533,6 +575,7 @@ export function PageLauncher() {
         state={state}
       />
     );
+  if (!dialogReady && !searchDialogModule) return null;
   return (
     <Suspense fallback={null}>
       <Dialog

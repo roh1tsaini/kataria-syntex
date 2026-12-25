@@ -342,9 +342,10 @@
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
-  --duration-morph-exit: 120ms;
+  --duration-morph-exit: 100ms;
   --duration-sheet-exit: 170ms;
   --duration-navigation: 220ms;
+  --duration-navigation-exit: 150ms;
   --duration-theme: 200ms;
   --duration-settings-anchor-flash: 1600ms;
   --delay-brand-char-open: 12ms;
@@ -1341,6 +1342,19 @@
      the surface curve it arrived on. A wide dialog states its own longer exit
      in primitives.css and a phone island states its own in sheet-motion.css, so
      neither reads this duration. */
+  transition-duration: var(--duration-morph-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+/* Base UI marks a closing popup with `data-closed` on the first exit frame,
+   before `data-ending-style` on some popups. Naming the exit duration on both
+   keeps the transition from starting on the open duration for a frame. */
+:is(
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+):is([data-ending-style], [data-closed]) {
   transition-duration: var(--duration-morph-exit);
   transition-timing-function: var(--ease-exit);
 }

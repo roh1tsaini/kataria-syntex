@@ -2091,7 +2091,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     "the drawer is pinned against the inline swipe transform",
   ).toContain("transform:none!important;");
   expect(tight(drawer), "the drawer only transitions its visibility").toContain(
-    "transition:visibilityvar(--duration-navigation)var(--ease-drawer);",
+    "transition:visibilityvar(--duration-navigation-exit)var(--ease-drawer);",
   );
   // The header holds the drawer's top edge on the popup, so the body below it
   // is the one scroll container and a focused row only has to clear the fade

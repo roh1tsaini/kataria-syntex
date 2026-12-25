@@ -394,7 +394,7 @@ test.describe("sheet motion across a resize during a pending save", () => {
       expect(exit.scale).toBeCloseTo(wideExit.scale, 2);
       expect(exit.top).toBeLessThan(exit.viewportHeight);
       expect(exit.surfaceDurations).toEqual([...wideExit.surfaceDurations]);
-      expect(exit.scrimDurations).toEqual([120]);
+      expect(exit.scrimDurations).toEqual([100]);
     });
 
     test(`${kind}: a pending save keeps the island travel when the CSS anchors it`, async ({

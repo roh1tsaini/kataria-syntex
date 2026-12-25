@@ -221,6 +221,10 @@ async function openCalculator(page: Page, phone: boolean) {
   } else {
     await (await sidebarCalculatorRow(page)).click();
     await expect(calculatorPanel(page)).toBeVisible();
+    // The panel arrives on a 180ms surface transition; wait for it to land so
+    // a test that measures or drags the frame starts from its resting box.
+    await expect(calculatorPanel(page)).toHaveCSS("opacity", "1");
+    await expect(calculatorPanel(page)).toHaveCSS("transform", "none");
   }
   const scope = calculator(page, phone);
   await expect(result(scope)).toBeVisible();
@@ -2772,8 +2776,8 @@ test("wide: the panel arrives on the surface curve and stays painted through its
   // The panel is still painted on the frame it starts leaving, and its opacity
   // and transform leave together over the shorter exit step on the exit curve.
   expect(leaving.exit.display).toBe("flex");
-  expect(opacity?.duration).toBe(120);
-  expect(transform?.duration).toBe(120);
+  expect(opacity?.duration).toBe(100);
+  expect(transform?.duration).toBe(100);
   expect(opacity?.easing).toBe(exitCurve);
   expect(transform?.easing).toBe(exitCurve);
   expect(opacity?.fromOpacity).toBe("1");
@@ -2782,7 +2786,7 @@ test("wide: the panel arrives on the surface curve and stays painted through its
   expect(transform?.toTransform).toBe("translateY(6px) scale(0.96)");
   // `display` is the discrete step that keeps the panel on the page: it is
   // listed with the exit step and `allow-discrete`, so it lands on none last.
-  expect(display?.duration).toBe(120);
+  expect(display?.duration).toBe(100);
   expect(display?.fromDisplay).toBe("flex");
   expect(display?.toDisplay).toBe("none");
   // The last painted frame of the exit: transparent, 6px low, behind 0.96 and

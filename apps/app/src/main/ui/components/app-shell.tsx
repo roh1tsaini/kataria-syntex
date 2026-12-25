@@ -1558,6 +1558,22 @@ function Shell({
   const floatingCalculator = !phone && supportsFloatingCalculator();
   /** The full-screen presentation, which is every open that does not float. */
   const calculatorPageOpen = calculatorOpen && !floatingCalculator;
+  // Warm the wide Search dialog and the Calculator presentation this shell
+  // opens once the page is idle, so the first open does not wait on a lazy
+  // chunk download. Phone Search lives in the shell bundle already.
+  useEffect(() => {
+    const warm = () => {
+      if (!phone) preloadSearchDialog();
+      if (floatingCalculator) prefetchCalculatorPanel();
+      else prefetchCalculatorPage();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(warm, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(warm, 200);
+    return () => window.clearTimeout(timer);
+  }, [phone, floatingCalculator]);
   // The Search launcher takes focus before the closing drawer finishes. The
   // Calculator page is an ordinary page of the shell, so the drawer stays modal
   // over it and keeps its usual Escape and focus behaviour; only the floating
@@ -1566,7 +1582,7 @@ function Shell({
   const drawerModal =
     choice.current === null && !(floatingCalculator && calculatorOpen);
   function openSearch(trigger?: HTMLElement | null) {
-    preloadSearchDialog();
+    if (!phone) preloadSearchDialog();
     if (hasPendingSave()) {
       toastError(PENDING_SAVE_BLOCK_COPY);
       return;
@@ -2331,6 +2347,9 @@ function Shell({
    */
   const runWorkShortcut = useEffectEvent(
     (shortcut: WorkShortcut, event: KeyboardEvent | null) => {
+      // Start the Search chunk on the key press itself, before the guards and
+      // the open path below decide whether the shortcut can run.
+      if (shortcut === "search" && !phone) preloadSearchDialog();
       // An open dialog owns the keyboard. The registry holds every dialog the
       // app primitives mount, so this walks the open ones instead of running a
       // document query and a layout read per keystroke. The search launcher

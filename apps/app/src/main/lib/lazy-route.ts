@@ -10,7 +10,12 @@
  * error with no asset URL falls back to one reload per tab session. Vite's
  * `vite:preloadError` path (main.tsx) uses this same guard.
  */
-import { lazy, type LazyExoticComponent } from "react";
+import {
+  createElement,
+  lazy,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 
 /** Per-tab-session marker: survives the reload, dies with the tab. */
 const RELOAD_KEY = "routes.chunkReloadFor";
@@ -72,23 +77,63 @@ type LazyRouteComponent = Parameters<typeof lazy>[0] extends () => Promise<{
   ? C
   : never;
 
+type RouteModule<T> = { default: T };
+type RouteCacheEntry<T> = {
+  loaded: T | null;
+  pending: Promise<RouteModule<T>> | null;
+};
+
+const routeCache = new WeakMap<
+  () => Promise<RouteModule<unknown>>,
+  RouteCacheEntry<unknown>
+>();
+
+function cacheFor<T extends LazyRouteComponent>(
+  load: () => Promise<RouteModule<T>>,
+): RouteCacheEntry<T> {
+  const key = load as () => Promise<RouteModule<unknown>>;
+  let entry = routeCache.get(key) as RouteCacheEntry<T> | undefined;
+  if (!entry) {
+    entry = { loaded: null, pending: null };
+    routeCache.set(key, entry as RouteCacheEntry<unknown>);
+  }
+  return entry;
+}
+
+/**
+ * A route component that renders synchronously once its chunk has loaded.
+ *
+ * `React.lazy` always suspends on the first render of a component instance,
+ * even when its chunk was preloaded, so a preloaded menu or dialog still paid
+ * a Suspense retry before it painted. This wrapper keeps the loaded component
+ * in a cache shared by every `lazyRoute` call for the same loader, so a
+ * preload warms the render instance too. A failed load clears the pending
+ * promise, so a fresh `lazyRoute` call retries the import.
+ */
 export function lazyRoute<T extends LazyRouteComponent>(
-  load: () => Promise<{ default: T }>,
-): LazyExoticComponent<T> & { preload: () => Promise<{ default: T }> } {
-  let pending: Promise<{ default: T }> | undefined;
-  const preload = () =>
-    (pending ??= load().catch((error: unknown) => {
-      pending = undefined;
-      throw error;
-    }));
-  return Object.assign(
-    lazy(() =>
-      preload().catch((error: unknown) => {
+  load: () => Promise<RouteModule<T>>,
+): ComponentType<ComponentProps<T>> & {
+  preload: () => Promise<RouteModule<T>>;
+} {
+  const entry = cacheFor(load);
+  const preload = () => {
+    if (entry.loaded) return Promise.resolve({ default: entry.loaded });
+    entry.pending ??= load()
+      .then((module) => {
+        entry.loaded = module.default;
+        return module;
+      })
+      .catch((error: unknown) => {
+        entry.pending = null;
         if (!reloadOnStaleChunk(error)) throw error;
         // Never resolves: the reload owns the document from here.
-        return new Promise<{ default: T }>(() => {});
-      }),
-    ),
-    { preload },
-  );
+        return new Promise<RouteModule<T>>(() => {});
+      });
+    return entry.pending;
+  };
+  function LazyRoute(props: ComponentProps<T>) {
+    if (entry.loaded) return createElement(entry.loaded, props);
+    throw preload();
+  }
+  return Object.assign(LazyRoute, { preload });
 }

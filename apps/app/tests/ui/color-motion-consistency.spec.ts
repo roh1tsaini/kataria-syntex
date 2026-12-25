@@ -293,7 +293,7 @@ test("shared motion tokens are the single authority for timing and easing", asyn
   expect(tokens.durations).toEqual({
     "--duration-fast": 100,
     "--duration-morph-open": 180,
-    "--duration-morph-exit": 120,
+    "--duration-morph-exit": 100,
     "--duration-navigation": 220,
     "--duration-theme": 200,
     "--duration-loading": 1000,

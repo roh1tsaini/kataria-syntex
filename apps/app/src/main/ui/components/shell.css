@@ -763,7 +763,7 @@
   background: var(--sidebar);
   color: var(--foreground);
   outline: none;
-  transition: visibility var(--duration-navigation) var(--ease-drawer);
+  transition: visibility var(--duration-navigation-exit) var(--ease-drawer);
 }
 /* The body takes the drawer's remaining height under the header and scrolls
    it. Its scrollbar chrome is hidden so no line is drawn down the drawer's
@@ -2846,6 +2846,24 @@
     scrollbar-gutter: auto;
     scroll-padding-top: var(--space-inline);
     scroll-padding-bottom: var(--shell-float-clearance);
+  }
+  /* Closing the drawer is a dismissal, not an arrival: the page, its dim, the
+     corner caps and the clipped header and scroll all return on the shorter
+     exit step, so the drawer lands faster than it opened. The selector covers
+     every closed state, including the settled rest state where no transition
+     runs. */
+  .app-shell-col:not([data-active]),
+  .app-shell-col:not([data-active])::after,
+  .app-shell-col:not([data-active]) .app-shell-corner,
+  .app-shell-root:not([data-drawer-open="true"]):not(
+      [data-drawer-swiping="opening"]
+    )
+    .mobile-shell-header,
+  .app-shell-root:not([data-drawer-open="true"]):not(
+      [data-drawer-swiping="opening"]
+    )
+    .shell-scroll {
+    transition-duration: var(--duration-navigation-exit);
   }
   @media (forced-colors: active) {
     .shell-scroll {
