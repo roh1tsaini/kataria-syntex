@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
+import { useDeferredOpen } from "@/ui/hooks/use-deferred-open";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import {
   SheetHostContext,
@@ -23,13 +24,19 @@ const DialogChoiceCloseContext = React.createContext<React.RefObject<
 function Dialog({
   onOpenChange,
   children,
+  open,
   ...props
 }: DialogPrimitive.Root.Props) {
+  // A dialog or sheet that mounts already open (a lazy action sheet, the
+  // master form, a loading island) would otherwise skip Base UI's
+  // `data-starting-style` frame and appear at rest with no enter motion.
+  const deferredOpen = useDeferredOpen(open === true);
   const closeChoice = React.useRef<(() => void) | null>(null);
   return (
     <DialogChoiceCloseContext.Provider value={closeChoice}>
       <DialogPrimitive.Root
         data-slot="dialog"
+        {...(open === undefined ? {} : { open: deferredOpen })}
         onOpenChange={(open, details) => {
           // A tap on the backdrop while a field choice fills the island only
           // goes back to the form; the form's draft stays.

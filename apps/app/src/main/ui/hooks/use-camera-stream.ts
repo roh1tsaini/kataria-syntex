@@ -236,7 +236,16 @@ export function useCameraStream({
           item.addEventListener("ended", onEnded, { once: true }),
         );
         if (autoColorControls) void requestAutoColorControls(track);
-        const candidate = videoRef.current;
+        // A dialog that mounts open can defer its popup by a frame, so the
+        // preview element may attach just after the stream resolves.
+        let candidate = videoRef.current;
+        for (let frame = 0; !candidate && !stopped && frame < 30; frame += 1) {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          );
+          candidate = videoRef.current;
+        }
+        if (stopped) return;
         if (!candidate) {
           fail(cameraError(null, alternativeRef.current));
           return;

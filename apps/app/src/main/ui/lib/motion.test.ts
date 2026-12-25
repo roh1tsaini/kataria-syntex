@@ -354,6 +354,59 @@ describe("planPageTransition", () => {
     ).toEqual({ kind: "pop", resetScroll: false });
   });
 
+  test("a masters form sheet is not a page layer on phone or wide", () => {
+    expect(
+      planPageTransition(
+        "/masters?list=company",
+        "/masters?list=company&task=form:demo-company",
+        phone,
+      ),
+    ).toBeNull();
+    expect(
+      planPageTransition(
+        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company",
+        phone,
+      ),
+    ).toBeNull();
+    expect(
+      planPageTransition(
+        "/masters?list=company",
+        "/masters?list=company&task=form",
+        phone,
+      ),
+    ).toBeNull();
+    expect(
+      planPageTransition(
+        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company&task=form:demo-party",
+        phone,
+      ),
+    ).toBeNull();
+    expect(
+      planPageTransition(
+        "/masters?list=company",
+        "/masters?list=company&task=form:demo-company",
+        wide,
+      ),
+    ).toBeNull();
+    expect(
+      planPageTransition(
+        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company",
+        wide,
+      ),
+    ).toBeNull();
+    // Leaving the register for another route is still a page change.
+    expect(
+      planPageTransition(
+        "/masters?list=company&task=form:demo-company",
+        "/orders",
+        phone,
+      ),
+    ).toEqual({ kind: "instant", resetScroll: true });
+  });
+
   test("reduced motion always swaps instantly", () => {
     expect(
       planPageTransition("/orders", "/challans", {
@@ -404,6 +457,28 @@ describe("parseTransitionLocation", () => {
       parseTransitionLocation("/?task=check:raw-1&sheet=order_status:ord-2")
         .depth,
     ).toBe(1);
+  });
+
+  test("a masters form task stays outside the page layers in both parsers", () => {
+    for (const href of [
+      "/masters?list=company&task=form:demo-company",
+      "/masters?list=company&task=form",
+      "/masters?list=company&task=form%3Ademo-company",
+      "/masters?list=company&ta%73k=form:demo-company",
+    ]) {
+      expect(parseTransitionLocation(href)).toEqual({
+        pathname: "/masters",
+        layerKey: "/masters|s=|t=",
+        depth: 0,
+      });
+    }
+    expect(
+      planPageTransition(
+        "/masters?list=company",
+        "/masters?list=company&ta%73k=form:demo-company",
+        { phone: true, reduced: false },
+      ),
+    ).toBeNull();
   });
 
   test("matches new URL on encoded dot-segments", () => {

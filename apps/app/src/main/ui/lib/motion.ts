@@ -212,10 +212,33 @@ export type TransitionLocation = {
   depth: number;
 };
 
+/**
+ * Task parts that open a dialog or sheet over the register instead of a page
+ * layer. The masters register opens its add and edit form as a sheet with
+ * `form` or `form:<id>`; the form is not a page of its own, so opening or
+ * closing it must never push or pop the page frame. Every other register's
+ * task parts (`new`, `detail:`, `edit:`, `view:`, `series`, `draft:`) stay
+ * page layers.
+ */
+function isOverlayTaskPart(pathname: string, part: string): boolean {
+  if (pathname !== "/masters") return false;
+  return part === "form" || part.startsWith("form:");
+}
+
+/** The task stack with overlay-only parts removed, so they never count as page layers. */
+function pageTask(pathname: string, task: string): string {
+  if (!task || pathname !== "/masters") return task;
+  return task
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "" && !isOverlayTaskPart(pathname, part))
+    .join(",");
+}
+
 function parseTransitionLocationFallback(href: string): TransitionLocation {
   const url = new URL(href, "http://localhost");
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
-  const task = url.searchParams.get("task")?.trim() ?? "";
+  const task = pageTask(pathname, url.searchParams.get("task")?.trim() ?? "");
   const entry = url.searchParams.get("entry")?.trim() ?? "";
   const section =
     pathname === "/settings"
@@ -280,7 +303,9 @@ function countTaskLayers(task: string, entry: string): number {
  * ordinary query parameter. Floating overlays that mirror their state in the
  * URL use `?sheet=` instead (`work-layers.ts`): it is outside the page-layer
  * parameters, so opening or closing a sheet never changes the depth and never
- * runs a push, pop or any other transition behind it.
+ * runs a push, pop or any other transition behind it. The masters form task
+ * parts (`form` and `form:<id>`) open the master form sheet over the register,
+ * so they are filtered out of the page layers the same way.
  */
 export function parseTransitionLocation(href: string): TransitionLocation {
   if (
@@ -353,10 +378,11 @@ export function parseTransitionLocation(href: string): TransitionLocation {
           if (amp === -1) break;
           pos = amp + 1;
         }
-        const depth = countTaskLayers(task, entry) + (section ? 1 : 0);
+        const layers = pageTask(pathname, task);
+        const depth = countTaskLayers(layers, entry) + (section ? 1 : 0);
         return {
           pathname,
-          layerKey: `${pathname}|s=${section}|t=${task || entry}`,
+          layerKey: `${pathname}|s=${section}|t=${layers || entry}`,
           depth,
         };
       } catch {

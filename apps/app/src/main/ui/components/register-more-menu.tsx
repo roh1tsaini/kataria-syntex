@@ -5,6 +5,7 @@ import { Ellipsis } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
+import { useDeferredOpen } from "@/ui/hooks/use-deferred-open";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import type { RegisterAction } from "@/ui/components/register-card";
 
@@ -81,6 +82,9 @@ export function RegisterMoreMenu({
   const [open, setOpen] = useState(defaultOpen);
   const [sheetMounted, setSheetMounted] = useState(defaultOpen);
   const pendingOpen = useRef(false);
+  // The lazy chunk mounts this menu already open; the wide menu takes the
+  // same closed frame the phone sheet gets from Dialog so its enter runs.
+  const menuOpen = useDeferredOpen(!phone && open);
 
   // Mount the phone action sheet only after the first tap, then flip `open`
   // synchronously before paint so Base UI still runs its `[data-starting-style]`
@@ -183,7 +187,7 @@ export function RegisterMoreMenu({
       </>
     );
   return (
-    <Menu.Root open={open} onOpenChange={setOpen}>
+    <Menu.Root open={menuOpen} onOpenChange={setOpen}>
       <Menu.Trigger render={trigger} />
       <Menu.Portal>
         <Menu.Positioner

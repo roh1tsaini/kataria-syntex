@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode, RefObject } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { FieldActionSheet } from "./ui/action-sheet";
 import { Button } from "./ui/button";
+import { useDeferredOpen } from "@/ui/hooks/use-deferred-open";
 import type { MoreMenuItem } from "./more-menu";
 
 /**
@@ -29,6 +30,10 @@ export function MoreMenuOverlay({
   popupClassName: string;
   scrollComponent: ComponentType<{ children: ReactNode }>;
 }) {
+  // The overlay mounts on the first open; the wide menu takes a closed frame
+  // so Base UI applies its starting style, while the phone sheet gets the
+  // same frame from Dialog.
+  const menuOpen = useDeferredOpen(!phone && open);
   if (phone) {
     return (
       <FieldActionSheet open={open} onOpenChange={onOpenChange} title={label}>
@@ -57,7 +62,11 @@ export function MoreMenuOverlay({
     );
   }
   return (
-    <Menu.Root open={open} onOpenChange={onOpenChange} triggerId={triggerId}>
+    <Menu.Root
+      open={menuOpen}
+      onOpenChange={onOpenChange}
+      triggerId={triggerId}
+    >
       <Menu.Portal>
         <Menu.Positioner
           anchor={anchorRef}
