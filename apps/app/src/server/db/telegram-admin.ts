@@ -270,17 +270,6 @@ export async function createTelegramPendingAction(
   return { nonce, kind: prepared.kind, payload: prepared.payload, expiresAt };
 }
 
-/** Reads only the exact pending proposal for its original authorized actor and chat. */
-export async function readTelegramPendingAction(
-  db: TelegramAdminDatabase,
-  env: TelegramAuthorityEnvironment,
-  actor: TelegramActor,
-  expected: TelegramPendingActionExpectation,
-): Promise<TelegramPendingAction> {
-  await authorizeTelegramAdmin(db, env, actor);
-  return findExpectedPendingAction(db, actor, expected, Date.now());
-}
-
 /** Consumes the exact proposal with a single-use CAS inside the caller's transaction. */
 export async function consumeTelegramPendingAction(
   tx: Transaction,

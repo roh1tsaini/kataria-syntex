@@ -59,6 +59,10 @@ export function diagnosticRoute(path: string): DiagnosticInput["route"] {
   if (path.startsWith("/api/color-recipes")) return "/api/color-recipes";
   if (path.startsWith("/api/recycle-bin")) return "/api/recycle-bin";
   if (path.startsWith("/api/masters")) return "/api/masters";
+  if (path.startsWith("/api/parties")) return "/api/parties";
+  if (path.startsWith("/api/qualities")) return "/api/qualities";
+  if (path.startsWith("/api/companies")) return "/api/companies";
+  if (path.startsWith("/api/health")) return "/api/health";
   if (path.startsWith("/api/diagnostics")) return "/api/diagnostics";
   if (path.startsWith("/api/telegram")) return "/api/telegram";
   if (path.startsWith("/api/auth")) return "/auth";

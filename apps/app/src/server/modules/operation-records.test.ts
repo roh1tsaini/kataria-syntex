@@ -486,4 +486,30 @@ describe("pending job work register hydration", () => {
     });
     expect(result.next).toBeNull();
   });
+
+  test("the pending pass guards every field the record schema requires", async () => {
+    const sendA = makeSend("send-a");
+    const { db, queries } = registerDb({
+      sends: [sendA],
+      receives: [],
+      page: [sendA],
+      total: 1,
+      matched: [1, 1, 10],
+    });
+
+    await listOperationRecords(db, "job_work_send", criteria, "scope-1");
+
+    const pendingQuery = queries.find(
+      (query) =>
+        !query.includes("json_contains") &&
+        !query.includes("count(*)") &&
+        !query.includes("limit 51") &&
+        !query.includes("`operation_records`.`id` in ("),
+    );
+    expect(pendingQuery).toContain("$.date");
+    expect(pendingQuery).toContain("$.sendNo");
+    expect(pendingQuery).toContain("$.rows");
+    expect(pendingQuery).toContain("'BOOLEAN'");
+    expect(pendingQuery).toContain("'UNSIGNED INTEGER'");
+  });
 });

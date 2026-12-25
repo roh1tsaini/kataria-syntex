@@ -514,14 +514,17 @@ function alerts(
         message: `Received more than sent for ${balance.lotNo || "no lot"} (${signedPendingKg} kg).`,
         netKg: Math.abs(signedPendingKg),
       });
-    if (balance.lossGainPercent < -10)
+    if (balance.lossGainPercent < -10) {
+      const lossPercent =
+        Math.round(Math.abs(balance.lossGainPercent) * 10) / 10;
       result.push({
         kind: "pending_job_work",
         refId: balance.jobWorkerId,
         refNo: balance.jobWorkerName,
-        message: `Process loss ${Math.abs(balance.lossGainPercent)}% for ${balance.lotNo || "no lot"}.`,
+        message: `Process loss ${lossPercent}% for ${balance.lotNo || "no lot"}.`,
         netKg: Math.abs(balance.lossGainKg),
       });
+    }
   }
   return result;
 }
@@ -565,10 +568,13 @@ async function readChallanSummary(
     criteria.last ? lte(operationRecords.date, criteria.last) : undefined,
     sql`json_valid(${operationRecords.data}) = 1`,
     sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.date')) = 'STRING'`,
     sql`json_type(json_extract(${operationRecords.data}, '$.challanNo')) = 'STRING'`,
     sql`json_type(json_extract(${operationRecords.data}, '$.challanType')) = 'STRING'`,
-    sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
-    sql`json_unquote(json_extract(${operationRecords.data}, '$.challanType')) <> 'custom'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.rows')) = 'ARRAY'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.challanType')) = 'delivery'`,
   );
   const [sumRows, unmatchedRows] = await Promise.all([
     db
@@ -657,9 +663,8 @@ export async function readAnalysis(
     )
     .orderBy(asc(operationRecords.date), asc(operationRecords.id));
 
-  const rowsPromise = (async () => rowsQuery)();
   const [rows, flows, challanSummary] = await Promise.all([
-    rowsPromise,
+    rowsQuery,
     tab === "order_flow"
       ? orderFlows(db, companyId, criteria)
       : Promise.resolve<OrderFlowRow[]>([]),

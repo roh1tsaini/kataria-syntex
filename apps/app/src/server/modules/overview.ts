@@ -47,8 +47,8 @@ import {
   type JobWorkSendCreditInput,
 } from "./job-work";
 import {
-  decodeOperationRecord,
   operationSearchWord,
+  safeDecodeOperationRecord,
 } from "./operation-records";
 
 /** Company-day ISO date, so "recent" follows the Indian business day. */
@@ -194,6 +194,13 @@ async function queryChallansLane(
     eq(operationRecords.companyId, company),
     isNull(operationRecords.deletedAt),
     sql`case when json_valid(${operationRecords.data}) then coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanType')), '') else '' end = 'delivery'`,
+    sql`json_valid(${operationRecords.data}) = 1`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.date')) = 'STRING'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.challanNo')) = 'STRING'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.rows')) = 'ARRAY'`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
+    sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
     dateFrom ? gte(operationRecords.date, dateFrom) : undefined,
     ...words.map((word) => operationSearchWord("challan", word)),
   );
@@ -242,9 +249,10 @@ async function queryChallansLane(
   const pageRows = reverse
     ? rows.slice(0, limit).reverse()
     : rows.slice(0, limit);
-  const records: OperationRecords["challan"][] = pageRows.map((row) =>
-    decodeOperationRecord("challan", row),
-  );
+  const records: OperationRecords["challan"][] = pageRows.flatMap((row) => {
+    const record = safeDecodeOperationRecord("challan", row);
+    return record ? [record] : [];
+  });
   const first = records[0];
   const last = records.at(-1);
   const makeCursor = (
@@ -355,8 +363,11 @@ async function queryJobWorkLane(
         sql`json_valid(${operationRecords.data}) = 1`,
         sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
         sql`json_type(json_extract(${operationRecords.data}, '$.date')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.sendNo')) = 'STRING'`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.rows')) = 'ARRAY'`,
+        sql`(json_type(json_extract(${operationRecords.data}, '$.closedManually')) is null or json_type(json_extract(${operationRecords.data}, '$.closedManually')) = 'BOOLEAN')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
       ),
     )
     .orderBy(desc(operationRecords.date), desc(operationRecords.id));
@@ -437,12 +448,11 @@ async function queryJobWorkLane(
           ),
         )
     : [];
-  const fullById = new Map(
-    fullRows.map((row) => [
-      row.id,
-      decodeOperationRecord("job_work_send", row),
-    ]),
-  );
+  const fullById = new Map<string, JobWorkSendRecord>();
+  for (const row of fullRows) {
+    const record = safeDecodeOperationRecord("job_work_send", row);
+    if (record) fullById.set(row.id, record);
+  }
   const progressById = new Map(hydrated.map((item) => [item.id, item]));
   const records = pageItems.flatMap((item) => {
     const record = fullById.get(item.rowId);

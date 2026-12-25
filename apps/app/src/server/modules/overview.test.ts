@@ -427,6 +427,151 @@ describe("readOverview", () => {
     expect(pageQuery).not.toContain("'send-1'");
   });
 
+  test("the job work lane skips a corrupt page row instead of failing", async () => {
+    const scope = "s".repeat(43);
+    const valid = sendFixture("send-1", { date: "2099-12-01" });
+    const corrupt: SqlRecord = {
+      ...sendFixture("send-2", { date: "2099-12-03" }),
+      data: JSON.stringify({
+        id: "send-2",
+        date: "2099-12-03",
+        totalNetKg: 20,
+        totalCones: 10,
+      }),
+    };
+    const { db } = makeMockDb((query) => {
+      if (
+        query.includes("`operation_records`.`kind` = 'job_work_send'") &&
+        query.includes("$.totalNetKg") &&
+        query.includes("json_valid") &&
+        !query.includes("count(*)")
+      ) {
+        return [valid, corrupt].map((row) => {
+          const record = JSON.parse(String(row.data)) as {
+            id: string;
+            date: string;
+            totalNetKg: number;
+            totalCones: number;
+          };
+          return {
+            id: row.id,
+            send_id: record.id,
+            send_date: record.date,
+            total_net_kg: record.totalNetKg,
+            total_cones: record.totalCones,
+            closed_manually: 0,
+          };
+        });
+      }
+      if (
+        query.includes("`operation_records`.`kind` = 'job_work_receive'") &&
+        query.includes("json_contains") &&
+        !query.includes("count(*)")
+      )
+        return [];
+      if (
+        query.includes("`operation_records`.`kind` = 'job_work_send'") &&
+        query.includes("`operation_records`.`id` in (") &&
+        !query.includes("count(*)")
+      )
+        return [valid, corrupt];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "job_work" }),
+      scope,
+    );
+    expect(result).toMatchObject({
+      lane: "job_work",
+      count: 2,
+      job_work: {
+        records: [expect.objectContaining({ id: "send-1" })],
+      },
+    });
+  });
+
+  test("the challan lane skips a corrupt page row instead of failing", async () => {
+    const scope = "s".repeat(43);
+    const valid = {
+      id: "challan-1",
+      kind: "challan",
+      company_id: "c1",
+      date: "2026-12-01",
+      data: JSON.stringify({
+        companyId: "c1",
+        challanType: "delivery",
+        seriesCode: "DC1",
+        customHeading: "",
+        date: "2026-12-01",
+        partyId: "party-1",
+        partyName: "Customer",
+        orderId: null,
+        orderNo: "",
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        rows: [
+          {
+            key: "row-1",
+            boxNo: "",
+            lotNo: "L1",
+            denier: "100D",
+            colorId: null,
+            colorLabel: "",
+            bags: "1",
+            cones: "5",
+            grossKg: "30",
+            lessKg: "0",
+          },
+        ],
+        id: "challan-1",
+        revision: 1,
+        updatedAt: timestamp,
+        challanNo: "DC1-1",
+        financialYear: "FY 2026-27",
+        reason: "",
+        totalRows: 1,
+        totalBags: 1,
+        totalCones: 5,
+        totalGrossKg: 30,
+        totalLessKg: 0,
+        totalNetKg: 30,
+      }),
+      updated_at: timestamp,
+      deleted_at: null,
+    };
+    const corrupt = {
+      ...valid,
+      id: "challan-2",
+      data: JSON.stringify({
+        id: "challan-2",
+        date: "2026-12-01",
+        challanType: "delivery",
+        totalNetKg: 30,
+      }),
+    };
+    const { db } = makeMockDb((query) => {
+      if (query.includes("count(*)")) return [{ count: 2, netKg: 60 }];
+      if (query.includes("from `operation_records`")) return [valid, corrupt];
+      throw new Error(`Unexpected query: ${query}`);
+    });
+
+    const result = await readOverview(
+      db,
+      overviewCriteriaSchema.parse({ company: "c1", lane: "challans" }),
+      scope,
+    );
+    expect(result).toMatchObject({
+      lane: "challans",
+      count: 2,
+      challans: {
+        records: [expect.objectContaining({ id: "challan-1" })],
+      },
+    });
+  });
+
   test("the home response fills the job work summary beside stock lanes", async () => {
     const scope = "s".repeat(43);
     const sends = [

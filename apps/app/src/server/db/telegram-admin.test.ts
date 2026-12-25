@@ -4,7 +4,6 @@ import {
   cancelTelegramPendingAction,
   consumeTelegramPendingAction,
   createTelegramPendingAction,
-  readTelegramPendingAction,
   type TelegramPendingActionExpectation,
 } from "./telegram-admin";
 import type { Transaction } from "../lib/db";
@@ -187,10 +186,10 @@ describe("Telegram pending actions", () => {
     const otherActor = actor(54321, 222222);
 
     await expect(
-      readTelegramPendingAction(db, env, otherActor, first.expected),
+      cancelTelegramPendingAction(db, env, otherActor, first.expected),
     ).rejects.toBeInstanceOf(AuthorizationError);
     await expect(
-      readTelegramPendingAction(db, env, first.actor, {
+      cancelTelegramPendingAction(db, env, first.actor, {
         ...first.expected,
         payload: { userId: "user-1", name: "Changed" },
       }),
@@ -200,7 +199,7 @@ describe("Telegram pending actions", () => {
     const savedExpiry = state.pending.expiresAt;
     state.pending.expiresAt = new Date(Date.now() - 1).toISOString();
     await expect(
-      readTelegramPendingAction(db, env, first.actor, first.expected),
+      cancelTelegramPendingAction(db, env, first.actor, first.expected),
     ).rejects.toBeInstanceOf(AuthorizationError);
     state.pending.expiresAt = savedExpiry;
 

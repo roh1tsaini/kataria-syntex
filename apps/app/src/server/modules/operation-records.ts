@@ -126,7 +126,17 @@ function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
   }
 }
 
-export const decodeOperationRecord = decode;
+export function safeDecodeOperationRecord<K extends OperationKind>(
+  kind: K,
+  row: Pick<Row, "data">,
+): OperationRecords[K] | null {
+  try {
+    const parsed = recordSchemas[kind].safeParse(JSON.parse(row.data));
+    return parsed.success ? (parsed.data as OperationRecords[K]) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function operationSearchWord(kind: OperationKind, word: string) {
   if (kind === "challan") {
@@ -239,8 +249,12 @@ async function pendingJobWorkSendPass(
         ...words.map((word) => operationSearchWord("job_work_send", word)),
         sql`json_valid(${operationRecords.data}) = 1`,
         sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
-        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.date')) = 'STRING'`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.sendNo')) = 'STRING'`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.rows')) = 'ARRAY'`,
+        sql`(json_type(json_extract(${operationRecords.data}, '$.closedManually')) is null or json_type(json_extract(${operationRecords.data}, '$.closedManually')) = 'BOOLEAN')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL', 'UNSIGNED INTEGER')`,
       ),
     );
   const sends: PendingSendInput[] = rows.flatMap((row) =>
@@ -1098,6 +1112,10 @@ export async function saveChallanSeriesSettings(
         });
     }
   });
+  // The settings read runs after commit: a read failure leaves the save
+  // committed while the route reports an error, and concurrent saves can
+  // interleave across the read. Settings saves are rare, so the shorter
+  // transaction is the accepted tradeoff.
   return listChallanSeriesSettings(db, input.companyId);
 }
 

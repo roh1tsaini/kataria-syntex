@@ -124,6 +124,10 @@ describe("private diagnostics", () => {
     expect(diagnosticRoute("/api/search")).toBe("/api/search");
     expect(diagnosticRoute("/api/analysis")).toBe("/api/analysis");
     expect(diagnosticRoute("/api/recycle-bin")).toBe("/api/recycle-bin");
+    expect(diagnosticRoute("/api/parties")).toBe("/api/parties");
+    expect(diagnosticRoute("/api/qualities")).toBe("/api/qualities");
+    expect(diagnosticRoute("/api/companies")).toBe("/api/companies");
+    expect(diagnosticRoute("/api/health")).toBe("/api/health");
     expect(diagnosticRoute("/api/diagnostics")).toBe("/api/diagnostics");
     expect(diagnosticRoute("/api/telegram/webhook")).toBe("/api/telegram");
     expect(diagnosticRoute("/api/unknown")).toBe("unknown");
@@ -136,6 +140,10 @@ describe("private diagnostics", () => {
       "/api/search",
       "/api/analysis",
       "/api/recycle-bin",
+      "/api/parties",
+      "/api/qualities",
+      "/api/companies",
+      "/api/health",
       "/api/diagnostics",
       "/api/telegram",
     ] as const)
