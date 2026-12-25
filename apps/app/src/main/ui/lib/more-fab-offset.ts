@@ -1,5 +1,25 @@
 import { useLayoutEffect, type RefObject } from "react";
 
+/** The gap between the More circle and the capsule's left edge. */
+export const MORE_FAB_GAP = 8;
+
+/**
+ * The More circle's `right` offset from the capsule's live box. The capsule's
+ * width follows its label, so the offset is measured from its computed right
+ * and width; a capsule that has not laid out yet falls back to its measured
+ * left edge.
+ */
+export function moreFabRightOffset(
+  capsuleRight: number,
+  capsuleWidth: number,
+  capsuleLeft: number,
+  viewportWidth: number,
+): number {
+  return Number.isFinite(capsuleRight) && Number.isFinite(capsuleWidth)
+    ? capsuleRight + capsuleWidth + MORE_FAB_GAP
+    : Math.max(0, viewportWidth - capsuleLeft + MORE_FAB_GAP);
+}
+
 /**
  * Places the phone More circle just left of the floating primary action
  * capsule. The capsule's width follows its label, so the offset is measured
@@ -26,15 +46,12 @@ export function useMoreFabOffset<T extends HTMLElement>(
       }
       if (!capsule) return;
       const style = getComputedStyle(capsule);
-      const capsuleRight = parseFloat(style.right);
-      const capsuleWidth = parseFloat(style.width);
-      const right =
-        Number.isFinite(capsuleRight) && Number.isFinite(capsuleWidth)
-          ? capsuleRight + capsuleWidth + 8
-          : Math.max(
-              0,
-              window.innerWidth - capsule.getBoundingClientRect().left + 8,
-            );
+      const right = moreFabRightOffset(
+        parseFloat(style.right),
+        parseFloat(style.width),
+        capsule.getBoundingClientRect().left,
+        window.innerWidth,
+      );
       trigger.style.setProperty("--more-fab-right", `${right}px`);
     };
     const schedule = () => {

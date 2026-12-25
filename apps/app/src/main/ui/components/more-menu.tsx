@@ -14,6 +14,7 @@ import { lazyRoute } from "@/lib/lazy-route";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "./ui/button";
+import { LazyLoadBoundary } from "./ui/lazy-boundary";
 import { useTooltip } from "./ui/tooltip";
 import { PhonePrimaryActionHostContext } from "./page-primary-action";
 import { useAnchorVisible } from "./phone-bottom-search";
@@ -73,23 +74,39 @@ export function MoreMenu({
   const [hasCapsule, setHasCapsule] = useState(false);
   const [inHeader, setInHeader] = useState(false);
   const floating = portaled && visible && hasCapsule && inHeader;
+  // On phone the trigger must not paint in the page header while the capsule
+  // it floats beside is still arriving from its own layout effect; otherwise
+  // the header grows for a frame and collapses when the trigger portals out.
+  const pending = portaled && !floating && !(inHeader && visible);
 
   useLayoutEffect(() => {
-    setInHeader(Boolean(anchorRef.current?.closest(".page-header-action")));
-  }, [portaled]);
-
-  useLayoutEffect(() => {
-    if (!portaled || !host) {
+    if (!portaled) {
+      setInHeader(false);
       setHasCapsule(false);
       return;
     }
+    const anchor = anchorRef.current;
+    const action = anchor?.closest<HTMLElement>(".page-header-action") ?? null;
+    setInHeader(action !== null);
+    if (!action) {
+      setHasCapsule(false);
+      return;
+    }
+    // The page's own primary action renders its hidden anchor in the same
+    // header cell before its capsule portals into the shell host, so the
+    // floating decision is known in this layout pass instead of waiting for
+    // the capsule to arrive in the host a frame later.
     const update = () =>
-      setHasCapsule(Boolean(host.querySelector(".page-primary-action")));
+      setHasCapsule(
+        action.querySelector(
+          ".page-primary-action-anchor, .page-primary-action",
+        ) !== null,
+      );
     update();
     const observer = new MutationObserver(update);
-    observer.observe(host, { childList: true, subtree: true });
+    observer.observe(action, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [portaled, host]);
+  }, [portaled]);
 
   useMoreFabOffset(floating, host, triggerRef);
 
@@ -118,7 +135,14 @@ export function MoreMenu({
       variant="outline"
       size="icon"
       shape="circle"
-      className={floating ? "more-menu-fab" : undefined}
+      className={
+        floating
+          ? "more-menu-fab"
+          : pending && inHeader
+            ? "more-menu-trigger-pending"
+            : undefined
+      }
+      hidden={pending && inHeader ? true : undefined}
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={open}
@@ -144,19 +168,27 @@ export function MoreMenu({
   );
 
   const overlay = mounted ? (
-    <Suspense fallback={null}>
-      <MoreMenuOverlay
-        open={open}
-        onOpenChange={setOpen}
-        items={items}
-        label={label}
-        phone={phone}
-        anchorRef={triggerRef}
-        triggerId={triggerId}
-        popupClassName={MORE_MENU_POPUP_CLASS}
-        scrollComponent={MoreMenuScroll}
-      />
-    </Suspense>
+    <LazyLoadBoundary
+      fallback={null}
+      onError={() => {
+        setMounted(false);
+        setOpen(false);
+      }}
+    >
+      <Suspense fallback={null}>
+        <MoreMenuOverlay
+          open={open}
+          onOpenChange={setOpen}
+          items={items}
+          label={label}
+          phone={phone}
+          anchorRef={triggerRef}
+          triggerId={triggerId}
+          popupClassName={MORE_MENU_POPUP_CLASS}
+          scrollComponent={MoreMenuScroll}
+        />
+      </Suspense>
+    </LazyLoadBoundary>
   ) : null;
 
   if (floating && host) {

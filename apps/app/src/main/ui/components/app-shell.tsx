@@ -15,9 +15,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentProps,
   type HTMLAttributes,
-  type ReactElement,
   type RefObject,
   type ReactNode,
 } from "react";
@@ -83,6 +81,7 @@ import {
 } from "@/ui/components/nav-config";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { cn } from "@/ui/lib/cn";
@@ -1446,6 +1445,77 @@ function PhoneFilterActionSync({
   return null;
 }
 
+/**
+ * Mirrors the phone More circle's presence onto the shell root and the page
+ * column, the same way `PhoneFilterActionSync` mirrors the Filter / Sort
+ * circle. `screens.css` reads `data-more-action` to reserve room for the More
+ * circle in the floating action's `--fab-max-w`, so a long capsule label can
+ * never push More onto the Filter circle. The More circle portals into
+ * `.mobile-primary-action-host` beside the capsule, so the attribute follows a
+ * child-list observer on that one node and covers both the real More menu and
+ * the boot frame's disabled More circle.
+ */
+function PhoneMoreActionSync({
+  phone,
+  rootRef,
+  pageRef,
+}: {
+  phone: boolean;
+  rootRef: RefObject<HTMLDivElement | null>;
+  pageRef: RefObject<HTMLDivElement | null>;
+}) {
+  const tracked = useRef<{
+    host: HTMLElement;
+    root: HTMLElement;
+    column: HTMLElement;
+    observer: MutationObserver;
+  } | null>(null);
+  const attach = useCallback(() => {
+    const root = rootRef.current;
+    const column = pageRef.current;
+    if (!phone || !root || !column) {
+      const current = tracked.current;
+      if (current) {
+        current.observer.disconnect();
+        tracked.current = null;
+        setBoolAttr(current.root, "data-more-action", false);
+        setBoolAttr(current.column, "data-more-action", false);
+      }
+      return;
+    }
+    const host = root.querySelector<HTMLElement>(".mobile-primary-action-host");
+    if (!host) return;
+    const publish = () => {
+      const present = host.querySelector(".more-menu-fab") !== null;
+      setBoolAttr(root, "data-more-action", present);
+      setBoolAttr(column, "data-more-action", present);
+    };
+    publish();
+    const current = tracked.current;
+    if (
+      current?.host === host &&
+      current.root === root &&
+      current.column === column
+    ) {
+      return;
+    }
+    current?.observer.disconnect();
+    const observer = new MutationObserver(publish);
+    observer.observe(host, { childList: true });
+    tracked.current = { host, root, column, observer };
+  }, [phone, rootRef, pageRef]);
+  useLayoutEffect(attach);
+  useEffect(attach, [attach]);
+  useLayoutEffect(
+    () => () => {
+      tracked.current?.observer.disconnect();
+      tracked.current = null;
+    },
+    [],
+  );
+  return null;
+}
+
 function NavigationSwipeArea({
   drawer,
   modal,
@@ -1478,37 +1548,6 @@ function NavigationSwipeArea({
       aria-hidden="true"
       render={renderSwipeArea}
     />
-  );
-}
-
-function DrawerProvider({
-  drawer,
-  children,
-}: {
-  drawer: DrawerModule | null;
-  children: ReactNode;
-}) {
-  if (!drawer) return <>{children}</>;
-  return <drawer.Drawer.Provider>{children}</drawer.Drawer.Provider>;
-}
-
-function PageColumn({
-  drawer,
-  render,
-  children,
-  ...props
-}: ComponentProps<"div"> & {
-  drawer: DrawerModule | null;
-  render?: (
-    props: HTMLAttributes<HTMLElement>,
-    state: DrawerIndentState,
-  ) => ReactElement;
-}) {
-  if (!drawer) return <div {...props}>{children}</div>;
-  return (
-    <drawer.Drawer.Indent {...props} render={render}>
-      {children}
-    </drawer.Drawer.Indent>
   );
 }
 
@@ -1911,6 +1950,11 @@ function Shell({
   );
   const syncIndentState = useCallback(
     (active: boolean) => {
+      // The page column stays a plain div across the lazy drawer load, so the
+      // shell writes the indent's active flag itself instead of letting Base
+      // UI's `Drawer.Indent` own the column element.
+      const page = pageRef.current;
+      if (page) page.toggleAttribute("data-active", active);
       if (drawerSyncRef.current.indentActive === active) return;
       drawerSyncRef.current.indentActive = active;
       queueDrawerDom();
@@ -1946,15 +1990,82 @@ function Shell({
     () => drawerWidthRef.current || (drawerRef.current?.offsetWidth ?? 0),
     [],
   );
-  const renderIndent = useCallback(
+  // The drawer's indent element is a hidden probe beside the drawer root, not
+  // the page column itself: swapping the column from a div to `Drawer.Indent`
+  // when the lazy drawer chunk lands remounted the whole page on a clean
+  // wide-to-phone resize. The probe still receives Base UI's active flag and
+  // swipe progress, and the shell mirrors both onto the stable column.
+  const renderIndentProbe = useCallback(
     (props: HTMLAttributes<HTMLElement>, state: DrawerIndentState) => (
-      <div {...props}>
+      <div {...props} className="drawer-indent-probe" hidden>
         <DrawerIndentStateSync active={state.active} onSync={syncIndentState} />
-        {props.children}
       </div>
     ),
     [syncIndentState],
   );
+  // Native transition listeners on the page column: React's JSX typings omit
+  // `transitionstart` and `transitioncancel`, and the column's own transform
+  // transition is the one signal the drawer handoff reads.
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+    const onStart = (event: TransitionEvent) => {
+      // `.app-shell-col` itself runs only `transform` during a drawer slide
+      // (the corner caps and the shadow corners ride their own transitions as
+      // descendants), so a starting transform on the column marks the page
+      // moving without forcing a synchronous layout read.
+      if (
+        event.target === page &&
+        event.propertyName === "transform" &&
+        !reducedMotionList()?.matches
+      ) {
+        transformRunningRef.current = true;
+        setDrawerMoving(true);
+      }
+    };
+    const onEnd = (event: TransitionEvent) => {
+      // A finished transform lands the page on one of its two rest positions -
+      // the closed edge or the drawer's own width - so clearing the moving flag
+      // completes the atomic handoff to the drawer Close circle and releases
+      // the compositor layers. The caps and shadow corners land on the same
+      // curve.
+      if (event.target === page && event.propertyName === "transform") {
+        transformRunningRef.current = false;
+        setDrawerMoving(false);
+      }
+    };
+    const onCancel = (event: TransitionEvent) => {
+      // A cancelled transition was interrupted by a new transform: a swipe
+      // that took over the page keeps its slide, a page still standing off its
+      // closed edge is a frame away from its own closing slide, and every other
+      // route to rest reports through `onOpenChangeComplete`.
+      if (event.target !== page || event.propertyName !== "transform") return;
+      transformRunningRef.current = false;
+      if (
+        drawerSyncRef.current.swipeAreaSwiping ||
+        drawerSyncRef.current.popupSwiping
+      ) {
+        return;
+      }
+      const x = page.getBoundingClientRect().x;
+      const drawerW = getDrawerWidth();
+      const atFullWidth = drawerW > 0 && Math.abs(x - drawerW) <= 1;
+      if (
+        (drawerSyncRef.current.indentActive && atFullWidth) ||
+        (!drawerSyncRef.current.indentActive && x <= 1)
+      ) {
+        setDrawerMoving(false);
+      }
+    };
+    page.addEventListener("transitionstart", onStart);
+    page.addEventListener("transitionend", onEnd);
+    page.addEventListener("transitioncancel", onCancel);
+    return () => {
+      page.removeEventListener("transitionstart", onStart);
+      page.removeEventListener("transitionend", onEnd);
+      page.removeEventListener("transitioncancel", onCancel);
+    };
+  }, [getDrawerWidth, setDrawerMoving]);
   const renderDrawerPopup = useCallback(
     (props: HTMLAttributes<HTMLElement>, state: DrawerPopupState) => (
       <div {...props}>
@@ -1992,6 +2103,11 @@ function Shell({
   const calculatorExited = useCallback(() => {
     setCalculatorHold(false);
   }, []);
+  /** A failed calculator chunk closes the presentation so the next open retries. */
+  const calculatorLoadFailed = useCallback(() => {
+    setCalculatorHold(false);
+    onCalculatorOpenChange(false);
+  }, [onCalculatorOpenChange]);
   // Set when the counterpart open/close control should take focus.
   const sidebarFocusRef = useRef(false);
 
@@ -2339,6 +2455,29 @@ function Shell({
       clearCornerScale(page);
     };
   }, [phone]);
+  // Base UI's hidden indent probe carries the drawer's swipe progress on its
+  // own style; copy it onto the stable page column so the slide and the corner
+  // caps keep reading `--drawer-swipe-progress` from the column.
+  useEffect(() => {
+    if (!phone || !drawerModule) return;
+    const page = pageRef.current;
+    const probe = rootRef.current?.querySelector<HTMLElement>(
+      ".drawer-indent-probe",
+    );
+    if (!page || !probe) return;
+    const sync = () => {
+      const value = probe.style.getPropertyValue("--drawer-swipe-progress");
+      if (value) page.style.setProperty("--drawer-swipe-progress", value);
+      else page.style.removeProperty("--drawer-swipe-progress");
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(probe, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      observer.disconnect();
+      page.style.removeProperty("--drawer-swipe-progress");
+    };
+  }, [phone, drawerModule]);
   /**
    * Runs one shell shortcut and reports whether it acted. Open dialogs, a
    * pending save and editable controls still refuse it, so the shell never
@@ -2411,7 +2550,7 @@ function Shell({
   return (
     <ShellContext.Provider value={true}>
       <SettingsReturnContext.Provider value={lastWorkHref.current}>
-        <DrawerProvider drawer={drawerModule}>
+        <>
           <div
             ref={rootRef}
             data-sidebar={sidebarOpen ? "open" : "closed"}
@@ -2543,76 +2682,15 @@ function Shell({
                 open={calculatorPageOpen}
                 triggerRef={calculatorTriggerRef}
               />
-              <PageColumn
-                drawer={drawerModule}
+              <div
                 ref={pageRef}
                 className="app-shell-col"
                 data-topbar={hasTopbar ? "true" : undefined}
-                render={renderIndent}
                 onClickCapture={(event) => {
                   if (!event.currentTarget.hasAttribute("data-active")) return;
                   event.preventDefault();
                   event.stopPropagation();
                   navigationActionsRef.current?.close();
-                }}
-                onTransitionStart={(event) => {
-                  // `.app-shell-col` itself runs only `transform` during a
-                  // drawer slide (the corner caps and the shadow corners
-                  // ride their own transitions as descendants), so a starting
-                  // transform on the column marks the page moving without
-                  // forcing a synchronous layout read.
-                  if (
-                    event.target === event.currentTarget &&
-                    event.nativeEvent.propertyName === "transform" &&
-                    !reducedMotionList()?.matches
-                  ) {
-                    transformRunningRef.current = true;
-                    setDrawerMoving(true);
-                  }
-                }}
-                onTransitionEnd={(event) => {
-                  // A finished transform lands the page on one of its two rest
-                  // positions - the closed edge or the drawer's own width - so
-                  // clearing the moving flag completes the atomic handoff to the
-                  // drawer Close circle and releases the compositor layers.
-                  // The caps and shadow corners land on the same curve.
-                  if (
-                    event.target === event.currentTarget &&
-                    event.nativeEvent.propertyName === "transform"
-                  ) {
-                    transformRunningRef.current = false;
-                    setDrawerMoving(false);
-                  }
-                }}
-                onTransitionCancel={(event) => {
-                  // A cancelled transition was interrupted by a new transform:
-                  // a swipe that took over the page keeps its slide, a page
-                  // still standing off its closed edge is a frame away from its
-                  // own closing slide, and every other route to rest reports
-                  // through `onOpenChangeComplete`.
-                  if (
-                    event.target !== event.currentTarget ||
-                    event.nativeEvent.propertyName !== "transform"
-                  ) {
-                    return;
-                  }
-                  transformRunningRef.current = false;
-                  if (
-                    drawerSyncRef.current.swipeAreaSwiping ||
-                    drawerSyncRef.current.popupSwiping
-                  ) {
-                    return;
-                  }
-                  const page = event.currentTarget;
-                  const x = page.getBoundingClientRect().x;
-                  const drawerW = getDrawerWidth();
-                  const atFullWidth = drawerW > 0 && Math.abs(x - drawerW) <= 1;
-                  if (
-                    (drawerSyncRef.current.indentActive && atFullWidth) ||
-                    (!drawerSyncRef.current.indentActive && x <= 1)
-                  ) {
-                    setDrawerMoving(false);
-                  }
                 }}
               >
                 {/* The drawer's rounded corners: two caps that scale with the
@@ -2642,6 +2720,11 @@ function Shell({
                   pageRef={pageRef}
                 />
                 <PhoneFilterActionSync
+                  phone={phone}
+                  rootRef={rootRef}
+                  pageRef={pageRef}
+                />
+                <PhoneMoreActionSync
                   phone={phone}
                   rootRef={rootRef}
                   pageRef={pageRef}
@@ -2846,21 +2929,26 @@ function Shell({
                     its scroll position, and the shell keeps one stacking
                     context for its header circles, its drawer and this page. */}
                 {calculatorPageMounted && (
-                  <Suspense fallback={null}>
-                    <CalculatorPage
-                      open={calculatorOpen}
-                      phone={phone}
-                      onClose={closeCalculator}
-                      onExited={calculatorExited}
-                      isBlocked={() =>
-                        drawerOpenRef.current || choice.current !== null
-                      }
-                      drawerBlocked={() => drawerOpenRef.current}
-                      onBlockedBack={closeDrawerForBack}
-                    />
-                  </Suspense>
+                  <LazyLoadBoundary
+                    fallback={null}
+                    onError={calculatorLoadFailed}
+                  >
+                    <Suspense fallback={null}>
+                      <CalculatorPage
+                        open={calculatorOpen}
+                        phone={phone}
+                        onClose={closeCalculator}
+                        onExited={calculatorExited}
+                        isBlocked={() =>
+                          drawerOpenRef.current || choice.current !== null
+                        }
+                        drawerBlocked={() => drawerOpenRef.current}
+                        onBlockedBack={closeDrawerForBack}
+                      />
+                    </Suspense>
+                  </LazyLoadBoundary>
                 )}
-              </PageColumn>
+              </div>
               {/* Bottom Search sits after `.app-shell-col` as a sibling in `.shell-body`,
                   so column transforms never drag it and keyboard Tab order follows the
                   visual top-to-bottom layout: header circles -> page -> bottom Search. */}
@@ -2920,140 +3008,146 @@ function Shell({
                   stands beside the workspace as a popup instead of inheriting
                   the page column's stacking context or its clip. */}
               {calculatorMounted && floatingCalculator && (
-                <Suspense fallback={null}>
-                  <CalculatorPanel
-                    ref={calculatorPanelRef}
-                    open={calculatorOpen}
-                    onClose={() => closeCalculator()}
-                  />
-                </Suspense>
+                <LazyLoadBoundary
+                  fallback={null}
+                  onError={calculatorLoadFailed}
+                >
+                  <Suspense fallback={null}>
+                    <CalculatorPanel
+                      ref={calculatorPanelRef}
+                      open={calculatorOpen}
+                      onClose={() => closeCalculator()}
+                    />
+                  </Suspense>
+                </LazyLoadBoundary>
               )}
             </div>
             {phone && drawerModule && navigationHandle && (
-              <drawerModule.Drawer.Root
-                handle={navigationHandle}
-                actionsRef={navigationActionsRef}
-                modal={drawerModal}
-                swipeDirection="left"
-                onOpenChangeComplete={(open) => {
-                  // The popup reports its own exit, and Base UI can call that
-                  // before the page's 220ms slide finishes, so an opening
-                  // completion only drops the flag once the page has landed at
-                  // the cached drawer width.
-                  const page = pageRef.current;
-                  if (!page) return;
-                  if (!open) {
-                    transformRunningRef.current = false;
-                    setDrawerMoving(false);
-                    return;
-                  }
-                  if (transformRunningRef.current) return;
-                  const drawerW = getDrawerWidth();
-                  if (
-                    drawerW > 0 &&
-                    Math.abs(page.getBoundingClientRect().x - drawerW) <= 1
-                  ) {
-                    setDrawerMoving(false);
-                  }
-                }}
-                onOpenChange={(open) => {
-                  const wasOpen = drawerOpenRef.current;
-                  drawerOpenRef.current = open;
-                  if (wasOpen !== open) hapticTap();
-                  if (open) {
-                    choiceOpeningRef.current = false;
-                    // Mark the opening slide before first paint with no layout
-                    // read; `onTransitionEnd` or swipe-release settle clears it.
-                    setDrawerMoving(!reducedMotionList()?.matches);
-                    return;
-                  }
-                  // Closing removes `data-active` before `transitionstart`:
-                  // hold the moving flag while the page slides shut (or while a
-                  // swipe-dismissed drawer finishes exiting) without forcing a
-                  // layout read in the click/Escape handler.
-                  const moving =
-                    drawerSyncRef.current.indentActive ||
-                    drawerSyncRef.current.moving ||
-                    drawerSyncRef.current.popupSwiping ||
-                    drawerSyncRef.current.swipeAreaSwiping;
-                  setDrawerMoving(moving && !reducedMotionList()?.matches);
-                }}
-              >
-                <NavigationSwipeArea
-                  drawer={drawerModule}
+              <drawerModule.Drawer.Provider>
+                <drawerModule.Drawer.Root
+                  handle={navigationHandle}
+                  actionsRef={navigationActionsRef}
                   modal={drawerModal}
-                  areaRef={swipeAreaRef}
-                  onSwipingChange={syncSwipeAreaState}
-                />
-                <drawerModule.Drawer.Portal keepMounted>
-                  <drawerModule.Drawer.Viewport className="shell-nav-viewport">
-                    <drawerModule.Drawer.Backdrop className="shell-drawer-scrim" />
-                    <drawerModule.Drawer.Popup
-                      ref={drawerRef}
-                      id="mobile-navigation"
-                      className="shell-nav-drawer"
-                      render={renderDrawerPopup}
-                      finalFocus={() => {
-                        if (choiceOpeningRef.current) {
-                          choiceOpeningRef.current = false;
-                          return false;
-                        }
-                        // The Calculator page is a page, so the drawer hands
-                        // focus back to its own Menu circle exactly as it does
-                        // on every other page. Only a Search page or a work
-                        // dialog above it keeps that focus.
-                        if (choice.current !== null || hasOpenWorkDialog()) {
-                          return false;
-                        }
-                        const active = document.activeElement;
-                        const drawerEl = drawerRef.current;
-                        if (
-                          active &&
-                          active !== document.body &&
-                          drawerEl &&
-                          !drawerEl.contains(active)
-                        ) {
-                          return false;
-                        }
-                        return menuRef.current;
-                      }}
-                      aria-describedby={undefined}
-                      style={noDragStyle}
-                    >
-                      <DrawerBackFlagSync drawerRef={drawerRef} />
-                      {/* The header sits on the popup, above the scroll body,
+                  swipeDirection="left"
+                  onOpenChangeComplete={(open) => {
+                    // The popup reports its own exit, and Base UI can call that
+                    // before the page's 220ms slide finishes, so an opening
+                    // completion only drops the flag once the page has landed at
+                    // the cached drawer width.
+                    const page = pageRef.current;
+                    if (!page) return;
+                    if (!open) {
+                      transformRunningRef.current = false;
+                      setDrawerMoving(false);
+                      return;
+                    }
+                    if (transformRunningRef.current) return;
+                    const drawerW = getDrawerWidth();
+                    if (
+                      drawerW > 0 &&
+                      Math.abs(page.getBoundingClientRect().x - drawerW) <= 1
+                    ) {
+                      setDrawerMoving(false);
+                    }
+                  }}
+                  onOpenChange={(open) => {
+                    const wasOpen = drawerOpenRef.current;
+                    drawerOpenRef.current = open;
+                    if (wasOpen !== open) hapticTap();
+                    if (open) {
+                      choiceOpeningRef.current = false;
+                      // Mark the opening slide before first paint with no layout
+                      // read; `onTransitionEnd` or swipe-release settle clears it.
+                      setDrawerMoving(!reducedMotionList()?.matches);
+                      return;
+                    }
+                    // Closing removes `data-active` before `transitionstart`:
+                    // hold the moving flag while the page slides shut (or while a
+                    // swipe-dismissed drawer finishes exiting) without forcing a
+                    // layout read in the click/Escape handler.
+                    const moving =
+                      drawerSyncRef.current.indentActive ||
+                      drawerSyncRef.current.moving ||
+                      drawerSyncRef.current.popupSwiping ||
+                      drawerSyncRef.current.swipeAreaSwiping;
+                    setDrawerMoving(moving && !reducedMotionList()?.matches);
+                  }}
+                >
+                  <NavigationSwipeArea
+                    drawer={drawerModule}
+                    modal={drawerModal}
+                    areaRef={swipeAreaRef}
+                    onSwipingChange={syncSwipeAreaState}
+                  />
+                  <drawerModule.Drawer.Portal keepMounted>
+                    <drawerModule.Drawer.Viewport className="shell-nav-viewport">
+                      <drawerModule.Drawer.Backdrop className="shell-drawer-scrim" />
+                      <drawerModule.Drawer.Popup
+                        ref={drawerRef}
+                        id="mobile-navigation"
+                        className="shell-nav-drawer"
+                        render={renderDrawerPopup}
+                        finalFocus={() => {
+                          if (choiceOpeningRef.current) {
+                            choiceOpeningRef.current = false;
+                            return false;
+                          }
+                          // The Calculator page is a page, so the drawer hands
+                          // focus back to its own Menu circle exactly as it does
+                          // on every other page. Only a Search page or a work
+                          // dialog above it keeps that focus.
+                          if (choice.current !== null || hasOpenWorkDialog()) {
+                            return false;
+                          }
+                          const active = document.activeElement;
+                          const drawerEl = drawerRef.current;
+                          if (
+                            active &&
+                            active !== document.body &&
+                            drawerEl &&
+                            !drawerEl.contains(active)
+                          ) {
+                            return false;
+                          }
+                          return menuRef.current;
+                        }}
+                        aria-describedby={undefined}
+                        style={noDragStyle}
+                      >
+                        <DrawerBackFlagSync drawerRef={drawerRef} />
+                        {/* The header sits on the popup, above the scroll body,
                           so the edge fade that runs on the body can never
                           wash the company pill or the Close circle. The page
                           slides right over the whole column, and the popup
                           itself stays free of transforms so its own width is
                           always the closed offset the swipe area measures. */}
-                      {/* The Close circle leads the header at the page's own
+                        {/* The Close circle leads the header at the page's own
                           top-left corner, so the circle that opened the drawer
                           is the one that closes it: the page trigger steps
                           aside while the drawer owns that spot. */}
-                      <div className="shell-drawer-header">
-                        <drawerModule.Drawer.Close
-                          render={
-                            <Button
-                              variant="outline"
-                              size="icon"
-                              shape="circle"
-                              className="shell-drawer-close"
-                              {...drawerCloseTooltip}
-                              aria-label="Close navigation"
-                            >
-                              <SidebarIcon open />
-                            </Button>
-                          }
-                        />
-                        <div className="shell-drawer-brand">
-                          <ThreadsWordmark />
+                        <div className="shell-drawer-header">
+                          <drawerModule.Drawer.Close
+                            render={
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                shape="circle"
+                                className="shell-drawer-close"
+                                {...drawerCloseTooltip}
+                                aria-label="Close navigation"
+                              >
+                                <SidebarIcon open />
+                              </Button>
+                            }
+                          />
+                          <div className="shell-drawer-brand">
+                            <ThreadsWordmark />
+                          </div>
                         </div>
-                      </div>
-                      <drawerModule.Drawer.Title className="sr-only">
-                        Main navigation
-                      </drawerModule.Drawer.Title>
-                      {/* The drawer body is the phone's one scroll container:
+                        <drawerModule.Drawer.Title className="sr-only">
+                          Main navigation
+                        </drawerModule.Drawer.Title>
+                        {/* The drawer body is the phone's one scroll container:
                           the navigation groups and the Settings footer scroll
                           together under the header that stays on the popup.
                           Search is the phone's bottom-left circle, not a row
@@ -3061,34 +3155,36 @@ function Shell({
                           Settings footer link is the drawer's own floating
                           circle, aligned with the Menu and Search circles on
                           the same left rail and bottom baseline. */}
-                      <div className="shell-drawer-scroll">
-                        <div className="shell-drawer-content">
-                          <Navigation
-                            id="phone-navigation"
-                            onNavigate={closeNavigation}
-                          />
-                          <div className="shell-sidebar-footer">
-                            <RouteLinks
-                              routes={settingsLinks}
-                              circle
+                        <div className="shell-drawer-scroll">
+                          <div className="shell-drawer-content">
+                            <Navigation
+                              id="phone-navigation"
                               onNavigate={closeNavigation}
                             />
-                            <div className="shell-company-control">
-                              <CompanySwitcher
-                                variant="drawer"
+                            <div className="shell-sidebar-footer">
+                              <RouteLinks
+                                routes={settingsLinks}
+                                circle
                                 onNavigate={closeNavigation}
                               />
+                              <div className="shell-company-control">
+                                <CompanySwitcher
+                                  variant="drawer"
+                                  onNavigate={closeNavigation}
+                                />
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
-                    </drawerModule.Drawer.Popup>
-                  </drawerModule.Drawer.Viewport>
-                </drawerModule.Drawer.Portal>
-              </drawerModule.Drawer.Root>
+                      </drawerModule.Drawer.Popup>
+                    </drawerModule.Drawer.Viewport>
+                  </drawerModule.Drawer.Portal>
+                </drawerModule.Drawer.Root>
+                <drawerModule.Drawer.Indent render={renderIndentProbe} />
+              </drawerModule.Drawer.Provider>
             )}
           </div>
-        </DrawerProvider>
+        </>
       </SettingsReturnContext.Provider>
     </ShellContext.Provider>
   );

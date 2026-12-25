@@ -43,6 +43,17 @@ export type PagePrimaryActionProps = Omit<
 };
 
 /**
+ * Phone labels for the two long Job work actions. The phone capsule shares its
+ * bottom line with the More, Filter / Sort and Search circles, so the full
+ * wide labels fold it to an icon circle at common phone widths; the short
+ * labels match the work tab labels and keep the capsule readable.
+ */
+const PHONE_LABELS: Record<string, string> = {
+  "New Job Work Challan": "New send",
+  "Receive from job worker": "New receive",
+};
+
+/**
  * Phone FAB handoff. A sibling route swap unmounts one page's action and
  * mounts the next one into the same host in the same commit, so the incoming
  * action must take over in place instead of replaying its entrance, or the
@@ -90,6 +101,7 @@ export function PagePrimaryAction({
   ...props
 }: PagePrimaryActionProps) {
   const phone = useFormFactor();
+  const displayLabel = phone ? (PHONE_LABELS[label] ?? label) : label;
   const host = useContext(PhonePrimaryActionHostContext);
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -240,7 +252,7 @@ export function PagePrimaryAction({
     if (shell) {
       textScaleObserver.observe(shell, {
         attributes: true,
-        attributeFilter: ["data-filter-action"],
+        attributeFilter: ["data-filter-action", "data-more-action"],
       });
     }
     window.addEventListener("resize", measure);
@@ -252,7 +264,7 @@ export function PagePrimaryAction({
       textScaleObserver.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [portaled, visible, label]);
+  }, [portaled, visible, displayLabel]);
 
   const assignButtonRef = (node: HTMLButtonElement | null) => {
     buttonRef.current = node;
@@ -286,12 +298,12 @@ export function PagePrimaryAction({
         tooltip.onFocus(event);
         onFocus?.(event);
       }}
-      aria-label={ariaLabel ?? label}
+      aria-label={ariaLabel ?? displayLabel}
       data-fab-handoff={handoff ? "true" : undefined}
       {...props}
     >
       {icon}
-      <span ref={labelRef}>{label}</span>
+      <span ref={labelRef}>{displayLabel}</span>
     </Button>
   );
 

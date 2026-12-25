@@ -2909,6 +2909,31 @@ button.receipt-title {
         2 - var(--space-2-5) - var(--space-inline)
     );
   }
+  /* The phone More circle sits one `--space-inline` (8px) left of the
+     capsule's live edge (`useMoreFabOffset`), so the capsule's widest state
+     also stops short of that circle and its gap. The shell states the circle's
+     presence as `data-more-action` on the root (`PhoneMoreActionSync` watches
+     the host's child list); a page with no More circle keeps the formulas
+     above. */
+  .app-shell-root[data-more-action="true"] .page-primary-action {
+    --fab-max-w: calc(
+      100vw - max(var(--gutter), var(--safe-area-inset-left)) -
+        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) *
+        2 - var(--space-inline) * 2
+    );
+  }
+  /* With both left circles and the More circle on the bottom line, the capsule
+     stops short of all three circles and every gap between them: Search to
+     Filter is `--space-2-5`, Filter to More and More to the capsule are each
+     `--space-inline`. */
+  .app-shell-root[data-filter-action="true"][data-more-action="true"]
+    .page-primary-action {
+    --fab-max-w: calc(
+      100vw - max(var(--gutter), var(--safe-area-inset-left)) -
+        max(var(--gutter), var(--safe-area-inset-right)) - var(--control-h) *
+        3 - var(--space-2-5) - var(--space-inline) * 2
+    );
+  }
   .page-primary-action[data-fab-measured="true"] {
     width: min(
       calc(

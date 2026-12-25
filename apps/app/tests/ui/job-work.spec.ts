@@ -356,7 +356,7 @@ for (const theme of THEMES) {
     }
     await expect(
       page.getByRole("button", {
-        name: "Receive from job worker",
+        name: isMobile ? "New receive" : "Receive from job worker",
         exact: true,
       }),
     ).toBeVisible();
@@ -990,7 +990,10 @@ test("series settings open from Job Work, preview JW1 prefix and suffix, and sav
   await expect(page).not.toHaveURL(/task=series/);
 
   await page
-    .getByRole("button", { name: "New Job Work Challan", exact: true })
+    .getByRole("button", {
+      name: isMobile ? "New send" : "New Job Work Challan",
+      exact: true,
+    })
     .click();
   const form = page.locator('[data-work-page="job-work-send-form"]');
   await expect(form).toBeVisible();

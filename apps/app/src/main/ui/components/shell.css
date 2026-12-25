@@ -2599,7 +2599,7 @@
   }
   .app-shell-col[data-active] {
     transform: translate3d(
-      calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress))),
+      calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress, 0))),
       0,
       0
     );
@@ -2647,7 +2647,7 @@
   .app-shell-root[data-drawer-swiping="opening"] .app-shell-col {
     /* Opening reports distance revealed; dismissing reports distance closed. */
     transform: translate3d(
-      calc(var(--phone-nav-w) * var(--drawer-swipe-progress)),
+      calc(var(--phone-nav-w) * var(--drawer-swipe-progress, 0)),
       0,
       0
     );
@@ -3430,6 +3430,12 @@
   .mobile-shell-header .mobile-shell-circle {
     pointer-events: auto;
   }
+  /* The More trigger waits hidden while its floating decision is pending, so
+     the phone page header never grows for a frame before the trigger portals
+     out beside the capsule. */
+  .page-header-action .more-menu-trigger-pending {
+    display: none;
+  }
   /* The phone More circle joins the floating primary action beside its
      capsule, measured from the capsule's live left edge. */
   .more-menu-fab {
@@ -3441,10 +3447,26 @@
     bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
     z-index: var(--z-fab);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .more-menu-fab {
+      transition:
+        background-color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out),
+        opacity var(--duration-morph-open) var(--ease-morph),
+        scale var(--duration-morph-open) var(--ease-morph);
+    }
+  }
   .mobile-primary-action-host[data-search-open="true"] .more-menu-fab {
     opacity: 0;
     scale: 0.96;
     pointer-events: none;
+    transition-duration:
+      var(--duration-fast), var(--duration-fast), var(--duration-fast),
+      var(--duration-morph-exit), var(--duration-morph-exit);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-exit),
+      var(--ease-exit);
   }
   /* Search owns the screen: the floating action steps back with the header
      controls instead of hovering over the results. */
@@ -3627,7 +3649,12 @@
       .mobile-search-host,
       .mobile-filter-action-host
     )
-    > :is(.page-primary-action, .mobile-search-circle, .mobile-filter-circle) {
+    > :is(
+      .page-primary-action,
+      .mobile-search-circle,
+      .mobile-filter-circle,
+      .more-menu-fab
+    ) {
     animation: none;
     opacity: 0;
     scale: 0.94;
@@ -3667,7 +3694,7 @@
      corner controls stay exactly as they were. */
   .app-shell-root[data-calculator-page-open="true"]
     .mobile-primary-action-host
-    > .page-primary-action {
+    > :is(.page-primary-action, .more-menu-fab) {
     animation: none;
     opacity: 0;
     scale: 0.96;
@@ -4122,6 +4149,7 @@
     .mobile-search-circle[data-slot="button"],
     .mobile-filter-action-host > .mobile-filter-circle[data-slot="button"],
     .mobile-primary-action-host .page-primary-action,
+    .mobile-primary-action-host .more-menu-fab,
     .mobile-nav-host .mobile-nav-trigger[data-slot="button"],
     .mobile-nav-host[data-search-open="true"]
       .mobile-nav-trigger[data-slot="button"],

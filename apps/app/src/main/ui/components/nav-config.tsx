@@ -111,12 +111,11 @@ export function taskTabLabel(path: string, href: string): string | null {
   }
   if (path === "/job-work") {
     const received = url.searchParams.get("tab") === "received";
-    if (top === "new") return received ? "New receive" : "New Job Work Challan";
+    if (top === "new") return received ? "New receive" : "New send";
     if (top === "series") return "Challan series";
     if (top.startsWith("view:"))
       return received ? "Job work receive" : "Job Work Challan";
-    if (top.startsWith("edit:"))
-      return received ? "Edit receive" : "Edit Job Work Challan";
+    if (top.startsWith("edit:")) return received ? "Edit receive" : "Edit send";
   }
   if (path === "/masters") {
     if (top === "form") return "Add master";

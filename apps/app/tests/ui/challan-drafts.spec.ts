@@ -283,7 +283,10 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
   await page.goto("/job-work?tab=sent");
   await expect(registerRows(page).first()).toBeVisible();
   await page
-    .getByRole("button", { name: "New Job Work Challan", exact: true })
+    .getByRole("button", {
+      name: isMobile ? "New send" : "New Job Work Challan",
+      exact: true,
+    })
     .click();
   const sendForm = page.locator('[data-work-page="job-work-send-form"]');
   await expect(sendForm).toBeVisible();

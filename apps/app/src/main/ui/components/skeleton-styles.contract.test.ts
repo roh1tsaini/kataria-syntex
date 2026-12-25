@@ -691,6 +691,57 @@ test("the phone bottom search sits level with the primary action and rides the k
   expect(fab).toContain("var(--control-h) -");
   expect(fab).toContain("var(--space-inline)");
 
+  // The More circle reserves its own circle and gap, and the combined rule
+  // reserves all three circles plus every gap between them.
+  const moreFab = ruleBlock(
+    screens,
+    '.app-shell-root[data-more-action="true"] .page-primary-action {',
+  );
+  expect(
+    moreFab,
+    "the More circle reserves its gap in the capsule max-width",
+  ).toContain("var(--control-h) *\n        2 - var(--space-inline) * 2");
+  const allFabs = ruleBlock(
+    screens,
+    '.app-shell-root[data-filter-action="true"][data-more-action="true"]',
+  );
+  expect(
+    allFabs,
+    "three circles and every gap are reserved together",
+  ).toContain(
+    "var(--control-h) *\n        3 - var(--space-2-5) - var(--space-inline) * 2",
+  );
+  // The More circle fades with the other floating controls on the drawer, the
+  // Calculator page and the open Search page, and reduced motion cuts it.
+  const shellRules = cssRules(shell);
+  const moreHidden = shellRules.filter(
+    (rule) =>
+      rule.selector.includes(".more-menu-fab") &&
+      rule.body.includes("pointer-events: none"),
+  );
+  expect(
+    moreHidden.some((rule) => rule.selector.includes("data-drawer-open")),
+    "the More circle fades with the drawer",
+  ).toBe(true);
+  expect(
+    moreHidden.some((rule) =>
+      rule.selector.includes("data-calculator-page-open"),
+    ),
+    "the More circle hides on the Calculator page",
+  ).toBe(true);
+  expect(
+    moreHidden.some((rule) => rule.selector.includes("data-search-open")),
+    "the More circle hides on the open Search page",
+  ).toBe(true);
+  expect(
+    shellRules.some(
+      (rule) =>
+        rule.selector.includes(".more-menu-fab") &&
+        rule.body.includes("transition: none"),
+    ),
+    "reduced motion cuts the More circle transition",
+  ).toBe(true);
+
   // The folded primary action is the same 44px square as every other floating
   // circle, and its inline pad centres the glyph inside that exact box.
   const circlePad = ruleBlock(screens, "--fab-circle-pad: calc(");
@@ -1015,7 +1066,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     "the pinned circle is rendered inside the shell body, before the page column",
   ).toContain("<PhoneNavigationTriggerHost");
   expect(
-    source.indexOf("<PageColumn"),
+    source.indexOf('className="app-shell-col"'),
     "the page column comes after the pinned circle, so the tab order holds",
   ).toBeGreaterThan(source.indexOf("<PhoneNavigationTriggerHost"));
   const phone = mediaBlocks(shell, "@media (width < 768px)").join("\n");
@@ -1814,7 +1865,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     tight(open),
     "the open page tracks the finger by translation alone",
   ).toContain(
-    "transform:translate3d(calc(var(--phone-nav-w)*(1-var(--drawer-swipe-progress))),0,0);",
+    "transform:translate3d(calc(var(--phone-nav-w)*(1-var(--drawer-swipe-progress,0))),0,0);",
   );
   expect(
     tight(open),
@@ -1878,7 +1929,7 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
     tight(swipe),
     "the opening swipe slides the full-height page by translation alone",
   ).toContain(
-    "transform:translate3d(calc(var(--phone-nav-w)*var(--drawer-swipe-progress)),0,0);",
+    "transform:translate3d(calc(var(--phone-nav-w)*var(--drawer-swipe-progress,0)),0,0);",
   );
   expect(
     tight(swipe),
@@ -1916,15 +1967,20 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   ).toEqual([]);
   // Only `.app-shell-col`'s own GPU `transform` transition marks the page
   // moving, without forcing a synchronous layout read inside `transitionstart`.
-  const startHandler = source.slice(source.indexOf("onTransitionStart={"));
+  const startHandler = source.slice(
+    source.indexOf("const onStart = (event: TransitionEvent) => {"),
+  );
   const startBody = tight(
-    startHandler.slice(0, startHandler.indexOf("onTransitionEnd={")),
+    startHandler.slice(
+      0,
+      startHandler.indexOf("const onEnd = (event: TransitionEvent) => {"),
+    ),
   );
   expect(
     startBody,
     "a starting transition only counts on the page itself",
-  ).toContain("event.target===event.currentTarget");
-  expect(startBody).toContain('event.nativeEvent.propertyName==="transform"');
+  ).toContain("event.target===page");
+  expect(startBody).toContain('event.propertyName==="transform"');
   expect(startBody, "transitionstart marks the slide moving").toContain(
     "setDrawerMoving(true)",
   );
@@ -1937,15 +1993,15 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   // takes the corner back on that frame.
   const endHandler = tight(
     source.slice(
-      source.indexOf("onTransitionEnd={"),
-      source.indexOf("onTransitionCancel={"),
+      source.indexOf("const onEnd = (event: TransitionEvent) => {"),
+      source.indexOf("const onCancel = (event: TransitionEvent) => {"),
     ),
   );
   expect(
     endHandler,
     "a landed slide drops the flag on an open and on a close",
   ).toContain(
-    'if(event.target===event.currentTarget&&event.nativeEvent.propertyName==="transform"){transformRunningRef.current=false;setDrawerMoving(false);}',
+    'if(event.target===page&&event.propertyName==="transform"){transformRunningRef.current=false;setDrawerMoving(false);}',
   );
   expect(
     endHandler,
@@ -1969,8 +2025,8 @@ test("the phone drawer slides the full-height page over a pinned sidebar", () =>
   // its closed edge is a frame away from the closing slide that replaces the one
   // that died, so the flag stays for that frame too.
   const cancelHandler = source.slice(
-    source.indexOf("onTransitionCancel={"),
-    source.indexOf("<PhoneWorkActionsSync"),
+    source.indexOf("const onCancel = (event: TransitionEvent) => {"),
+    source.indexOf('page.addEventListener("transitionstart", onStart);'),
   );
   const cancelBody = tight(cancelHandler);
   expect(
