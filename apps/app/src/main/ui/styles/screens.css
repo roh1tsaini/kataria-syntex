@@ -278,6 +278,10 @@
   .register-tools {
     container: register-tools / inline-size;
   }
+
+  .register-section {
+    container: register-section / inline-size;
+  }
 }
 
 .register-section {
@@ -697,7 +701,7 @@
 /* A register whose title the page chrome already names keeps its h2 for
  * assistive technology and its count pill for the eye: the title clips to a
  * 1px box instead of leaving an empty heading line, and the pill sits at the
- * row's end on phone or joins the toolbar row on wide. */
+ * toolbar row's end on wide or on its own line above the chips on phone. */
 .register-heading[data-title-hidden="true"] {
   position: relative;
   justify-content: flex-end;
@@ -743,6 +747,31 @@
 
   .register-tools[data-title-hidden="true"] > .register-filter-chips {
     grid-column: 1 / -1;
+  }
+}
+
+/* When the register section is too narrow to hold the heading and the
+   toolbar side by side, the heading row sits above the full-width toolbar so
+   no control has to wrap its label. */
+@container register-section (width < 36.25em) {
+  .register-tools[data-title-hidden="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .register-tools[data-title-hidden="true"] > .register-toolbar {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .register-tools[data-title-hidden="true"] > .register-heading {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .register-tools[data-title-hidden="true"] > .register-filter-chips {
+    grid-column: 1;
+    grid-row: 3;
   }
 }
 
@@ -2540,9 +2569,9 @@ button.receipt-title {
     border-bottom: var(--border-w) solid var(--register-divider);
     line-height: var(--leading-body);
   }
-  /* The register heading already shows "1 of 9" while searching, and an
-     extra caption line here would shift the list under the person's finger
-     as they type. */
+  /* The register heading already shows "1 result out of 9" while searching,
+     and an extra caption line here would shift the list under the person's
+     finger as they type. */
   .register-summary[data-filtered] .metric-strip-caption {
     display: none;
   }
@@ -2707,45 +2736,6 @@ button.receipt-title {
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
   }
-  /* When the heading is hidden and the chips already carry counts, the
-     register toolbar has no height, so the page stack gap sits above the
-     strip. Pull the strip up by that gap so the air above and below the
-     chips stays balanced. */
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):not(
-      :has(
-        > .section-chips:not([data-has-counts]),
-        > nav > .section-chips:not([data-has-counts]),
-        > .color-recipe-view-bar
-      )
-    )
-    > .section-chips.register-section-chips {
-    margin-block-start: calc(-1 * var(--focus-room) - var(--space-section));
-  }
-  /* When the count pill joins the chips in the same grid row, the strip is
-     the section's first row and the page stack gap sits above it. Pull it up
-     by half that gap so the air above and below the chips stays balanced. */
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(> .section-chips:not([data-has-counts]))
-    > .section-chips.register-section-chips {
-    margin-block-start: calc(-1 * var(--focus-room) - var(--space-section) / 2);
-  }
-  /* Masters' strip sits inside a nav beside the count pill, and the page's
-     top gap is smaller than the section gap. Pull it up by the difference
-     between that top gap and the gap below the strip so the air stays
-     balanced. */
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(> nav > .section-chips:not([data-has-counts]))
-    > nav
-    > .section-chips.register-section-chips {
-    margin-block-start: calc(
-      -1 * var(--focus-room) - var(--page-top-gap) + var(--space-3) -
-        var(--border-w)
-    );
-  }
   /* Home's overview section already sits inside the page gutter, so the
      strip's full-bleed negative margins pushed the section one gutter past
      the phone edge (scrollWidth 372 against clientWidth 354 at 390px). The
@@ -2775,88 +2765,11 @@ button.receipt-title {
   .register-toolbar {
     flex: 1 1 auto;
   }
-  /* The phone count pill never sits alone on a row above the register. Where
-     the chips already show counts, or the page has no row to join, the heading
-     count is hidden; where the chips or the view bar carry no count, the pill
-     joins that row. */
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):not(
-      :has(
-        > .section-chips:not([data-has-counts]),
-        > nav > .section-chips:not([data-has-counts]),
-        > .color-recipe-view-bar
-      )
-    )
-    .register-heading[data-title-hidden="true"]
-    .register-result-count {
-    display: none;
-  }
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(
-      > .section-chips:not([data-has-counts]),
-      > nav > .section-chips:not([data-has-counts]),
-      > .color-recipe-view-bar
-    ) {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--space-inline);
-  }
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(
-      > .section-chips:not([data-has-counts]),
-      > nav > .section-chips:not([data-has-counts]),
-      > .color-recipe-view-bar
-    )
-    > .register-tools {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(
-      > .section-chips:not([data-has-counts]),
-      > nav > .section-chips:not([data-has-counts]),
-      > .color-recipe-view-bar
-    )
-    > :is(.section-chips, nav, .color-recipe-view-bar) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(> nav > .section-chips:not([data-has-counts]))
-    > nav {
-    min-width: 0;
-  }
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(> .section-chips:not([data-has-counts]))
-    > .section-chips,
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(> nav > .section-chips:not([data-has-counts]))
-    > nav
-    > .section-chips {
-    margin-block: calc(-1 * var(--focus-room));
-    margin-inline: calc(-1 * var(--focus-room));
-    padding-block: var(--focus-room);
-    padding-inline: var(--focus-room);
-    scroll-padding-inline: var(--focus-room);
-  }
-  .register-section:has(
-      > .register-tools > .register-heading[data-title-hidden="true"]
-    ):has(
-      > .section-chips:not([data-has-counts]),
-      > nav > .section-chips:not([data-has-counts]),
-      > .color-recipe-view-bar
-    )
-    > :not(.register-tools):not(.section-chips):not(nav):not(
-      .color-recipe-view-bar
-    ) {
-    grid-column: 1 / -1;
+  /* The phone count line sits on its own row above the chips or card,
+     aligned with the page gutter, so it never shares a row with a chip
+     strip or blocks the strip's horizontal scroll. */
+  .register-heading[data-title-hidden="true"] {
+    justify-content: flex-start;
   }
   .register-reveal-end {
     /* The band spans the full card width so a loading or error line is never

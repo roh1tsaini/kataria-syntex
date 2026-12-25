@@ -312,7 +312,7 @@ for (const theme of THEMES) {
     await expect(sendSummary).toContainText("Saved sends");
     await expect(
       page.locator(".register-result-count span").first(),
-    ).toHaveText("3");
+    ).toHaveText("3 results");
 
     const rows = registerRows(page);
     await expect(rows.filter({ hasText: "JW1-1" })).toContainText(
@@ -341,7 +341,7 @@ for (const theme of THEMES) {
     await expect(receiveSummary).toContainText("Saved receives");
     await expect(
       page.locator(".register-result-count span").first(),
-    ).toHaveText("2");
+    ).toHaveText("2 results");
     await expect(
       page.getByRole("button", { name: "Details for JWR-1", exact: true }),
     ).toBeVisible();
@@ -452,7 +452,7 @@ for (const theme of THEMES) {
     await expect(saved).toContainText("ORD-2");
     await expect(
       page.locator(".register-result-count span").first(),
-    ).toHaveText("4");
+    ).toHaveText("4 results");
   });
 
   test(`${theme}: Receive back links the send, records shades and saves a direct receive`, async ({

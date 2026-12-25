@@ -105,13 +105,16 @@ for (const theme of ["light", "dark"] as const) {
       page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(page.getByLabel("Order summary")).toBeVisible();
-    // The register states no total at its end: the heading pill owns the count
-    // on wide, and the phone's status chips carry it there.
+    // The register states no total at its end: the heading count line owns it
+    // on every layout.
     await expect(page.locator(".register-reveal-end")).toHaveCount(0);
     await expect(page.locator(".register-server-end")).toHaveText("");
     await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
     if (isMobile) {
-      await expect(page.locator(".register-result-count")).toBeHidden();
+      await expect(page.locator(".register-result-count")).toBeVisible();
+      await expect(page.locator(".register-result-count")).toContainText(
+        /\d+ results/,
+      );
       // The chip row above the card is phone's status control; the Filter and
       // sort sheet keeps only the fields it still offers there.
       const sections = page.getByRole("group", {
@@ -142,7 +145,7 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeVisible();
       await search.fill("zzzz-no-order");
       await expect(page.locator(".register-result-count")).toContainText(
-        /0 of \d+/,
+        /0 results out of \d+/,
       );
       await search.fill("");
     }

@@ -380,7 +380,8 @@ export function RegisterHeading({
   /**
    * True when the page header or active tab already names the screen. The h2
    * stays mounted for assistive technology and is clipped to a 1px box; the
-   * count pill stays visible and joins the toolbar row.
+   * count pill stays visible, on its own line above the chips on phone and
+   * at the toolbar row's end on wide.
    */
   srOnlyTitle?: boolean;
   /** Page actions that sit at the toolbar row's end on wide layouts. */
@@ -530,7 +531,8 @@ export function RegisterToolbar<Key extends string>({
   /**
    * True when the page header or active tab already names the screen. The h2
    * stays mounted for assistive technology and is clipped to a 1px box; the
-   * count pill stays visible and joins the toolbar row.
+   * count pill stays visible, on its own line above the chips on phone and
+   * at the toolbar row's end on wide.
    */
   srOnlyTitle?: boolean;
   search: string;
@@ -1057,12 +1059,14 @@ function RegisterFilterChip({
 
 const INDIAN_NUMBER_FORMAT = new Intl.NumberFormat("en-IN");
 
-/** One count in one pill: "8", or "3 of 8" while criteria narrow it. */
+/** One count in one pill: "8 results", or "3 results out of 8" while criteria narrow it. */
 function registerCountLabel(count?: number, total?: number) {
   if (count === undefined) return null;
-  return total === undefined || count === total
-    ? INDIAN_NUMBER_FORMAT.format(count)
-    : `${INDIAN_NUMBER_FORMAT.format(count)} of ${INDIAN_NUMBER_FORMAT.format(total)}`;
+  const results = count === 1 ? "result" : "results";
+  if (total === undefined || count === total) {
+    return `${INDIAN_NUMBER_FORMAT.format(count)} ${results}`;
+  }
+  return `${INDIAN_NUMBER_FORMAT.format(count)} ${results} out of ${INDIAN_NUMBER_FORMAT.format(total)}`;
 }
 
 /** Sort as a labelled field inside the phone Filter and sort sheet. */
