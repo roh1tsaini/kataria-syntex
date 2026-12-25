@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { iso, object } from "zod";
+import { object } from "zod";
 import {
   jobWorkReceiveRegisterCriteriaSchema,
   jobWorkReceiveSaveSchema,
@@ -21,16 +21,12 @@ import {
   changeOperationDeletion,
   getOperationRecordDetail,
   listOperationRecords,
-  previewNextJobWorkSendNumber,
   saveOperationRecord,
 } from "../modules/operation-records";
 import { registerRoute, registerSaveLookup } from "./operation-registers";
 import type { AuthEnv } from "./auth-shared";
 
 const companyQuery = object({ company: operationIdSchema });
-const datedCompanyQuery = companyQuery.extend({
-  date: iso.date().optional(),
-});
 export const jobWorkRoute = registerRoute();
 
 function deleteHandler(kind: "job_work_send" | "job_work_receive") {
@@ -75,18 +71,6 @@ sends.get("/", async (c) => {
       cursor,
     ),
   );
-});
-
-sends.get("/next-number", async (c) => {
-  const query = datedCompanyQuery.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request", 400);
-  return c.json({
-    number: await previewNextJobWorkSendNumber(
-      getDb(c.env),
-      query.data.company,
-      query.data.date,
-    ),
-  });
 });
 
 sends.post("/:id/close", async (c) => {

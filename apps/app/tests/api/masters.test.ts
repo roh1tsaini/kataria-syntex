@@ -176,28 +176,6 @@ describe("master routes duplicate names", () => {
     },
   );
 
-  test("POST /api/parties rejects a duplicate party name with 409", async () => {
-    const bodies = mockApi((query) =>
-      query.startsWith("select `id`, `name` from `parties`")
-        ? rowReply({ id: "party-1", name: "Shah Textiles" })
-        : null,
-    );
-    const response = await app.request(
-      "/api/parties",
-      {
-        method: "POST",
-        headers: jsonHeaders,
-        body: JSON.stringify({ name: "  shah   textiles " }),
-      },
-      databaseEnv,
-    );
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: "master_name_taken" });
-    expect(bodies.some((body) => body.includes("lock:master:party"))).toBe(
-      true,
-    );
-  });
-
   test("PUT excludes the edited record from the duplicate-name scan", async () => {
     const bodies = mockApi((query) => {
       if (/^select `id` from `colors`.*for update$/.test(query))

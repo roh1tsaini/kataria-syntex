@@ -2,12 +2,8 @@ import { Hono } from "hono";
 import { iso, object } from "zod";
 import {
   challanDraftSaveSchema,
-  draftToChallanFields,
-  draftToJobWorkSendFields,
-  jobWorkSendSaveSchema,
   challanRegisterCriteriaSchema,
   challanSaveSchema,
-  challanSeriesSchema,
   challanSeriesSettingsSaveSchema,
   operationCursorSchema,
   operationDeleteSchema,
@@ -34,7 +30,6 @@ import {
   getOperationRecordDetail,
   listChallanSeriesSettings,
   listOperationRecords,
-  nextOperationNumber,
   saveChallanSeriesSettings,
   saveOperationRecord,
 } from "../modules/operation-records";
@@ -52,7 +47,6 @@ const companyQuery = object({ company: operationIdSchema });
 const datedCompanyQuery = companyQuery.extend({
   date: iso.date().optional(),
 });
-const numberQuery = datedCompanyQuery.extend({ series: challanSeriesSchema });
 
 export function registerRoute() {
   const route = new Hono<AuthEnv>();
@@ -129,18 +123,6 @@ export function operationRegisterRoute(kind: "challan") {
         cursor,
       ),
     );
-  });
-  route.get("/next-number", async (c) => {
-    const query = numberQuery.safeParse(c.req.query());
-    if (!query.success) return apiError(c, "invalid_request", 400);
-    return c.json({
-      number: await nextOperationNumber(
-        getDb(c.env),
-        query.data.company,
-        query.data.series,
-        query.data.date,
-      ),
-    });
   });
   route.get("/series-settings", async (c) => {
     const query = datedCompanyQuery.safeParse(c.req.query());
@@ -230,52 +212,6 @@ export function operationRegisterRoute(kind: "challan") {
       query.data.company,
     );
     return c.body(null, 204);
-  });
-  route.post("/drafts/:id/convert", async (c) => {
-    const id = operationIdSchema.safeParse(c.req.param("id"));
-    const query = companyQuery.safeParse(c.req.query());
-    if (!id.success || !query.success) {
-      return apiError(c, "invalid_request", 400);
-    }
-    const db = getDb(c.env);
-    const draft = await getChallanDraft(db, query.data.company, id.data);
-    const reference = readStockOperationReference(c.req.raw.headers);
-    if (draft.challanType === "job_work_send") {
-      const input = jobWorkSendSaveSchema.safeParse({
-        revision: null,
-        reason: "",
-        draftId: draft.id,
-        fields: draftToJobWorkSendFields(draft),
-      });
-      if (!input.success) return apiError(c, "invalid_request", 400);
-      return c.json(
-        await saveOperationRecord(
-          db,
-          c.get("auth"),
-          { kind: "job_work_send", input: input.data },
-          null,
-          reference,
-        ),
-        201,
-      );
-    }
-    const input = challanSaveSchema.safeParse({
-      revision: null,
-      reason: "",
-      draftId: draft.id,
-      fields: draftToChallanFields(draft),
-    });
-    if (!input.success) return apiError(c, "invalid_request", 400);
-    return c.json(
-      await saveOperationRecord(
-        db,
-        c.get("auth"),
-        { kind: "challan", input: input.data },
-        null,
-        reference,
-      ),
-      201,
-    );
   });
   route.get("/:id", async (c) => {
     const id = operationIdSchema.safeParse(c.req.param("id"));

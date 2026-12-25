@@ -8,7 +8,6 @@ const env = {} as Env;
 
 const guarded = [
   ["GET", "/sends"],
-  ["GET", "/sends/next-number"],
   ["GET", "/receives"],
   ["POST", "/sends"],
   ["PUT", "/sends/send-1"],
@@ -26,6 +25,19 @@ describe("operation routes", () => {
       expect(response.status, `${method} ${path}`).toBe(401);
       expect(await response.json()).toEqual({ error: "unauthorized" });
     }
+  });
+
+  test("removed next-number and draft convert routes are absent", () => {
+    const challan = operationRegisterRoute("challan");
+    expect(challan.routes.some((route) => route.path === "/next-number")).toBe(
+      false,
+    );
+    expect(
+      challan.routes.some((route) => route.path === "/drafts/:id/convert"),
+    ).toBe(false);
+    expect(
+      jobWorkRoute.routes.some((route) => route.path === "/sends/next-number"),
+    ).toBe(false);
   });
 
   test("challan and draft routes keep their session gate", async () => {

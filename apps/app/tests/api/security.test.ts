@@ -35,9 +35,7 @@ describe("real Hono API boundary without database credentials", () => {
   test.each([
     ["GET", "/api/companies"],
     ["GET", "/api/parties"],
-    ["POST", "/api/parties"],
     ["GET", "/api/qualities"],
-    ["POST", "/api/qualities"],
     ["GET", "/api/masters/company"],
     ["POST", "/api/masters/company"],
     ["PUT", "/api/masters/company/record-id"],
@@ -130,6 +128,22 @@ describe("real Hono API boundary without database credentials", () => {
       const response = await app.request(path, { method, headers });
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: "not_found" });
+    },
+  );
+  test.each([
+    ["POST", "/api/parties"],
+    ["POST", "/api/qualities"],
+    ["GET", "/api/challans/next-number"],
+    ["GET", "/api/job-work/sends/next-number"],
+    ["POST", "/api/challans/drafts/:id/convert"],
+  ])(
+    "removed production endpoint %s %s is absent from the route table",
+    (method, path) => {
+      expect(
+        app.routes.some(
+          (route) => route.method === method && route.path === path,
+        ),
+      ).toBe(false);
     },
   );
   test("unknown API paths return JSON rather than the SPA document", async () => {

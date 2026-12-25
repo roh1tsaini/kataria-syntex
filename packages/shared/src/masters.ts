@@ -141,7 +141,6 @@ export type MasterInput = ZodInfer<typeof masterInputSchema>;
 export type MasterRecord = MasterInput & { id: string };
 /** A full Party payload, delivery locations included. */
 export type PartyMasterInput = ZodInfer<typeof partySchema>;
-export type PartyMasterRecord = PartyMasterInput & { id: string };
 
 /**
  * Quick-add Party creation from a shared entry picker: a name plus an

@@ -306,14 +306,6 @@ describe("operation register HTTP routes", () => {
     );
     expect(readChallanList.status).toBe(200);
 
-    const readNextNumber = await app.request(
-      `/api/challans/next-number?company=${companyId}&series=DC1`,
-      { headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(readNextNumber.status).toBe(200);
-    expect(await readNextNumber.json()).toEqual({ number: "DC1-1" });
-
     const createChallan = await app.request(
       "/api/challans",
       {
