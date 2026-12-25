@@ -219,11 +219,11 @@ test("one label closes one direction pair", () => {
   expect(oppositeSortLabel("Due date: latest first")).toBe(
     "Due date: earliest first",
   );
-  expect(oppositeSortLabel("Restore until: soonest first")).toBe(
-    "Restore until: furthest first",
+  expect(oppositeSortLabel("Listed until: soonest first")).toBe(
+    "Listed until: furthest first",
   );
-  expect(oppositeSortLabel("Restore until: furthest first")).toBe(
-    "Restore until: soonest first",
+  expect(oppositeSortLabel("Listed until: furthest first")).toBe(
+    "Listed until: soonest first",
   );
 });
 
@@ -522,4 +522,53 @@ test("every title reads the tracking rung its own rank states", () => {
       `${file} has no title left on the rankless token`,
     ).not.toContain("tracking-(--tracking-heading)");
   }
+});
+
+test("recycle bin copy names the 30-day list and stored records, never a purge deadline", () => {
+  const page = readSource("..", "pages", "recycle-bin.tsx");
+  const pageText = page.replace(/\s+/g, " ");
+  const loading = readSource("register-loading.tsx");
+  for (const copy of [
+    "Listed until",
+    "Listed until: soonest first",
+    "Listed until: furthest first",
+    "Any date",
+    "Within 7 days",
+    "Listed until: Within 7 days",
+    "listed here for 30 days and can be restored during that time",
+    "stay stored until deleted",
+    "can be restored within 30 days",
+  ]) {
+    expect(pageText, `recycle bin states ${copy}`).toContain(copy);
+  }
+  for (const stale of ["Restore until", "Restore deadline", "Any deadline"]) {
+    expect(pageText, `recycle bin no longer says ${stale}`).not.toContain(
+      stale,
+    );
+  }
+  expect(loading, "the recycle skeleton names the same column").toContain(
+    'recycle: ["Record", "Deleted", "Listed until", "Actions"]',
+  );
+});
+
+test("order details and work tab labels keep no dead re-exports", () => {
+  const orderDetails = readSource("order-details.tsx");
+  expect(orderDetails, "order details re-exports nothing").not.toContain(
+    "export {",
+  );
+  expect(
+    orderDetails,
+    "order details drops the unused load failure",
+  ).not.toContain("orderLoadFailure");
+  expect(
+    orderDetails,
+    "order details drops the unused load failure type",
+  ).not.toContain("OrderLoadFailure");
+  const tabLabel = readSource("..", "lib", "work-tab-label.ts");
+  expect(tabLabel, "setWorkTabLabel stays module-internal").not.toMatch(
+    /export\s+function\s+setWorkTabLabel/,
+  );
+  expect(tabLabel, "useWorkTabLabel still registers the label").toContain(
+    "setWorkTabLabel(tabId, href, label);",
+  );
 });

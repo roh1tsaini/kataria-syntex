@@ -48,7 +48,7 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
   masters: ["Name", "Details", "Actions"],
   mastersSimple: ["Name", "Actions"],
-  recycle: ["Record", "Deleted", "Restore until", "Actions"],
+  recycle: ["Record", "Deleted", "Listed until", "Actions"],
   challan: [
     "Challan / Party",
     "Type / Date",

@@ -58,6 +58,8 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   padding: var(--overlay-padding);
+  padding-bottom: calc(var(--overlay-padding) + var(--sheet-keyboard-pad, 0px));
+  scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
 }
 
 .master-dialog-body::-webkit-scrollbar {
@@ -231,6 +233,11 @@
   }
   .master-field-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* One grid step between fields keeps the first delivery address and its
+     buttons above the sheet fold on a phone. */
+  .master-fields {
+    gap: var(--space-grid);
   }
   .master-phone-entry > .ui-input {
     flex: 1 1 auto;

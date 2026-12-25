@@ -14,11 +14,7 @@ function emit() {
 }
 
 /** Sets the label one tab shows for its current page. */
-export function setWorkTabLabel(
-  tabId: string,
-  href: string,
-  label: string | null,
-) {
+function setWorkTabLabel(tabId: string, href: string, label: string | null) {
   const current = labels.get(tabId);
   if (label === null) {
     if (!current) return;

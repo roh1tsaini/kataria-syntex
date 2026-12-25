@@ -507,7 +507,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           value={row.boxNo}
           enterKeyHint="next"
           maxLength={32}
-          placeholder="No. e.g. 12"
+          placeholder="e.g. 12"
           className="tabular-nums"
           onChange={(event) => patch({ boxNo: event.target.value })}
         />
@@ -1848,7 +1848,10 @@ export function ChallanForm({
                       <th scope="col" className="entry-th-num entry-col-num">
                         Gross (kg)
                       </th>
-                      <th scope="col" className="entry-th-num entry-col-num">
+                      <th
+                        scope="col"
+                        className="entry-th-num entry-col-num entry-col-base-tare"
+                      >
                         Base tare (kg)
                       </th>
                       <th scope="col" className="entry-th-num entry-col-num">

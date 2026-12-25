@@ -156,7 +156,7 @@ flowchart TB
 - **Companies** keep one `phones` list only; there is no separate `mobile` field or column.
 - **Parties** form one list where any party can act as a customer, a job worker, or both.
 - Every master list (Companies, Parties, Deniers / qualities, Colors and Tare items) rejects an active duplicate name after trimming, ignoring case and collapsing repeated spaces (`409 master_name_taken`).
-- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared 30-day **Recycle bin**, with restore.
+- Soft delete moves records from any of the six master lists (Companies, Parties, Deniers / qualities, Colors, Tare items and Color recipes) to the shared **Recycle bin**, where they are listed for 30 days and can be restored during that time. Older records stay stored until deleted.
 - Single **Tare items** master: `Name`, optional `Weight (kg)` (up to 3 decimals; blank reads `0 kg`) and `Applies to` (`Per cone` or `Per row`, default `Per cone`), with no tube or box category. A blank weight reads as `0 kg` everywhere, and list details read for example `0.025 kg · Per cone`.
 - **Color recipes** link a required Denier (`quality_id` -> `qualities.id`), a required Color and an optional Note of up to 1000 characters. Renaming a Denier updates its recipes live. The register sorts by Denier, then Color.
 - A Color recipe keeps an optional saved `swatchHex` (`#rrggbb`, lowercase). When set, the recipe shows a one-strip woven yarn preview on both phone and PC in the Color recipes list and the Add/Edit dialog. Clearing the swatch saves null.
@@ -172,7 +172,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: 30 days"]
+  Masters["Masters: Companies, Parties, Deniers / qualities, Colors, Tare items"] -->|"Delete"| Bin["Shared Recycle bin: listed 30 days, stored until deleted"]
   Recipes["Color recipes"] -->|"Delete"| Bin
   Bin -->|"Restore"| Masters
   Bin -->|"Restore"| Recipes

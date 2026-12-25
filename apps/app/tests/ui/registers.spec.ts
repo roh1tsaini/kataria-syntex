@@ -575,12 +575,39 @@ test("recycle bin combines date filters and retains a working restore action", a
   // Only wide narrows the bin in place; phone reads the same rows unfiltered.
   if (!isPhoneViewport(page)) await search.fill(`ORD-${order.number}`);
   await expect(visibleRows(page)).toHaveCount(1);
-  await chooseSort(page, "Restore until: soonest first");
+  await expect(page.getByRole("note")).toContainText(
+    "Deleted records are listed here for 30 days and can be restored during that time. Older records stay stored until deleted.",
+  );
+  if (isPhoneViewport(page)) {
+    await expect(
+      page.getByText(/^Listed until \d{2}\/\d{2}\/\d{4}$/).first(),
+    ).toBeVisible();
+  } else {
+    await expect(
+      page.getByRole("button", { name: "Sort by Listed until", exact: true }),
+    ).toBeVisible();
+  }
+  await chooseSort(page, "Listed until: soonest first");
   await filterTrigger(page).click();
   await expect(filterSurface(page)).toBeVisible();
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
     0,
   );
+  await expectRegisterInContext(page, search);
+  await choose(page, "Listed until", "Within 7 days");
+  await closeFilters(page);
+  const listedChip = page.getByRole("button", {
+    name: "Remove Listed until: Within 7 days filter",
+    exact: true,
+  });
+  await expect(listedChip).toBeVisible();
+  // The order was deleted today, so its 30-day listing ends in 30 days, not
+  // within 7: the filter hides it until the filter is removed.
+  await expect(visibleRows(page)).toHaveCount(0);
+  await listedChip.click();
+  await expect(visibleRows(page)).toHaveCount(1);
+  await filterTrigger(page).click();
+  await expect(filterSurface(page)).toBeVisible();
   await expectRegisterInContext(page, search);
   await choose(page, "Deleted date", "Last 7 days");
   await closeFilters(page);

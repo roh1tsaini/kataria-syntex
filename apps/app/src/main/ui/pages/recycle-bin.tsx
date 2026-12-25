@@ -133,16 +133,16 @@ const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
   { label: "Record: A to Z", sort: { key: "title", direction: "asc" } },
   { label: "Record: Z to A", sort: { key: "title", direction: "desc" } },
   {
-    label: "Restore until: soonest first",
+    label: "Listed until: soonest first",
     sort: { key: "purgeAt", direction: "asc" },
   },
   {
-    label: "Restore until: furthest first",
+    label: "Listed until: furthest first",
     sort: { key: "purgeAt", direction: "desc" },
   },
 ];
 const DEADLINE_OPTIONS = [
-  { value: "all", label: "Any deadline" },
+  { value: "all", label: "Any date" },
   { value: "week", label: "Within 7 days" },
 ] as const;
 
@@ -207,7 +207,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
             // Wraps under enlarged text instead of pushing the row action
             // out of the footer.
             <span className="tabular-nums text-(length:--text-meta) text-muted-foreground">
-              {`Restore until ${fmtDay(purgeAt)}`}
+              {`Listed until ${fmtDay(purgeAt)}`}
             </span>
           }
         >
@@ -345,7 +345,7 @@ const RecycleTableList = memo(function RecycleTableList({
               onSortChange={onSortChange}
               className="w-40"
             >
-              Restore until
+              Listed until
             </SortableHeading>
             <th scope="col" className="register-col-actions text-right">
               Actions
@@ -565,7 +565,7 @@ export function RecycleBinPage() {
       ? [
           {
             key: "deadline",
-            label: "Restore deadline: Within 7 days",
+            label: "Listed until: Within 7 days",
             onRemove: () =>
               setFilters((current) => ({ ...current, deadline: "all" })),
           },
@@ -633,7 +633,7 @@ export function RecycleBinPage() {
                 }
               />
               <RegisterFilterField
-                label="Restore deadline"
+                label="Listed until"
                 value={filters.deadline}
                 options={DEADLINE_OPTIONS}
                 onChange={(deadline) =>
@@ -649,8 +649,9 @@ export function RecycleBinPage() {
               <div className="register-note" role="note">
                 <Info aria-hidden />
                 <p>
-                  Deleted records are listed here for 30 days. Older records
-                  stay stored until deleted.
+                  Deleted records are listed here for 30 days and can be
+                  restored during that time. Older records stay stored until
+                  deleted.
                 </p>
               </div>
             )}
@@ -693,9 +694,9 @@ export function RecycleBinPage() {
                     </EmptyMedia>
                     <EmptyTitle>Nothing in the bin</EmptyTitle>
                     <EmptyDescription>
-                      Deleted records come here and can be restored. Records
-                      older than 30 days are hidden from this list but stay
-                      stored until deleted.
+                      Deleted records come here and can be restored within 30
+                      days. Records older than 30 days are hidden from this list
+                      but stay stored until deleted.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>

@@ -65,23 +65,11 @@ import "@/ui/styles/order-details.css";
 
 import {
   OrderReopenedError,
-  orderLoadFailure,
   orderStatusLabel,
   saveOrderCompletionReason,
   undoOrderCompletion,
   type OrderCompletionReasonDraft,
-  type OrderLoadFailure,
 } from "@/lib/order-details-helpers";
-
-export {
-  OrderReopenedError,
-  orderLoadFailure,
-  orderStatusLabel,
-  saveOrderCompletionReason,
-  undoOrderCompletion,
-  type OrderCompletionReasonDraft,
-  type OrderLoadFailure,
-};
 
 type OrderDetailsPageProps = {
   order: OrderRecord;

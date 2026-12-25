@@ -686,16 +686,19 @@
    * Pickers need the most room for their placeholder text, counts the
    * least. */
   .entry-col-code {
-    min-width: calc(88px * var(--text-scale));
+    min-width: calc(100px * var(--text-scale));
   }
   .entry-col-picker {
-    min-width: calc(170px * var(--text-scale));
+    min-width: calc(152px * var(--text-scale));
   }
   .entry-col-num {
     min-width: calc(100px * var(--text-scale));
   }
+  .entry-col-base-tare {
+    min-width: calc(106px * var(--text-scale));
+  }
   .entry-col-count {
-    min-width: calc(76px * var(--text-scale));
+    min-width: calc(70px * var(--text-scale));
   }
   .entry-col-note {
     min-width: calc(150px * var(--text-scale));
@@ -704,13 +707,16 @@
      little to keep the whole table inside the frame at 1440px while the
      order table keeps the wider picker track. */
   .challan-entry-table .entry-col-code {
-    min-width: calc(80px * var(--text-scale));
+    min-width: calc(100px * var(--text-scale));
   }
   .challan-entry-table .entry-col-picker {
-    min-width: calc(170px * var(--text-scale));
+    min-width: calc(150px * var(--text-scale));
   }
   .challan-entry-table .entry-col-num {
     min-width: calc(92px * var(--text-scale));
+  }
+  .challan-entry-table .entry-col-base-tare {
+    min-width: calc(108px * var(--text-scale));
   }
   .challan-entry-table .entry-col-count {
     min-width: calc(70px * var(--text-scale));

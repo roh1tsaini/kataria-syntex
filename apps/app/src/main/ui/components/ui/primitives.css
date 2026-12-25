@@ -1694,23 +1694,19 @@
   contain: layout style;
 }
 
+/* A long title wraps to two lines instead of cutting mid-word; only a title
+   that still overflows two lines ends with an ellipsis. */
 .sheet-top-bar-title {
+  display: -webkit-box;
   min-inline-size: 0;
   overflow: hidden;
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  outline: none;
-}
-
-/* Enlarged text fits the full label and order number on two lines. */
-:root[data-text-large] .sheet-top-bar-title {
-  display: -webkit-box;
-  overflow: hidden;
   white-space: normal;
+  overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  outline: none;
 }
 
 /* The current value spans the bar so it stays under the centered title. */

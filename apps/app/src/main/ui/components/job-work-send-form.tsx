@@ -441,7 +441,7 @@ const SendRowTableRow = memo(function SendRowTableRow({
           value={row.boxNo}
           enterKeyHint="next"
           maxLength={32}
-          placeholder="No. e.g. 12"
+          placeholder="e.g. 12"
           className="tabular-nums"
           onChange={(event) => patch({ boxNo: event.target.value })}
         />

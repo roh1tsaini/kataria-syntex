@@ -24,7 +24,8 @@ export type SheetTopBarAction = {
 };
 
 /**
- * Pinned top bar of a phone popup: circular X, one-line title, circular Tick.
+ * Pinned top bar of a phone popup: circular X, a title up to two lines,
+ * circular Tick.
  * Phone popups keep their actions here instead of a bottom footer, so the
  * buttons never sit under the soft keyboard or the thumb holding the phone.
  * Wide layouts keep their own header and footer and do not render this.
@@ -46,7 +47,7 @@ export function SheetTopBar({
   hint,
   className,
 }: {
-  /** The popup title; one line, cut with an ellipsis when it is long. */
+  /** The popup title; wraps to two lines, then cuts with an ellipsis. */
   title: string;
   /**
    * Names the island from this heading instead of the dialog's own title. A
