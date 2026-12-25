@@ -57,7 +57,8 @@ import {
 } from "../lib/register-read";
 import {
   allocateReceiveCredits,
-  hydrateJobWorkSends,
+  jobWorkSendProgress,
+  loadJobWorkSendCreditContext,
   type JobWorkSendCredit,
 } from "./job-work";
 
@@ -357,11 +358,23 @@ async function readOrderLinks(
     const linkedReceives = [...allReceives.values()].filter((receive) =>
       receive.sendLinks.some((link) => sendIdSet.has(link.sendId)),
     );
-    const hydrated = await hydrateJobWorkSends(db, [...allSends.values()], {
-      receives: linkedReceives,
-    });
-    const hydratedById = new Map(hydrated.map((send) => [send.id, send]));
-    const credits = allocateReceiveCredits(hydrated, [...allReceives.values()]);
+    const context = await loadJobWorkSendCreditContext(
+      db,
+      companyId,
+      [...allSends.keys()],
+      { receives: linkedReceives },
+    );
+    const creditSends = [...allSends.values(), ...context.siblings];
+    const credits = allocateReceiveCredits(creditSends, context.receives);
+    const hydratedById = new Map(
+      creditSends.map((send) => [
+        send.id,
+        {
+          ...send,
+          ...jobWorkSendProgress(send, credits.get(send.id)),
+        },
+      ]),
+    );
     for (const link of links.values()) {
       for (const [id, item] of link.records) {
         if (item.kind !== "job_work_send") continue;

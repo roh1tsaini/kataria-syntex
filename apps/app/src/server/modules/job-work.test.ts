@@ -26,6 +26,7 @@ import {
   closeSends,
   hydrateJobWorkSends,
   jobWorkSendProgress,
+  receivesForSends,
   validateSendLinks,
 } from "./job-work";
 import {
@@ -768,6 +769,54 @@ describe("job work progress", () => {
         receivedCones: 2,
       }),
     ).toMatchObject({ pendingKg: 6, pendingStatus: "partial" });
+  });
+
+  test("a receive whose links span send lookup batches is returned and credited once", async () => {
+    const sends = Array.from({ length: 201 }, (_, index) =>
+      send({
+        id: `send-${index + 1}`,
+        sendNo: `JW1-${index + 1}`,
+        totalNetKg: 20,
+        totalCones: 10,
+      }),
+    );
+    const shared = receive({
+      id: "receive-shared",
+      sendLinks: [
+        { sendId: "send-1", sendNo: "JW1-1" },
+        { sendId: "send-201", sendNo: "JW1-201" },
+      ],
+      totalGoodKg: 12,
+      totalRejectKg: 0,
+      totalCones: 5,
+      totalGrossKg: 12,
+      totalLessKg: 0,
+      totalNetKg: 12,
+    });
+    const data = database({
+      operation_records: [{ id: shared.id, data: JSON.stringify(shared) }],
+    });
+    const receives = await receivesForSends(
+      data.db,
+      company,
+      sends.map((item) => item.id),
+    );
+    expect(receives).toHaveLength(1);
+    expect(receives[0]?.id).toBe("receive-shared");
+    const credits = allocateReceiveCredits(sends, receives);
+    expect(credits.get("send-1")).toEqual({
+      receivedGoodKg: 12,
+      receivedRejectKg: 0,
+      receivedCones: 5,
+    });
+    expect(credits.get("send-201")).toEqual({
+      receivedGoodKg: 0,
+      receivedRejectKg: 0,
+      receivedCones: 0,
+    });
+    expect(
+      data.queries.filter((query) => query.includes("json_contains")),
+    ).toHaveLength(2);
   });
 
   test("send progress comes from linked receives", async () => {

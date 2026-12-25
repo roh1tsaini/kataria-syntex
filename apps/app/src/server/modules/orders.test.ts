@@ -1741,19 +1741,151 @@ test("order detail reuses one receive scan for hydration and the shared-receive 
     },
   ]);
   const result = await getOrder(fixture.db, "order", "company");
-  // The shared receive fills send-b first, so the linked send-a stays open.
+  // The shared receive fills send-b first, so the linked send-a stays open
+  // and the order has received nothing yet.
   expect(result.order.progress).toEqual({
     orderedKg: 100,
     orderedCones: 10,
     sentKg: 20,
     sentCones: 5,
-    receivedKg: 12,
-    receivedCones: 5,
+    receivedKg: 0,
+    receivedCones: 0,
     dispatchedKg: 0,
     dispatchedCones: 0,
   });
   expect(
     result.linkedRecords?.find((item) => item.kind === "job_work_send"),
   ).toMatchObject({ id: "send-a", status: "open" });
+  fixture.done();
+});
+
+test("order progress splits a shared receive across linked sends without a sibling fetch", async () => {
+  const sendA = jobWorkSendRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-03",
+    jobWorkerId: "worker",
+    jobWorkerName: "Shree Dyers",
+    rows: [
+      {
+        key: "row-1",
+        boxNo: "B-1",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "20",
+        lessKg: "0",
+      },
+    ],
+    id: "send-a",
+    revision: 1,
+    updatedAt: timestamp,
+    sendNo: "JW1-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGrossKg: 20,
+    totalLessKg: 0,
+    totalNetKg: 20,
+  });
+  const sendB = jobWorkSendRecordSchema.parse({
+    ...sendA,
+    id: "send-b",
+    sendNo: "JW1-2",
+  });
+  const shared = jobWorkReceiveRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-04",
+    jobWorkerId: "worker",
+    jobWorkerName: "Shree Dyers",
+    sendLinks: [
+      { sendId: "send-b", sendNo: "JW1-2" },
+      { sendId: "send-a", sendNo: "JW1-1" },
+    ],
+    rows: [
+      {
+        key: "row-1",
+        boxNo: "B-2",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "12",
+        baseTareKg: "",
+        lessKg: null,
+        isReject: false,
+        rejectNote: "",
+      },
+    ],
+    id: "recv-shared",
+    revision: 1,
+    updatedAt: timestamp,
+    receiveNo: "JWR-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGoodKg: 12,
+    totalRejectKg: 0,
+    totalGrossKg: 12,
+    totalLessKg: 0,
+    totalNetKg: 12,
+  });
+  const fixture = database([
+    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [
+        {
+          ...lineRow("line", "order", 0, "open"),
+          target_kg: 100,
+          target_cones: 10,
+        },
+      ],
+    },
+    partyRead,
+    {
+      query: /^select .* from `operation_records`/,
+      rows: [
+        linkedRow("send-a", "job_work_send", "order", sendA),
+        linkedRow("send-b", "job_work_send", "order", sendB),
+      ],
+    },
+    {
+      query:
+        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
+      rows: [
+        {
+          id: "recv-shared",
+          data: JSON.stringify(shared),
+          send_ids: JSON.stringify(["send-b", "send-a"]),
+        },
+      ],
+    },
+  ]);
+  const result = await getOrder(fixture.db, "order", "company");
+  expect(result.order.progress).toEqual({
+    orderedKg: 100,
+    orderedCones: 10,
+    sentKg: 40,
+    sentCones: 10,
+    receivedKg: 12,
+    receivedCones: 5,
+    dispatchedKg: 0,
+    dispatchedCones: 0,
+  });
+  expect(
+    result.linkedRecords
+      ?.filter((item) => item.kind === "job_work_send")
+      .map((item) => [item.id, item.status]),
+  ).toEqual([
+    ["send-b", "partial"],
+    ["send-a", "open"],
+  ]);
   fixture.done();
 });

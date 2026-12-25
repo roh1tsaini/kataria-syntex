@@ -398,6 +398,7 @@ export async function receivesForSends(
   if (!sendIds.length) return [];
   const unique = [...new Set(sendIds)];
   const receives: JobWorkReceiveRecord[] = [];
+  const seen = new Set<string>();
   for (let start = 0; start < unique.length; start += RECEIVE_LOOKUP_BATCH) {
     const batch = unique.slice(start, start + RECEIVE_LOOKUP_BATCH);
     const rows = await db
@@ -417,6 +418,9 @@ export async function receivesForSends(
         ),
       );
     for (const row of rows) {
+      // A receive whose links span batches matches more than one query.
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
       try {
         const parsed = jobWorkReceiveRecordSchema.safeParse(
           JSON.parse(row.data),
