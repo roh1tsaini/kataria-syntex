@@ -1,0 +1,17 @@
+export const SEARCH_CATEGORIES = [
+  "orders",
+  "job_work",
+  "challans",
+  "analysis",
+  "masters",
+  "settings",
+  "actions",
+] as const;
+export const SERVER_SEARCH_CATEGORIES = [
+  "orders",
+  "job_work",
+  "challans",
+  "masters",
+] as const;
+export type SearchCategory = (typeof SEARCH_CATEGORIES)[number];
+export type ServerSearchCategory = (typeof SERVER_SEARCH_CATEGORIES)[number];

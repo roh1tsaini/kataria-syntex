@@ -15,11 +15,23 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type HTMLAttributes,
+  type ReactElement,
   type RefObject,
   type ReactNode,
 } from "react";
-import { Drawer } from "@base-ui/react/drawer";
+import type {
+  DrawerIndentState,
+  DrawerPopupState,
+  DrawerRootActions,
+  DrawerSwipeAreaState,
+} from "@base-ui/react/drawer";
+import type { DrawerModule } from "@/ui/components/phone-drawer";
+import {
+  loadDrawerModule,
+  loadedDrawerModule,
+} from "@/ui/lib/phone-drawer-loader";
 import {
   cancelRouteDataPrefetch,
   prefetchRoute,
@@ -619,18 +631,23 @@ function ShellNetwork() {
  */
 function PhoneNavigationTriggerHost({
   phone,
+  drawer,
   handle,
   menuRef,
   searchOpen,
   forceMenu,
+  onOpen,
 }: {
   phone: boolean;
-  handle: ReturnType<typeof Drawer.createHandle>;
+  drawer: DrawerModule | null;
+  handle: ReturnType<DrawerModule["Drawer"]["createHandle"]> | null;
   menuRef: RefObject<HTMLButtonElement | null>;
   /** The Search page owns the screen, so the circle steps back with the header. */
   searchOpen: boolean;
   /** The Calculator page owns the screen, so the corner keeps the way out. */
   forceMenu: boolean;
+  /** Opens the drawer from the fallback trigger before the drawer chunk lands. */
+  onOpen: () => void;
 }) {
   // Read here, not in `Shell`, so a work page's Back action never re-renders
   // the shell around this one circle.
@@ -644,21 +661,37 @@ function PhoneNavigationTriggerHost({
       inert={searchOpen || undefined}
       aria-hidden={searchOpen ? "true" : undefined}
     >
-      <Drawer.Trigger
-        handle={handle}
-        ref={menuRef}
-        render={
-          <Button
-            variant="outline"
-            size="icon"
-            shape="circle"
-            className="mobile-shell-circle mobile-nav-trigger"
-            aria-label="Open navigation"
-          />
-        }
-      >
-        <SidebarIcon />
-      </Drawer.Trigger>
+      {drawer && handle ? (
+        <drawer.Drawer.Trigger
+          handle={handle}
+          ref={menuRef}
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              shape="circle"
+              className="mobile-shell-circle mobile-nav-trigger"
+              aria-label="Open navigation"
+            />
+          }
+        >
+          <SidebarIcon />
+        </drawer.Drawer.Trigger>
+      ) : (
+        <Button
+          ref={menuRef}
+          variant="outline"
+          size="icon"
+          shape="circle"
+          className="mobile-shell-circle mobile-nav-trigger"
+          aria-label="Open navigation"
+          aria-haspopup="dialog"
+          aria-expanded={false}
+          onClick={onOpen}
+        >
+          <SidebarIcon />
+        </Button>
+      )}
     </div>
   );
 }
@@ -946,13 +979,13 @@ function clearCornerScale(page: HTMLElement | null) {
 
 type DrawerPopupSyncSnapshot = {
   open: boolean;
-  transitionStatus: Drawer.Popup.State["transitionStatus"];
+  transitionStatus: DrawerPopupState["transitionStatus"];
   swiping: boolean;
 };
 
 type DrawerSyncState = {
   popupOpen: boolean;
-  transitionStatus: Drawer.Popup.State["transitionStatus"];
+  transitionStatus: DrawerPopupState["transitionStatus"];
   popupSwiping: boolean;
   swipeAreaSwiping: boolean;
   indentActive: boolean;
@@ -1414,10 +1447,12 @@ function PhoneFilterActionSync({
 }
 
 function NavigationSwipeArea({
+  drawer,
   modal,
   areaRef,
   onSwipingChange,
 }: {
+  drawer: DrawerModule;
   modal: boolean;
   /** Lets the shell hear the finger leave, which no transition reports. */
   areaRef: RefObject<HTMLDivElement | null>;
@@ -1425,7 +1460,7 @@ function NavigationSwipeArea({
 }) {
   const backAction = useShellBack();
   const renderSwipeArea = useCallback(
-    (props: HTMLAttributes<HTMLElement>, state: Drawer.SwipeArea.State) => (
+    (props: HTMLAttributes<HTMLElement>, state: DrawerSwipeAreaState) => (
       <div {...props}>
         <DrawerSwipeAreaStateSync
           swiping={state.swiping}
@@ -1436,13 +1471,44 @@ function NavigationSwipeArea({
     [onSwipingChange],
   );
   return (
-    <Drawer.SwipeArea
+    <drawer.Drawer.SwipeArea
       ref={areaRef}
       className="shell-nav-swipe-area"
       disabled={!modal || Boolean(backAction)}
       aria-hidden="true"
       render={renderSwipeArea}
     />
+  );
+}
+
+function DrawerProvider({
+  drawer,
+  children,
+}: {
+  drawer: DrawerModule | null;
+  children: ReactNode;
+}) {
+  if (!drawer) return <>{children}</>;
+  return <drawer.Drawer.Provider>{children}</drawer.Drawer.Provider>;
+}
+
+function PageColumn({
+  drawer,
+  render,
+  children,
+  ...props
+}: ComponentProps<"div"> & {
+  drawer: DrawerModule | null;
+  render?: (
+    props: HTMLAttributes<HTMLElement>,
+    state: DrawerIndentState,
+  ) => ReactElement;
+}) {
+  if (!drawer) return <div {...props}>{children}</div>;
+  return (
+    <drawer.Drawer.Indent {...props} render={render}>
+      {children}
+    </drawer.Drawer.Indent>
   );
 }
 
@@ -1558,7 +1624,45 @@ function Shell({
       },
     });
   }
-  const [navigationHandle] = useState(() => Drawer.createHandle());
+  const [drawerModule, setDrawerModule] = useState<DrawerModule | null>(() =>
+    loadedDrawerModule(),
+  );
+  const navigationHandle = useMemo(
+    () => drawerModule?.Drawer.createHandle() ?? null,
+    [drawerModule],
+  );
+  useEffect(() => {
+    if (!phone || drawerModule) return;
+    let active = true;
+    void loadDrawerModule()
+      .then((module) => {
+        if (active) setDrawerModule(module);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [phone, drawerModule]);
+  const pendingDrawerOpenRef = useRef(false);
+  const openDrawer = useCallback(() => {
+    if (navigationHandle) {
+      navigationHandle.open(null);
+      return;
+    }
+    pendingDrawerOpenRef.current = true;
+    void loadDrawerModule()
+      .then((module) => {
+        setDrawerModule((current) => current ?? module);
+      })
+      .catch(() => {
+        pendingDrawerOpenRef.current = false;
+      });
+  }, [navigationHandle]);
+  useEffect(() => {
+    if (!pendingDrawerOpenRef.current || !navigationHandle) return;
+    pendingDrawerOpenRef.current = false;
+    navigationHandle.open(null);
+  }, [navigationHandle]);
   // The shell owns one tooltip system: every control below takes its label from
   // `useTooltip` and drops the native `title`, so a hover never draws the
   // browser's bubble beside the styled one.
@@ -1568,7 +1672,7 @@ function Shell({
     calculatorPageOpen ? "Close calculator" : "Calculator",
   );
   const drawerCloseTooltip = useTooltip("Close navigation");
-  const navigationActionsRef = useRef<Drawer.Root.Actions>(null);
+  const navigationActionsRef = useRef<DrawerRootActions>(null);
   const closeNavigation = useCallback(
     () => navigationActionsRef.current?.close(),
     [],
@@ -1827,7 +1931,7 @@ function Shell({
     [],
   );
   const renderIndent = useCallback(
-    (props: HTMLAttributes<HTMLElement>, state: Drawer.Indent.State) => (
+    (props: HTMLAttributes<HTMLElement>, state: DrawerIndentState) => (
       <div {...props}>
         <DrawerIndentStateSync active={state.active} onSync={syncIndentState} />
         {props.children}
@@ -1836,7 +1940,7 @@ function Shell({
     [syncIndentState],
   );
   const renderDrawerPopup = useCallback(
-    (props: HTMLAttributes<HTMLElement>, state: Drawer.Popup.State) => (
+    (props: HTMLAttributes<HTMLElement>, state: DrawerPopupState) => (
       <div {...props}>
         <DrawerPopupStateSync
           open={state.open}
@@ -2288,7 +2392,7 @@ function Shell({
   return (
     <ShellContext.Provider value={true}>
       <SettingsReturnContext.Provider value={lastWorkHref.current}>
-        <Drawer.Provider>
+        <DrawerProvider drawer={drawerModule}>
           <div
             ref={rootRef}
             data-sidebar={sidebarOpen ? "open" : "closed"}
@@ -2397,10 +2501,12 @@ function Shell({
                   the navigation circle stays the first stop in the shell. */}
               <PhoneNavigationTriggerHost
                 phone={phone}
+                drawer={drawerModule}
                 handle={navigationHandle}
                 menuRef={menuRef}
                 searchOpen={phone && Boolean(choice.current)}
                 forceMenu={calculatorPageOpen}
+                onOpen={openDrawer}
               />
               {/* Outside the page column so its slide never carries the copy:
                   it paints the glyph that just left the corner under the one
@@ -2418,7 +2524,8 @@ function Shell({
                 open={calculatorPageOpen}
                 triggerRef={calculatorTriggerRef}
               />
-              <Drawer.Indent
+              <PageColumn
+                drawer={drawerModule}
                 ref={pageRef}
                 className="app-shell-col"
                 data-topbar={hasTopbar ? "true" : undefined}
@@ -2734,7 +2841,7 @@ function Shell({
                     />
                   </Suspense>
                 )}
-              </Drawer.Indent>
+              </PageColumn>
               {/* Bottom Search sits after `.app-shell-col` as a sibling in `.shell-body`,
                   so column transforms never drag it and keyboard Tab order follows the
                   visual top-to-bottom layout: header circles -> page -> bottom Search. */}
@@ -2803,8 +2910,8 @@ function Shell({
                 </Suspense>
               )}
             </div>
-            {phone && (
-              <Drawer.Root
+            {phone && drawerModule && navigationHandle && (
+              <drawerModule.Drawer.Root
                 handle={navigationHandle}
                 actionsRef={navigationActionsRef}
                 modal={drawerModal}
@@ -2854,14 +2961,15 @@ function Shell({
                 }}
               >
                 <NavigationSwipeArea
+                  drawer={drawerModule}
                   modal={drawerModal}
                   areaRef={swipeAreaRef}
                   onSwipingChange={syncSwipeAreaState}
                 />
-                <Drawer.Portal keepMounted>
-                  <Drawer.Viewport className="shell-nav-viewport">
-                    <Drawer.Backdrop className="shell-drawer-scrim" />
-                    <Drawer.Popup
+                <drawerModule.Drawer.Portal keepMounted>
+                  <drawerModule.Drawer.Viewport className="shell-nav-viewport">
+                    <drawerModule.Drawer.Backdrop className="shell-drawer-scrim" />
+                    <drawerModule.Drawer.Popup
                       ref={drawerRef}
                       id="mobile-navigation"
                       className="shell-nav-drawer"
@@ -2905,7 +3013,7 @@ function Shell({
                           is the one that closes it: the page trigger steps
                           aside while the drawer owns that spot. */}
                       <div className="shell-drawer-header">
-                        <Drawer.Close
+                        <drawerModule.Drawer.Close
                           render={
                             <Button
                               variant="outline"
@@ -2923,9 +3031,9 @@ function Shell({
                           <ThreadsWordmark />
                         </div>
                       </div>
-                      <Drawer.Title className="sr-only">
+                      <drawerModule.Drawer.Title className="sr-only">
                         Main navigation
-                      </Drawer.Title>
+                      </drawerModule.Drawer.Title>
                       {/* The drawer body is the phone's one scroll container:
                           the navigation groups and the Settings footer scroll
                           together under the header that stays on the popup.
@@ -2955,13 +3063,13 @@ function Shell({
                           </div>
                         </div>
                       </div>
-                    </Drawer.Popup>
-                  </Drawer.Viewport>
-                </Drawer.Portal>
-              </Drawer.Root>
+                    </drawerModule.Drawer.Popup>
+                  </drawerModule.Drawer.Viewport>
+                </drawerModule.Drawer.Portal>
+              </drawerModule.Drawer.Root>
             )}
           </div>
-        </Drawer.Provider>
+        </DrawerProvider>
       </SettingsReturnContext.Provider>
     </ShellContext.Provider>
   );

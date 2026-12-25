@@ -78,6 +78,11 @@ export function wideLayoutNow() {
   return mediaList(WIDE_QUERY).matches;
 }
 
+/** True when the current viewport is the phone layout, read outside a render. */
+export function phoneLayoutNow() {
+  return typeof window !== "undefined" && !mediaList(WIDE_QUERY).matches;
+}
+
 function subscribeWide(onChange: () => void) {
   return subscribe(WIDE_QUERY, onChange);
 }

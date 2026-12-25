@@ -33,11 +33,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { fmtDay, foldSearch } from "@kataria-syntex/shared/format";
-import {
-  SEARCH_CATEGORIES,
-  type SearchCategory,
-  type SearchHit,
-  type SearchResponse,
+import { SEARCH_CATEGORIES } from "@kataria-syntex/shared/search-categories";
+import type {
+  SearchCategory,
+  SearchHit,
+  SearchResponse,
 } from "@kataria-syntex/shared/search-core";
 import { randomId } from "@kataria-syntex/app-core/id";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";

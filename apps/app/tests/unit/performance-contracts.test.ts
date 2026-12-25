@@ -827,6 +827,18 @@ test("vite splits boot from overlays and hashes the theme script", () => {
     viteConfig.indexOf('name: "ui-form-fields"'),
   );
 
+  // The search category list rides in its own tiny chunk so the shell's
+  // Search page never pulls the register query modules and Zod.
+  const searchCategories = enclosingBlock(
+    viteConfig,
+    'name: "search-categories"',
+  );
+  expect(searchCategories).toContain("search-categories");
+  expect(searchCategories).toContain("minSize: 0");
+  expect(
+    stripJsComments(readApp("src/main/ui/components/choice-page.tsx")),
+  ).toContain('from "@kataria-syntex/shared/search-categories"');
+
   const vendorData = enclosingBlock(viteConfig, 'name: "vendor-data"');
   expect(vendorData).toContain("zustand");
   expect(vendorData).not.toContain("react-virtual");

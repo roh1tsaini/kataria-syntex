@@ -35,6 +35,7 @@
     "./register-page": "./src/register-page.ts",
     "./releases": "./src/releases.ts",
     "./search": "./src/search.ts",
+    "./search-categories": "./src/search-categories.ts",
     "./search-core": "./src/search-core.ts",
     "./semver": "./src/semver.ts",
     "./shades": "./src/shades.ts",

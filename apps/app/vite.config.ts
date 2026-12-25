@@ -474,6 +474,16 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|lead-tile|screen-notice|sliding-choice|suffix-input|ui[\\/](?:badge|checkbox|textarea))))\./,
               },
               {
+                // The search category list is read by the shell's Search page
+                // and by the register query modules. Its own tiny chunk keeps
+                // the shell from pulling the query modules and Zod just to
+                // render the category chips.
+                name: "search-categories",
+                test: /packages[\\/]shared[\\/]src[\\/]search-categories\./,
+                minSize: 0,
+                priority: 25,
+              },
+              {
                 // The register query modules a route prefetches as soon as it
                 // mounts. Left to automatic chunking each one became its own
                 // sliver chunk of a re-export, so a register paid ten requests

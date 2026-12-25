@@ -13,6 +13,8 @@ import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { SECTIONS, firstWorkPath } from "@/ui/components/nav-config";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
+import { phoneLayoutNow } from "@/ui/hooks/use-form-factor";
+import { loadDrawerModule } from "@/ui/lib/phone-drawer-loader";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { hasCachedSession } from "@/ui/lib/session-hint";
 import { isNative } from "@/lib/platform";
@@ -29,7 +31,10 @@ import {
 import { GuestRoute, ProtectedRoute } from "@/ui/components/protected-route";
 import { Toaster } from "@/ui/components/toast";
 const AppShell = lazyRoute(() =>
-  import("@/ui/components/app-shell").then((m) => ({ default: m.AppShell })),
+  Promise.all([
+    import("@/ui/components/app-shell"),
+    phoneLayoutNow() ? loadDrawerModule().catch(() => null) : null,
+  ]).then(([m]) => ({ default: m.AppShell })),
 );
 const NotFoundPage = lazyRoute(() =>
   import("@/ui/pages/not-found").then((m) => ({ default: m.NotFoundPage })),
