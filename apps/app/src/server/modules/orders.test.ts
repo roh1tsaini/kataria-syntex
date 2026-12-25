@@ -1465,13 +1465,9 @@ test("order detail carries live progress and every linked document", async () =>
         linkedRow("challan-custom", "challan", "order", customChallan),
       ],
     },
-    // Send hydration reads the receives naming the linked sends; the test
-    // receive carries no send links, so the read comes back empty.
-    {
-      query:
-        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
-      rows: [],
-    },
+    // Send hydration reads the receives naming the linked sends once; the
+    // test receive carries no send links, so the read comes back empty and
+    // the same result feeds the credit split.
     {
       query:
         /^select .* from `operation_records`.*job_work_receive.*json_contains/,
@@ -1509,5 +1505,134 @@ test("order detail carries live progress and every linked document", async () =>
     id: "send",
     status: "open",
   });
+  fixture.done();
+});
+
+test("order detail reuses one receive scan for hydration and the shared-receive split", async () => {
+  const sendA = jobWorkSendRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-03",
+    jobWorkerId: "worker",
+    jobWorkerName: "Shree Dyers",
+    rows: [
+      {
+        key: "row-1",
+        boxNo: "B-1",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "20",
+        lessKg: "0",
+      },
+    ],
+    id: "send-a",
+    revision: 1,
+    updatedAt: timestamp,
+    sendNo: "JW1-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGrossKg: 20,
+    totalLessKg: 0,
+    totalNetKg: 20,
+  });
+  const sendB = jobWorkSendRecordSchema.parse({
+    ...sendA,
+    id: "send-b",
+    sendNo: "JW1-2",
+  });
+  const shared = jobWorkReceiveRecordSchema.parse({
+    companyId: "company",
+    date: "2026-11-04",
+    jobWorkerId: "worker",
+    jobWorkerName: "Shree Dyers",
+    sendLinks: [
+      { sendId: "send-b", sendNo: "JW1-2" },
+      { sendId: "send-a", sendNo: "JW1-1" },
+    ],
+    rows: [
+      {
+        key: "row-1",
+        boxNo: "B-2",
+        lotNo: "LOT-1",
+        denier: "75D",
+        colorId: null,
+        colorLabel: "",
+        bags: "1",
+        cones: "5",
+        grossKg: "12",
+        baseTareKg: "",
+        lessKg: null,
+        isReject: false,
+        rejectNote: "",
+      },
+    ],
+    id: "recv-shared",
+    revision: 1,
+    updatedAt: timestamp,
+    receiveNo: "JWR-1",
+    reason: "",
+    totalRows: 1,
+    totalBags: 1,
+    totalCones: 5,
+    totalGoodKg: 12,
+    totalRejectKg: 0,
+    totalGrossKg: 12,
+    totalLessKg: 0,
+    totalNetKg: 12,
+  });
+  const fixture = database([
+    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [
+        {
+          ...lineRow("line", "order", 0, "open"),
+          target_kg: 100,
+          target_cones: 10,
+        },
+      ],
+    },
+    partyRead,
+    {
+      query: /^select .* from `operation_records`/,
+      rows: [linkedRow("send-a", "job_work_send", "order", sendA)],
+    },
+    {
+      query:
+        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
+      rows: [
+        {
+          id: "recv-shared",
+          data: JSON.stringify(shared),
+          send_ids: JSON.stringify(["send-b", "send-a"]),
+        },
+      ],
+    },
+    {
+      query:
+        /^select .* from `operation_records`.*`id` in \('send-b'\).*order by/,
+      rows: [{ id: "send-b", data: JSON.stringify(sendB) }],
+    },
+  ]);
+  const result = await getOrder(fixture.db, "order", "company");
+  // The shared receive fills send-b first, so the linked send-a stays open.
+  expect(result.order.progress).toEqual({
+    orderedKg: 100,
+    orderedCones: 10,
+    sentKg: 20,
+    sentCones: 5,
+    receivedKg: 12,
+    receivedCones: 5,
+    dispatchedKg: 0,
+    dispatchedCones: 0,
+  });
+  expect(
+    result.linkedRecords?.find((item) => item.kind === "job_work_send"),
+  ).toMatchObject({ id: "send-a", status: "open" });
   fixture.done();
 });

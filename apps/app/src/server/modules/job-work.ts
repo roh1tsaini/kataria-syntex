@@ -106,6 +106,18 @@ export type JobWorkSendCredit = {
   receivedCones: number;
 };
 
+/** The send fields the receive-credit split reads. */
+export type JobWorkSendCreditInput = Pick<
+  JobWorkSendRecord,
+  "id" | "totalNetKg" | "totalCones"
+>;
+
+/** The send fields the pending reading reads. */
+export type JobWorkSendProgressInput = Pick<
+  JobWorkSendRecord,
+  "totalNetKg" | "closedManually"
+>;
+
 function emptyCredit(): JobWorkSendCredit {
   return { receivedGoodKg: 0, receivedRejectKg: 0, receivedCones: 0 };
 }
@@ -118,7 +130,7 @@ function emptyCredit(): JobWorkSendCredit {
  * first, so the split is stable.
  */
 export function allocateReceiveCredits(
-  sends: readonly JobWorkSendRecord[],
+  sends: readonly JobWorkSendCreditInput[],
   receives: readonly JobWorkReceiveRecord[],
 ): Map<string, JobWorkSendCredit> {
   const sendById = new Map(sends.map((send) => [send.id, send]));
@@ -182,7 +194,7 @@ export type JobWorkSendProgress = {
  * is a job-work conflict and never a silent completed badge.
  */
 export function jobWorkSendProgress(
-  send: JobWorkSendRecord,
+  send: JobWorkSendProgressInput,
   credit: JobWorkSendCredit | undefined,
 ): JobWorkSendProgress {
   if (!credit) throw new RegisterError("operation_job_work_unavailable");
@@ -370,40 +382,52 @@ export async function assertSendLinksClear(
   if (row) throw new RegisterError("operation_job_work_unavailable");
 }
 
+/** Send ids per receive lookup, so a large register never builds one huge OR. */
+const RECEIVE_LOOKUP_BATCH = 200;
+
 /**
  * Receives that name any of these sends in their send links. JSON_CONTAINS
  * narrows in SQL; the parsed record decides, so no stored text is trusted.
+ * Large send sets are looked up in bounded batches.
  */
-async function receivesForSends(
+export async function receivesForSends(
   db: Db,
   company: string,
   sendIds: readonly string[],
 ): Promise<JobWorkReceiveRecord[]> {
   if (!sendIds.length) return [];
-  const rows = await db
-    .select({ id: operationRecords.id, data: operationRecords.data })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.kind, "job_work_receive"),
-        eq(operationRecords.companyId, company),
-        isNull(operationRecords.deletedAt),
-        or(
-          ...sendIds.map(
-            (id) =>
-              sql`json_contains(json_extract(${operationRecords.data}, '$.sendLinks[*].sendId'), json_quote(${id}))`,
+  const unique = [...new Set(sendIds)];
+  const receives: JobWorkReceiveRecord[] = [];
+  for (let start = 0; start < unique.length; start += RECEIVE_LOOKUP_BATCH) {
+    const batch = unique.slice(start, start + RECEIVE_LOOKUP_BATCH);
+    const rows = await db
+      .select({ id: operationRecords.id, data: operationRecords.data })
+      .from(operationRecords)
+      .where(
+        and(
+          eq(operationRecords.kind, "job_work_receive"),
+          eq(operationRecords.companyId, company),
+          isNull(operationRecords.deletedAt),
+          or(
+            ...batch.map(
+              (id) =>
+                sql`json_contains(json_extract(${operationRecords.data}, '$.sendLinks[*].sendId'), json_quote(${id}))`,
+            ),
           ),
         ),
-      ),
-    );
-  return rows.flatMap((row) => {
-    try {
-      const parsed = jobWorkReceiveRecordSchema.safeParse(JSON.parse(row.data));
-      return parsed.success ? [parsed.data] : [];
-    } catch {
-      return [];
+      );
+    for (const row of rows) {
+      try {
+        const parsed = jobWorkReceiveRecordSchema.safeParse(
+          JSON.parse(row.data),
+        );
+        if (parsed.success) receives.push(parsed.data);
+      } catch {
+        // A corrupt legacy receive reads as absent.
+      }
     }
-  });
+  }
+  return receives;
 }
 
 /** Live sends of one firm by id, in id order; corrupt rows read as absent. */
@@ -485,25 +509,28 @@ export async function receiveLinkedSendTotals(
   };
 }
 
-/** Fill each send's received figures and pending badge from live receives. */
-export async function hydrateJobWorkSends(
+export type JobWorkSendCreditContext = {
+  receives: JobWorkReceiveRecord[];
+  siblings: JobWorkSendRecord[];
+};
+
+/**
+ * The receives naming any of these sends and the live sibling sends those
+ * receives also name. A receive splits across every send it names, in link
+ * order, so a send outside the set still takes its share before the set is
+ * credited. Callers that already read the receives pass them in to avoid a
+ * second scan.
+ */
+export async function loadJobWorkSendCreditContext(
   db: Db,
-  records: JobWorkSendRecord[],
-): Promise<JobWorkSendRecord[]> {
-  if (!records.length) return records;
-  const company = records[0]?.companyId;
-  if (!company) return records;
-  const receives = await receivesForSends(
-    db,
-    company,
-    records.map((record) => record.id),
-  );
-  // A receive splits across every send it names, in link order, so a send
-  // outside this set still takes its share before these sends are credited.
-  // Fetch any linked send the set does not cover (same firm, live sends
-  // only) and include it in the split; the returned rows stay this set, and
-  // no missing sibling means no extra query.
-  const known = new Set(records.map((record) => record.id));
+  company: string,
+  sendIds: readonly string[],
+  options: { receives?: readonly JobWorkReceiveRecord[] } = {},
+): Promise<JobWorkSendCreditContext> {
+  const receives = options.receives
+    ? [...options.receives]
+    : await receivesForSends(db, company, sendIds);
+  const known = new Set(sendIds);
   const siblingIds = [
     ...new Set(
       receives.flatMap((receive) =>
@@ -513,10 +540,28 @@ export async function hydrateJobWorkSends(
   ]
     .filter((id) => !known.has(id))
     .sort();
-  const creditSends = siblingIds.length
-    ? [...records, ...(await liveSendsByIds(db, company, siblingIds))]
-    : records;
-  const credits = allocateReceiveCredits(creditSends, receives);
+  const siblings = siblingIds.length
+    ? await liveSendsByIds(db, company, siblingIds)
+    : [];
+  return { receives, siblings };
+}
+
+/** Fill each send's received figures and pending badge from live receives. */
+export async function hydrateJobWorkSends(
+  db: Db,
+  records: JobWorkSendRecord[],
+  options: { receives?: readonly JobWorkReceiveRecord[] } = {},
+): Promise<JobWorkSendRecord[]> {
+  if (!records.length) return records;
+  const company = records[0]?.companyId;
+  if (!company) return records;
+  const { receives, siblings } = await loadJobWorkSendCreditContext(
+    db,
+    company,
+    records.map((record) => record.id),
+    options,
+  );
+  const credits = allocateReceiveCredits([...records, ...siblings], receives);
   return records.map((send) => ({
     ...send,
     ...jobWorkSendProgress(send, credits.get(send.id)),

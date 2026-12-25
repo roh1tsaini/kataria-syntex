@@ -11,7 +11,6 @@ import {
   ne,
   or,
   sql,
-  type SQL,
 } from "drizzle-orm";
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
@@ -75,15 +74,21 @@ import {
 } from "../lib/register-read";
 import { executeStockOperation, OperationError } from "../lib/stock-operation";
 import {
+  allocateReceiveCredits,
   assertSendEditSafe,
   assertSendLinksClear,
   closeSends,
   hydrateJobWorkSends,
+  jobWorkSendProgress,
+  loadJobWorkSendCreditContext,
   receiveLinkedSendTotals,
   validateDeliveryLocation,
   validateJobWorker,
   validateOrderReference,
   validateSendLinks,
+  type JobWorkSendCreditInput,
+  type JobWorkSendProgress,
+  type JobWorkSendProgressInput,
 } from "./job-work";
 import {
   assertCustomChallanStandalone,
@@ -180,18 +185,30 @@ export function operationSearchWord(kind: OperationKind, word: string) {
  * send hydrated once, so the page, its summary and its cursor all read the
  * same set.
  */
+type PendingSendInput = JobWorkSendCreditInput & JobWorkSendProgressInput;
+
 type PendingSendPass = {
   pendingIds: string[];
   pendingKg: number;
-  hydratedById: Map<string, JobWorkSendRecord>;
+  progressById: Map<string, JobWorkSendProgress>;
+  sendsById: Map<string, PendingSendInput>;
+  receives: JobWorkReceiveRecord[];
+  siblings: JobWorkSendRecord[];
 };
 
+const pendingSendId = sql<
+  string | null
+>`json_unquote(json_extract(${operationRecords.data}, '$.id'))`;
+const pendingSendNetKg = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`;
+const pendingSendCones = sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalCones'), 0) as double)`;
+const pendingSendClosed = sql<number>`coalesce(cast(json_extract(${operationRecords.data}, '$.closedManually') as signed), 0)`;
+
 /**
- * One hydration pass over every matching send, shared by the pending id
- * filter, the summary's pending kilograms and the page rows, so overlapping
- * sets are never hydrated separately and all three read the same credits.
- * The pending math itself is unchanged: same predicate, same credit split,
- * same per-send addend and rounding as the standalone readers.
+ * One pending pass over every matching send, shared by the pending id filter,
+ * the summary's pending kilograms and the page rows. Only the fields the
+ * credit split reads travel for the whole set; full records are decoded for
+ * the page alone. The pending math itself is unchanged: same predicate, same
+ * credit split, same per-send addend and rounding as the standalone readers.
  */
 async function pendingJobWorkSendPass(
   db: Database,
@@ -199,7 +216,12 @@ async function pendingJobWorkSendPass(
 ): Promise<PendingSendPass> {
   const words = registerWords(criteria.q);
   const rows = await db
-    .select({ id: operationRecords.id, data: operationRecords.data })
+    .select({
+      id: pendingSendId,
+      totalNetKg: pendingSendNetKg.mapWith(Number),
+      totalCones: pendingSendCones.mapWith(Number),
+      closedManually: pendingSendClosed.mapWith(Number),
+    })
     .from(operationRecords)
     .where(
       and(
@@ -215,42 +237,92 @@ async function pendingJobWorkSendPass(
             )
           : undefined,
         ...words.map((word) => operationSearchWord("job_work_send", word)),
+        sql`json_valid(${operationRecords.data}) = 1`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.id')) = 'STRING'`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalNetKg')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
+        sql`json_type(json_extract(${operationRecords.data}, '$.totalCones')) in ('INTEGER', 'DOUBLE', 'DECIMAL')`,
       ),
     );
-  const sends = rows.flatMap((row) => {
-    try {
-      const parsed = jobWorkSendRecordSchema.safeParse(JSON.parse(row.data));
-      return parsed.success ? [parsed.data] : [];
-    } catch {
-      return [];
+  const sends: PendingSendInput[] = rows.flatMap((row) =>
+    row.id
+      ? [
+          {
+            id: row.id,
+            totalNetKg: Number(row.totalNetKg),
+            totalCones: Number(row.totalCones),
+            closedManually: Number(row.closedManually) !== 0,
+          },
+        ]
+      : [],
+  );
+  const context = await loadJobWorkSendCreditContext(
+    db,
+    criteria.company,
+    sends.map((send) => send.id),
+  );
+  const credits = allocateReceiveCredits(
+    [...sends, ...context.siblings],
+    context.receives,
+  );
+  const progressById = new Map<string, JobWorkSendProgress>();
+  const pendingIds: string[] = [];
+  let pendingKg = 0;
+  for (const send of sends) {
+    const progress = jobWorkSendProgress(send, credits.get(send.id));
+    progressById.set(send.id, progress);
+    if (!send.closedManually && progress.pendingStatus !== "completed") {
+      pendingIds.push(send.id);
     }
-  });
-  const hydrated = await hydrateJobWorkSends(db, sends);
-  return {
-    pendingIds: hydrated
-      .filter(
-        (send) => !send.closedManually && send.pendingStatus !== "completed",
-      )
-      .map((send) => send.id),
-    // The same addend pendingSendKg sums, over the same whole set: a send
+    // The same addend pendingSendKg summed, over the same whole set: a send
     // closed by hand or finished by receives reads completed and adds nothing.
-    pendingKg: roundKg3(
-      hydrated.reduce(
-        (total, send) =>
-          send.pendingStatus === "completed"
-            ? total
-            : total +
-              Math.max(
-                0,
-                send.totalNetKg -
-                  (send.receivedGoodKg ?? 0) -
-                  (send.receivedRejectKg ?? 0),
-              ),
+    if (progress.pendingStatus !== "completed") {
+      pendingKg += Math.max(
         0,
-      ),
-    ),
-    hydratedById: new Map(hydrated.map((send) => [send.id, send])),
+        send.totalNetKg - progress.receivedGoodKg - progress.receivedRejectKg,
+      );
+    }
+  }
+  return {
+    pendingIds,
+    pendingKg: roundKg3(pendingKg),
+    progressById,
+    sendsById: new Map(sends.map((send) => [send.id, send])),
+    receives: context.receives,
+    siblings: context.siblings,
   };
+}
+
+/**
+ * Page rows use the same receive split the standalone page hydration would
+ * compute: receives linked to the page sends, plus every sibling send those
+ * receives name. The matching pass already read both sets, so no second
+ * receive scan runs.
+ */
+function hydrateJobWorkSendPage(
+  pageSends: JobWorkSendRecord[],
+  pass: PendingSendPass,
+): JobWorkSendRecord[] {
+  const pageIds = new Set(pageSends.map((send) => send.id));
+  const pageReceives = pass.receives.filter((receive) =>
+    receive.sendLinks.some((link) => pageIds.has(link.sendId)),
+  );
+  const siblingIds = new Set<string>();
+  for (const receive of pageReceives) {
+    for (const link of receive.sendLinks) {
+      if (!pageIds.has(link.sendId)) siblingIds.add(link.sendId);
+    }
+  }
+  const siblingsById = new Map(pass.siblings.map((send) => [send.id, send]));
+  const creditSends: JobWorkSendCreditInput[] = [...pageSends];
+  for (const id of siblingIds) {
+    const sibling = pass.sendsById.get(id) ?? siblingsById.get(id);
+    if (sibling) creditSends.push(sibling);
+  }
+  const credits = allocateReceiveCredits(creditSends, pageReceives);
+  return pageSends.map((send) => ({
+    ...send,
+    ...jobWorkSendProgress(send, credits.get(send.id)),
+  }));
 }
 
 export async function listOperationRecords<K extends OperationKind>(
@@ -276,14 +348,14 @@ export async function listOperationRecords<K extends OperationKind>(
       : kind === "job_work_receive"
         ? (criteria as JobWorkReceiveRegisterCriteria)
         : null;
-  const pendingPass =
+  const pendingOnly =
     kind === "job_work_send" &&
-    (criteria as JobWorkSendRegisterCriteria).pendingOnly
-      ? await pendingJobWorkSendPass(
-          db,
-          criteria as JobWorkSendRegisterCriteria,
-        )
+    Boolean((criteria as JobWorkSendRegisterCriteria).pendingOnly);
+  const pendingPassPromise =
+    kind === "job_work_send"
+      ? pendingJobWorkSendPass(db, criteria as JobWorkSendRegisterCriteria)
       : undefined;
+  const pendingPass = pendingOnly ? await pendingPassPromise : undefined;
   const pendingIds = pendingPass?.pendingIds;
   const matching = and(
     base,
@@ -347,7 +419,7 @@ export async function listOperationRecords<K extends OperationKind>(
   // The total counts the whole company register; every other figure counts
   // only matching rows, so the matching predicate belongs in WHERE. The
   // split keeps the original aggregates, with the CASE gate dropped.
-  const [rows, totals, matched] = await Promise.all([
+  const [rows, totals, matched, resolvedPendingPass] = await Promise.all([
     db
       .select({
         row: operationRecords,
@@ -414,7 +486,9 @@ export async function listOperationRecords<K extends OperationKind>(
             })
             .from(operationRecords)
             .where(matching),
+    pendingPassPromise ?? Promise.resolve(undefined),
   ]);
+  const pass = pendingPass ?? resolvedPendingPass;
 
   const page = rows.slice(0, REGISTER_BATCH);
   const last = page.at(-1);
@@ -434,9 +508,7 @@ export async function listOperationRecords<K extends OperationKind>(
         ? {
             total,
             ...row,
-            pendingKg: pendingPass
-              ? pendingPass.pendingKg
-              : await pendingSendKg(db, matching),
+            pendingKg: pass ? pass.pendingKg : 0,
           }
         : { total, ...row }
     ) as OperationSummary[K];
@@ -465,13 +537,19 @@ export async function listOperationRecords<K extends OperationKind>(
 
   let records: OperationRecord[] = page.map((item) => decode(kind, item.row));
   if (records.length && kind === "job_work_send") {
-    // Page rows are a subset of the pass set, so the shared hydration already
-    // covers them; only a plain register read hydrates the page on its own.
-    records = pendingPass
-      ? (records as JobWorkSendRecord[]).map(
-          (send) => pendingPass.hydratedById.get(send.id) ?? send,
-        )
-      : await hydrateJobWorkSends(db, records as JobWorkSendRecord[]);
+    const pageSends = records as JobWorkSendRecord[];
+    if (pendingOnly && pass) {
+      // Pending page rows are a subset of the pass set, so the shared pass
+      // already computed their progress.
+      records = pageSends.map((send) => {
+        const progress = pass.progressById.get(send.id);
+        return progress ? { ...send, ...progress } : send;
+      });
+    } else if (pass) {
+      records = hydrateJobWorkSendPage(pageSends, pass);
+    } else {
+      records = await hydrateJobWorkSends(db, pageSends);
+    }
   }
   return {
     records: records as OperationRecords[K][],
@@ -486,41 +564,6 @@ export async function listOperationRecords<K extends OperationKind>(
           }
         : null,
   };
-}
-
-/** Pending good kilograms across every matching send, from live receives. */
-async function pendingSendKg(
-  db: Database,
-  matching: SQL | undefined,
-): Promise<number> {
-  const rows = await db
-    .select({ data: operationRecords.data })
-    .from(operationRecords)
-    .where(and(matching, eq(operationRecords.kind, "job_work_send")));
-  const sends = rows.flatMap((row) => {
-    try {
-      const parsed = jobWorkSendRecordSchema.safeParse(JSON.parse(row.data));
-      return parsed.success ? [parsed.data] : [];
-    } catch {
-      return [];
-    }
-  });
-  const hydrated = await hydrateJobWorkSends(db, sends);
-  return roundKg3(
-    hydrated.reduce(
-      (total, send) =>
-        send.pendingStatus === "completed"
-          ? total
-          : total +
-            Math.max(
-              0,
-              send.totalNetKg -
-                (send.receivedGoodKg ?? 0) -
-                (send.receivedRejectKg ?? 0),
-            ),
-      0,
-    ),
-  );
 }
 
 async function getOperationRecord<K extends OperationKind>(

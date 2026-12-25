@@ -217,8 +217,13 @@ function registerDb(options: {
         };
       } else {
         reply = {
-          rows: options.sends.map((send) => [send.id, JSON.stringify(send)]),
-          names: ["id", "data"],
+          rows: options.sends.map((send) => [
+            send.id,
+            String(send.totalNetKg),
+            String(send.totalCones),
+            send.closedManually ? "1" : "0",
+          ]),
+          names: ["id", "totalNetKg", "totalCones", "closedManually"],
         };
       }
       return Response.json(
@@ -408,6 +413,67 @@ describe("pending job work register hydration", () => {
       count: 1,
       totalRows: 1,
       totalNetKg: 10,
+      pendingKg: 8,
+    });
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({
+      id: "send-a",
+      receivedGoodKg: 2,
+      receivedRejectKg: 0,
+      pendingKg: 8,
+      pendingStatus: "partial",
+    });
+    expect(result.next).toBeNull();
+  });
+
+  test("a plain send register page reuses the pending pass instead of scanning receives twice", async () => {
+    const sendA = makeSend("send-a");
+    const sendB = makeSend("send-b");
+    const sendC = makeSend("send-c", { closedManually: true });
+    const shared = makeReceive(
+      "recv-shared",
+      [
+        { sendId: "send-b", sendNo: "JW1-send-b" },
+        { sendId: "send-a", sendNo: "JW1-send-a" },
+      ],
+      12,
+    );
+    const { db, queries } = registerDb({
+      sends: [sendA, sendB, sendC],
+      receives: [shared],
+      page: [sendA],
+      total: 3,
+      matched: [3, 3, 30],
+    });
+
+    const result = await listOperationRecords(
+      db,
+      "job_work_send",
+      { ...criteria, pendingOnly: false },
+      "scope-1",
+    );
+
+    // The whole page runs five statements and hydrates receives once: the
+    // pending pass feeds the summary and the page split, with no second scan.
+    expect(queries).toHaveLength(5);
+    expect(hydrationQueries(queries)).toHaveLength(1);
+    const pendingQuery = queries.find(
+      (query) =>
+        !query.includes("json_contains") &&
+        !query.includes("count(*)") &&
+        !query.includes("limit 51") &&
+        !query.includes("`operation_records`.`id` in ("),
+    );
+    expect(pendingQuery).toContain("$.totalNetKg");
+    expect(pendingQuery).toContain("$.totalCones");
+    expect(pendingQuery).toContain("json_valid");
+    expect(pendingQuery).not.toMatch(/^select `id`, `data`/);
+
+    expect(result.summary).toEqual({
+      total: 3,
+      count: 3,
+      totalRows: 3,
+      totalNetKg: 30,
       pendingKg: 8,
     });
     expect(result.records).toHaveLength(1);

@@ -185,8 +185,6 @@ type LinkedOperation =
 
 type OrderLink = {
   records: Map<string, LinkedOperation>;
-  sends: Set<string>;
-  receives: Set<string>;
   /** Per-send receive credits, so a shared receive is never counted whole
    * by every order its sends belong to. */
   sendCredits: Map<string, JobWorkSendCredit>;
@@ -256,8 +254,6 @@ async function readOrderLinks(
       id,
       {
         records: new Map(),
-        sends: new Set(),
-        receives: new Set(),
         sendCredits: new Map(),
       },
     ]),
@@ -296,33 +292,21 @@ async function readOrderLinks(
     attach(row.orderId, row.id, decodeLinkedOperation(row.kind, row.data));
   }
 
-  for (let round = 0; round < 3; round++) {
-    const sendOwners = new Map<string, Set<string>>();
-    for (const [orderId, link] of links) {
-      for (const [recordId, item] of link.records) {
-        if (item.kind === "job_work_send") {
-          if (!link.sends.has(recordId)) {
-            link.sends.add(recordId);
-            addOwner(sendOwners, recordId, orderId);
-          }
-        } else if (
-          item.kind === "job_work_receive" &&
-          !link.receives.has(recordId)
-        ) {
-          link.receives.add(recordId);
-        }
-      }
+  const sendOwners = new Map<string, Set<string>>();
+  for (const [orderId, link] of links) {
+    for (const [recordId, item] of link.records) {
+      if (item.kind === "job_work_send")
+        addOwner(sendOwners, recordId, orderId);
     }
-    const sendIds = [...sendOwners.keys()];
-    if (!sendIds.length) break;
-
-    const discovered = new Map<string, Set<string>>();
-    const discover = (recordId: string, owners: Set<string> | undefined) => {
-      if (!owners) return;
-      for (const owner of owners) addOwner(discovered, recordId, owner);
-    };
+  }
+  const sendIds = [...sendOwners.keys()];
+  if (sendIds.length) {
     const receives = await db
-      .select({ id: operationRecords.id, sendIds: sendLinkIdsField })
+      .select({
+        id: operationRecords.id,
+        data: operationRecords.data,
+        sendIds: sendLinkIdsField,
+      })
       .from(operationRecords)
       .where(
         and(
@@ -345,29 +329,15 @@ async function readOrderLinks(
         ids = [];
       }
       if (!Array.isArray(ids)) continue;
-      for (const sendId of ids)
-        if (typeof sendId === "string")
-          discover(row.id, sendOwners.get(sendId));
-    }
-    if (!discovered.size) break;
-    const rows = await db
-      .select({
-        id: operationRecords.id,
-        kind: operationRecords.kind,
-        data: operationRecords.data,
-      })
-      .from(operationRecords)
-      .where(
-        and(
-          eq(operationRecords.companyId, companyId),
-          isNull(operationRecords.deletedAt),
-          inArray(operationRecords.id, [...discovered.keys()]),
-        ),
-      );
-    for (const row of rows) {
-      const item = decodeLinkedOperation(row.kind, row.data);
-      for (const owner of discovered.get(row.id) ?? [])
-        attach(owner, row.id, item);
+      const owners = new Set<string>();
+      for (const sendId of ids) {
+        if (typeof sendId !== "string") continue;
+        for (const owner of sendOwners.get(sendId) ?? []) owners.add(owner);
+      }
+      if (!owners.size) continue;
+      const item = decodeLinkedOperation("job_work_receive", row.data);
+      if (!item) continue;
+      for (const owner of owners) attach(owner, row.id, item);
     }
   }
 
@@ -383,7 +353,13 @@ async function readOrderLinks(
     }
   }
   if (allSends.size) {
-    const hydrated = await hydrateJobWorkSends(db, [...allSends.values()]);
+    const sendIdSet = new Set(allSends.keys());
+    const linkedReceives = [...allReceives.values()].filter((receive) =>
+      receive.sendLinks.some((link) => sendIdSet.has(link.sendId)),
+    );
+    const hydrated = await hydrateJobWorkSends(db, [...allSends.values()], {
+      receives: linkedReceives,
+    });
     const hydratedById = new Map(hydrated.map((send) => [send.id, send]));
     const credits = allocateReceiveCredits(hydrated, [...allReceives.values()]);
     for (const link of links.values()) {
