@@ -11,6 +11,8 @@ import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
@@ -191,6 +193,7 @@ export function DevicesPanel({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [infoRetry, setInfoRetry] = useState(0);
   const controller = useRevokeDevice();
   const { revoke, revokingId, dialog } = controller;
   const sectionRef = useRef<HTMLElement>(null);
@@ -298,16 +301,33 @@ export function DevicesPanel({
         )}
       </section>
       {(infoOpen || selectedId !== null) && (
-        <Suspense fallback={null}>
-          <DeviceInfoDialog
-            deviceId={selectedId}
-            open={infoOpen}
-            onOpenChange={setInfoOpen}
-            onClosed={clearSelection}
-            controller={controller}
-            focusTarget={focusTarget}
-          />
-        </Suspense>
+        <LazyLoadBoundary
+          resetKey={infoRetry}
+          fallback={
+            <LazyOverlayError
+              open={infoOpen}
+              onOpenChange={(open) => {
+                if (!open) {
+                  setInfoOpen(false);
+                  clearSelection();
+                }
+              }}
+              title="Device details"
+              onRetry={() => setInfoRetry((value) => value + 1)}
+            />
+          }
+        >
+          <Suspense fallback={null}>
+            <DeviceInfoDialog
+              deviceId={selectedId}
+              open={infoOpen}
+              onOpenChange={setInfoOpen}
+              onClosed={clearSelection}
+              controller={controller}
+              focusTarget={focusTarget}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
       {!infoOpen && dialog}
     </>

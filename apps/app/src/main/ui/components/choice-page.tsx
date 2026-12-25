@@ -45,6 +45,8 @@ import { toastError } from "@kataria-syntex/app-core/toast";
 import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
 import { lazyRoute } from "@/lib/lazy-route";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useDialogRef } from "@/ui/lib/overlay-registry";
@@ -87,14 +89,15 @@ const DialogTitle = lazyRoute(() =>
 
 /** Warms the wide Search dialog chunk before Search opens. */
 export function preloadSearchDialog(): Promise<void> {
-  return Promise.all([
+  const loading = Promise.all([
     Dialog.preload(),
     DialogContent.preload(),
     DialogTitle.preload(),
-  ]).then(
-    () => undefined,
-    () => undefined,
-  );
+  ]).then(() => undefined);
+  // Hover, focus and shortcut callers ignore the promise, so mark the
+  // rejection handled; callers that await it still see the failure.
+  loading.catch(() => {});
+  return loading;
 }
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -516,6 +519,8 @@ export function PageLauncher() {
   const [dialogReady, setDialogReady] = useState(
     () => searchDialogModule !== null,
   );
+  const [dialogFailed, setDialogFailed] = useState(false);
+  const [dialogRetry, setDialogRetry] = useState(0);
   const wideInputRef = useRef<HTMLInputElement>(null);
   const searchContext = useContext(SearchStateContext);
   if (current && currentId && retained?.id !== currentId) {
@@ -536,13 +541,19 @@ export function PageLauncher() {
     }
     if (dialogReady || searchDialogModule) return;
     let active = true;
-    void preloadSearchDialog().then(() => {
-      if (active) setDialogReady(true);
-    });
+    setDialogFailed(false);
+    void preloadSearchDialog().then(
+      () => {
+        if (active) setDialogReady(true);
+      },
+      () => {
+        if (active) setDialogFailed(true);
+      },
+    );
     return () => {
       active = false;
     };
-  }, [phone, current, dialogReady]);
+  }, [phone, current, dialogReady, dialogRetry]);
   const displayed =
     current && currentId ? { id: currentId, request: current } : retained;
   if (!displayed) return null;
@@ -575,38 +586,68 @@ export function PageLauncher() {
         state={state}
       />
     );
-  if (!dialogReady && !searchDialogModule) return null;
+  if (!dialogReady && !searchDialogModule) {
+    if (dialogFailed)
+      return (
+        <LazyOverlayError
+          open={Boolean(current)}
+          onOpenChange={(open) => {
+            if (!open) closeChoice();
+          }}
+          title="Search"
+          onRetry={() => {
+            setDialogFailed(false);
+            setDialogRetry((value) => value + 1);
+          }}
+        />
+      );
+    return null;
+  }
   return (
-    <Suspense fallback={null}>
-      <Dialog
-        key={displayed.id}
-        open={Boolean(current)}
-        onOpenChange={(open) => {
-          if (!open) closeChoice();
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) finishClose();
-        }}
-      >
-        <DialogContent
-          className="page-launcher"
-          showCloseButton={false}
-          initialFocus={wideInputRef}
-          finalFocus={false}
+    <LazyLoadBoundary
+      resetKey={dialogRetry}
+      fallback={
+        <LazyOverlayError
+          open={Boolean(current)}
+          onOpenChange={(open) => {
+            if (!open) closeChoice();
+          }}
+          title="Search"
+          onRetry={() => setDialogRetry((value) => value + 1)}
+        />
+      }
+    >
+      <Suspense fallback={null}>
+        <Dialog
+          key={displayed.id}
+          open={Boolean(current)}
+          onOpenChange={(open) => {
+            if (!open) closeChoice();
+          }}
+          onOpenChangeComplete={(open) => {
+            if (!open) finishClose();
+          }}
         >
-          <DialogTitle className="sr-only">Search</DialogTitle>
-          <RouteSearchList
-            key={displayed.id}
-            request={displayed.request}
-            close={closeChoice}
-            phone={false}
-            closing={!current}
-            inputRef={wideInputRef}
-            state={state}
-          />
-        </DialogContent>
-      </Dialog>
-    </Suspense>
+          <DialogContent
+            className="page-launcher"
+            showCloseButton={false}
+            initialFocus={wideInputRef}
+            finalFocus={false}
+          >
+            <DialogTitle className="sr-only">Search</DialogTitle>
+            <RouteSearchList
+              key={displayed.id}
+              request={displayed.request}
+              close={closeChoice}
+              phone={false}
+              closing={!current}
+              inputRef={wideInputRef}
+              state={state}
+            />
+          </DialogContent>
+        </Dialog>
+      </Suspense>
+    </LazyLoadBoundary>
   );
 }
 
@@ -1278,17 +1319,19 @@ function RouteSearchList({
         <p className="command-palette-status" role="status">
           {footerStatus}
         </p>
-        <div className="command-palette-keys" aria-hidden>
-          <span className="command-palette-key">
-            <Kbd>&uarr;</Kbd>
-            <Kbd>&darr;</Kbd>
-            <span>Navigate</span>
-          </span>
-          <span className="command-palette-key">
-            <Kbd>&#8629;</Kbd>
-            <span>Open</span>
-          </span>
-        </div>
+        {rows.length > 0 && (
+          <div className="command-palette-keys" aria-hidden>
+            <span className="command-palette-key">
+              <Kbd>&uarr;</Kbd>
+              <Kbd>&darr;</Kbd>
+              <span>Navigate</span>
+            </span>
+            <span className="command-palette-key">
+              <Kbd>&#8629;</Kbd>
+              <span>Open</span>
+            </span>
+          </div>
+        )}
       </div>
     </>
   );

@@ -38,6 +38,8 @@ import {
 } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import {
   Empty,
   EmptyHeader,
@@ -102,6 +104,7 @@ export function HomePage() {
     [params],
   );
   const [statusOrder, setStatusOrder] = useState<OrderRecord | null>(null);
+  const [statusSheetRetry, setStatusSheetRetry] = useState(0);
   const statusReturnFocus = useRef<HTMLElement | null>(null);
   const { openSheet, closeSheet } = useOverlaySheet(
     statusSheets,
@@ -512,21 +515,35 @@ export function HomePage() {
         </PageLayout>
       </div>
       {statusSheet && (
-        <Suspense fallback={null}>
-          <OrderStatusSheet
-            companyId={companyId}
-            orderId={statusSheet.id}
-            initialOrder={
-              statusOrder?.id === statusSheet.id ? statusOrder : null
-            }
-            returnFocus={statusReturnFocus.current}
-            onClose={closeOrderStatus}
-            onChanged={() => {
-              refresh();
-              closeOrderStatus();
-            }}
-          />
-        </Suspense>
+        <LazyLoadBoundary
+          resetKey={statusSheetRetry}
+          fallback={
+            <LazyOverlayError
+              open={Boolean(statusSheet)}
+              onOpenChange={(open) => {
+                if (!open) closeOrderStatus();
+              }}
+              title="Update order status"
+              onRetry={() => setStatusSheetRetry((value) => value + 1)}
+            />
+          }
+        >
+          <Suspense fallback={null}>
+            <OrderStatusSheet
+              companyId={companyId}
+              orderId={statusSheet.id}
+              initialOrder={
+                statusOrder?.id === statusSheet.id ? statusOrder : null
+              }
+              returnFocus={statusReturnFocus.current}
+              onClose={closeOrderStatus}
+              onChanged={() => {
+                refresh();
+                closeOrderStatus();
+              }}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
     </>
   );

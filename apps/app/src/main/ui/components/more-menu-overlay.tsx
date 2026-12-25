@@ -1,9 +1,96 @@
 import type { ComponentType, ReactNode, RefObject } from "react";
-import { Menu } from "@base-ui/react/menu";
 import { FieldActionSheet } from "./ui/action-sheet";
 import { Button } from "./ui/button";
+import { LazyOverlayError } from "./ui/lazy-overlay-error";
 import { useDeferredOpen } from "@/ui/hooks/use-deferred-open";
+import { phoneLayoutNow } from "@/ui/hooks/use-form-factor";
+import {
+  loadBaseUiMenu,
+  useBaseUiMenu,
+  type BaseUiMenuModule,
+} from "@/ui/lib/lazy-menu";
 import type { MoreMenuItem } from "./more-menu";
+
+// The wide menu chunk warms when this overlay chunk is preloaded on a wide
+// layout; a phone never requests it because its branch renders the sheet.
+if (typeof window !== "undefined" && !phoneLayoutNow()) {
+  void loadBaseUiMenu().catch(() => {});
+}
+
+/**
+ * The wide anchored menu. It mounts only after the Menu chunk lands, so the
+ * `useDeferredOpen` closed frame runs on mount and Base UI still plays the
+ * enter transition for a menu opened by the first trigger press.
+ */
+function WideMoreMenuOverlay({
+  menu,
+  open,
+  onOpenChange,
+  items,
+  label,
+  anchorRef,
+  triggerId,
+  popupClassName,
+  scrollComponent: Scroll,
+}: {
+  menu: BaseUiMenuModule["Menu"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  items: readonly MoreMenuItem[];
+  label: string;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  triggerId: string;
+  popupClassName: string;
+  scrollComponent: ComponentType<{ children: ReactNode }>;
+}) {
+  const menuOpen = useDeferredOpen(open);
+  return (
+    <menu.Root
+      open={menuOpen}
+      onOpenChange={onOpenChange}
+      triggerId={triggerId}
+    >
+      <menu.Portal>
+        <menu.Positioner
+          anchor={anchorRef}
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          className="isolate z-(--z-popover)"
+        >
+          <menu.Popup
+            aria-label={label}
+            data-slot="menu-content"
+            className={popupClassName}
+          >
+            <Scroll>
+              {items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <menu.Item
+                    key={item.id}
+                    disabled={item.disabled}
+                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[destructive]:text-destructive [&_svg]:size-(--icon-size)"
+                    data-destructive={item.destructive || undefined}
+                    onClick={() => {
+                      if (item.disabled) return;
+                      onOpenChange(false);
+                      item.onSelect();
+                    }}
+                  >
+                    {Icon && <Icon aria-hidden="true" />}
+                    {item.label}
+                  </menu.Item>
+                );
+              })}
+            </Scroll>
+          </menu.Popup>
+        </menu.Positioner>
+      </menu.Portal>
+    </menu.Root>
+  );
+}
 
 /**
  * The menu or phone choice island behind MoreMenu, loaded on first open so
@@ -30,10 +117,7 @@ export function MoreMenuOverlay({
   popupClassName: string;
   scrollComponent: ComponentType<{ children: ReactNode }>;
 }) {
-  // The overlay mounts on the first open; the wide menu takes a closed frame
-  // so Base UI applies its starting style, while the phone sheet gets the
-  // same frame from Dialog.
-  const menuOpen = useDeferredOpen(!phone && open);
+  const { module: menuModule, failed, load } = useBaseUiMenu(!phone);
   if (phone) {
     return (
       <FieldActionSheet open={open} onOpenChange={onOpenChange} title={label}>
@@ -61,50 +145,27 @@ export function MoreMenuOverlay({
       </FieldActionSheet>
     );
   }
+  if (!menuModule) {
+    return failed ? (
+      <LazyOverlayError
+        open={open}
+        onOpenChange={onOpenChange}
+        title={label}
+        onRetry={load}
+      />
+    ) : null;
+  }
   return (
-    <Menu.Root
-      open={menuOpen}
+    <WideMoreMenuOverlay
+      menu={menuModule.Menu}
+      open={open}
       onOpenChange={onOpenChange}
+      items={items}
+      label={label}
+      anchorRef={anchorRef}
       triggerId={triggerId}
-    >
-      <Menu.Portal>
-        <Menu.Positioner
-          anchor={anchorRef}
-          side="bottom"
-          align="end"
-          sideOffset={6}
-          collisionPadding={12}
-          className="isolate z-(--z-popover)"
-        >
-          <Menu.Popup
-            aria-label={label}
-            data-slot="menu-content"
-            className={popupClassName}
-          >
-            <Scroll>
-              {items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Menu.Item
-                    key={item.id}
-                    disabled={item.disabled}
-                    className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[destructive]:text-destructive [&_svg]:size-(--icon-size)"
-                    data-destructive={item.destructive || undefined}
-                    onClick={() => {
-                      if (item.disabled) return;
-                      onOpenChange(false);
-                      item.onSelect();
-                    }}
-                  >
-                    {Icon && <Icon aria-hidden="true" />}
-                    {item.label}
-                  </Menu.Item>
-                );
-              })}
-            </Scroll>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+      popupClassName={popupClassName}
+      scrollComponent={Scroll}
+    />
   );
 }

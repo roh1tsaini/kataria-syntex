@@ -31,6 +31,7 @@ const prefetchQrScannerDialog = () => {
 };
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Input } from "@/ui/components/ui/input";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
@@ -88,6 +89,7 @@ export function CodeEntryForm({
   const [error, setError] = useState<string | null>(null);
   const [approved, setApproved] = useState<QrApproveOutcome | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerRetry, setScannerRetry] = useState(0);
   const [info, setInfo] = useState<QrLoginInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [infoAttempt, setInfoAttempt] = useState(0);
@@ -476,32 +478,57 @@ export function CodeEntryForm({
         </form>
       )}
       {scannerOpen && scanSupported && (
-        <Suspense fallback={null}>
-          <QrScannerDialog
-            open={scannerOpen}
-            finalFocus={() =>
-              method === "code"
-                ? codeRef.current
-                : method === "choose"
-                  ? scanButtonRef.current
-                  : (document.getElementById(`${id}-suffix`) ?? false)
-            }
-            onOpenChange={setScannerOpen}
-            onUseCode={chooseCode}
-            onScan={(requestId) => {
-              interactedRef.current = true;
-              setScannedId(requestId);
-              setSuffix("");
-              setInfo(null);
-              setInfoError(null);
-              setInfoAttempt((value) => value + 1);
-              setError(null);
-              setMethod("scanned");
-              onSubStepChange(true);
-              setScannerOpen(false);
-            }}
-          />
-        </Suspense>
+        <LazyLoadBoundary
+          resetKey={scannerRetry}
+          fallback={
+            <div className="screen-notice screen-notice-error" role="alert">
+              <div className="min-w-0 flex-1">
+                Could not open the scanner. Check your connection and try again.
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setScannerRetry((value) => value + 1)}
+              >
+                Try again
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setScannerOpen(false)}
+              >
+                Close
+              </Button>
+            </div>
+          }
+        >
+          <Suspense fallback={null}>
+            <QrScannerDialog
+              open={scannerOpen}
+              finalFocus={() =>
+                method === "code"
+                  ? codeRef.current
+                  : method === "choose"
+                    ? scanButtonRef.current
+                    : (document.getElementById(`${id}-suffix`) ?? false)
+              }
+              onOpenChange={setScannerOpen}
+              onUseCode={chooseCode}
+              onScan={(requestId) => {
+                interactedRef.current = true;
+                setScannedId(requestId);
+                setSuffix("");
+                setInfo(null);
+                setInfoError(null);
+                setInfoAttempt((value) => value + 1);
+                setError(null);
+                setMethod("scanned");
+                onSubStepChange(true);
+                setScannerOpen(false);
+              }}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
     </>
   );

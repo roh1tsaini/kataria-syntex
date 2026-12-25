@@ -350,3 +350,31 @@ test("overview search runs server-side across all company items and List view bo
   await prevResponse;
   await expect(end).toHaveAttribute("data-shown", "220");
 });
+
+test("phone Home row More sheet titles the order by its number", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone opens the row action sheet");
+  await page.goto("/");
+  const card = page
+    .locator(".receipt-card")
+    .filter({ hasText: "ORD-2" })
+    .first();
+  await card
+    .getByRole("button", { name: "More actions for ORD-2", exact: true })
+    .click();
+  const sheet = page.locator(".ui-field-sheet");
+  await expect(sheet).toBeVisible();
+  const title = sheet.locator(".sheet-top-bar-title");
+  await expect(title).toHaveText("ORD-2");
+  expect(
+    await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  await expect(
+    sheet.getByRole("button", {
+      name: "Change status for ORD-2",
+      exact: true,
+    }),
+  ).toBeVisible();
+});

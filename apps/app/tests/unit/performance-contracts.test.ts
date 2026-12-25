@@ -796,6 +796,38 @@ test("vite splits boot from overlays and hashes the theme script", () => {
   expect(uiOverlays).not.toContain('tags: ["$initial"]');
   expect(viteConfig).not.toContain('tags: ["$initial"]');
 
+  // The shared overlay core, the small shared utilities and the positioning
+  // stack are claimed before the four families so each family imports only
+  // the shared chunks it needs. Dialog stays on the shared core; select and
+  // menu add positioning and utils; the progress/separator chunk adds utils.
+  const overlayShared = enclosingBlock(
+    viteConfig,
+    'name: "vendor-overlay-shared"',
+  );
+  expect(overlayShared).toContain("floating-ui-react");
+  expect(overlayShared).toContain("priority: 19");
+  const overlayUtils = enclosingBlock(
+    viteConfig,
+    'name: "vendor-overlay-utils"',
+  );
+  expect(overlayUtils).toContain("useControlled");
+  expect(overlayUtils).toContain("priority: 18.8");
+  const overlayPositioning = enclosingBlock(
+    viteConfig,
+    'name: "vendor-overlay-positioning"',
+  );
+  expect(overlayPositioning).toContain("@floating-ui");
+  expect(overlayPositioning).toContain("priority: 18.5");
+  expect(viteConfig.indexOf('name: "vendor-overlay-shared"')).toBeLessThan(
+    viteConfig.indexOf('name: "vendor-overlay-dialog"'),
+  );
+  expect(viteConfig.indexOf('name: "vendor-overlay-utils"')).toBeLessThan(
+    viteConfig.indexOf('name: "vendor-overlay-dialog"'),
+  );
+  expect(viteConfig.indexOf('name: "vendor-overlay-positioning"')).toBeLessThan(
+    viteConfig.indexOf('name: "vendor-overlay-dialog"'),
+  );
+
   // The motion primitives have their own chunk, claimed ahead of the form
   // groups, because the shell, Home, the board and the form chunks all read
   // them.

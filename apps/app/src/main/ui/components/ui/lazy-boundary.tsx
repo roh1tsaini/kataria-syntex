@@ -6,13 +6,15 @@ import * as React from "react";
  * their own state on failure (so the next press retries the import with a
  * fresh lazy component) pass `onError`; callers whose fallback carries its
  * own dismiss action omit it so the fallback stays visible until the user
- * acts on it.
+ * acts on it. A fallback with a retry action bumps `resetKey` to clear the
+ * failed state and retry the import.
  */
 export class LazyLoadBoundary extends React.Component<
   {
     children: React.ReactNode;
     fallback: React.ReactNode;
     onError?: () => void;
+    resetKey?: unknown;
   },
   { failed: boolean }
 > {
@@ -24,6 +26,12 @@ export class LazyLoadBoundary extends React.Component<
 
   componentDidCatch() {
     this.props.onError?.();
+  }
+
+  componentDidUpdate(previous: { resetKey?: unknown }) {
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false });
+    }
   }
 
   render() {

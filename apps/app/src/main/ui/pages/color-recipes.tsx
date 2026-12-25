@@ -67,6 +67,8 @@ import {
   DialogContent,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import {
   Empty,
   EmptyHeader,
@@ -388,6 +390,7 @@ function ColorRecipeFormDialog({
     record?.swatchHex ?? null,
   );
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerRetry, setScannerRetry] = useState(0);
   const phone = useFormFactor();
   const scanSupported = useCameraScanSupported();
   const [fieldErrors, setFieldErrors] = useState<RecipeFieldErrors>({});
@@ -710,17 +713,31 @@ function ColorRecipeFormDialog({
         </DialogContent>
       </Dialog>
       {scannerOpen && scanSupported && (
-        <Suspense fallback={null}>
-          <YarnColorScannerDialog
-            open={scannerOpen}
-            onOpenChange={setScannerOpen}
-            finalFocus={() => scanButtonRef.current ?? false}
-            onUseColor={(hex) => {
-              setSwatchHex(hex);
-              setScannerOpen(false);
-            }}
-          />
-        </Suspense>
+        <LazyLoadBoundary
+          resetKey={scannerRetry}
+          fallback={
+            <LazyOverlayError
+              open={scannerOpen}
+              onOpenChange={(open) => {
+                if (!open) setScannerOpen(false);
+              }}
+              title="Scan color"
+              onRetry={() => setScannerRetry((value) => value + 1)}
+            />
+          }
+        >
+          <Suspense fallback={null}>
+            <YarnColorScannerDialog
+              open={scannerOpen}
+              onOpenChange={setScannerOpen}
+              finalFocus={() => scanButtonRef.current ?? false}
+              onUseColor={(hex) => {
+                setSwatchHex(hex);
+                setScannerOpen(false);
+              }}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
       )}
     </>
   );

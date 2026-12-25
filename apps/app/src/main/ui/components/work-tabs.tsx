@@ -52,6 +52,8 @@ import {
 import { setToastsDocked } from "@/ui/components/toast-store";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import { useTooltip } from "@/ui/components/ui/tooltip";
 import { WhatsAppIcon, useWhatsAppHostState } from "./whatsapp-host";
 import { hasOpenWorkDialog as hasRegisteredWorkDialog } from "@/ui/lib/overlay-registry";
@@ -352,6 +354,7 @@ export function WorkTabBar({
   const [announcement, setAnnouncement] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuMounted, setMenuMounted] = useState(false);
+  const [menuRetry, setMenuRetry] = useState(0);
   const barRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const addId = useId();
@@ -1216,20 +1219,34 @@ export function WorkTabBar({
             <Plus aria-hidden="true" />
           </button>
           {menuMounted && (
-            <Suspense fallback={null}>
-              <WorkTabMenu
-                open={menuOpen}
-                onOpenChange={(open) => {
-                  if (!open || (!atTabLimit && !tabWorkBlocked()))
-                    setMenuOpen(open);
-                }}
-                anchorRef={addRef}
-                triggerId={addId}
-                supportsWhatsApp={supportsWhatsAppTab()}
-                onOpenTab={openNewTab}
-                onOpenWhatsApp={openWhatsAppTab}
-              />
-            </Suspense>
+            <LazyLoadBoundary
+              resetKey={menuRetry}
+              fallback={
+                <LazyOverlayError
+                  open={menuOpen}
+                  onOpenChange={(open) => {
+                    if (!open) setMenuOpen(false);
+                  }}
+                  title="New work tab"
+                  onRetry={() => setMenuRetry((value) => value + 1)}
+                />
+              }
+            >
+              <Suspense fallback={null}>
+                <WorkTabMenu
+                  open={menuOpen}
+                  onOpenChange={(open) => {
+                    if (!open || (!atTabLimit && !tabWorkBlocked()))
+                      setMenuOpen(open);
+                  }}
+                  anchorRef={addRef}
+                  triggerId={addId}
+                  supportsWhatsApp={supportsWhatsAppTab()}
+                  onOpenTab={openNewTab}
+                  onOpenWhatsApp={openWhatsAppTab}
+                />
+              </Suspense>
+            </LazyLoadBoundary>
           )}
         </>
       )}

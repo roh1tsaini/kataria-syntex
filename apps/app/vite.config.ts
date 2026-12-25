@@ -345,10 +345,44 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 90,
               },
               {
+                // The shared overlay core: floating focus, portal, tree,
+                // dismiss and click hooks plus the transition and popup
+                // internals every family reads. Dialog owns the same modules
+                // it always did, so splitting them out of the dialog chunk
+                // adds only chunk overhead to the shell closure. Select, menu,
+                // drawer and the progress/separator chunk read this instead of
+                // importing the dialog family.
+                name: "vendor-overlay-shared",
+                test: /node_modules[\\/](?:@base-ui[\\/]react[\\/](?:floating-ui-react[\\/](?:components|utils)[\\/]|floating-ui-react[\\/]hooks[\\/](?:useClick|useDismiss|useSyncedFloatingRootContext)\.|floating-ui-react[\\/]utils\.|internals[\\/](?:use-button[\\/]|(?:TransitionStatusDataAttributes|stateAttributesMapping|useAnimationsFinished|useOpenChangeComplete|useTransitionStatus|useUnmountAfterClose|constants|composite[\\/]composite|composite[\\/]root[\\/]CompositeRootContext|useRenderElement|useBaseUiId|getStateAttributesProps|reasons|reason-parts|createBaseUIEventDetails|useValueChanged)\.)|utils[\\/](?:popups[\\/](?!useTriggerFocusGuards\.)|(?:CommonPopupDataAttributes|CommonTriggerDataAttributes|FocusGuard|InternalBackdrop|NullStore|getFiniteAnimations|popupStateMapping|resolveRef|useOpenInteractionType)\.)|tooltip[\\/]trigger[\\/]TooltipTriggerDataAttributes\.)|@base-ui[\\/]utils[\\/](?!areArraysEqual\.|clamp\.|formatNumber\.|isElementDisabled\.|stringifyLocale\.|useControlled\.|useOnFirstRender\.|usePreviousValue\.)|@floating-ui[\\/]utils[\\/]|use-sync-external-store[\\/])/,
+                priority: 19,
+              },
+              {
+                // Small utilities shared by select, menu, drawer and the
+                // progress/separator chunk but not read by dialog. Keeping
+                // them out of `vendor-overlay-shared` keeps the shell's dialog
+                // closure at the same module set as before the split.
+                name: "vendor-overlay-utils",
+                test: /node_modules[\\/](?:@base-ui[\\/]utils[\\/](?:areArraysEqual|clamp|formatNumber|isElementDisabled|stringifyLocale|useControlled|useOnFirstRender|usePreviousValue)\.|@base-ui[\\/]react[\\/](?:utils[\\/](?:scrollable|useRegisteredLabelId)\.|separator[\\/]SeparatorDataAttributes\.))/,
+                priority: 18.8,
+              },
+              {
+                // Floating positioning, list navigation, typeahead, hover and
+                // focus hooks, composite lists and the @floating-ui core that
+                // select and menu share. Dialog does not read this chunk, so
+                // the shell never downloads positioning for a confirm dialog.
+                name: "vendor-overlay-positioning",
+                test: /node_modules[\\/](?:@base-ui[\\/]react[\\/](?:floating-ui-react[\\/](?:hooks[\\/]|middleware[\\/]|safePolygon\.)|internals[\\/](?:(?:composite[\\/](?:list|item)|csp-context|direction-context)[\\/]|(?:filter|getDisabledMountTransitionStyles|itemEquality|resolveValueLabel|serializeValue|useAnchorPositioning|useInitialLiveRegionTextMutation|resolvePopupLabel|resolveRenderedId|useItemRegistry|useTriggerSwitchTransition)\.)|utils[\\/](?:CommonPositionerCssVars|ItemIndicator|adaptiveOriginConstants|getHighlightReason|getPseudoElementBounds|hideMiddleware|resolveAriaLabelledBy|scrollEdges|styles|useAnchoredPopupScrollLock|usePositioner|closePart|popups[\\/]useTriggerFocusGuards|useMixedToggleClickHandler)\.|toolbar[\\/]root[\\/]ToolbarRootContext\.)|@floating-ui[\\/](?:core|dom|react-dom)[\\/])/,
+                priority: 18.5,
+              },
+              {
                 // One overlay family per chunk, claimed ahead of the catch-all
-                // below. A page that opens only a picker downloads the select
-                // family instead of every overlay the app owns, and the shell
-                // never statically reaches a family it only mounts on demand.
+                // below. Dialog imports only `vendor-overlay-shared`; select
+                // and menu import shared, positioning and utils; the
+                // progress/separator chunk imports shared and utils only.
+                // Drawer imports dialog because Base UI Drawer is built on
+                // Dialog (DialogRootContext, DialogPortal, DialogTitle and
+                // friends), which is a real dependency rather than chunk
+                // capture. No family imports select or menu.
                 name: "vendor-overlay-dialog",
                 test: /node_modules[\\/](?:@base-ui)[\\/]react[\\/](?:dialog|alert-dialog)[\\/]/,
                 priority: 18,
@@ -369,13 +403,14 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 priority: 15,
               },
               {
-                // Every remaining base-ui and floating-ui module and the
-                // positioning core they share. They used to be pulled into
-                // `ui-forms` by dependency capture, which made that chunk
-                // hold every overlay even for a page that opened none.
-                // `shell-shared` claims its own dependencies first, so the
-                // boot chunk reaches no overlay family and this one is
-                // reachable only from lazy route and sheet chunks.
+                // The remaining base-ui modules: progress and separator plus
+                // any module no family or shared group claimed. It imports
+                // `vendor-overlay-shared` and `vendor-overlay-utils` only, so
+                // a page that shows a progress bar never downloads the dialog,
+                // drawer, select or menu families. `shell-shared` claims its
+                // own dependencies first, so the boot chunk reaches no overlay
+                // family and this one is reachable only from lazy route and
+                // sheet chunks.
                 name: "vendor-ui-overlays",
                 test: /node_modules[\\/](?:@base-ui|@floating-ui)[\\/]/,
                 priority: 10,

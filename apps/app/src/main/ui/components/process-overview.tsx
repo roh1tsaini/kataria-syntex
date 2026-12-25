@@ -701,7 +701,7 @@ export function ProcessOverview({
   const recordName = useCallback(
     (row: RecordRow) => {
       const item = factsFor(row);
-      return `${item.name} · ${item.source}`;
+      return item.sourceId ?? item.name;
     },
     [factsFor],
   );
