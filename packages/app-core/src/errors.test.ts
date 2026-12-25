@@ -20,4 +20,10 @@ describe("friendly error copy", () => {
       "A recipe already uses this denier and color. Open it or choose another color.",
     );
   });
+
+  test("asks to restore a binned denier or color before its recipe", () => {
+    expect(friendlyError(new ApiError(409, "color_recipe_master_binned"))).toBe(
+      "Restore the denier or color from the Recycle bin first, then restore this recipe.",
+    );
+  });
 });

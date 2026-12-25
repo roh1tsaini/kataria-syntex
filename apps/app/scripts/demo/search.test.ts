@@ -439,6 +439,57 @@ test("color recipe duplicates block saves and deleted recipes restore from the r
   expect(await missing.json()).toEqual({ error: "not_found" });
 });
 
+test("a deleted recipe waits for its binned denier or color to be restored first", async () => {
+  const api = createDemoApi();
+  const jsonHeaders = { "Content-Type": "application/json" };
+  const createdResponse = await api.request("/api/color-recipes", {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({
+      qualityId: "demo-quality-4",
+      colorId: "demo-color-red",
+      note: "",
+    }),
+  });
+  expect(createdResponse.status).toBe(201);
+  const created = (await createdResponse.json()) as { item: { id: string } };
+  expect(
+    (
+      await api.request(`/api/color-recipes/${created.item.id}`, {
+        method: "DELETE",
+      })
+    ).status,
+  ).toBe(204);
+  expect(
+    (
+      await api.request("/api/masters/quality/demo-quality-4", {
+        method: "DELETE",
+      })
+    ).status,
+  ).toBe(204);
+  const blocked = await api.request(
+    `/api/recycle-bin/color_recipe/${created.item.id}/restore`,
+    { method: "POST" },
+  );
+  expect(blocked.status).toBe(409);
+  expect(await blocked.json()).toEqual({
+    error: "color_recipe_master_binned",
+  });
+  expect(
+    (
+      await api.request("/api/recycle-bin/quality/demo-quality-4/restore", {
+        method: "POST",
+      })
+    ).status,
+  ).toBe(200);
+  const restored = await api.request(
+    `/api/recycle-bin/color_recipe/${created.item.id}/restore`,
+    { method: "POST" },
+  );
+  expect(restored.status).toBe(200);
+  expect(await restored.json()).toEqual({ status: "restored" });
+});
+
 test("plain box numbers stay as entered and BOX works as a custom series", async () => {
   const api = createDemoApi();
   const json = { "Content-Type": "application/json" };

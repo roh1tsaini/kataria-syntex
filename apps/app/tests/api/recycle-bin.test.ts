@@ -120,6 +120,8 @@ describe("recycle-bin color recipe restore flow", () => {
       duplicate?: boolean;
       expired?: boolean;
       missingColor?: boolean;
+      binnedQuality?: boolean;
+      binnedColor?: boolean;
     } = {},
   ) {
     const userId = "staff";
@@ -157,11 +159,19 @@ describe("recycle-bin color recipe restore flow", () => {
           deleted_at: deletedAt,
         });
       if (query.includes("from `qualities`"))
-        return rowReply({ id: "quality-2", name: "300 LICHI" });
+        return rowReply({
+          id: "quality-2",
+          name: "300 LICHI",
+          deleted_at: options.binnedQuality ? recent : null,
+        });
       if (query.includes("from `colors`"))
         return options.missingColor
           ? emptyReply()
-          : rowReply({ id: "color-2", name: "Royal Blue" });
+          : rowReply({
+              id: "color-2",
+              name: "Royal Blue",
+              deleted_at: options.binnedColor ? recent : null,
+            });
       if (query.includes("update `color_recipes`")) return emptyReply();
       throw new Error(`Unexpected query: ${query}`);
     }) as unknown as typeof fetch);
@@ -246,6 +256,29 @@ describe("recycle-bin color recipe restore flow", () => {
       String(call[1]?.body ?? ""),
     );
     expect(missingColorQueries.some((q) => q.includes("ROLLBACK"))).toBe(true);
+
+    for (const options of [
+      { binnedQuality: true },
+      { binnedColor: true },
+    ] as const) {
+      const binned = restoreFetch(options);
+      const binnedResponse = await app.request(
+        "/api/recycle-bin/color_recipe/rec-1/restore",
+        { method: "POST", headers },
+        databaseEnv,
+      );
+      expect(binnedResponse.status).toBe(409);
+      expect(await binnedResponse.json()).toEqual({
+        error: "color_recipe_master_binned",
+      });
+      const binnedQueries = binned.mock.calls.map((call) =>
+        String(call[1]?.body ?? ""),
+      );
+      expect(binnedQueries.some((q) => q.includes("ROLLBACK"))).toBe(true);
+      expect(
+        binnedQueries.some((q) => q.includes("update `color_recipes`")),
+      ).toBe(false);
+    }
   });
 });
 

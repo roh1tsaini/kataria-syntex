@@ -1186,17 +1186,36 @@ describe("TiDB operation register transactions", () => {
 
     const binnedQualityDb = colorRecipeMockDatabase({
       currentRow: binnedRow,
+      quality: {
+        id: "quality-2",
+        name: "300 LICHI",
+        deleted_at: recentDeletedAt,
+      },
     });
     await expect(
       restoreColorRecipe(binnedQualityDb.db, auth, "rec-1"),
-    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    ).rejects.toMatchObject({
+      code: "color_recipe_master_binned",
+      status: 409,
+    });
 
     const binnedColorDb = colorRecipeMockDatabase({
       currentRow: binnedRow,
       quality: { id: "quality-2", name: "300 LICHI" },
+      color: { id: "color-2", name: "Royal Blue", deleted_at: recentDeletedAt },
     });
     await expect(
       restoreColorRecipe(binnedColorDb.db, auth, "rec-1"),
+    ).rejects.toMatchObject({
+      code: "color_recipe_master_binned",
+      status: 409,
+    });
+
+    const missingQualityDb = colorRecipeMockDatabase({
+      currentRow: binnedRow,
+    });
+    await expect(
+      restoreColorRecipe(missingQualityDb.db, auth, "rec-1"),
     ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
   });
 
@@ -1299,7 +1318,10 @@ describe("TiDB operation register transactions", () => {
     });
     await expect(
       restoreColorRecipe(restoreBinned.db, auth, "rec-1"),
-    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+    ).rejects.toMatchObject({
+      code: "color_recipe_master_binned",
+      status: 409,
+    });
   });
 });
 

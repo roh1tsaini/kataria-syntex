@@ -2003,6 +2003,19 @@ export function demoOperationRegisters(
     if (!row || !row.deletedAt || row.deletedAt <= recycleCutoff()) {
       return c.json({ error: "not_found" }, 404);
     }
+    const qualityActive = data.masters.some(
+      (master) => master.kind === "quality" && master.id === row.qualityId,
+    );
+    const colorActive = data.masters.some(
+      (master) => master.kind === "color" && master.id === row.colorId,
+    );
+    if (!qualityActive || !colorActive) {
+      const qualityExists = findMaster(row.qualityId)?.kind === "quality";
+      const colorExists = findMaster(row.colorId)?.kind === "color";
+      return qualityExists && colorExists
+        ? c.json({ error: "color_recipe_master_binned" }, 409)
+        : c.json({ error: "invalid_request" }, 400);
+    }
     const fields = colorRecipeFields({
       qualityId: row.qualityId,
       colorId: row.colorId,

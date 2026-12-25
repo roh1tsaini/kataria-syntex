@@ -38,6 +38,8 @@ const SERVER_MESSAGES = {
     "This name already exists in the master lists. Open that record or use another name.",
   color_recipe_taken:
     "A recipe already uses this denier and color. Open it or choose another color.",
+  color_recipe_master_binned:
+    "Restore the denier or color from the Recycle bin first, then restore this recipe.",
   last_company_delete:
     "Keep at least one active firm. Add another firm before deleting this one.",
   invalid_request: "Check the form fields and try again.",

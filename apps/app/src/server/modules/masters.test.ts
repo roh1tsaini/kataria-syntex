@@ -636,6 +636,119 @@ describe("master equality, normalization and register search", () => {
     ).toBe(true);
   });
 
+  test("diffs party delivery locations instead of deleting and reinserting them", async () => {
+    const row = (record: Record<string, string | number | null>) => ({
+      rows: [
+        Object.values(record).map((value) =>
+          value === null ? null : String(value),
+        ),
+      ],
+      types: Object.entries(record).map(([name, value]) => ({
+        name,
+        type: typeof value === "number" ? "INT" : "VARCHAR",
+      })),
+    });
+    const partyRow = {
+      id: "party-1",
+      name: "Shah Textiles",
+      address: "",
+      gstin: "",
+      mobile: "",
+      city: "",
+      state: "",
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      deleted_at: null,
+    };
+    const locationRows = {
+      rows: [
+        ["loc-1", "party-1", "Ring road"],
+        ["loc-2", "party-1", "Old address"],
+      ],
+      types: [
+        { name: "id", type: "VARCHAR" },
+        { name: "party_id", type: "VARCHAR" },
+        { name: "address", type: "VARCHAR" },
+      ],
+    };
+    const reply = (query: string) => {
+      const write = writeSteps().find((step) => step.query.test(query));
+      if (write) return write;
+      if (query.startsWith("insert into `app_settings`")) return {};
+      if (query.startsWith("select `key` from `app_settings`"))
+        return row({ key: "lock:master:party" });
+      if (/^select `id` from `parties`.*for update$/.test(query))
+        return row({ id: "party-1" });
+      if (/^select `id`, `name` from `parties`/.test(query)) return {};
+      if (/^select .* from `parties`/.test(query)) return row(partyRow);
+      if (/^select .* from `locations`/.test(query)) return locationRows;
+      return {};
+    };
+
+    const changed = recordingDatabase(reply);
+    const saved = await saveMaster(
+      changed.db,
+      masterInputSchema.parse({
+        kind: "party",
+        name: "Shah Textiles",
+        locations: [
+          { id: "loc-1", address: "New ring road" },
+          { id: "loc-3", address: "Warehouse 5" },
+        ],
+      }),
+      businessAuth,
+      "party-1",
+    );
+    expect(saved).toMatchObject({
+      id: "party-1",
+      kind: "party",
+      locations: [
+        { id: "loc-1", address: "New ring road" },
+        { id: "loc-3", address: "Warehouse 5" },
+      ],
+    });
+    const locationWrites = changed.queries.filter((query) =>
+      /^(delete from|insert into|update) `locations`/.test(query),
+    );
+    expect(locationWrites).toHaveLength(3);
+    const deleteQuery = locationWrites.find((query) =>
+      query.startsWith("delete from `locations`"),
+    );
+    expect(deleteQuery).toContain("loc-2");
+    expect(deleteQuery).not.toContain("loc-1");
+    const insertQuery = locationWrites.find((query) =>
+      query.startsWith("insert into `locations`"),
+    );
+    expect(insertQuery).toContain("loc-3");
+    expect(insertQuery).not.toContain("loc-1");
+    expect(insertQuery).not.toContain("loc-2");
+    const updateQuery = locationWrites.find((query) =>
+      query.startsWith("update `locations`"),
+    );
+    expect(updateQuery).toContain("loc-1");
+    expect(updateQuery).toContain("New ring road");
+
+    const unchanged = recordingDatabase(reply);
+    await saveMaster(
+      unchanged.db,
+      masterInputSchema.parse({
+        kind: "party",
+        name: "Shah Textiles 2",
+        locations: [
+          { id: "loc-1", address: "Ring road" },
+          { id: "loc-2", address: "Old address" },
+        ],
+      }),
+      businessAuth,
+      "party-1",
+    );
+    expect(
+      unchanged.queries.some((query) =>
+        /^(delete from|insert into|update) `locations`/.test(query),
+      ),
+    ).toBe(false);
+  });
+
   test("creates and edits a tare item with kilogram weight and applies-to", async () => {
     const tareRow = (weightKg: number | null, appliesTo: string) => ({
       id: "tare-1",

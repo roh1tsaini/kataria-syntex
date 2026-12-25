@@ -306,14 +306,50 @@ export async function saveMaster(
           await tx
             .insert(parties)
             .values({ ...values, id: recordId, createdAt: now });
-        await tx.delete(locations).where(eq(locations.partyId, recordId));
-        const locationRows = input.locations.map((location) => ({
-          id: location.id,
-          address: location.address,
-          partyId: recordId,
-        }));
-        if (locationRows.length)
-          await tx.insert(locations).values(locationRows);
+        const existingLocations =
+          current?.kind === "party" ? current.locations : [];
+        const existingById = new Map(
+          existingLocations.map((location) => [location.id, location.address]),
+        );
+        const submittedIds = new Set(
+          input.locations.map((location) => location.id),
+        );
+        const removedIds = existingLocations
+          .filter((location) => !submittedIds.has(location.id))
+          .map((location) => location.id);
+        if (removedIds.length)
+          await tx
+            .delete(locations)
+            .where(
+              and(
+                eq(locations.partyId, recordId),
+                inArray(locations.id, removedIds),
+              ),
+            );
+        const added = input.locations.filter(
+          (location) => !existingById.has(location.id),
+        );
+        if (added.length)
+          await tx.insert(locations).values(
+            added.map((location) => ({
+              id: location.id,
+              address: location.address,
+              partyId: recordId,
+            })),
+          );
+        for (const location of input.locations) {
+          const previous = existingById.get(location.id);
+          if (previous !== undefined && previous !== location.address)
+            await tx
+              .update(locations)
+              .set({ address: location.address })
+              .where(
+                and(
+                  eq(locations.id, location.id),
+                  eq(locations.partyId, recordId),
+                ),
+              );
+        }
         break;
       }
       case "quality": {
@@ -391,8 +427,6 @@ export async function deleteMaster(
         .for("update");
       if (active.length <= 1) throw new MasterError("last_company_delete");
     }
-    const current = (await listMasters(tx, kind, id))[0];
-    if (!current) throw new MasterError("not_found");
     switch (kind) {
       case "company":
         await tx

@@ -128,7 +128,6 @@ describe("TiDB master writes", () => {
       { query: /^select `key` from `app_settings`.*for update$/ },
       { query: /^select `id`, `name` from `parties`/ },
       { query: /^insert into `parties`/, changed: 1 },
-      { query: /^delete from `locations`/ },
       {
         query: /^insert into `locations`/,
         error: {

@@ -11,8 +11,11 @@ import type { Database, Db, Transaction } from "../lib/db";
 import { toIso } from "../lib/datetime";
 import { generateId } from "../lib/token";
 
-export type ColorRecipeErrorCode =
-  "not_found" | "invalid_request" | "color_recipe_taken";
+type ColorRecipeErrorCode =
+  | "not_found"
+  | "invalid_request"
+  | "color_recipe_taken"
+  | "color_recipe_master_binned";
 
 export class ColorRecipeError extends Error {
   constructor(public code: ColorRecipeErrorCode) {
@@ -21,7 +24,11 @@ export class ColorRecipeError extends Error {
 
   get status(): 400 | 404 | 409 {
     if (this.code === "not_found") return 404;
-    if (this.code === "color_recipe_taken") return 409;
+    if (
+      this.code === "color_recipe_taken" ||
+      this.code === "color_recipe_master_binned"
+    )
+      return 409;
     return 400;
   }
 }
@@ -96,6 +103,38 @@ async function validateInput(
     .limit(1)
     .for("update");
   if (!color) throw new ColorRecipeError("invalid_request");
+  return { denier: quality.name, colorName: color.name };
+}
+
+async function validateRestoreMasters(
+  tx: Transaction,
+  input: Pick<ColorRecipeInput, "qualityId" | "colorId">,
+) {
+  const [quality] = await tx
+    .select({
+      id: qualities.id,
+      name: qualities.name,
+      deletedAt: qualities.deletedAt,
+    })
+    .from(qualities)
+    .where(eq(qualities.id, input.qualityId))
+    .limit(1)
+    .for("update");
+  if (!quality) throw new ColorRecipeError("invalid_request");
+  if (quality.deletedAt)
+    throw new ColorRecipeError("color_recipe_master_binned");
+  const [color] = await tx
+    .select({
+      id: colors.id,
+      name: colors.name,
+      deletedAt: colors.deletedAt,
+    })
+    .from(colors)
+    .where(eq(colors.id, input.colorId))
+    .limit(1)
+    .for("update");
+  if (!color) throw new ColorRecipeError("invalid_request");
+  if (color.deletedAt) throw new ColorRecipeError("color_recipe_master_binned");
   return { denier: quality.name, colorName: color.name };
 }
 
@@ -265,7 +304,7 @@ export function restoreColorRecipe(
       Date.parse(current.deletedAt) + RECYCLE_RETENTION_MS <= Date.now()
     )
       throw new ColorRecipeError("not_found");
-    const { denier, colorName } = await validateInput(tx, {
+    const { denier, colorName } = await validateRestoreMasters(tx, {
       qualityId: current.qualityId,
       colorId: current.colorId,
     });
