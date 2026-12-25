@@ -3,6 +3,10 @@ package com.katariasyntex.bizapp.threads
 import com.katariasyntex.bizapp.threads.core.auth.StoredSession
 import com.katariasyntex.bizapp.threads.core.auth.TokenStore
 import com.katariasyntex.bizapp.threads.core.data.CacheDao
+import com.katariasyntex.bizapp.threads.core.data.ChallanDetailCacheEntity
+import com.katariasyntex.bizapp.threads.core.data.ChallanDraftDetailCacheEntity
+import com.katariasyntex.bizapp.threads.core.data.ChallanDraftsCacheEntity
+import com.katariasyntex.bizapp.threads.core.data.ChallansCacheEntity
 import com.katariasyntex.bizapp.threads.core.data.JobWorkDetailCacheEntity
 import com.katariasyntex.bizapp.threads.core.data.JobWorkReceivesCacheEntity
 import com.katariasyntex.bizapp.threads.core.data.JobWorkSendsCacheEntity
@@ -47,6 +51,10 @@ class FakeCacheDao : CacheDao {
     private val receives = mutableMapOf<String, JobWorkReceivesCacheEntity>()
     private val jobWorkDetails = mutableMapOf<String, JobWorkDetailCacheEntity>()
     private val series = mutableMapOf<String, SeriesSettingsCacheEntity>()
+    private val challans = mutableMapOf<String, ChallansCacheEntity>()
+    private val challanDetails = mutableMapOf<String, ChallanDetailCacheEntity>()
+    private val challanDrafts = mutableMapOf<String, ChallanDraftsCacheEntity>()
+    private val challanDraftDetails = mutableMapOf<String, ChallanDraftDetailCacheEntity>()
 
     override suspend fun overview(companyId: String): OverviewCacheEntity? = overviews[companyId]
     override suspend fun putOverview(entity: OverviewCacheEntity) { overviews[entity.companyId] = entity }
@@ -72,6 +80,18 @@ class FakeCacheDao : CacheDao {
     override suspend fun seriesSettings(companyId: String): SeriesSettingsCacheEntity? = series[companyId]
     override suspend fun putSeriesSettings(entity: SeriesSettingsCacheEntity) { series[entity.companyId] = entity }
     override suspend fun deleteSeriesSettings(companyId: String) { series.remove(companyId) }
+    override suspend fun challans(companyId: String): ChallansCacheEntity? = challans[companyId]
+    override suspend fun putChallans(entity: ChallansCacheEntity) { challans[entity.companyId] = entity }
+    override suspend fun deleteChallans(companyId: String) { challans.remove(companyId) }
+    override suspend fun challanDetail(challanId: String): ChallanDetailCacheEntity? = challanDetails[challanId]
+    override suspend fun putChallanDetail(entity: ChallanDetailCacheEntity) { challanDetails[entity.challanId] = entity }
+    override suspend fun deleteChallanDetail(challanId: String) { challanDetails.remove(challanId) }
+    override suspend fun challanDrafts(companyId: String): ChallanDraftsCacheEntity? = challanDrafts[companyId]
+    override suspend fun putChallanDrafts(entity: ChallanDraftsCacheEntity) { challanDrafts[entity.companyId] = entity }
+    override suspend fun deleteChallanDrafts(companyId: String) { challanDrafts.remove(companyId) }
+    override suspend fun challanDraftDetail(draftId: String): ChallanDraftDetailCacheEntity? = challanDraftDetails[draftId]
+    override suspend fun putChallanDraftDetail(entity: ChallanDraftDetailCacheEntity) { challanDraftDetails[entity.draftId] = entity }
+    override suspend fun deleteChallanDraftDetail(draftId: String) { challanDraftDetails.remove(draftId) }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

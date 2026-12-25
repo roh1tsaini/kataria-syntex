@@ -234,6 +234,137 @@ class OperationBodiesTest {
     }
 
     @Test
+    fun challanSaveBodyIncludesDraftIdTareItemsAndRows() {
+        val body = OperationBodies.challanSaveBody(
+            fields = ChallanFieldsInput(
+                companyId = "demo-company",
+                challanType = "delivery",
+                seriesCode = "DC1",
+                customHeading = "",
+                date = "2026-12-25",
+                partyId = "demo-owner",
+                partyName = "Shah Textiles",
+                orderId = "order-1",
+                orderNo = "ORD-2",
+                deliveryLocationId = "loc-1",
+                deliveryLocationLabel = "Plot 12, GIDC",
+                tareItems = listOf(TareItemSnapshotDto("tare-1", "Paper cone", 0.05, "cone")),
+                remarks = "Deliver by evening",
+                rows = listOf(
+                    ChallanRowInput(
+                        key = "row-1",
+                        boxNo = "B-1",
+                        lotNo = "L-1",
+                        denier = "150/48",
+                        colorId = "demo-color",
+                        colorLabel = "Maroon",
+                        bags = "2",
+                        cones = "10",
+                        grossKg = "10.5",
+                        baseTareKg = "0.1",
+                        lessKg = null,
+                    ),
+                ),
+            ),
+            revision = null,
+            reason = "  ",
+            draftId = "draft-1",
+        )
+        assertEquals(JsonNull, body["revision"])
+        assertEquals("", body["reason"]!!.jsonPrimitive.content)
+        assertEquals("draft-1", body["draftId"]!!.jsonPrimitive.content)
+        val fields = body["fields"]!!.jsonObject
+        assertEquals("delivery", fields["challanType"]!!.jsonPrimitive.content)
+        assertEquals("DC1", fields["seriesCode"]!!.jsonPrimitive.content)
+        assertEquals("order-1", fields["orderId"]!!.jsonPrimitive.content)
+        assertEquals("loc-1", fields["deliveryLocationId"]!!.jsonPrimitive.content)
+        val tare = fields["tareItems"]!!.jsonArray.first().jsonObject
+        assertEquals("Paper cone", tare["label"]!!.jsonPrimitive.content)
+        assertEquals(0.05, tare["weightKg"]!!.jsonPrimitive.content.toDouble(), 0.0)
+        val row = fields["rows"]!!.jsonArray.first().jsonObject
+        assertEquals("row-1", row["key"]!!.jsonPrimitive.content)
+        assertEquals(JsonNull, row["lessKg"])
+        assertEquals("10.5", row["grossKg"]!!.jsonPrimitive.content)
+        assertEquals("0.1", row["baseTareKg"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun challanSaveBodyOmitsDraftIdWhenAbsent() {
+        val body = OperationBodies.challanSaveBody(
+            fields = ChallanFieldsInput(
+                companyId = "demo-company",
+                challanType = "custom",
+                seriesCode = "EXP",
+                customHeading = "Export challan",
+                date = "2026-12-25",
+                partyId = "demo-owner",
+                partyName = "Shah Textiles",
+                orderId = null,
+                orderNo = "",
+                deliveryLocationId = null,
+                deliveryLocationLabel = "",
+                tareItems = emptyList(),
+                remarks = "",
+                rows = emptyList(),
+            ),
+            revision = 3,
+            reason = "Fix weight",
+        )
+        assertEquals(3, body["revision"]!!.jsonPrimitive.int)
+        assertEquals("Fix weight", body["reason"]!!.jsonPrimitive.content)
+        assertTrue(!body.containsKey("draftId"))
+        val fields = body["fields"]!!.jsonObject
+        assertEquals(JsonNull, fields["orderId"])
+        assertEquals(JsonNull, fields["deliveryLocationId"])
+    }
+
+    @Test
+    fun challanDraftBodyAllowsEmptyPartyAndRows() {
+        val body = OperationBodies.challanDraftBody(
+            fields = ChallanDraftFieldsInput(
+                companyId = "demo-company",
+                challanType = "custom",
+                seriesCode = "EXP",
+                customHeading = "Export",
+                date = "2026-12-25",
+                partyId = null,
+                partyName = "",
+                orderId = null,
+                orderNo = "",
+                deliveryLocationId = null,
+                deliveryLocationLabel = "",
+                tareItems = emptyList(),
+                remarks = "",
+                rows = listOf(
+                    ChallanDraftRowInput(
+                        key = "row-1",
+                        boxNo = "",
+                        lotNo = "",
+                        denier = "",
+                        colorId = null,
+                        colorLabel = "",
+                        bags = "",
+                        cones = "",
+                        grossKg = "10",
+                        baseTareKg = "",
+                        lessKg = "0.5",
+                    ),
+                ),
+            ),
+            revision = 2,
+        )
+        assertEquals(2, body["revision"]!!.jsonPrimitive.int)
+        assertTrue(!body.containsKey("reason"))
+        val fields = body["fields"]!!.jsonObject
+        assertEquals(JsonNull, fields["partyId"])
+        assertEquals(JsonNull, fields["orderId"])
+        assertEquals(JsonNull, fields["deliveryLocationId"])
+        val row = fields["rows"]!!.jsonArray.first().jsonObject
+        assertEquals(JsonNull, row["colorId"])
+        assertEquals("0.5", row["lessKg"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun cursorJsonIncludesValueWhenPresent() {
         val plain = OperationBodies.cursorJson(OperationCursorDto(scope = "job_work_send", id = "send-1", date = "2026-12-20"))
         assertTrue(plain.contains("\"scope\":\"job_work_send\""))

@@ -36,6 +36,12 @@ data object JobWorkSeriesRoute
 data object ChallansRoute
 
 @Serializable
+data class ChallanDetailRoute(val id: String, val autoPrint: Boolean = false)
+
+@Serializable
+data class ChallanFormRoute(val id: String? = null, val draftId: String? = null, val orderId: String? = null)
+
+@Serializable
 data object AnalysisRoute
 
 @Serializable

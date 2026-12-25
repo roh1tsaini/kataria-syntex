@@ -107,6 +107,68 @@ data class SeriesSettingInput(
     val suffix: String,
 )
 
+data class ChallanRowInput(
+    val key: String,
+    val boxNo: String,
+    val lotNo: String,
+    val denier: String,
+    val colorId: String?,
+    val colorLabel: String,
+    val bags: String,
+    val cones: String,
+    val grossKg: String,
+    val baseTareKg: String,
+    val lessKg: String?,
+)
+
+data class ChallanFieldsInput(
+    val companyId: String,
+    val challanType: String,
+    val seriesCode: String,
+    val customHeading: String,
+    val date: String,
+    val partyId: String,
+    val partyName: String,
+    val orderId: String?,
+    val orderNo: String,
+    val deliveryLocationId: String?,
+    val deliveryLocationLabel: String,
+    val tareItems: List<TareItemSnapshotDto>,
+    val remarks: String,
+    val rows: List<ChallanRowInput>,
+)
+
+data class ChallanDraftRowInput(
+    val key: String,
+    val boxNo: String,
+    val lotNo: String,
+    val denier: String,
+    val colorId: String?,
+    val colorLabel: String,
+    val bags: String,
+    val cones: String,
+    val grossKg: String,
+    val baseTareKg: String,
+    val lessKg: String?,
+)
+
+data class ChallanDraftFieldsInput(
+    val companyId: String,
+    val challanType: String,
+    val seriesCode: String,
+    val customHeading: String,
+    val date: String,
+    val partyId: String?,
+    val partyName: String,
+    val orderId: String?,
+    val orderNo: String,
+    val deliveryLocationId: String?,
+    val deliveryLocationLabel: String,
+    val tareItems: List<TareItemSnapshotDto>,
+    val remarks: String,
+    val rows: List<ChallanDraftRowInput>,
+)
+
 object OperationBodies {
     private fun JsonObjectBuilder.putNullableString(key: String, value: String?) {
         if (value == null) put(key, JsonNull) else put(key, value)
@@ -302,6 +364,113 @@ object OperationBodies {
                         },
                     )
                 }
+            },
+        )
+    }
+
+    private fun tareItemsJson(items: List<TareItemSnapshotDto>) = buildJsonArray {
+        items.forEach { item ->
+            add(
+                buildJsonObject {
+                    put("id", item.id)
+                    put("label", item.label)
+                    put("weightKg", item.weightKg)
+                    put("appliesTo", item.appliesTo)
+                },
+            )
+        }
+    }
+
+    private fun challanRowJson(row: ChallanRowInput): JsonObject = buildJsonObject {
+        put("key", row.key)
+        put("boxNo", row.boxNo)
+        put("lotNo", row.lotNo)
+        put("denier", row.denier)
+        putNullableString("colorId", row.colorId)
+        put("colorLabel", row.colorLabel)
+        put("bags", row.bags)
+        put("cones", row.cones)
+        put("grossKg", row.grossKg)
+        put("baseTareKg", row.baseTareKg)
+        putNullableString("lessKg", row.lessKg)
+    }
+
+    private fun challanDraftRowJson(row: ChallanDraftRowInput): JsonObject = buildJsonObject {
+        put("key", row.key)
+        put("boxNo", row.boxNo)
+        put("lotNo", row.lotNo)
+        put("denier", row.denier)
+        putNullableString("colorId", row.colorId)
+        put("colorLabel", row.colorLabel)
+        put("bags", row.bags)
+        put("cones", row.cones)
+        put("grossKg", row.grossKg)
+        put("baseTareKg", row.baseTareKg)
+        putNullableString("lessKg", row.lessKg)
+    }
+
+    fun challanSaveBody(
+        fields: ChallanFieldsInput,
+        revision: Int?,
+        reason: String,
+        draftId: String? = null,
+    ): JsonObject = buildJsonObject {
+        putNullableInt("revision", revision)
+        put("reason", reason.trim())
+        if (draftId != null) put("draftId", draftId)
+        put(
+            "fields",
+            buildJsonObject {
+                put("companyId", fields.companyId)
+                put("challanType", fields.challanType)
+                put("seriesCode", fields.seriesCode)
+                put("customHeading", fields.customHeading)
+                put("date", fields.date)
+                put("partyId", fields.partyId)
+                put("partyName", fields.partyName)
+                putNullableString("orderId", fields.orderId)
+                put("orderNo", fields.orderNo)
+                putNullableString("deliveryLocationId", fields.deliveryLocationId)
+                put("deliveryLocationLabel", fields.deliveryLocationLabel)
+                put("tareItems", tareItemsJson(fields.tareItems))
+                put("remarks", fields.remarks)
+                put(
+                    "rows",
+                    buildJsonArray {
+                        fields.rows.forEach { row -> add(challanRowJson(row)) }
+                    },
+                )
+            },
+        )
+    }
+
+    fun challanDraftBody(
+        fields: ChallanDraftFieldsInput,
+        revision: Int?,
+    ): JsonObject = buildJsonObject {
+        putNullableInt("revision", revision)
+        put(
+            "fields",
+            buildJsonObject {
+                put("companyId", fields.companyId)
+                put("challanType", fields.challanType)
+                put("seriesCode", fields.seriesCode)
+                put("customHeading", fields.customHeading)
+                put("date", fields.date)
+                putNullableString("partyId", fields.partyId)
+                put("partyName", fields.partyName)
+                putNullableString("orderId", fields.orderId)
+                put("orderNo", fields.orderNo)
+                putNullableString("deliveryLocationId", fields.deliveryLocationId)
+                put("deliveryLocationLabel", fields.deliveryLocationLabel)
+                put("tareItems", tareItemsJson(fields.tareItems))
+                put("remarks", fields.remarks)
+                put(
+                    "rows",
+                    buildJsonArray {
+                        fields.rows.forEach { row -> add(challanDraftRowJson(row)) }
+                    },
+                )
             },
         )
     }

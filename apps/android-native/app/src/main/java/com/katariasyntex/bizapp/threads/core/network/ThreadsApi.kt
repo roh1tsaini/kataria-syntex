@@ -229,4 +229,69 @@ interface ThreadsApi {
 
     @PUT("api/challans/series-settings")
     suspend fun saveSeriesSettings(@Body body: JsonObject): SeriesSettingsResponse
+
+    @GET("api/challans")
+    suspend fun challans(
+        @Query("company") company: String,
+        @Query("q") q: String? = null,
+        @Query("first") first: String? = null,
+        @Query("last") last: String? = null,
+        @Query("challanType") challanType: String? = null,
+        @Query("sort") sort: String = "date",
+        @Query("direction") direction: String = "desc",
+        @Query("cursor") cursor: String? = null,
+    ): ChallanPageResponse
+
+    @GET("api/challans/{id}")
+    suspend fun challan(
+        @Path("id") id: String,
+        @Query("company") company: String,
+    ): ChallanDetailResponse
+
+    @POST("api/challans")
+    suspend fun createChallan(@Body body: JsonObject): OperationSaveResponse
+
+    @PUT("api/challans/{id}")
+    suspend fun updateChallan(
+        @Path("id") id: String,
+        @Body body: JsonObject,
+    ): OperationSaveResponse
+
+    @HTTP(method = "DELETE", path = "api/challans/{id}", hasBody = true)
+    suspend fun deleteChallan(
+        @Path("id") id: String,
+        @Query("company") company: String,
+        @Body body: JsonObject,
+    )
+
+    @GET("api/challans/drafts")
+    suspend fun challanDrafts(
+        @Query("company") company: String,
+        @Query("kind") kind: String? = null,
+    ): ChallanDraftsResponse
+
+    @GET("api/challans/drafts/{id}")
+    suspend fun challanDraft(
+        @Path("id") id: String,
+        @Query("company") company: String,
+    ): ChallanDraftResponse
+
+    @POST("api/challans/drafts")
+    suspend fun createChallanDraft(
+        @Query("company") company: String,
+        @Body body: JsonObject,
+    ): ChallanDraftResponse
+
+    @PUT("api/challans/drafts/{id}")
+    suspend fun updateChallanDraft(
+        @Path("id") id: String,
+        @Query("company") company: String,
+        @Body body: JsonObject,
+    ): ChallanDraftResponse
+
+    @DELETE("api/challans/drafts/{id}")
+    suspend fun deleteChallanDraft(
+        @Path("id") id: String,
+        @Query("company") company: String,
+    )
 }

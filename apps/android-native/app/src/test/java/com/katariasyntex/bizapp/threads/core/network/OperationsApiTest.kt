@@ -222,6 +222,101 @@ class OperationsApiTest {
     }
 
     @Test
+    fun challanEndpoints() = runBlocking {
+        ok(OperationSamples.CHALLAN_PAGE)
+        ok(OperationSamples.CHALLAN_DETAIL)
+        ok(OperationSamples.CHALLAN_SAVE)
+        ok(OperationSamples.CHALLAN_SAVE)
+        server.enqueue(MockResponse().setResponseCode(204))
+        ok(OperationSamples.CHALLAN_DRAFTS)
+        ok(OperationSamples.CHALLAN_DRAFT_DETAIL)
+        ok(OperationSamples.CHALLAN_DRAFT_DETAIL)
+        ok(OperationSamples.CHALLAN_DRAFT_DETAIL)
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val page = (client.safeApiCall {
+            api.challans(
+                company = "demo-company",
+                q = "shah",
+                first = "2026-12-01",
+                last = "2026-12-31",
+                challanType = "delivery",
+                sort = "netKg",
+                direction = "asc",
+                cursor = """{"scope":"challan","id":"challan-1","date":"2026-12-25"}""",
+            )
+        } as ApiResult.Success).data
+        assertEquals("DC1-2", page.records.first().challanNo)
+        assertEquals(10.0, page.summary.totalNetKg, 0.0)
+        val listRequest = server.takeRequest()
+        assertEquals("GET", listRequest.method)
+        assertTrue(listRequest.path!!.startsWith("/api/challans?"))
+        assertTrue(listRequest.path!!.contains("company=demo-company"))
+        assertTrue(listRequest.path!!.contains("q=shah"))
+        assertTrue(listRequest.path!!.contains("first=2026-12-01"))
+        assertTrue(listRequest.path!!.contains("last=2026-12-31"))
+        assertTrue(listRequest.path!!.contains("challanType=delivery"))
+        assertTrue(listRequest.path!!.contains("sort=netKg"))
+        assertTrue(listRequest.path!!.contains("direction=asc"))
+        assertTrue(listRequest.path!!.contains("cursor="))
+
+        val detail = (client.safeApiCall { api.challan("challan-1", "demo-company") } as ApiResult.Success).data
+        assertEquals("challan-1", detail.record.id)
+        assertEquals(1, detail.record.rows.size)
+        assertEquals("Plot 12, GIDC", detail.record.deliveryLocationLabel)
+        assertEquals("/api/challans/challan-1?company=demo-company", server.takeRequest().path)
+
+        val saveBody = OperationBodies.deleteBody(2)
+        val created = (client.safeApiCall { api.createChallan(saveBody) } as ApiResult.Success).data
+        assertEquals("challan-1", created.id)
+        val createRequest = server.takeRequest()
+        assertEquals("POST", createRequest.method)
+        assertEquals("/api/challans", createRequest.path)
+
+        val updated = (client.safeApiCall { api.updateChallan("challan-1", saveBody) } as ApiResult.Success).data
+        assertEquals("challan-1", updated.id)
+        val updateRequest = server.takeRequest()
+        assertEquals("PUT", updateRequest.method)
+        assertEquals("/api/challans/challan-1", updateRequest.path)
+
+        val deleted = client.safeApiCall { api.deleteChallan("challan-1", "demo-company", OperationBodies.deleteBody(2)) }
+        assertTrue(deleted.toString(), deleted is ApiResult.Success)
+        val deleteRequest = server.takeRequest()
+        assertEquals("DELETE", deleteRequest.method)
+        assertEquals("/api/challans/challan-1?company=demo-company", deleteRequest.path)
+        assertEquals(2, json.parseToJsonElement(deleteRequest.body.readUtf8()).jsonObject["revision"]!!.jsonPrimitive.content.toInt())
+
+        val drafts = (client.safeApiCall { api.challanDrafts("demo-company", "challan") } as ApiResult.Success).data
+        assertEquals("draft-1", drafts.drafts.first().id)
+        val draftsRequest = server.takeRequest()
+        assertEquals("GET", draftsRequest.method)
+        assertEquals("/api/challans/drafts?company=demo-company&kind=challan", draftsRequest.path)
+
+        val draft = (client.safeApiCall { api.challanDraft("draft-1", "demo-company") } as ApiResult.Success).data
+        assertEquals("draft-1", draft.draft.id)
+        assertEquals("/api/challans/drafts/draft-1?company=demo-company", server.takeRequest().path)
+
+        val draftBody = OperationBodies.deleteBody(1)
+        val createdDraft = (client.safeApiCall { api.createChallanDraft("demo-company", draftBody) } as ApiResult.Success).data
+        assertEquals("draft-1", createdDraft.draft.id)
+        val createDraftRequest = server.takeRequest()
+        assertEquals("POST", createDraftRequest.method)
+        assertEquals("/api/challans/drafts?company=demo-company", createDraftRequest.path)
+
+        val updatedDraft = (client.safeApiCall { api.updateChallanDraft("draft-1", "demo-company", draftBody) } as ApiResult.Success).data
+        assertEquals("draft-1", updatedDraft.draft.id)
+        val updateDraftRequest = server.takeRequest()
+        assertEquals("PUT", updateDraftRequest.method)
+        assertEquals("/api/challans/drafts/draft-1?company=demo-company", updateDraftRequest.path)
+
+        val deletedDraft = client.safeApiCall { api.deleteChallanDraft("draft-1", "demo-company") }
+        assertTrue(deletedDraft.toString(), deletedDraft is ApiResult.Success)
+        val deleteDraftRequest = server.takeRequest()
+        assertEquals("DELETE", deleteDraftRequest.method)
+        assertEquals("/api/challans/drafts/draft-1?company=demo-company", deleteDraftRequest.path)
+    }
+
+    @Test
     fun seriesSettingsEndpoints() = runBlocking {
         ok(OperationSamples.SERIES)
         ok(OperationSamples.SERIES_SAVED)

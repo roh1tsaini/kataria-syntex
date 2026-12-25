@@ -65,6 +65,36 @@ data class SeriesSettingsCacheEntity(
     val updatedAt: Long,
 )
 
+@Entity(tableName = "challans_cache")
+data class ChallansCacheEntity(
+    @PrimaryKey val companyId: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "challan_detail_cache")
+data class ChallanDetailCacheEntity(
+    @PrimaryKey val challanId: String,
+    val companyId: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "challan_drafts_cache")
+data class ChallanDraftsCacheEntity(
+    @PrimaryKey val companyId: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "challan_draft_detail_cache")
+data class ChallanDraftDetailCacheEntity(
+    @PrimaryKey val draftId: String,
+    val companyId: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
 @Dao
 interface CacheDao {
     @Query("SELECT * FROM overview_cache WHERE companyId = :companyId")
@@ -138,6 +168,42 @@ interface CacheDao {
 
     @Query("DELETE FROM series_settings_cache WHERE companyId = :companyId")
     suspend fun deleteSeriesSettings(companyId: String)
+
+    @Query("SELECT * FROM challans_cache WHERE companyId = :companyId")
+    suspend fun challans(companyId: String): ChallansCacheEntity?
+
+    @Upsert
+    suspend fun putChallans(entity: ChallansCacheEntity)
+
+    @Query("DELETE FROM challans_cache WHERE companyId = :companyId")
+    suspend fun deleteChallans(companyId: String)
+
+    @Query("SELECT * FROM challan_detail_cache WHERE challanId = :challanId")
+    suspend fun challanDetail(challanId: String): ChallanDetailCacheEntity?
+
+    @Upsert
+    suspend fun putChallanDetail(entity: ChallanDetailCacheEntity)
+
+    @Query("DELETE FROM challan_detail_cache WHERE challanId = :challanId")
+    suspend fun deleteChallanDetail(challanId: String)
+
+    @Query("SELECT * FROM challan_drafts_cache WHERE companyId = :companyId")
+    suspend fun challanDrafts(companyId: String): ChallanDraftsCacheEntity?
+
+    @Upsert
+    suspend fun putChallanDrafts(entity: ChallanDraftsCacheEntity)
+
+    @Query("DELETE FROM challan_drafts_cache WHERE companyId = :companyId")
+    suspend fun deleteChallanDrafts(companyId: String)
+
+    @Query("SELECT * FROM challan_draft_detail_cache WHERE draftId = :draftId")
+    suspend fun challanDraftDetail(draftId: String): ChallanDraftDetailCacheEntity?
+
+    @Upsert
+    suspend fun putChallanDraftDetail(entity: ChallanDraftDetailCacheEntity)
+
+    @Query("DELETE FROM challan_draft_detail_cache WHERE draftId = :draftId")
+    suspend fun deleteChallanDraftDetail(draftId: String)
 }
 
 @Database(
@@ -150,8 +216,12 @@ interface CacheDao {
         JobWorkReceivesCacheEntity::class,
         JobWorkDetailCacheEntity::class,
         SeriesSettingsCacheEntity::class,
+        ChallansCacheEntity::class,
+        ChallanDetailCacheEntity::class,
+        ChallanDraftsCacheEntity::class,
+        ChallanDraftDetailCacheEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {

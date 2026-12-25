@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.katariasyntex.bizapp.threads.core.print.DocumentPrinter
 import com.katariasyntex.bizapp.threads.navigation.ThreadsRoot
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -15,5 +16,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             ThreadsRoot()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        DocumentPrinter.onActivityResumed()
     }
 }

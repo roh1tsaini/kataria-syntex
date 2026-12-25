@@ -148,7 +148,7 @@ class JobWorkReceiveFormViewModelTest {
         viewModel.load(null, "send-1", "demo-company", startWithRow = false)
         val loaded = waitFor {
             !it.loading && it.linkedRecords.isNotEmpty() && !it.linkedRecordsLoading &&
-                it.sendLinks.firstOrNull()?.sendNo == "JW1-1"
+                it.sendLinks.firstOrNull()?.sendNo == "JW1-1" && it.tareOptions.isNotEmpty()
         }
         viewModel.onDateChange("2026-12-25")
         viewModel.onWorkerChallanNoChange("WC-9")

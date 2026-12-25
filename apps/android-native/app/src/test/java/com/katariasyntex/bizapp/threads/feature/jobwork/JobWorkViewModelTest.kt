@@ -148,6 +148,13 @@ class JobWorkViewModelTest {
             sort,
         )
         waitFor { it.sendFilter.pendingOnly && it.sendSort == sort && !it.loading }
+        runBlocking {
+            withTimeout(5000) {
+                while (captured.none { it.path.startsWith("/api/job-work/sends?") && it.path.contains("pendingOnly=1") }) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+        }
         val request = captured.last { it.path.startsWith("/api/job-work/sends?") }
         assertTrue(request.path.contains("first=2026-12-01"))
         assertTrue(request.path.contains("last=2026-12-31"))

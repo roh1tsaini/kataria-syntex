@@ -2,6 +2,11 @@ package com.katariasyntex.bizapp.threads.core.data
 
 import com.katariasyntex.bizapp.threads.core.network.ApiClient
 import com.katariasyntex.bizapp.threads.core.network.ApiResult
+import com.katariasyntex.bizapp.threads.core.network.ChallanDetailResponse
+import com.katariasyntex.bizapp.threads.core.network.ChallanDraftDto
+import com.katariasyntex.bizapp.threads.core.network.ChallanDraftResponse
+import com.katariasyntex.bizapp.threads.core.network.ChallanDraftsResponse
+import com.katariasyntex.bizapp.threads.core.network.ChallanPageResponse
 import com.katariasyntex.bizapp.threads.core.network.ChallanRecordDto
 import com.katariasyntex.bizapp.threads.core.network.ChallanSeriesSettingDto
 import com.katariasyntex.bizapp.threads.core.network.CompaniesResponse
@@ -498,6 +503,182 @@ class SeriesRepository @Inject constructor(
             SeriesSettingsCacheEntity(
                 companyId = companyId,
                 payload = json.encodeToString(SeriesSettingsResponse.serializer(), SeriesSettingsResponse(settings)),
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+}
+
+data class ChallanQuery(
+    val companyId: String,
+    val q: String? = null,
+    val first: String? = null,
+    val last: String? = null,
+    val challanType: String? = null,
+    val sort: String = "date",
+    val direction: String = "desc",
+    val cursor: OperationCursorDto? = null,
+)
+
+@Singleton
+class ChallanRepository @Inject constructor(
+    private val apiClient: ApiClient,
+    private val api: ThreadsApi,
+    private val dao: CacheDao,
+    private val json: Json,
+) {
+    private fun isDefaultQuery(query: ChallanQuery): Boolean =
+        query.cursor == null &&
+            query.q.isNullOrBlank() &&
+            query.first == null &&
+            query.last == null &&
+            query.challanType == null &&
+            query.sort == "date" &&
+            query.direction == "desc"
+
+    suspend fun cachedList(companyId: String): ChallanPageResponse? {
+        val row = dao.challans(companyId) ?: return null
+        return runCatching { json.decodeFromString(ChallanPageResponse.serializer(), row.payload) }.getOrNull()
+    }
+
+    suspend fun fetchList(query: ChallanQuery): ApiResult<ChallanPageResponse> {
+        val result = apiClient.safeApiCall {
+            api.challans(
+                company = query.companyId,
+                q = query.q?.trim()?.takeIf { it.isNotEmpty() },
+                first = query.first,
+                last = query.last,
+                challanType = query.challanType,
+                sort = query.sort,
+                direction = query.direction,
+                cursor = query.cursor?.let { OperationBodies.cursorJson(it) },
+            )
+        }
+        if (result is ApiResult.Success && isDefaultQuery(query)) {
+            dao.putChallans(
+                ChallansCacheEntity(
+                    companyId = query.companyId,
+                    payload = json.encodeToString(ChallanPageResponse.serializer(), result.data),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        return result
+    }
+
+    suspend fun cachedDetail(id: String): ChallanDetailResponse? {
+        val row = dao.challanDetail(id) ?: return null
+        return runCatching { json.decodeFromString(ChallanDetailResponse.serializer(), row.payload) }.getOrNull()
+    }
+
+    suspend fun fetchDetail(id: String, companyId: String): ApiResult<ChallanDetailResponse> {
+        val result = apiClient.safeApiCall { api.challan(id, companyId) }
+        if (result is ApiResult.Success) {
+            dao.putChallanDetail(
+                ChallanDetailCacheEntity(
+                    challanId = id,
+                    companyId = companyId,
+                    payload = json.encodeToString(ChallanDetailResponse.serializer(), result.data),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        return result
+    }
+
+    suspend fun saveChallan(id: String?, companyId: String, body: JsonObject): ApiResult<OperationSaveResponse> {
+        val result = apiClient.safeApiCall {
+            if (id == null) api.createChallan(body) else api.updateChallan(id, body)
+        }
+        if (result is ApiResult.Success) {
+            dao.deleteChallans(companyId)
+            dao.deleteChallanDrafts(companyId)
+            dao.deleteOverview(companyId)
+            dao.deleteOrders(companyId)
+            if (id != null) dao.deleteChallanDetail(id)
+        }
+        return result
+    }
+
+    suspend fun deleteChallan(id: String, companyId: String, revision: Int): ApiResult<Unit> {
+        val result = apiClient.safeApiCall {
+            api.deleteChallan(id, companyId, OperationBodies.deleteBody(revision))
+        }
+        if (result is ApiResult.Success) {
+            dao.deleteChallanDetail(id)
+            dao.deleteChallans(companyId)
+            dao.deleteChallanDrafts(companyId)
+            dao.deleteOverview(companyId)
+            dao.deleteOrders(companyId)
+        }
+        return result
+    }
+
+    suspend fun cachedDrafts(companyId: String): List<ChallanDraftDto>? {
+        val row = dao.challanDrafts(companyId) ?: return null
+        return runCatching { json.decodeFromString(ChallanDraftsResponse.serializer(), row.payload).drafts }.getOrNull()
+    }
+
+    suspend fun fetchDrafts(companyId: String, kind: String? = "challan"): ApiResult<List<ChallanDraftDto>> {
+        val result = apiClient.safeApiCall { api.challanDrafts(companyId, kind) }
+        if (result is ApiResult.Success) {
+            dao.putChallanDrafts(
+                ChallanDraftsCacheEntity(
+                    companyId = companyId,
+                    payload = json.encodeToString(ChallanDraftsResponse.serializer(), ChallanDraftsResponse(result.data.drafts)),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        return when (result) {
+            is ApiResult.Success -> ApiResult.Success(result.data.drafts)
+            is ApiResult.Failure -> result
+        }
+    }
+
+    suspend fun cachedDraft(id: String): ChallanDraftDto? {
+        val row = dao.challanDraftDetail(id) ?: return null
+        return runCatching { json.decodeFromString(ChallanDraftResponse.serializer(), row.payload).draft }.getOrNull()
+    }
+
+    suspend fun fetchDraft(id: String, companyId: String): ApiResult<ChallanDraftDto> {
+        val result = apiClient.safeApiCall { api.challanDraft(id, companyId) }
+        if (result is ApiResult.Success) cacheDraft(companyId, result.data.draft)
+        return when (result) {
+            is ApiResult.Success -> ApiResult.Success(result.data.draft)
+            is ApiResult.Failure -> result
+        }
+    }
+
+    suspend fun saveDraft(id: String?, companyId: String, body: JsonObject): ApiResult<ChallanDraftDto> {
+        val result = apiClient.safeApiCall {
+            if (id == null) api.createChallanDraft(companyId, body) else api.updateChallanDraft(id, companyId, body)
+        }
+        if (result is ApiResult.Success) {
+            cacheDraft(companyId, result.data.draft)
+            dao.deleteChallanDrafts(companyId)
+        }
+        return when (result) {
+            is ApiResult.Success -> ApiResult.Success(result.data.draft)
+            is ApiResult.Failure -> result
+        }
+    }
+
+    suspend fun deleteDraft(id: String, companyId: String): ApiResult<Unit> {
+        val result = apiClient.safeApiCall { api.deleteChallanDraft(id, companyId) }
+        if (result is ApiResult.Success) {
+            dao.deleteChallanDraftDetail(id)
+            dao.deleteChallanDrafts(companyId)
+        }
+        return result
+    }
+
+    private suspend fun cacheDraft(companyId: String, draft: ChallanDraftDto) {
+        dao.putChallanDraftDetail(
+            ChallanDraftDetailCacheEntity(
+                draftId = draft.id,
+                companyId = companyId,
+                payload = json.encodeToString(ChallanDraftResponse.serializer(), ChallanDraftResponse(draft.id, draft)),
                 updatedAt = System.currentTimeMillis(),
             ),
         )

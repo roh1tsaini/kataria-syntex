@@ -519,6 +519,21 @@ data class SeriesSettingsResponse(
 )
 
 @Serializable
+data class ChallanRowDto(
+    val key: String = "",
+    val boxNo: String = "",
+    val lotNo: String = "",
+    val denier: String = "",
+    val colorId: String? = null,
+    val colorLabel: String = "",
+    val bags: String = "",
+    val cones: String = "",
+    val grossKg: String = "",
+    val baseTareKg: String = "",
+    val lessKg: String? = null,
+)
+
+@Serializable
 data class ChallanRecordDto(
     val id: String,
     val companyId: String = "",
@@ -530,14 +545,94 @@ data class ChallanRecordDto(
     val partyName: String = "",
     val orderId: String? = null,
     val orderNo: String? = null,
+    val deliveryLocationId: String? = null,
+    val deliveryLocationLabel: String = "",
+    val tareItems: List<TareItemSnapshotDto> = emptyList(),
     val remarks: String? = null,
+    val rows: List<ChallanRowDto> = emptyList(),
+    val revision: Int = 1,
+    val updatedAt: String = "",
     val challanNo: String = "",
+    val financialYear: String = "",
+    val reason: String = "",
     val totalRows: Int = 0,
     val totalBags: Int = 0,
     val totalCones: Int = 0,
     val totalGrossKg: Double = 0.0,
     val totalLessKg: Double = 0.0,
     val totalNetKg: Double = 0.0,
+)
+
+@Serializable
+data class ChallanSummaryDto(
+    val total: Int = 0,
+    val count: Int = 0,
+    val totalRows: Int = 0,
+    val totalNetKg: Double = 0.0,
+)
+
+@Serializable
+data class ChallanPageResponse(
+    val records: List<ChallanRecordDto> = emptyList(),
+    val summary: ChallanSummaryDto = ChallanSummaryDto(),
+    val next: OperationCursorDto? = null,
+)
+
+@Serializable
+data class ChallanDetailResponse(
+    val record: ChallanRecordDto,
+)
+
+@Serializable
+data class ChallanDraftRowDto(
+    val key: String = "",
+    val boxNo: String = "",
+    val lotNo: String = "",
+    val denier: String = "",
+    val colorId: String? = null,
+    val colorLabel: String = "",
+    val bags: String = "",
+    val cones: String = "",
+    val grossKg: String = "",
+    val baseTareKg: String = "",
+    val lessKg: String? = null,
+)
+
+@Serializable
+data class ChallanDraftDto(
+    val id: String,
+    val companyId: String = "",
+    val challanType: String = "delivery",
+    val seriesCode: String = "",
+    val customHeading: String = "",
+    val date: String = "",
+    val partyId: String? = null,
+    val partyName: String = "",
+    val orderId: String? = null,
+    val orderNo: String = "",
+    val deliveryLocationId: String? = null,
+    val deliveryLocationLabel: String = "",
+    val tareItems: List<TareItemSnapshotDto> = emptyList(),
+    val remarks: String = "",
+    val dueDate: String? = null,
+    val jobWorkerId: String? = null,
+    val jobWorkerName: String = "",
+    val closedManually: Boolean = false,
+    val rows: List<ChallanDraftRowDto> = emptyList(),
+    val revision: Int = 1,
+    val createdAt: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class ChallanDraftsResponse(
+    val drafts: List<ChallanDraftDto> = emptyList(),
+)
+
+@Serializable
+data class ChallanDraftResponse(
+    val id: String = "",
+    val draft: ChallanDraftDto,
 )
 
 @Serializable

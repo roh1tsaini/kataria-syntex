@@ -96,6 +96,15 @@ class DemoEndpointTest {
         assertEquals(firstReceive.id, receiveDetail.record.id)
         assertTrue(receiveDetail.record.rows.isNotEmpty())
 
+        val challansPage = (client.safeApiCall { api.challans(company = companyId) } as ApiResult.Success).data
+        assertTrue(challansPage.records.isNotEmpty())
+        val firstChallan = challansPage.records.first()
+        val challanDetail = (client.safeApiCall { api.challan(firstChallan.id, companyId) } as ApiResult.Success).data
+        assertEquals(firstChallan.id, challanDetail.record.id)
+        assertTrue(challanDetail.record.rows.isNotEmpty())
+        val challanDrafts = (client.safeApiCall { api.challanDrafts(companyId, "challan") } as ApiResult.Success).data
+        assertNotNull(challanDrafts.drafts)
+
         val series = (client.safeApiCall { api.seriesSettings(companyId, Formats.todayIso()) } as ApiResult.Success).data.settings
         assertTrue(series.isNotEmpty())
         assertTrue(series.any { it.series == "DC1" })
@@ -116,6 +125,11 @@ class DemoEndpointTest {
             "createReceive" to client.safeApiCall { api.createJobWorkReceive(emptyBody) },
             "updateReceive" to client.safeApiCall { api.updateJobWorkReceive(firstReceive.id, emptyBody) },
             "deleteReceive" to client.safeApiCall { api.deleteJobWorkReceive(firstReceive.id, companyId, emptyBody) },
+            "createChallan" to client.safeApiCall { api.createChallan(emptyBody) },
+            "updateChallan" to client.safeApiCall { api.updateChallan(firstChallan.id, emptyBody) },
+            "deleteChallan" to client.safeApiCall { api.deleteChallan(firstChallan.id, companyId, emptyBody) },
+            "createChallanDraft" to client.safeApiCall { api.createChallanDraft(companyId, emptyBody) },
+            "updateChallanDraft" to client.safeApiCall { api.updateChallanDraft("draft-1", companyId, emptyBody) },
         )
         invalidWrites.forEach { (name, result) ->
             assertTrue("$name should reject an empty body", result is ApiResult.Failure)

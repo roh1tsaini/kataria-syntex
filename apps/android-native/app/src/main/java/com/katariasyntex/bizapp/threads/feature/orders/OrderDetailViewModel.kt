@@ -7,6 +7,8 @@ import com.katariasyntex.bizapp.threads.core.network.ApiResult
 import com.katariasyntex.bizapp.threads.core.network.OrderLinkedRecordDto
 import com.katariasyntex.bizapp.threads.core.network.OrderRecordDto
 import com.katariasyntex.bizapp.threads.core.network.OrderStatusRequest
+import com.katariasyntex.bizapp.threads.core.print.PrintDocument
+import com.katariasyntex.bizapp.threads.core.print.PrintService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,11 +30,14 @@ data class OrderDetailUiState(
     val statusSaving: Boolean = false,
     val statusError: String? = null,
     val statusConflict: Boolean = false,
+    val printBusy: Boolean = false,
+    val printError: String? = null,
 )
 
 @HiltViewModel
 class OrderDetailViewModel @Inject constructor(
     private val ordersRepository: OrdersRepository,
+    private val printService: PrintService,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OrderDetailUiState())
     val state: StateFlow<OrderDetailUiState> = _state.asStateFlow()
@@ -183,5 +188,31 @@ class OrderDetailViewModel @Inject constructor(
 
     fun clearDeleteError() {
         _state.update { it.copy(deleteError = null) }
+    }
+
+    suspend fun buildPrintDocument(): PrintDocument? {
+        val order = _state.value.order ?: return null
+        _state.update { it.copy(printBusy = true, printError = null) }
+        return try {
+            val document = printService.orderDocument(order)
+            _state.update { it.copy(printBusy = false) }
+            document
+        } catch (error: Exception) {
+            _state.update {
+                it.copy(
+                    printBusy = false,
+                    printError = "Could not prepare the order for printing. Try again.",
+                )
+            }
+            null
+        }
+    }
+
+    fun reportPrintError(message: String) {
+        _state.update { it.copy(printBusy = false, printError = message) }
+    }
+
+    fun clearPrintError() {
+        _state.update { it.copy(printError = null) }
     }
 }

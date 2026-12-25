@@ -80,6 +80,9 @@ import com.katariasyntex.bizapp.threads.core.designsystem.ThreadsMotion
 import com.katariasyntex.bizapp.threads.core.network.AuthUserDto
 import com.katariasyntex.bizapp.threads.core.network.MasterRecordDto
 import com.katariasyntex.bizapp.threads.feature.auth.ScanApproveScreen
+import com.katariasyntex.bizapp.threads.feature.challans.ChallanDetailScreen
+import com.katariasyntex.bizapp.threads.feature.challans.ChallanFormScreen
+import com.katariasyntex.bizapp.threads.feature.challans.ChallansScreen
 import com.katariasyntex.bizapp.threads.feature.home.HomeScreen
 import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkReceiveDetailScreen
 import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkReceiveFormScreen
@@ -176,6 +179,8 @@ fun MainShell(
         destination?.hasRoute<JobWorkReceiveDetailRoute>() == true -> "Job Work Receive"
         destination?.hasRoute<JobWorkSeriesRoute>() == true -> "Challan series"
         destination?.hasRoute<ChallansRoute>() == true -> "Challans"
+        destination?.hasRoute<ChallanDetailRoute>() == true -> "Challan"
+        destination?.hasRoute<ChallanFormRoute>() == true -> "Challan"
         destination?.hasRoute<AnalysisRoute>() == true -> "Match & Analysis"
         destination?.hasRoute<MastersRoute>() == true -> "Masters"
         destination?.hasRoute<MasterFormRoute>() == true -> "Master record"
@@ -475,7 +480,52 @@ fun MainShell(
                             onBack = { navController.popBackStack() },
                         )
                     }
-                    composable<ChallansRoute> { ComingSoonScreen("Challans") }
+                    composable<ChallansRoute> {
+                        ChallansScreen(
+                            companyId = activeCompanyId,
+                            online = online,
+                            onOpenChallan = { navController.navigate(ChallanDetailRoute(it)) },
+                            onNewChallan = { navController.navigate(ChallanFormRoute()) },
+                            onOpenDraft = { navController.navigate(ChallanFormRoute(draftId = it)) },
+                            onOpenSeries = { navController.navigate(JobWorkSeriesRoute) },
+                            onAddCompany = { navController.navigate(MasterFormRoute("company", null)) },
+                        )
+                    }
+                    composable<ChallanDetailRoute> { entry ->
+                        val route = entry.toRoute<ChallanDetailRoute>()
+                        ChallanDetailScreen(
+                            challanId = route.id,
+                            companyId = activeCompanyId,
+                            online = online,
+                            autoPrint = route.autoPrint,
+                            onBack = { navController.popBackStack() },
+                            onEdit = { navController.navigate(ChallanFormRoute(id = route.id)) },
+                            onOpenOrder = { navController.navigate(OrderDetailRoute(it)) },
+                        )
+                    }
+                    composable<ChallanFormRoute> { entry ->
+                        val route = entry.toRoute<ChallanFormRoute>()
+                        ChallanFormScreen(
+                            challanId = route.id,
+                            draftId = route.draftId,
+                            initialOrderId = route.orderId,
+                            companyId = activeCompanyId,
+                            online = online,
+                            onBack = { navController.popBackStack() },
+                            onSaved = { id, printAfterSave ->
+                                if (route.id != null) {
+                                    navController.navigate(ChallanDetailRoute(id, autoPrint = printAfterSave)) {
+                                        popUpTo<ChallanDetailRoute> { inclusive = true }
+                                    }
+                                } else {
+                                    navController.navigate(ChallanDetailRoute(id, autoPrint = printAfterSave)) {
+                                        popUpTo<ChallanFormRoute> { inclusive = true }
+                                    }
+                                }
+                            },
+                            onDraftSaved = { navController.popBackStack() },
+                        )
+                    }
                     composable<AnalysisRoute> { ComingSoonScreen("Match & Analysis") }
                     composable<MastersRoute> {
                         MastersScreen(

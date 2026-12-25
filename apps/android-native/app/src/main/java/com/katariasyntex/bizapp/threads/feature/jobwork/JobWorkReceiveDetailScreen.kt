@@ -22,9 +22,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -46,8 +48,11 @@ import com.katariasyntex.bizapp.threads.core.designsystem.ThreadsPullRefresh
 import com.katariasyntex.bizapp.threads.core.designsystem.Tone
 import com.katariasyntex.bizapp.threads.core.network.JobWorkReceiveRecordDto
 import com.katariasyntex.bizapp.threads.core.network.JobWorkReceiveRowDto
+import com.katariasyntex.bizapp.threads.core.print.DocumentPrinter
+import com.katariasyntex.bizapp.threads.core.print.findActivity
 import com.katariasyntex.bizapp.threads.core.util.Formats
 import com.katariasyntex.bizapp.threads.core.util.JobWorkMath
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +69,27 @@ fun JobWorkReceiveDetailScreen(
     val colors = LocalThreadsColors.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val scope = rememberCoroutineScope()
+    val runPrint: (Boolean) -> Unit = { share ->
+        scope.launch {
+            val document = viewModel.buildPrintDocument() ?: return@launch
+            val currentActivity = activity
+            if (currentActivity == null) {
+                viewModel.reportPrintError("Printing is not available on this screen.")
+                return@launch
+            }
+            val result = if (share) {
+                DocumentPrinter.sharePdf(currentActivity, document)
+            } else {
+                DocumentPrinter.print(currentActivity, document)
+            }
+            result.exceptionOrNull()?.let { error ->
+                viewModel.reportPrintError(error.message ?: "Could not open printing. Try again.")
+            }
+        }
+    }
 
     LaunchedEffect(receiveId, companyId) { viewModel.load(receiveId, companyId) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume(receiveId, companyId) }
@@ -122,6 +148,15 @@ fun JobWorkReceiveDetailScreen(
                             )
                         }
                     }
+                    if (state.printError != null) {
+                        item(key = "print-error") {
+                            ScreenNotice(
+                                text = state.printError ?: "",
+                                actionLabel = "Dismiss",
+                                onAction = viewModel::clearPrintError,
+                            )
+                        }
+                    }
                     val sentKg = state.linkedSendSentKg
                     val cumulative = state.linkedSendCumulativeReceivedKg
                     if (
@@ -158,6 +193,22 @@ fun JobWorkReceiveDetailScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 icon = ThreadsIcons.Edit,
                             )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SecondaryButton(
+                                    text = "Print",
+                                    onClick = { runPrint(false) },
+                                    modifier = Modifier.weight(1f),
+                                    icon = ThreadsIcons.Print,
+                                    enabled = !state.printBusy,
+                                )
+                                SecondaryButton(
+                                    text = "Share PDF",
+                                    onClick = { runPrint(true) },
+                                    modifier = Modifier.weight(1f),
+                                    icon = ThreadsIcons.Share,
+                                    enabled = !state.printBusy,
+                                )
+                            }
                             SecondaryButton(
                                 text = "Delete receive",
                                 onClick = { confirmDelete = true },
