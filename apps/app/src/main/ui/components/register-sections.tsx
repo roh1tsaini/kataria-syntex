@@ -39,10 +39,14 @@ export function RegisterSectionChips({
   const phone = useFormFactor();
   const stripRef = useSectionChipsScroll(value);
   if (!phone || sections.length === 0) return null;
+  const hasCounts =
+    allCount !== undefined ||
+    sections.some((section) => section.count !== undefined);
   return (
     <div
       ref={stripRef}
       className="section-chips register-section-chips"
+      data-has-counts={hasCounts ? "true" : undefined}
       role="group"
       aria-label={label}
     >

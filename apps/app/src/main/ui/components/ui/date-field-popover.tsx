@@ -74,7 +74,7 @@ export function DateFieldPopover({
         )}
       </InputGroup>
       <PopoverContent
-        align="end"
+        align="start"
         collisionPadding={12}
         className="date-picker-popover"
         initialFocus={initialFocus}

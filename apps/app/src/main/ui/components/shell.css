@@ -2845,6 +2845,7 @@
     transition: clip-path var(--duration-navigation) var(--ease-drawer);
     scrollbar-gutter: auto;
     scroll-padding-top: var(--space-inline);
+    scroll-padding-bottom: var(--shell-float-clearance);
   }
   @media (forced-colors: active) {
     .shell-scroll {

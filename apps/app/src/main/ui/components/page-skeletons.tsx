@@ -680,7 +680,10 @@ function OrdersSkeleton() {
          * frame reserves the row or the handoff drops the card by its height.
          * Wide keeps the List/Board switch instead and paints no strip. */}
         {phone && (
-          <div className="section-chips register-section-chips">
+          <div
+            className="section-chips register-section-chips"
+            data-has-counts="true"
+          >
             <span className="section-chip">All</span>
             <span className="section-chip">Open</span>
             <span className="section-chip">In progress</span>

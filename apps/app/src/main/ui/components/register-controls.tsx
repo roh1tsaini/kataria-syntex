@@ -51,6 +51,10 @@ import {
 } from "@/ui/components/phone-bottom-search";
 import { CountPill } from "@/ui/components/register-card";
 import { CountPillSkeleton } from "@/ui/components/register-chrome";
+import {
+  RegisterFilterMenuFieldContext,
+  type RegisterFilterMenuFieldProps,
+} from "@/ui/components/register-filter-menu-context";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Button } from "@/ui/components/ui/button";
 import { useTooltip } from "@/ui/components/ui/tooltip";
@@ -87,40 +91,31 @@ const RegisterFilterMenu = lazyRoute(() =>
     default: module.RegisterFilterMenu,
   })),
 );
-const LazyRegisterFilterMenuField = lazyRoute(() =>
-  import("./register-filter-menu").then((module) => ({
-    default: module.RegisterFilterMenuField,
-  })),
-);
 
 /**
  * The wide filter menu's submenu field. The menu chunk loads on hover, focus
  * or the first press of the Filters button, so register pages never carry the
- * overlay menu family until the filter menu opens.
+ * overlay menu family until the filter menu opens. The loaded menu provides
+ * its own field component through context, so the fields render with the menu
+ * on the same frame instead of suspending inside it.
  */
-function RegisterFilterMenuField<Value extends string>({
+function WideFilterMenuField<Value extends string>({
   label,
   value,
   options,
   onChange,
   period,
-}: {
-  label: string;
-  value: Value;
-  options: readonly { value: Value; label: string }[];
-  onChange: (value: Value) => void;
-  period?: boolean;
-}) {
+}: RegisterFilterMenuFieldProps<Value>) {
+  const Field = useContext(RegisterFilterMenuFieldContext);
+  if (!Field) return null;
   return (
-    <Suspense fallback={null}>
-      <LazyRegisterFilterMenuField
-        label={label}
-        value={value}
-        options={options}
-        onChange={(next) => onChange(next as Value)}
-        period={period}
-      />
-    </Suspense>
+    <Field
+      label={label}
+      value={value}
+      options={options}
+      onChange={(next) => onChange(next as Value)}
+      period={period}
+    />
   );
 }
 
@@ -222,7 +217,7 @@ export function RegisterFilterField<Value extends string>({
   );
   if (!phone) {
     return (
-      <RegisterFilterMenuField
+      <WideFilterMenuField
         label={label}
         value={value}
         options={options}
@@ -293,7 +288,7 @@ export function RegisterPeriodFilterField({
   ];
   if (!phone) {
     return (
-      <RegisterFilterMenuField
+      <WideFilterMenuField
         label={label}
         value={value}
         options={options}
@@ -409,7 +404,11 @@ export function RegisterHeading({
           <span className="sr-only">{countLabel}</span>
         </span>
       ) : (
-        loading && <CountPillSkeleton />
+        loading && (
+          <span className="register-result-count">
+            <CountPillSkeleton />
+          </span>
+        )
       )}
       {actions && <div className="register-heading-actions">{actions}</div>}
       {description && (
@@ -572,17 +571,13 @@ export function RegisterToolbar<Key extends string>({
   const pendingFiltersOpen = useRef(false);
   const preloadFilterMenu = useCallback(() => {
     void RegisterFilterMenu.preload().catch(() => {});
-    void LazyRegisterFilterMenuField.preload().catch(() => {});
   }, []);
   const openWideFilters = () => {
     setFiltersOpen(true);
     setFilterMenuOpened(true);
     if (filterMenuReady) return;
     void RegisterFilterMenu.preload()
-      .then(() => {
-        setFilterMenuReady(true);
-        void LazyRegisterFilterMenuField.preload().catch(() => {});
-      })
+      .then(() => setFilterMenuReady(true))
       .catch(() => {
         setFiltersOpen(false);
         setFilterMenuOpened(false);

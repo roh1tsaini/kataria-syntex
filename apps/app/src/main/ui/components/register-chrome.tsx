@@ -415,7 +415,9 @@ export function PendingRegisterToolbar({
       >
         <h2>{title}</h2>
         {/* The fetched count is the toolbar's only unknown. */}
-        <CountPillSkeleton />
+        <span className="register-result-count">
+          <CountPillSkeleton />
+        </span>
         {actions && <div className="register-heading-actions">{actions}</div>}
         {description && (
           <p className="register-heading-description">{description}</p>

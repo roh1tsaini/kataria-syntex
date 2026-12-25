@@ -24,13 +24,15 @@
 
 @media (width >= 768px) {
   .toast-region {
-    /* Wide: the tab row and the work-area border are the chrome above, so the
-       stack starts just beneath them and claims the top right corner. The
+    /* Wide: the tab row and the work-area border are the chrome above, and
+       the page header action row sits one page-top-gap beneath them. The
+       stack starts below that action row so a notice never covers Save. The
        gutter inset clears the rounded work-area frame and the native window
        buttons. */
     --toast-top: calc(
       max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
-        var(--border-w) + var(--space-inline)
+        var(--border-w) + var(--page-top-gap) +
+        max(var(--control-h), calc(var(--text-page) * 1.15))
     );
     right: max(var(--gutter), var(--safe-area-inset-right));
     left: auto;

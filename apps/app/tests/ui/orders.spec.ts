@@ -105,12 +105,13 @@ for (const theme of ["light", "dark"] as const) {
       page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(page.getByLabel("Order summary")).toBeVisible();
-    // The register states no total at its end: the heading pill owns the count.
+    // The register states no total at its end: the heading pill owns the count
+    // on wide, and the phone's status chips carry it there.
     await expect(page.locator(".register-reveal-end")).toHaveCount(0);
     await expect(page.locator(".register-server-end")).toHaveText("");
     await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
-    await expect(page.locator(".register-result-count")).toBeVisible();
     if (isMobile) {
+      await expect(page.locator(".register-result-count")).toBeHidden();
       // The chip row above the card is phone's status control; the Filter and
       // sort sheet keeps only the fields it still offers there.
       const sections = page.getByRole("group", {
@@ -121,6 +122,9 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         sections.getByRole("button", { name: /^All/ }),
       ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        sections.getByRole("button", { name: /^All/ }),
+      ).toContainText("4");
       // The strip sits above the register card at page level, never inside it.
       expect(
         await sections.evaluate(
@@ -128,6 +132,7 @@ for (const theme of ["light", "dark"] as const) {
         ),
       ).toBe(true);
     } else {
+      await expect(page.locator(".register-result-count")).toBeVisible();
       // Narrowing the list in place is the wide register's own field; phone
       // searches the Search page, so its list never narrows while typing.
       const search = page.getByRole("searchbox", { name: "Search orders" });

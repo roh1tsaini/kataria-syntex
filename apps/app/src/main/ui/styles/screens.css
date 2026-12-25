@@ -2736,6 +2736,89 @@ button.receipt-title {
   .register-toolbar {
     flex: 1 1 auto;
   }
+  /* The phone count pill never sits alone on a row above the register. Where
+     the chips already show counts, or the page has no row to join, the heading
+     count is hidden; where the chips or the view bar carry no count, the pill
+     joins that row. */
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):not(
+      :has(
+        > .section-chips:not([data-has-counts]),
+        > nav > .section-chips:not([data-has-counts]),
+        > .color-recipe-view-bar
+      )
+    )
+    .register-heading[data-title-hidden="true"]
+    .register-result-count {
+    display: none;
+  }
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(
+      > .section-chips:not([data-has-counts]),
+      > nav > .section-chips:not([data-has-counts]),
+      > .color-recipe-view-bar
+    ) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-inline);
+  }
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(
+      > .section-chips:not([data-has-counts]),
+      > nav > .section-chips:not([data-has-counts]),
+      > .color-recipe-view-bar
+    )
+    > .register-tools {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(
+      > .section-chips:not([data-has-counts]),
+      > nav > .section-chips:not([data-has-counts]),
+      > .color-recipe-view-bar
+    )
+    > :is(.section-chips, nav, .color-recipe-view-bar) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(> nav > .section-chips:not([data-has-counts]))
+    > nav {
+    min-width: 0;
+  }
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(> .section-chips:not([data-has-counts]))
+    > .section-chips,
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(> nav > .section-chips:not([data-has-counts]))
+    > nav
+    > .section-chips {
+    margin-block: calc(-1 * var(--focus-room));
+    margin-inline: 0;
+    padding-block: var(--focus-room);
+    padding-inline: 0;
+    scroll-padding-inline: 0;
+  }
+  .register-section:has(
+      > .register-tools > .register-heading[data-title-hidden="true"]
+    ):has(
+      > .section-chips:not([data-has-counts]),
+      > nav > .section-chips:not([data-has-counts]),
+      > .color-recipe-view-bar
+    )
+    > :not(.register-tools):not(.section-chips):not(nav):not(
+      .color-recipe-view-bar
+    ) {
+    grid-column: 1 / -1;
+  }
   .register-reveal-end {
     /* The band spans the full card width so a loading or error line is never
        squeezed into a sliver; the clearance it needs above the floating action

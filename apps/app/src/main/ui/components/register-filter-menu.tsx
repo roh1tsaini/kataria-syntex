@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -20,6 +21,10 @@ import {
 
 import { Input } from "@/ui/components/ui/input";
 import { cn } from "@/ui/lib/cn";
+import {
+  RegisterFilterMenuFieldContext,
+  type RegisterFilterMenuFieldProps,
+} from "@/ui/components/register-filter-menu-context";
 
 const MENU_SURFACE_CLASS =
   "ui-menu isolate z-(--z-popover) flex max-h-(--available-height) origin-(--transform-origin) flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground outline-none";
@@ -129,21 +134,27 @@ export function RegisterFilterMenu({
             className={cn(MENU_SURFACE_CLASS, "register-filter-menu")}
           >
             <ParentFilterPopupContext.Provider value={popupRef}>
-              <div className="ui-popup-scroll register-filter-menu-scroll">
-                {children}
-                <Menu.Separator className="register-filter-menu-divider" />
-                <Menu.Item
-                  disabled={activeCount === 0}
-                  closeOnClick={false}
-                  className={cn(
-                    MENU_ITEM_CLASS,
-                    "register-filter-clear w-fit self-start",
-                  )}
-                  onClick={onClearFilters}
-                >
-                  Clear filters
-                </Menu.Item>
-              </div>
+              <RegisterFilterMenuFieldContext.Provider
+                value={
+                  RegisterFilterMenuField as ComponentType<RegisterFilterMenuFieldProps>
+                }
+              >
+                <div className="ui-popup-scroll register-filter-menu-scroll">
+                  {children}
+                  <Menu.Separator className="register-filter-menu-divider" />
+                  <Menu.Item
+                    disabled={activeCount === 0}
+                    closeOnClick={false}
+                    className={cn(
+                      MENU_ITEM_CLASS,
+                      "register-filter-clear w-fit self-start",
+                    )}
+                    onClick={onClearFilters}
+                  >
+                    Clear filters
+                  </Menu.Item>
+                </div>
+              </RegisterFilterMenuFieldContext.Provider>
             </ParentFilterPopupContext.Provider>
           </Menu.Popup>
         </Menu.Positioner>
