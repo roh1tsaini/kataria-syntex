@@ -82,14 +82,15 @@ const ChallanDetailsPage = lazyRoute(() =>
     default: module.ChallanDetailsPage,
   })),
 );
+const preloadChallanDetails = () => {
+  void ChallanDetailsPage.preload().catch(() => {});
+};
 const preloadChallanForm = () => {
   void ChallanForm.preload().catch(() => {});
 };
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import { CountPillSkeleton } from "@/ui/components/register-chrome";
-import { Skeleton } from "@/ui/components/motion";
 import { LoadErrorNotice } from "@/ui/components/ui/load-error-notice";
 import { useMasters } from "@/store/masters";
 import type { ChallanDraft } from "@/store/draft-workspaces";
@@ -249,24 +250,34 @@ function ChallanDraftLayer({
   const draft = query.data.draft;
   if (draft.challanType === "job_work_send") {
     return (
-      <Suspense
+      <LazyLoadBoundary
         fallback={
-          <WorkLayerSkeleton
-            width="wide"
-            hasDescription
+          <ChallanLoadError
             title="Edit Job Work Challan draft"
+            width="wide"
             onBack={onBack}
           />
         }
       >
-        <JobWorkSendForm
-          companyId={companyId}
-          initialDraft={null}
-          draft={draft}
-          onBack={onBack}
-          onSaved={onSaved}
-        />
-      </Suspense>
+        <Suspense
+          fallback={
+            <WorkLayerSkeleton
+              width="wide"
+              hasDescription
+              title="Edit Job Work Challan draft"
+              onBack={onBack}
+            />
+          }
+        >
+          <JobWorkSendForm
+            companyId={companyId}
+            initialDraft={null}
+            draft={draft}
+            onBack={onBack}
+            onSaved={onSaved}
+          />
+        </Suspense>
+      </LazyLoadBoundary>
     );
   }
   return (
@@ -415,6 +426,8 @@ const ChallanCardList = memo(function ChallanCardList({
                   type="button"
                   className="receipt-title text-left"
                   aria-label={`Details for ${row.challanNo}`}
+                  onPointerEnter={preloadChallanDetails}
+                  onFocus={preloadChallanDetails}
                   onClick={() => onOpen(row)}
                 >
                   <span className="record-id">{row.challanNo}</span> ·{" "}
@@ -535,6 +548,8 @@ const ChallanTableList = memo(function ChallanTableList({
                         type="button"
                         className="record-link"
                         aria-label={`Details for ${row.challanNo}`}
+                        onPointerEnter={preloadChallanDetails}
+                        onFocus={preloadChallanDetails}
                         onClick={() => onOpen(row)}
                       >
                         <span className="record-id">{row.challanNo}</span> ·{" "}
@@ -1000,9 +1015,8 @@ export function ChallansPage() {
 
           {companyId && (
             <>
-              {(draftsQuery.isPending ||
-                draftsQuery.isError ||
-                drafts.length > 0) && (
+              {(drafts.length > 0 ||
+                (draftsQuery.isError && !recordsQuery.isError)) && (
                 <section
                   className="register-section"
                   aria-labelledby="challan-drafts-title"
@@ -1014,9 +1028,7 @@ export function ChallansPage() {
                     >
                       Drafts
                     </h2>
-                    {draftsQuery.isPending ? (
-                      <CountPillSkeleton />
-                    ) : draftsQuery.isError ? null : (
+                    {draftsQuery.isError ? null : (
                       <CountPill>{fmtInt(drafts.length)}</CountPill>
                     )}
                   </div>
@@ -1024,38 +1036,11 @@ export function ChallansPage() {
                     <LoadErrorNotice
                       message={friendlyError(
                         draftsQuery.error,
-                        "Could not load drafts.",
+                        "Could not load drafts. Check your connection and try again.",
                       )}
                       busy={draftsQuery.isFetching}
                       onRetry={() => void draftsQuery.refetch()}
                     />
-                  ) : draftsQuery.isPending ? (
-                    <DelayedSkeleton
-                      reserve={
-                        <div className="register-loading-reserve" aria-hidden />
-                      }
-                    >
-                      <RegisterCard>
-                        <div
-                          role="status"
-                          aria-label="Loading drafts…"
-                          className="register-loading"
-                        >
-                          <span className="sr-only">Loading drafts…</span>
-                          <ul className="draft-list" aria-hidden>
-                            {Array.from({ length: 2 }, (_, index) => (
-                              <li key={index} className="draft-row">
-                                <div className="draft-row-text">
-                                  <Skeleton className="h-4 w-40 max-w-full" />
-                                  <Skeleton className="mt-2 h-3 w-56 max-w-full" />
-                                </div>
-                                <Skeleton className="h-(--control-h-sm) w-20 rounded-(--radius-full)" />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      </RegisterCard>
-                    </DelayedSkeleton>
                   ) : (
                     <RegisterCard>
                       <ul className="draft-list">
@@ -1165,7 +1150,10 @@ export function ChallansPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => void recordsQuery.refetch()}
+                        onClick={() => {
+                          void recordsQuery.refetch();
+                          if (draftsQuery.isError) void draftsQuery.refetch();
+                        }}
                       >
                         Try again
                       </Button>

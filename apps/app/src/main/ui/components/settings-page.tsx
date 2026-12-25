@@ -54,6 +54,11 @@ import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import {
+  ContrastSettings,
+  HapticSettings,
+  TextSizeControl,
+} from "@/ui/components/appearance-settings";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { anyTabHasUnsavedWork } from "@/ui/lib/tab-work-state";
 import {
@@ -104,22 +109,6 @@ const QrApproveDialog = lazyRoute(() =>
     default: m.QrApproveDialog,
   })),
 );
-const TextSizeControl = lazyRoute(() =>
-  import("@/ui/components/appearance-settings").then((m) => ({
-    default: m.TextSizeControl,
-  })),
-);
-const ContrastSettings = lazyRoute(() =>
-  import("@/ui/components/appearance-settings").then((m) => ({
-    default: m.ContrastSettings,
-  })),
-);
-const HapticSettings = lazyRoute(() =>
-  import("@/ui/components/appearance-settings").then((m) => ({
-    default: m.HapticSettings,
-  })),
-);
-
 type SectionId =
   | "appearance"
   | "contrast"
@@ -362,15 +351,7 @@ function AppearancePane() {
           ))}
         </div>
       </fieldset>
-      <Suspense
-        fallback={
-          <DelayedSkeleton>
-            <SettingsRowsSkeleton rows={1} label="Loading text size…" />
-          </DelayedSkeleton>
-        }
-      >
-        <TextSizeControl />
-      </Suspense>
+      <TextSizeControl />
     </div>
   );
 }
@@ -378,19 +359,7 @@ function AppearancePane() {
 function ContrastPane() {
   return (
     <div className="settings-appearance">
-      <Suspense
-        fallback={
-          <DelayedSkeleton>
-            <SettingsRowsSkeleton
-              rows={3}
-              twoLine
-              label="Loading contrast settings…"
-            />
-          </DelayedSkeleton>
-        }
-      >
-        <ContrastSettings />
-      </Suspense>
+      <ContrastSettings />
     </div>
   );
 }
@@ -479,15 +448,7 @@ function ControlsPane() {
   return (
     <div className="settings-appearance">
       <DesktopStartupSettings />
-      <Suspense
-        fallback={
-          <DelayedSkeleton>
-            <SettingsRowsSkeleton rows={1} label="Loading haptic settings…" />
-          </DelayedSkeleton>
-        }
-      >
-        <HapticSettings />
-      </Suspense>
+      <HapticSettings />
       <KeyboardShortcuts />
     </div>
   );

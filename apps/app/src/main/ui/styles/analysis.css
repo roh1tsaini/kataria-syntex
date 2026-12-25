@@ -67,11 +67,6 @@
   overflow-wrap: anywhere;
 }
 
-.analysis-alert {
-  align-items: center;
-  padding-block: var(--space-2-5);
-}
-
 .analysis-alert-kg {
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;

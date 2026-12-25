@@ -530,8 +530,8 @@
 .register-board-meta,
 .register-board-quantity[data-text] {
   --board-fact-dot-w: 0.923em;
-  overflow: visible;
-  clip-path: inset(0 0 0 calc(-1 * var(--board-fact-dot-w) - 1px));
+  overflow-x: clip;
+  overflow-y: hidden;
 }
 
 .register-board-facts {

@@ -47,6 +47,7 @@ import { useWideLayout } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
+import "@/ui/styles/draft-forms.css";
 import "./challan-series-page.css";
 
 /** The job-work series offered beside the challan series even before the

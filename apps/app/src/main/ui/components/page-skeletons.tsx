@@ -139,7 +139,7 @@ function StaticPageActions({
       label={action.label}
     />
   );
-  if (phone && host) {
+  if (phone && host && capsule) {
     return (
       <>
         {more && <BootMoreAction label={more} />}
@@ -841,17 +841,19 @@ function AnalysisAlertSkeleton() {
       <Skeleton shape="control" className="analysis-alert-icon" />
       <div className="analysis-alert-body">
         <div className="analysis-alert-head">
-          <Skeleton className="h-[1lh] w-24" />
-          <Skeleton className="h-[1lh] w-16" />
+          <div className="analysis-alert-title">
+            <Skeleton className="h-[1lh] w-24" />
+            <Skeleton className="h-[1lh] w-16" />
+          </div>
+          <div className="analysis-alert-tail">
+            <Skeleton className="h-[1lh] w-12" />
+            <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
+          </div>
         </div>
         <div className="analysis-alert-message">
           <Skeleton className="h-[1lh] w-full" />
           <Skeleton className="h-[1lh] w-2/3" />
         </div>
-      </div>
-      <div className="analysis-alert-tail">
-        <Skeleton className="h-[1lh] w-12" />
-        <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
       </div>
     </div>
   );
@@ -879,6 +881,7 @@ function AnalysisSkeleton() {
           <CountPillSkeleton />
         </div>
         <div className="analysis-alert-grid" aria-hidden>
+          <AnalysisAlertSkeleton />
           <AnalysisAlertSkeleton />
           <AnalysisAlertSkeleton />
         </div>

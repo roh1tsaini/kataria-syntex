@@ -30,8 +30,7 @@ import {
   sendStatus,
 } from "@/lib/job-work-send-status";
 import "@/ui/styles/job-work.css";
-
-export { jobWorkSendPendingKg, jobWorkSendPendingWarning, sendStatus };
+import "@/ui/styles/draft-forms.css";
 
 export function JobWorkSendDetails({
   record,

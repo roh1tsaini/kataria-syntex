@@ -11,6 +11,7 @@ import { ScreenNotice } from "./screen-notice";
 import { TareBreakdownTrigger } from "./tare-controls";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
+import "@/ui/styles/draft-forms.css";
 
 export function JobWorkReceiveDetails({
   record,

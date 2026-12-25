@@ -234,7 +234,7 @@ function lossGainKgText(value: number): string {
 function lossGainPercentText(kg: number, percent: number): string {
   return kg === 0
     ? lossGainWord(kg)
-    : `${lossGainWord(kg)} ${fmtKg(Math.round(Math.abs(percent) * 10) / 10)}\u00a0%`;
+    : `${lossGainWord(kg)} ${fmtKg(Math.round(Math.abs(percent) * 10) / 10)}%`;
 }
 
 /** A stored status reads as words: "in_progress" becomes "In progress". */
@@ -490,24 +490,26 @@ function AnalysisAlertRow({
       </span>
       <span className="analysis-alert-body">
         <span className="analysis-alert-head">
-          <span className="analysis-alert-kind">{meta.label}</span>
-          <span
-            className={
-              alert.kind === "pending_job_work"
-                ? "analysis-alert-name"
-                : "analysis-alert-ref"
-            }
-          >
-            {alert.refNo}
+          <span className="analysis-alert-title">
+            <span className="analysis-alert-kind">{meta.label}</span>
+            <span
+              className={
+                alert.kind === "pending_job_work"
+                  ? "analysis-alert-name"
+                  : "analysis-alert-ref"
+              }
+            >
+              {alert.refNo}
+            </span>
+          </span>
+          <span className="analysis-alert-tail">
+            <span className="analysis-alert-kg">
+              {fmtKg(alert.netKg)} <span className="analysis-unit">kg</span>
+            </span>
+            <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
           </span>
         </span>
         <span className="analysis-alert-message">{alert.message}</span>
-      </span>
-      <span className="analysis-alert-tail">
-        <span className="analysis-alert-kg">
-          {fmtKg(alert.netKg)} <span className="analysis-unit">kg</span>
-        </span>
-        <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
       </span>
     </Link>
   );
@@ -519,17 +521,19 @@ function AnalysisAlertSkeleton() {
       <Skeleton shape="control" className="analysis-alert-icon" />
       <div className="analysis-alert-body">
         <div className="analysis-alert-head">
-          <Skeleton className="h-[1lh] w-24" />
-          <Skeleton className="h-[1lh] w-16" />
+          <div className="analysis-alert-title">
+            <Skeleton className="h-[1lh] w-24" />
+            <Skeleton className="h-[1lh] w-16" />
+          </div>
+          <div className="analysis-alert-tail">
+            <Skeleton className="h-[1lh] w-12" />
+            <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
+          </div>
         </div>
         <div className="analysis-alert-message">
           <Skeleton className="h-[1lh] w-full" />
           <Skeleton className="h-[1lh] w-2/3" />
         </div>
-      </div>
-      <div className="analysis-alert-tail">
-        <Skeleton className="h-[1lh] w-12" />
-        <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
       </div>
     </div>
   );
@@ -564,6 +568,7 @@ function AnalysisAlerts({
       </div>
       {loading ? (
         <div className="analysis-alert-grid" aria-hidden>
+          <AnalysisAlertSkeleton />
           <AnalysisAlertSkeleton />
           <AnalysisAlertSkeleton />
         </div>

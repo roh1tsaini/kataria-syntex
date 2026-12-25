@@ -119,10 +119,13 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
+import {
+  OrderDetailsWindowSkeleton,
+  WorkLayerSkeleton,
+} from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { todayIso } from "@/ui/components/ui/date-field";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   createWorkLayers,
@@ -150,6 +153,9 @@ const OrderNotAvailablePage = lazyRoute(() =>
     default: module.OrderNotAvailablePage,
   })),
 );
+const preloadOrderDetails = () => {
+  void OrderDetailsPage.preload().catch(() => {});
+};
 
 type Layer = { kind: "new" } | { kind: "detail" | "edit"; id: string };
 
@@ -553,6 +559,7 @@ export function OrdersPage() {
   );
   const { view, setView } = useRegisterView("list");
   const phone = useFormFactor();
+  const wide = useWideLayout();
   const { confirm, dialog } = useConfirm();
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search).trim();
@@ -988,6 +995,8 @@ export function OrdersPage() {
         type="button"
         className="record-link"
         aria-label={`Details for ${formatOrderNumber(row.number)} · ${row.partyName}`}
+        onPointerEnter={preloadOrderDetails}
+        onFocus={preloadOrderDetails}
         onClick={() => open(row.id)}
       >
         {row.partyName}
@@ -1534,6 +1543,7 @@ export function OrdersPage() {
         const detailData = detail?.data;
         const record =
           detailData?.companyId === companyId ? detailData : undefined;
+        const rowRecord = rows.find((row) => row.id === layer.id);
         const recordFailure = detail?.error
           ? orderLoadFailure(detail.error)
           : null;
@@ -1607,12 +1617,30 @@ export function OrdersPage() {
                 </ScreenNotice>
               </WorkPage>
             ) : !record || !companyId ? (
-              <WorkLayerSkeleton
-                width={layer.kind === "edit" ? "standard" : "compact"}
-                hasDescription={layer.kind !== "edit"}
-                actionLabel={layer.kind === "edit" ? "Save changes" : undefined}
-                onBack={back}
-              />
+              layer.kind === "detail" ? (
+                wide ? (
+                  <OrderDetailsWindowSkeleton />
+                ) : (
+                  <WorkLayerSkeleton
+                    width="compact"
+                    hasDescription
+                    title={rowRecord?.partyName ?? "Order"}
+                    description={
+                      rowRecord
+                        ? formatOrderNumber(rowRecord.number)
+                        : undefined
+                    }
+                    actionLabel="Edit order"
+                    onBack={back}
+                  />
+                )
+              ) : (
+                <WorkLayerSkeleton
+                  width="standard"
+                  actionLabel="Save changes"
+                  onBack={back}
+                />
+              )
             ) : layer.kind === "detail" ? (
               <LazyLoadBoundary
                 fallback={
@@ -1637,11 +1665,18 @@ export function OrdersPage() {
               >
                 <Suspense
                   fallback={
-                    <WorkLayerSkeleton
-                      width="compact"
-                      hasDescription
-                      onBack={back}
-                    />
+                    wide ? (
+                      <OrderDetailsWindowSkeleton />
+                    ) : (
+                      <WorkLayerSkeleton
+                        width="compact"
+                        hasDescription
+                        title={record.partyName}
+                        description={formatOrderNumber(record.number)}
+                        actionLabel="Edit order"
+                        onBack={back}
+                      />
+                    )
                   }
                 >
                   <OrderDetailsPage

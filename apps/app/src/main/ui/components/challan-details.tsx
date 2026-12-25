@@ -18,6 +18,7 @@ import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import { useWorkTabLabel } from "@/ui/lib/work-tab-label";
 import "@/ui/styles/job-work.css";
+import "@/ui/styles/draft-forms.css";
 import { fmtInt } from "@kataria-syntex/shared/format";
 
 type ChallanDetailsPageProps = {

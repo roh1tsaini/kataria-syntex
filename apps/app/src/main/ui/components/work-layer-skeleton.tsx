@@ -88,6 +88,58 @@ export function ChallanSeriesWindowSkeleton() {
   );
 }
 
+/** Wide order details open as a Settings-style dialog; this placeholder
+ * wears the same frame and scrim so the window lands in one box. */
+export function OrderDetailsWindowSkeleton() {
+  return (
+    <>
+      <span className="sr-only" role="status">
+        Loading order…
+      </span>
+      <div
+        data-slot="dialog-overlay"
+        className="fixed inset-0 isolate z-(--z-overlay) bg-(--overlay-scrim)"
+        aria-hidden
+      />
+      <div
+        className="ui-dialog settings-dialog fixed z-(--z-overlay) rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground outline-none"
+        aria-hidden
+      >
+        <div data-slot="dialog-body" className="ui-dialog-body">
+          <header className="settings-dialog-header">
+            <h2 className="settings-dialog-title">Order</h2>
+            <span className="settings-dialog-separator" aria-hidden="true">
+              /
+            </span>
+            <Skeleton className="h-6 w-32 max-w-full" />
+            <CloseButton
+              label="Close order"
+              className="settings-dialog-close"
+              disabled
+            />
+          </header>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <section className="settings-dialog-pane">
+              <div className="flex flex-col gap-(--space-4)">
+                <Skeleton className="h-28 w-full rounded-(--radius-surface)" />
+                <Skeleton className="h-5 w-28" />
+                <Skeleton className="h-40 w-full rounded-(--radius-surface)" />
+              </div>
+            </section>
+            <footer className="flex flex-none flex-wrap items-center justify-between gap-(--space-2) border-t border-border bg-popover py-(--space-3) px-(--overlay-padding)">
+              <Skeleton className="h-(--control-h) w-28 rounded-(--radius-control)" />
+              <div className="flex flex-wrap items-center gap-(--space-2)">
+                <Skeleton className="h-(--control-h) w-20 rounded-(--radius-control)" />
+                <Skeleton className="h-(--control-h) w-28 rounded-(--radius-control)" />
+              </div>
+            </footer>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** Placeholder shown while a task layer waits for its record to load. */
 export function WorkLayerSkeleton({
   width = "compact",

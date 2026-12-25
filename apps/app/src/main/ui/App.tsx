@@ -50,6 +50,7 @@ const UpdateDialog = lazyRoute(() =>
   })),
 );
 import { ErrorBoundary } from "@/ui/components/error-boundary";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import {
   AuthSkeleton,
@@ -495,9 +496,11 @@ function RequiredUpdate() {
   }, []);
   if (!required) return null;
   return (
-    <Suspense fallback={null}>
-      <UpdateDialog />
-    </Suspense>
+    <LazyLoadBoundary fallback={null}>
+      <Suspense fallback={null}>
+        <UpdateDialog />
+      </Suspense>
+    </LazyLoadBoundary>
   );
 }
 

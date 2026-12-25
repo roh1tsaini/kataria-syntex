@@ -339,7 +339,7 @@ export function demoAnalysisApi({
           kind: "pending_job_work",
           refId: balance.jobWorkerId,
           refNo: balance.jobWorkerName,
-          message: `Process loss ${Math.abs(balance.lossGainPercent)}% for ${balance.lotNo || "no lot"}.`,
+          message: `Process loss ${Math.round(Math.abs(balance.lossGainPercent) * 10) / 10}% for ${balance.lotNo || "no lot"}.`,
           netKg: Math.abs(balance.lossGainKg),
         });
     }

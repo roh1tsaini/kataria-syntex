@@ -137,6 +137,12 @@ const JobWorkReceiveDetails = lazyRoute(() =>
     default: module.JobWorkReceiveDetails,
   })),
 );
+const preloadJobWorkSendDetails = () => {
+  void JobWorkSendDetails.preload().catch(() => {});
+};
+const preloadJobWorkReceiveDetails = () => {
+  void JobWorkReceiveDetails.preload().catch(() => {});
+};
 
 const loadChallanSeriesPage = () =>
   import("@/ui/components/challan-series-page").then((module) => ({
@@ -383,6 +389,8 @@ const SendCardList = memo(function SendCardList({
                   type="button"
                   className="receipt-title text-left"
                   aria-label={`Details for ${row.sendNo}`}
+                  onPointerEnter={preloadJobWorkSendDetails}
+                  onFocus={preloadJobWorkSendDetails}
                   onClick={() => onOpen(row)}
                 >
                   <span className="record-id">{row.sendNo}</span> ·{" "}
@@ -512,6 +520,8 @@ const SendTableList = memo(function SendTableList({
                         type="button"
                         className="record-link"
                         aria-label={`Details for ${row.sendNo}`}
+                        onPointerEnter={preloadJobWorkSendDetails}
+                        onFocus={preloadJobWorkSendDetails}
                         onClick={() => onOpen(row)}
                       >
                         <span className="record-id">{row.sendNo}</span> ·{" "}
@@ -624,6 +634,8 @@ const ReceiveCardList = memo(function ReceiveCardList({
                   type="button"
                   className="receipt-title text-left"
                   aria-label={`Details for ${row.receiveNo}`}
+                  onPointerEnter={preloadJobWorkReceiveDetails}
+                  onFocus={preloadJobWorkReceiveDetails}
                   onClick={() => onOpen(row)}
                 >
                   <span className="record-id">{row.receiveNo}</span> ·{" "}
@@ -746,6 +758,8 @@ const ReceiveTableList = memo(function ReceiveTableList({
                         type="button"
                         className="record-link"
                         aria-label={`Details for ${row.receiveNo}`}
+                        onPointerEnter={preloadJobWorkReceiveDetails}
+                        onFocus={preloadJobWorkReceiveDetails}
                         onClick={() => onOpen(row)}
                       >
                         <span className="record-id">{row.receiveNo}</span> ·{" "}

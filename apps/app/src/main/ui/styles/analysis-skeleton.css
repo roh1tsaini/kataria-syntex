@@ -34,11 +34,16 @@
      pinned to the trailing edge on the title line. The body wraps inside its
      own track, so every card keeps the same shape and the kg figures line up
      down the grid instead of wrapping onto a second row on phones. */
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   min-width: 0;
-  align-items: flex-start;
+  align-items: start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  min-height: calc(
+    var(--text-meta) * 1.5 * 3 + var(--space-unit) + var(--space-0-5) +
+      var(--space-2-5) * 2 + var(--border-w) * 2
+  );
+  padding: var(--space-2-5) var(--space-4);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
@@ -70,6 +75,14 @@
 }
 
 .analysis-alert-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-unit) var(--space-inline);
+}
+
+.analysis-alert-title {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
@@ -86,14 +99,28 @@
 
 .analysis-alert-tail {
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-unit);
+  min-width: 0;
   color: var(--muted-foreground);
+  white-space: nowrap;
 }
 
 /* Empty text skeletons use their own line-height as the baseline. Centering
    the head bars keeps that baseline from deepening the row past real text. */
 .analysis-alert-loading .analysis-alert-head {
   align-items: center;
+  font-size: var(--text-meta);
+}
+
+/* Narrow phones wrap the title onto its own line under the kind; the card
+   reserves that extra title line so every card keeps one height. */
+@media (width < 360px) {
+  .analysis-alert {
+    min-height: calc(
+      var(--text-meta) * 1.5 * 4 + var(--space-unit) + var(--space-0-5) +
+        var(--space-2-5) * 2 + var(--border-w) * 2
+    );
+  }
 }
