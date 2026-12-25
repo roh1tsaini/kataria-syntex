@@ -264,6 +264,32 @@ describe("order transactions", () => {
     ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
     deletion.done();
   });
+  test("list counts join parties only when searching words", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [{ status: "open", "count(*)": 1 }],
+        inspect: (query) => {
+          expect(query).toContain("left join `parties`");
+          expect(query).toContain("'shree'");
+        },
+      },
+      {
+        query: /^select .* from `orders`/,
+        inspect: (query) => {
+          expect(query).toContain("left join `parties`");
+          expect(query).toContain("'shree'");
+        },
+      },
+    ]);
+    const result = await listOrders(fixture.db, {
+      companyId: "company",
+      q: "shree",
+    });
+    expect(result.summary.totalMatching).toBe(1);
+    expect(result.orders).toEqual([]);
+    fixture.done();
+  });
   test("list counts all statuses while applying status to rows", async () => {
     const fixture = database([
       {
@@ -272,13 +298,17 @@ describe("order transactions", () => {
           { status: "open", "count(*)": 2 },
           { status: "completed", "count(*)": 1 },
         ],
-        inspect: (query) =>
-          expect(query).not.toContain("`orders`.`status` = 'open'"),
+        inspect: (query) => {
+          expect(query).not.toContain("`orders`.`status` = 'open'");
+          expect(query).not.toContain("left join `parties`");
+        },
       },
       {
         query: /^select .* from `orders`/,
-        inspect: (query) =>
-          expect(query).toContain("`orders`.`status` = 'open'"),
+        inspect: (query) => {
+          expect(query).toContain("`orders`.`status` = 'open'");
+          expect(query).toContain("left join `parties`");
+        },
       },
     ]);
     const result = await listOrders(fixture.db, {
@@ -868,7 +898,14 @@ test("update retains closed line status and accepts a renamed denier", async () 
       rows: [orderRow("order", 1, "completed")],
     },
     { query: /^select .* from `order_lines`/, rows: [old] },
-    { query: /^select .* from `qualities`/, rows: [{ name: "100D" }] },
+    {
+      query: /^select .* from `qualities`/,
+      rows: [{ name: "100D" }],
+      inspect: (q) => {
+        expect(q).toContain("lower(trim(");
+        expect(q).toContain("'100d'");
+      },
+    },
     {
       query: /^select .* from `parties`.*for update$/,
       rows: [{ id: "party" }],
@@ -877,14 +914,14 @@ test("update retains closed line status and accepts a renamed denier", async () 
       query: /^update `orders`/,
       inspect: (q) => expect(q).toContain("'in_progress'"),
     },
-    { query: /^delete from `order_lines`/ },
     {
       query: /^insert into `order_lines`/,
       inspect: (q) => {
-        expect(q).toContain("'completed'");
-        expect(q).toContain("'done'");
-        expect(q).toContain(timestamp);
         expect(q).toContain("'open'");
+        expect(q).toContain("'100D'");
+        expect(q).not.toContain("'completed'");
+        expect(q).not.toContain("'done'");
+        expect(q).not.toContain(timestamp);
       },
     },
     {
@@ -910,6 +947,93 @@ test("update retains closed line status and accepts a renamed denier", async () 
   expect(result.order.lines.map((line) => line.status)).toEqual([
     "completed",
     "open",
+  ]);
+  fixture.done();
+});
+
+test("update writes only changed, added and removed lines", async () => {
+  const unchanged = lineRow("a", "order", 0, "open");
+  const changed = lineRow("b", "order", 1, "open");
+  const removed = lineRow("c", "order", 2, "open");
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [unchanged, changed, removed],
+    },
+    {
+      query: /^select .* from `qualities`/,
+      rows: [{ name: "100D" }],
+      inspect: (q) => expect(q).toContain("'100d'"),
+    },
+    {
+      query: /^select .* from `parties`.*for update$/,
+      rows: [{ id: "party" }],
+    },
+    {
+      query: /^update `orders`/,
+      inspect: (q) => expect(q).toContain("'open'"),
+    },
+    {
+      query: /^delete from `order_lines`/,
+      inspect: (q) => {
+        expect(q).toContain("'c'");
+        expect(q).not.toContain("'a'");
+        expect(q).not.toContain("'b'");
+      },
+    },
+    {
+      query: /^insert into `order_lines`/,
+      inspect: (q) => {
+        expect(q).toContain("'open'");
+        expect(q).not.toContain("'a'");
+        expect(q).not.toContain("'b'");
+        expect(q).not.toContain("'c'");
+        expect(q).not.toContain("'100D'");
+      },
+    },
+    {
+      query: /^update `order_lines`/,
+      inspect: (q) => {
+        expect(q).toContain("'100D'");
+        expect(q).toContain("`id` = 'b'");
+        expect(q).not.toContain("'a'");
+        expect(q).not.toContain("'c'");
+        expect(q).not.toContain(timestamp);
+      },
+    },
+    {
+      query: /^select .* from `orders`/,
+      rows: [{ ...orderRow("order", 1), revision: 2 }],
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [
+        unchanged,
+        { ...changed, denier: "100D" },
+        { ...lineRow("new", "order", 2, "open") },
+      ],
+    },
+    partyRead,
+    { query: /^COMMIT$/ },
+  ]);
+  const result = await updateOrder(fixture.db, auth, "company", "order", {
+    ...input,
+    revision: 1,
+    lines: [
+      { ...input.lines[0], id: "a" },
+      { ...input.lines[0], id: "b", denier: "100D" },
+      { ...input.lines[0] },
+    ],
+  });
+  expect(result.order.lines.map((line) => line.denier)).toEqual([
+    "75D",
+    "100D",
+    "75D",
   ]);
   fixture.done();
 });
@@ -1148,13 +1272,12 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
       query: /^update `orders`/,
       inspect: (query) => expect(query).toContain("'completed'"),
     },
-    { query: /^delete from `order_lines`/ },
     {
-      query: /^insert into `order_lines`/,
+      query: /^delete from `order_lines`/,
       inspect: (query) => {
-        expect(query).toContain("'done'");
-        expect(query).toContain("'cancelled'");
-        expect(query).toContain("'completed'");
+        expect(query).toContain("'open'");
+        expect(query).not.toContain("'done'");
+        expect(query).not.toContain("'cancelled'");
       },
     },
     {
@@ -1201,8 +1324,6 @@ test("editing an order keeps an unchanged binned party and color", async () => {
       rows: [{ id: "color", deleted_at: recent }],
     },
     { query: /^update `orders`/ },
-    { query: /^delete from `order_lines`/ },
-    { query: /^insert into `order_lines`/ },
     {
       query: /^select .* from `orders`/,
       rows: [{ ...orderRow("order", 1), revision: 2 }],

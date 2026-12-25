@@ -347,6 +347,101 @@ describe("workspace search", () => {
     expect(body.challans).toHaveLength(1);
     expect(body.masters).toEqual([]);
   });
+  test("ascii searches use ILIKE without LOWER wrappers", async () => {
+    const queries: string[] = [];
+    spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(session())
+      .mockImplementation((async (
+        _url: string | URL | Request,
+        init?: RequestInit,
+      ) => {
+        const query = (
+          JSON.parse(String(init?.body ?? "{}")) as { query?: string }
+        ).query;
+        if (query) queries.push(query);
+        return databaseReply();
+      }) as unknown as typeof fetch);
+    const response = await app.request(
+      "/api/search?q=yellow&company=company",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(queries.length).toBeGreaterThan(0);
+    for (const query of queries) {
+      expect(query).toContain("ILIKE");
+      expect(query).not.toContain("LOWER(");
+    }
+  });
+  test("non-ascii searches fall back to LOWER LIKE", async () => {
+    const queries: string[] = [];
+    spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(session())
+      .mockImplementation((async (
+        _url: string | URL | Request,
+        init?: RequestInit,
+      ) => {
+        const query = (
+          JSON.parse(String(init?.body ?? "{}")) as { query?: string }
+        ).query;
+        if (query) queries.push(query);
+        return databaseReply();
+      }) as unknown as typeof fetch);
+    const response = await app.request(
+      `/api/search?q=${encodeURIComponent("café")}&company=company`,
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(queries.length).toBeGreaterThan(0);
+    for (const query of queries) {
+      expect(query).toContain("LOWER(");
+      expect(query).toContain("LIKE");
+      expect(query).not.toContain("ILIKE");
+    }
+  });
+  test("compact number matching replaces spacing and dashes once per field", async () => {
+    const queries: string[] = [];
+    spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(session())
+      .mockImplementation((async (
+        _url: string | URL | Request,
+        init?: RequestInit,
+      ) => {
+        const query = (
+          JSON.parse(String(init?.body ?? "{}")) as { query?: string }
+        ).query;
+        if (query) queries.push(query);
+        return databaseReply();
+      }) as unknown as typeof fetch);
+    const response = await app.request(
+      "/api/search?q=jw1%203&company=company",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    const jobWorkQuery = queries.find(
+      (query) =>
+        query.includes("from `operation_records`") &&
+        query.includes("'$.sendNo'"),
+    );
+    expect(jobWorkQuery).toContain("REPLACE(REPLACE(");
+    expect(jobWorkQuery).toContain("ILIKE");
+    expect(jobWorkQuery).not.toContain("LOWER(");
+    expect(jobWorkQuery?.split("'$.sendNo'").length).toBe(3);
+    expect(jobWorkQuery?.split("'$.receiveNo'").length).toBe(3);
+    expect(jobWorkQuery?.split("'$.rows[*].boxNo'").length).toBe(2);
+    const challanQuery = queries.find(
+      (query) =>
+        query.includes("from `operation_records`") &&
+        query.includes("'$.challanNo'"),
+    );
+    expect(challanQuery).toContain("REPLACE(REPLACE(");
+    expect(challanQuery).toContain("ILIKE");
+    expect(challanQuery).not.toContain("LOWER(");
+    expect(challanQuery?.split("'$.challanNo'").length).toBe(3);
+    expect(challanQuery?.split("'$.rows[*].boxNo'").length).toBe(2);
+  });
   test("requires authentication", async () => {
     const response = await app.request(
       "/api/search?q=test",

@@ -31,7 +31,6 @@ import {
 import {
   changeOperationDeletion,
   listChallanSeriesSettings,
-  previewNextJobWorkSendNumber,
   saveOperationRecord,
 } from "./operation-records";
 import { fixtureAuth } from "../db/auth-fixture";
@@ -918,9 +917,6 @@ describe("job work numbering", () => {
         { series: "JW1", financial_year: "", next_number: 7 },
       ],
     });
-    expect(
-      await previewNextJobWorkSendNumber(formatted.db, company, "2026-11-26"),
-    ).toBe("KS/7/26");
     const settings = await listChallanSeriesSettings(
       formatted.db,
       company,
@@ -946,9 +942,18 @@ describe("job work numbering", () => {
         { series: "JW1", financial_year: "", next_number: 3 },
       ],
     });
+    const blankSettings = await listChallanSeriesSettings(
+      blank.db,
+      company,
+      "2026-11-26",
+    );
     expect(
-      await previewNextJobWorkSendNumber(blank.db, company, "2026-11-26"),
-    ).toBe("3/26");
+      blankSettings.find((setting) => setting.series === "JW1"),
+    ).toMatchObject({
+      prefix: "",
+      suffix: "/26",
+      nextNumber: "3/26",
+    });
   });
 
   test("series settings hide RT1 from stored settings, sequences and issued records", async () => {
@@ -976,16 +981,21 @@ describe("job work numbering", () => {
     expect(settings.some((setting) => setting.series === "RT1")).toBe(false);
   });
 
-  test("the JW1 preview scans issued sends when no counter row exists", async () => {
+  test("series settings scan issued sends when no counter row exists", async () => {
     const data = database({
       operation_records: [
         { data: JSON.stringify(send({ sendNo: "JW1-4" })) },
         { data: JSON.stringify(challan("delivery", { challanNo: "DC1-9" })) },
       ],
     });
-    expect(
-      await previewNextJobWorkSendNumber(data.db, company, "2026-11-26"),
-    ).toBe("JW1-5");
+    const settings = await listChallanSeriesSettings(
+      data.db,
+      company,
+      "2026-11-26",
+    );
+    expect(settings.find((setting) => setting.series === "JW1")).toMatchObject({
+      nextNumber: "JW1-5",
+    });
     expect(data.queries.at(-1)).toContain("'job_work_send'");
   });
 });

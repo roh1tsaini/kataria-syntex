@@ -537,6 +537,7 @@ export async function listOrders(db: Database, query: ListQuery) {
   const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
   const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
   const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
+  const words = registerWords(query.q);
   const base = and(
     eq(orders.companyId, query.companyId),
     isNull(orders.deletedAt),
@@ -554,7 +555,7 @@ export async function listOrders(db: Database, query: ListQuery) {
             ),
         )
       : undefined,
-    ...registerWords(query.q).map((word) =>
+    ...words.map((word) =>
       or(
         containsWord(
           word,
@@ -620,11 +621,15 @@ export async function listOrders(db: Database, query: ListQuery) {
       sort === "due",
     );
   })();
+  const countsQuery = db
+    .select({ status: orders.status, count: sql<number>`count(*)` })
+    .from(orders)
+    .$dynamic();
   const [counts, rows] = await Promise.all([
-    db
-      .select({ status: orders.status, count: sql<number>`count(*)` })
-      .from(orders)
-      .leftJoin(parties, eq(parties.id, orders.partyId))
+    (words.length
+      ? countsQuery.leftJoin(parties, eq(parties.id, orders.partyId))
+      : countsQuery
+    )
       .where(base)
       .groupBy(orders.status),
     db

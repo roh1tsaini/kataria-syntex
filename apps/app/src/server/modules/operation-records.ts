@@ -797,60 +797,20 @@ async function nextSequenceForSeries(
   return maxSeq + 1;
 }
 
-export async function nextOperationNumber(
-  db: Db,
-  company: string,
-  series: string,
-  date = todayIstIso(),
-) {
-  assertSeriesCodeAvailable(series);
-  const config = await seriesConfig(db, company, series);
-  const next = await nextSequenceForSeries(
-    db,
-    company,
-    series,
-    config.reset,
-    date,
-    config,
-  );
-  return formatOperationNumber(config.prefix, next, config.suffix);
-}
-
-/** Preview the next Job Work Challan number for a date. */
-export async function previewNextJobWorkSendNumber(
-  db: Db,
-  company: string,
-  date = todayIstIso(),
-) {
-  const series = JOB_WORK_SERIES.send;
-  const config = await seriesConfig(db, company, series);
-  const next = await nextSequenceForSeries(
-    db,
-    company,
-    series,
-    config.reset,
-    date,
-    config,
-  );
-  return formatOperationNumber(config.prefix, next, config.suffix);
-}
-
 export async function listChallanSeriesSettings(
   db: Db,
   company: string,
   date = todayIstIso(),
 ): Promise<ChallanSeriesSetting[]> {
-  const settingRows = (
-    await db
-      .select()
-      .from(operationSeriesSettings)
-      .where(
-        and(
-          eq(operationSeriesSettings.companyId, company),
-          ne(operationSeriesSettings.series, "RT1"),
-        ),
-      )
-  ).filter((row) => row.series !== "RT1");
+  const settingRows = await db
+    .select()
+    .from(operationSeriesSettings)
+    .where(
+      and(
+        eq(operationSeriesSettings.companyId, company),
+        ne(operationSeriesSettings.series, "RT1"),
+      ),
+    );
   const seriesCodeExpr = sql<string>`json_unquote(json_extract(${operationRecords.data}, '$.seriesCode'))`;
   const issuedSeriesRows = await db
     .select({
@@ -1012,6 +972,7 @@ export async function listChallanSeriesSettings(
   const scannedSeries = [...meta.keys()].filter(
     (series) => nextBySeries.get(series) === undefined,
   );
+  const scannedSeriesSet = new Set(scannedSeries);
   const maxIssued = new Map<string, number>();
   const formatOf = (series: string): SeriesFormat => {
     const saved = stored.get(series);
@@ -1023,7 +984,7 @@ export async function listChallanSeriesSettings(
   const readIssued = (rows: { data: string }[]) => {
     for (const item of rows) {
       const parsed = readStoredSeriesNumber(item.data, formatOf);
-      if (!parsed || !scannedSeries.includes(parsed.series)) continue;
+      if (!parsed || !scannedSeriesSet.has(parsed.series)) continue;
       if (
         (resets.get(parsed.series) ?? false) &&
         (parsed.financialYear || financialYearLabel(parsed.date)) !==
@@ -1097,12 +1058,12 @@ export async function listChallanSeriesSettings(
   return results;
 }
 
-export function saveChallanSeriesSettings(
+export async function saveChallanSeriesSettings(
   db: Database,
   auth: AuthContext,
   input: ChallanSeriesSettingsSave,
 ): Promise<ChallanSeriesSetting[]> {
-  return businessTransaction(db, auth, async (tx) => {
+  await businessTransaction(db, auth, async (tx) => {
     if (input.settings.some((item) => item.series === "RT1")) {
       throw new RegisterError("invalid_request", 400);
     }
@@ -1136,8 +1097,8 @@ export function saveChallanSeriesSettings(
           },
         });
     }
-    return listChallanSeriesSettings(tx, input.companyId);
   });
+  return listChallanSeriesSettings(db, input.companyId);
 }
 
 async function allocate(

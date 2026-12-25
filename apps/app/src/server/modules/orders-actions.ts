@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
 import {
   ORDER_CREATE_OPERATION_SCOPE,
@@ -118,7 +118,12 @@ async function validateDeniers(
   const rows = await tx
     .select({ name: qualities.name })
     .from(qualities)
-    .where(isNull(qualities.deletedAt));
+    .where(
+      and(
+        isNull(qualities.deletedAt),
+        inArray(sql`lower(trim(${qualities.name}))`, [...wanted]),
+      ),
+    );
   const active = new Set(rows.map((row) => row.name.trim().toLowerCase()));
   if ([...wanted].some((name) => !active.has(name)))
     throw new OrderError("invalid_request", 400, "lines");
@@ -369,8 +374,51 @@ export async function updateOrder(
         updatedAt: now,
       })
       .where(eq(orders.id, id));
-    await tx.delete(orderLines).where(eq(orderLines.orderId, id));
-    await tx.insert(orderLines).values(nextLines);
+    const removedIds = existing
+      .filter((line) => !kept.has(line.id))
+      .map((line) => line.id);
+    const added = nextLines.filter((line) => !byId.has(line.id));
+    const changed = nextLines.filter((line) => {
+      const old = byId.get(line.id);
+      if (!old) return false;
+      return (
+        old.position !== line.position ||
+        old.denier !== line.denier ||
+        old.colorId !== line.colorId ||
+        old.jobWorkerId !== line.jobWorkerId ||
+        old.targetKg !== line.targetKg ||
+        old.targetCones !== line.targetCones ||
+        old.notes !== line.notes ||
+        old.status !== line.status ||
+        old.statusReason !== line.statusReason ||
+        old.statusChangedAt !== line.statusChangedAt
+      );
+    });
+    if (removedIds.length)
+      await tx
+        .delete(orderLines)
+        .where(
+          and(eq(orderLines.orderId, id), inArray(orderLines.id, removedIds)),
+        );
+    if (added.length) await tx.insert(orderLines).values(added);
+    for (const line of changed) {
+      await tx
+        .update(orderLines)
+        .set({
+          position: line.position,
+          denier: line.denier,
+          colorId: line.colorId,
+          jobWorkerId: line.jobWorkerId,
+          targetKg: line.targetKg,
+          targetCones: line.targetCones,
+          notes: line.notes,
+          status: line.status,
+          statusReason: line.statusReason,
+          statusChangedAt: line.statusChangedAt,
+          updatedAt: line.updatedAt,
+        })
+        .where(and(eq(orderLines.orderId, id), eq(orderLines.id, line.id)));
+    }
     const after = await current(tx, company, id);
     return { order: after };
   });

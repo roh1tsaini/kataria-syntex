@@ -43,6 +43,8 @@ const orderStatusLabel = (status: string): string =>
 
 const likePattern = (q: string) =>
   `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
+const asciiOnly = (value: string) =>
+  [...value].every((character) => character.charCodeAt(0) < 128);
 type Query = { company?: string; q: string; category?: ServerSearchCategory };
 
 const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
@@ -53,9 +55,13 @@ const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
 export async function searchWorkspaceData(db: Database, query: Query) {
   const pattern = likePattern(query.q);
   const like = (column: SQLWrapper) =>
-    sql`LOWER(${column}) LIKE ${pattern} ESCAPE '\\\\'`;
+    asciiOnly(query.q)
+      ? sql`${column} ILIKE ${pattern} ESCAPE '\\\\'`
+      : sql`LOWER(${column}) LIKE ${pattern} ESCAPE '\\\\'`;
   const wordLike = (column: SQLWrapper, word: string) =>
-    sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
+    asciiOnly(word)
+      ? sql`${column} ILIKE ${likePattern(word)} ESCAPE '\\\\'`
+      : sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
   const queryWords = query.q.trim().split(/\s+/).filter(Boolean);
   const allowed = (category: ServerSearchCategory) =>
     !query.category || query.category === category;
@@ -66,10 +72,13 @@ export async function searchWorkspaceData(db: Database, query: Query) {
   const recordField = (path: string) =>
     sql`json_unquote(json_extract(${operationRecords.data}, ${path}))`;
   /** Written numbers match with or without their spacing and dashes. */
-  const compactLike = (column: SQLWrapper) =>
-    compact
-      ? sql`LOWER(REPLACE(REPLACE(${column}, '-', ''), ' ', '')) LIKE ${likePattern(compact)} ESCAPE '\\\\'`
-      : undefined;
+  const compactOrLike = (column: SQLWrapper) => {
+    if (!compact) return like(column);
+    const compactPattern = likePattern(compact);
+    return asciiOnly(compact)
+      ? sql`REPLACE(REPLACE(${column}, '-', ''), ' ', '') ILIKE ${compactPattern} ESCAPE '\\\\'`
+      : sql`LOWER(REPLACE(REPLACE(${column}, '-', ''), ' ', '')) LIKE ${compactPattern} ESCAPE '\\\\'`;
+  };
   const jsonList = (path: string) =>
     sql`cast(json_extract(${operationRecords.data}, ${path}) as char)`;
   const rowBoxNumbers = jsonList("$.rows[*].boxNo");
@@ -175,17 +184,14 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                 eq(operationRecords.companyId, query.company ?? ""),
                 isNull(operationRecords.deletedAt),
                 or(
-                  like(recordField("$.sendNo")),
-                  compactLike(recordField("$.sendNo")),
-                  like(recordField("$.receiveNo")),
-                  compactLike(recordField("$.receiveNo")),
+                  compactOrLike(recordField("$.sendNo")),
+                  compactOrLike(recordField("$.receiveNo")),
                   like(recordField("$.workerChallanNo")),
                   like(recordField("$.jobWorkerName")),
                   like(recordField("$.orderNo")),
                   like(recordField("$.financialYear")),
                   like(recordField("$.remarks")),
-                  like(rowBoxNumbers),
-                  compactLike(rowBoxNumbers),
+                  compactOrLike(rowBoxNumbers),
                   like(rowLots),
                   like(rowDeniers),
                   like(rowColors),
@@ -267,16 +273,14 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                 eq(operationRecords.companyId, query.company ?? ""),
                 isNull(operationRecords.deletedAt),
                 or(
-                  like(recordField("$.challanNo")),
-                  compactLike(recordField("$.challanNo")),
+                  compactOrLike(recordField("$.challanNo")),
                   like(recordField("$.seriesCode")),
                   like(recordField("$.financialYear")),
                   like(recordField("$.partyName")),
                   like(recordField("$.deliveryLocationLabel")),
                   like(recordField("$.customHeading")),
                   like(recordField("$.remarks")),
-                  like(rowBoxNumbers),
-                  compactLike(rowBoxNumbers),
+                  compactOrLike(rowBoxNumbers),
                   like(rowLots),
                   like(rowDeniers),
                   like(rowColors),
@@ -309,21 +313,18 @@ export async function searchWorkspaceData(db: Database, query: Query) {
       : [],
     allowed("masters")
       ? (async (): Promise<SearchHit[]> => {
-          const wordLike = (column: SQLWrapper, word: string) =>
-            sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
-          const words = query.q.trim().split(/\s+/).filter(Boolean);
-          const colorMatch = words.length
-            ? and(...words.map((word) => wordLike(colors.name, word)))
+          const colorMatch = queryWords.length
+            ? and(...queryWords.map((word) => wordLike(colors.name, word)))
             : like(colors.name);
-          const qualityMatch = words.length
-            ? and(...words.map((word) => wordLike(qualities.name, word)))
+          const qualityMatch = queryWords.length
+            ? and(...queryWords.map((word) => wordLike(qualities.name, word)))
             : like(qualities.name);
-          const companyMatch = words.length
-            ? and(...words.map((word) => wordLike(companies.name, word)))
+          const companyMatch = queryWords.length
+            ? and(...queryWords.map((word) => wordLike(companies.name, word)))
             : like(companies.name);
-          const partyMatch = words.length
+          const partyMatch = queryWords.length
             ? and(
-                ...words.map((word) =>
+                ...queryWords.map((word) =>
                   or(
                     wordLike(parties.name, word),
                     wordLike(parties.city, word),
@@ -334,9 +335,9 @@ export async function searchWorkspaceData(db: Database, query: Query) {
             : like(parties.name);
           const tareWeight = sql`concat(coalesce(${tareItems.weightKg}, 0), ' kg')`;
           const tareAppliesTo = sql`case when ${tareItems.appliesTo} = 'row' then 'Per row' else 'Per cone' end`;
-          const tareMatch = words.length
+          const tareMatch = queryWords.length
             ? and(
-                ...words.map((word) =>
+                ...queryWords.map((word) =>
                   or(
                     wordLike(tareItems.name, word),
                     wordLike(tareWeight, word),
