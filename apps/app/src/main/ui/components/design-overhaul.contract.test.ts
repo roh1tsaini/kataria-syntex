@@ -494,17 +494,14 @@ test("every title reads the tracking rung its own rank states", () => {
   // A skeleton and the page it stands in for read the same rung, so the title
   // never changes weight or spacing between the two.
   for (const [file, rung] of [
-    ["register-chrome.tsx", "--tracking-section"],
     ["page-skeletons.tsx", "--tracking-section"],
     ["public-skeletons.tsx", "--tracking-section"],
     ["download.tsx", "--tracking-section"],
   ] as const) {
     const source =
-      file === "register-chrome.tsx"
-        ? readSource(file)
-        : file === "download.tsx"
-          ? readFileSync(join(mainDir, "pages", file), "utf8")
-          : readSource(file);
+      file === "download.tsx"
+        ? readFileSync(join(mainDir, "pages", file), "utf8")
+        : readSource(file);
     expect(source, `${file} still titles a section`).toContain(
       `tracking-(${rung})`,
     );

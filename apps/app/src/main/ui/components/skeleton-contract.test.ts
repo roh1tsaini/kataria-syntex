@@ -400,7 +400,7 @@ test("the boot shell spends its phone header on two circles and one bottom searc
   const drawerHeader = shell.indexOf('className="shell-drawer-header"');
   const drawerNavigation = shell.indexOf('id="phone-navigation"', drawerHeader);
   // The popup's own closing tag bounds the drawer: its markup ends there.
-  const drawerEnd = shell.indexOf("</Drawer.Popup>", drawerHeader);
+  const drawerEnd = shell.indexOf("</drawerModule.Drawer.Popup>", drawerHeader);
   expect(drawerHeader).toBeGreaterThan(0);
   expect(
     drawerNavigation,

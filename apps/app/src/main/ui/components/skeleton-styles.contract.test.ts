@@ -993,7 +993,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
       'className="shell-sidebar-footer"',
       source.indexOf('className="shell-drawer-scroll"'),
     ),
-    source.indexOf("</Drawer.Popup>"),
+    source.indexOf("</drawerModule.Drawer.Popup>"),
   );
   expect(
     drawerFooter.indexOf('className="shell-company-control"'),
@@ -1017,7 +1017,7 @@ test("the phone drawer owns ONE navigation circle at the page toggle's own spot"
     "the pinned circle is rendered inside the shell body, before the page column",
   ).toContain("<PhoneNavigationTriggerHost");
   expect(
-    source.indexOf("<Drawer.Indent"),
+    source.indexOf("<PageColumn"),
     "the page column comes after the pinned circle, so the tab order holds",
   ).toBeGreaterThan(source.indexOf("<PhoneNavigationTriggerHost"));
   const phone = mediaBlocks(shell, "@media (width < 768px)").join("\n");
@@ -1587,7 +1587,7 @@ test("the phone header owns Calculator as one more circle of its own family", ()
   expect(
     source.slice(
       drawerFooterAt,
-      source.indexOf("</Drawer.Popup>", drawerFooterAt),
+      source.indexOf("</drawerModule.Drawer.Popup>", drawerFooterAt),
     ),
     "the phone drawer footer drops its Calculator row",
   ).not.toContain("CalculatorSidebarButton");
