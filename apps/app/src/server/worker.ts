@@ -46,7 +46,7 @@ export default {
   },
   fetch: (request, env, ctx): FetchResult => {
     const pathname = requestPath(request.url);
-    if (pathname.startsWith("/api")) {
+    if (pathname === "/api" || pathname.startsWith("/api/")) {
       return app.fetch(request as unknown as Request, env, {
         waitUntil: (promise) => ctx.waitUntil(promise),
         passThroughOnException: () => ctx.passThroughOnException(),

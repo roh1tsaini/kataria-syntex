@@ -40,7 +40,7 @@ export function sessionCookieMaxAgeSeconds(): number {
   return PERSISTENT_COOKIE_MAX_AGE_SECONDS;
 }
 
-export type SessionState = {
+type SessionState = {
   userId: string;
   sessionId: string;
   deviceId: string;

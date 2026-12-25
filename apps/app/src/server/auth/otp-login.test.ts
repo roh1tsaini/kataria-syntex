@@ -439,7 +439,6 @@ describe("owner-only code list", () => {
     row.name = "Ravi";
     row.phone = "+919876543210";
     const fixture = database([
-      begin,
       {
         query: /from `login_codes` inner join `users`/,
         row,
@@ -447,7 +446,6 @@ describe("owner-only code list", () => {
           expect(sql).toContain("`users`.`auth_version`");
         },
       },
-      commit,
     ]);
     const page = await listLoginCodes(fixture.db, managementActor);
     expect(page.codes).toEqual([
@@ -468,9 +466,7 @@ describe("owner-only code list", () => {
 
   test("empty code list returns no codes and writes no audit events", async () => {
     const fixture = database([
-      begin,
       { query: /from `login_codes` inner join `users`/ },
-      commit,
     ]);
     expect(await listLoginCodes(fixture.db, managementActor)).toEqual({
       codes: [],

@@ -84,9 +84,6 @@ const actor = createTelegramActor(env, env.TELEGRAM_WEBHOOK_SECRET, {
 if (!actor) throw new Error("test_telegram_actor_failed");
 const managementActor = { source: "telegram" as const, env, telegram: actor };
 
-const begin: Step = { query: /^BEGIN$/ };
-const commit: Step = { query: /^COMMIT$/ };
-
 function eventRow(id: string, at: string, action = "user.update"): Row {
   return {
     id,
@@ -102,7 +99,6 @@ describe("management event reads", () => {
     const at = "2026-10-20T10:00:00.000Z";
     const olderAt = "2026-10-20T09:59:59.000Z";
     const fixture = database([
-      begin,
       {
         query:
           /^select .* from `management_events`.*order by .*desc.*limit 3$/i,
@@ -117,7 +113,6 @@ describe("management event reads", () => {
           expect(query).not.toContain("payload");
         },
       },
-      commit,
     ]);
     const firstPage = await listManagementEvents(
       fixture.db,
@@ -144,7 +139,6 @@ describe("management event reads", () => {
     fixture.done();
 
     const nextFixture = database([
-      begin,
       {
         query:
           /^select .* from `management_events`.*where .*order by .*desc.*limit 3$/i,
@@ -154,7 +148,6 @@ describe("management event reads", () => {
           expect(query).toContain("00000000-0000-4000-8000-000000000002");
         },
       },
-      commit,
     ]);
     const nextPage = await listManagementEvents(
       nextFixture.db,
@@ -169,7 +162,7 @@ describe("management event reads", () => {
     nextFixture.done();
   });
 
-  test("rejects malformed opaque cursors and out-of-range page sizes before opening a transaction", async () => {
+  test("rejects malformed opaque cursors and out-of-range page sizes before any database read", async () => {
     const fixture = database([]);
     await expect(
       listManagementEvents(fixture.db, managementActor, "not-base64!", 10),

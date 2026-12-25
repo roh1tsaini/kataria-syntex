@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { appSettings, loginCodes, users } from "../db/schema";
-import { changedRows, type Database, type Transaction } from "../lib/db";
+import { changedRows, type Transaction } from "../lib/db";
 import { generateId, generateStaffOtpCode, sha256Hex } from "../lib/token";
 import { normalizePhone } from "../lib/phone";
 import { lockUsers } from "./authority";
@@ -119,19 +119,4 @@ export async function startOwnerSetupInTx(
     expiresAt,
   });
   return { ownerId, code: otp, expiresAt };
-}
-
-/**
- * Minimal first-owner setup for the private Telegram /setup command on an
- * empty database. The caller delivers the returned code only in the verified
- * private chat; it never appears in an HTTP response, log or diagnostic.
- */
-export async function startOwnerSetup(
-  db: Database,
-  mobile: string,
-): Promise<{ code: string; expiresAt: string }> {
-  return db.transaction(async (tx) => {
-    const started = await startOwnerSetupInTx(tx, mobile);
-    return { code: started.code, expiresAt: started.expiresAt };
-  });
 }

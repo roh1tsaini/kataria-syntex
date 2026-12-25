@@ -14,7 +14,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CURSOR_PATTERN = /^([0-9a-z]{1,11})_([0-9a-f]{32})$/;
 
-export type ManagementEvent = Readonly<{
+type ManagementEvent = Readonly<{
   id: string;
   actorId: string;
   action: TelegramActionKind;

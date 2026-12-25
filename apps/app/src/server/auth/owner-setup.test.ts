@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
   ownerSetupBudgetKey,
   ownerSetupCodeHash,
-  startOwnerSetup,
+  startOwnerSetupInTx,
 } from "./owner-setup";
 import { AuthFlowError } from "./errors";
 
@@ -113,7 +113,9 @@ describe("owner setup", () => {
       },
       commit,
     ]);
-    const result = await startOwnerSetup(fixture.db, "9876543210");
+    const result = await fixture.db.transaction((tx) =>
+      startOwnerSetupInTx(tx, "9876543210"),
+    );
     expect(result.code).toMatch(/^\d{8}$/);
     expect(Date.parse(result.expiresAt) - Date.now()).toBeGreaterThan(295_000);
     expect(insertSql).not.toContain(result.code);
@@ -136,7 +138,7 @@ describe("owner setup", () => {
       rollback,
     ]);
     await expect(
-      startOwnerSetup(fixture.db, "+919876543210"),
+      fixture.db.transaction((tx) => startOwnerSetupInTx(tx, "+919876543210")),
     ).rejects.toBeInstanceOf(AuthFlowError);
     fixture.done();
   });
@@ -165,7 +167,9 @@ describe("owner setup", () => {
       { query: /^insert into `login_codes`/, changed: 1 },
       commit,
     ]);
-    const result = await startOwnerSetup(fixture.db, "9876543210");
+    const result = await fixture.db.transaction((tx) =>
+      startOwnerSetupInTx(tx, "9876543210"),
+    );
     expect(result.code).toMatch(/^\d{8}$/);
     fixture.done();
   });

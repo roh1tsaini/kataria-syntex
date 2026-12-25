@@ -6,7 +6,6 @@ import {
   telegramPendingActions,
   cancelTelegramPendingAction,
   isTelegramActionKind,
-  readTelegramPendingAction,
   type TelegramActionInput,
 } from "../db/telegram-admin";
 import { answerTelegramCallback, editTelegramMessage } from "../lib/telegram";
@@ -17,7 +16,7 @@ import {
   isTelegramPrimaryOwner,
   type TelegramActor,
 } from "./telegram-authority";
-import { managementRead } from "./management";
+import { managementPing } from "./management";
 import { AuthFlowError, AuthorizationError } from "./errors";
 import {
   botManagementActor,
@@ -102,12 +101,6 @@ async function confirmAction(
     payload: json().parse(JSON.parse(row.payloadJson)),
   };
   const expected = { ...action, nonce };
-  await readTelegramPendingAction(
-    context.db,
-    context.env,
-    context.actor,
-    expected,
-  );
   if (cancel)
     await context.db.transaction((tx) =>
       cancelTelegramPendingAction(tx, context.env, context.actor, expected),
@@ -128,11 +121,7 @@ async function confirmAction(
 
 async function status(context: BotContext): Promise<void> {
   try {
-    await managementRead(
-      context.db,
-      botManagementActor(context),
-      async () => undefined,
-    );
+    await managementPing(context.db, botManagementActor(context));
     await botReply(
       context,
       "Bot reachable. Business database is responding. User and code management use the same database as the app.",

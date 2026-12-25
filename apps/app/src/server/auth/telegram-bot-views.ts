@@ -1,6 +1,6 @@
 import type { TelegramInlineButton } from "../lib/telegram";
 import { listDiagnostics } from "../lib/diagnostics";
-import { managementRead } from "./management";
+import { managementPing } from "./management";
 import { listDevices, listUsers } from "./staff";
 import { listLoginCodes } from "./otp-login";
 import { listManagementEvents } from "./management-events";
@@ -244,11 +244,7 @@ async function recheckDiagnosticAuthority(
   context: BotContext,
 ): Promise<string | null> {
   try {
-    await managementRead(
-      context.db,
-      botManagementActor(context),
-      async () => undefined,
-    );
+    await managementPing(context.db, botManagementActor(context));
     return null;
   } catch (error) {
     if (error instanceof AuthorizationError || error instanceof AuthFlowError)

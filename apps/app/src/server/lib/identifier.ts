@@ -6,7 +6,7 @@ import { normalizePhone } from "./phone";
  */
 type IdentifierType = "phone" | "email";
 
-export type Identifier = {
+type Identifier = {
   type: IdentifierType;
   value: string;
 };

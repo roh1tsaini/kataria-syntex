@@ -9,9 +9,6 @@ describe("stock action operation references", () => {
     expect(() => readStockOperationReference(new Headers())).toThrow(
       "operation_invalid",
     );
-    expect(
-      readStockOperationReference(new Headers(), { required: false }),
-    ).toBeNull();
   });
 
   test("keeps the caller's exact reference for a retry", () => {
@@ -36,9 +33,6 @@ describe("stock action operation references", () => {
       expect(() => readStockOperationReference(headers)).toThrow(
         "operation_invalid",
       );
-      expect(() =>
-        readStockOperationReference(headers, { required: false }),
-      ).toThrow("operation_invalid");
     },
   );
 });

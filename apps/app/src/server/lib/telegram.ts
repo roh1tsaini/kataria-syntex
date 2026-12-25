@@ -330,7 +330,7 @@ export async function sendPrivateGroupMessage(
   }
 }
 
-export type LoginCodeAudience = "owner" | "user";
+type LoginCodeAudience = "owner" | "user";
 
 /**
  * The one delivery router for sign-in codes. The configured owner's code goes

@@ -10,6 +10,7 @@ import {
   maintainDiagnostics,
   recordDiagnostic,
 } from "./diagnostics";
+import { diagnosticRoute } from "./diagnostic-alert";
 
 const sample = {
   code: "client_error",
@@ -109,6 +110,38 @@ describe("private diagnostics", () => {
       clientDiagnosticSchema.safeParse({ ...sample, frames: ["db.ts:10:1"] })
         .success,
     ).toBe(false);
+  });
+  test("diagnostic routes cover every production API area and module frames", () => {
+    const error = new Error("boom");
+    error.stack =
+      "Error: boom\n at save (apps/app/src/server/modules/challan-drafts.ts:12:3)\n at write (apps/app/src/server/lib/bulk-write.ts:4:5)";
+    expect(diagnosticFrames(error)).toEqual([
+      "challan-drafts.ts:12:3",
+      "bulk-write.ts:4:5",
+    ]);
+    expect(diagnosticRoute("/api/job-work/sends")).toBe("/api/job-work");
+    expect(diagnosticRoute("/api/overview")).toBe("/api/overview");
+    expect(diagnosticRoute("/api/search")).toBe("/api/search");
+    expect(diagnosticRoute("/api/analysis")).toBe("/api/analysis");
+    expect(diagnosticRoute("/api/recycle-bin")).toBe("/api/recycle-bin");
+    expect(diagnosticRoute("/api/diagnostics")).toBe("/api/diagnostics");
+    expect(diagnosticRoute("/api/telegram/webhook")).toBe("/api/telegram");
+    expect(diagnosticRoute("/api/unknown")).toBe("unknown");
+    for (const route of [
+      "/job-work",
+      "/analysis",
+      "/recycle-bin",
+      "/api/job-work",
+      "/api/overview",
+      "/api/search",
+      "/api/analysis",
+      "/api/recycle-bin",
+      "/api/diagnostics",
+      "/api/telegram",
+    ] as const)
+      expect(
+        clientDiagnosticSchema.safeParse({ ...sample, route }).success,
+      ).toBe(true);
   });
   test("distinct concurrent reports cannot overrun the final daily admissions", async () => {
     const db = await setup();

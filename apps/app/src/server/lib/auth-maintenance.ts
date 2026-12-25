@@ -7,91 +7,111 @@ import {
 } from "../db/schema";
 import { changedRows, type Db } from "./db";
 
+async function cleanupLoginCodes(db: Db, cutoff: string): Promise<number> {
+  const rows = await db
+    .select({ id: loginCodes.id })
+    .from(loginCodes)
+    .where(lte(loginCodes.expiresAt, cutoff))
+    .orderBy(asc(loginCodes.expiresAt), asc(loginCodes.id))
+    .limit(100);
+  if (!rows.length) return 0;
+  return changedRows(
+    await db.delete(loginCodes).where(
+      and(
+        lte(loginCodes.expiresAt, cutoff),
+        inArray(
+          loginCodes.id,
+          rows.map((row) => row.id),
+        ),
+      ),
+    ),
+  );
+}
+
+async function cleanupTelegramActions(db: Db, cutoff: string): Promise<number> {
+  const rows = await db
+    .select({ nonce: telegramPendingActions.nonce })
+    .from(telegramPendingActions)
+    .where(lte(telegramPendingActions.expiresAt, cutoff))
+    .orderBy(
+      asc(telegramPendingActions.expiresAt),
+      asc(telegramPendingActions.nonce),
+    )
+    .limit(100);
+  if (!rows.length) return 0;
+  return changedRows(
+    await db.delete(telegramPendingActions).where(
+      and(
+        lte(telegramPendingActions.expiresAt, cutoff),
+        inArray(
+          telegramPendingActions.nonce,
+          rows.map((row) => row.nonce),
+        ),
+      ),
+    ),
+  );
+}
+
+async function cleanupQrLogins(db: Db, cutoff: string): Promise<number> {
+  const rows = await db
+    .select({ id: qrLogins.id })
+    .from(qrLogins)
+    .where(lte(qrLogins.expiresAt, cutoff))
+    .orderBy(asc(qrLogins.expiresAt), asc(qrLogins.id))
+    .limit(100);
+  if (!rows.length) return 0;
+  return changedRows(
+    await db.delete(qrLogins).where(
+      and(
+        lte(qrLogins.expiresAt, cutoff),
+        inArray(
+          qrLogins.id,
+          rows.map((row) => row.id),
+        ),
+      ),
+    ),
+  );
+}
+
+async function cleanupRateLimits(db: Db, cutoff: string): Promise<number> {
+  const rows = await db
+    .select({ key: rateLimits.key })
+    .from(rateLimits)
+    .where(lte(rateLimits.windowStart, cutoff))
+    .orderBy(asc(rateLimits.windowStart), asc(rateLimits.key))
+    .limit(100);
+  if (!rows.length) return 0;
+  return changedRows(
+    await db.delete(rateLimits).where(
+      and(
+        lte(rateLimits.windowStart, cutoff),
+        inArray(
+          rateLimits.key,
+          rows.map((row) => row.key),
+        ),
+      ),
+    ),
+  );
+}
+
 /** Scheduled indexed batches only; public login/poll requests never perform cleanup scans. */
 export async function cleanupAuthState(db: Db, now = new Date()) {
   const at = now.toISOString();
   const oldWindow = new Date(now.getTime() - 86_400_000).toISOString();
   // Keep expired login challenges through the account request-budget window.
   const loginCutoff = new Date(now.getTime() - 15 * 60_000).toISOString();
-  const loginRequests = await db
-    .select({ id: loginCodes.id })
-    .from(loginCodes)
-    .where(lte(loginCodes.expiresAt, loginCutoff))
-    .orderBy(asc(loginCodes.expiresAt), asc(loginCodes.id))
-    .limit(100);
-  let deletedLoginCodes = 0;
-  if (loginRequests.length)
-    deletedLoginCodes = changedRows(
-      await db.delete(loginCodes).where(
-        and(
-          lte(loginCodes.expiresAt, loginCutoff),
-          inArray(
-            loginCodes.id,
-            loginRequests.map((row) => row.id),
-          ),
-        ),
-      ),
-    );
-  const proposals = await db
-    .select({ nonce: telegramPendingActions.nonce })
-    .from(telegramPendingActions)
-    .where(lte(telegramPendingActions.expiresAt, loginCutoff))
-    .orderBy(
-      asc(telegramPendingActions.expiresAt),
-      asc(telegramPendingActions.nonce),
-    )
-    .limit(100);
-  let deletedTelegramActions = 0;
-  if (proposals.length)
-    deletedTelegramActions = changedRows(
-      await db.delete(telegramPendingActions).where(
-        and(
-          lte(telegramPendingActions.expiresAt, loginCutoff),
-          inArray(
-            telegramPendingActions.nonce,
-            proposals.map((row) => row.nonce),
-          ),
-        ),
-      ),
-    );
-  const requests = await db
-    .select({ id: qrLogins.id })
-    .from(qrLogins)
-    .where(lte(qrLogins.expiresAt, at))
-    .orderBy(asc(qrLogins.expiresAt), asc(qrLogins.id))
-    .limit(100);
-  let deletedRequests = 0;
-  if (requests.length)
-    deletedRequests = changedRows(
-      await db.delete(qrLogins).where(
-        and(
-          lte(qrLogins.expiresAt, at),
-          inArray(
-            qrLogins.id,
-            requests.map((row) => row.id),
-          ),
-        ),
-      ),
-    );
-  const windows = await db
-    .select({ key: rateLimits.key })
-    .from(rateLimits)
-    .where(lte(rateLimits.windowStart, oldWindow))
-    .orderBy(asc(rateLimits.windowStart), asc(rateLimits.key))
-    .limit(100);
-  let deletedWindows = 0;
-  if (windows.length)
-    deletedWindows = changedRows(
-      await db.delete(rateLimits).where(
-        and(
-          lte(rateLimits.windowStart, oldWindow),
-          inArray(
-            rateLimits.key,
-            windows.map((row) => row.key),
-          ),
-        ),
-      ),
-    );
+  // The four tables are independent, so their bounded batches run together.
+  const [
+    deletedLoginCodes,
+    deletedTelegramActions,
+    deletedRequests,
+    deletedWindows,
+  ] = await Promise.all([
+    cleanupLoginCodes(db, loginCutoff),
+    cleanupTelegramActions(db, loginCutoff),
+    cleanupQrLogins(db, at),
+    cleanupRateLimits(db, oldWindow),
+  ]);
   return {
     deletedLoginCodes,
     deletedTelegramActions,

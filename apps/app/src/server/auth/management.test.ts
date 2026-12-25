@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { managementMutation, managementRead } from "./management";
+import { users } from "../db/schema";
 import {
   createTelegramActor,
   type TelegramAuthorityEnvironment,
@@ -191,8 +192,8 @@ describe("shared management authority", () => {
     expect(writes).toBe(0);
     fixture.done();
   });
-  test("non-owner Telegram users are rejected before any transaction work", async () => {
-    const fixture = database([begin, rollback]);
+  test("non-owner Telegram users are rejected before any database read", async () => {
+    const fixture = database([]);
     await expect(
       managementRead(
         fixture.db,
@@ -211,6 +212,19 @@ describe("shared management authority", () => {
         async () => undefined,
       ),
     ).rejects.toBeInstanceOf(AuthorizationError);
+    fixture.done();
+  });
+  test("management reads run as plain reads without a transaction or user lock", async () => {
+    const fixture = database([
+      { query: /^select `id` from `users` limit 1$/, row: { id: userId } },
+    ]);
+    await expect(
+      managementRead(
+        fixture.db,
+        { source: "telegram", env, telegram: telegramActor() },
+        async (readDb) => readDb.select({ id: users.id }).from(users).limit(1),
+      ),
+    ).resolves.toEqual([{ id: userId }]);
     fixture.done();
   });
   test("domain failure rolls back confirmation consumption and writes no success audit", async () => {

@@ -43,7 +43,7 @@ const START_MAX_PER_WINDOW = 5;
 type LoginKind = "owner" | "user" | "unknown";
 type LoginProof = { requestId: string; claimSecret: string };
 
-export type LoginDelivery =
+type LoginDelivery =
   | { kind: "owner"; otp: string; expiresAt: string }
   | {
       kind: "user";
@@ -53,21 +53,21 @@ export type LoginDelivery =
       expiresAt: string;
     };
 
-export type StartLoginResult = {
+type StartLoginResult = {
   requestId: string;
   expiresAt: string;
   /** Set only when a code was minted for a real account; null for unknown identifiers. */
   notification: LoginDelivery | null;
 };
 
-export type ClaimLoginResult = {
+type ClaimLoginResult = {
   userId: string;
   name: string;
   newDevice: boolean;
   session: { token: string };
 };
 
-export type ActiveLoginCode = {
+type ActiveLoginCode = {
   requestId: string;
   userId: string;
   name: string;
@@ -77,7 +77,7 @@ export type ActiveLoginCode = {
   expiresAt: string;
 };
 
-export type LoginCodesPage = {
+type LoginCodesPage = {
   codes: ActiveLoginCode[];
   nextCursor: string | null;
 };

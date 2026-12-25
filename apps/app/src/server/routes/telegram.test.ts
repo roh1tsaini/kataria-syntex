@@ -163,6 +163,21 @@ function post(body: unknown, secret = env.TELEGRAM_WEBHOOK_SECRET ?? "") {
   );
 }
 
+function postApi(body: unknown, secret = env.TELEGRAM_WEBHOOK_SECRET ?? "") {
+  return app.request(
+    "http://localhost/api/telegram/webhook",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Bot-Api-Secret-Token": secret,
+      },
+      body: JSON.stringify(body),
+    },
+    env,
+  );
+}
+
 function pendingRow(options: {
   nonce: string;
   actionKind: string;
@@ -208,7 +223,7 @@ describe("Telegram webhook administration", () => {
 
   test("rejects a wrong webhook secret before any database or provider request", async () => {
     const fixture = providerAndDatabase([]);
-    expect((await post(message("/help"), "wrong")).status).toBe(401);
+    expect((await postApi(message("/help"), "wrong")).status).toBe(401);
     expect(fixture.calls).toHaveLength(0);
     fixture.done();
   });
@@ -309,7 +324,6 @@ describe("Telegram webhook administration", () => {
         },
       },
       commit,
-      { query: /from `telegram_pending_actions`/, row: pending },
       { query: /from `telegram_pending_actions`/, row: pending },
       begin,
       { query: /from `telegram_pending_actions`/, row: pending },
@@ -414,7 +428,6 @@ describe("Telegram webhook administration", () => {
         },
       },
       commit,
-      { query: /from `telegram_pending_actions`/, row: pending },
       { query: /from `telegram_pending_actions`/, row: pending },
       begin,
       { query: /from `telegram_pending_actions`/, row: pending },

@@ -39,7 +39,7 @@ export const telegramPendingActions = mysqlTable(
   ],
 );
 
-export const TELEGRAM_ACTION_KINDS = [
+const TELEGRAM_ACTION_KINDS = [
   "user.create",
   "user.update",
   "user.reset",

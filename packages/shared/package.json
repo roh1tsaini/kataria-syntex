@@ -21,7 +21,6 @@
     "./errors": "./src/errors.ts",
     "./format": "./src/format.ts",
     "./master-kinds": "./src/master-kinds.ts",
-    "./master-normalize": "./src/master-normalize.ts",
     "./masters": "./src/masters.ts",
     "./next-path": "./src/next-path.ts",
     "./orders": "./src/orders.ts",

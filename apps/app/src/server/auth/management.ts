@@ -1,5 +1,6 @@
-import type { Database, Transaction } from "../lib/db";
+import type { Database, Db, Transaction } from "../lib/db";
 import { managementEvents } from "../db/management-events";
+import { users } from "../db/schema";
 import {
   consumeTelegramPendingAction,
   type TelegramActionInput,
@@ -22,14 +23,26 @@ export type TelegramManagementActor = Readonly<{
 }>;
 export type ManagementActor = TelegramManagementActor;
 
-export type ManagementAuthority = Readonly<{
+type ManagementAuthority = Readonly<{
   actorId: string;
   actorReference: string;
   primaryOwner: boolean;
   users: ReadonlyMap<string, LockedUser>;
 }>;
 
-/** Management reads and writes run only for the configured private-chat owner. */
+function authorityFrom(
+  authority: { actorId: string; primaryOwner: boolean },
+  users: ReadonlyMap<string, LockedUser> = new Map(),
+): ManagementAuthority {
+  return {
+    actorId: authority.actorId,
+    actorReference: `telegram:${authority.actorId}`,
+    primaryOwner: authority.primaryOwner,
+    users,
+  };
+}
+
+/** Management writes run only for the configured private-chat owner and lock their target. */
 async function lockManagementAuthority(
   tx: Transaction,
   actor: ManagementActor,
@@ -41,29 +54,32 @@ async function lockManagementAuthority(
     actor.telegram,
     { lock: true },
   );
-  const users = targetUserId
+  const locked = targetUserId
     ? await lockUsers(tx, [targetUserId])
     : new Map<string, LockedUser>();
-  return {
-    actorId: authority.actorId,
-    actorReference: `telegram:${authority.actorId}`,
-    primaryOwner: authority.primaryOwner,
-    users,
-  };
+  return authorityFrom(authority, locked);
 }
 
 export async function managementRead<T>(
   db: Database,
   actor: ManagementActor,
-  read: (tx: Transaction, authority: ManagementAuthority) => Promise<T>,
-  targetUserId?: string,
+  read: (db: Db, authority: ManagementAuthority) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) =>
-    read(tx, await lockManagementAuthority(tx, actor, targetUserId)),
-  );
+  const authority = await authorizeTelegramAdmin(db, actor.env, actor.telegram);
+  return read(db, authorityFrom(authority));
 }
 
-export type ManagementEventEntry = Readonly<{
+/** Read-only reachability check for the configured private-chat owner. */
+export async function managementPing(
+  db: Database,
+  actor: ManagementActor,
+): Promise<void> {
+  await managementRead(db, actor, async (readDb) => {
+    await readDb.select({ id: users.id }).from(users).limit(1);
+  });
+}
+
+type ManagementEventEntry = Readonly<{
   actorId: string;
   action: TelegramActionKind;
   subjectId: string;
@@ -71,7 +87,7 @@ export type ManagementEventEntry = Readonly<{
 }>;
 
 /** Writes non-secret management audit rows; never accepts or stores codes or credentials. */
-export async function recordManagementEvents(
+async function recordManagementEvents(
   tx: Transaction,
   entries: readonly ManagementEventEntry[],
 ): Promise<void> {

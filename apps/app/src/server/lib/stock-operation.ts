@@ -43,13 +43,19 @@ type StockOperationIntent = {
 function canonical(value: unknown): string {
   const seen = new Set<object>();
   let nodes = 0;
+  let bytes = 0;
+  function add(text: string): string {
+    bytes += encoder.encode(text).byteLength;
+    if (bytes > MAX_BYTES) throw new OperationError("operation_invalid");
+    return text;
+  }
   function visit(item: unknown, depth: number): string {
     if (++nodes > 20000 || depth > 32)
       throw new OperationError("operation_invalid");
     if (item === null || typeof item === "boolean" || typeof item === "string")
-      return JSON.stringify(item);
+      return add(JSON.stringify(item));
     if (typeof item === "number" && Number.isFinite(item))
-      return JSON.stringify(item);
+      return add(JSON.stringify(item));
     if (typeof item !== "object" || seen.has(item))
       throw new OperationError("operation_invalid");
     seen.add(item);
@@ -63,7 +69,13 @@ function canonical(value: unknown): string {
         )
       )
         throw new OperationError("operation_invalid");
-      result = `[${item.map((v) => visit(v, depth + 1)).join(",")}]`;
+      add("[");
+      const parts = item.map((v, index) => {
+        if (index > 0) add(",");
+        return visit(v, depth + 1);
+      });
+      add("]");
+      result = `[${parts.join(",")}]`;
     } else {
       if (
         Object.getPrototypeOf(item) !== Object.prototype &&
@@ -76,23 +88,22 @@ function canonical(value: unknown): string {
         Object.values(descriptors).some((d) => !d.enumerable || !("value" in d))
       )
         throw new OperationError("operation_invalid");
-      result = `{${Object.keys(descriptors)
+      add("{");
+      const parts = Object.keys(descriptors)
         .sort()
-        .map(
-          (key) =>
-            `${JSON.stringify(key)}:${visit(descriptors[key].value, depth + 1)}`,
-        )
-        .join(",")}}`;
+        .map((key, index) => {
+          if (index > 0) add(",");
+          const encodedKey = add(JSON.stringify(key));
+          add(":");
+          return `${encodedKey}:${visit(descriptors[key].value, depth + 1)}`;
+        });
+      add("}");
+      result = `{${parts.join(",")}}`;
     }
     seen.delete(item);
-    if (encoder.encode(result).byteLength > MAX_BYTES)
-      throw new OperationError("operation_invalid");
     return result;
   }
-  const result = visit(value, 0);
-  if (encoder.encode(result).byteLength > MAX_BYTES)
-    throw new OperationError("operation_invalid");
-  return result;
+  return visit(value, 0);
 }
 function metadata(userId: string, id: string) {
   if (
