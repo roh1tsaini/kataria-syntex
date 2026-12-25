@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -110,4 +111,122 @@ interface ThreadsApi {
         @Query("company") company: String,
         @Query("revision") revision: Int,
     )
+
+    @GET("api/orders/options")
+    suspend fun orderOptions(
+        @Query("company") company: String,
+        @Query("status") status: String? = null,
+        @Query("party") party: String? = null,
+        @Query("denier") denier: String? = null,
+        @Query("q") q: String? = null,
+        @Query("beforeDate") beforeDate: String? = null,
+        @Query("beforeId") beforeId: String? = null,
+        @Query("beforeValue") beforeValue: String? = null,
+        @Query("edge") edge: String? = null,
+        @Query("sort") sort: String = "date",
+        @Query("direction") direction: String = "desc",
+    ): OrderOptionsPageResponse
+
+    @GET("api/orders/duplicate-check")
+    suspend fun orderDuplicateCheck(
+        @Query("company") company: String,
+        @Query("partyId") partyId: String,
+        @Query("date") date: String,
+        @Query("exclude") exclude: String? = null,
+    ): OrderDuplicateCheckResponse
+
+    @POST("api/orders")
+    suspend fun createOrder(@Body body: JsonObject): OrderEnvelopeResponse
+
+    @PUT("api/orders/{id}")
+    suspend fun updateOrder(
+        @Path("id") id: String,
+        @Query("company") company: String,
+        @Body body: JsonObject,
+    ): OrderEnvelopeResponse
+
+    @GET("api/job-work/sends")
+    suspend fun jobWorkSends(
+        @Query("company") company: String,
+        @Query("q") q: String? = null,
+        @Query("first") first: String? = null,
+        @Query("last") last: String? = null,
+        @Query("jobWorker") jobWorker: String? = null,
+        @Query("pendingOnly") pendingOnly: String? = null,
+        @Query("sort") sort: String = "date",
+        @Query("direction") direction: String = "desc",
+        @Query("cursor") cursor: String? = null,
+    ): JobWorkSendPageResponse
+
+    @GET("api/job-work/sends/{id}")
+    suspend fun jobWorkSend(
+        @Path("id") id: String,
+        @Query("company") company: String,
+    ): JobWorkSendDetailResponse
+
+    @POST("api/job-work/sends")
+    suspend fun createJobWorkSend(@Body body: JsonObject): OperationSaveResponse
+
+    @PUT("api/job-work/sends/{id}")
+    suspend fun updateJobWorkSend(
+        @Path("id") id: String,
+        @Body body: JsonObject,
+    ): OperationSaveResponse
+
+    @HTTP(method = "DELETE", path = "api/job-work/sends/{id}", hasBody = true)
+    suspend fun deleteJobWorkSend(
+        @Path("id") id: String,
+        @Query("company") company: String,
+        @Body body: JsonObject,
+    )
+
+    @POST("api/job-work/sends/{id}/close")
+    suspend fun closeJobWorkSend(
+        @Path("id") id: String,
+        @Query("company") company: String,
+        @Body body: JsonObject,
+    ): OperationIdResponse
+
+    @GET("api/job-work/receives")
+    suspend fun jobWorkReceives(
+        @Query("company") company: String,
+        @Query("q") q: String? = null,
+        @Query("first") first: String? = null,
+        @Query("last") last: String? = null,
+        @Query("jobWorker") jobWorker: String? = null,
+        @Query("sort") sort: String = "date",
+        @Query("direction") direction: String = "desc",
+        @Query("cursor") cursor: String? = null,
+    ): JobWorkReceivePageResponse
+
+    @GET("api/job-work/receives/{id}")
+    suspend fun jobWorkReceive(
+        @Path("id") id: String,
+        @Query("company") company: String,
+    ): JobWorkReceiveDetailResponse
+
+    @POST("api/job-work/receives")
+    suspend fun createJobWorkReceive(@Body body: JsonObject): OperationSaveResponse
+
+    @PUT("api/job-work/receives/{id}")
+    suspend fun updateJobWorkReceive(
+        @Path("id") id: String,
+        @Body body: JsonObject,
+    ): OperationSaveResponse
+
+    @HTTP(method = "DELETE", path = "api/job-work/receives/{id}", hasBody = true)
+    suspend fun deleteJobWorkReceive(
+        @Path("id") id: String,
+        @Query("company") company: String,
+        @Body body: JsonObject,
+    )
+
+    @GET("api/challans/series-settings")
+    suspend fun seriesSettings(
+        @Query("company") company: String,
+        @Query("date") date: String? = null,
+    ): SeriesSettingsResponse
+
+    @PUT("api/challans/series-settings")
+    suspend fun saveSeriesSettings(@Body body: JsonObject): SeriesSettingsResponse
 }

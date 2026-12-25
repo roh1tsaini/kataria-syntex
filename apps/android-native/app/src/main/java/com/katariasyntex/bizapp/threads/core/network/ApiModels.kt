@@ -293,6 +293,28 @@ data class OverviewSummaryDto(
 )
 
 @Serializable
+data class TareItemSnapshotDto(
+    val id: String,
+    val label: String = "",
+    val weightKg: Double = 0.0,
+    val appliesTo: String = "cone",
+)
+
+@Serializable
+data class JobWorkSendRowDto(
+    val key: String = "",
+    val boxNo: String = "",
+    val lotNo: String = "",
+    val denier: String = "",
+    val colorId: String? = null,
+    val colorLabel: String = "",
+    val bags: String = "",
+    val cones: String = "",
+    val grossKg: String = "",
+    val lessKg: String = "",
+)
+
+@Serializable
 data class JobWorkSendRecordDto(
     val id: String,
     val companyId: String = "",
@@ -302,8 +324,16 @@ data class JobWorkSendRecordDto(
     val jobWorkerName: String = "",
     val orderId: String? = null,
     val orderNo: String? = null,
+    val deliveryLocationId: String? = null,
+    val deliveryLocationLabel: String = "",
     val remarks: String? = null,
+    val closedManually: Boolean = false,
+    val rows: List<JobWorkSendRowDto> = emptyList(),
+    val revision: Int = 1,
+    val updatedAt: String = "",
     val sendNo: String = "",
+    val financialYear: String = "",
+    val reason: String = "",
     val totalRows: Int = 0,
     val totalBags: Int = 0,
     val totalCones: Int = 0,
@@ -315,6 +345,177 @@ data class JobWorkSendRecordDto(
     val receivedCones: Int? = null,
     val pendingKg: Double? = null,
     val pendingStatus: String? = null,
+)
+
+@Serializable
+data class SendLinkDto(
+    val sendId: String,
+    val sendNo: String = "",
+)
+
+@Serializable
+data class JobWorkReceiveRowDto(
+    val key: String = "",
+    val boxNo: String = "",
+    val lotNo: String = "",
+    val denier: String = "",
+    val colorId: String? = null,
+    val colorLabel: String = "",
+    val bags: String = "",
+    val cones: String = "",
+    val grossKg: String = "",
+    val baseTareKg: String = "",
+    val lessKg: String? = null,
+    val isReject: Boolean = false,
+    val rejectNote: String = "",
+)
+
+@Serializable
+data class JobWorkReceiveRecordDto(
+    val id: String,
+    val companyId: String = "",
+    val date: String = "",
+    val jobWorkerId: String = "",
+    val jobWorkerName: String = "",
+    val workerChallanNo: String = "",
+    val orderId: String? = null,
+    val orderNo: String? = null,
+    val deliveryLocationId: String? = null,
+    val deliveryLocationLabel: String = "",
+    val sendLinks: List<SendLinkDto> = emptyList(),
+    val closeLinkedSends: Boolean = false,
+    val tareItems: List<TareItemSnapshotDto> = emptyList(),
+    val remarks: String? = null,
+    val rows: List<JobWorkReceiveRowDto> = emptyList(),
+    val revision: Int = 1,
+    val updatedAt: String = "",
+    val receiveNo: String = "",
+    val financialYear: String = "",
+    val reason: String = "",
+    val totalRows: Int = 0,
+    val totalBags: Int = 0,
+    val totalCones: Int = 0,
+    val totalGoodKg: Double = 0.0,
+    val totalRejectKg: Double = 0.0,
+    val totalGrossKg: Double = 0.0,
+    val totalLessKg: Double = 0.0,
+    val totalNetKg: Double = 0.0,
+)
+
+@Serializable
+data class OperationCursorDto(
+    val scope: String = "",
+    val id: String = "",
+    val date: String = "",
+    val value: JsonElement? = null,
+)
+
+@Serializable
+data class JobWorkSendSummaryDto(
+    val total: Int = 0,
+    val count: Int = 0,
+    val totalRows: Int = 0,
+    val totalNetKg: Double = 0.0,
+    val pendingKg: Double = 0.0,
+)
+
+@Serializable
+data class JobWorkReceiveSummaryDto(
+    val total: Int = 0,
+    val count: Int = 0,
+    val totalRows: Int = 0,
+    val totalNetKg: Double = 0.0,
+    val totalGoodKg: Double = 0.0,
+    val totalRejectKg: Double = 0.0,
+)
+
+@Serializable
+data class JobWorkSendPageResponse(
+    val records: List<JobWorkSendRecordDto> = emptyList(),
+    val summary: JobWorkSendSummaryDto = JobWorkSendSummaryDto(),
+    val next: OperationCursorDto? = null,
+)
+
+@Serializable
+data class JobWorkReceivePageResponse(
+    val records: List<JobWorkReceiveRecordDto> = emptyList(),
+    val summary: JobWorkReceiveSummaryDto = JobWorkReceiveSummaryDto(),
+    val next: OperationCursorDto? = null,
+)
+
+@Serializable
+data class JobWorkSendDetailResponse(
+    val record: JobWorkSendRecordDto,
+)
+
+@Serializable
+data class JobWorkReceiveDetailResponse(
+    val record: JobWorkReceiveRecordDto,
+    val linkedSendSentKg: Double? = null,
+    val linkedSendCumulativeReceivedKg: Double? = null,
+)
+
+@Serializable
+data class OperationSaveResponse(val id: String = "")
+
+@Serializable
+data class OperationIdResponse(val id: String = "")
+
+@Serializable
+data class OrderOptionFirstLineDto(
+    val denier: String = "",
+    val colorId: String? = null,
+)
+
+@Serializable
+data class OrderOptionDto(
+    val id: String,
+    val number: Int = 0,
+    val partyId: String = "",
+    val partyName: String = "",
+    val firstLine: OrderOptionFirstLineDto? = null,
+)
+
+@Serializable
+data class OrderOptionsPageResponse(
+    val orders: List<OrderOptionDto> = emptyList(),
+    val nextCursor: OrderCursorDto? = null,
+    val prevCursor: OrderCursorDto? = null,
+)
+
+@Serializable
+data class OrderDuplicateMatchDto(
+    val orderId: String,
+    val orderNumber: Int = 0,
+    val date: String = "",
+    val denier: String = "",
+    val colorId: String? = null,
+    val colorName: String? = null,
+    val status: String = "open",
+)
+
+@Serializable
+data class OrderDuplicateCheckResponse(
+    val matches: List<OrderDuplicateMatchDto> = emptyList(),
+)
+
+@Serializable
+data class ChallanSeriesSettingDto(
+    val series: String = "",
+    val challanType: String? = null,
+    val label: String = "",
+    val terms: String = "",
+    val prefix: String? = null,
+    val suffix: String = "",
+    val isCustom: Boolean = false,
+    val resetOnFinancialYear: Boolean = false,
+    val financialYear: String = "",
+    val nextNumber: String = "",
+)
+
+@Serializable
+data class SeriesSettingsResponse(
+    val settings: List<ChallanSeriesSettingDto> = emptyList(),
 )
 
 @Serializable

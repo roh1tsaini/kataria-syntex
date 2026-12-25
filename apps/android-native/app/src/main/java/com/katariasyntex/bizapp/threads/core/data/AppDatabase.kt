@@ -37,6 +37,34 @@ data class MastersCacheEntity(
     val updatedAt: Long,
 )
 
+@Entity(tableName = "job_work_sends_cache")
+data class JobWorkSendsCacheEntity(
+    @PrimaryKey val companyId: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "job_work_receives_cache")
+data class JobWorkReceivesCacheEntity(
+    @PrimaryKey val companyId: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "job_work_detail_cache")
+data class JobWorkDetailCacheEntity(
+    @PrimaryKey val cacheKey: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "series_settings_cache")
+data class SeriesSettingsCacheEntity(
+    @PrimaryKey val companyId: String,
+    val payload: String,
+    val updatedAt: Long,
+)
+
 @Dao
 interface CacheDao {
     @Query("SELECT * FROM overview_cache WHERE companyId = :companyId")
@@ -74,6 +102,42 @@ interface CacheDao {
 
     @Query("DELETE FROM masters_cache WHERE cacheKey = :cacheKey")
     suspend fun deleteMasterCache(cacheKey: String)
+
+    @Query("SELECT * FROM job_work_sends_cache WHERE companyId = :companyId")
+    suspend fun jobWorkSends(companyId: String): JobWorkSendsCacheEntity?
+
+    @Upsert
+    suspend fun putJobWorkSends(entity: JobWorkSendsCacheEntity)
+
+    @Query("DELETE FROM job_work_sends_cache WHERE companyId = :companyId")
+    suspend fun deleteJobWorkSends(companyId: String)
+
+    @Query("SELECT * FROM job_work_receives_cache WHERE companyId = :companyId")
+    suspend fun jobWorkReceives(companyId: String): JobWorkReceivesCacheEntity?
+
+    @Upsert
+    suspend fun putJobWorkReceives(entity: JobWorkReceivesCacheEntity)
+
+    @Query("DELETE FROM job_work_receives_cache WHERE companyId = :companyId")
+    suspend fun deleteJobWorkReceives(companyId: String)
+
+    @Query("SELECT * FROM job_work_detail_cache WHERE cacheKey = :cacheKey")
+    suspend fun jobWorkDetail(cacheKey: String): JobWorkDetailCacheEntity?
+
+    @Upsert
+    suspend fun putJobWorkDetail(entity: JobWorkDetailCacheEntity)
+
+    @Query("DELETE FROM job_work_detail_cache WHERE cacheKey = :cacheKey")
+    suspend fun deleteJobWorkDetail(cacheKey: String)
+
+    @Query("SELECT * FROM series_settings_cache WHERE companyId = :companyId")
+    suspend fun seriesSettings(companyId: String): SeriesSettingsCacheEntity?
+
+    @Upsert
+    suspend fun putSeriesSettings(entity: SeriesSettingsCacheEntity)
+
+    @Query("DELETE FROM series_settings_cache WHERE companyId = :companyId")
+    suspend fun deleteSeriesSettings(companyId: String)
 }
 
 @Database(
@@ -82,8 +146,12 @@ interface CacheDao {
         OrdersCacheEntity::class,
         OrderDetailCacheEntity::class,
         MastersCacheEntity::class,
+        JobWorkSendsCacheEntity::class,
+        JobWorkReceivesCacheEntity::class,
+        JobWorkDetailCacheEntity::class,
+        SeriesSettingsCacheEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {

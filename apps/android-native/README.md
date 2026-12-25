@@ -1,12 +1,13 @@
 # threads. native Android app
 
-Native Android client for Kataria Syntex, built with Kotlin, Jetpack Compose and Material 3. This folder is the Phase 1 foundation: sign-in, app shell, Home, Orders, Masters, Settings and cached reads. It is separate from the Capacitor shell in `apps/android` and does not replace it yet.
+Native Android client for Kataria Syntex, built with Kotlin, Jetpack Compose and Material 3. Phase 1 built the foundation: sign-in, app shell, Home, Orders, Masters, Settings and cached reads. Phase 2 adds the new and edit order form, job work registers, forms and detail screens, and challan series settings. It is separate from the Capacitor shell in `apps/android` and does not replace it yet.
 
 ## Status
 
-- Phase 1 screens and data layer are built and compile into a debug APK.
+- Phase 1 and Phase 2 screens and data layer are built and compile into a debug APK.
 - Unit tests, the opt-in demo endpoint check, lint and the debug build run from Gradle.
 - Compose UI tests are written under `app/src/androidTest` and compile, but no emulator or physical device was attached to run them.
+- Print and share for job work and challans are not built yet.
 - Visual checks on a real phone, camera QR scanning on a device and release signing are still pending.
 
 ## Requirements
@@ -84,8 +85,8 @@ One activity (`MainActivity`) hosts a Compose navigation graph. Hilt provides de
 
 - The root gate shows the update screen on HTTP 426, a splash while the saved session is checked, the sign-in screen when signed out, and the shell when signed in.
 - Sign-in supports phone/email plus login code, QR sign-in from another device, and approving another device by scanning its QR code or entering its login code.
-- Reads fall back to Room cache when the network fails: overview, default order list, order detail, masters and companies. The shell shows an offline banner and screens offer retry.
-- Writes (order status, order delete, master create/update/delete, device revoke) require the network. There is no offline write queue in Phase 1.
+- Reads fall back to Room cache when the network fails: overview, default order list, order detail, masters, companies, default job work send and receive lists, job work details and challan series settings. The shell shows an offline banner and screens offer retry.
+- Writes (order create/update/status/delete, job work send and receive save/delete/close, challan series save, master create/update/delete, device revoke) require the network. There is no offline write queue yet.
 - A 401 clears the session and returns to sign-in. A 426 shows the update required screen with the minimum version.
 
 ### Screens
@@ -93,22 +94,31 @@ One activity (`MainActivity`) hosts a Compose navigation graph. Hilt provides de
 - **Sign in**: code sign-in, QR sign-in panel, theme menu.
 - **Shell**: phone bottom navigation with Home, Orders, Job work, Challans and a More sheet; wide navigation rail with every section; top bar with company switcher, search, calculator and overflow menu (Masters, Settings, Sign out).
 - **Home**: summary strip, Needs action, search, list and board views, order status sheet, pull to refresh, cached overview.
-- **Orders**: cursor pagination, search, status chips, filter and sort sheet, order cards, new order placeholder.
-- **Order detail**: status change sheet with confirmation and reason, delete with confirmation, progress, items and linked movements.
+- **Orders**: cursor pagination, search, status chips, filter and sort sheet, order cards, new order action.
+- **Order form**: new and edit order with order date, due date, party, delivery address, item lines (denier, color, job worker, target kg, target cones, notes), duplicate order warning, revision conflict reload and discard guard. Phone uses a row sheet with Add and next; wide shows inline item cards.
+- **Order detail**: status change sheet with confirmation and reason, edit order, delete with confirmation, progress, items and linked movements.
+- **Job work**: Sent and Received tabs, summary strip, search, filter and sort sheet (job worker, pending only, period or custom dates, sort), cards with row actions (Receive back, Close or Reopen, Delete), cursor pagination and pull to refresh.
+- **Job Work Challan form**: new and edit send with send date, due date, job worker, delivery address, order picker, rows (box, lot, denier, color, gross, tare, net, bags, cones), totals strip, remarks, change reason on edit and discard guard.
+- **Job Work Receive form**: new and edit receive with receive date, job worker, delivery address, worker challan number, order picker, linked pending sends, close linked sends with pending confirmation, tare items, rows with tare formula or override, reject marking and note, totals strip, remarks, change reason and discard guard.
+- **Job Work Challan detail**: summary with received and pending weights, rows, edit, receive back, close or reopen with pending warning, delete with confirmation.
+- **Job Work Receive detail**: over-receipt notice, summary with linked sends and tare items, rows with tare breakdown, edit and delete with confirmation.
+- **Challan series**: pick a series (DC1, CH1, JW1, JWR or custom), edit prefix, suffix, next number preview, 1 April reset and terms; add or remove a custom series before saving; save sends only changed series.
 - **Masters**: tabs for party, company, color, quality and tare item; cached list with local filter and sort; create, edit and delete forms with validation.
 - **Settings**: theme (System, Light, Dark), text size (12 to 20), active company, connected devices with revoke, sign in another device, sign out, version and about.
 - **Update required**: shown when the server requires a newer version.
-- **Coming soon**: Job work, Challans, Match & Analysis, Color recipes, Recycle bin, Search, Calculator and New order.
+- **Coming soon**: Challans, Match & Analysis, Color recipes, Recycle bin, Search and Calculator.
 
 ### API endpoints used
 
 - Auth: `POST api/auth/login/start`, `POST api/auth/login/claim`, `POST api/auth/qr/start`, `POST api/auth/qr/status`, `GET api/auth/qr/info`, `POST api/auth/qr/approve`, `GET api/auth/me`, `POST api/auth/logout`, `GET api/auth/devices`, `DELETE api/auth/devices/{id}`.
 - Companies and masters: `GET api/companies`, `GET api/parties`, `GET api/qualities`, `GET api/masters/{kind}`, `GET api/masters/{kind}/{id}`, `POST api/masters/{kind}`, `PUT api/masters/{kind}/{id}`, `DELETE api/masters/{kind}/{id}`.
-- Overview and orders: `GET api/overview`, `GET api/orders`, `GET api/orders/{id}`, `POST api/orders/{id}/status`, `DELETE api/orders/{id}`.
+- Overview and orders: `GET api/overview`, `GET api/orders`, `GET api/orders/{id}`, `POST api/orders/{id}/status`, `DELETE api/orders/{id}`, `GET api/orders/options`, `GET api/orders/duplicate-check`, `POST api/orders`, `PUT api/orders/{id}`.
+- Job work: `GET api/job-work/sends`, `GET api/job-work/sends/{id}`, `POST api/job-work/sends`, `PUT api/job-work/sends/{id}`, `DELETE api/job-work/sends/{id}`, `POST api/job-work/sends/{id}/close`, `GET api/job-work/receives`, `GET api/job-work/receives/{id}`, `POST api/job-work/receives`, `PUT api/job-work/receives/{id}`, `DELETE api/job-work/receives/{id}`.
+- Challan series: `GET api/challans/series-settings`, `PUT api/challans/series-settings`.
 
 ## Tests
 
-- `app/src/test`: JVM unit tests for the API client and error mapping, token store, session store, formatting, Home view model, Orders view model and the opt-in demo endpoint check.
+- `app/src/test`: JVM unit tests for the API client and error mapping, token store, session store, formatting, Home view model, Orders view model, Order form view model, Job work register view model, Job Work Challan and Receive form view models, Challan series view model, job work math, request body builders, new API endpoints and the opt-in demo endpoint check.
 - `app/src/androidTest`: Compose UI tests for shared components, the update screen and the order status sheet. They compile here but need a device or emulator to run.
 - The demo endpoint check is skipped unless `THREADS_DEMO_URL` is set, so no demo URL or token is stored in the repository:
 
@@ -125,11 +135,21 @@ THREADS_DEMO_URL=https://instabox-agent67.tail7ba5e5.ts.net:10000 ./gradlew :app
 - Room cache for reads, offline banner and retry.
 - Unit tests, Compose UI test sources, lint configuration and debug build.
 
+## Built in Phase 2
+
+- New and edit order form with duplicate warning, revision conflict reload and discard guard.
+- Job work register with Sent and Received tabs, search, filters, sort, pagination and row actions.
+- Job Work Challan and Job Work Receive forms with row sheets, tare formula or override, linked sends, close with pending confirmation and change reason.
+- Job Work Challan and Job Work Receive detail screens.
+- Challan series settings with custom series, prefix and suffix preview, 1 April reset and terms.
+- Room cache for job work lists, details and series settings; unit tests for the new view models, math, bodies and endpoints; demo endpoint check extended to the new endpoints.
+
 ## Next phases
 
-- Job work, Challans, Match & Analysis, Color recipes, Recycle bin, Search, Calculator and New order.
+- Print and share for job work and challans.
+- Challans, Match & Analysis, Color recipes, Recycle bin, Search and Calculator.
 - Offline write queue and conflict handling for edits made without a connection.
-- Photo and document attachments, printing and sharing.
+- Photo and document attachments.
 - Push notifications and background sync.
 - Real-device checks for camera scanning, motion, install and layout.
 - Release signing, store listing and a staged switch from the Capacitor shell.

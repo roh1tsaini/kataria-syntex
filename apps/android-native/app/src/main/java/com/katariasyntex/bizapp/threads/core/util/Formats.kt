@@ -76,6 +76,9 @@ object Formats {
         return groupIndian(raw)
     }
 
+    fun fmtCount(count: Int, one: String, many: String): String =
+        "${fmtInt(count)}\u00A0${if (count == 1) one else many}"
+
     private fun groupIndian(raw: String): String {
         val negative = raw.startsWith("-")
         val body = if (negative) raw.substring(1) else raw
@@ -163,5 +166,20 @@ object Formats {
         val calendar = Calendar.getInstance()
         val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         return format.format(calendar.time)
+    }
+
+    fun isoDayToUtcMillis(iso: String?): Long? {
+        if (iso.isNullOrBlank() || !dateOnlyPattern.matches(iso.trim())) return null
+        val parts = iso.trim().split("-")
+        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US)
+        calendar.clear()
+        calendar.set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt(), 0, 0, 0)
+        return calendar.timeInMillis
+    }
+
+    fun utcMillisToIsoDay(millis: Long): String {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        return format.format(Date(millis))
     }
 }

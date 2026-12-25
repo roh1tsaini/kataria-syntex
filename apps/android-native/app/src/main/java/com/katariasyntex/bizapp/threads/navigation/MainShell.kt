@@ -81,9 +81,16 @@ import com.katariasyntex.bizapp.threads.core.network.AuthUserDto
 import com.katariasyntex.bizapp.threads.core.network.MasterRecordDto
 import com.katariasyntex.bizapp.threads.feature.auth.ScanApproveScreen
 import com.katariasyntex.bizapp.threads.feature.home.HomeScreen
+import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkReceiveDetailScreen
+import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkReceiveFormScreen
+import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkScreen
+import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkSendDetailScreen
+import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkSendFormScreen
+import com.katariasyntex.bizapp.threads.feature.jobwork.JobWorkSeriesScreen
 import com.katariasyntex.bizapp.threads.feature.masters.MasterFormScreen
 import com.katariasyntex.bizapp.threads.feature.masters.MastersScreen
 import com.katariasyntex.bizapp.threads.feature.orders.OrderDetailScreen
+import com.katariasyntex.bizapp.threads.feature.orders.OrderFormScreen
 import com.katariasyntex.bizapp.threads.feature.orders.OrdersScreen
 import com.katariasyntex.bizapp.threads.feature.settings.SettingsScreen
 
@@ -161,7 +168,13 @@ fun MainShell(
         destination?.hasRoute<HomeRoute>() == true -> "Home"
         destination?.hasRoute<OrdersRoute>() == true -> "Orders"
         destination?.hasRoute<OrderDetailRoute>() == true -> "Order"
+        destination?.hasRoute<OrderFormRoute>() == true -> "Order"
         destination?.hasRoute<JobWorkRoute>() == true -> "Job work"
+        destination?.hasRoute<JobWorkSendFormRoute>() == true -> "Job Work Challan"
+        destination?.hasRoute<JobWorkReceiveFormRoute>() == true -> "Job Work Receive"
+        destination?.hasRoute<JobWorkSendDetailRoute>() == true -> "Job Work Challan"
+        destination?.hasRoute<JobWorkReceiveDetailRoute>() == true -> "Job Work Receive"
+        destination?.hasRoute<JobWorkSeriesRoute>() == true -> "Challan series"
         destination?.hasRoute<ChallansRoute>() == true -> "Challans"
         destination?.hasRoute<AnalysisRoute>() == true -> "Match & Analysis"
         destination?.hasRoute<MastersRoute>() == true -> "Masters"
@@ -364,7 +377,7 @@ fun MainShell(
                             companyId = activeCompanyId,
                             online = online,
                             onOpenOrder = { navController.navigate(OrderDetailRoute(it)) },
-                            onNewOrder = { navController.navigate(ComingSoonRoute("New order")) },
+                            onNewOrder = { navController.navigate(OrderFormRoute()) },
                             onAddCompany = { navController.navigate(MasterFormRoute("company", null)) },
                         )
                     }
@@ -375,9 +388,93 @@ fun MainShell(
                             companyId = activeCompanyId,
                             online = online,
                             onBack = { navController.popBackStack() },
+                            onEdit = { navController.navigate(OrderFormRoute(route.id)) },
                         )
                     }
-                    composable<JobWorkRoute> { ComingSoonScreen("Job work") }
+                    composable<OrderFormRoute> { entry ->
+                        val route = entry.toRoute<OrderFormRoute>()
+                        OrderFormScreen(
+                            orderId = route.id,
+                            companyId = activeCompanyId,
+                            online = online,
+                            onBack = { navController.popBackStack() },
+                            onSaved = { order ->
+                                if (route.id == null) {
+                                    navController.navigate(OrderDetailRoute(order.id)) {
+                                        popUpTo<OrderFormRoute> { inclusive = true }
+                                    }
+                                } else {
+                                    navController.popBackStack()
+                                }
+                            },
+                        )
+                    }
+                    composable<JobWorkRoute> {
+                        JobWorkScreen(
+                            companyId = activeCompanyId,
+                            online = online,
+                            onOpenSend = { navController.navigate(JobWorkSendDetailRoute(it)) },
+                            onOpenReceive = { navController.navigate(JobWorkReceiveDetailRoute(it)) },
+                            onNewSend = { navController.navigate(JobWorkSendFormRoute()) },
+                            onNewReceive = { navController.navigate(JobWorkReceiveFormRoute()) },
+                            onReceiveBack = { sendId -> navController.navigate(JobWorkReceiveFormRoute(sendId = sendId)) },
+                            onOpenSeries = { navController.navigate(JobWorkSeriesRoute) },
+                            onAddCompany = { navController.navigate(MasterFormRoute("company", null)) },
+                        )
+                    }
+                    composable<JobWorkSendFormRoute> { entry ->
+                        val route = entry.toRoute<JobWorkSendFormRoute>()
+                        JobWorkSendFormScreen(
+                            sendId = route.id,
+                            initialOrderId = route.orderId,
+                            companyId = activeCompanyId,
+                            online = online,
+                            onBack = { navController.popBackStack() },
+                            onSaved = { navController.popBackStack() },
+                        )
+                    }
+                    composable<JobWorkReceiveFormRoute> { entry ->
+                        val route = entry.toRoute<JobWorkReceiveFormRoute>()
+                        JobWorkReceiveFormScreen(
+                            receiveId = route.id,
+                            initialSendId = route.sendId,
+                            companyId = activeCompanyId,
+                            online = online,
+                            onBack = { navController.popBackStack() },
+                            onSaved = { navController.popBackStack() },
+                        )
+                    }
+                    composable<JobWorkSendDetailRoute> { entry ->
+                        val route = entry.toRoute<JobWorkSendDetailRoute>()
+                        JobWorkSendDetailScreen(
+                            sendId = route.id,
+                            companyId = activeCompanyId,
+                            online = online,
+                            onBack = { navController.popBackStack() },
+                            onEdit = { navController.navigate(JobWorkSendFormRoute(route.id)) },
+                            onReceiveBack = { navController.navigate(JobWorkReceiveFormRoute(sendId = route.id)) },
+                            onOpenOrder = { navController.navigate(OrderDetailRoute(it)) },
+                        )
+                    }
+                    composable<JobWorkReceiveDetailRoute> { entry ->
+                        val route = entry.toRoute<JobWorkReceiveDetailRoute>()
+                        JobWorkReceiveDetailScreen(
+                            receiveId = route.id,
+                            companyId = activeCompanyId,
+                            online = online,
+                            onBack = { navController.popBackStack() },
+                            onEdit = { navController.navigate(JobWorkReceiveFormRoute(route.id)) },
+                            onOpenSend = { navController.navigate(JobWorkSendDetailRoute(it)) },
+                            onOpenOrder = { navController.navigate(OrderDetailRoute(it)) },
+                        )
+                    }
+                    composable<JobWorkSeriesRoute> {
+                        JobWorkSeriesScreen(
+                            companyId = activeCompanyId,
+                            online = online,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                     composable<ChallansRoute> { ComingSoonScreen("Challans") }
                     composable<AnalysisRoute> { ComingSoonScreen("Match & Analysis") }
                     composable<MastersRoute> {

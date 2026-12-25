@@ -2,14 +2,17 @@ package com.katariasyntex.bizapp.threads
 
 import com.katariasyntex.bizapp.threads.core.auth.SessionStatus
 import com.katariasyntex.bizapp.threads.core.auth.SessionStore
+import com.katariasyntex.bizapp.threads.core.data.OperationBodies
 import com.katariasyntex.bizapp.threads.core.network.ApiClient
 import com.katariasyntex.bizapp.threads.core.network.ApiResult
 import com.katariasyntex.bizapp.threads.core.network.SessionState
+import com.katariasyntex.bizapp.threads.core.util.Formats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -69,6 +72,58 @@ class DemoEndpointTest {
         assertTrue(qr.code.isNotBlank())
         val info = (store.qrInfo(id = "22222222-2222-4222-8222-222222222222", code = null) as ApiResult.Success).data
         assertNotNull(info.status)
+
+        val orderOptions = (client.safeApiCall { api.orderOptions(company = companyId) } as ApiResult.Success).data
+        assertTrue(orderOptions.orders.isNotEmpty())
+        assertNotNull(orderOptions.orders.first().firstLine)
+        val firstOrder = orders.orders.first()
+        val duplicateCheck = (client.safeApiCall {
+            api.orderDuplicateCheck(company = companyId, partyId = firstOrder.partyId, date = firstOrder.date)
+        } as ApiResult.Success).data
+        assertNotNull(duplicateCheck.matches)
+
+        val sendsPage = (client.safeApiCall { api.jobWorkSends(company = companyId) } as ApiResult.Success).data
+        assertTrue(sendsPage.records.isNotEmpty())
+        val firstSend = sendsPage.records.first()
+        val sendDetail = (client.safeApiCall { api.jobWorkSend(firstSend.id, companyId) } as ApiResult.Success).data
+        assertEquals(firstSend.id, sendDetail.record.id)
+        assertTrue(sendDetail.record.rows.isNotEmpty())
+
+        val receivesPage = (client.safeApiCall { api.jobWorkReceives(company = companyId) } as ApiResult.Success).data
+        assertTrue(receivesPage.records.isNotEmpty())
+        val firstReceive = receivesPage.records.first()
+        val receiveDetail = (client.safeApiCall { api.jobWorkReceive(firstReceive.id, companyId) } as ApiResult.Success).data
+        assertEquals(firstReceive.id, receiveDetail.record.id)
+        assertTrue(receiveDetail.record.rows.isNotEmpty())
+
+        val series = (client.safeApiCall { api.seriesSettings(companyId, Formats.todayIso()) } as ApiResult.Success).data.settings
+        assertTrue(series.isNotEmpty())
+        assertTrue(series.any { it.series == "DC1" })
+        assertTrue(series.any { it.series == "JW1" })
+        val savedSeries = (client.safeApiCall {
+            api.saveSeriesSettings(OperationBodies.seriesSettingsBody(companyId, emptyList()))
+        } as ApiResult.Success).data.settings
+        assertTrue(savedSeries.isNotEmpty())
+
+        val emptyBody = buildJsonObject {}
+        val invalidWrites = listOf(
+            "createOrder" to client.safeApiCall { api.createOrder(emptyBody) },
+            "updateOrder" to client.safeApiCall { api.updateOrder(firstOrder.id, companyId, emptyBody) },
+            "createSend" to client.safeApiCall { api.createJobWorkSend(emptyBody) },
+            "updateSend" to client.safeApiCall { api.updateJobWorkSend(firstSend.id, emptyBody) },
+            "closeSend" to client.safeApiCall { api.closeJobWorkSend(firstSend.id, companyId, emptyBody) },
+            "deleteSend" to client.safeApiCall { api.deleteJobWorkSend(firstSend.id, companyId, emptyBody) },
+            "createReceive" to client.safeApiCall { api.createJobWorkReceive(emptyBody) },
+            "updateReceive" to client.safeApiCall { api.updateJobWorkReceive(firstReceive.id, emptyBody) },
+            "deleteReceive" to client.safeApiCall { api.deleteJobWorkReceive(firstReceive.id, companyId, emptyBody) },
+        )
+        invalidWrites.forEach { (name, result) ->
+            assertTrue("$name should reject an empty body", result is ApiResult.Failure)
+            val failure = result as ApiResult.Failure
+            assertEquals("$name status", 400, failure.status)
+            assertEquals("$name code", "invalid_request", failure.code)
+        }
+
         store.logout()
         assertTrue(store.status.value is SessionStatus.SignedOut)
     }

@@ -12,7 +12,25 @@ data object OrdersRoute
 data class OrderDetailRoute(val id: String)
 
 @Serializable
+data class OrderFormRoute(val id: String? = null)
+
+@Serializable
 data object JobWorkRoute
+
+@Serializable
+data class JobWorkSendFormRoute(val id: String? = null, val orderId: String? = null)
+
+@Serializable
+data class JobWorkReceiveFormRoute(val id: String? = null, val sendId: String? = null)
+
+@Serializable
+data class JobWorkSendDetailRoute(val id: String)
+
+@Serializable
+data class JobWorkReceiveDetailRoute(val id: String)
+
+@Serializable
+data object JobWorkSeriesRoute
 
 @Serializable
 data object ChallansRoute

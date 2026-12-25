@@ -3,10 +3,14 @@ package com.katariasyntex.bizapp.threads
 import com.katariasyntex.bizapp.threads.core.auth.StoredSession
 import com.katariasyntex.bizapp.threads.core.auth.TokenStore
 import com.katariasyntex.bizapp.threads.core.data.CacheDao
+import com.katariasyntex.bizapp.threads.core.data.JobWorkDetailCacheEntity
+import com.katariasyntex.bizapp.threads.core.data.JobWorkReceivesCacheEntity
+import com.katariasyntex.bizapp.threads.core.data.JobWorkSendsCacheEntity
 import com.katariasyntex.bizapp.threads.core.data.MastersCacheEntity
 import com.katariasyntex.bizapp.threads.core.data.OrderDetailCacheEntity
 import com.katariasyntex.bizapp.threads.core.data.OrdersCacheEntity
 import com.katariasyntex.bizapp.threads.core.data.OverviewCacheEntity
+import com.katariasyntex.bizapp.threads.core.data.SeriesSettingsCacheEntity
 import com.katariasyntex.bizapp.threads.core.network.DeviceInfoProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +43,10 @@ class FakeCacheDao : CacheDao {
     private val orders = mutableMapOf<String, OrdersCacheEntity>()
     private val details = mutableMapOf<String, OrderDetailCacheEntity>()
     private val masters = mutableMapOf<String, MastersCacheEntity>()
+    private val sends = mutableMapOf<String, JobWorkSendsCacheEntity>()
+    private val receives = mutableMapOf<String, JobWorkReceivesCacheEntity>()
+    private val jobWorkDetails = mutableMapOf<String, JobWorkDetailCacheEntity>()
+    private val series = mutableMapOf<String, SeriesSettingsCacheEntity>()
 
     override suspend fun overview(companyId: String): OverviewCacheEntity? = overviews[companyId]
     override suspend fun putOverview(entity: OverviewCacheEntity) { overviews[entity.companyId] = entity }
@@ -52,6 +60,18 @@ class FakeCacheDao : CacheDao {
     override suspend fun masterCache(cacheKey: String): MastersCacheEntity? = masters[cacheKey]
     override suspend fun putMasterCache(entity: MastersCacheEntity) { masters[entity.cacheKey] = entity }
     override suspend fun deleteMasterCache(cacheKey: String) { masters.remove(cacheKey) }
+    override suspend fun jobWorkSends(companyId: String): JobWorkSendsCacheEntity? = sends[companyId]
+    override suspend fun putJobWorkSends(entity: JobWorkSendsCacheEntity) { sends[entity.companyId] = entity }
+    override suspend fun deleteJobWorkSends(companyId: String) { sends.remove(companyId) }
+    override suspend fun jobWorkReceives(companyId: String): JobWorkReceivesCacheEntity? = receives[companyId]
+    override suspend fun putJobWorkReceives(entity: JobWorkReceivesCacheEntity) { receives[entity.companyId] = entity }
+    override suspend fun deleteJobWorkReceives(companyId: String) { receives.remove(companyId) }
+    override suspend fun jobWorkDetail(cacheKey: String): JobWorkDetailCacheEntity? = jobWorkDetails[cacheKey]
+    override suspend fun putJobWorkDetail(entity: JobWorkDetailCacheEntity) { jobWorkDetails[entity.cacheKey] = entity }
+    override suspend fun deleteJobWorkDetail(cacheKey: String) { jobWorkDetails.remove(cacheKey) }
+    override suspend fun seriesSettings(companyId: String): SeriesSettingsCacheEntity? = series[companyId]
+    override suspend fun putSeriesSettings(entity: SeriesSettingsCacheEntity) { series[entity.companyId] = entity }
+    override suspend fun deleteSeriesSettings(companyId: String) { series.remove(companyId) }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

@@ -3,12 +3,22 @@ package com.katariasyntex.bizapp.threads.core.data
 import com.katariasyntex.bizapp.threads.core.network.ApiClient
 import com.katariasyntex.bizapp.threads.core.network.ApiResult
 import com.katariasyntex.bizapp.threads.core.network.ChallanRecordDto
+import com.katariasyntex.bizapp.threads.core.network.ChallanSeriesSettingDto
 import com.katariasyntex.bizapp.threads.core.network.CompaniesResponse
+import com.katariasyntex.bizapp.threads.core.network.JobWorkReceiveDetailResponse
+import com.katariasyntex.bizapp.threads.core.network.JobWorkReceivePageResponse
+import com.katariasyntex.bizapp.threads.core.network.JobWorkSendDetailResponse
+import com.katariasyntex.bizapp.threads.core.network.JobWorkSendPageResponse
 import com.katariasyntex.bizapp.threads.core.network.JobWorkSendRecordDto
 import com.katariasyntex.bizapp.threads.core.network.MasterRecordDto
 import com.katariasyntex.bizapp.threads.core.network.MastersResponse
+import com.katariasyntex.bizapp.threads.core.network.OperationCursorDto
+import com.katariasyntex.bizapp.threads.core.network.OperationIdResponse
+import com.katariasyntex.bizapp.threads.core.network.OperationSaveResponse
 import com.katariasyntex.bizapp.threads.core.network.OrderCursorDto
+import com.katariasyntex.bizapp.threads.core.network.OrderDuplicateMatchDto
 import com.katariasyntex.bizapp.threads.core.network.OrderEnvelopeResponse
+import com.katariasyntex.bizapp.threads.core.network.OrderOptionsPageResponse
 import com.katariasyntex.bizapp.threads.core.network.OrderPageResponse
 import com.katariasyntex.bizapp.threads.core.network.OrderRecordDto
 import com.katariasyntex.bizapp.threads.core.network.OrderStatusRequest
@@ -16,6 +26,7 @@ import com.katariasyntex.bizapp.threads.core.network.OverviewResponse
 import com.katariasyntex.bizapp.threads.core.network.PartiesResponse
 import com.katariasyntex.bizapp.threads.core.network.PartyLocationDto
 import com.katariasyntex.bizapp.threads.core.network.QualitiesResponse
+import com.katariasyntex.bizapp.threads.core.network.SeriesSettingsResponse
 import com.katariasyntex.bizapp.threads.core.network.ThreadsApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -160,14 +171,68 @@ class OrdersRepository @Inject constructor(
                 order = result.data.order,
                 linkedRecords = result.data.linkedRecords.ifEmpty { cached?.linkedRecords.orEmpty() },
             )
-            dao.putOrderDetail(
-                OrderDetailCacheEntity(
-                    orderId = orderId,
-                    companyId = companyId,
-                    payload = json.encodeToString(OrderEnvelopeResponse.serializer(), merged),
-                    updatedAt = System.currentTimeMillis(),
-                ),
+            cacheDetail(orderId, companyId, merged)
+        }
+        return result
+    }
+
+    suspend fun fetchOptions(
+        companyId: String,
+        q: String? = null,
+        cursor: OrderCursorDto? = null,
+    ): ApiResult<OrderOptionsPageResponse> {
+        return apiClient.safeApiCall {
+            api.orderOptions(
+                company = companyId,
+                q = q?.trim()?.takeIf { it.isNotEmpty() },
+                beforeDate = cursor?.date,
+                beforeId = cursor?.id,
+                edge = cursor?.let { it.edge ?: "next" },
+                sort = "date",
+                direction = "desc",
             )
+        }
+    }
+
+    suspend fun checkDuplicates(
+        companyId: String,
+        partyId: String,
+        date: String,
+        exclude: String? = null,
+    ): ApiResult<List<OrderDuplicateMatchDto>> {
+        return when (
+            val result = apiClient.safeApiCall {
+                api.orderDuplicateCheck(
+                    company = companyId,
+                    partyId = partyId,
+                    date = date,
+                    exclude = exclude,
+                )
+            }
+        ) {
+            is ApiResult.Success -> ApiResult.Success(result.data.matches)
+            is ApiResult.Failure -> result
+        }
+    }
+
+    suspend fun createOrder(companyId: String, body: JsonObject): ApiResult<OrderEnvelopeResponse> {
+        val result = apiClient.safeApiCall { api.createOrder(body) }
+        if (result is ApiResult.Success) {
+            cacheDetail(result.data.order.id, companyId, result.data)
+            invalidateCompany(companyId)
+        }
+        return result
+    }
+
+    suspend fun updateOrder(
+        orderId: String,
+        companyId: String,
+        body: JsonObject,
+    ): ApiResult<OrderEnvelopeResponse> {
+        val result = apiClient.safeApiCall { api.updateOrder(orderId, companyId, body) }
+        if (result is ApiResult.Success) {
+            cacheDetail(orderId, companyId, result.data)
+            invalidateCompany(companyId)
         }
         return result
     }
@@ -183,9 +248,259 @@ class OrdersRepository @Inject constructor(
         return result
     }
 
+    private suspend fun cacheDetail(orderId: String, companyId: String, envelope: OrderEnvelopeResponse) {
+        dao.putOrderDetail(
+            OrderDetailCacheEntity(
+                orderId = orderId,
+                companyId = companyId,
+                payload = json.encodeToString(OrderEnvelopeResponse.serializer(), envelope),
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     private suspend fun invalidateCompany(companyId: String) {
         dao.deleteOrders(companyId)
         dao.deleteOverview(companyId)
+    }
+}
+
+data class JobWorkQuery(
+    val companyId: String,
+    val q: String? = null,
+    val first: String? = null,
+    val last: String? = null,
+    val jobWorker: String? = null,
+    val pendingOnly: Boolean = false,
+    val sort: String = "date",
+    val direction: String = "desc",
+    val cursor: OperationCursorDto? = null,
+)
+
+@Singleton
+class JobWorkRepository @Inject constructor(
+    private val apiClient: ApiClient,
+    private val api: ThreadsApi,
+    private val dao: CacheDao,
+    private val json: Json,
+) {
+    private fun isDefaultSendQuery(query: JobWorkQuery): Boolean =
+        query.cursor == null &&
+            query.q.isNullOrBlank() &&
+            query.first == null &&
+            query.last == null &&
+            query.jobWorker == null &&
+            !query.pendingOnly &&
+            query.sort == "date" &&
+            query.direction == "desc"
+
+    private fun isDefaultReceiveQuery(query: JobWorkQuery): Boolean =
+        query.cursor == null &&
+            query.q.isNullOrBlank() &&
+            query.first == null &&
+            query.last == null &&
+            query.jobWorker == null &&
+            query.sort == "date" &&
+            query.direction == "desc"
+
+    suspend fun cachedSendList(companyId: String): JobWorkSendPageResponse? {
+        val row = dao.jobWorkSends(companyId) ?: return null
+        return runCatching { json.decodeFromString(JobWorkSendPageResponse.serializer(), row.payload) }.getOrNull()
+    }
+
+    suspend fun fetchSendList(query: JobWorkQuery): ApiResult<JobWorkSendPageResponse> {
+        val result = apiClient.safeApiCall {
+            api.jobWorkSends(
+                company = query.companyId,
+                q = query.q?.trim()?.takeIf { it.isNotEmpty() },
+                first = query.first,
+                last = query.last,
+                jobWorker = query.jobWorker,
+                pendingOnly = if (query.pendingOnly) "1" else null,
+                sort = query.sort,
+                direction = query.direction,
+                cursor = query.cursor?.let { OperationBodies.cursorJson(it) },
+            )
+        }
+        if (result is ApiResult.Success && isDefaultSendQuery(query)) {
+            dao.putJobWorkSends(
+                JobWorkSendsCacheEntity(
+                    companyId = query.companyId,
+                    payload = json.encodeToString(JobWorkSendPageResponse.serializer(), result.data),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        return result
+    }
+
+    suspend fun cachedReceiveList(companyId: String): JobWorkReceivePageResponse? {
+        val row = dao.jobWorkReceives(companyId) ?: return null
+        return runCatching { json.decodeFromString(JobWorkReceivePageResponse.serializer(), row.payload) }.getOrNull()
+    }
+
+    suspend fun fetchReceiveList(query: JobWorkQuery): ApiResult<JobWorkReceivePageResponse> {
+        val result = apiClient.safeApiCall {
+            api.jobWorkReceives(
+                company = query.companyId,
+                q = query.q?.trim()?.takeIf { it.isNotEmpty() },
+                first = query.first,
+                last = query.last,
+                jobWorker = query.jobWorker,
+                sort = query.sort,
+                direction = query.direction,
+                cursor = query.cursor?.let { OperationBodies.cursorJson(it) },
+            )
+        }
+        if (result is ApiResult.Success && isDefaultReceiveQuery(query)) {
+            dao.putJobWorkReceives(
+                JobWorkReceivesCacheEntity(
+                    companyId = query.companyId,
+                    payload = json.encodeToString(JobWorkReceivePageResponse.serializer(), result.data),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        return result
+    }
+
+    suspend fun cachedSendDetail(id: String): JobWorkSendDetailResponse? {
+        val row = dao.jobWorkDetail("job_work_send:$id") ?: return null
+        return runCatching { json.decodeFromString(JobWorkSendDetailResponse.serializer(), row.payload) }.getOrNull()
+    }
+
+    suspend fun fetchSendDetail(id: String, companyId: String): ApiResult<JobWorkSendDetailResponse> {
+        val result = apiClient.safeApiCall { api.jobWorkSend(id, companyId) }
+        if (result is ApiResult.Success) {
+            dao.putJobWorkDetail(
+                JobWorkDetailCacheEntity(
+                    cacheKey = "job_work_send:$id",
+                    payload = json.encodeToString(JobWorkSendDetailResponse.serializer(), result.data),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        return result
+    }
+
+    suspend fun cachedReceiveDetail(id: String): JobWorkReceiveDetailResponse? {
+        val row = dao.jobWorkDetail("job_work_receive:$id") ?: return null
+        return runCatching { json.decodeFromString(JobWorkReceiveDetailResponse.serializer(), row.payload) }.getOrNull()
+    }
+
+    suspend fun fetchReceiveDetail(id: String, companyId: String): ApiResult<JobWorkReceiveDetailResponse> {
+        val result = apiClient.safeApiCall { api.jobWorkReceive(id, companyId) }
+        if (result is ApiResult.Success) {
+            dao.putJobWorkDetail(
+                JobWorkDetailCacheEntity(
+                    cacheKey = "job_work_receive:$id",
+                    payload = json.encodeToString(JobWorkReceiveDetailResponse.serializer(), result.data),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        return result
+    }
+
+    suspend fun saveSend(id: String?, companyId: String, body: JsonObject): ApiResult<OperationSaveResponse> {
+        val result = apiClient.safeApiCall {
+            if (id == null) api.createJobWorkSend(body) else api.updateJobWorkSend(id, body)
+        }
+        if (result is ApiResult.Success) invalidateCompany(companyId)
+        return result
+    }
+
+    suspend fun saveReceive(id: String?, companyId: String, body: JsonObject): ApiResult<OperationSaveResponse> {
+        val result = apiClient.safeApiCall {
+            if (id == null) api.createJobWorkReceive(body) else api.updateJobWorkReceive(id, body)
+        }
+        if (result is ApiResult.Success) invalidateCompany(companyId)
+        return result
+    }
+
+    suspend fun deleteSend(id: String, companyId: String, revision: Int): ApiResult<Unit> {
+        val result = apiClient.safeApiCall {
+            api.deleteJobWorkSend(id, companyId, OperationBodies.deleteBody(revision))
+        }
+        if (result is ApiResult.Success) {
+            dao.deleteJobWorkDetail("job_work_send:$id")
+            invalidateCompany(companyId)
+        }
+        return result
+    }
+
+    suspend fun deleteReceive(id: String, companyId: String, revision: Int): ApiResult<Unit> {
+        val result = apiClient.safeApiCall {
+            api.deleteJobWorkReceive(id, companyId, OperationBodies.deleteBody(revision))
+        }
+        if (result is ApiResult.Success) {
+            dao.deleteJobWorkDetail("job_work_receive:$id")
+            invalidateCompany(companyId)
+        }
+        return result
+    }
+
+    suspend fun closeSend(
+        id: String,
+        companyId: String,
+        revision: Int,
+        closed: Boolean,
+    ): ApiResult<OperationIdResponse> {
+        val result = apiClient.safeApiCall {
+            api.closeJobWorkSend(id, companyId, OperationBodies.closeSendBody(revision, closed))
+        }
+        if (result is ApiResult.Success) invalidateCompany(companyId)
+        return result
+    }
+
+    private suspend fun invalidateCompany(companyId: String) {
+        dao.deleteJobWorkSends(companyId)
+        dao.deleteJobWorkReceives(companyId)
+        dao.deleteOrders(companyId)
+        dao.deleteOverview(companyId)
+    }
+}
+
+@Singleton
+class SeriesRepository @Inject constructor(
+    private val apiClient: ApiClient,
+    private val api: ThreadsApi,
+    private val dao: CacheDao,
+    private val json: Json,
+) {
+    suspend fun cachedSettings(companyId: String): List<ChallanSeriesSettingDto>? {
+        val row = dao.seriesSettings(companyId) ?: return null
+        return runCatching {
+            json.decodeFromString(SeriesSettingsResponse.serializer(), row.payload).settings
+        }.getOrNull()
+    }
+
+    suspend fun fetchSettings(companyId: String, date: String? = null): ApiResult<List<ChallanSeriesSettingDto>> {
+        val result = apiClient.safeApiCall { api.seriesSettings(companyId, date) }
+        if (result is ApiResult.Success) cache(companyId, result.data.settings)
+        return when (result) {
+            is ApiResult.Success -> ApiResult.Success(result.data.settings)
+            is ApiResult.Failure -> result
+        }
+    }
+
+    suspend fun saveSettings(companyId: String, body: JsonObject): ApiResult<List<ChallanSeriesSettingDto>> {
+        val result = apiClient.safeApiCall { api.saveSeriesSettings(body) }
+        if (result is ApiResult.Success) cache(companyId, result.data.settings)
+        return when (result) {
+            is ApiResult.Success -> ApiResult.Success(result.data.settings)
+            is ApiResult.Failure -> result
+        }
+    }
+
+    private suspend fun cache(companyId: String, settings: List<ChallanSeriesSettingDto>) {
+        dao.putSeriesSettings(
+            SeriesSettingsCacheEntity(
+                companyId = companyId,
+                payload = json.encodeToString(SeriesSettingsResponse.serializer(), SeriesSettingsResponse(settings)),
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
     }
 }
 

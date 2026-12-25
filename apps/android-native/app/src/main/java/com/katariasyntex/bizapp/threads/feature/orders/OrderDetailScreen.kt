@@ -59,6 +59,7 @@ fun OrderDetailScreen(
     companyId: String?,
     online: Boolean,
     onBack: () -> Unit,
+    onEdit: () -> Unit = {},
     viewModel: OrderDetailViewModel = hiltViewModel(),
 ) {
     val colors = LocalThreadsColors.current
@@ -184,6 +185,12 @@ fun OrderDetailScreen(
                     }
                     item(key = "actions") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SecondaryButton(
+                                text = "Edit order",
+                                onClick = onEdit,
+                                modifier = Modifier.fillMaxWidth(),
+                                icon = ThreadsIcons.Edit,
+                            )
                             SecondaryButton(
                                 text = "Change status",
                                 onClick = viewModel::openStatusSheet,
