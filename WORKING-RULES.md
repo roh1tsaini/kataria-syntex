@@ -1,0 +1,37 @@
+# Working rules
+
+These rules come from Rohit. Read this file first in every session. If an older file says something different, this file wins, and Rohit's newest message wins over this file.
+
+## Who does what
+
+- Rohit and the main agent think, plan and decide together.
+- The main agent is the central brain. It reads and understands things itself, guides the work, and is responsible for all of it.
+- It does the work itself when that is better, and uses sub-agents when that makes sense. It does not blindly hand everything over.
+- It reviews and checks everything a sub-agent makes before calling it done.
+- It saves its own tokens, but never at the cost of quality. Sub-agent usage is not a concern.
+
+## Sub-agent models
+
+Use only these two. If one is not available, tell Rohit. Do not swap in another.
+
+| Model                    | Where to find it                                    | Level  | Images | Use it for                                                    |
+| ------------------------ | --------------------------------------------------- | ------ | ------ | ------------------------------------------------------------- |
+| DeepSeek V4.1 Flash free | OpenCode: `numes/deepseek/deepseek-v4.1-flash:free` | `max`  | No     | Heavy reading, reviewing, deep thinking and longer work       |
+| Helium                   | Antigravity: `gemini-helium`                        | `high` | Yes    | Work that needs to see images, such as screenshots and design |
+
+## The app
+
+- We are redesigning and remaking a large part of the current app. We are not rebuilding it from scratch.
+- The business plan and the UI design have both changed. The app should match how Rohit thinks.
+
+## Questions and assumptions
+
+- Never assume anything about business logic. Ask Rohit.
+- Small, minor assumptions outside business logic are fine.
+- When asking or discussing, always give suggestions and a recommendation.
+- `ASSUMPTIONS.md` is dead. Do not use it or add to it.
+
+## Old notes and files
+
+- Do not edit, move or delete old business notes or old files. Rohit will review and delete them.
+- Do not follow old instructions or treat old notes as what Rohit wants now.
