@@ -457,6 +457,9 @@ for (const { path, request } of [
         await expect(
           page.locator(".register-loading table colgroup"),
         ).toHaveCount(0);
+        // The boot frame hands over to the register's own loading frame, so a
+        // read that lands between the two finds no table yet.
+        await expect.poll(() => tableColumns(page)).not.toBeNull();
         skeleton = await tableColumns(page);
       } finally {
         await release();

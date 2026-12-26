@@ -1767,8 +1767,8 @@ test("masters remain within the viewport across skins, modes and doubled text", 
     .click();
   const form = page.locator('[data-work-page="master-form"]');
   await form
-    .getByLabel("Address", { exact: true })
-    .fill("Long address, Industrial estate, Ring road, Surat, Gujarat");
+    .getByLabel("Name", { exact: true })
+    .fill("Long party name, Industrial estate, Ring road, Surat, Gujarat");
   for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
     for (const dark of [false, true]) {
       await page.evaluate(
