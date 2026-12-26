@@ -505,37 +505,54 @@ test.describe("phone action sheets", () => {
     expect(Math.abs(settledTop - rest.top)).toBeLessThan(1);
   });
 
-  test("a picker opens as its own action sheet over the form island", async ({
-    page,
-  }) => {
+  test("a picker morphs the form island in place", async ({ page }) => {
     await openSheet(page, "scan", "form");
     const island = page.locator(SURFACE.form);
-    const restBottom = await island.evaluate((element) =>
-      Math.round(element.getBoundingClientRect().bottom),
-    );
+    const rest = await island.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { bottom: Math.round(box.bottom), height: Math.round(box.height) };
+    });
     await page.getByRole("combobox", { name: "Weight unit" }).click();
-    const sheet = page.locator(SURFACE.sheet);
-    await expect(sheet).toBeVisible();
-    await expect(sheet).toContainText("Weight unit");
-    // The form island stays visible behind the action sheet and holds still.
-    await expect(island).toBeVisible();
+    await expect(
+      page.locator(SURFACE.sheet),
+      "no second action sheet opens over the form",
+    ).toHaveCount(0);
+    await expect(island).toHaveAttribute("data-choosing", "true");
+    await expect(
+      island.getByRole("heading", { name: "Weight unit", exact: true }),
+    ).toBeVisible();
+    await expect(
+      island.getByRole("button", { name: "Back to form", exact: true }),
+    ).toBeVisible();
+    // The same island stays anchored at the bottom edge while its height
+    // settles to the shorter choice view.
     await expect
       .poll(() =>
-        island.evaluate((element) => ({
-          transform: getComputedStyle(element).transform,
-          bottom: Math.round(element.getBoundingClientRect().bottom),
-        })),
+        island.evaluate((element, resting) => {
+          const box = element.getBoundingClientRect();
+          return {
+            bottom: Math.round(box.bottom),
+            shorter: Math.round(box.height) < resting.height,
+          };
+        }, rest),
       )
-      .toEqual({ transform: "none", bottom: restBottom });
-    await sheet.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(sheet).toBeHidden();
+      .toEqual({ bottom: rest.bottom, shorter: true });
+    await island.getByRole("button", { name: "Back to form" }).click();
+    await expect(island).not.toHaveAttribute("data-choosing", "true");
+    await expect(
+      island.getByRole("combobox", { name: "Weight unit" }),
+    ).toBeFocused();
     await expect
       .poll(() =>
-        island.evaluate((element) =>
-          Math.round(element.getBoundingClientRect().bottom),
-        ),
+        island.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return {
+            bottom: Math.round(box.bottom),
+            height: Math.round(box.height),
+          };
+        }),
       )
-      .toBe(restBottom);
+      .toEqual(rest);
   });
 
   test("reduced motion opens and closes without travel", async ({ page }) => {

@@ -24,7 +24,6 @@ type SheetChoice = {
 
 type SheetHost = {
   open: boolean;
-  kind: "form" | "sheet";
   slot: RefObject<HTMLDivElement | null>;
   show: (choice: SheetChoice) => void;
   hide: (id: string) => void;
@@ -32,10 +31,7 @@ type SheetHost = {
 
 export const SheetHostContext = createContext<SheetHost | null>(null);
 
-export function useSheetChoiceHost(
-  open: boolean,
-  kind: "form" | "sheet" = "sheet",
-) {
+export function useSheetChoiceHost(open: boolean) {
   const [choice, setChoice] = useState<SheetChoice | null>(null);
   const slot = useRef<HTMLDivElement>(null);
   const show = useCallback((next: SheetChoice) => {
@@ -47,8 +43,8 @@ export function useSheetChoiceHost(
     setChoice((current) => (current?.id === id ? null : current));
   }, []);
   const context = useMemo<SheetHost>(
-    () => ({ open, kind, slot, show, hide }),
-    [open, kind, show, hide],
+    () => ({ open, slot, show, hide }),
+    [open, show, hide],
   );
 
   useEffect(() => {
@@ -149,8 +145,23 @@ const SHEET_ISLAND_GAP_FALLBACK = 12;
 
 /** The island's known scrollers, most specific first: a searchable picker's
  *  option list wins over the island's generic scroll wrappers. */
-const KNOWN_SHEET_SCROLLERS =
-  ".picker-sheet .picker-sheet-list, .row-sheet-body, .ui-field-sheet-scroll, .ui-form-sheet-choice-scroll";
+const KNOWN_SHEET_SCROLLERS = [
+  ".picker-sheet .picker-sheet-list",
+  ".row-sheet-body",
+  ".ui-field-sheet-scroll",
+  ".ui-form-sheet-choice-scroll",
+] as const;
+
+/** The first known scroller that is actually painted in `root`. A hidden form
+ *  body stays in the DOM while a choice fills the island, so document order
+ *  alone would pick the wrong scroller. */
+function firstKnownScroller(root: HTMLElement): HTMLElement | null {
+  for (const selector of KNOWN_SHEET_SCROLLERS) {
+    const candidate = root.querySelector<HTMLElement>(selector);
+    if (candidate && candidate.getClientRects().length > 0) return candidate;
+  }
+  return null;
+}
 
 /** Reads one of the sheet's geometry tokens as px, falling back when the
  *  token does not resolve to a length the controller can compute with. */
@@ -183,7 +194,7 @@ function nearestSheetScroller(
       if (overflowY === "auto" || overflowY === "scroll") return node;
     }
   }
-  const known = popup.querySelector<HTMLElement>(KNOWN_SHEET_SCROLLERS);
+  const known = firstKnownScroller(popup);
   if (known) return known;
   const { overflowY } = getComputedStyle(popup);
   return overflowY === "auto" || overflowY === "scroll" ? popup : null;
@@ -262,8 +273,8 @@ export function useSheetResizeMotion(enabled: boolean) {
       if (timing.duration === 0) return;
       const panel = element.querySelector<HTMLElement>(
         element.hasAttribute("data-choosing")
-          ? ".ui-field-sheet-choice:not([hidden]), .ui-form-sheet-choice:not([hidden])"
-          : ".ui-field-sheet-primary:not([hidden]), .row-sheet-body",
+          ? ".ui-field-sheet-choice:not([hidden]), .ui-form-sheet-choice:not([hidden]) .ui-form-sheet-choice-scroll"
+          : ".ui-field-sheet-primary:not([hidden]), .row-sheet-body, .master-dialog-body",
       );
       if (!panel || typeof panel.animate !== "function") return;
       contentAnimation?.cancel();
@@ -493,7 +504,7 @@ export function useSheetResizeMotion(enabled: boolean) {
           baseBottom: Math.max(islandGap, safeBottom),
           scroller: field
             ? nearestSheetScroller(field, element)
-            : element.querySelector<HTMLElement>(KNOWN_SHEET_SCROLLERS),
+            : firstKnownScroller(element),
           topBarHeight:
             element.querySelector<HTMLElement>(".sheet-top-bar")
               ?.offsetHeight ?? 0,

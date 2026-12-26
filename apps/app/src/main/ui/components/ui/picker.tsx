@@ -357,8 +357,8 @@ export function PickerField({
    *  foldSearch filter keeps narrowing the loaded rows on top. */
   onSearchChange?: (query: string) => void;
 }) {
-  // Inside a phone island the options open as their own action sheet over the
-  // form, so the list is never a cramped popup floating over the sheet.
+  // Inside a phone island the options fill that island through its choice
+  // slot, so the list is never a cramped popup floating over the sheet.
   const host = useContext(SheetHostContext);
   const phone = useFormFactor();
   const sheet = Boolean(host) && phone;
@@ -482,15 +482,21 @@ export function PickerField({
         </Button>
       </div>
     ) : null;
-  const highlight = virtualized
-    ? (
-        id: string | undefined,
-        { index, reason }: { index: number; reason: string },
-      ) => {
-        if (id === undefined || reason === "pointer") return;
-        queueMicrotask(() => scrollToOption.current?.(index));
-      }
-    : undefined;
+  const highlight = (
+    id: string | undefined,
+    { index, reason }: { index: number; reason: string },
+  ) => {
+    // The selected row stays transparent until the pointer or keyboard moves
+    // the highlight; Base UI marks it highlighted as soon as the list opens.
+    const root = optionsRef.current;
+    if (root) {
+      if (id !== undefined && reason !== "none")
+        root.dataset.userHighlight = "true";
+      else delete root.dataset.userHighlight;
+    }
+    if (virtualized && id !== undefined && reason !== "pointer")
+      queueMicrotask(() => scrollToOption.current?.(index));
+  };
   const itemToStringLabel = (id: string) =>
     id === NONE_ID ? clearLabel : (optionIndex.byId.get(id)?.name ?? "");
   const pickedValue = value ?? (optional ? NONE_ID : null);

@@ -66,6 +66,13 @@ function formSnapshot(root: HTMLFormElement | null): string {
       control instanceof HTMLTextAreaElement
     ) {
       values.push(`${control.name}:${control.value}`);
+    } else if (
+      control instanceof HTMLButtonElement &&
+      control.matches(
+        '[role="combobox"], [data-slot="select-trigger"], [data-slot="input-group-control"]',
+      )
+    ) {
+      values.push(`${control.id}:${control.textContent?.trim() ?? ""}`);
     }
   }
   return values.join("|");

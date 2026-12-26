@@ -125,6 +125,7 @@ export function DateField({
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const preloadPopover = useCallback(() => {
     if (smallScreen || popoverReady) return;
     void DateFieldPopover.preload()
@@ -248,6 +249,7 @@ export function DateField({
     <InputGroup className="touch-44 date-field-group">
       {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- Matches the loaded PopoverTrigger's attributes on the same button. */}
       <button
+        ref={triggerRef}
         id={inputId}
         type="button"
         data-slot="input-group-control"
@@ -315,6 +317,7 @@ export function DateField({
           open={open}
           onOpenChange={handleOpenChange}
           title={`Choose ${label.toLowerCase()}`}
+          returnFocusRef={triggerRef}
           initialFocus={focusSelectedDate}
         >
           {pickerContent}

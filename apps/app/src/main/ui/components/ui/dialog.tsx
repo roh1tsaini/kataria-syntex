@@ -110,7 +110,7 @@ function DialogContent({
   // save is pending, so the travel marker reads the layout painted now.
   const sheetMotion = !wide && presentation === "form";
   const sheetRef = useSheetResizeMotion(sheet);
-  const { choice, slot, context } = useSheetChoiceHost(sheet, "form");
+  const { choice, slot, context } = useSheetChoiceHost(sheet);
   const choiceTitleId = React.useId();
   const closeChoice = React.useContext(DialogChoiceCloseContext);
   // The shell's shortcut guard reads this registry instead of querying the

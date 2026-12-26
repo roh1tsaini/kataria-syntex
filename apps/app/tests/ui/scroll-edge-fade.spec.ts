@@ -653,14 +653,18 @@ test("a sheet keeps the phone keyboard's room with no fade band", async ({
   await page.locator('[data-testid="toggle"]').click();
   await checkSheet("the field sheet", ".ui-field-sheet-scroll");
 
-  // The picker action sheet opened over the form island.
+  // The picker choice filling the form island in place.
   await page.goto("/tests/ui/fixtures/overlays.html?kind=morph");
   await page.locator('[data-testid="toggle"]').click();
   await page.getByRole("combobox", { name: "Weight unit" }).click();
-  await expect(
-    page.locator('[data-slot="field-action-sheet-content"]:visible'),
-  ).toBeVisible();
-  await checkSheet("the form picker action sheet", ".ui-field-sheet-scroll");
+  await expect(page.locator('[data-slot="dialog-content"]')).toHaveAttribute(
+    "data-choosing",
+    "true",
+  );
+  await checkSheet(
+    "the form island picker choice",
+    ".ui-form-sheet-choice-scroll",
+  );
 
   // The row sheet behind one Scan button.
   await page.goto("/tests/ui/fixtures/overlays.html?kind=scan&rows=2");

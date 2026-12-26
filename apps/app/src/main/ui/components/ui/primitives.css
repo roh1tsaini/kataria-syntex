@@ -708,6 +708,48 @@
   }
 }
 
+/* A selected option in a phone sheet keeps its row transparent and marks
+   itself with the right-aligned primary check; only the row the pointer or
+   keyboard is on takes the accent fill. Base UI highlights the selected
+   option as soon as a list opens, so the selected row stays clear until it
+   is hovered or keyboard-focused. */
+:is(.ui-field-sheet, .ui-form-sheet-choice)
+  .ui-menu-item[aria-selected="true"] {
+  background: transparent;
+  color: var(--popover-foreground);
+}
+
+:is(.ui-field-sheet, .ui-form-sheet-choice)
+  .ui-menu-item[aria-selected="true"]:focus-visible {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+@media (hover: hover) {
+  :is(.ui-field-sheet, .ui-form-sheet-choice)
+    .ui-menu-item[aria-selected="true"]:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
+
+/* A focused option that the pointer opened (not keyboard focus) stays clear
+   too, so the first row never paints a full-row fill on a tap. */
+:is(.ui-field-sheet, .ui-form-sheet-choice)
+  .ui-menu-item:focus:not(:focus-visible):not(:hover) {
+  background: transparent;
+  color: var(--popover-foreground);
+}
+
+/* A long picker list keeps focus in its search field, so the arrow-key
+   highlight on the selected row is marked by the picker itself. */
+:is(.ui-field-sheet, .ui-form-sheet-choice)
+  .picker-sheet[data-user-highlight]
+  .ui-menu-item[aria-selected="true"][data-highlighted] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
 .ui-field-sheet {
   --menu-padding: var(--space-grid);
   --radius-menu-item: max(
@@ -1278,39 +1320,44 @@
    scroller below the steady month navigation, never in the document. Wide
    popovers keep the geometry above. */
 @media (width < 768px) {
-  .ui-field-sheet-body:has(.date-picker) {
+  :is(.ui-field-sheet-body, .ui-form-sheet-choice .ui-field-sheet-body):has(
+    .date-picker
+  ) {
     padding-inline: 0;
   }
 
-  .ui-field-sheet-body:has(.date-picker) > .ring-room {
+  :is(.ui-field-sheet-body, .ui-form-sheet-choice .ui-field-sheet-body):has(
+      .date-picker
+    )
+    > .ring-room {
     margin-inline: 0;
     padding-inline: 0;
   }
 
-  .ui-field-sheet .ui-calendar {
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .ui-calendar {
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     scrollbar-width: none;
   }
 
-  .ui-field-sheet .ui-calendar::-webkit-scrollbar {
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .ui-calendar::-webkit-scrollbar {
     display: none;
   }
 
-  .ui-field-sheet .calendar-grid {
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .calendar-grid {
     width: max(
       100%,
       calc(var(--calendar-day-size) * 7 + var(--calendar-gap) * 6)
     );
   }
 
-  .ui-field-sheet .calendar-day {
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .calendar-day {
     width: 100%;
     min-width: var(--calendar-day-size);
     min-height: var(--calendar-day-size);
   }
 
-  .ui-field-sheet .calendar-day:focus-visible {
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .calendar-day:focus-visible {
     outline-offset: -2px;
   }
 }

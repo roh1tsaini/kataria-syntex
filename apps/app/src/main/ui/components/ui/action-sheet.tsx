@@ -54,12 +54,11 @@ export function FieldActionSheet({
    *  Drawer (for example the phone company picker over the navigation drawer). */
   forceOverlay?: boolean;
 }) {
-  const host = useContext(SheetHostContext);
-  // A form island keeps its own fields visible; pickers open as their own
-  // action sheet over it instead of morphing the island into a tiny list.
-  const parent = host?.kind === "sheet" ? host : null;
+  // A picker inside a phone sheet or form island morphs that island in place
+  // through its choice slot, so the shared top bar and back step stay put.
+  const parent = useContext(SheetHostContext);
   const id = useId();
-  const { choice, slot, context } = useSheetChoiceHost(open, "sheet");
+  const { choice, slot, context } = useSheetChoiceHost(open);
   const popup = useSheetResizeMotion(!parent && open);
   // The shell's shortcut guard reads this registry instead of querying the
   // document for `role="dialog"` on every key press.
@@ -216,7 +215,7 @@ export function FieldActionSheet({
           unmounts it once closed. */}
       <DialogPortal keepMounted={keepMounted}>
         <DialogOverlay
-          forceRender={keepMounted || forceOverlay || host?.kind === "form"}
+          forceRender={keepMounted || forceOverlay}
           data-slot="field-action-sheet-overlay"
           className="w-screen"
           {...sheetScrim(true)}
