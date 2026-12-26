@@ -26,6 +26,8 @@ Helium is the stronger model and ranks above DeepSeek. Give it the hard tasks, a
 - We are redesigning and remaking a large part of the current app. We are not rebuilding it from scratch.
 - The business plan and the UI design have both changed. The app should match how Rohit thinks.
 - The new plan for Order, Job Work and Delivery is in [apps/app/order-flow.md](apps/app/order-flow.md). It wins over older notes on those topics.
+- The app is still in development. Do not build backward compatibility: no support for old data, old screens or old app versions. Replace old parts cleanly.
+- The result must feel good to use. Quality comes before speed.
 
 ## Questions and assumptions
 

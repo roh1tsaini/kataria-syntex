@@ -94,7 +94,7 @@ flowchart LR
 - Improve the design and app flow step by step.
 - After the app is made: an MCP server, so an AI assistant can use the app with full access. It can make entries and challans, read and write data, and analyse it.
 
-## Suggested, waiting for Rohit
+## Agreed from the sample screens
 
 - **Making a Job Work Challan:** tick order rows, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones and tare.
 - **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot. A reject can be removed from the list, for example when sold as scrap.
