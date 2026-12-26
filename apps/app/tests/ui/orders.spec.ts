@@ -366,51 +366,14 @@ test("partially completed order retains both cancellation choices", async ({
   );
 });
 
-test("Home leads with orders and opens order details", async ({
-  page,
-  demoApi,
-  isMobile,
-}) => {
-  const result = (await (
-    await demoApi.request("/api/orders?company=demo-company")
-  ).json()) as { orders: { id: string; number: number }[] };
-  expect(result.orders.length).toBeGreaterThan(0);
+test("Home leads with Not sent and links to Orders", async ({ page }) => {
   await page.goto("/");
-  if (isMobile) {
-    // Phone swaps the board for section chips over one list; orders lead it.
-    const chips = page.getByRole("group", { name: "Overview sections" });
-    await expect(
-      chips.getByRole("button", { name: /^Active orders/ }),
-    ).toBeVisible();
-    const list = page.getByRole("region", { name: "Company process list" });
-    // The lane sorts by date, not by the orders API order, so the leading
-    // card must be an order, not a particular order number.
-    const card = list.locator(".receipt-card").first();
-    await expect(card).toContainText(/ORD-\d+/);
-    const link = card.locator("a.record-link").first();
-    await expect(link).toHaveAttribute("href", /\/orders\?task=detail/);
-    await link.click();
-  } else {
-    const board = page.getByRole("region", { name: "Company process board" });
-    const orders = board.getByRole("region", {
-      name: "Active orders",
-      exact: true,
-    });
-    await expect(orders).toBeVisible();
-    // Orders own the leading lane on the board.
-    await expect(board.getByRole("region").first()).toHaveAttribute(
-      "aria-label",
-      "Active orders",
-    );
-    await expect(
-      orders.getByRole("link", { name: "See all orders", exact: true }),
-    ).toBeVisible();
-    const link = orders.locator(".register-board-name a.record-link").first();
-    await expect(link).toHaveAttribute("href", /\/orders\?task=detail/);
-    await link.click();
-  }
-  await expect(page).toHaveURL(/\/orders\?task=detail/);
-  await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
+  const toSend = page.getByRole("region", { name: "Not sent" });
+  await expect(toSend).toBeVisible();
+  const seeAll = toSend.getByRole("link", { name: "See all" });
+  await expect(seeAll).toHaveAttribute("href", "/orders?needs=to_send");
+  await seeAll.click();
+  await expect(page).toHaveURL(/\/orders\?needs=to_send/);
 });
 
 test("creates an order with two lines in the entered order", async ({
@@ -644,10 +607,9 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
   ).toBeVisible();
 });
 
-test("Home Change status confirms an order status change", async ({
+test("Orders cancel order dialog keeps both scopes for mixed orders", async ({
   page,
   demoApi,
-  isMobile,
 }) => {
   const status = async () =>
     (await (
@@ -655,164 +617,38 @@ test("Home Change status confirms an order status change", async ({
     ).json()) as {
       orders: { id: string; number: number; status: string }[];
     };
-  const statusSheet = (name: string) =>
-    page.getByRole("dialog", { name, exact: true });
-  await page.goto("/");
-  if (isMobile) {
-    // Phone carries every lane in one list, so narrow it to orders first.
-    await page
-      .getByRole("group", { name: "Overview sections" })
-      .getByRole("button", { name: /^Active orders/ })
-      .click();
-  }
-  const orders = isMobile
-    ? page.getByRole("region", { name: "Company process list" })
-    : page
-        .getByRole("region", { name: "Company process board" })
-        .getByRole("region", { name: "Active orders", exact: true });
-  const card = (number: string) =>
-    orders.locator('[class*="card"]').filter({ hasText: number }).first();
-  const home = page.locator(".work-page-host").first();
-  // The card's actions all sit in its More menu now.
-  const openStatusSheet = async (number: string) => {
-    await card(number)
-      .getByRole("button", { name: /^More actions for / })
-      .click();
-    // Wide layouts open a menu of menuitems; phone opens a sheet of buttons.
-    await page
-      .getByRole("menuitem", { name: /^Change status for / })
-      .or(page.getByRole("button", { name: /^Change status for / }))
-      .first()
-      .click();
-    return statusSheet("Update order status");
-  };
-
-  // The island must never slide the page behind it, so the watch starts
-  // before the first open and is read once the sheet has opened and closed.
-  if (isMobile) await watchPageTransitions(page);
-
-  // ORD-2 keeps a completed line, so cancelling offers both scopes.
-  const sheet = await openStatusSheet("ORD-2");
-  await expect(sheet).toBeVisible();
-  await expect(
-    sheet.getByRole("heading", { name: "Update order status", exact: true }),
-  ).toBeVisible();
-  await expect(sheet).toContainText("ORD-2 · Shah Textiles");
-  // The sheet floats over Home: no work page replaces the board or list.
-  await expect(
-    page.locator('[data-work-page="overview-order-status"]'),
-  ).toHaveCount(0);
-  await expect(home).toBeVisible();
-  await expect(home).toContainText("ORD-2");
-  await expect(page).toHaveURL(
-    (url) =>
-      url.searchParams.get("sheet")?.startsWith("order_status:") ?? false,
-  );
-
-  await expect
-    .poll(() => sheet.evaluate((element) => element.getAnimations().length))
-    .toBe(0);
-  const layout = await sheet.evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    return {
-      viewportWidth: window.innerWidth,
-      viewportHeight: window.innerHeight,
-      top: box.top,
-      bottom: box.bottom,
-      left: box.left,
-      right: box.right,
-      radius: parseFloat(getComputedStyle(element).borderBottomLeftRadius),
-    };
-  });
-  if (isMobile) {
-    // Phone: a floating bottom island one gap clear of every edge.
-    expect(layout.left).toBeGreaterThanOrEqual(10);
-    expect(layout.left).toBeLessThanOrEqual(16);
-    expect(layout.viewportWidth - layout.right).toBeGreaterThanOrEqual(10);
-    expect(layout.viewportWidth - layout.right).toBeLessThanOrEqual(16);
-    expect(layout.viewportHeight - layout.bottom).toBeGreaterThanOrEqual(10);
-    expect(layout.viewportHeight - layout.bottom).toBeLessThanOrEqual(16);
-    expect(layout.radius).toBeGreaterThanOrEqual(24);
-  } else {
-    // Wide: the same sheet stays a compact centered dialog.
-    expect(
-      Math.abs((layout.left + layout.right) / 2 - layout.viewportWidth / 2),
-    ).toBeLessThan(20);
-    expect(
-      Math.abs((layout.top + layout.bottom) / 2 - layout.viewportHeight / 2),
-    ).toBeLessThan(24);
-    expect(layout.right - layout.left).toBeLessThanOrEqual(460);
-  }
-
-  // A cancellation explains its scope and takes a reason in the same island.
-  await sheet
-    .getByRole("button", { name: "Cancel entire order", exact: true })
-    .click();
-  const confirm = statusSheet("Cancel ORD-2?");
+  const ord2 = (await status()).orders.find((item) => item.number === 2);
+  expect(ord2).toBeDefined();
+  if (!ord2) return;
+  await page.goto(`/orders?task=detail:${ord2.id}`);
+  const detail = page.locator('[data-work-page="order-details"]');
+  await expect(detail).toBeVisible();
+  await openOrderAction(page, detail, "Cancel entire order");
+  const confirm = page.getByRole("alertdialog");
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
     /kg is still pending on this order\. You can still cancel it\./,
   );
   await confirm
-    .getByLabel("Reason", { exact: true })
-    .fill("Delivered 97 kg, party closed");
-  await confirm
     .getByRole("button", { name: "Cancel entire order", exact: true })
     .click();
   await expect(confirm).toHaveCount(0);
-  await expect(page).not.toHaveURL(/sheet=/);
-  expect(
-    (await status()).orders.find((item) => item.number === 2)?.status,
-  ).toBe("cancelled");
-  await expect(card("ORD-2")).toHaveCount(0);
-
-  // Escape closes the sheet, clears the sheet parameter and returns focus.
-  const escapeSheet = await openStatusSheet("ORD-1");
-  await expect(escapeSheet).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(escapeSheet).toHaveCount(0);
-  await expect(page).not.toHaveURL(/sheet=/);
-  // Focus comes back to the card that opened the sheet, never to the body.
+  const cancelRegion = detail.getByRole("region", {
+    name: "Cancel entire order",
+  });
+  await cancelRegion
+    .getByLabel("Reason", { exact: true })
+    .fill("Delivered 97 kg, party closed");
+  await cancelRegion
+    .getByRole("button", { name: "Cancel entire order", exact: true })
+    .click();
   await expect
-    .poll(() =>
-      card("ORD-1").evaluate((node) => node.contains(document.activeElement)),
+    .poll(
+      async () =>
+        (await status()).orders.find((item) => item.number === 2)?.status,
     )
-    .toBe(true);
-  if (isMobile) {
-    // Opening and closing twice left the page frame still: no ghost, no
-    // push-in class, no animation on the frame, a ghost or the push dim.
-    const transitions = await readPageTransitions(page);
-    expect(transitions.ghosts).toBe(0);
-    expect(transitions.pushIns).toBe(0);
-    expect(transitions.animations).toBe(0);
-  }
-
-  // A reloaded status link reopens the same island from the order record.
-  const open = (await status()).orders.find((item) => item.number === 1);
-  expect(open).toBeDefined();
-  if (!open) return;
-  await page.goto(`/?sheet=order_status:${open.id}`);
-  const deepSheet = statusSheet("Update order status");
-  await expect(deepSheet).toBeVisible();
-  await expect(deepSheet).toContainText("ORD-1 · Shah Textiles");
-  // A direct step (Complete or Reopen) exists without any manual In progress option.
-  await expect(
-    deepSheet.getByRole("button", { name: "Mark in progress" }),
-  ).toHaveCount(0);
-  await deepSheet
-    .getByRole("button", { name: "Complete order", exact: true })
-    .click();
-  const deepConfirm = statusSheet("Complete ORD-1?");
-  await expect(deepConfirm).toBeVisible();
-  await deepConfirm
-    .getByRole("button", { name: "Complete", exact: true })
-    .click();
-  await expect(deepConfirm).toHaveCount(0);
-  await expect(page).not.toHaveURL(/sheet=/);
-  expect(
-    (await status()).orders.find((item) => item.number === 1)?.status,
-  ).toBe("completed");
-  await expect(card("ORD-1")).toHaveCount(0);
+    .toBe("cancelled");
+  await expect(detail.getByText("Mark in progress")).toHaveCount(0);
 });
 
 const MONTH_NAMES: readonly string[] = [
@@ -1359,7 +1195,9 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   await detail
     .getByRole("button", { name: "Reopen order", exact: true })
     .click();
-  await openOrderAction(page, detail, "Complete order");
+  await detail
+    .getByRole("button", { name: "Complete order", exact: true })
+    .click();
   await confirmComplete();
   await expect(detail.getByLabel("Order summary")).toContainText("Completed");
   await expect(
@@ -1460,22 +1298,7 @@ test("wide items summaries never begin a painted line with a separator dot", asy
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "The wide board card and the wide orders table.");
-  await page.goto("/");
-  const summaries = page.locator(".register-board-quantity[data-text]:visible");
-  await expect(summaries.first()).toBeVisible();
-  const cardLines: string[][] = [];
-  for (let index = 0; index < (await summaries.count()); index += 1)
-    cardLines.push(await paintedLines(summaries.nth(index)));
-  const cardPainted = cardLines.flat();
-  // A Home column is about 226px wide, so it wraps its summary: the rule is
-  // under test on this page rather than passing on a single unbroken line.
-  expect(cardLines.some((lines) => lines.length > 1)).toBe(true);
-  expect(
-    cardPainted.filter((line) => line.trimStart().startsWith("·")),
-  ).toEqual([]);
-  expect(cardPainted.map((line) => line.trim())).not.toContain("·");
-
+  test.skip(isMobile, "The compact card fallback at 1024px.");
   // The compact card fallback at 1024px never starts a painted line with a dot.
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/orders");
@@ -1490,20 +1313,4 @@ test("wide items summaries never begin a painted line with a separator dot", asy
     cellPainted.filter((line) => line.trimStart().startsWith("·")),
   ).toEqual([]);
   expect(cellPainted.map((line) => line.trim())).not.toContain("·");
-});
-
-test("board card feet stay inside their cards on Home", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Wide board columns.");
-  await page.goto("/");
-  await expect(page.locator(".register-board-card").first()).toBeVisible();
-  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
-
-  // 768px is the narrowest wide window, so its columns are the tightest case.
-  await page.setViewportSize({ width: 768, height: 900 });
-  await page.goto("/");
-  await expect(page.locator(".register-board-card").first()).toBeVisible();
-  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
 });

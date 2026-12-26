@@ -1,51 +1,8 @@
 import type { Page, Route } from "@playwright/test";
 import { test, expect } from "./fixtures/app";
-import { openRowSheet } from "./fixtures/row-sheet";
 
 /** One measured element box: its offset from the viewport top and height. */
 type Box = { top: number; height: number };
-type ChromeBoxes = {
-  header: Box | null;
-  heading: Box | null;
-  toolbar: Box | null;
-  register: Box | null;
-};
-
-/** Bounding boxes of the chrome that must not move when real rows land. */
-async function chromeBoxes(page: Page): Promise<ChromeBoxes> {
-  return page.evaluate(() => {
-    // Retained work tabs keep their hidden panes in the DOM, so the first
-    // match for a selector can belong to a hidden tab. Measure the first
-    // node that actually paints, so a hidden pane can never shadow the
-    // visible page's chrome.
-    const box = (
-      nodes: NodeListOf<Element>,
-    ): { top: number; height: number } | null => {
-      for (const node of nodes) {
-        if (!node.getClientRects().length) continue;
-        const rect = node.getBoundingClientRect();
-        return { top: rect.top, height: rect.height };
-      }
-      return null;
-    };
-    const main = document.querySelector("#main-content");
-    if (!main)
-      return { header: null, heading: null, toolbar: null, register: null };
-    return {
-      header: box(main.querySelectorAll(".page-header")),
-      // Phone floats its Filter / Sort control as the circle beside the
-      // Search circle, so the heading line carries no control; the row still
-      // must hold its box across the swap.
-      heading: box(main.querySelectorAll(".register-heading")),
-      toolbar: box(
-        main.querySelectorAll(
-          ".register-section .register-toolbar, .process-toolbar",
-        ),
-      ),
-      register: box(main.querySelectorAll(".ui-register")),
-    };
-  });
-}
 
 /**
  * A box measured over the loading skeleton and again after the data lands
@@ -73,180 +30,118 @@ function expectStableBox(
   }
 }
 
-for (const { path, request, label, summary, boardColumns } of [
-  {
-    path: "/",
-    request: "**/api/overview?*",
-    label: "Loading process records…",
-    summary: true,
-    boardColumns: 3,
-  },
-]) {
-  for (const view of ["list", "board"] as const) {
-    test(`${path} keeps its ${view} presentation while data loads`, async ({
-      page,
-    }) => {
-      let release: () => void = () => undefined;
-      const pending = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      await page.route(request, async (route) => {
-        await pending;
-        await route.fallback();
-      });
-      let loadingBoxes: ChromeBoxes | null = null;
-      try {
-        await page.goto(`${path}?view=${view}`);
-        const phone = (page.viewportSize()?.width ?? 0) < 768;
-        const homeListOnPhone = path === "/" && phone;
-        const isHomeBoard = path === "/" && view === "board" && !phone;
-        const register = isHomeBoard
-          ? page
-              .locator(".ui-register")
-              .filter({ has: page.locator(".register-board-loading").first() })
-          : page.locator(".ui-register").filter({
-              has: page
-                .locator(".register-loading")
-                .getByText(label, { exact: true }),
-            });
-        await expect(register).toBeVisible();
-        if (summary) {
-          await expect(page.locator(".register-summary")).toBeVisible();
-        }
-        if ((page.viewportSize()?.width ?? 0) >= 768) {
-          await expect(
-            page.locator(
-              ".register-section .register-toolbar, .process-toolbar",
-            ),
-          ).toBeVisible();
-        }
-        if (homeListOnPhone) {
-          await expect(
-            register.locator(".register-loading-card").first(),
-          ).toBeVisible();
-          await expect(register.locator("table")).toHaveCount(0);
-        } else if (isHomeBoard) {
-          await expect(
-            register.locator(".register-board-loading").first(),
-          ).toBeVisible();
-          if (phone) {
-            await expect(
-              register.locator(".register-board-tabs"),
-            ).toBeVisible();
-            await expect(
-              register.locator(".register-board-column"),
-            ).toHaveCount(1);
-          } else {
-            await expect(
-              register.locator(".register-board-column"),
-            ).toHaveCount(boardColumns);
-          }
-        } else if (view === "board") {
-          await expect(
-            register.locator(".register-loading-column"),
-          ).toHaveCount(phone ? 1 : boardColumns);
-        } else if (phone) {
-          await expect(
-            register.locator(".register-loading-card").first(),
-          ).toBeVisible();
-          await expect(register.locator("table")).toHaveCount(0);
-        } else {
-          await expect(register.locator("table thead")).toBeVisible();
-        }
-        const issues = await register.evaluate((node) => ({
-          width: node.clientWidth,
-          content: node.scrollWidth,
-          hiddenFromPage: node.getBoundingClientRect().right > innerWidth + 1,
-        }));
-        expect(issues.content).toBeLessThanOrEqual(issues.width + 1);
-        expect(issues.hiddenFromPage).toBe(false);
-        // The skeleton holds the exact geometry the loaded chrome will keep.
-        loadingBoxes = await chromeBoxes(page);
-      } finally {
-        release();
-      }
-      await expect(
-        page.locator(".register-loading, .register-board-loading"),
-      ).toHaveCount(0);
-      await expect(page.locator(".app-shell-root")).toBeVisible();
-      const loadedBoxes = await chromeBoxes(page);
-      expect(loadingBoxes, "the loading chrome was measured").not.toBeNull();
-      if (loadingBoxes) {
-        expectStableBox(
-          ".page-header",
-          loadingBoxes.header,
-          loadedBoxes.header,
-          "top and height",
-        );
-        expectStableBox(
-          ".register-heading",
-          loadingBoxes.heading,
-          loadedBoxes.heading,
-          "top",
-        );
-        // The toolbar never unmounts, the empty register included, so the
-        // swap fills in its count pill without moving a control. Phone
-        // registers float their Filter / Sort control as the circle beside
-        // the Search circle instead.
-        if ((page.viewportSize()?.width ?? 0) >= 768) {
-          expectStableBox(
-            "the toolbar",
-            loadingBoxes.toolbar,
-            loadedBoxes.toolbar,
-            "top and height",
-          );
-        }
-        expectStableBox(
-          ".ui-register",
-          loadingBoxes.register,
-          loadedBoxes.register,
-          "top",
-        );
-      }
+test("/ keeps its three-list layout stable while data loads", async ({
+  page,
+}) => {
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/orders/rows?*", async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  let loadingHeader: Box | null = null;
+  let loadingLanes: Box | null = null;
+  try {
+    await page.goto("/");
+    const lanes = page.locator(".home-lanes");
+    await expect(lanes).toBeVisible();
+    await expect(lanes.locator(".home-lane")).toHaveCount(3);
+    await expect(lanes.locator(".home-lane-loading")).toHaveCount(3);
+    await expect(
+      lanes.getByRole("heading", { name: "Not sent", exact: true }),
+    ).toBeVisible();
+    await expect(
+      lanes.getByRole("heading", { name: "With job workers", exact: true }),
+    ).toBeVisible();
+    await expect(
+      lanes.getByRole("heading", { name: "Ready to deliver", exact: true }),
+    ).toBeVisible();
+    const overflow = await lanes.evaluate(
+      (node) => node.scrollWidth > node.clientWidth + 1,
+    );
+    expect(overflow).toBe(false);
+    loadingHeader = await page.evaluate(() => {
+      const el = document.querySelector("#main-content .page-header");
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, height: rect.height };
     });
+    loadingLanes = await lanes.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, height: rect.height };
+    });
+  } finally {
+    release();
   }
-}
+  await expect(page.locator(".home-lane-loading")).toHaveCount(0);
+  await expect(page.locator(".app-shell-root")).toBeVisible();
+  const loadedHeader = await page.evaluate(() => {
+    const el = document.querySelector("#main-content .page-header");
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return { top: rect.top, height: rect.height };
+  });
+  const loadedLanes = await page.locator(".home-lanes").evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { top: rect.top, height: rect.height };
+  });
+  expectStableBox(
+    ".page-header",
+    loadingHeader,
+    loadedHeader,
+    "top and height",
+  );
+  expectStableBox(".home-lanes", loadingLanes, loadedLanes, "top");
+});
 
 test("challan validation returns to the first invalid field and keeps the draft", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/challans?task=new");
   const form = page.locator('[data-work-page="challan-form"]');
   await expect(form).toBeVisible();
-  const phone = (page.viewportSize()?.width ?? 1440) < 768;
-  if (phone) {
-    const sheet = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
-    );
-    await sheet.getByLabel("Gross weight", { exact: true }).fill("10");
-    await sheet.getByLabel("Cones", { exact: true }).fill("10");
-    await sheet.getByRole("button", { name: "Add item", exact: true }).click();
-    const lot = sheet.getByLabel("Lot number", { exact: true });
-    await expect(lot).toHaveAttribute("aria-invalid", "true");
-    await expect(lot).toBeFocused();
-    await expect(lot).toBeInViewport();
-    await lot.fill("RETAIN-DRAFT");
-    await expect(lot).not.toHaveAttribute("aria-invalid", "true");
-    return;
-  }
-  await form.getByRole("combobox", { name: "Party", exact: true }).click();
-  await form.getByRole("combobox", { name: "Party", exact: true }).fill("Shah");
-  await page
+  const partyCombo = form.getByRole("combobox", { name: "Party", exact: true });
+  await partyCombo.click();
+  const partySearch = isMobile
+    ? page.getByRole("combobox", { name: /Search Party/i })
+    : partyCombo;
+  if (await partySearch.count()) await partySearch.fill("Shah");
+  const partyOption = page
     .getByRole("option", { name: /Shah Textiles/ })
-    .first()
-    .click();
-  const row = form.locator("tr.entry-row").first();
-  await row.getByLabel(/^Gross weight/).fill("10");
-  await row.getByLabel(/^Cones/).fill("10");
-  await page.getByRole("button", { name: "Save challan", exact: true }).click();
-  const lot = row.getByLabel(/^Lot number/);
-  await expect(lot).toHaveAttribute("aria-invalid", "true");
-  await expect(lot).toBeFocused();
-  await expect(lot).toBeInViewport();
-  await lot.fill("RETAIN-DRAFT");
-  await expect(lot).not.toHaveAttribute("aria-invalid", "true");
+    .first();
+  if (isMobile) await partyOption.tap();
+  else await partyOption.click();
+
+  let group = form.locator("section.dc-group-card").first();
+  if ((await group.count()) === 0) {
+    await form
+      .getByRole("button", { name: "Add yarn without an order", exact: true })
+      .click();
+    group = form.locator("section.dc-group-card").first();
+  }
+  await expect(group).toBeVisible();
+  const denierCombo = group.getByRole("combobox", { name: /^Denier/ });
+  await denierCombo.click();
+  const denierSearch = isMobile
+    ? page.getByRole("combobox", { name: /Search Denier/i })
+    : denierCombo;
+  if (await denierSearch.count()) await denierSearch.fill("150/48");
+  const denierOption = page.getByRole("option", { name: /^150\/48$/ }).first();
+  if (isMobile) await denierOption.tap();
+  else await denierOption.click();
+
+  await group.locator('input[data-dc-field="cones"]').first().fill("10");
+  await form.getByRole("button", { name: "Save challan", exact: true }).click();
+  const gross = group.locator('input[data-dc-field="grossKg"]').first();
+  await expect(gross).toHaveAttribute("aria-invalid", "true");
+  await expect(gross).toBeFocused();
+  await expect(gross).toBeInViewport();
+  await gross.fill("10");
+  await expect(gross).not.toHaveAttribute("aria-invalid", "true");
+  await expect(partyCombo).toHaveValue("Shah Textiles");
 });
 
 test("registers have no manual refresh buttons", async ({ page }) => {

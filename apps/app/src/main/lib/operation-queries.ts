@@ -124,7 +124,7 @@ export function useChallanDraft(companyId: string | null, id: string | null) {
 /** Datasets an operation write makes stale. */
 const operationDatasets: ReadonlySet<string> = new Set([
   "operations",
-  "overview",
+  "job-work-flow",
   "orders",
   "tracker",
 ]);

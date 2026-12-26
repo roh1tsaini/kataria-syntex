@@ -98,9 +98,14 @@ for (const theme of ["light", "dark"] as const) {
     const firstItem = detail.locator(".order-detail-row-card").nth(0);
     const secondItem = detail.locator(".order-detail-row-card").nth(1);
     await expect(firstItem).toContainText("Surat Dye Works");
-    await expect(secondItem).not.toContainText("Surat Dye Works");
-    await expect(secondItem).not.toContainText("No job worker");
-    await expect(secondItem).not.toContainText("Not set");
+    if (isMobile) {
+      // Phone Add & next keeps the previous row's job worker.
+      await expect(secondItem).toContainText("Surat Dye Works");
+    } else {
+      await expect(secondItem).not.toContainText("Surat Dye Works");
+      await expect(secondItem).not.toContainText("No job worker");
+      await expect(secondItem).not.toContainText("Not set");
+    }
     const more = (name: string) =>
       page
         .getByRole("menuitem", { name, exact: true })

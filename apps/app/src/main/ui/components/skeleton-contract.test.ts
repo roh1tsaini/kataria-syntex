@@ -591,34 +591,19 @@ test("phone registers carry no field of their own and keep the wide inline searc
     pending.indexOf("{!phone && ("),
   );
 
-  const overview = readSource("process-overview.tsx");
-  expect(overview).toContain('label="Search process overview"');
-  expect(overview).toContain('placeholder="Search overview"');
-  expect(
-    overview,
-    "the overview board keeps its inline field on wide only",
-  ).toMatch(
-    /\{!phone && \([\s\S]{0,160}<InputGroup className="register-search"/,
-  );
-
   const home = componentSource(
     readSource("page-skeletons.tsx"),
     "function HomeSkeleton",
   );
-  expect(home).toMatch(/\{[^}]*!phone && \(/);
-  expect(
-    home,
-    "the view choice stays in place while the field is gone",
-  ).toContain("register-view-choices");
+  expect(home).toContain("home-lanes");
+  expect(home).toContain("Not sent");
+  expect(home).toContain("With job workers");
+  expect(home).toContain("Ready to deliver");
+  expect(home).toContain("home-lane-loading");
 
   // No page hands a register's search to the shell any more: the circle always
   // opens the whole-app Search page.
-  for (const source of [
-    controls,
-    chrome,
-    overview,
-    readSource("page-skeletons.tsx"),
-  ])
+  for (const source of [controls, chrome, readSource("page-skeletons.tsx")])
     expect(source).not.toContain("PhonePageSearchAnchor");
 });
 
@@ -1106,11 +1091,7 @@ test("the count pill placeholder is one shared component, never a hand-rolled pi
   const occurrences = (source: string) => source.split(exactHeight).length - 1;
   expect(occurrences(chrome)).toBe(1);
 
-  for (const file of [
-    "register-chrome.tsx",
-    "register-controls.tsx",
-    "page-skeletons.tsx",
-  ]) {
+  for (const file of ["register-chrome.tsx", "register-controls.tsx"]) {
     const source = readSource(file);
     expect(
       source,

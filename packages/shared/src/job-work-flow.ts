@@ -473,6 +473,8 @@ export const orderRowCursorSchema = strictObject({
   scope: string().min(1).max(128),
   date: iso.date(),
   id,
+  orderId: id.optional(),
+  position: zNumber().int().nonnegative().optional(),
   value: union([string().max(250), zNull()]).optional(),
 });
 export type OrderRowCursor = ZodInfer<typeof orderRowCursorSchema>;

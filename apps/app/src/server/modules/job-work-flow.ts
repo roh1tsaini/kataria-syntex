@@ -3057,13 +3057,28 @@ export async function listOrderRows(
         ? sql<string>`lower(${partyNameExpr})`
         : orders.date;
   const nullable = query.sort === "due";
-  const sameDateTie = sql`${orderLines.id} < ${cursor?.id ?? ""}`;
+  const tieOrderId = cursor?.orderId;
+  const tiePosition = cursor?.position;
+  const orderRowTie =
+    tieOrderId !== undefined && tiePosition !== undefined
+      ? or(
+          sql`${orders.id} < ${tieOrderId}`,
+          and(
+            eq(orders.id, tieOrderId),
+            or(
+              sql`${orderLines.position} > ${tiePosition}`,
+              and(
+                eq(orderLines.position, tiePosition),
+                sql`${orderLines.id} > ${cursor?.id ?? ""}`,
+              ),
+            ),
+          ),
+        )
+      : sql`${orderLines.id} < ${cursor?.id ?? ""}`;
+  const sameDateTie = orderRowTie;
   const otherDateTie = or(
     sql`${orders.date} < ${cursor?.date ?? ""}`,
-    and(
-      eq(orders.date, cursor?.date ?? ""),
-      sql`${orderLines.id} < ${cursor?.id ?? ""}`,
-    ),
+    and(eq(orders.date, cursor?.date ?? ""), orderRowTie),
   );
   const cursorPredicate = cursor
     ? registerAfter(
@@ -3111,7 +3126,9 @@ export async function listOrderRows(
       .orderBy(
         ...registerOrder(sortCol, query.direction, nullable),
         ...(query.sort === "date" ? [] : [desc(orders.date)]),
-        desc(orderLines.id),
+        desc(orders.id),
+        asc(orderLines.position),
+        asc(orderLines.id),
       )
       .limit(rowPageSize + 1),
     db
@@ -3209,6 +3226,8 @@ export async function listOrderRows(
             scope,
             date: last.date,
             id: last.lineId,
+            orderId: last.orderId,
+            position: last.position,
             ...(query.sort === "date"
               ? {}
               : {

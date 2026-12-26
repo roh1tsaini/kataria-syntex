@@ -52,7 +52,10 @@ import {
   nextJobWorkNumbersQuery,
   pastConesQuery,
 } from "@/lib/job-work-flow-queries";
-import { storeChallanDraft } from "@/lib/operation-queries";
+import {
+  invalidateOperations,
+  storeChallanDraft,
+} from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { printJobWorkRecord } from "@/lib/operation-print";
 import { registerAccountKey } from "@/lib/query";
@@ -948,6 +951,9 @@ export function JobWorkForm({
       () => {
         const savedId = savedIdRef.current;
         void invalidateFlowQueries(companyId);
+        if (draft?.id) {
+          void invalidateOperations(companyId).catch(() => undefined);
+        }
         setBaseline(snapshot);
 
         if (doPrint && savedId) {

@@ -1,5 +1,4 @@
 import { demoSearchApi } from "./search.ts";
-import { demoOverviewApi } from "./overview.ts";
 import { demoOperationRegisters } from "./operation-registers.ts";
 import { demoMastersApi } from "./masters.ts";
 import { demoOrdersApi } from "./orders.ts";
@@ -148,14 +147,17 @@ export function createDemoInstance({ seed = true }: { seed?: boolean } = {}) {
     }
     return null;
   };
-  const flow = createDemoJobWorkFlow(data, () => ({
-    allActiveOrders: orders.allActiveOrders,
-    findOrder: orders.findOrder,
-    syncOrderStatus: orders.syncOrderStatus,
-  }));
+  const flow = createDemoJobWorkFlow(
+    data,
+    () => ({
+      allActiveOrders: orders.allActiveOrders,
+      findOrder: orders.findOrder,
+      syncOrderStatus: orders.syncOrderStatus,
+    }),
+    operations.consumeJobWorkDraft,
+  );
   flowRef = flow;
   if (seed) flow.seedFlowData();
-  app.route("/api/overview", demoOverviewApi({ data, operations, flow }));
   app.get("/api/orders/rows", flow.orderRowsHandler);
   app.route("/api/orders", orders.app);
   app.route("/api/job-work", flow.jobWorkApp);

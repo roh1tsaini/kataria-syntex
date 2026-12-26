@@ -11,7 +11,7 @@ import { friendlyError } from "@kataria-syntex/app-core/errors";
 import { listJobWorkLots } from "@kataria-syntex/app-core/job-work-flow";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
-import { homeLaneQuery } from "@/lib/overview-queries";
+import { homeLaneQuery } from "@/lib/job-work-flow-queries";
 import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
 import { useMarkReturned } from "@/ui/components/job-lots/return-sheet";

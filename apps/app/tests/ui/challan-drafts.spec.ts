@@ -235,15 +235,15 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
   await expect(links).toHaveCount(0);
   await expect(page.getByText(/Packaging/i)).toHaveCount(0);
 
-  await page.goto("/job-work?tab=sent");
-  await expect(registerRows(page).first()).toBeVisible();
+  await page.goto("/job-work");
+  await expect(page.locator(".jw-page")).toBeVisible();
   await page
     .getByRole("button", {
-      name: isMobile ? "New send" : "New Job Work Challan",
+      name: isMobile ? "New challan" : "New Job Work Challan",
       exact: true,
     })
     .click();
-  const sendForm = page.locator('[data-work-page="job-work-send-form"]');
+  const sendForm = page.locator('[data-work-page="job-work-form"]');
   await expect(sendForm).toBeVisible();
   await expect(
     sendForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
@@ -257,34 +257,14 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
     /Surat Dye Works/,
     isMobile,
   );
+  await pickOption(page, sendForm, "Denier", "150/48", /^150\/48$/, isMobile);
   if (isMobile) {
-    const sheet = await openRowSheet(
-      page,
-      sendForm.getByRole("button", { name: "Add row", exact: true }),
-      "Add row",
-    );
-    await sheet.getByLabel("Lot number", { exact: true }).fill("JW-DRAFT-UI");
-    await pickOption(
-      page,
-      sheet,
-      "Denier / quality",
-      "150/48",
-      /^150\/48$/,
-      true,
-    );
-    await sheet.getByLabel("Gross weight", { exact: true }).fill("5");
-    await sheet.getByLabel("Tare weight", { exact: true }).fill("0.2");
-    await saveRowSheet(sheet, "Add row");
+    const decimals = sendForm.locator('.br-card input[inputmode="decimal"]');
+    await decimals.nth(0).fill("5");
+    await decimals.nth(1).fill("0.2");
   } else {
-    const row = sendForm.locator("tr.entry-row").first();
-    await row.getByLabel(/^Lot number/).fill("JW-DRAFT-UI");
-    await row.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
-    await page
-      .getByRole("option", { name: /^150\/48$/ })
-      .first()
-      .click();
-    await row.getByLabel(/^Gross weight/).fill("5");
-    await row.getByLabel(/^Tare weight/).fill("0.2");
+    await sendForm.getByLabel("Gross weight, lot 1, box 1").fill("5");
+    await sendForm.getByLabel("Tare weight, lot 1, box 1").fill("0.2");
   }
   await sendForm
     .getByRole("button", { name: "Save draft", exact: true })
@@ -298,14 +278,12 @@ test("Packing is gone from navigation and Job Work Challan drafts convert from C
   await expect(drafts).toContainText("Surat Dye Works");
   await expect(drafts).toContainText("Job Work Challan");
   await drafts.getByRole("button", { name: "Open", exact: true }).click();
-  const jobDraft = page.locator('[data-work-page="job-work-send-form"]');
+  const jobDraft = page.locator('[data-work-page="job-work-form"]');
   await expect(jobDraft).toBeVisible();
   await expect(
-    jobDraft.getByRole("heading", { name: "Edit Job Work Challan draft" }),
+    jobDraft.getByRole("heading", { name: "Edit job work draft" }),
   ).toBeVisible();
-  await jobDraft
-    .getByRole("button", { name: "Save Job Work Challan", exact: true })
-    .click();
+  await jobDraft.getByRole("button", { name: "Save", exact: true }).click();
   await expect(jobDraft).toBeHidden();
   await expect(
     page.getByRole("region", { name: "Drafts", exact: true }),

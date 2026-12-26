@@ -28,7 +28,6 @@ import { useMasters } from "@/store/masters";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { restoreRecycleItem } from "@/lib/business-api";
 import { recycleBinKeys, recycleBinPageQuery } from "@/lib/recycle-bin-queries";
-import { overviewKeys } from "@/lib/overview-queries";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { PageHeader } from "@/ui/components/page-header";
@@ -504,7 +503,7 @@ export function RecycleBinPage() {
         if (item.entity === "order") {
           void Promise.all([
             appQueryClient.invalidateQueries({ queryKey: ["orders"] }),
-            appQueryClient.invalidateQueries({ queryKey: overviewKeys.all }),
+            appQueryClient.invalidateQueries({ queryKey: ["job-work-flow"] }),
           ]).catch(() => undefined);
         }
         toastSuccess("Restored");

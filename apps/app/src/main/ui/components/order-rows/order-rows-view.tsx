@@ -8,7 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ClipboardList, Plus } from "lucide-react";
 import type {
@@ -316,9 +316,22 @@ export function OrderRowsView({
   );
   const { confirm, dialog } = useConfirm();
 
+  const [searchParams] = useSearchParams();
+  const initialNeedParam = searchParams.get("needs");
+  const initialNeed: OrderRowNeedFilter =
+    initialNeedParam &&
+    ORDER_ROW_NEED_DEFS.some((def) => def.id === initialNeedParam)
+      ? (initialNeedParam as OrderRowNeedFilter)
+      : "all_open";
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search).trim();
-  const [need, setNeed] = useState<OrderRowNeedFilter>("all_open");
+  const [need, setNeed] = useState<OrderRowNeedFilter>(initialNeed);
+  useEffect(() => {
+    const param = searchParams.get("needs");
+    if (param && ORDER_ROW_NEED_DEFS.some((def) => def.id === param)) {
+      setNeed(param as OrderRowNeedFilter);
+    }
+  }, [searchParams]);
   const [party, setParty] = useState("");
   const [worker, setWorker] = useState("");
   const [denier, setDenier] = useState("");

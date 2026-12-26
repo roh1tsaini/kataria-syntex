@@ -51,9 +51,16 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
   isMobile,
 }) => {
   await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
+  await page
+    .getByRole("group", { name: "Rows or orders", exact: true })
+    .getByRole("button", { name: "Orders", exact: true })
+    .click();
   await expect(
-    registerRows(page)
+    page.locator(".orders-full-line, .order-row-card").first(),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(".orders-full-line, .order-row-card")
       .first()
       .getByRole("button", { name: /^Details for / }),
   ).toHaveCount(1);
@@ -74,7 +81,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     .toBe(true);
   // The register is replaced visibly, not overlapped.
   await expect(
-    page.getByRole("searchbox", { name: "Search orders" }),
+    page.getByRole("searchbox", { name: /Search orders|Search order rows/ }),
   ).toBeHidden();
   await expect(
     page.getByRole("button", { name: "Back", exact: true }),
@@ -111,7 +118,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     await expect(
       page.getByRole("button", { name: "Open navigation" }),
     ).toBeVisible();
-  await expect(page).toHaveURL(/\/orders$/);
+  await expect(page).toHaveURL(/\/orders(?:\?view=orders)?$/);
   if (isMobile) {
     // Search comes back as the shell's bottom-left circle; the register's own
     // inline field only exists on wide layouts. It returns as soon as the
@@ -127,7 +134,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     ).toBeVisible();
   } else {
     await expect(
-      page.getByRole("searchbox", { name: "Search orders" }),
+      page.getByRole("searchbox", { name: /Search orders|Search order rows/ }),
     ).toBeVisible();
   }
 });
@@ -139,8 +146,13 @@ test("browser Back returns through the task and Forward reopens it", async ({
   // A shorter window lets the compact demo rows scroll the page.
   if (wide) await page.setViewportSize({ width: 1440, height: 480 });
   await page.goto("/orders");
+  await page
+    .getByRole("group", { name: "Rows or orders", exact: true })
+    .getByRole("button", { name: "Orders", exact: true })
+    .click();
   await expect(
-    registerRows(page)
+    page
+      .locator(".orders-full-line, .order-row-card")
       .first()
       .getByRole("button", { name: /^Details for / }),
   ).toBeVisible();
@@ -154,7 +166,8 @@ test("browser Back returns through the task and Forward reopens it", async ({
 
   // A visible row action keeps the scrolled context. Clicking the offscreen
   // header action would first scroll it into view, legitimately saving zero.
-  await registerRows(page)
+  await page
+    .locator(".orders-full-line, .order-row-card")
     .nth(wide ? 3 : 0)
     .getByRole("button", { name: /^Details for / })
     .click();
@@ -172,7 +185,9 @@ test("browser Back returns through the task and Forward reopens it", async ({
 
   await page.goBack();
   await expect(detail).toBeHidden();
-  await expect(registerRows(page).first()).toBeVisible();
+  await expect(
+    page.locator(".orders-full-line, .order-row-line, .order-row-card").first(),
+  ).toBeVisible();
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollTop))
     .toBeGreaterThanOrEqual(100);
@@ -278,7 +293,9 @@ test("Settings follows section history and keyboard access at each width", async
 }) => {
   if (!isMobile) {
     await page.goto("/orders");
-    const search = page.getByRole("searchbox", { name: "Search orders" });
+    const search = page.getByRole("searchbox", {
+      name: /Search orders|Search order rows/,
+    });
     await search.fill("SETTINGS-WORKSPACE");
     const opener = page
       .locator(".shell-sidebar-footer")
@@ -332,7 +349,7 @@ test("Settings follows section history and keyboard access at each width", async
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/\/orders$/);
+    await expect(page).toHaveURL(/\/orders(?:\?view=orders)?$/);
     await expect(search).toHaveValue("SETTINGS-WORKSPACE");
     await expect(opener).toBeFocused();
     return;
@@ -715,7 +732,9 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   page,
 }) => {
   await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
+  await expect(
+    page.locator(".orders-full-line, .order-row-line, .order-row-card").first(),
+  ).toBeVisible();
   await page.keyboard.press("Control+,");
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
@@ -760,7 +779,9 @@ test("phone bottom controls follow the page in keyboard order", async ({
 }) => {
   test.skip(!isMobile, "Phone keyboard order");
   await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
+  await expect(
+    page.locator(".orders-full-line, .order-row-line, .order-row-card").first(),
+  ).toBeVisible();
 
   // The page column's own last stop, wherever the register scrolls to: the
   // walk starts there so the three floating controls that follow are read as
@@ -1041,8 +1062,15 @@ test("a phone work page keeps its save bar on the bottom edge", async ({
   // A short detail page and a short form leave the page shorter than the
   // window; the bar still owns the bottom edge instead of floating above it.
   await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
-  await registerRows(page).first().locator(".record-link").click();
+  await expect(
+    page.locator(".order-row-line, .order-row-card").first(),
+  ).toBeVisible();
+  await page
+    .locator(".order-row-line, .order-row-card")
+    .first()
+    .locator(".order-row-title, .record-link")
+    .first()
+    .click();
   await expect(orderDetail(page)).toBeVisible();
   await expect(
     page.locator('.work-page-actions[data-placement="footer"]'),

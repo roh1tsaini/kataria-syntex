@@ -1421,10 +1421,26 @@ export function ChallanForm({
   useEffect(() => {
     if (prefillDone && baseline === null) setBaseline(snapshot);
   }, [prefillDone, baseline, snapshot]);
-  const { requestBack, dialog } = useDiscardGuard(
-    baseline !== null && isSnapshotDirty(baseline, snapshot),
-    onBack,
-  );
+  const isDirty = baseline !== null && isSnapshotDirty(baseline, snapshot);
+  const pendingSavedLeaveRef = useRef(false);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+  useEffect(() => {
+    if (!pendingSavedLeaveRef.current || isDirty) return;
+    pendingSavedLeaveRef.current = false;
+    onSavedRef.current();
+  }, [isDirty]);
+  const finishSaveAndLeave = useCallback(() => {
+    // Wait for React to drop the discard guard history trap before onSaved()
+    // calls navigate(-1) back to Orders.
+    if (!isDirty) {
+      onSavedRef.current();
+      return;
+    }
+    pendingSavedLeaveRef.current = true;
+    setBaseline(snapshot);
+  }, [isDirty, snapshot]);
+  const { requestBack, dialog } = useDiscardGuard(isDirty, onBack);
 
   const phone = useFormFactor();
   const typeLabelId = useId();
@@ -1931,7 +1947,7 @@ export function ChallanForm({
         toast.success(draftRecord ? "Draft updated" : "Draft saved", {
           description: "Open it from Drafts in Challans.",
         });
-        onSaved();
+        finishSaveAndLeave();
         void invalidateOperations(companyId).catch(() => undefined);
       })
       .catch((error: unknown) => {
@@ -2111,7 +2127,7 @@ export function ChallanForm({
       },
       () => {
         const savedId = createdIdRef.current;
-        onSaved();
+        finishSaveAndLeave();
         void invalidateOperations(companyId).catch(() => undefined);
         void invalidateFlowQueries(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {

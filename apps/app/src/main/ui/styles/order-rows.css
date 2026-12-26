@@ -202,7 +202,6 @@
 
 .order-row-line-step[data-state="empty"] .order-row-line-step-value {
   color: var(--muted-foreground);
-  font-weight: 500;
 }
 
 .order-row-line-step-sub {
@@ -498,7 +497,6 @@
 
 .order-row-step[data-state="empty"] .order-row-step-value {
   color: var(--muted-foreground);
-  font-weight: 500;
 }
 
 .order-row-step-label {

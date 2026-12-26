@@ -451,7 +451,9 @@ test.describe("phone floating primary action", () => {
     await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
     await expect(
-      page.locator(".receipt-card:not(.register-loading-card)").first(),
+      page
+        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .first(),
     ).toBeVisible();
     const resting = await settledFloatingState(page);
     expect(resting.visible).toBe(true);
@@ -492,7 +494,9 @@ test.describe("phone floating primary action", () => {
     test.skip(!phoneLayout(page), "Phone layout only");
     await page.goto("/orders");
     await expect(
-      page.locator(".receipt-card:not(.register-loading-card)").first(),
+      page
+        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .first(),
     ).toBeVisible();
     await ensureScrollable(page);
 
@@ -622,7 +626,9 @@ test.describe("phone floating primary action", () => {
     await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
     await expect(
-      page.locator(".receipt-card:not(.register-loading-card)").first(),
+      page
+        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .first(),
     ).toBeVisible();
     await ensureScrollable(page);
     await settledFloatingState(page);
@@ -644,7 +650,9 @@ test.describe("phone floating primary action", () => {
     // must still fold.
     await openDrawerLink(page, "Orders");
     await expect(
-      page.locator(".receipt-card:not(.register-loading-card)").first(),
+      page
+        .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+        .first(),
     ).toBeVisible();
     await ensureScrollable(page);
     await settledFloatingState(page);
@@ -665,7 +673,9 @@ test.describe("phone floating primary action", () => {
       test.skip(!phoneLayout(page), "Phone layout only");
       await page.goto("/orders");
       await expect(
-        page.locator(".receipt-card:not(.register-loading-card)").first(),
+        page
+          .locator(".order-row-card, .receipt-card:not(.register-loading-card)")
+          .first(),
       ).toBeVisible();
       await ensureScrollable(page);
       const capsule = await settledFloatingState(page);
@@ -887,7 +897,7 @@ test.describe("phone floating primary action", () => {
       page.getByRole("button", { name: "New order", exact: true }),
     ).toBeVisible();
     const form = page.locator('[data-work-page="order-form"]');
-    const search = page.getByRole("searchbox", { name: "Search orders" });
+    const search = page.getByRole("searchbox", { name: "Search order rows" });
     await search.focus();
     await page.keyboard.press("n");
     await expect(form).toHaveCount(0);

@@ -152,6 +152,11 @@ class DemoFlowError extends Error {
 export function createDemoJobWorkFlow(
   data: ReturnType<typeof createDemoRecords>,
   getOrders: () => OrdersAccess,
+  consumeDraft?: (
+    companyId: string,
+    draftId: string,
+    commit?: boolean,
+  ) => boolean,
 ) {
   const counters = new Map<string, number>();
   const counterKey = (company: string, series: string) =>
@@ -364,6 +369,10 @@ export function createDemoJobWorkFlow(
     if ((id === null) !== (input.revision === null)) {
       throw new DemoFlowError("invalid_request", 400);
     }
+    const draftId = input.draftId ?? null;
+    if (draftId && id !== null) {
+      throw new DemoFlowError("invalid_request", 400);
+    }
     if (opRef) {
       const payload = JSON.stringify({ id, input });
       const prev = savedOps.get(opRef.id);
@@ -377,6 +386,9 @@ export function createDemoJobWorkFlow(
     const fields = input.fields;
     const companyId = fields.companyId;
     if (!data.companies.some((c) => c.id === companyId)) {
+      throw new DemoFlowError("not_found", 404);
+    }
+    if (draftId && consumeDraft && !consumeDraft(companyId, draftId, false)) {
       throw new DemoFlowError("not_found", 404);
     }
     const existingEntry = id ? records.get(id) : undefined;
@@ -623,6 +635,9 @@ export function createDemoJobWorkFlow(
       });
     });
 
+    if (draftId && consumeDraft && !consumeDraft(companyId, draftId)) {
+      throw new DemoFlowError("not_found", 404);
+    }
     if (opRef) {
       savedOps.set(opRef.id, {
         createdAt: opRef.createdAt,
@@ -1751,7 +1766,9 @@ export function createDemoJobWorkFlow(
         return (
           dir * cmp ||
           (criteria.sort === "date" ? 0 : b.date.localeCompare(a.date)) ||
-          b.id.localeCompare(a.id)
+          b.orderId.localeCompare(a.orderId) ||
+          a.position - b.position ||
+          a.id.localeCompare(b.id)
         );
       });
     const afterCursor = cursor
@@ -1760,9 +1777,7 @@ export function createDemoJobWorkFlow(
           if (criteria.sort === "date") {
             const cmp = dir * row.date.localeCompare(cursor.date);
             if (cmp !== 0) return cmp > 0;
-            return row.id < cursor.id;
-          }
-          if (criteria.sort === "due") {
+          } else if (criteria.sort === "due") {
             const aVal = row.dueDate;
             const bVal = cursor.value ?? null;
             if (aVal !== bVal) {
@@ -1771,13 +1786,23 @@ export function createDemoJobWorkFlow(
               const cmp = dir * aVal.localeCompare(bVal);
               if (cmp !== 0) return cmp > 0;
             }
+            if (row.date !== cursor.date) return row.date < cursor.date;
           } else if (criteria.sort === "party") {
             const aVal = row.partyName.toLowerCase();
             const bVal = cursor.value ?? "";
             const cmp = dir * aVal.localeCompare(bVal);
             if (cmp !== 0) return cmp > 0;
+            if (row.date !== cursor.date) return row.date < cursor.date;
           }
-          if (row.date !== cursor.date) return row.date < cursor.date;
+          if (cursor.orderId !== undefined && cursor.position !== undefined) {
+            if (row.orderId !== cursor.orderId) {
+              return row.orderId < cursor.orderId;
+            }
+            if (row.position !== cursor.position) {
+              return row.position > cursor.position;
+            }
+            return row.id > cursor.id;
+          }
           return row.id < cursor.id;
         })
       : filtered;
@@ -1794,6 +1819,8 @@ export function createDemoJobWorkFlow(
               scope,
               date: last.date,
               id: last.id,
+              orderId: last.orderId,
+              position: last.position,
               ...(criteria.sort === "date"
                 ? {}
                 : {

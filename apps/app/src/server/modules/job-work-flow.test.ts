@@ -11,6 +11,7 @@ import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import {
   createJobWorkReturn,
   listJobWorkLots,
+  listOrderRows,
   orderRowNeedsSql,
   orderRowStageSql,
   readTracker,
@@ -1268,5 +1269,36 @@ describe("readTracker SQL totals, direction, finished rows and redyeOf filter", 
           q.includes("`source_lot_id` in ('src-lot-1')"),
       ),
     ).toBe(true);
+  });
+
+  test("listOrderRows breaks ties by order id desc, row position asc, line id asc (and cursor)", async () => {
+    const { db, queries } = mockQueryDb((q) => {
+      if (q.includes("count(*)")) return { fields: ["count"], rows: [[0]] };
+      if (q.includes("activeCount"))
+        return { fields: ["activeCount"], rows: [[0]] };
+      return { fields: ["lineId"], rows: [] };
+    });
+
+    await listOrderRows(
+      db,
+      {
+        company: "comp-1",
+        sort: "date",
+        direction: "desc",
+      },
+      "s".repeat(43),
+      {
+        scope: "s".repeat(43),
+        date: "2026-12-20",
+        id: "line-a",
+        orderId: "ord-1",
+        position: 1,
+      },
+    );
+    const pageQuery = queries.find((q) => q.includes("order by"));
+    expect(pageQuery).toContain("`orders`.`id` desc");
+    expect(pageQuery).toContain("`order_lines`.`position` asc");
+    expect(pageQuery).toContain("`order_lines`.`id` asc");
+    expect(pageQuery).toContain("`order_lines`.`position` > 1");
   });
 });

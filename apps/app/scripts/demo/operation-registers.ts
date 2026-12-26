@@ -1440,10 +1440,28 @@ export function demoOperationRegisters(
     }
   }
 
+  function consumeJobWorkDraft(
+    companyId: string,
+    draftId: string,
+    commit = true,
+  ): boolean {
+    const draft = drafts.get(draftId);
+    if (
+      !draft ||
+      draft.companyId !== companyId ||
+      draft.challanType !== "job_work"
+    ) {
+      return false;
+    }
+    if (commit) drafts.delete(draftId);
+    return true;
+  }
+
   return {
     app,
     recycleItems,
     listActiveRecords,
+    consumeJobWorkDraft,
     exportState,
     replaceState,
   };

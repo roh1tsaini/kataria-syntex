@@ -623,12 +623,6 @@ describe("demo job work and linked operations", () => {
 
   test("custom challans stay standalone and reject return and order links", async () => {
     const api = createDemoApi();
-    const readOverview = async () =>
-      (await (
-        await api.request("/api/overview?company=demo-company")
-      ).json()) as {
-        summary: { challansCount: number; challansNetKg: number };
-      };
     const readOrder = async () =>
       (await (
         await api.request(
@@ -638,7 +632,6 @@ describe("demo job work and linked operations", () => {
         order: { progress: { dispatchedKg: number; dispatchedCones: number } };
       };
     const before = {
-      overview: await readOverview(),
       order: await readOrder(),
     };
     const customFields = {
@@ -728,7 +721,6 @@ describe("demo job work and linked operations", () => {
       customHeading: "Box series",
     });
     expect(boxSeries.status).toBe(201);
-    expect(await readOverview()).toEqual(before.overview);
     expect(await readOrder()).toEqual(before.order);
   });
 
@@ -1069,9 +1061,6 @@ describe("challan drafts", () => {
       summary: { total: number; count: number };
       records: unknown[];
     };
-    const beforeOverview = (await (
-      await api.request("/api/overview?company=demo-company")
-    ).json()) as { summary: Record<string, unknown> };
     const beforeNumber = (await (
       await api.request(
         "/api/challans/next-number?company=demo-company&series=DC1&date=2026-12-22",
@@ -1167,10 +1156,6 @@ describe("challan drafts", () => {
     };
     expect(afterChallans.summary).toEqual(beforeChallans.summary);
     expect(afterChallans.records).toEqual(beforeChallans.records);
-    const afterOverview = (await (
-      await api.request("/api/overview?company=demo-company")
-    ).json()) as { summary: Record<string, unknown> };
-    expect(afterOverview.summary).toEqual(beforeOverview.summary);
     expect(
       await (
         await api.request(
@@ -1538,13 +1523,13 @@ describe("blank Dev mode", () => {
         [],
       );
     }
-    const emptyOverview = await api.request(
-      `/api/overview?company=${company.id}`,
+    const emptyRows = await api.request(
+      `/api/orders/rows?company=${company.id}`,
     );
-    expect(emptyOverview.status).toBe(200);
+    expect(emptyRows.status).toBe(200);
     expect(
-      ((await emptyOverview.json()) as { summary: { ordersCount: number } })
-        .summary.ordersCount,
+      ((await emptyRows.json()) as { summary: { count: number } }).summary
+        .count,
     ).toBe(0);
 
     const recipe = await postJson(api, "/api/color-recipes", {

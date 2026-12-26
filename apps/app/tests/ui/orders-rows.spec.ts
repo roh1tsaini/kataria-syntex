@@ -233,7 +233,9 @@ test.describe("Orders row-by-row view", () => {
       await page.getByRole("button", { name: /Finish / }).click();
     }
 
-    await expect(page.locator(".toast-slot")).toContainText(/finished/i);
+    await expect(
+      page.locator(".toast-slot", { hasText: /finished/i }),
+    ).toBeVisible();
 
     // Verify it appears in Finished and can be reopened.
     const stages = page.getByRole("group", {
@@ -244,7 +246,9 @@ test.describe("Orders row-by-row view", () => {
     const finishedRow = page.locator(rowSelector).first();
     await expect(finishedRow).toBeVisible();
     await finishedRow.getByRole("button", { name: /Reopen row/ }).click();
-    await expect(page.locator(".toast-slot")).toContainText(/reopened/i);
+    await expect(
+      page.locator(".toast-slot", { hasText: /reopened/i }),
+    ).toBeVisible();
   });
 
   test("empty state shows helpful copy and New order button", async ({

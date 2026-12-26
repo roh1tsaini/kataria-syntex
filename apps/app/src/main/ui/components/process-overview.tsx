@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 import { Check, Plus, Send, Truck } from "lucide-react";
 import { fmtInt } from "@kataria-syntex/shared/format";
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
-import { HOME_LANE_LIMIT } from "@/lib/overview-queries";
+import { HOME_LANE_LIMIT } from "@/lib/job-work-flow-queries";
 import { todayIso } from "../lib/date-iso";
 import {
   orderRowHeadline,

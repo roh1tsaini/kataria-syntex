@@ -120,7 +120,6 @@ describe("private diagnostics", () => {
       "bulk-write.ts:4:5",
     ]);
     expect(diagnosticRoute("/api/job-work/sends")).toBe("/api/job-work");
-    expect(diagnosticRoute("/api/overview")).toBe("/api/overview");
     expect(diagnosticRoute("/api/search")).toBe("/api/search");
     expect(diagnosticRoute("/api/tracker")).toBe("/api/tracker");
     expect(diagnosticRoute("/api/recycle-bin")).toBe("/api/recycle-bin");
@@ -136,7 +135,6 @@ describe("private diagnostics", () => {
       "/tracker",
       "/recycle-bin",
       "/api/job-work",
-      "/api/overview",
       "/api/search",
       "/api/tracker",
       "/api/recycle-bin",

@@ -135,7 +135,9 @@ export function orderFormPage(page: Page) {
  */
 export async function newOrder(page: Page, note?: string) {
   await page.goto("/orders");
-  await expect(registerRows(page).first()).toBeVisible();
+  await expect(
+    page.locator(".order-row-line, .order-row-card, .orders-full-line").first(),
+  ).toBeVisible();
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = orderFormPage(page);
   await form.getByRole("combobox", { name: "Party", exact: true }).click();

@@ -154,6 +154,26 @@ export function trackerQuery(
   });
 }
 
+export const HOME_LANE_LIMIT = 5;
+
+/**
+ * Home reads the three live order-row needs (`to_send`, `at_worker`, `ready`),
+ * sorted earliest due date first. Reusing `orderRowsQuery` keeps Home in sync
+ * with Orders, Job Work, and Challans automatically after any write.
+ */
+export function homeLaneQuery(
+  account: string | null,
+  companyId: string,
+  needs: "to_send" | "at_worker" | "ready",
+) {
+  return orderRowsQuery(account, {
+    company: companyId,
+    needs,
+    sort: "due",
+    direction: "asc",
+  });
+}
+
 /**
  * Invalidates all caches touched by a job work, return, reject, order or
  * delivery write.
@@ -165,7 +185,6 @@ export async function invalidateFlowQueries(company?: string) {
     "operations",
     "orders",
     "tracker",
-    "overview",
   ]);
   await Promise.all([
     appQueryClient.invalidateQueries({

@@ -257,13 +257,16 @@ test("the WhatsApp overlay reads appearance without joining the shell graph", ()
   }
 });
 
-test("Home lazy-loads its status sheet and date-only reads skip the picker", () => {
+test("Home reads live order rows directly and date-only reads skip the picker", () => {
   const home = stripJsComments(readApp("src/main/ui/pages/home.tsx"));
-  expect(home).not.toMatch(
-    /^import\s+\{\s*OrderStatusSheet\s*\}\s+from\s+["']@\/ui\/components\/order-status-sheet["']/m,
+  expect(home).toContain('from "@/lib/job-work-flow-queries"');
+  expect(home).not.toContain("overview-queries");
+  expect(home).toContain('homeLaneQuery(accountKey, activeCompany, "to_send")');
+  expect(home).toContain(
+    'homeLaneQuery(accountKey, activeCompany, "at_worker")',
   );
-  expect(home).toContain("const OrderStatusSheet = lazyRoute(");
-  expect(home).toContain('import("@/ui/components/order-status-sheet")');
+  expect(home).toContain('homeLaneQuery(accountKey, activeCompany, "ready")');
+  expect(home).not.toContain("fetchOverview");
 
   const dateIso = stripJsComments(readApp("src/main/ui/lib/date-iso.ts"));
   expect(dateIso).not.toMatch(/^\s*import\s/m);
@@ -281,28 +284,12 @@ test("Home lazy-loads its status sheet and date-only reads skip the picker", () 
   expect(overview).not.toContain('from "./ui/date-field"');
 });
 
-test("Home keeps named summary details and stable inline copy", () => {
+test("Home three-list skeleton matches the loaded lanes and keeps challan rules", () => {
   const home = stripJsComments(readApp("src/main/ui/pages/home.tsx"));
-  expect(home).toContain("kg on challans");
+  expect(home).toContain('title: "Not sent"');
+  expect(home).toContain('title: "With job workers"');
+  expect(home).toContain('title: "Ready to deliver"');
   expect(home).not.toContain("packed stock");
-
-  const challanForm = stripJsComments(
-    readApp("src/main/ui/components/challan-form.tsx"),
-  );
-  expect(challanForm).toContain("Save draft");
-  expect(challanForm).toContain("saveChallanDraft");
-  expect(challanForm).not.toContain('"return"');
-  // RT1 stays reserved against reuse, never offered as a challan type.
-  expect(challanForm).toContain('"RT1"');
-  expect(challanForm.match(/"RT1"/g) ?? []).toHaveLength(1);
-  expect(challanForm).toContain('challanType !== "custom"');
-
-  const seriesPage = stripJsComments(
-    readApp("src/main/ui/components/challan-series-page.tsx"),
-  );
-  expect(seriesPage).toContain("formatOperationNumber(");
-  expect(seriesPage).toContain('"RT1"');
-  expect(seriesPage.match(/"RT1"/g) ?? []).toHaveLength(1);
 
   const overview = stripJsComments(
     readApp("src/main/ui/components/process-overview.tsx"),
@@ -310,20 +297,26 @@ test("Home keeps named summary details and stable inline copy", () => {
   const skeletons = stripJsComments(
     readApp("src/main/ui/components/page-skeletons.tsx"),
   );
-  expect(overview).not.toContain("process-why-unit");
-  expect(overview).not.toContain("Only records that still need action");
-  expect(skeletons).not.toContain("process-why-unit");
-  expect(skeletons).not.toContain("Only records that still need action");
-  expect(
-    cssRules(readApp("src/main/ui/components/process-overview.css")).find(
-      (rule) => rule.selector === ".process-why-unit",
-    ),
-  ).toBeUndefined();
+  for (const label of ["Not sent", "With job workers", "Ready to deliver"]) {
+    expect(skeletons).toContain(label);
+  }
+  expect(overview).toContain("home-lanes");
+  expect(skeletons).toContain("home-lanes");
+  expect(overview).toContain("home-lane-loading");
+  expect(skeletons).toContain("home-lane-loading");
 
-  expect(overview).toContain(
-    'record.challanType === "custom" ? record.customHeading : null',
+  const challanForm = stripJsComments(
+    readApp("src/main/ui/components/challan-form.tsx"),
   );
-  expect(overview).not.toContain("\n        : typeLabel,");
+  expect(challanForm).toContain("Save draft");
+  expect(challanForm).toContain("saveChallanDraft");
+  expect(challanForm).not.toContain('"return"');
+  expect(challanForm).toContain('challanType === "custom"');
+
+  const seriesPage = stripJsComments(
+    readApp("src/main/ui/components/challan-series-page.tsx"),
+  );
+  expect(seriesPage).toContain("formatOperationNumber(");
 });
 
 test("eager boot modules import @kataria-syntex/shared subpaths only and keep heavy queries lazy", () => {
@@ -851,11 +844,7 @@ test("vite splits boot from overlays and hashes the theme script", () => {
     'name: "register-queries"',
   );
   expect(registerQueries).toContain("minSize: 0");
-  for (const module of [
-    "register-queries",
-    "overview-queries",
-    "orders-queries",
-  ])
+  for (const module of ["register-queries", "orders-queries"])
     expect(registerQueries).toContain(module);
 });
 
@@ -903,9 +892,6 @@ test("TiDB reads skip transactions and hydration stays typed per caller", () => 
       ).not.toContain("Promise.all(");
     }
   }
-
-  const overview = stripJsComments(readApp("src/server/modules/overview.ts"));
-  expect(overview).not.toMatch(/for\s*\(\s*;\s*;\s*\)/);
 
   const authority = stripJsComments(readApp("src/server/auth/authority.ts"));
   const lockUsers = blockAfter(authority, "export async function lockUsers(");

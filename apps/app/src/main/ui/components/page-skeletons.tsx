@@ -251,131 +251,32 @@ const MASTER_SEARCH: Record<MasterKind, string> = {
 type MasterKind = (typeof MASTER_LISTS)[number]["kind"];
 
 function HomeSkeleton() {
-  const phone = useFormFactor();
-  const { view: savedView } = useRegisterView("board");
-  // Phone has no List/Board switch: it loads the section chip row over the list.
-  const view = phone ? "list" : savedView;
-  const companyId = useMasters((state) => state.activeCompanyId);
-  const companies = useMasters((state) => state.companies);
-  const companyName = companies.find(
-    (company) => company.id === companyId,
-  )?.name;
+  const lanes = ["Not sent", "With job workers", "Ready to deliver"] as const;
   return (
-    <PageLayout width="wide" role="status" aria-label="Loading overview…">
-      <StaticPageHeader title="Home" />
-      <MetricStrip
-        className="register-summary home-summary"
-        label="Company process summary"
-        caption={companyName ?? COMPANY_DETAILS.name}
-        reserveNotes
-        metrics={[
-          {
-            label: "Active orders",
-            singular: "Active order",
-            value: undefined,
-          },
-          {
-            label: "With job workers",
-            singular: "Job Work Challan",
-            value: undefined,
-          },
-          {
-            label: "Challans",
-            singular: "Challan",
-            value: undefined,
-          },
-        ]}
-      />
-      <section
-        className="register-section process-overview"
-        data-view={view}
-        aria-hidden
-      >
-        <div className="register-tools">
-          {/* The loaded section heads with "Needs action" and holds the count
-           * pill's slot while the overview loads, so the placeholder keeps
-           * that exact heading. */}
-          <div className="register-heading">
-            <h2>Needs action</h2>
-            <CountPillSkeleton />
+    <div className="work-page-host">
+      <PageLayout width="wide" role="status" aria-label="Loading Home…">
+        <StaticPageHeader title="Home" />
+        <section className="process-overview" aria-label="Home overview">
+          <div className="home-lanes" aria-hidden>
+            {lanes.map((title) => (
+              <section key={title} className="home-lane">
+                <div className="home-lane-head">
+                  <div className="home-lane-title-group">
+                    <h2 className="home-lane-title">{title}</h2>
+                  </div>
+                  <span className="home-lane-see-all">See all</span>
+                </div>
+                <div className="home-lane-loading">
+                  <Skeleton className="h-14 w-full" />
+                  <Skeleton className="h-14 w-full" />
+                  <Skeleton className="h-14 w-full" />
+                </div>
+              </section>
+            ))}
           </div>
-          {/* The controls are the real thing, disabled while the records
-           * resolve. Phone draws no toolbar: its section chips replace the
-           * switch. */}
-          {!phone && (
-            <div className="register-toolbar process-toolbar">
-              <InputGroup className="register-search" role="search">
-                <InputGroupAddon align="inline-start">
-                  <Search aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  aria-label="Search process overview"
-                  placeholder="Search overview"
-                  value=""
-                  onChange={() => {}}
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled
-                />
-              </InputGroup>
-              <div className="register-view-control">
-                <SlidingChoiceGroup
-                  role="group"
-                  aria-label="List or board"
-                  className="register-view-choices segmented-choice"
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={view === "list"}
-                    data-choice-item=""
-                    disabled
-                  >
-                    <SlidingChoiceIndicator active={view === "list"} />
-                    List
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={view === "board"}
-                    data-choice-item=""
-                    disabled
-                  >
-                    <SlidingChoiceIndicator active={view === "board"} />
-                    Board
-                  </Button>
-                </SlidingChoiceGroup>
-              </div>
-            </div>
-          )}
-        </div>
-        {phone && (
-          <div className="contents" inert>
-            <RegisterSectionChips
-              label="Overview sections"
-              sections={[
-                { id: "orders", label: "Active orders" },
-                { id: "job_work", label: "With job workers" },
-                { id: "challans", label: "Challans" },
-              ]}
-              value={REGISTER_ALL_SECTION}
-              onChange={() => {}}
-            />
-          </div>
-        )}
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="overview"
-            view={view}
-            boardColumns={4}
-            label="Loading process records…"
-          />
-        </RegisterCard>
-      </section>
-    </PageLayout>
+        </section>
+      </PageLayout>
+    </div>
   );
 }
 

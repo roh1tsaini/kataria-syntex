@@ -151,7 +151,7 @@ function seedRouteQuery(key: string, account: string) {
     case "/":
       // Prefetch Home's three urgent order-row lanes directly.
       if (!company) return;
-      void import("@/lib/overview-queries")
+      void import("@/lib/job-work-flow-queries")
         .then(({ homeLaneQuery }) => {
           if (!companyCurrent()) return;
           return Promise.all(

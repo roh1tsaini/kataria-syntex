@@ -1102,4 +1102,105 @@ describe("job work flow end-to-end (demo API)", () => {
     ).json()) as { lots: { lotNo: string }[] };
     expect(filtered.lots.map((l) => l.lotNo)).toEqual(["104"]);
   });
+
+  test("order rows keep order row position order even across page boundaries", async () => {
+    const api = createDemoApi();
+    const json = (body: unknown) => ({
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
+      body: JSON.stringify(body),
+    });
+    // Create 49 single-line orders + 1 three-line order on the same date so the 3-row order spans the 50-row page boundary.
+    const compId = "demo-company";
+    const partyId = "demo-owner";
+    for (let i = 0; i < 49; i++) {
+      const r = await api.request("/api/orders", {
+        method: "POST",
+        ...json({
+          companyId: compId,
+          partyId,
+          date: "2026-12-20",
+          dueDate: null,
+          deliveryLocationId: null,
+          notes: `filler-${i}`,
+          lines: [
+            { denier: "150/48", colorId: null, targetKg: 10, targetCones: 10 },
+          ],
+        }),
+      });
+      expect(r.status).toBe(201);
+    }
+    const threeLine = await api.request("/api/orders", {
+      method: "POST",
+      ...json({
+        companyId: compId,
+        partyId,
+        date: "2026-12-20",
+        dueDate: null,
+        deliveryLocationId: null,
+        notes: "three-line",
+        lines: [
+          { denier: "150/48", colorId: null, targetKg: 10, targetCones: 10 },
+          { denier: "300/96", colorId: null, targetKg: 20, targetCones: 20 },
+          { denier: "75/36", colorId: null, targetKg: 30, targetCones: 30 },
+        ],
+      }),
+    });
+    expect(threeLine.status).toBe(201);
+    const threeOrderId = ((await threeLine.json()) as { order: { id: string } })
+      .order.id;
+
+    const p1 = (await (
+      await api.request(`/api/orders/rows?company=${compId}&q=150/48`)
+    ).json()) as { rows: { id: string }[] };
+    expect(p1.rows.length).toBeGreaterThan(0);
+
+    const allRows: {
+      id: string;
+      orderId: string;
+      position: number;
+      denier: string;
+    }[] = [];
+    let cursor: { orderId?: string; position?: number } | null | undefined =
+      undefined;
+    let firstNext: { orderId?: string; position?: number } | null = null;
+    for (let pageIdx = 0; pageIdx < 4; pageIdx++) {
+      const qs = new URLSearchParams({
+        company: compId,
+        ...(cursor ? { cursor: JSON.stringify(cursor) } : {}),
+      });
+      const res = (await (
+        await api.request(`/api/orders/rows?${qs.toString()}`)
+      ).json()) as {
+        rows: {
+          id: string;
+          orderId: string;
+          position: number;
+          denier: string;
+        }[];
+        next: { orderId?: string; position?: number } | null;
+      };
+      if (pageIdx === 0) firstNext = res.next;
+      allRows.push(...res.rows);
+      if (!res.next) break;
+      cursor = res.next;
+    }
+    expect(firstNext?.orderId).toBeDefined();
+    expect(firstNext?.position).toBeDefined();
+    expect(new Set(allRows.map((r) => r.id)).size).toBe(allRows.length);
+    const threeRows = allRows.filter((r) => r.orderId === threeOrderId);
+    expect(threeRows.map((r) => [r.position, r.denier])).toEqual([
+      [0, "150/48"],
+      [1, "300/96"],
+      [2, "75/36"],
+    ]);
+    // Verify the three rows appear contiguously in order.
+    const idx0 = allRows.findIndex((r) => r.orderId === threeOrderId);
+    expect(allRows.slice(idx0, idx0 + 3).map((r) => r.position)).toEqual([
+      0, 1, 2,
+    ]);
+  });
 });

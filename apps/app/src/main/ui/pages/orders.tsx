@@ -35,7 +35,6 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { changeOrderStatus } from "@/lib/business-api";
 import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
-import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import { useMasters } from "@/store/masters";
 import {
   orderPendingKg,
@@ -797,7 +796,6 @@ export function OrdersPage() {
       await appQueryClient.invalidateQueries({
         queryKey: ["orders", accountId, companyId],
       });
-      void invalidateOverviewQueries(accountId, companyId);
       void invalidateFlowQueries(companyId);
     })();
   }, [accountId, companyId]);

@@ -21,14 +21,6 @@ import {
 } from "@kataria-syntex/shared/orders";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
-  overviewResponseSchema,
-  overviewLanePageSchema,
-  type OverviewCursor,
-  type OverviewLane,
-  type OverviewLanePage,
-  type OverviewResponse,
-} from "@kataria-syntex/shared/overview";
-import {
   OPERATIONAL_RECYCLE_BIN_ENTITIES,
   recycleBinPageSchema,
   type RecycleBinCriteria,
@@ -234,33 +226,5 @@ export async function searchWorkspace({
   if (category) query.set("category", category);
   return searchResponseSchema.parse(
     await api<unknown>(`/search?${query}`, { signal }),
-  );
-}
-
-export async function fetchOverview(
-  companyId: string,
-  q?: string,
-  signal?: AbortSignal,
-): Promise<OverviewResponse> {
-  const params = new URLSearchParams({ company: companyId });
-  if (q) params.set("q", q);
-  return overviewResponseSchema.parse(
-    await api<unknown>(`/overview?${params}`, { signal, timeoutMs: 60_000 }),
-  );
-}
-
-export async function fetchOverviewLane(
-  companyId: string,
-  lane: OverviewLane,
-  options?: { q?: string; cursor?: OverviewCursor; signal?: AbortSignal },
-): Promise<OverviewLanePage> {
-  const params = new URLSearchParams({ company: companyId, lane });
-  if (options?.q) params.set("q", options.q);
-  if (options?.cursor) params.set("cursor", JSON.stringify(options.cursor));
-  return overviewLanePageSchema.parse(
-    await api<unknown>(`/overview?${params}`, {
-      signal: options?.signal,
-      timeoutMs: 60_000,
-    }),
   );
 }

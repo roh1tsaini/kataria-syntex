@@ -527,7 +527,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // Nothing here is reachable from boot: every entry in this list
                 // is imported by a lazy page or its loader.
                 name: "register-queries",
-                test: /src[\\/]main[\\/]lib[\\/](?:register-queries|master-register-queries|orders-queries|overview-queries|operation-queries|recycle-bin-queries)\./,
+                test: /src[\\/]main[\\/]lib[\\/](?:register-queries|master-register-queries|orders-queries|operation-queries|recycle-bin-queries)\./,
                 minSize: 0,
               },
             ],

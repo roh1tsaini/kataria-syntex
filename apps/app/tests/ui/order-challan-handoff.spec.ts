@@ -38,11 +38,6 @@ test("Make delivery challan from an order row keeps row handoff URL", async ({
       .getByRole("menuitem", { name: "Cancel row", exact: true })
       .or(page.getByRole("button", { name: "Cancel row", exact: true })),
   ).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  await firstRow
-    .getByRole("button", { name: "More actions for row 1", exact: true })
-    .click();
   await page
     .getByRole("menuitem", { name: "Make delivery challan", exact: true })
     .or(
