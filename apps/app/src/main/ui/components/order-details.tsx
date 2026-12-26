@@ -824,7 +824,8 @@ export function OrderDetailsPage({
           }),
       });
     }
-    if (line.status !== "cancelled") {
+    // The server refuses to cancel a completed item; it must be reopened.
+    if (line.status === "open" || line.status === "in_progress") {
       items.push({
         id: "cancel",
         label: "Cancel",
@@ -1587,7 +1588,7 @@ export function OrderDetailsPage({
                     Complete
                   </Button>
                 )}
-                {line.status !== "cancelled" && (
+                {(line.status === "open" || line.status === "in_progress") && (
                   <Button
                     size="sm"
                     variant="destructive-outline"

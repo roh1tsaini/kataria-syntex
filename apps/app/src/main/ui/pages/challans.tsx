@@ -693,11 +693,16 @@ export function ChallansPage() {
     );
   }, [params, setParams]);
 
-  // The new-entry form captures its link prefill on mount; drop it from the
-  // address afterwards so a later New challan starts clean.
+  // The new-entry form is lazy and captures its link prefill on mount; keep
+  // the value for it and drop it from the address so a later New challan
+  // starts clean.
+  const [newPrefillOrderId, setNewPrefillOrderId] = useState<string | null>(
+    null,
+  );
   useEffect(() => {
     if (!params.has("orderId")) return;
     if (!layers.some((layer) => layer.kind === "new")) return;
+    setNewPrefillOrderId(params.get("orderId"));
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -707,6 +712,11 @@ export function ChallansPage() {
       { replace: true },
     );
   }, [layers, params, setParams]);
+
+  useEffect(() => {
+    if (layers.some((layer) => layer.kind === "new")) return;
+    setNewPrefillOrderId(null);
+  }, [layers]);
 
   const resetCompanyRef = useRef(companyId);
   useEffect(() => {
@@ -1418,7 +1428,7 @@ export function ChallansPage() {
                   <ChallanForm
                     companyId={companyId}
                     initialDraft={null}
-                    prefillOrderId={params.get("orderId")}
+                    prefillOrderId={newPrefillOrderId ?? params.get("orderId")}
                     onBack={back}
                     onSaved={() => closeLayers(index)}
                     onPrintSaved={printSavedChallan}
