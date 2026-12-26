@@ -751,7 +751,7 @@ export function RegisterToolbar<Key extends string>({
       {children}
       {children && (
         <Button
-          variant="ghost"
+          variant="destructive"
           className="self-start"
           onClick={onClearFilters}
           disabled={!filters.length}

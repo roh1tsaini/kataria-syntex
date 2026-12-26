@@ -416,6 +416,59 @@ test("every filter-bearing register opens the shared cascading menu", async ({
   ).toBeVisible();
 });
 
+test("Clear filters uses the destructive action styling", async ({ page }) => {
+  await page.goto("/challans");
+  await filterTrigger(page).click();
+  const filters = filterSurface(page);
+  await expect(filters).toBeVisible();
+  await choose(page, "Challan type", "Custom challan");
+  const clear = isPhoneViewport(page)
+    ? filters.getByRole("button", { name: "Clear filters", exact: true })
+    : filters.getByRole("menuitem", { name: "Clear filters", exact: true });
+  await expect(clear).toBeEnabled();
+  if (isPhoneViewport(page)) {
+    await expect(clear).toHaveAttribute("data-variant", "destructive");
+  }
+  const readColors = () =>
+    clear.evaluate((element) => {
+      const probe = document.createElement("div");
+      probe.style.cssText =
+        "position:fixed;left:-9999px;color:var(--destructive);background-color:var(--destructive-soft)";
+      document.body.append(probe);
+      const tokens = getComputedStyle(probe);
+      const expected = {
+        color: tokens.color,
+        background: tokens.backgroundColor,
+      };
+      probe.remove();
+      const style = getComputedStyle(element);
+      return {
+        expected,
+        color: style.color,
+        background: style.backgroundColor,
+      };
+    });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    if (scheme === "dark") {
+      await expect(page.locator("html")).toHaveClass(/dark/);
+    } else {
+      await expect(page.locator("html")).not.toHaveClass(/dark/);
+    }
+    const rest = await readColors();
+    expect(rest.color).toBe(rest.expected.color);
+    if (isPhoneViewport(page)) {
+      expect(rest.background).toBe(rest.expected.background);
+    } else {
+      await clear.hover();
+      await expect
+        .poll(async () => (await readColors()).background)
+        .toBe(rest.expected.background);
+      await page.mouse.move(0, 0);
+    }
+  }
+});
+
 test("search and filters combine, chips remove filters, and empty results can be reset", async ({
   page,
 }) => {

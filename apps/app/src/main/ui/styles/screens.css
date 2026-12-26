@@ -1172,7 +1172,12 @@
 .register-filter-clear {
   width: fit-content;
   align-self: flex-start;
-  color: var(--foreground);
+  color: var(--destructive);
+}
+
+.register-filter-menu .register-filter-clear[data-highlighted] {
+  background: var(--destructive-soft);
+  color: var(--destructive);
 }
 
 .register-filter-clear[data-disabled] {

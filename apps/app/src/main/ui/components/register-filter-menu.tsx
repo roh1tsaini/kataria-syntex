@@ -145,6 +145,7 @@ export function RegisterFilterMenu({
                   <Menu.Item
                     disabled={activeCount === 0}
                     closeOnClick={false}
+                    data-destructive
                     className={cn(
                       MENU_ITEM_CLASS,
                       "register-filter-clear w-fit self-start",
