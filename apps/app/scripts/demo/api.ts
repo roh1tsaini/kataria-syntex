@@ -5,7 +5,7 @@ import { demoOrdersApi } from "./orders.ts";
 import { createDemoJobWorkFlow } from "./job-work-flow.ts";
 import { DEMO_STATE_VERSION, type DemoStateSnapshot } from "./state-store.ts";
 import { Hono } from "hono";
-import { getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
   readScopedCursor,
   registerScope,
@@ -38,10 +38,7 @@ import {
 const DAY = 86_400_000;
 
 /** Local Dev mode responses with snapshot export/import. Never imported by production builds. */
-export function createDemoInstance({
-  seed = true,
-  requireSignIn = false,
-}: { seed?: boolean; requireSignIn?: boolean } = {}) {
+export function createDemoInstance({ seed = true }: { seed?: boolean } = {}) {
   const data = createDemoRecords({ seed });
   const app = new Hono();
   // Pre-authentication paths stay reachable after sign-out: the same set the
@@ -56,11 +53,7 @@ export function createDemoInstance({
     "/api/auth/qr/status",
   ]);
   app.use("/api/*", async (c, next) => {
-    // Local Dev mode opens on the sign-in screen until a code is accepted.
-    const signedOut = requireSignIn
-      ? getCookie(c, "dev-signed-out") !== "0"
-      : getCookie(c, "dev-signed-out") === "1";
-    if (!openPaths.has(c.req.path) && signedOut)
+    if (!openPaths.has(c.req.path) && getCookie(c, "dev-signed-out") === "1")
       return c.json({ error: "unauthorized" }, 401);
     await next();
   });
@@ -75,12 +68,7 @@ export function createDemoInstance({
     return c.json({ ok: true });
   });
   app.post("/api/auth/dev/session", (c) => {
-    setCookie(c, "dev-signed-out", "0", {
-      httpOnly: true,
-      sameSite: "Lax",
-      path: "/api",
-      maxAge: 60 * 60 * 24 * 30,
-    });
+    deleteCookie(c, "dev-signed-out", { path: "/api" });
     return c.json({ ok: true });
   });
   const masters = demoMastersApi(data);
@@ -236,12 +224,7 @@ export function createDemoInstance({
     )
       return c.json({ error: "invalid_code" }, 401);
     loginChallenges.delete(parsed.data.requestId);
-    setCookie(c, "dev-signed-out", "0", {
-      httpOnly: true,
-      sameSite: "Lax",
-      path: "/api",
-      maxAge: 60 * 60 * 24 * 30,
-    });
+    deleteCookie(c, "dev-signed-out", { path: "/api" });
     const payload: AuthSessionPayload = { user: data.user, token: DEMO_TOKEN };
     return c.json(payload);
   });
@@ -370,12 +353,7 @@ export function createDemoInstance({
     } else if (!qrApproved) {
       result = { status: "pending" };
     } else {
-      setCookie(c, "dev-signed-out", "0", {
-        httpOnly: true,
-        sameSite: "Lax",
-        path: "/api",
-        maxAge: 60 * 60 * 24 * 30,
-      });
+      deleteCookie(c, "dev-signed-out", { path: "/api" });
       result = { status: "ok", user: data.user, token: DEMO_TOKEN };
     }
     return c.json(result);

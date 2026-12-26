@@ -21,11 +21,10 @@ Use only Claude Sonnet for sub-agents. If it is not available, tell Rohit. Do no
 
 ## The app
 
-- Rohit restarted the business app on 2026-12-27: a blank app, remade one screen at a time, starting with sign-in. This replaces the earlier plan to redesign the existing screens.
-- One screen at a time. Agree it with Rohit, build only that, let him try it, then move on. Never build ahead and never add anything he did not ask for.
-- Simple beats complete.
+- We are redesigning and remaking a large part of the current app. We are not rebuilding it from scratch.
+- Keep it simple. Do not complicate the app, build ahead or add anything Rohit did not ask for.
 - The business plan and the UI design have both changed. The app should match how Rohit thinks.
-- [apps/app/order-flow.md](apps/app/order-flow.md) holds his earlier answers on orders and job work. Use it as background and confirm with him again before building from it.
+- The new plan for Order, Job Work and Delivery is in [apps/app/order-flow.md](apps/app/order-flow.md). It wins over older notes on those topics.
 - The app is still in development. Do not build backward compatibility: no support for old data, old screens or old app versions. Replace old parts cleanly.
 - Rohit views the app in empty Dev mode on his private link. Never show sample data there. Made-up records are only for automated tests.
 - The result must feel good to use. Quality comes before speed.

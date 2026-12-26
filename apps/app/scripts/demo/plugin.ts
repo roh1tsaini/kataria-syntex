@@ -22,7 +22,7 @@ export function demoPlugin(): Plugin {
     name: "kataria-local-demo",
     apply: "serve",
     configureServer(server) {
-      const instance = createDemoInstance({ seed: false, requireSignIn: true });
+      const instance = createDemoInstance({ seed: false });
       const api = instance.app;
       const stateFile = resolveDevStatePath();
       const writer = stateFile
