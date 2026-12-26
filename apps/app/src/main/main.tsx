@@ -18,7 +18,7 @@ import "@/ui/globals.css";
 // top bar, drawer, tab strip) and arrives with the boot frame and the lazy
 // shell chunk both.
 import "@/ui/components/shell-frame.css";
-import { App, prefetchRoute, prefetchRouteData } from "@/ui/App";
+import { BlankApp } from "@/ui/blank-app";
 import { initTheme } from "@/ui/hooks/use-theme";
 import { initKeyboardInset } from "@/ui/lib/keyboard-inset";
 import {
@@ -32,16 +32,11 @@ import {
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { prewarmDevicePermissions } from "@/lib/device-permissions";
 import { reloadOnStaleChunk } from "@/lib/lazy-route";
-import { installWorkShortcuts } from "@/ui/lib/work-shortcuts";
-import { onActiveCompanyReady, useMasters } from "@/store/masters";
 
 initTheme();
 // One soft-keyboard subscription for every shell: page scrollers, sheets and
 // the scan pill read the same occlusion state (ui/lib/keyboard-inset.ts).
 initKeyboardInset();
-// Shell shortcuts answer from the first paint: the shell mounts only after
-// sign-in resolves, so a key pressed before that is queued, not dropped.
-installWorkShortcuts();
 
 // Shell boot: adapter (host/token/storage/network seam) + toast sink before
 // the first render, so no store or API call can run unconfigured.
@@ -64,12 +59,6 @@ if (location.pathname.endsWith("/index.html")) {
     location.pathname.slice(0, -"index.html".length),
   );
 }
-
-// Preload AppShell and the active route chunk before awaiting Android storage
-// hydration so chunk fetches overlap with LocalCache.readAll(). No profile is
-// hydrated yet, so this pass can only start chunks; the landing route's first
-// query is seeded below, once bootstrap() has an account to scope it to.
-prefetchRoute(location.pathname);
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element #root not found");
@@ -113,27 +102,6 @@ configureToasts({
 //   beside /auth/me instead of after it.
 void useAuth.getState().bootstrap();
 prewarmDevicePermissions();
-// Only the query is left to seed: the chunks above are already downloading,
-// and the profile bootstrap() just hydrated is what the landing route's first
-// query needs to run at all.
-prefetchRouteData(location.pathname);
-// That seed runs before companies arrive, so a company-scoped landing route
-// (the overview, orders, job work, challans) stopped at
-// the missing company. The first company a load resolves is the earliest those
-// registers can read, so the landing route is seeded once more there. Nothing
-// is guessed from stored state: the callback carries the company the load
-// picked, and it is done after this one pass.
-const stopLandingSeed = onActiveCompanyReady(() => {
-  stopLandingSeed();
-  prefetchRouteData(location.pathname);
-});
-if (useAuth.getState().user) {
-  void useMasters
-    .getState()
-    .load()
-    .catch(() => undefined);
-}
-
 initializeDesktopChrome();
 
 // Native Select All can still create a range in a read-only field despite CSS.
@@ -168,7 +136,7 @@ root.render(
     <QueryClientProvider client={appQueryClient}>
       {/* Commit the location with shell controls. The shell defers page content itself. */}
       <BrowserRouter useTransitions={false}>
-        <App />
+        <BlankApp />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

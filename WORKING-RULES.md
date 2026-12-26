@@ -23,9 +23,11 @@ Helium is the stronger model and ranks above DeepSeek. Give it the hard tasks, a
 
 ## The app
 
-- We are redesigning and remaking a large part of the current app. We are not rebuilding it from scratch.
+- Rohit restarted the business app on 2026-12-27: a blank app, remade one screen at a time, starting with sign-in. This replaces the earlier plan to redesign the existing screens.
+- One screen at a time. Agree it with Rohit, build only that, let him try it, then move on. Never build ahead and never add anything he did not ask for.
+- Simple beats complete.
 - The business plan and the UI design have both changed. The app should match how Rohit thinks.
-- The new plan for Order, Job Work and Delivery is in [apps/app/order-flow.md](apps/app/order-flow.md). It wins over older notes on those topics.
+- [apps/app/order-flow.md](apps/app/order-flow.md) holds his earlier answers on orders and job work. Use it as background and confirm with him again before building from it.
 - The app is still in development. Do not build backward compatibility: no support for old data, old screens or old app versions. Replace old parts cleanly.
 - Rohit views the app in empty Dev mode on his private link. Never show sample data there. Made-up records are only for automated tests.
 - The result must feel good to use. Quality comes before speed.
