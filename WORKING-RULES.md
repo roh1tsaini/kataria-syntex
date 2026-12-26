@@ -10,16 +10,14 @@ These rules come from Rohit. Read this file first in every session. If an older 
 - It reviews and checks everything a sub-agent makes before calling it done.
 - It saves its own tokens, but never at the cost of quality. Sub-agent usage is not a concern.
 
-## Sub-agent models
+## Sub-agent model
 
-Use only these two. If one is not available, tell Rohit. Do not swap in another.
+Use only Claude Sonnet for sub-agents. If it is not available, tell Rohit. Do not swap in another.
 
-Helium is the stronger model and ranks above DeepSeek. Give it the hard tasks, as well as anything that needs images.
-
-| Model                    | Where to find it                                    | Level  | Images | Use it for                                                  |
-| ------------------------ | --------------------------------------------------- | ------ | ------ | ----------------------------------------------------------- |
-| DeepSeek V4.1 Flash free | OpenCode: `numes/deepseek/deepseek-v4.1-flash:free` | `max`  | No     | Heavy reading, reviewing, deep thinking and longer work     |
-| Helium                   | Antigravity: `gemini-helium`                        | `high` | Yes    | Hard tasks, and work that needs images, such as screenshots |
+| Task                                                    | Level   |
+| ------------------------------------------------------- | ------- |
+| Normal work: clear, contained tasks                     | `high`  |
+| Hard work: tricky logic, large changes, careful reviews | `xhigh` |
 
 ## The app
 
