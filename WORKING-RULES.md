@@ -14,10 +14,12 @@ These rules come from Rohit. Read this file first in every session. If an older 
 
 Use only these two. If one is not available, tell Rohit. Do not swap in another.
 
-| Model                    | Where to find it                                    | Level  | Images | Use it for                                                    |
-| ------------------------ | --------------------------------------------------- | ------ | ------ | ------------------------------------------------------------- |
-| DeepSeek V4.1 Flash free | OpenCode: `numes/deepseek/deepseek-v4.1-flash:free` | `max`  | No     | Heavy reading, reviewing, deep thinking and longer work       |
-| Helium                   | Antigravity: `gemini-helium`                        | `high` | Yes    | Work that needs to see images, such as screenshots and design |
+Helium is the stronger model and ranks above DeepSeek. Give it the hard tasks, as well as anything that needs images.
+
+| Model                    | Where to find it                                    | Level  | Images | Use it for                                                  |
+| ------------------------ | --------------------------------------------------- | ------ | ------ | ----------------------------------------------------------- |
+| DeepSeek V4.1 Flash free | OpenCode: `numes/deepseek/deepseek-v4.1-flash:free` | `max`  | No     | Heavy reading, reviewing, deep thinking and longer work     |
+| Helium                   | Antigravity: `gemini-helium`                        | `high` | Yes    | Hard tasks, and work that needs images, such as screenshots |
 
 ## The app
 
