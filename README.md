@@ -22,7 +22,7 @@ Doc ownership is defined once in [AGENTS.md](AGENTS.md) Section 5; this index sa
 | File                                                         | Read for                                                                 |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | [AGENTS.md](AGENTS.md)                                       | How agents work here: routing, rules, commands and verification          |
-| [AI models](AI-MODELS.md)                                    | Which model sub-agents use                                               |
+| [Working rules](WORKING-RULES.md)                            | Current rules and sub-agent models; read first                           |
 | [DEPLOY.md](DEPLOY.md)                                       | Provisioning, CI lanes, releases, signing and backups                    |
 | [Security review](SECURITY-REVIEW.md)                        | Current security controls, exposure and residual risks                   |
 | [Dependency findings](SECURITY-DEPENDENCIES.md)              | Locked dependency versions and advisory triage                           |

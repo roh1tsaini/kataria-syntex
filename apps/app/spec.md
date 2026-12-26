@@ -8,7 +8,7 @@
 
 ## Working method
 
-- Agent working rules are owned by [AGENTS.md](../../AGENTS.md), and the sub-agent model is named in [AI-MODELS.md](../../AI-MODELS.md).
+- Agent working rules are owned by [AGENTS.md](../../AGENTS.md), and the sub-agent models are named in [WORKING-RULES.md](../../WORKING-RULES.md).
 
 ## People, access and Telegram control
 

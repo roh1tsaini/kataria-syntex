@@ -31,6 +31,10 @@ Use only these two. If one is not available, tell Rohit. Do not swap in another.
 - When asking or discussing, always give suggestions and a recommendation.
 - `ASSUMPTIONS.md` is dead. Do not use it or add to it.
 
+## One project folder
+
+- Work only in the main project folder, on `main`. No second copy, no worktrees and no extra branches.
+
 ## Old notes and files
 
 - Do not edit, move or delete old business notes or old files. Rohit will review and delete them.

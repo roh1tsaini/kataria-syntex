@@ -85,7 +85,7 @@
 - For whole-app UI polish, proceed with minor consistency fixes without asking first, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and three-dot row action menus listing all row options are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
-- Read `AI-MODELS.md` before starting work; it names the model for sub-agents.
+- Read `WORKING-RULES.md` before starting work; it names the sub-agent models and wins over older files.
 - The coordinator can perform work directly. It guides sub-agents, reviews their results and integrates finished work.
 - When work has multiple independent parts, summon sub-agents to handle them in parallel. Keep each scope whole, avoid overlapping edits, and have each sub-agent review and verify its own work end-to-end.
 - Honor explicit single-agent requests, skipping separate audit and final-check agents when Rohit asks for one agent.
@@ -296,7 +296,7 @@
 | File                         | Owns                                                                             |
 | ---------------------------- | -------------------------------------------------------------------------------- |
 | `AGENTS.md`                  | Agent rules and business context                                                 |
-| `AI-MODELS.md`               | Sub-agent model                                                                  |
+| `WORKING-RULES.md`           | Current working rules and sub-agent models                                       |
 | `README.md`                  | Workspace map and doc index                                                      |
 | `SECURITY-REVIEW.md`         | Security controls, exposure analysis, residual risks and accepted tradeoffs      |
 | `SECURITY-DEPENDENCIES.md`   | Lockfile advisory inventory and runtime applicability                            |
