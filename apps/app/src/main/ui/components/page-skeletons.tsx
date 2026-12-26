@@ -630,8 +630,8 @@ function RecycleBinSkeleton() {
         <div className="register-note">
           <Info aria-hidden />
           <p>
-            Deleted records are listed here for 30 days. Older records stay
-            stored until deleted.
+            Deleted records are listed here for 30 days and can be restored
+            during that time. Older records stay stored until deleted.
           </p>
         </div>
         <RegisterCard>

@@ -1323,7 +1323,7 @@ export function WorkTabPages({
       }
     >
       {renderedTabs.map((tab) =>
-        isWhatsAppTab(tab) ? (
+        isWhatsAppTab(tab) && supportsWhatsAppTab() ? (
           <WhatsAppTabPane
             key={tab.id}
             tab={tab}

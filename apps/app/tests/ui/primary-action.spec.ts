@@ -119,6 +119,31 @@ async function settledFloatingState(page: Page): Promise<FloatingState> {
   return floatingState(page);
 }
 
+/**
+ * The action's resting shape on a page that cannot scroll: the labelled
+ * capsule when the complete label fits beside the bottom circles, or the
+ * 44px icon circle at 320px where three circles leave 126px and the full
+ * "New challan" capsule is 152px.
+ */
+async function expectRestingAction(
+  page: Page,
+  state: FloatingState,
+  label: string,
+) {
+  const action = visiblePrimaryAction(page).first();
+  await expect(action).toHaveAttribute("data-fab-measured", "true");
+  const width = page.viewportSize()?.width ?? 1440;
+  if (width <= 320) {
+    await expect(action).toHaveAttribute("data-fab-fold", "true");
+    expect(Math.abs(state.width - state.height)).toBeLessThanOrEqual(1.5);
+    expect(state.height).toBeCloseTo(44, 0);
+    await expect(action).toHaveAttribute("aria-label", label);
+  } else {
+    await expect(action).not.toHaveAttribute("data-fab-fold", "true");
+    expect(state.width).toBeGreaterThan(state.height + 20);
+  }
+}
+
 /** Where the action lives: the shell's floating layer, never the page frame. */
 async function placement(page: Page): Promise<Placement> {
   return page.evaluate(() => {
@@ -602,7 +627,7 @@ test.describe("phone floating primary action", () => {
     ).toBeVisible();
     await expect(foldHost).not.toHaveAttribute("data-scroll-direction", "down");
     const reset = await floatingState(page);
-    expect(reset.width).toBeGreaterThan(reset.height + 20);
+    await expectRestingAction(page, reset, "New challan");
 
     // A route change re-runs the fold effect, so the next page's own action
     // must still fold.
@@ -744,8 +769,9 @@ test.describe("phone floating primary action", () => {
     ).toBeVisible();
     const resting = await settledFloatingState(page);
     expect(resting.visible).toBe(true);
-    // A page that cannot scroll keeps the labelled capsule.
-    expect(resting.width).toBeGreaterThan(resting.height + 20);
+    // A page that cannot scroll keeps the labelled capsule, or the 44px icon
+    // circle at 320px where the three bottom circles leave 126px.
+    await expectRestingAction(page, resting, "New challan");
     await expect(
       page.locator(".mobile-primary-action-host").first(),
     ).not.toHaveAttribute("data-scroll-direction", "down");

@@ -641,20 +641,16 @@ export function RecycleBinPage() {
                 }
               />
             </RegisterToolbar>
-            {/* The note is static policy copy, so it rides the loading state
-              too: the card keeps its place when data lands, and an empty
-              bin hides the note because its empty state already explains
-              the rule. */}
-            {(query.isPending || (summary?.total ?? 0) > 0) && (
-              <div className="register-note" role="note">
-                <Info aria-hidden />
-                <p>
-                  Deleted records are listed here for 30 days and can be
-                  restored during that time. Older records stay stored until
-                  deleted.
-                </p>
-              </div>
-            )}
+            {/* The note is static policy copy, so it stays mounted in every
+              state: the card keeps its place when data lands, including an
+              empty bin. */}
+            <div className="register-note" role="note">
+              <Info aria-hidden />
+              <p>
+                Deleted records are listed here for 30 days and can be restored
+                during that time. Older records stay stored until deleted.
+              </p>
+            </div>
             <RegisterCard>
               {loadError && !query.data ? (
                 <div className="m-3 md:m-4">
@@ -694,9 +690,7 @@ export function RecycleBinPage() {
                     </EmptyMedia>
                     <EmptyTitle>Nothing in the bin</EmptyTitle>
                     <EmptyDescription>
-                      Deleted records come here and can be restored within 30
-                      days. Records older than 30 days are hidden from this list
-                      but stay stored until deleted.
+                      Deleted records come here.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>

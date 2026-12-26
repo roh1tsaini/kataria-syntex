@@ -537,7 +537,7 @@ test("recycle bin copy names the 30-day list and stored records, never a purge d
     "Listed until: Within 7 days",
     "listed here for 30 days and can be restored during that time",
     "stay stored until deleted",
-    "can be restored within 30 days",
+    "Deleted records come here",
   ]) {
     expect(pageText, `recycle bin states ${copy}`).toContain(copy);
   }

@@ -617,7 +617,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - Every row keeps its **Restore** action from the shared definition.
 - The phone facts line leads with the deletion time (**Deleted yesterday**) so the two-line clamp never cuts it, then the record type, the firm when the entry is firm-scoped, and the description. Shared masters and color recipes show no firm label. Wide deletion and restore-until dates read in full foreground.
 - Wide columns share spare width proportionally rather than pinning the record column, and the restore-until text wraps in the card footer under enlarged text.
-- One quiet note above the records explains retention once the bin holds a record; the empty bin states the same rule in its empty state alone, and [spec.md](spec.md) owns the retention rule itself.
+- One quiet note above the records explains retention in every bin state, including loading and empty, so the card keeps its place when data lands; the empty state only names the bin, and [spec.md](spec.md) owns the retention rule itself.
 
 ### Masters
 
