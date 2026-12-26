@@ -23,6 +23,7 @@ import {
 } from "./challan-delivery-groups";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
+import { SavedBoxTable } from "./saved-box-table";
 import { TareBreakdownTrigger } from "./tare-controls";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -220,96 +221,158 @@ export function ChallanDetailsPage({
         <h2 className="job-detail-title">
           {record.challanType === "custom" ? "Items" : "Yarn"}
         </h2>
-        {groups.map((group, index) => {
-          const titleText = [group.denier, group.colorLabel]
-            .filter(Boolean)
-            .join(" · ");
-          const showBags = group.rows.some((row) => Boolean(row.bags));
-          const orderLabel = group.orderId
-            ? (orderNoById.get(group.orderId) ?? "Order")
-            : null;
-          const isFinished = Boolean(
-            group.orderLineId && finishedLineSet.has(group.orderLineId),
-          );
-          const groupTitle = titleText || `Yarn ${index + 1}`;
-          return (
-            <section
-              className="job-batch"
-              key={group.key}
-              aria-label={groupTitle}
-            >
-              <div className="dc-detail-group-head">
-                <h3 className="form-section-title">{groupTitle}</h3>
-                <div className="dc-detail-badges">
-                  {group.lotNo && (
-                    <Badge variant="secondary">Lot {group.lotNo}</Badge>
-                  )}
-                  {group.orderId && (
+        {!phone ? (
+          <SavedBoxTable
+            label={record.challanType === "custom" ? "Items" : "Yarn"}
+            groups={groups.map((group) => {
+              const isFinished = Boolean(
+                group.orderLineId && finishedLineSet.has(group.orderLineId),
+              );
+              return {
+                key: group.key,
+                lotNo: group.lotNo,
+                denier: group.denier,
+                color: group.colorLabel,
+                note: group.orderId ? (
+                  <span className="flex flex-wrap items-center gap-(--space-2)">
                     <Link
-                      className="record-link text-(length:--text-dense)"
+                      className="record-link"
                       to={`/orders?task=detail:${encodeURIComponent(group.orderId)}`}
                     >
-                      {orderLabel}
+                      {orderNoById.get(group.orderId) ?? "Order"}
                     </Link>
-                  )}
-                  {isFinished && badgeForFinishedByChallan()}
+                    {isFinished && badgeForFinishedByChallan()}
+                  </span>
+                ) : undefined,
+                boxes: group.rows.map((row) => {
+                  const weights = challanRowWeights(row, record.tareItems);
+                  return {
+                    key: row.key,
+                    boxNo: row.boxNo,
+                    bags: row.bags,
+                    cones: row.cones,
+                    gross: fmtKg(weights.grossKg),
+                    tare: (
+                      <TareBreakdownTrigger
+                        breakdown={challanTareBreakdown(row, record.tareItems)}
+                        label={`Tare breakdown, box ${row.boxNo || row.key}`}
+                      >
+                        {fmtKg(weights.lessKg)}
+                      </TareBreakdownTrigger>
+                    ),
+                    net: fmtKg(weights.netKg),
+                  };
+                }),
+              };
+            })}
+          />
+        ) : (
+          groups.map((group, index) => {
+            const titleText = [group.denier, group.colorLabel]
+              .filter(Boolean)
+              .join(" · ");
+            const showBags = group.rows.some((row) => Boolean(row.bags));
+            const orderLabel = group.orderId
+              ? (orderNoById.get(group.orderId) ?? "Order")
+              : null;
+            const isFinished = Boolean(
+              group.orderLineId && finishedLineSet.has(group.orderLineId),
+            );
+            const groupTitle = titleText || `Yarn ${index + 1}`;
+            return (
+              <section
+                className="job-batch"
+                key={group.key}
+                aria-label={groupTitle}
+              >
+                <div className="dc-detail-group-head">
+                  <h3 className="form-section-title">{groupTitle}</h3>
+                  <div className="dc-detail-badges">
+                    {group.lotNo && (
+                      <Badge variant="secondary">Lot {group.lotNo}</Badge>
+                    )}
+                    {group.orderId && (
+                      <Link
+                        className="record-link text-(length:--text-dense)"
+                        to={`/orders?task=detail:${encodeURIComponent(group.orderId)}`}
+                      >
+                        {orderLabel}
+                      </Link>
+                    )}
+                    {isFinished && badgeForFinishedByChallan()}
+                  </div>
                 </div>
-              </div>
 
-              <div className="dc-detail-table-wrap">
-                <table className="dc-detail-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Box</th>
-                      {showBags && <th scope="col">Bags</th>}
-                      <th scope="col">Cones</th>
-                      <th scope="col">{phone ? "Gross" : "Gross (kg)"}</th>
-                      <th scope="col">{phone ? "Tare" : "Tare (kg)"}</th>
-                      <th scope="col">{phone ? "Net" : "Net (kg)"}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {group.rows.map((row) => {
-                      const weights = challanRowWeights(row, record.tareItems);
-                      const breakdown = challanTareBreakdown(
-                        row,
-                        record.tareItems,
-                      );
-                      return (
-                        <tr key={row.key}>
-                          <td>
-                            {row.boxNo ? row.boxNo : <MutedValue>-</MutedValue>}
-                          </td>
-                          {showBags && (
+                <div className="dc-detail-table-wrap">
+                  <table className="dc-detail-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Box</th>
+                        {showBags && <th scope="col">Bags</th>}
+                        <th scope="col">Cones</th>
+                        <th scope="col">Gross</th>
+                        <th scope="col">Tare</th>
+                        <th scope="col">Net</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.rows.map((row) => {
+                        const weights = challanRowWeights(
+                          row,
+                          record.tareItems,
+                        );
+                        const breakdown = challanTareBreakdown(
+                          row,
+                          record.tareItems,
+                        );
+                        return (
+                          <tr key={row.key}>
                             <td>
-                              {row.bags ? row.bags : <MutedValue>-</MutedValue>}
+                              {row.boxNo ? (
+                                row.boxNo
+                              ) : (
+                                <MutedValue>-</MutedValue>
+                              )}
                             </td>
-                          )}
-                          <td>
-                            {row.cones ? row.cones : <MutedValue>-</MutedValue>}
-                          </td>
-                          <td>{fmtKg(weights.grossKg)}</td>
-                          <td>
-                            <TareBreakdownTrigger
-                              breakdown={breakdown}
-                              label={`Tare breakdown, box ${row.boxNo || row.key}`}
-                            >
-                              {fmtKg(weights.lessKg)}
-                            </TareBreakdownTrigger>
-                          </td>
-                          <td className="font-semibold text-foreground">
-                            {fmtKg(weights.netKg)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {phone && <p className="dc-detail-unit-note">Weights in kg.</p>}
-            </section>
-          );
-        })}
+                            {showBags && (
+                              <td>
+                                {row.bags ? (
+                                  row.bags
+                                ) : (
+                                  <MutedValue>-</MutedValue>
+                                )}
+                              </td>
+                            )}
+                            <td>
+                              {row.cones ? (
+                                row.cones
+                              ) : (
+                                <MutedValue>-</MutedValue>
+                              )}
+                            </td>
+                            <td>{fmtKg(weights.grossKg)}</td>
+                            <td>
+                              <TareBreakdownTrigger
+                                breakdown={breakdown}
+                                label={`Tare breakdown, box ${row.boxNo || row.key}`}
+                              >
+                                {fmtKg(weights.lessKg)}
+                              </TareBreakdownTrigger>
+                            </td>
+                            <td className="font-semibold text-foreground">
+                              {fmtKg(weights.netKg)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="dc-detail-unit-note">Weights in kg.</p>
+              </section>
+            );
+          })
+        )}
       </section>
 
       <div className="job-detail-danger">

@@ -263,7 +263,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   // Address param cleaned from URL.
   await expect(page).not.toHaveURL(/rows=/);
 
-  const groups = form.locator("section.dc-group-card");
+  const groups = form.locator(".dc-group-card");
   await expect(groups).toHaveCount(2);
 
   // Party filled and no header Order picker.
@@ -370,11 +370,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
     .click();
   const editForm = page.locator('[data-work-page="challan-form"]');
   await expect(editForm).toBeVisible();
-  await editForm
-    .locator("section.dc-group-card")
-    .nth(0)
-    .getByRole("switch")
-    .click();
+  await editForm.locator(".dc-group-card").nth(0).getByRole("switch").click();
   await expect(editForm).toContainText(
     "Saving will reopen 1 order row that this challan finished.",
   );
@@ -442,7 +438,7 @@ test("without an order: pick party to see ready rows, or add standalone yarn wit
     name: "Order rows for Shah Textiles",
   });
   await expect(readyPanel).toBeVisible();
-  const groups = form.locator("section.dc-group-card");
+  const groups = form.locator(".dc-group-card");
   await expect(groups).toHaveCount(0);
   const rowCheck = readyPanel
     .locator(".dc-ready-item")

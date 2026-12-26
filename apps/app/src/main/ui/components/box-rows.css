@@ -1,4 +1,4 @@
-/* Shared weighed box-row grid (wide) and compact cards (phone) used by
+/* Shared weighed box rows: one table (wide) and compact cards (phone) used by
  * Delivery challans and Job Work send forms. Tokens only; flat, shadow-free,
  * opaque surfaces. */
 
@@ -8,30 +8,147 @@
   min-width: 0;
 }
 
-.br-grid {
-  display: grid;
-  grid-template-columns:
-    4.5rem minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 0.95fr)
-    var(--touch-min);
-  gap: var(--space-2);
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-  min-width: 0;
+/* ── Wide: one entry table for the whole challan ─────────────────────────── */
+
+@media (width >= 768px) {
+  .entry-table.br-table {
+    min-width: calc(58rem * var(--text-scale));
+    table-layout: fixed;
+  }
+  .entry-table.br-table .br-col-lot {
+    width: 6.5rem;
+  }
+  .entry-table.br-table .br-col-box {
+    width: 5rem;
+  }
+  .entry-table.br-table .br-col-count {
+    width: 6rem;
+  }
+  .entry-table.br-table .br-col-weight {
+    width: 7.5rem;
+  }
+  .entry-table.br-table thead th.entry-th-actions,
+  .entry-table.br-table tbody tr > td.entry-cell-actions {
+    width: 7.75rem;
+  }
+  .entry-table.br-table tbody tr > td {
+    padding-block: var(--space-1-5);
+  }
+  /* Boxes of one lot read as one block: only lots are divided. */
+  .entry-table.br-table tbody tr + tr > td {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .entry-table.br-table tbody + tbody > tr:first-child > td {
+    border-top: var(--border-w) solid var(--border);
+  }
 }
 
-.br-grid-head {
-  font-size: var(--text-dense);
-  font-weight: 500;
-  color: var(--muted-foreground);
-  padding-bottom: var(--space-0-5);
+/* A saved challan: the same table, read-only and tighter. */
+@media (width >= 768px) {
+  .entry-table.br-saved-table {
+    font-variant-numeric: tabular-nums;
+  }
+  .entry-table.br-saved-table tbody tr > td {
+    height: auto;
+    padding-block: var(--space-1-5);
+  }
+  .entry-table.br-saved-table tbody tr + tr > td {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .entry-table.br-saved-table tbody + tbody > tr:first-child > td {
+    border-top: var(--border-w) solid var(--border);
+  }
 }
 
-.br-grid-head > .br-num-col {
+.br-num {
   text-align: right;
 }
 
-.br-grid-head > .br-tare-head[data-has-slot="true"] {
-  padding-inline-end: calc(1.5rem + var(--space-1));
+.br-strong {
+  font-weight: 500;
+}
+
+/* A narrower window tightens every track before anything scrolls. */
+@container work-page (inline-size < 62rem) {
+  .entry-table.br-table {
+    min-width: calc(46rem * var(--text-scale));
+  }
+  .entry-table.br-table .br-col-lot {
+    width: 5rem;
+  }
+  .entry-table.br-table .br-col-box {
+    width: 3.75rem;
+  }
+  .entry-table.br-table .br-col-count {
+    width: 4.5rem;
+  }
+  .entry-table.br-table .br-col-weight {
+    width: 5.25rem;
+  }
+  .entry-table.br-table thead th.entry-th-actions,
+  .entry-table.br-table tbody tr > td.entry-cell-actions {
+    width: 5.25rem;
+  }
+  .entry-table.br-table :is(thead th, tbody tr > td) {
+    padding-inline: var(--space-1);
+  }
+  .br-add-text {
+    display: none;
+  }
+}
+
+/* The lot's own line under its boxes: order, count and row state, inline. */
+.entry-table.br-table .br-meta {
+  padding-bottom: var(--space-0-5);
+}
+.entry-table.br-table .br-meta .dc-foot-status,
+.entry-table.br-table .br-meta .dc-group-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+.entry-table.br-table .br-meta .dc-foot-status {
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.entry-table.br-table .br-meta .dc-progress-main {
+  font-size: var(--text-dense);
+}
+.entry-table.br-table .dc-lot-pill {
+  margin-block: calc((var(--control-h) - 1.625rem) / 2);
+}
+.entry-table.br-table .entry-row-sub > td {
+  height: auto;
+  padding-bottom: var(--space-2);
+}
+
+/* Fixed yarn details of a row that came from an order. */
+.br-static {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.br-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-height: var(--control-h);
+}
+
+.br-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-meta);
+  color: var(--muted-foreground);
 }
 
 .br-input-num {
@@ -88,12 +205,6 @@
 
 .br-net[data-empty="true"] {
   color: var(--muted-foreground);
-}
-
-.br-remove-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* ── Phone compact box card ──────────────────────────────────────────────── */

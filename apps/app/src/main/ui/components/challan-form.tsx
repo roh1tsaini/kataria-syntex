@@ -80,6 +80,7 @@ import {
   type DeliveryBoxErrors,
   type DeliveryGroup,
 } from "@/ui/components/challan-delivery-groups";
+import { BoxTable } from "@/ui/components/box-rows";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
@@ -2708,9 +2709,9 @@ export function ChallanForm({
               />
             )}
 
-            {visibleDeliveryGroups.length > 0 && (
-              <div className="dc-groups">
-                {visibleDeliveryGroups.map((group, index) => (
+            {visibleDeliveryGroups.length > 0 &&
+              (() => {
+                const cards = visibleDeliveryGroups.map((group, index) => (
                   <DeliveryGroupCard
                     key={group.key}
                     group={group}
@@ -2736,9 +2737,13 @@ export function ChallanForm({
                     onRemoveBox={removeBox}
                     onToggleFinish={toggleFinish}
                   />
-                ))}
-              </div>
-            )}
+                ));
+                return phone ? (
+                  <div className="dc-groups">{cards}</div>
+                ) : (
+                  <BoxTable label="Yarn and boxes">{cards}</BoxTable>
+                );
+              })()}
 
             <div className="dc-groups-toolbar">
               <Button

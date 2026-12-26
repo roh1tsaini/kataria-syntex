@@ -115,12 +115,12 @@ test("challan validation returns to the first invalid field and keeps the draft"
   if (isMobile) await partyOption.tap();
   else await partyOption.click();
 
-  let group = form.locator("section.dc-group-card").first();
+  let group = form.locator(".dc-group-card").first();
   if ((await group.count()) === 0) {
     await form
       .getByRole("button", { name: "Add yarn without an order", exact: true })
       .click();
-    group = form.locator("section.dc-group-card").first();
+    group = form.locator(".dc-group-card").first();
   }
   await expect(group).toBeVisible();
   const denierCombo = group.getByRole("combobox", { name: /^Denier/ });

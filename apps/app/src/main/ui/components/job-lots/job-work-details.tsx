@@ -58,7 +58,9 @@ import {
   lotStateBadge,
   lotTitleText,
 } from "./job-work-format";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { ReturnSheet, useMarkReturned } from "./return-sheet";
+import { SavedBoxTable } from "@/ui/components/saved-box-table";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 import "./job-lots.css";
@@ -187,6 +189,7 @@ export function JobWorkDetails({
   });
 
   const { confirm, dialog: confirmDialog } = useConfirm();
+  const phone = useFormFactor();
   const oneTapReturn = useMarkReturned(companyId);
   const [returnLotIds, setReturnLotIds] = useState<string[] | null>(null);
   const [assignLot, setAssignLot] = useState<JobWorkLotStateRecord | null>(
@@ -536,7 +539,7 @@ export function JobWorkDetails({
               )}
 
               {state && (
-                <dl className="job-facts">
+                <dl className="job-facts jw-lot-facts">
                   <div>
                     <dt>Sent</dt>
                     <dd>{formatSentQty(state)}</dd>
@@ -589,39 +592,41 @@ export function JobWorkDetails({
                 </dl>
               )}
 
-              <div className="jw-lot-table-wrap">
-                <table className="jw-lot-table">
-                  <thead>
-                    <tr>
-                      <th>Box</th>
-                      <th>Cones</th>
-                      <th>Gross kg</th>
-                      <th>Tare kg</th>
-                      <th>Net kg</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lot.boxes.map((box) => {
-                      const net = computeLotBoxNet(box.grossKg, box.tareKg);
-                      return (
-                        <tr key={box.key}>
-                          <td>{box.boxNo || "-"}</td>
-                          <td>{box.cones || "-"}</td>
-                          <td>
-                            {box.grossKg ? fmtKg(Number(box.grossKg)) : "-"}
-                          </td>
-                          <td>
-                            {box.tareKg ? fmtKg(Number(box.tareKg)) : "-"}
-                          </td>
-                          <td className="font-medium">
-                            {net === null ? "-" : fmtKg(net)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              {phone && (
+                <div className="jw-lot-table-wrap">
+                  <table className="jw-lot-table">
+                    <thead>
+                      <tr>
+                        <th>Box</th>
+                        <th>Cones</th>
+                        <th>Gross kg</th>
+                        <th>Tare kg</th>
+                        <th>Net kg</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lot.boxes.map((box) => {
+                        const net = computeLotBoxNet(box.grossKg, box.tareKg);
+                        return (
+                          <tr key={box.key}>
+                            <td>{box.boxNo || "-"}</td>
+                            <td>{box.cones || "-"}</td>
+                            <td>
+                              {box.grossKg ? fmtKg(Number(box.grossKg)) : "-"}
+                            </td>
+                            <td>
+                              {box.tareKg ? fmtKg(Number(box.tareKg)) : "-"}
+                            </td>
+                            <td className="font-medium">
+                              {net === null ? "-" : fmtKg(net)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               {state?.returns && state.returns.length > 0 && (
                 <div className="grid gap-(--space-2)">
@@ -686,6 +691,32 @@ export function JobWorkDetails({
           );
         })}
       </section>
+
+      {!phone && (
+        <section className="job-section" aria-label="Boxes">
+          <h2 className="job-detail-title">Boxes</h2>
+          <SavedBoxTable
+            label="Boxes"
+            groups={record.lots.map((lot) => ({
+              key: lot.key,
+              lotNo: lot.lotNo,
+              denier: lot.denier,
+              color: lot.colorLabel,
+              boxes: lot.boxes.map((box) => {
+                const net = computeLotBoxNet(box.grossKg, box.tareKg);
+                return {
+                  key: box.key,
+                  boxNo: box.boxNo,
+                  cones: box.cones,
+                  gross: box.grossKg ? fmtKg(Number(box.grossKg)) : "",
+                  tare: box.tareKg ? fmtKg(Number(box.tareKg)) : "",
+                  net: net === null ? "" : fmtKg(net),
+                };
+              }),
+            }))}
+          />
+        </section>
+      )}
 
       <div className="job-detail-danger">
         <Button variant="destructive-outline" onClick={handleDelete}>

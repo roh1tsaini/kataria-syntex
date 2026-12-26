@@ -243,7 +243,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
 
   const jwForm = page.locator('[data-work-page="job-work-form"]');
   await expect(jwForm).toBeVisible();
-  await expect(jwForm.locator(".jw-lot-card")).toHaveCount(1);
+  await expect(jwForm.locator("[data-jw-lot]")).toHaveCount(1);
   await expect(jwForm).toContainText("100 of 100 cones");
 
   if (isMobile) {
@@ -399,7 +399,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
 
   const dcForm = page.locator('[data-work-page="challan-form"]');
   await expect(dcForm).toBeVisible();
-  const group = dcForm.locator("section.dc-group-card").first();
+  const group = dcForm.locator(".dc-group-card").first();
   await expect(group).toContainText(`Lot ${mainLot.lotNo}`);
   await group.locator('input[data-dc-field="cones"]').first().fill("44");
   await group.locator('input[data-dc-field="grossKg"]').first().fill("46");

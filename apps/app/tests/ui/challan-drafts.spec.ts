@@ -66,7 +66,7 @@ async function fillDraft(
       await page.keyboard.press("Escape");
     }
   }
-  const group = form.locator("section.dc-group-card").first();
+  const group = form.locator(".dc-group-card").first();
   if ((await group.count()) === 0) {
     await form
       .getByRole("button", { name: "Add yarn without an order", exact: true })
@@ -107,7 +107,7 @@ for (const theme of ["light", "dark"] as const) {
       denier: "150/48",
     });
     // Paper tube 10 x 0.025 = 0.25; net 12.25.
-    const firstGroup = form.locator("section.dc-group-card").first();
+    const firstGroup = form.locator(".dc-group-card").first();
     await expect(
       firstGroup.locator('input[data-dc-field="tareKg"]').first(),
     ).toHaveValue("0.25");
@@ -136,7 +136,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       reopened.getByRole("heading", { name: "Edit challan draft" }),
     ).toBeVisible();
-    const reopenedGroup = reopened.locator("section.dc-group-card").first();
+    const reopenedGroup = reopened.locator(".dc-group-card").first();
     await expect(reopenedGroup.getByLabel("Lot", { exact: true })).toHaveValue(
       "DRAFT-UI-1",
     );

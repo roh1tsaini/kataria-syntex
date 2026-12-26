@@ -1041,6 +1041,149 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
       </>
     ) : undefined;
 
+  const lotNode = hasMultipleReturnedLots ? (
+    <div className="dc-lot-select-wrap">
+      <Select
+        items={lotSelectItems}
+        value={group.lotId ?? ""}
+        onValueChange={(value) => {
+          if (typeof value !== "string") return;
+          const picked = group.returnedLots.find((lot) => lot.id === value);
+          if (!picked) return;
+          onPatchGroup(group.key, {
+            lotId: picked.id,
+            lotNo: picked.lotNo,
+          });
+        }}
+        sheetTitle="Choose lot"
+      >
+        <SelectTrigger layout="field" aria-label={`Lot for ${titleText}`}>
+          <SelectValue placeholder="Choose lot" />
+        </SelectTrigger>
+        <SelectContent>
+          {lotSelectItems.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  ) : (
+    <span className="dc-lot-pill">
+      {group.lotNo
+        ? `Lot ${group.lotNo}`
+        : previewLotNo
+          ? `Lot ${previewLotNo}`
+          : "Auto lot"}
+    </span>
+  );
+  const denierField = (
+    <PickerField
+      label="Denier"
+      accessibleLabel={`Denier, ${titleText} ${groupIndex + 1}`}
+      value={group.denier || null}
+      options={qualityOptions}
+      placeholder="Choose denier"
+      error={groupDenierError}
+      required
+      onChange={(denier) => onPatchGroup(group.key, { denier: denier ?? "" })}
+    />
+  );
+  const colorField = (
+    <PickerField
+      label="Color"
+      accessibleLabel={`Color, ${titleText} ${groupIndex + 1}`}
+      value={group.colorId}
+      options={colorOptions}
+      placeholder="Choose color"
+      optional
+      clearLabel="None"
+      onChange={(colorId) =>
+        onPatchGroup(group.key, {
+          colorId,
+          colorLabel: colorId
+            ? (colorOptions.find((opt) => opt.id === colorId)?.name ?? "")
+            : "",
+        })
+      }
+    />
+  );
+  const lotInput = (
+    <Input
+      id={lotFieldId}
+      aria-label={`Lot, ${titleText} ${groupIndex + 1}`}
+      value={group.lotNo}
+      placeholder={previewLotNo ?? "Auto"}
+      maxLength={60}
+      className="tabular-nums dc-input-auto"
+      onChange={(event) =>
+        onPatchGroup(group.key, { lotNo: event.target.value })
+      }
+    />
+  );
+  const boxRows = (
+    <BoxRows
+      groupId={group.key}
+      groupLabel={titleText}
+      rows={boxRowItems}
+      boxPreviews={previewBoxNos}
+      phone={phone}
+      disabled={locked}
+      grossRequired
+      showTareSlot={showTareSlot}
+      onChange={(boxKey, change) => {
+        const patch: Partial<DeliveryBoxDraft> = {};
+        if ("boxNo" in change) patch.boxNo = change.boxNo;
+        if ("cones" in change) patch.cones = change.cones;
+        if ("grossKg" in change) patch.grossKg = change.grossKg;
+        if ("tareKg" in change) patch.lessKg = change.tareKg;
+        onPatchBox(group.key, boxKey, patch);
+      }}
+      onAdd={() => onAddBox(group.key)}
+      onRemove={(boxKey) => onRemoveBox(group.key, boxKey)}
+      footerNote={footerNote}
+      footerStart={
+        phone ? (
+          footerStart
+        ) : isOrderGroup || group.boxes.length > 1 ? (
+          <>
+            {subParts.length > 0 && <span>{subParts.join(" · ")}</span>}
+            {footerStart}
+          </>
+        ) : undefined
+      }
+      lead={
+        isOrderGroup ? (
+          <>
+            <td>{lotNode}</td>
+            <td>
+              <span className="br-static">{group.denier}</span>
+            </td>
+            <td>
+              <span className="br-static">{group.colorLabel || "-"}</span>
+            </td>
+          </>
+        ) : (
+          <>
+            <td>{lotInput}</td>
+            <td>{denierField}</td>
+            <td>{colorField}</td>
+          </>
+        )
+      }
+      groupProps={{
+        className: "dc-group-card",
+        "data-group-key": group.key,
+      }}
+      onRemoveGroup={
+        canRemoveGroup ? () => onRemoveGroup(group.key) : undefined
+      }
+    />
+  );
+
+  if (!phone) return boxRows;
+
   return (
     <section
       className="dc-group-card"
@@ -1055,49 +1198,7 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
           )}
         </div>
         <div className="dc-group-head-end">
-          {isOrderGroup &&
-            (hasMultipleReturnedLots ? (
-              <div className="dc-lot-select-wrap">
-                <Select
-                  items={lotSelectItems}
-                  value={group.lotId ?? ""}
-                  onValueChange={(value) => {
-                    if (typeof value !== "string") return;
-                    const picked = group.returnedLots.find(
-                      (lot) => lot.id === value,
-                    );
-                    if (!picked) return;
-                    onPatchGroup(group.key, {
-                      lotId: picked.id,
-                      lotNo: picked.lotNo,
-                    });
-                  }}
-                  sheetTitle="Choose lot"
-                >
-                  <SelectTrigger
-                    layout="field"
-                    aria-label={`Lot for ${titleText}`}
-                  >
-                    <SelectValue placeholder="Choose lot" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {lotSelectItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : (
-              <span className="dc-lot-pill">
-                {group.lotNo
-                  ? `Lot ${group.lotNo}`
-                  : previewLotNo
-                    ? `Lot ${previewLotNo}`
-                    : "Auto lot"}
-              </span>
-            ))}
+          {isOrderGroup && lotNode}
           {canRemoveGroup && (
             <Button
               type="button"
@@ -1116,73 +1217,16 @@ export const DeliveryGroupCard = memo(function DeliveryGroupCard({
 
       {!isOrderGroup && (
         <div className="dc-group-fields">
-          <PickerField
-            label="Denier"
-            accessibleLabel={`Denier, ${titleText} ${groupIndex + 1}`}
-            value={group.denier || null}
-            options={qualityOptions}
-            placeholder="Choose denier"
-            error={groupDenierError}
-            required
-            onChange={(denier) =>
-              onPatchGroup(group.key, { denier: denier ?? "" })
-            }
-          />
-          <PickerField
-            label="Color"
-            accessibleLabel={`Color, ${titleText} ${groupIndex + 1}`}
-            value={group.colorId}
-            options={colorOptions}
-            placeholder="Choose color"
-            optional
-            clearLabel="None"
-            onChange={(colorId) =>
-              onPatchGroup(group.key, {
-                colorId,
-                colorLabel: colorId
-                  ? (colorOptions.find((opt) => opt.id === colorId)?.name ?? "")
-                  : "",
-              })
-            }
-          />
+          {denierField}
+          {colorField}
           <Field>
             <FieldLabel htmlFor={lotFieldId}>Lot</FieldLabel>
-            <Input
-              id={lotFieldId}
-              value={group.lotNo}
-              placeholder={previewLotNo ?? "Auto"}
-              maxLength={60}
-              className="tabular-nums dc-input-auto"
-              onChange={(event) =>
-                onPatchGroup(group.key, { lotNo: event.target.value })
-              }
-            />
+            {lotInput}
           </Field>
         </div>
       )}
 
-      <BoxRows
-        groupId={group.key}
-        groupLabel={titleText}
-        rows={boxRowItems}
-        boxPreviews={previewBoxNos}
-        phone={phone}
-        disabled={locked}
-        grossRequired
-        showTareSlot={showTareSlot}
-        onChange={(boxKey, change) => {
-          const patch: Partial<DeliveryBoxDraft> = {};
-          if ("boxNo" in change) patch.boxNo = change.boxNo;
-          if ("cones" in change) patch.cones = change.cones;
-          if ("grossKg" in change) patch.grossKg = change.grossKg;
-          if ("tareKg" in change) patch.lessKg = change.tareKg;
-          onPatchBox(group.key, boxKey, patch);
-        }}
-        onAdd={() => onAddBox(group.key)}
-        onRemove={(boxKey) => onRemoveBox(group.key, boxKey)}
-        footerNote={footerNote}
-        footerStart={footerStart}
-      />
+      {boxRows}
     </section>
   );
 });

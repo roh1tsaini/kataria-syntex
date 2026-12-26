@@ -16,7 +16,7 @@
   min-width: 0;
 }
 
-.dc-group-card {
+section.dc-group-card {
   display: grid;
   gap: var(--space-3);
   border: var(--border-w) solid var(--border);
@@ -498,7 +498,7 @@
 }
 
 @media (width < 768px) {
-  .dc-group-card {
+  section.dc-group-card {
     padding: var(--space-3);
   }
   .dc-group-head-end {

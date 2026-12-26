@@ -63,6 +63,7 @@ import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
 import {
   BoxRows,
+  BoxTable,
   type BoxRowConesRenderProps,
   type BoxRowsHandle,
 } from "@/ui/components/box-rows";
@@ -1095,7 +1096,7 @@ export function JobWorkForm({
         <ScreenNotice tone="info">Loading selected rows…</ScreenNotice>
       ) : (
         <div className="grid gap-(--space-4)">
-          <section className="jw-panel">
+          <section className="jw-send-top">
             <div className="jw-send-header">
               <PickerField
                 label="Job worker"
@@ -1126,9 +1127,6 @@ export function JobWorkForm({
                 onChange={setDate}
                 required
               />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-(--space-3)">
               <label className="jw-switch-row">
                 <SwitchPrimitive.Root
                   checked={makeChallan}
@@ -1161,120 +1159,122 @@ export function JobWorkForm({
           </section>
 
           <section className="grid gap-(--space-3)" aria-label="Lots">
-            {lots.map((lot, lotIndex) => {
-              const totals = computeLotTotals(lot.boxes);
-              const autoLot = autoNumbers.lotPreviews.get(lot.key) ?? "";
-              const target = lot.targetCones;
-              const filledCones = totals.sentCones ?? 0;
-              const matched =
-                target !== null && filledCones === target && target > 0;
-              const progressText =
-                target !== null
-                  ? `${fmtInt(filledCones)} of ${fmtInt(target)} cones`
-                  : totals.sentCones !== null
-                    ? `${fmtInt(totals.sentCones)} cones`
-                    : "";
+            {(() => {
+              const lotNodes = lots.map((lot, lotIndex) => {
+                const totals = computeLotTotals(lot.boxes);
+                const autoLot = autoNumbers.lotPreviews.get(lot.key) ?? "";
+                const target = lot.targetCones;
+                const filledCones = totals.sentCones ?? 0;
+                const matched =
+                  target !== null && filledCones === target && target > 0;
+                const progressText =
+                  target !== null
+                    ? `${fmtInt(filledCones)} of ${fmtInt(target)} cones`
+                    : totals.sentCones !== null
+                      ? `${fmtInt(totals.sentCones)} cones`
+                      : "";
 
-              return (
-                <article
-                  key={lot.key}
-                  data-jw-lot={lot.key}
-                  className="jw-lot-card"
-                >
-                  {(lot.redyeOf.length > 0 ||
-                    lot.locked ||
-                    (lots.length > 1 && !lot.locked)) && (
-                    <div className="jw-lot-card-head">
-                      <div className="flex flex-wrap items-center gap-(--space-2)">
-                        {lot.redyeOf.length > 0 && (
-                          <Badge variant="warning">Re-dye</Badge>
-                        )}
-                        {lot.locked && (
-                          <Badge variant="info">Has returns or re-dye</Badge>
-                        )}
-                      </div>
-                      {lots.length > 1 && !lot.locked && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          shape="circle"
-                          aria-label={`Remove lot ${lotIndex + 1}`}
-                          onClick={() => removeLot(lot.key)}
-                        >
-                          <Trash aria-hidden />
-                        </Button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="jw-lot-card-fields">
-                    <PickerField
-                      label="Denier"
-                      value={lot.denier || null}
-                      options={qualityOptions}
-                      placeholder="Choose denier"
-                      required
-                      onChange={(denier) =>
-                        updateLot(lot.key, { denier: denier ?? "" })
-                      }
-                    />
-                    <PickerField
-                      label="Color"
-                      value={lot.colorId}
-                      options={colorOptions}
-                      placeholder="Choose color"
-                      optional
-                      clearLabel="Blank"
-                      onChange={(colorId) =>
-                        updateLot(lot.key, {
-                          colorId,
-                          colorLabel: colorId
-                            ? (colorNameById.get(colorId) ?? "")
-                            : "",
-                        })
-                      }
-                    />
-                    <Field>
-                      <FieldLabel>Lot number</FieldLabel>
-                      <Input
-                        type="text"
-                        maxLength={60}
-                        placeholder={autoLot || "Auto"}
-                        value={lot.lotNo}
-                        disabled={locked}
-                        aria-label={`Lot number, lot ${lotIndex + 1}`}
-                        className="tabular-nums br-input-auto"
-                        onChange={(event) =>
-                          updateLot(lot.key, { lotNo: event.target.value })
-                        }
-                      />
-                    </Field>
+                const denierField = (
+                  <PickerField
+                    label="Denier"
+                    accessibleLabel={`Denier, lot ${lotIndex + 1}`}
+                    value={lot.denier || null}
+                    options={qualityOptions}
+                    placeholder="Choose denier"
+                    required
+                    onChange={(denier) =>
+                      updateLot(lot.key, { denier: denier ?? "" })
+                    }
+                  />
+                );
+                const colorField = (
+                  <PickerField
+                    label="Color"
+                    accessibleLabel={`Color, lot ${lotIndex + 1}`}
+                    value={lot.colorId}
+                    options={colorOptions}
+                    placeholder="Choose color"
+                    optional
+                    clearLabel="Blank"
+                    onChange={(colorId) =>
+                      updateLot(lot.key, {
+                        colorId,
+                        colorLabel: colorId
+                          ? (colorNameById.get(colorId) ?? "")
+                          : "",
+                      })
+                    }
+                  />
+                );
+                const lotInput = (
+                  <Input
+                    type="text"
+                    maxLength={60}
+                    placeholder={autoLot || "Auto"}
+                    value={lot.lotNo}
+                    disabled={locked}
+                    aria-label={`Lot number, lot ${lotIndex + 1}`}
+                    className="tabular-nums br-input-auto"
+                    onChange={(event) =>
+                      updateLot(lot.key, { lotNo: event.target.value })
+                    }
+                  />
+                );
+                const badges = (lot.redyeOf.length > 0 || lot.locked) && (
+                  <>
+                    {lot.redyeOf.length > 0 && (
+                      <Badge variant="warning">Re-dye</Badge>
+                    )}
+                    {lot.locked && (
+                      <Badge variant="info">Has returns or re-dye</Badge>
+                    )}
+                  </>
+                );
+                const chips = (lot.allocations.length > 0 ||
+                  lot.redyeOf.length > 0) && (
+                  <div className="jw-lot-meta-list">
+                    {lot.allocations.map((alloc) => (
+                      <span
+                        key={alloc.orderLineId}
+                        className="jw-lot-meta-chip"
+                      >
+                        {alloc.partyName || "Order"} {alloc.orderNo}
+                        {alloc.cones !== null
+                          ? ` · ${fmtInt(alloc.cones)} cones`
+                          : ""}
+                      </span>
+                    ))}
+                    {lot.redyeOf.map((ref) => (
+                      <span key={ref.lotId} className="jw-lot-meta-chip">
+                        Re-dye from Lot {ref.lotNo} · {fmtInt(ref.cones)} cones
+                      </span>
+                    ))}
                   </div>
-
-                  {(lot.allocations.length > 0 || lot.redyeOf.length > 0) && (
-                    <div className="jw-lot-meta-list">
-                      {lot.allocations.map((alloc) => (
-                        <span
-                          key={alloc.orderLineId}
-                          className="jw-lot-meta-chip"
-                        >
-                          {alloc.partyName || "Order"} {alloc.orderNo}
-                          {alloc.cones !== null
-                            ? ` · ${fmtInt(alloc.cones)} cones`
-                            : ""}
-                        </span>
-                      ))}
-                      {lot.redyeOf.map((ref) => (
-                        <span key={ref.lotId} className="jw-lot-meta-chip">
-                          Re-dye from Lot {ref.lotNo} · {fmtInt(ref.cones)}{" "}
-                          cones
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
+                );
+                const progress = (
+                  <div className="flex flex-wrap items-baseline gap-(--space-2)">
+                    {progressText && (
+                      <span
+                        className={`jw-lot-progress${matched ? " jw-ok-ink" : ""}`}
+                        role="status"
+                      >
+                        {progressText}
+                      </span>
+                    )}
+                    {totals.sentKg !== null && (
+                      <span className="jw-lot-progress-sub">
+                        {progressText ? "· " : ""}
+                        {fmtKg(totals.sentKg)} kg
+                      </span>
+                    )}
+                  </div>
+                );
+                const removable = lots.length > 1 && !lot.locked;
+                // A lone box already shows its own cones and weight in the row.
+                const showsTotals = target !== null || lot.boxes.length > 1;
+                const boxRows = (
                   <BoxRows
+                    key={lot.key}
                     ref={(handle) => {
                       if (handle) boxRowsRefs.current.set(lot.key, handle);
                       else boxRowsRefs.current.delete(lot.key);
@@ -1302,28 +1302,78 @@ export function JobWorkForm({
                     }
                     onAdd={(copyFrom) => addBox(lot.key, copyFrom)}
                     onRemove={(boxKey) => removeBox(lot.key, boxKey)}
+                    lead={
+                      <>
+                        <td>{lotInput}</td>
+                        <td>{denierField}</td>
+                        <td>{colorField}</td>
+                      </>
+                    }
+                    groupProps={{
+                      className: "jw-lot-rows",
+                      "data-jw-lot": lot.key,
+                    }}
+                    onRemoveGroup={
+                      removable ? () => removeLot(lot.key) : undefined
+                    }
                     footerStart={
-                      <div className="flex flex-wrap items-baseline gap-(--space-2)">
-                        {progressText && (
-                          <span
-                            className={`jw-lot-progress${matched ? " jw-ok-ink" : ""}`}
-                            role="status"
-                          >
-                            {progressText}
-                          </span>
-                        )}
-                        {totals.sentKg !== null && (
-                          <span className="jw-lot-progress-sub">
-                            {progressText ? "· " : ""}
-                            {fmtKg(totals.sentKg)} kg
-                          </span>
-                        )}
-                      </div>
+                      phone ? (
+                        progress
+                      ) : badges || chips || showsTotals ? (
+                        <>
+                          {badges}
+                          {chips}
+                          {showsTotals && progress}
+                        </>
+                      ) : undefined
                     }
                   />
-                </article>
+                );
+                if (!phone) return boxRows;
+                return (
+                  <article
+                    key={lot.key}
+                    data-jw-lot={lot.key}
+                    className="jw-lot-card"
+                  >
+                    {(badges || removable) && (
+                      <div className="jw-lot-card-head">
+                        <div className="flex flex-wrap items-center gap-(--space-2)">
+                          {badges}
+                        </div>
+                        {removable && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            shape="circle"
+                            aria-label={`Remove lot ${lotIndex + 1}`}
+                            onClick={() => removeLot(lot.key)}
+                          >
+                            <Trash aria-hidden />
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    <div className="jw-lot-card-fields">
+                      {denierField}
+                      {colorField}
+                      <Field>
+                        <FieldLabel>Lot number</FieldLabel>
+                        {lotInput}
+                      </Field>
+                    </div>
+                    {chips}
+                    {boxRows}
+                  </article>
+                );
+              });
+              return phone ? (
+                lotNodes
+              ) : (
+                <BoxTable label="Lots and boxes">{lotNodes}</BoxTable>
               );
-            })}
+            })()}
 
             <div>
               <Button
