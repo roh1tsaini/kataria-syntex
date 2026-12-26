@@ -5,7 +5,7 @@ The new plan for Order, Job Work and Delivery, from Rohit's answers on 2026-12-2
 ```mermaid
 flowchart LR
   Order["Order: one party, many rows"] -->|"Send"| JW["Job Work Challan: job worker or In-House"]
-  Own["Own batch or advance yarn, no order"] --> JW
+  NoOrder["Yarn sent without an order"] --> JW
   JW -->|"Return"| Good["Good cones"]
   JW -->|"Return"| Reject["Rejected cones"]
   Reject -->|"Combine and send again"| JW
@@ -23,7 +23,9 @@ flowchart LR
 - Parties do not need the exact count. The good cones are sent, even if that is a little less than ordered.
 - A Job Work Challan can be made directly from a row, by right-click for example. It records the row as sent and updates the order's progress.
 - The job worker is chosen on the order.
-- An order can be for a customer, or a batch can be run for ourselves.
+- Every order has a party. Yarn we dye without a customer order goes straight to Job Work, with no order.
+- The delivery address is chosen on the order, from the party's saved addresses.
+- A row has no note field.
 - Quantity can be cones, kg or both. Cones matter most, because dyeing batches are fixed by cone count, for example 80 or 100 depending on the job worker. Kg from customers is often rough.
 - An order row is finished when nothing is left to deliver, even if the count is a little short. It can be reopened.
 - An order is closed when the Delivery Challan is made. Automatic or manual closing is decided later.
@@ -65,12 +67,18 @@ flowchart LR
 - Lot and box numbers are both important.
 - Each color batch gets its own lot number, so a challan with Red and Black has two lots. The number goes up by one and is suggested or filled in by the app.
 - Each row is one box, weighed on its own. Box numbers go up by one and never restart on a new challan.
-- A Delivery Challan takes new lot and box numbers, one up from the previous ones. It does not reuse the dyeing lot number.
+- One lot number stays with the batch the whole way: sent to the job worker, returned and delivered.
+- Job Work and Delivery share the same numbering.
 
 ### Seeing the whole flow
 
 - Progress is clear across Order, Sent to Job Work, Returned and Delivered.
-- A full comparison shows ordered, delivered, lost, weight differences and rejected cones. It may get its own page. It is not called a comparison sheet; the name is open.
+- A full comparison shows ordered, delivered, lost, weight differences and rejected cones. It gets its own page, called Tracker for now.
+
+### Parties
+
+- A party can have many delivery addresses, such as an office, a factory and other places. Two or three related companies can sit under one party this way.
+- Each delivery address has a name and the full address.
 
 ### Whole app
 
@@ -88,10 +96,10 @@ flowchart LR
 ## Suggested, waiting for Rohit
 
 - **Making a Job Work Challan:** tick order rows, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones and tare.
-- **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot with no order. A reject can be removed from the list, for example when sold as scrap.
+- **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot. A reject can be removed from the list, for example when sold as scrap.
 
 ## Open questions
 
 - Fields and screens are agreed one at a time, starting with the order form. No building before that.
-- Do Job Work and Delivery share one lot and box count, or does each have its own?
-- What is the comparison page called?
+- Does sharing the numbering cover only lots and boxes, or the challan numbers too?
+- Which name and GSTIN print on a challan sent to a related company under a party?
