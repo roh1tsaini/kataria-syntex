@@ -34,17 +34,18 @@ flowchart LR
 
 - Sending is simple: a Job Work Challan with how much was sent. It needs a job worker, a denier, and cones or kg.
 - One Job Work Challan can hold several colors, batches and orders. Making it must be easy.
+- Order rows with the same denier, color and job worker are sent together as one lot. The lot remembers how many cones are for each order.
 - The cone count suggests past entries in its drop-down. No batch size is saved on the job worker.
 - Returning is simple: mark it as returned, or optionally enter the returned cones or weight for each row or batch.
 - Marking as returned closes the open job work. Counting is optional: a shortage in an uncounted return shows up when the order is packed and the Delivery Challan is made.
 - When a return is counted and cones are missing, they stay pending until marked as lost.
 - There is no return challan. Returning is a tick in the app, with optional cone count and weight.
 - A Job Work Challan is made while weighing the yarn. Gross weight, tare, and the number of bags or boxes are typed in before it is sent.
-- Job Work can be made without an order, including extra yarn sent in advance for a future order. Advance yarn can be undyed, with the color told later, or dyed in a color chosen at the time.
+- Job Work can be made without an order, including extra yarn sent in advance for a future order. Advance yarn can go out with no color, told later, or in a color chosen at the time.
 - An order row can use yarn already at a job worker. The user picks it.
 - What is pending at each job worker shows inside Job Work, not on an analysis page.
 - What was sent and what came back can be compared.
-- In-house dyeing is not a separate module. In-House is picked as the job worker and can be filtered.
+- In-house dyeing is not a separate module. Rohit adds a party named In-House and picks it as the job worker. The app has no built-in In-House option.
 
 ### Rejects and re-dyeing
 
@@ -78,7 +79,7 @@ flowchart LR
 ### Parties
 
 - A party can have many delivery addresses, such as an office, a factory and other places. Each company is its own party.
-- Each address has only a title and the address. The party has no other address, city or state fields.
+- An address is only the address itself, with no name or title. The party has no other address, city or state fields.
 - The address chosen on a document is the one printed on it.
 
 ### Whole app
@@ -86,6 +87,7 @@ flowchart LR
 - Simple and flexible. Nearly every step is optional. This matters most: easy to use, and things make sense.
 - The Match & Analysis page is removed once Job Work and the comparison replace it.
 - No raw material or ready stock feature.
+- The app has no built-in color such as Undyed. Rohit adds the colors he needs. A row without a color stays blank.
 - No separate analysis section for now.
 
 ## Ideas for later
@@ -101,7 +103,7 @@ flowchart LR
 
 ## Build order
 
-1. Parties with titled addresses, and the new order form.
+1. Parties with many addresses, and the new order form.
 2. Job Work: send by lot and box, mark returned, rejects and re-dyeing. Order progress for each row.
 3. Orders row by row, with actions on a row and on ticked rows.
 4. Delivery Challan from returned lots, and finishing order rows.
