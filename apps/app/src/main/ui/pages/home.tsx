@@ -1,73 +1,37 @@
-import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+/**
+ * Home: three calm lists showing what needs action next (Not sent, With job
+ * workers, Ready to deliver), earliest due date first, with one next action
+ * per row and a See all link.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
+import { listJobWorkLots } from "@kataria-syntex/app-core/job-work-flow";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import type { ChallanRecord } from "@kataria-syntex/shared/challan";
-import {
-  overviewInitialQuery,
-  overviewKeys,
-  overviewLaneInfiniteQuery,
-  toOverviewLaneSeed,
-} from "@/lib/overview-queries";
-import { lazyRoute } from "@/lib/lazy-route";
-import { appQueryClient, registerAccountKey } from "@/lib/query";
+import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
+import { homeLaneQuery } from "@/lib/overview-queries";
+import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
-import { MetricStrip } from "@/ui/components/metric-strip";
+import { useMarkReturned } from "@/ui/components/job-lots/return-sheet";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
-import { ProcessOverview } from "@/ui/components/process-overview";
-import { RegisterCard } from "@/ui/components/register-card";
-import { useRegisterView } from "@/ui/components/register-board";
 import {
-  RegisterServerEnd,
-  RegisterServerStart,
-} from "@/ui/components/register-server-end";
+  ProcessOverview,
+  type HomeLaneData,
+} from "@/ui/components/process-overview";
+import { RegisterCard } from "@/ui/components/register-card";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
-import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
-import { LazyOverlayError } from "@/ui/components/ui/lazy-overlay-error";
 import {
   Empty,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import { reestablishSaveTrap } from "@/ui/lib/save-guard";
-import {
-  OVERLAY_SHEET_PARAM,
-  createOverlaySheet,
-  useOverlaySheet,
-} from "@/ui/lib/work-layers";
-
-const OrderStatusSheet = lazyRoute(() =>
-  import("@/ui/components/order-status-sheet").then((module) => ({
-    default: module.OrderStatusSheet,
-  })),
-);
-
-/** The order status sheet deep-links as `?sheet=order_status:<id>`. */
-const statusSheets = createOverlaySheet<{ id: string }>(
-  (part) => {
-    const match = /^order_status:(.+)$/.exec(part);
-    if (!match) return null;
-    return { id: match[1] };
-  },
-  (sheet) => `order_status:${sheet.id}`,
-);
 
 export function HomePage() {
   const user = useAuth((state) => state.user);
@@ -76,56 +40,12 @@ export function HomePage() {
   const companies = useMasters((state) => state.companies);
   const loaded = useMasters((state) => state.loaded);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
-  const scope = `${user?.id ?? ""}:${companyId ?? ""}`;
+  const navigate = useNavigate();
+
   const [masterError, setMasterError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const [search, setSearch] = useState("");
-  const deferredSearch = useDebouncedValue(search).trim();
-  const [params, setParams] = useLiveSearchParams();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const setTaskParams = useCallback(
-    (
-      next: URLSearchParams | ((current: URLSearchParams) => URLSearchParams),
-      options?: { replace?: boolean },
-    ) =>
-      setParams(next, {
-        ...options,
-        state: location.state,
-        preventScrollReset: true,
-      }),
-    [setParams, location.state],
-  );
-  const { view, setView } = useRegisterView("board");
-  // The status sheet floats over Home and keeps the board and list visible, so
-  // it never hides the page it belongs to.
-  const statusSheet = useMemo(
-    () => statusSheets.parse(params.get(OVERLAY_SHEET_PARAM)),
-    [params],
-  );
-  const [statusOrder, setStatusOrder] = useState<OrderRecord | null>(null);
-  const [statusSheetRetry, setStatusSheetRetry] = useState(0);
-  const statusReturnFocus = useRef<HTMLElement | null>(null);
-  const { openSheet, closeSheet } = useOverlaySheet(
-    statusSheets,
-    setTaskParams,
-  );
-  const previousScope = useRef<string | null>(null);
-  useEffect(() => {
-    const nextScope = user?.id && companyId ? scope : null;
-    if (previousScope.current === nextScope) return;
-    const hadScope = previousScope.current !== null;
-    previousScope.current = nextScope;
-    if (!hadScope) return;
-    setSearch("");
-    setStatusOrder(null);
-    // One update closes the previous scope's floating sheet, so it never
-    // survives a company or account switch.
-    setTaskParams((current) => statusSheets.withSheet(current, null), {
-      replace: true,
-    });
-    reestablishSaveTrap();
-  }, [scope, companyId, user?.id, setTaskParams]);
+  const [returningRowId, setReturningRowId] = useState<string | null>(null);
+  const quickReturn = useMarkReturned(companyId ?? "");
 
   useEffect(() => {
     let live = true;
@@ -134,270 +54,121 @@ export function HomePage() {
       .getState()
       .load()
       .catch((failure: unknown) => {
-        if (live)
+        if (live) {
           setMasterError(
             friendlyError(failure, "Could not load your companies."),
           );
+        }
       });
     return () => {
       live = false;
     };
   }, [user?.id, tick]);
 
-  const initialQuery = useQuery({
-    ...overviewInitialQuery(accountKey, companyId, deferredSearch),
-    // The overview only needs the company list and its active company, not
-    // the parties and qualities that load after them.
-    enabled: Boolean(user?.id && companyId && companiesLoaded),
-    placeholderData: (previous, query) =>
-      query?.queryKey[2] === companyId ? previous : undefined,
+  const enabled = Boolean(user?.id && companyId && companiesLoaded);
+  const activeCompany = companyId ?? "";
+
+  const toSendQuery = useInfiniteQuery({
+    ...homeLaneQuery(accountKey, activeCompany, "to_send"),
+    enabled,
+  });
+  const atWorkerQuery = useInfiniteQuery({
+    ...homeLaneQuery(accountKey, activeCompany, "at_worker"),
+    enabled,
+  });
+  const readyQuery = useInfiniteQuery({
+    ...homeLaneQuery(accountKey, activeCompany, "ready"),
+    enabled,
   });
 
-  const ordersLane = useInfiniteQuery({
-    ...overviewLaneInfiniteQuery(
-      accountKey,
-      companyId,
-      "orders",
-      deferredSearch,
-    ),
-    enabled: false,
-    placeholderData: (previous, query) =>
-      query?.queryKey[2] === companyId ? previous : undefined,
-  });
-  const jobWorkLane = useInfiniteQuery({
-    ...overviewLaneInfiniteQuery(
-      accountKey,
-      companyId,
-      "job_work",
-      deferredSearch,
-    ),
-    enabled: false,
-    placeholderData: (previous, query) =>
-      query?.queryKey[2] === companyId ? previous : undefined,
-  });
-  const challansLane = useInfiniteQuery({
-    ...overviewLaneInfiniteQuery(
-      accountKey,
-      companyId,
-      "challans",
-      deferredSearch,
-    ),
-    enabled: false,
-    placeholderData: (previous, query) =>
-      query?.queryKey[2] === companyId ? previous : undefined,
-  });
-
-  const overview = initialQuery.data;
-  const overviewError = initialQuery.error
-    ? friendlyError(initialQuery.error, "Could not load the process overview.")
-    : null;
-
-  const ordersPages = useMemo(() => {
-    if (ordersLane.data?.pages.length) return ordersLane.data.pages;
-    const seed = overview ? toOverviewLaneSeed("orders", overview) : null;
-    return seed ? [seed] : [];
-  }, [ordersLane.data?.pages, overview]);
-  const jobWorkPages = useMemo(() => {
-    if (jobWorkLane.data?.pages.length) return jobWorkLane.data.pages;
-    const seed = overview ? toOverviewLaneSeed("job_work", overview) : null;
-    return seed ? [seed] : [];
-  }, [jobWorkLane.data?.pages, overview]);
-  const challansPages = useMemo(() => {
-    if (challansLane.data?.pages.length) return challansLane.data.pages;
-    const seed = overview ? toOverviewLaneSeed("challans", overview) : null;
-    return seed ? [seed] : [];
-  }, [challansLane.data?.pages, overview]);
-
-  const orderItems = useMemo(
-    () => ordersPages.flatMap((page) => page.orders?.items ?? []),
-    [ordersPages],
-  );
-  const jobWorkItems = useMemo(
-    () => jobWorkPages.flatMap((page) => page.job_work?.records ?? []),
-    [jobWorkPages],
-  );
-  const challanItems = useMemo<ChallanRecord[]>(
-    () => challansPages.flatMap((page) => page.challans?.records ?? []),
-    [challansPages],
-  );
-
-  const company = companies.find((item) => item.id === companyId);
-  const noCompany = loaded && companies.length === 0;
-  const overviewErrors = overviewError ? [overviewError] : [];
-
-  const refresh = useCallback(() => {
-    setTick((value) => value + 1);
-    void appQueryClient.invalidateQueries({
-      queryKey: overviewKeys.scoped(accountKey, companyId),
-    });
-  }, [accountKey, companyId]);
-
-  // The lane results change identity on every render, so the loaders read
-  // the latest lanes through a ref and keep one stable identity: the
-  // auto-load observers key off the loader and must not recreate (and
-  // re-fire) on every Home render.
-  const laneControllers = [ordersLane, jobWorkLane, challansLane];
-  const lanesRef = useRef(laneControllers);
-  lanesRef.current = laneControllers;
-  const hasNextPage = laneControllers.some((q) => q.hasNextPage);
-  const isFetchingNextPage = laneControllers.some((q) => q.isFetchingNextPage);
-  const fetchNextError =
-    laneControllers.find((q) => q.isFetchNextPageError)?.error ?? null;
-  const loadNext = useCallback(async () => {
-    const lanes = lanesRef.current;
-    const target =
-      lanes.find((q) => q.isFetchNextPageError) ??
-      lanes.find((q) => q.hasNextPage);
-    if (target) await target.fetchNextPage();
-  }, []);
-
-  const hasPreviousPage = laneControllers.some((q) => q.hasPreviousPage);
-  const isFetchingPreviousPage = laneControllers.some(
-    (q) => q.isFetchingPreviousPage,
-  );
-  const fetchPreviousError =
-    laneControllers.find((q) => q.isFetchPreviousPageError)?.error ?? null;
-  const loadPrevious = useCallback(async () => {
-    const lanes = lanesRef.current;
-    const target =
-      lanes.find((q) => q.isFetchPreviousPageError) ??
-      lanes.find((q) => q.hasPreviousPage);
-    if (target) await target.fetchPreviousPage();
-  }, []);
-
-  const totalMatching =
-    (ordersPages.at(-1)?.count ?? overview?.summary.ordersCount ?? 0) +
-    (jobWorkPages.at(-1)?.count ?? overview?.summary.jobWorkCount ?? 0) +
-    (challansPages.at(-1)?.count ?? overview?.summary.challansCount ?? 0);
-  const shownCount =
-    orderItems.length + jobWorkItems.length + challanItems.length;
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const revealStart = (
-    <RegisterServerStart
-      active={
-        hasPreviousPage && !initialQuery.isPlaceholderData && shownCount > 0
+  const handleMarkReturned = useCallback(
+    async (row: OrderRowItem) => {
+      if (!companyId || returningRowId) return;
+      setReturningRowId(row.id);
+      try {
+        const res = await listJobWorkLots({
+          company: companyId,
+          orderLine: row.id,
+          state: "out",
+          unassigned: false,
+        });
+        const lotIds = res.lots
+          .filter((lot) => lot.state !== "returned")
+          .map((lot) => lot.id);
+        if (!lotIds.length) {
+          navigate("/job-work");
+          return;
+        }
+        await quickReturn.markReturned(lotIds, {
+          label:
+            lotIds.length === 1 && res.lots[0]?.lotNo
+              ? `Lot ${res.lots[0].lotNo}`
+              : undefined,
+        });
+      } catch (error) {
+        toast.error("Could not mark returned", {
+          description: friendlyError(error),
+        });
+      } finally {
+        setReturningRowId(null);
       }
-      loading={isFetchingPreviousPage}
-      error={fetchPreviousError}
-      load={loadPrevious}
-      version={shownCount}
-    />
-  );
-  const revealEnd = (
-    <RegisterServerEnd
-      sentinelRef={sentinelRef}
-      active={hasNextPage && !initialQuery.isPlaceholderData}
-      loading={isFetchingNextPage}
-      error={fetchNextError}
-      load={loadNext}
-      shown={shownCount}
-      total={totalMatching}
-    />
-  );
-  const overviewCounts = useMemo(
-    () => ({
-      ...(overview?.summary.ordersCount !== null
-        ? {
-            orders:
-              ordersPages.at(-1)?.count ?? overview?.summary.ordersCount ?? 0,
-          }
-        : {}),
-      ...(overview?.summary.jobWorkCount !== null
-        ? {
-            job_work:
-              jobWorkPages.at(-1)?.count ?? overview?.summary.jobWorkCount ?? 0,
-          }
-        : {}),
-      ...(overview?.summary.challansCount !== null
-        ? {
-            challans:
-              challansPages.at(-1)?.count ??
-              overview?.summary.challansCount ??
-              0,
-          }
-        : {}),
-    }),
-    [
-      overview?.summary.ordersCount,
-      overview?.summary.jobWorkCount,
-      overview?.summary.challansCount,
-      ordersPages,
-      jobWorkPages,
-      challansPages,
-    ],
-  );
-  const summaryMetrics = useMemo(() => {
-    const summary = overview?.summary;
-    const failed = Boolean(overviewError);
-    return [
-      ...(summary?.ordersCount !== null
-        ? [
-            {
-              label: "Active orders",
-              singular: "Active order",
-              value: summary
-                ? fmtInt(summary.ordersCount ?? 0)
-                : failed
-                  ? "-"
-                  : undefined,
-            },
-          ]
-        : []),
-      ...(summary?.jobWorkCount !== null
-        ? [
-            {
-              label: "With job workers",
-              singular: "Job Work Challan",
-              value: summary
-                ? fmtInt(summary.jobWorkCount ?? 0)
-                : failed
-                  ? "-"
-                  : undefined,
-              detail: summary
-                ? `${fmtKg(summary.jobWorkPendingKg ?? 0)} kg pending`
-                : undefined,
-            },
-          ]
-        : []),
-      ...(summary?.challansCount !== null
-        ? [
-            {
-              label: "Challans",
-              singular: "Challan",
-              value: summary
-                ? fmtInt(summary.challansCount ?? 0)
-                : failed
-                  ? "-"
-                  : undefined,
-              detail: summary
-                ? `${fmtKg(summary.challansNetKg ?? 0)} kg on challans`
-                : undefined,
-            },
-          ]
-        : []),
-    ];
-  }, [overview?.summary, overviewError]);
-  const openOrderStatus = useCallback(
-    (order: OrderRecord) => {
-      const card = document.querySelector<HTMLElement>(
-        `[data-record-id="${CSS.escape(order.id)}"]`,
-      );
-      statusReturnFocus.current =
-        card?.querySelector<HTMLElement>(
-          'button[aria-label^="More actions for"]',
-        ) ??
-        card ??
-        null;
-      setStatusOrder(order);
-      openSheet({ id: order.id });
     },
-    [openSheet],
+    [companyId, returningRowId, navigate, quickReturn],
   );
-  const closeOrderStatus = useCallback(() => {
-    setStatusOrder(null);
-    closeSheet();
-  }, [closeSheet]);
-  const openTask = useCallback((to: string) => navigate(to), [navigate]);
+
+  const lanes = useMemo<readonly HomeLaneData[]>(
+    () => [
+      {
+        id: "to_send",
+        title: "Not sent",
+        count: toSendQuery.data?.pages[0]?.summary.toSendCount ?? 0,
+        rows: toSendQuery.data?.pages[0]?.rows ?? [],
+        loading: toSendQuery.isPending && !toSendQuery.data,
+        error: toSendQuery.isError
+          ? friendlyError(toSendQuery.error, "Could not load rows to send.")
+          : null,
+        onRetry: () => void toSendQuery.refetch(),
+        seeAllTo: "/orders?needs=to_send",
+        emptyText: "Nothing waiting to send.",
+      },
+      {
+        id: "at_worker",
+        title: "With job workers",
+        count: atWorkerQuery.data?.pages[0]?.summary.atWorkerCount ?? 0,
+        rows: atWorkerQuery.data?.pages[0]?.rows ?? [],
+        loading: atWorkerQuery.isPending && !atWorkerQuery.data,
+        error: atWorkerQuery.isError
+          ? friendlyError(
+              atWorkerQuery.error,
+              "Could not load rows with job workers.",
+            )
+          : null,
+        onRetry: () => void atWorkerQuery.refetch(),
+        seeAllTo: "/job-work",
+        emptyText: "Nothing with job workers.",
+      },
+      {
+        id: "ready",
+        title: "Ready to deliver",
+        count: readyQuery.data?.pages[0]?.summary.readyCount ?? 0,
+        rows: readyQuery.data?.pages[0]?.rows ?? [],
+        loading: readyQuery.isPending && !readyQuery.data,
+        error: readyQuery.isError
+          ? friendlyError(
+              readyQuery.error,
+              "Could not load rows ready to deliver.",
+            )
+          : null,
+        onRetry: () => void readyQuery.refetch(),
+        seeAllTo: "/orders?needs=ready",
+        emptyText: "Nothing ready to deliver.",
+      },
+    ],
+    [toSendQuery, atWorkerQuery, readyQuery],
+  );
+
+  const noCompany = loaded && companies.length === 0;
+
   return (
     <>
       <div className="work-page-host">
@@ -420,7 +191,11 @@ export function HomePage() {
             <ScreenNotice
               tone="error"
               action={
-                <Button variant="outline" size="sm" onClick={refresh}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setTick((value) => value + 1)}
+                >
                   Try again
                 </Button>
               }
@@ -442,109 +217,19 @@ export function HomePage() {
           ) : !companyId ? (
             loaded && (
               <ScreenNotice tone="info">
-                Choose a company to see its process overview.
+                Choose a company to see what needs action.
               </ScreenNotice>
             )
           ) : (
-            <>
-              {overviewErrors.length > 0 && overview && (
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button variant="outline" size="sm" onClick={refresh}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  {overviewErrors.join(" ")}
-                </ScreenNotice>
-              )}
-              {summaryMetrics.length > 0 && (
-                <MetricStrip
-                  className="register-summary home-summary"
-                  label="Company process summary"
-                  caption={company ? company.name : undefined}
-                  pending={initialQuery.isPlaceholderData}
-                  reserveNotes
-                  metrics={summaryMetrics}
-                />
-              )}
-              {overviewError && !overview ? (
-                <RegisterCard>
-                  <div className="m-3 md:m-4">
-                    <ScreenNotice
-                      tone="error"
-                      action={
-                        <Button variant="outline" size="sm" onClick={refresh}>
-                          Try again
-                        </Button>
-                      }
-                    >
-                      {overviewError}
-                    </ScreenNotice>
-                  </div>
-                </RegisterCard>
-              ) : (
-                <ProcessOverview
-                  loading={initialQuery.isPending && !overview}
-                  ordersLoading={!overview && !overviewError}
-                  jobWorkLoading={!overview && !overviewError}
-                  challansLoading={!overview && !overviewError}
-                  orders={orderItems}
-                  jobWork={jobWorkItems}
-                  challans={challanItems}
-                  ordersReady={Boolean(overview?.orders)}
-                  jobWorkReady={Boolean(overview?.job_work)}
-                  challansReady={Boolean(overview?.challans)}
-                  counts={overviewCounts}
-                  totalCount={totalMatching}
-                  search={search}
-                  criteriaKey={deferredSearch}
-                  onSearch={setSearch}
-                  view={view}
-                  onView={setView}
-                  onOrderStatus={openOrderStatus}
-                  onOpenTask={openTask}
-                  sentinelRef={sentinelRef}
-                  revealStart={revealStart}
-                  revealEnd={revealEnd}
-                />
-              )}
-            </>
+            <ProcessOverview
+              lanes={lanes}
+              onMarkReturned={(row) => void handleMarkReturned(row)}
+              returningRowId={returningRowId}
+            />
           )}
         </PageLayout>
       </div>
-      {statusSheet && (
-        <LazyLoadBoundary
-          resetKey={statusSheetRetry}
-          fallback={
-            <LazyOverlayError
-              open={Boolean(statusSheet)}
-              onOpenChange={(open) => {
-                if (!open) closeOrderStatus();
-              }}
-              title="Update order status"
-              onRetry={() => setStatusSheetRetry((value) => value + 1)}
-            />
-          }
-        >
-          <Suspense fallback={null}>
-            <OrderStatusSheet
-              companyId={companyId}
-              orderId={statusSheet.id}
-              initialOrder={
-                statusOrder?.id === statusSheet.id ? statusOrder : null
-              }
-              returnFocus={statusReturnFocus.current}
-              onClose={closeOrderStatus}
-              onChanged={() => {
-                refresh();
-                closeOrderStatus();
-              }}
-            />
-          </Suspense>
-        </LazyLoadBoundary>
-      )}
+      {quickReturn.sheet}
     </>
   );
 }

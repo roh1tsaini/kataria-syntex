@@ -310,7 +310,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       ["Masters", "/masters"],
       ["Color recipes", "/color-recipes"],
       ["Job work", "/job-work"],
-      ["Match & Analysis", "/analysis"],
+      ["Tracker", "/tracker"],
       ["Home", "/"],
       ["Orders", "/orders"],
     ]) {
@@ -400,7 +400,7 @@ const WORKSPACE_NAV = [
   ["Orders", "/orders"],
   ["Job work", "/job-work"],
   ["Challans", "/challans"],
-  ["Match & Analysis", "/analysis"],
+  ["Tracker", "/tracker"],
 ] as const;
 
 /** Every Manage row, in navigation order, with the route it opens. */
@@ -468,7 +468,7 @@ test("navigation lists Workspace and Manage groups in the wide sidebar and phone
     sidebar.getByRole("link", { name: "Job work", exact: true }),
   ).toBeVisible();
   await expect(
-    sidebar.getByRole("link", { name: "Match & Analysis", exact: true }),
+    sidebar.getByRole("link", { name: "Tracker", exact: true }),
   ).toBeVisible();
 });
 

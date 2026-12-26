@@ -561,282 +561,8 @@ const looseRow = (lotNo: string) => ({
   grossKg: "3",
   lessKg: "0.2",
 });
-const sendFields = (overrides: object = {}) => ({
-  companyId: "demo-company",
-  date: "2026-12-17",
-  dueDate: null,
-  jobWorkerId: "demo-worker",
-  jobWorkerName: "Surat Dye Works",
-  orderId: null,
-  orderNo: "",
-  remarks: "",
-  closedManually: false,
-  rows: [looseRow("TEST-LOT")],
-  ...overrides,
-});
-const receiveRow = (overrides: object = {}) => ({
-  key: crypto.randomUUID(),
-  boxNo: "BOX-900",
-  lotNo: "TEST-RCV",
-  denier: "150/48",
-  colorId: null,
-  colorLabel: "",
-  bags: "1",
-  cones: "5",
-  grossKg: "5",
-  baseTareKg: "",
-  lessKg: "0.2",
-  isReject: false,
-  rejectNote: "",
-  ...overrides,
-});
-const receiveFields = (overrides: object = {}) => ({
-  companyId: "demo-company",
-  date: "2026-12-17",
-  jobWorkerId: "demo-worker",
-  jobWorkerName: "Surat Dye Works",
-  workerChallanNo: "",
-  orderId: null,
-  orderNo: "",
-  sendLinks: [],
-  closeLinkedSends: false,
-  tareItems: [],
-  remarks: "",
-  rows: [receiveRow()],
-  ...overrides,
-});
 
 describe("demo job work and linked operations", () => {
-  test("job work sends carry sample pending work, number, close and recycle bin", async () => {
-    const api = createDemoApi();
-    const me = await (await api.request("/api/auth/me")).json();
-    expect(me.user).toEqual({
-      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      name: "Demo user",
-      phone: "+919987654321",
-      email: "demo@example.test",
-      status: "active",
-      authVersion: 1,
-      createdAt: expect.any(String),
-    });
-
-    const page = (await (
-      await api.request(
-        "/api/job-work/sends?company=demo-company&sort=date&direction=desc",
-      )
-    ).json()) as {
-      records: Array<{
-        id: string;
-        sendNo: string;
-        dueDate: string | null;
-        pendingStatus: string;
-        receivedGoodKg: number;
-        closedManually: boolean;
-        revision: number;
-        totalNetKg: number;
-      }>;
-      summary: { pendingKg: number };
-    };
-    expect(page.records.length).toBeGreaterThanOrEqual(3);
-    expect(page.summary.pendingKg).toBeGreaterThan(0);
-    const pastDue = page.records.find((row) => row.sendNo === "JW1-1");
-    expect(pastDue?.pendingStatus).toBe("open");
-    expect(pastDue?.dueDate).toBeTruthy();
-    const partial = page.records.find((row) => row.sendNo === "JW1-2");
-    expect(partial?.pendingStatus).toBe("partial");
-    expect(partial?.receivedGoodKg ?? 0).toBeGreaterThan(0);
-    const completed = page.records.find((row) => row.sendNo === "JW1-3");
-    expect(completed?.pendingStatus).toBe("completed");
-    expect(completed?.closedManually).toBe(true);
-
-    expect(
-      await (
-        await api.request(
-          "/api/job-work/sends/next-number?company=demo-company&date=2026-12-17",
-        )
-      ).json(),
-    ).toEqual({ number: "JW1-4" });
-
-    const created = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields(),
-      }),
-    });
-    expect(created.status).toBe(201);
-    const { id } = (await created.json()) as { id: string };
-    let detail = (await (
-      await api.request(`/api/job-work/sends/${id}?company=demo-company`)
-    ).json()) as {
-      record: {
-        sendNo: string;
-        totalNetKg: number;
-        revision: number;
-        pendingStatus: string;
-        closedManually: boolean;
-      };
-    };
-    expect(detail.record.sendNo).toBe("JW1-4");
-    expect(detail.record.totalNetKg).toBe(2.8);
-    expect(detail.record.pendingStatus).toBe("open");
-
-    const closed = await api.request(`/api/job-work/sends/${id}/close`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ revision: detail.record.revision, closed: true }),
-    });
-    expect(closed.status).toBe(200);
-    detail = (await (
-      await api.request(`/api/job-work/sends/${id}?company=demo-company`)
-    ).json()) as typeof detail;
-    expect(detail.record.closedManually).toBe(true);
-    expect(detail.record.pendingStatus).toBe("completed");
-
-    const deleted = await api.request(
-      `/api/job-work/sends/${id}?company=demo-company`,
-      {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: detail.record.revision }),
-      },
-    );
-    expect(deleted.status).toBe(204);
-    const bin = (await (
-      await api.request("/api/recycle-bin?company=demo-company")
-    ).json()) as {
-      items: Array<{ entity: string; id: string }>;
-    };
-    expect(bin.items).toContainEqual(
-      expect.objectContaining({ entity: "job_work_send", id }),
-    );
-    expect(
-      (
-        await api.request(
-          `/api/recycle-bin/job_work_send/${id}/restore?company=demo-company`,
-          { method: "POST" },
-        )
-      ).status,
-    ).toBe(200);
-  });
-
-  test("job work saves resolve the delivery address from the worker's saved locations", async () => {
-    const api = createDemoApi();
-    const created = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields({
-          deliveryLocationId: "demo-worker-location-1",
-          deliveryLocationLabel: "Forged address",
-        }),
-      }),
-    });
-    expect(created.status).toBe(201);
-    const { id } = (await created.json()) as { id: string };
-    const detail = (await (
-      await api.request(`/api/job-work/sends/${id}?company=demo-company`)
-    ).json()) as {
-      record: {
-        deliveryLocationId: string | null;
-        deliveryLocationLabel: string;
-      };
-    };
-    expect(detail.record.deliveryLocationId).toBe("demo-worker-location-1");
-    expect(detail.record.deliveryLocationLabel).toContain(
-      "Surat Dye Works Unit 1",
-    );
-    const bad = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields({
-          deliveryLocationId: "demo-owner-location-1",
-        }),
-      }),
-    });
-    expect(bad.status).toBe(400);
-
-    const receive = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          deliveryLocationId: "demo-worker-location-2",
-          deliveryLocationLabel: "Forged address",
-        }),
-      }),
-    });
-    expect(receive.status).toBe(201);
-    const receiveId = ((await receive.json()) as { id: string }).id;
-    const receiveDetail = (await (
-      await api.request(
-        `/api/job-work/receives/${receiveId}?company=demo-company`,
-      )
-    ).json()) as {
-      record: {
-        deliveryLocationId: string | null;
-        deliveryLocationLabel: string;
-      };
-    };
-    expect(receiveDetail.record.deliveryLocationId).toBe(
-      "demo-worker-location-2",
-    );
-    expect(receiveDetail.record.deliveryLocationLabel).toContain(
-      "Surat Dye Works Unit 2",
-    );
-  });
-
-  test("receives close linked sends without creating packed stock", async () => {
-    const api = createDemoApi();
-    const created = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          sendLinks: [
-            { sendId: "d1000000-0000-4000-8000-000000000001", sendNo: "JW1-1" },
-          ],
-          closeLinkedSends: true,
-          rows: [
-            receiveRow({
-              boxNo: "BOX-901",
-              lotNo: "TEST-DIRECT",
-              cones: "5",
-              grossKg: "6",
-              lessKg: "0.3",
-            }),
-          ],
-        }),
-      }),
-    });
-    expect(created.status).toBe(201);
-    const send = (await (
-      await api.request(
-        "/api/job-work/sends/d1000000-0000-4000-8000-000000000001?company=demo-company",
-      )
-    ).json()) as { record: { pendingStatus: string; closedManually: boolean } };
-    expect(send.record.closedManually).toBe(true);
-    expect(send.record.pendingStatus).toBe("completed");
-    expect(
-      (await api.request("/api/challans/stock?company=demo-company")).status,
-    ).toBe(404);
-    expect(
-      (await api.request("/api/job-work/sends/stock?company=demo-company"))
-        .status,
-    ).toBe(404);
-  });
-
   test("delivery challans save direct rows and the stock route is gone", async () => {
     const api = createDemoApi();
     expect(
@@ -903,12 +629,6 @@ describe("demo job work and linked operations", () => {
       ).json()) as {
         summary: { challansCount: number; challansNetKg: number };
       };
-    const readAnalysis = async () =>
-      (await (
-        await api.request("/api/analysis?company=demo-company")
-      ).json()) as {
-        totals: { dispatchedKg: number };
-      };
     const readOrder = async () =>
       (await (
         await api.request(
@@ -919,7 +639,6 @@ describe("demo job work and linked operations", () => {
       };
     const before = {
       overview: await readOverview(),
-      analysis: await readAnalysis(),
       order: await readOrder(),
     };
     const customFields = {
@@ -946,19 +665,23 @@ describe("demo job work and linked operations", () => {
         await postChallan({
           ...customFields,
           challanType: "return",
-          seriesCode: "RT1",
         })
       ).status,
     ).toBe(400);
     expect(
-      (await postChallan({ ...customFields, seriesCode: "RT1" })).status,
+      (
+        await postChallan({
+          ...customFields,
+          seriesCode: "DC1",
+        })
+      ).status,
     ).toBe(400);
     expect(
       (
         await postChallan({
           ...customFields,
           challanType: "delivery",
-          seriesCode: "RT1",
+          seriesCode: "CH1",
         })
       ).status,
     ).toBe(400);
@@ -966,8 +689,20 @@ describe("demo job work and linked operations", () => {
       (
         await postChallan({
           ...customFields,
-          orderId: "0a000000-0000-4000-8000-000000000001",
-          orderNo: "ORD-1",
+          seriesCode: "LOT",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await postChallan({
+          ...customFields,
+          rows: [
+            {
+              ...customFields.rows[0],
+              orderId: "0a000000-0000-4000-8000-000000000001",
+            },
+          ],
         })
       ).status,
     ).toBe(400);
@@ -979,14 +714,11 @@ describe("demo job work and linked operations", () => {
     ).json()) as {
       record: {
         challanNo: string;
-        orderId: string | null;
-        orderNo: string;
-        rows: Array<{ boxNo: string }>;
+        rows: Array<{ boxNo: string; orderId?: string | null }>;
       };
     };
     expect(detail.record.challanNo).toBe("CH1-2");
-    expect(detail.record.orderId).toBeNull();
-    expect(detail.record.orderNo).toBe("");
+    expect(detail.record.rows.every((row) => !row.orderId)).toBe(true);
     expect(
       detail.record.rows[0] && "sourceBatchId" in detail.record.rows[0],
     ).toBe(false);
@@ -997,113 +729,7 @@ describe("demo job work and linked operations", () => {
     });
     expect(boxSeries.status).toBe(201);
     expect(await readOverview()).toEqual(before.overview);
-    expect(await readAnalysis()).toEqual(before.analysis);
     expect(await readOrder()).toEqual(before.order);
-  });
-
-  test("legacy RT1 custom challans can be edited in place but not created or switched to", async () => {
-    const data = createDemoRecords();
-    const custom = data.operationSeeds.find(
-      (seed) => seed.kind === "challan" && seed.record.challanType === "custom",
-    );
-    if (!custom || custom.kind !== "challan") {
-      throw new Error("Missing custom challan sample");
-    }
-    const legacy = {
-      ...custom.record,
-      id: crypto.randomUUID(),
-      challanNo: "RT1-1",
-      seriesCode: "RT1",
-      rows: custom.record.rows.map((row) => ({
-        ...row,
-        key: crypto.randomUUID(),
-      })),
-    };
-    data.operationSeeds.push({ kind: "challan", record: legacy });
-    const operations = demoOperationRegisters(data);
-    const fields = {
-      companyId: "demo-company",
-      challanType: "custom",
-      seriesCode: "RT1",
-      customHeading: "Legacy return pass",
-      date: legacy.date,
-      partyId: "demo-owner",
-      partyName: "Shah Textiles",
-      orderId: null,
-      orderNo: "",
-      deliveryLocationId: null,
-      deliveryLocationLabel: "",
-      tareItems: [],
-      remarks: "Legacy record",
-      rows: [
-        {
-          key: crypto.randomUUID(),
-          boxNo: "",
-          lotNo: "LEGACY-RT1",
-          denier: "150/48",
-          colorId: null,
-          colorLabel: "",
-          bags: "1",
-          cones: "3",
-          grossKg: "3",
-          lessKg: "0.2",
-        },
-      ],
-    };
-    const created = await operations.app.request("/challans", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({ revision: null, reason: "", fields }),
-    });
-    expect(created.status).toBe(400);
-    expect(await created.json()).toEqual({ error: "invalid_request" });
-
-    const edited = await operations.app.request(
-      `/challans/${legacy.id}?company=demo-company`,
-      {
-        method: "PUT",
-        headers: operationHeaders(),
-        body: JSON.stringify({
-          revision: legacy.revision,
-          reason: "edit legacy record",
-          fields: { ...fields, remarks: "Edited legacy record" },
-        }),
-      },
-    );
-    expect(edited.status).toBe(200);
-    const detail = (await (
-      await operations.app.request(
-        `/challans/${legacy.id}?company=demo-company`,
-      )
-    ).json()) as {
-      record: {
-        seriesCode: string;
-        challanNo: string;
-        remarks: string;
-        revision: number;
-      };
-    };
-    expect(detail.record).toMatchObject({
-      seriesCode: "RT1",
-      challanNo: "RT1-1",
-      remarks: "Edited legacy record",
-      revision: legacy.revision + 1,
-    });
-
-    const switched = await operations.app.request(
-      `/challans/${custom.record.id}?company=demo-company`,
-      {
-        method: "PUT",
-        headers: operationHeaders(),
-        body: JSON.stringify({
-          revision: custom.record.revision,
-          reason: "switch to reserved series",
-          fields,
-        }),
-      },
-    );
-    expect(switched.status).toBe(400);
-    expect(await switched.json()).toEqual({ error: "invalid_request" });
   });
 
   test("recycle-bin restore rejects a non-standalone custom challan", async () => {
@@ -1116,8 +742,10 @@ describe("demo job work and linked operations", () => {
     }
     custom.record = {
       ...custom.record,
-      orderId: "0a000000-0000-4000-8000-000000000001",
-      orderNo: "ORD-1",
+      rows: custom.record.rows.map((row) => ({
+        ...row,
+        orderId: "0a000000-0000-4000-8000-000000000001",
+      })),
     };
     const operations = demoOperationRegisters(data);
     const id = custom.record.id;
@@ -1166,14 +794,6 @@ describe("demo job work and linked operations", () => {
         prefix: "JW1",
         suffix: "",
         nextNumber: "JW1-4",
-      }),
-    );
-    expect(initial).toContainEqual(
-      expect.objectContaining({
-        series: "JWR",
-        prefix: "JWR",
-        suffix: "",
-        nextNumber: "JWR-3",
       }),
     );
     expect(initial).toContainEqual(
@@ -1277,13 +897,7 @@ describe("demo job work and linked operations", () => {
         nextNumber: "KS/1/26",
       }),
     );
-    expect(
-      await (
-        await api.request(
-          "/api/job-work/sends/next-number?company=demo-company&date=2026-12-17",
-        )
-      ).json(),
-    ).toEqual({ number: "KS/4/26" });
+    // JW1 next number is already verified via series-settings above.
     expect(
       await (
         await api.request(
@@ -1298,26 +912,6 @@ describe("demo job work and linked operations", () => {
         )
       ).json(),
     ).toEqual({ number: "1" });
-
-    const send = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields({ date: "2026-12-17" }),
-      }),
-    });
-    expect(send.status).toBe(201);
-    expect(
-      (
-        (await (
-          await api.request(
-            `/api/job-work/sends/${((await send.json()) as { id: string }).id}?company=demo-company`,
-          )
-        ).json()) as { record: { sendNo: string } }
-      ).record.sendNo,
-    ).toBe("KS/4/26");
 
     const delivery = await api.request("/api/challans", {
       method: "POST",
@@ -1415,7 +1009,7 @@ describe("demo job work and linked operations", () => {
       ).record.challanNo,
     ).toBe("KS/1/26");
 
-    // RT1 can never be created as a new series setting or previewed.
+    // Reserved internal counter codes can never be created as a series setting or previewed.
     const reserved = await api.request("/api/challans/series-settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -1423,9 +1017,9 @@ describe("demo job work and linked operations", () => {
         companyId: "demo-company",
         settings: [
           {
-            series: "RT1",
+            series: "LOT",
             resetOnFinancialYear: false,
-            label: "Return pass",
+            label: "Lot counter",
             challanType: "custom",
           },
         ],
@@ -1433,13 +1027,13 @@ describe("demo job work and linked operations", () => {
     });
     expect(reserved.status).toBe(400);
     expect(await reserved.json()).toEqual({ error: "invalid_request" });
-    expect((await readSettings()).some((row) => row.series === "RT1")).toBe(
+    expect((await readSettings()).some((row) => row.series === "LOT")).toBe(
       false,
     );
     expect(
       (
         await api.request(
-          "/api/challans/next-number?company=demo-company&series=RT1&date=2026-12-17",
+          "/api/challans/next-number?company=demo-company&series=LOT&date=2026-12-17",
         )
       ).status,
     ).toBe(400);
@@ -1457,557 +1051,6 @@ describe("demo job work and linked operations", () => {
     expect(
       (await readSettings()).find((row) => row.series === "JW1"),
     ).toMatchObject({ prefix: "KS/" });
-  });
-
-  test("analysis fills each tab and alerts from the same sample records", async () => {
-    const api = createDemoApi();
-    const read = async (tab: string) =>
-      (await (
-        await api.request(`/api/analysis?company=demo-company&tab=${tab}`)
-      ).json()) as {
-        tab: string;
-        jobWorkerRows: Array<{ jobWorkerName: string; pendingKg: number }>;
-        orderFlowRows: Array<{ orderNumber: number; orderedKg: number }>;
-        alerts: Array<{ kind: string }>;
-        totals: {
-          sentKg: number;
-          receivedKg: number;
-          dispatchedKg: number;
-        };
-      };
-    const jobWorker = await read("job_worker");
-    expect(jobWorker.jobWorkerRows.length).toBeGreaterThan(0);
-    expect(
-      jobWorker.jobWorkerRows.some(
-        (row) => row.jobWorkerName === "Surat Dye Works",
-      ),
-    ).toBe(true);
-    expect(jobWorker.jobWorkerRows.some((row) => row.pendingKg > 0)).toBe(true);
-    expect(jobWorker.totals.sentKg).toBeGreaterThan(0);
-    const kinds = jobWorker.alerts.map((row) => row.kind);
-    expect(kinds).toContain("reject");
-
-    const orderFlow = await read("order_flow");
-    expect(orderFlow.orderFlowRows.some((row) => row.orderNumber === 1)).toBe(
-      true,
-    );
-    expect(orderFlow.orderFlowRows.every((row) => row.orderedKg >= 0)).toBe(
-      true,
-    );
-
-    // The formatted order number (ORD-1) narrows the flow to that one order.
-    const searched = (await (
-      await api.request(
-        "/api/analysis?company=demo-company&tab=order_flow&q=ORD-1",
-      )
-    ).json()) as { orderFlowRows: Array<{ orderNumber: number }> };
-    expect(searched.orderFlowRows.map((row) => row.orderNumber)).toEqual([1]);
-
-    const response = await api.request("/api/analysis?company=other");
-    expect(response.status).toBe(404);
-  });
-
-  test("over-receipt is allowed and flagged in analysis", async () => {
-    const api = createDemoApi();
-    const send = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields({
-          rows: [
-            { ...looseRow("OVER-RECEIPT-LOT"), grossKg: "5", lessKg: "0" },
-          ],
-        }),
-      }),
-    });
-    expect(send.status).toBe(201);
-    const { id: sendId } = (await send.json()) as { id: string };
-    const receive = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          sendLinks: [{ sendId, sendNo: "" }],
-          rows: [
-            receiveRow({
-              lotNo: "OVER-RECEIPT-LOT",
-              grossKg: "8",
-              lessKg: "0",
-            }),
-          ],
-        }),
-      }),
-    });
-    expect(receive.status).toBe(201);
-    const analysis = (await (
-      await api.request("/api/analysis?company=demo-company&tab=job_worker")
-    ).json()) as {
-      alerts: Array<{ kind: string; message: string }>;
-    };
-    expect(analysis.alerts).toContainEqual(
-      expect.objectContaining({
-        kind: "pending_job_work",
-        message: expect.stringContaining(
-          "Received more than sent for OVER-RECEIPT-LOT",
-        ),
-      }),
-    );
-  });
-
-  test("receive detail linked totals stay uncapped across over-receipts", async () => {
-    const api = createDemoApi();
-    const send = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields({
-          rows: [
-            { ...looseRow("CUMULATIVE-LOT"), grossKg: "100", lessKg: "0" },
-          ],
-        }),
-      }),
-    });
-    expect(send.status).toBe(201);
-    const { id: sendId } = (await send.json()) as { id: string };
-    const createReceive = async (gross: string, boxNo: string) => {
-      const res = await api.request("/api/job-work/receives", {
-        method: "POST",
-        headers: operationHeaders(),
-        body: JSON.stringify({
-          revision: null,
-          reason: "",
-          fields: receiveFields({
-            sendLinks: [{ sendId, sendNo: "" }],
-            rows: [
-              receiveRow({
-                boxNo,
-                lotNo: "CUMULATIVE-LOT",
-                grossKg: gross,
-                lessKg: "0",
-              }),
-            ],
-          }),
-        }),
-      });
-      expect(res.status).toBe(201);
-      return ((await res.json()) as { id: string }).id;
-    };
-    const firstId = await createReceive("60", "BOX-CUM-1");
-    const secondId = await createReceive("50", "BOX-CUM-2");
-    for (const [id, totalNetKg] of [
-      [firstId, 60],
-      [secondId, 50],
-    ] as const) {
-      const detail = (await (
-        await api.request(`/api/job-work/receives/${id}?company=demo-company`)
-      ).json()) as {
-        linkedSendCumulativeReceivedKg: number;
-        linkedSendSentKg: number;
-        record: { totalNetKg: number };
-      };
-      expect(detail.record.totalNetKg).toBe(totalNetKg);
-      expect(detail.linkedSendSentKg).toBe(100);
-      expect(detail.linkedSendCumulativeReceivedKg).toBe(110);
-    }
-  });
-
-  test("send credits cap at the sent total while linked receive totals and analysis stay uncapped", async () => {
-    const api = createDemoApi();
-    const send = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields({
-          rows: [{ ...looseRow("CAPPED-LOT"), grossKg: "100", lessKg: "0" }],
-        }),
-      }),
-    });
-    expect(send.status).toBe(201);
-    const { id: sendId } = (await send.json()) as { id: string };
-    const receive = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          sendLinks: [{ sendId, sendNo: "" }],
-          rows: [
-            receiveRow({
-              lotNo: "CAPPED-LOT",
-              grossKg: "120",
-              lessKg: "0",
-            }),
-          ],
-        }),
-      }),
-    });
-    expect(receive.status).toBe(201);
-    const { id: receiveId } = (await receive.json()) as { id: string };
-    const sendDetail = (await (
-      await api.request(`/api/job-work/sends/${sendId}?company=demo-company`)
-    ).json()) as {
-      record: {
-        receivedGoodKg: number;
-        receivedRejectKg: number;
-        pendingKg: number;
-        pendingStatus: string;
-      };
-    };
-    expect(
-      sendDetail.record.receivedGoodKg + sendDetail.record.receivedRejectKg,
-    ).toBe(100);
-    expect(sendDetail.record.pendingKg).toBe(0);
-    expect(sendDetail.record.pendingStatus).toBe("completed");
-    const receiveDetail = (await (
-      await api.request(
-        `/api/job-work/receives/${receiveId}?company=demo-company`,
-      )
-    ).json()) as {
-      record: { totalNetKg: number };
-      linkedSendSentKg: number;
-      linkedSendCumulativeReceivedKg: number;
-    };
-    expect(receiveDetail.record.totalNetKg).toBe(120);
-    expect(receiveDetail.linkedSendSentKg).toBe(100);
-    expect(receiveDetail.linkedSendCumulativeReceivedKg).toBe(120);
-    const analysis = (await (
-      await api.request("/api/analysis?company=demo-company&tab=job_worker")
-    ).json()) as {
-      alerts: Array<{ kind: string; message: string }>;
-    };
-    expect(analysis.alerts).toContainEqual(
-      expect.objectContaining({
-        kind: "pending_job_work",
-        message: expect.stringContaining(
-          "Received more than sent for CAPPED-LOT",
-        ),
-      }),
-    );
-  });
-
-  test("splits a shared receive across its sends and guards send links, edits and deletes", async () => {
-    const api = createDemoApi();
-    const createSend = async (grossKg: string) => {
-      const res = await api.request("/api/job-work/sends", {
-        method: "POST",
-        headers: operationHeaders(),
-        body: JSON.stringify({
-          revision: null,
-          reason: "",
-          fields: sendFields({
-            rows: [{ ...looseRow("SHARED-LOT"), grossKg, lessKg: "0" }],
-          }),
-        }),
-      });
-      expect(res.status).toBe(201);
-      return ((await res.json()) as { id: string }).id;
-    };
-    const sendA = await createSend("10");
-    const sendB = await createSend("10");
-    // One 12 kg receive names both sends; the FIFO split credits the send
-    // stored first (send links keep sorted id order) up to its capacity and
-    // leaves the remainder on the last send, never the whole receive on both.
-    const shared = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          sendLinks: [
-            { sendId: sendA, sendNo: "" },
-            { sendId: sendB, sendNo: "" },
-          ],
-          rows: [receiveRow({ grossKg: "12", lessKg: "0" })],
-        }),
-      }),
-    });
-    expect(shared.status).toBe(201);
-    const sharedId = ((await shared.json()) as { id: string }).id;
-    const sharedDetail = (await (
-      await api.request(
-        `/api/job-work/receives/${sharedId}?company=demo-company`,
-      )
-    ).json()) as {
-      linkedSendCumulativeReceivedKg: number;
-      linkedSendSentKg: number;
-      record: { totalNetKg: number };
-    };
-    expect(sharedDetail.linkedSendSentKg).toBe(20);
-    expect(sharedDetail.linkedSendCumulativeReceivedKg).toBe(12);
-    expect(sharedDetail.record.totalNetKg).toBe(12);
-    const [firstId, secondId] = [sendA, sendB].sort();
-    const readSend = async (id: string) =>
-      (await (
-        await api.request(`/api/job-work/sends/${id}?company=demo-company`)
-      ).json()) as {
-        record: {
-          revision: number;
-          receivedGoodKg: number;
-          pendingKg: number;
-          pendingStatus: string;
-          rows: Array<Record<string, unknown>>;
-        };
-      };
-    const first = await readSend(firstId);
-    const second = await readSend(secondId);
-    expect(first.record.receivedGoodKg).toBe(10);
-    expect(first.record.pendingKg).toBe(0);
-    expect(first.record.pendingStatus).toBe("completed");
-    expect(second.record.receivedGoodKg).toBe(2);
-    expect(second.record.pendingKg).toBe(8);
-    expect(second.record.pendingStatus).toBe("partial");
-
-    // A completed send cannot take a new link, and neither can another worker's.
-    const relink = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          sendLinks: [{ sendId: firstId, sendNo: "" }],
-        }),
-      }),
-    });
-    expect(relink.status).toBe(409);
-    expect(await relink.json()).toEqual({
-      error: "operation_job_work_unavailable",
-    });
-    const wrongWorker = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          jobWorkerId: "demo-owner",
-          jobWorkerName: "Shah Textiles",
-          sendLinks: [{ sendId: secondId, sendNo: "" }],
-        }),
-      }),
-    });
-    expect(wrongWorker.status).toBe(409);
-
-    // Rows cannot change while a live receive links the send; metadata can.
-    const rowEdit = await api.request(`/api/job-work/sends/${secondId}`, {
-      method: "PUT",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: second.record.revision,
-        reason: "shrink",
-        fields: sendFields({
-          rows: [{ ...looseRow("SHARED-LOT"), grossKg: "5", lessKg: "0" }],
-        }),
-      }),
-    });
-    expect(rowEdit.status).toBe(409);
-    expect(await rowEdit.json()).toEqual({
-      error: "operation_job_work_unavailable",
-    });
-    const metaEdit = await api.request(`/api/job-work/sends/${secondId}`, {
-      method: "PUT",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: second.record.revision,
-        reason: "meta",
-        fields: sendFields({
-          remarks: "metadata only",
-          rows: second.record.rows,
-        }),
-      }),
-    });
-    expect(metaEdit.status).toBe(200);
-
-    // Deleting a send with live linked receives is a job-work conflict.
-    const afterMeta = await readSend(secondId);
-    const deleted = await api.request(
-      `/api/job-work/sends/${secondId}?company=demo-company`,
-      {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: afterMeta.record.revision }),
-      },
-    );
-    expect(deleted.status).toBe(409);
-    expect(await deleted.json()).toEqual({
-      error: "operation_job_work_unavailable",
-    });
-  });
-
-  test("allows deleting a receive and saves direct rows without batch ids or box conflicts", async () => {
-    const api = createDemoApi();
-    const loose = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({ rows: [receiveRow({ boxNo: "" })] }),
-      }),
-    });
-    expect(loose.status).toBe(201);
-    const looseId = ((await loose.json()) as { id: string }).id;
-    const looseDetail = (await (
-      await api.request(
-        `/api/job-work/receives/${looseId}?company=demo-company`,
-      )
-    ).json()) as {
-      record: { revision: number; rows: Array<{ boxNo: string }> };
-    };
-    expect(looseDetail.record.rows[0]?.boxNo).toBe("");
-    expect("batchId" in (looseDetail.record.rows[0] ?? {})).toBe(false);
-    expect("lockedBoxIds" in looseDetail).toBe(false);
-    const deleted = await api.request(
-      `/api/job-work/receives/${looseId}?company=demo-company`,
-      {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision: looseDetail.record.revision }),
-      },
-    );
-    expect(deleted.status).toBe(204);
-
-    const explicit = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          rows: [
-            receiveRow({ boxNo: "BOX-CUSTOM", grossKg: "4", lessKg: "0.1" }),
-          ],
-        }),
-      }),
-    });
-    expect(explicit.status).toBe(201);
-    const explicitId = ((await explicit.json()) as { id: string }).id;
-    const explicitDetail = (await (
-      await api.request(
-        `/api/job-work/receives/${explicitId}?company=demo-company`,
-      )
-    ).json()) as { record: { rows: Array<{ boxNo: string }> } };
-    expect(explicitDetail.record.rows[0]?.boxNo).toBe("BOX-CUSTOM");
-    const dupe = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: receiveFields({
-          rows: [
-            receiveRow({ boxNo: "BOX-CUSTOM", grossKg: "4", lessKg: "0.1" }),
-          ],
-        }),
-      }),
-    });
-    expect(dupe.status).toBe(201);
-  });
-
-  test("scopes send close by company and badges sends in search", async () => {
-    const api = createDemoApi();
-    const created = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields(),
-      }),
-    });
-    expect(created.status).toBe(201);
-    const id = ((await created.json()) as { id: string }).id;
-    const close = (company?: string, revision = 1, closed = true) =>
-      api.request(
-        `/api/job-work/sends/${id}/close${company ? `?company=${company}` : ""}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ revision, closed }),
-        },
-      );
-    expect((await close()).status).toBe(200);
-    expect((await close("other-company", 2, false)).status).toBe(404);
-    expect((await close("demo-company", 2, false)).status).toBe(200);
-
-    const search = async (q: string) =>
-      (await (
-        await api.request(
-          `/api/search?company=demo-company&q=${encodeURIComponent(q)}&category=job_work`,
-        )
-      ).json()) as { job_work: Array<{ title: string; badge: string }> };
-    const open = await search("JW1-1");
-    expect(open.job_work.find((row) => row.title === "JW1-1")?.badge).toBe(
-      "Pending",
-    );
-    const partial = await search("JW1-2");
-    expect(partial.job_work.find((row) => row.title === "JW1-2")?.badge).toBe(
-      "Partial",
-    );
-    const closed = await search("JW1-3");
-    expect(closed.job_work.find((row) => row.title === "JW1-3")?.badge).toBe(
-      "Received",
-    );
-  });
-
-  test("repeated send close and reopen calls keep the revision unchanged", async () => {
-    const api = createDemoApi();
-    const created = await api.request("/api/job-work/sends", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: sendFields(),
-      }),
-    });
-    expect(created.status).toBe(201);
-    const { id } = (await created.json()) as { id: string };
-    const close = (revision: number, closed: boolean) =>
-      api.request(`/api/job-work/sends/${id}/close?company=demo-company`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revision, closed }),
-      });
-    const read = async () => {
-      const detail = (await (
-        await api.request(`/api/job-work/sends/${id}?company=demo-company`)
-      ).json()) as { record: { revision: number; closedManually: boolean } };
-      return {
-        revision: detail.record.revision,
-        closedManually: detail.record.closedManually,
-      };
-    };
-    expect((await close(1, true)).status).toBe(200);
-    expect(await read()).toEqual({
-      revision: 2,
-      closedManually: true,
-    });
-    expect((await close(2, true)).status).toBe(200);
-    expect(await read()).toEqual({
-      revision: 2,
-      closedManually: true,
-    });
-    expect((await close(2, false)).status).toBe(200);
-    expect(await read()).toEqual({
-      revision: 3,
-      closedManually: false,
-    });
-    expect((await close(3, false)).status).toBe(200);
-    expect(await read()).toEqual({
-      revision: 3,
-      closedManually: false,
-    });
   });
 });
 
@@ -2311,36 +1354,40 @@ describe("challan drafts", () => {
     ).toBe(200);
   });
 
-  test("job work challan drafts convert once and leave balances untouched until converted", async () => {
+  test("job work drafts convert once into job work records", async () => {
     const api = createDemoApi();
-    const beforeSends = (await (
-      await api.request("/api/job-work/sends?company=demo-company")
-    ).json()) as {
-      records: unknown[];
-      summary: { pendingKg: number; total: number };
-    };
+    const before = (await (
+      await api.request("/api/job-work/records?company=demo-company")
+    ).json()) as { records: unknown[] };
     const created = await api.request("/api/challans/drafts", {
       method: "POST",
       headers: headers(),
       body: JSON.stringify({
         fields: {
           companyId: "demo-company",
-          challanType: "job_work_send",
+          challanType: "job_work",
           date: "2026-12-22",
           jobWorkerId: "demo-worker",
           jobWorkerName: "Surat Dye Works",
-          rows: [
+          makeChallan: true,
+          lots: [
             {
-              key: "jw-draft-row",
-              boxNo: "",
+              key: "jw-draft-lot",
               lotNo: "JW-DRAFT-LOT",
               denier: "150/48",
               colorId: null,
               colorLabel: "",
-              bags: "1",
-              cones: "4",
-              grossKg: "5",
-              lessKg: "0.2",
+              allocations: [],
+              redyeOf: [],
+              boxes: [
+                {
+                  key: "jw-draft-box",
+                  boxNo: "",
+                  cones: "4",
+                  grossKg: "5",
+                  tareKg: "0.2",
+                },
+              ],
             },
           ],
         },
@@ -2349,35 +1396,20 @@ describe("challan drafts", () => {
     expect(created.status).toBe(201);
     const draftId = ((await created.json()) as { id: string }).id;
     const during = (await (
-      await api.request("/api/job-work/sends?company=demo-company")
-    ).json()) as {
-      records: unknown[];
-      summary: { pendingKg: number; total: number };
-    };
-    expect(during.records).toEqual(beforeSends.records);
-    expect(during.summary).toEqual(beforeSends.summary);
+      await api.request("/api/job-work/records?company=demo-company")
+    ).json()) as { records: unknown[] };
+    expect(during.records).toHaveLength(before.records.length);
 
     const converted = await api.request(
       `/api/challans/drafts/${draftId}/convert?company=demo-company`,
       { method: "POST", headers: headers() },
     );
     expect(converted.status).toBe(201);
-    const { id: sendId } = (await converted.json()) as { id: string };
+    const { id } = (await converted.json()) as { id: string };
     const detail = (await (
-      await api.request(`/api/job-work/sends/${sendId}?company=demo-company`)
-    ).json()) as { record: { sendNo: string; totalNetKg: number } };
-    expect(detail.record.sendNo).toBe("JW1-4");
+      await api.request(`/api/job-work/records/${id}?company=demo-company`)
+    ).json()) as { record: { totalNetKg: number | null } };
     expect(detail.record.totalNetKg).toBe(4.8);
-    const after = (await (
-      await api.request("/api/job-work/sends?company=demo-company")
-    ).json()) as {
-      records: unknown[];
-      summary: { pendingKg: number; total: number };
-    };
-    expect(after.records).toHaveLength(beforeSends.records.length + 1);
-    expect(after.summary.pendingKg).toBeGreaterThan(
-      beforeSends.summary.pendingKg,
-    );
     const again = await api.request(
       `/api/challans/drafts/${draftId}/convert?company=demo-company`,
       { method: "POST", headers: headers() },
@@ -2499,7 +1531,7 @@ describe("blank Dev mode", () => {
     expect(
       ((await emptyOrders.json()) as { orders: unknown[] }).orders,
     ).toEqual([]);
-    for (const path of ["challans", "job-work/sends"]) {
+    for (const path of ["challans", "job-work/records"]) {
       const result = await api.request(`/api/${path}?company=${company.id}`);
       expect(result.status).toBe(200);
       expect(((await result.json()) as { records: unknown[] }).records).toEqual(
@@ -2551,54 +1583,10 @@ describe("blank Dev mode", () => {
     expect(orderResponse.status).toBe(201);
     const order = (
       (await orderResponse.json()) as {
-        order: { id: string; number: number };
+        order: { id: string; number: number; lines: { id: string }[] };
       }
     ).order;
     expect(order.number).toBe(1);
-
-    const receiveResponse = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: opHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: {
-          companyId: company.id,
-          date: "2026-12-22",
-          jobWorkerId: worker.id,
-          jobWorkerName: worker.name,
-          orderId: order.id,
-          orderNo: "",
-          tareItems: [
-            {
-              id: tare.id,
-              label: tare.name,
-              weightKg: 0.025,
-              appliesTo: "cone",
-            },
-          ],
-          remarks: "",
-          rows: [
-            {
-              key: crypto.randomUUID(),
-              boxNo: "BOX-1",
-              lotNo: "FIRST-LOT",
-              denier: quality.name,
-              colorId: color.id,
-              colorLabel: color.name,
-              bags: "1",
-              cones: "1",
-              grossKg: "5",
-              baseTareKg: "",
-              lessKg: null,
-              isReject: false,
-              rejectNote: "",
-            },
-          ],
-        },
-      }),
-    });
-    expect(receiveResponse.status).toBe(201);
 
     const challanResponse = await api.request("/api/challans", {
       method: "POST",
@@ -2639,7 +1627,7 @@ describe("blank Dev mode", () => {
       (await api.request(`/api/challans/stock?company=${company.id}`)).status,
     ).toBe(404);
 
-    const sendResponse = await api.request("/api/job-work/sends", {
+    const jobWorkResponse = await api.request("/api/job-work/records", {
       method: "POST",
       headers: opHeaders(),
       body: JSON.stringify({
@@ -2648,31 +1636,44 @@ describe("blank Dev mode", () => {
         fields: {
           companyId: company.id,
           date: "2026-12-22",
-          dueDate: null,
           jobWorkerId: worker.id,
           jobWorkerName: worker.name,
-          orderId: order.id,
-          orderNo: "",
+          deliveryLocationId: null,
+          deliveryLocationLabel: "",
           remarks: "",
-          closedManually: false,
-          rows: [
+          makeChallan: true,
+          lots: [
             {
               key: crypto.randomUUID(),
-              boxNo: "",
               lotNo: "FIRST-LOT",
               denier: quality.name,
               colorId: color.id,
               colorLabel: color.name,
-              bags: "1",
-              cones: "2",
-              grossKg: "4",
-              lessKg: "0.1",
+              allocations: [
+                {
+                  orderId: order.id,
+                  orderLineId: order.lines[0]?.id ?? "",
+                  orderNo: "ORD-1",
+                  partyName: buyer.name,
+                  cones: 2,
+                },
+              ],
+              redyeOf: [],
+              boxes: [
+                {
+                  key: crypto.randomUUID(),
+                  boxNo: "",
+                  cones: "2",
+                  grossKg: "4",
+                  tareKg: "0.1",
+                },
+              ],
             },
           ],
         },
       }),
     });
-    expect(sendResponse.status).toBe(201);
+    expect(jobWorkResponse.status).toBe(201);
 
     const recipes = await api.request("/api/color-recipes");
     expect(recipes.status).toBe(200);
@@ -2689,11 +1690,11 @@ describe("blank Dev mode", () => {
     expect(
       ((await challanList.json()) as { records: unknown[] }).records,
     ).toHaveLength(1);
-    const sendList = await api.request(
-      `/api/job-work/sends?company=${company.id}`,
+    const jwList = await api.request(
+      `/api/job-work/records?company=${company.id}`,
     );
     expect(
-      ((await sendList.json()) as { records: unknown[] }).records,
+      ((await jwList.json()) as { records: unknown[] }).records,
     ).toHaveLength(1);
   });
 });

@@ -445,8 +445,6 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
 
 const SEARCH_STATUS_LABELS: Record<string, string> = {
   open: "Open",
-  in_progress: "In progress",
-  "in progress": "In progress",
   completed: "Completed",
   cancelled: "Cancelled",
   matched: "Matched",
@@ -474,7 +472,6 @@ const GROUP_META: Record<SearchCategory, { label: string; icon: LucideIcon }> =
     orders: { label: "Orders", icon: ClipboardList },
     job_work: { label: "Job work", icon: Repeat },
     challans: { label: "Challans", icon: FileSpreadsheet },
-    analysis: { label: "Match & Analysis", icon: BarChart3 },
     masters: { label: "Masters", icon: BookOpen },
     settings: { label: "Settings", icon: Settings },
     actions: { label: "Quick actions", icon: Plus },
@@ -504,7 +501,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "open-orders": ClipboardList,
   "open-job-work": Repeat,
   "open-challans": FileSpreadsheet,
-  "open-analysis": BarChart3,
+  "open-tracker": BarChart3,
   "open-color-recipes": FlaskConical,
   "open-masters": BookOpen,
 };

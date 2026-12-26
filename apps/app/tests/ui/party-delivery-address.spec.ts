@@ -9,9 +9,9 @@ const FORMS = [
     page: "order-form",
     partyLabel: "Party",
     partyName: "Shah Textiles",
-    defaultAddressTitle: "Godown",
-    addressTitle: "Warehouse",
-    addressText: "Shah Textiles Warehouse",
+    defaultAddressTitle: "Shah Textiles Godown",
+    addressTitle: "Shah Textiles Warehouse",
+    addressText: "Near Diamond Market",
     placeholder: "Choose party first",
   },
   {
@@ -20,9 +20,9 @@ const FORMS = [
     page: "challan-form",
     partyLabel: "Party",
     partyName: "Shah Textiles",
-    defaultAddressTitle: "Godown",
-    addressTitle: "Warehouse",
-    addressText: "Shah Textiles Warehouse",
+    defaultAddressTitle: "Shah Textiles Godown",
+    addressTitle: "Shah Textiles Warehouse",
+    addressText: "Near Diamond Market",
     placeholder: "Choose party first",
   },
   {
@@ -31,9 +31,9 @@ const FORMS = [
     page: "job-work-send-form",
     partyLabel: "Job worker",
     partyName: "Surat Dye Works",
-    defaultAddressTitle: "Unit 1",
-    addressTitle: "Unit 2",
-    addressText: "Surat Dye Works Unit 2",
+    defaultAddressTitle: "Surat Dye Works Unit 1",
+    addressTitle: "Surat Dye Works Unit 2",
+    addressText: "Near Sachin GIDC",
     placeholder: "Choose job worker first",
   },
   {
@@ -42,9 +42,9 @@ const FORMS = [
     page: "job-work-receive-form",
     partyLabel: "Job worker",
     partyName: "Surat Dye Works",
-    defaultAddressTitle: "Unit 1",
-    addressTitle: "Unit 2",
-    addressText: "Surat Dye Works Unit 2",
+    defaultAddressTitle: "Surat Dye Works Unit 1",
+    addressTitle: "Surat Dye Works Unit 2",
+    addressText: "Near Sachin GIDC",
     placeholder: "Choose job worker first",
   },
 ] as const;
@@ -194,7 +194,7 @@ test("Address snapshot saves, persists and prints once under party name on Order
   );
   await expect(
     form.getByRole("combobox", { name: "Address", exact: true }),
-  ).toHaveValue("Godown");
+  ).toHaveValue("Shah Textiles Godown");
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
@@ -211,7 +211,6 @@ test("Address snapshot saves, persists and prints once under party name on Order
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   const orderDetail = page.locator('[data-work-page="order-details"]');
   await expect(orderDetail).toBeVisible();
-  await expect(orderDetail).toContainText("Godown");
   await expect(orderDetail).toContainText("Shah Textiles Godown");
 
   // Challan
@@ -252,7 +251,6 @@ test("Address snapshot saves, persists and prints once under party name on Order
     .click();
   const challanDetail = page.locator('[data-work-page="challan-detail"]');
   await expect(challanDetail).toBeVisible();
-  await expect(challanDetail).toContainText("Warehouse");
   await expect(challanDetail).toContainText("Shah Textiles Warehouse");
 
   // Job Work Challan
@@ -297,7 +295,6 @@ test("Address snapshot saves, persists and prints once under party name on Order
     .click();
   const sendDetail = page.locator('[data-work-page="job-work-send-detail"]');
   await expect(sendDetail).toBeVisible();
-  await expect(sendDetail).toContainText("Unit 2");
   await expect(sendDetail).toContainText("Surat Dye Works Unit 2");
   await page
     .getByRole("button", { name: "More Job Work Challan actions", exact: true })
@@ -371,6 +368,5 @@ test("Address snapshot saves, persists and prints once under party name on Order
     '[data-work-page="job-work-receive-detail"]',
   );
   await expect(receiveDetail).toBeVisible();
-  await expect(receiveDetail).toContainText("Unit 1");
   await expect(receiveDetail).toContainText("Surat Dye Works Unit 1");
 });

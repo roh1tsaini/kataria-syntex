@@ -70,7 +70,7 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
             .where(
               and(
                 eq(locations.partyId, parties.id),
-                containsWord(word, locations.title, locations.address),
+                containsWord(word, locations.address),
               ),
             ),
         ),

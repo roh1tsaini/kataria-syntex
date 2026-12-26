@@ -11,8 +11,7 @@ describe("recycle bin entities", () => {
     expect([...RECYCLE_BIN_ENTITIES]).toEqual([
       "order",
       "challan",
-      "job_work_send",
-      "job_work_receive",
+      "job_work",
       "color_recipe",
       "company",
       "party",
@@ -30,8 +29,7 @@ describe("recycle bin entities", () => {
     expect([...OPERATIONAL_RECYCLE_BIN_ENTITIES]).toEqual([
       "order",
       "challan",
-      "job_work_send",
-      "job_work_receive",
+      "job_work",
     ]);
   });
 

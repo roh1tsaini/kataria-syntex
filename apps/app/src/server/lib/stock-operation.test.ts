@@ -155,7 +155,7 @@ describe("stock operation TiDB transaction", () => {
     const i = intent();
     const row = await operationRow(i);
     for (const modified of [
-      { ...i, scope: "job_work_send.save" },
+      { ...i, scope: "job_work.save" },
       { ...i, payload: { a: 2, b: 2 } },
       { ...i, createdAt: new Date(Date.parse(i.createdAt) - 1).toISOString() },
     ]) {

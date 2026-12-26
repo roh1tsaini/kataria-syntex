@@ -16,20 +16,22 @@ import type { infer as ZodInfer } from "zod";
 import { TARE_APPLIES_TO } from "./master-normalize";
 import {
   CHALLAN_SERIES,
-  JOB_WORK_PENDING_STATUSES,
-  JOB_WORK_RECEIVE_SORT_KEYS,
-  JOB_WORK_SEND_SORT_KEYS,
   JOB_WORK_SERIES,
   MAX_OPERATION_NUMBER_LENGTH,
   MAX_SERIES_PREFIX_LENGTH,
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
-  boxWeights,
 } from "./challan-core";
 import type { ChallanType } from "./challan-core";
+import { isReservedSeriesCode } from "./flow-core";
+import {
+  jobWorkLotInputSchema,
+  type JobWorkFields,
+  type JobWorkRecord,
+} from "./job-work-flow";
 import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
-export { directRowWeights, formatKgInput, tareBreakdown } from "./challan-core";
+export { formatKgInput, tareBreakdown } from "./challan-core";
 export {
   formatTareAppliesTo,
   TARE_APPLIES_TO,
@@ -66,19 +68,6 @@ export const tareItemSnapshotSchema = object({
 });
 export type TareItemSnapshot = ZodInfer<typeof tareItemSnapshotSchema>;
 
-const item = object({
-  key: id,
-  boxNo: text(32),
-  lotNo: text(60),
-  denier: text(60),
-  colorId: id.nullable(),
-  colorLabel: text(120),
-  bags: count,
-  cones: count,
-  grossKg: weight,
-  lessKg: weight.default(""),
-});
-
 const challanItem = object({
   key: id,
   boxNo: text(32),
@@ -91,6 +80,11 @@ const challanItem = object({
   grossKg: weight,
   baseTareKg: weight.default(""),
   lessKg: weight.nullable().default(null),
+  orderId: id.nullable().default(null),
+  orderLineId: id.nullable().default(null),
+  lotId: id.nullable().default(null),
+  /** Optional client grouping key so blank-lot boxes share one auto LOT. */
+  lotKey: text(36).nullable().optional(),
 });
 
 export const challanSeriesSchema = text(16)
@@ -106,10 +100,7 @@ const challan = object({
   date: iso.date(),
   partyId: id,
   partyName: text(120).min(1),
-  orderId: id.nullable().default(null),
-  orderNo: text(32).default(""),
   deliveryLocationId: id.nullable(),
-  deliveryLocationTitle: text(120).default(""),
   deliveryLocationLabel: text(1000),
   tareItems: array(tareItemSnapshotSchema).max(50).default([]),
   remarks: text(1000),
@@ -117,11 +108,16 @@ const challan = object({
 });
 
 export const challanFieldsSchema = challan.refine((value) => {
+  if (isReservedSeriesCode(value.seriesCode)) return false;
   if (value.challanType === "custom") {
     if (
       !value.customHeading ||
-      value.orderId !== null ||
-      value.orderNo !== "" ||
+      value.rows.some(
+        (row) =>
+          row.orderId !== null ||
+          row.orderLineId !== null ||
+          row.lotId !== null,
+      ) ||
       Object.values(JOB_WORK_SERIES).some(
         (code) => code === value.seriesCode,
       ) ||
@@ -143,7 +139,6 @@ export const challanFieldsSchema = challan.refine((value) => {
     new Set(value.rows.map((row) => row.key)).size === value.rows.length &&
     value.rows.every(
       (row) =>
-        Boolean(row.lotNo || row.boxNo) &&
         Boolean(row.denier) &&
         challanRowWeights(row, value.tareItems).netKg > 0,
     )
@@ -159,6 +154,7 @@ const save = {
 export const challanSaveSchema = object({
   ...save,
   draftId: id.nullable().optional(),
+  finishLineIds: array(id).max(100).optional().default([]),
   fields: challanFieldsSchema,
 });
 export const operationDeleteSchema = object({ revision });
@@ -187,179 +183,9 @@ export const challanRecordSchema = challan.extend({
   challanNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
   financialYear: text(16).default(""),
   reason: text(1000),
+  finishLineIds: array(id).max(100).default([]),
   totalRows: zNumber(),
   totalBags: zNumber(),
-});
-
-const jobWorkSend = object({
-  companyId: id,
-  date: iso.date(),
-  dueDate: iso.date().nullable().default(null),
-  jobWorkerId: id,
-  jobWorkerName: text(120).min(1),
-  orderId: id.nullable().default(null),
-  orderNo: text(32).default(""),
-  deliveryLocationId: id.nullable().default(null),
-  deliveryLocationTitle: text(120).default(""),
-  deliveryLocationLabel: text(1000).default(""),
-  remarks: text(1000).default(""),
-  closedManually: boolean().default(false),
-  rows: array(item).min(1).max(100),
-});
-
-export const jobWorkSendFieldsSchema = jobWorkSend.superRefine((value, ctx) => {
-  const keys = value.rows.map((row) => row.key);
-  if (new Set(keys).size !== keys.length)
-    ctx.addIssue({
-      code: "custom",
-      path: ["rows"],
-      message: "Each row reference must be unique.",
-    });
-  value.rows.forEach((row, index) => {
-    if (!(row.lotNo || row.boxNo) || !row.denier)
-      ctx.addIssue({
-        code: "custom",
-        path: ["rows", index],
-        message: "A row needs a lot or box number and a denier.",
-      });
-    if (challanRowWeights(row).netKg <= 0)
-      ctx.addIssue({
-        code: "custom",
-        path: ["rows", index, "grossKg"],
-        message: "Net weight must be more than zero.",
-      });
-  });
-});
-
-export type JobWorkSendFields = ZodInfer<typeof jobWorkSend>;
-
-export const jobWorkSendSaveSchema = object({
-  ...save,
-  draftId: id.nullable().optional(),
-  fields: jobWorkSendFieldsSchema,
-});
-
-export const jobWorkSendRecordSchema = jobWorkSend.extend({
-  ...record,
-  sendNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
-  financialYear: text(16).default(""),
-  reason: text(1000),
-  totalRows: zNumber(),
-  totalBags: zNumber(),
-  totalCones: zNumber(),
-  totalGrossKg: zNumber(),
-  totalLessKg: zNumber(),
-  totalNetKg: zNumber(),
-  receivedGoodKg: zNumber().optional(),
-  receivedRejectKg: zNumber().optional(),
-  receivedCones: zNumber().optional(),
-  pendingStatus: zEnum(JOB_WORK_PENDING_STATUSES).optional(),
-});
-
-export const jobWorkSendCloseSchema = object({
-  revision,
-  closed: boolean(),
-});
-
-export const sendLinkSchema = object({
-  sendId: id,
-  sendNo: text(MAX_OPERATION_NUMBER_LENGTH).default(""),
-});
-
-const jobWorkReceiveRow = object({
-  key: id,
-  boxNo: text(32),
-  lotNo: text(60),
-  denier: text(60),
-  colorId: id.nullable(),
-  colorLabel: text(120),
-  bags: count,
-  cones: count,
-  grossKg: weight,
-  baseTareKg: weight.default(""),
-  lessKg: weight.nullable().default(null),
-  isReject: boolean(),
-  rejectNote: text(160),
-});
-
-export const jobWorkReceiveRowSchema = jobWorkReceiveRow.superRefine(
-  (row, ctx) => {
-    if (!row.denier)
-      ctx.addIssue({
-        code: "custom",
-        path: ["denier"],
-        message: "Denier is required.",
-      });
-  },
-);
-
-const jobWorkReceive = object({
-  companyId: id,
-  date: iso.date(),
-  jobWorkerId: id,
-  jobWorkerName: text(120).min(1),
-  workerChallanNo: text(60).default(""),
-  orderId: id.nullable().default(null),
-  orderNo: text(32).default(""),
-  deliveryLocationId: id.nullable().default(null),
-  deliveryLocationTitle: text(120).default(""),
-  deliveryLocationLabel: text(1000).default(""),
-  sendLinks: array(sendLinkSchema).max(50).default([]),
-  closeLinkedSends: boolean().default(false),
-  tareItems: array(tareItemSnapshotSchema).max(50).default([]),
-  remarks: text(1000).default(""),
-  rows: array(jobWorkReceiveRowSchema).min(1).max(100),
-});
-
-export const jobWorkReceiveFieldsSchema = jobWorkReceive.superRefine(
-  (value, ctx) => {
-    const keys = value.rows.map((row) => row.key);
-    if (new Set(keys).size !== keys.length)
-      ctx.addIssue({
-        code: "custom",
-        path: ["rows"],
-        message: "Each row reference must be unique.",
-      });
-    const sendIds = value.sendLinks.map((link) => link.sendId);
-    if (new Set(sendIds).size !== sendIds.length)
-      ctx.addIssue({
-        code: "custom",
-        path: ["sendLinks"],
-        message: "Each send can be linked once.",
-      });
-    value.rows.forEach((row, index) => {
-      if (boxWeights(row, value.tareItems).netKg <= 0)
-        ctx.addIssue({
-          code: "custom",
-          path: ["rows", index, "grossKg"],
-          message: "Net weight must be more than zero.",
-        });
-    });
-  },
-);
-export type JobWorkReceiveFields = ZodInfer<typeof jobWorkReceive>;
-
-export const jobWorkReceiveSaveSchema = object({
-  ...save,
-  fields: jobWorkReceiveFieldsSchema,
-});
-
-export const jobWorkReceiveRecordRowSchema = jobWorkReceiveRow;
-
-export const jobWorkReceiveRecordSchema = jobWorkReceive.extend({
-  ...record,
-  receiveNo: text(MAX_OPERATION_NUMBER_LENGTH).min(1),
-  financialYear: text(16).default(""),
-  reason: text(1000),
-  rows: array(jobWorkReceiveRecordRowSchema).min(1).max(100),
-  totalRows: zNumber(),
-  totalBags: zNumber(),
-  totalCones: zNumber(),
-  totalGoodKg: zNumber(),
-  totalRejectKg: zNumber(),
-  totalGrossKg: zNumber(),
-  totalLessKg: zNumber(),
-  totalNetKg: zNumber(),
 });
 
 const optionalText = (max: number) => string().trim().max(max).default("");
@@ -368,11 +194,10 @@ const BUILT_IN_SERIES_TYPES: ReadonlyMap<string, ChallanType> = new Map([
   [CHALLAN_SERIES.delivery, "delivery"],
   [CHALLAN_SERIES.custom, "custom"],
   [JOB_WORK_SERIES.send, "custom"],
-  [JOB_WORK_SERIES.receive, "custom"],
 ]);
 
 export const challanSeriesSettingInputSchema = object({
-  // JW1 and JWR are job-work series and keep their own settings.
+  // JW1 is the job-work series and keeps its own settings.
   series: challanSeriesSchema,
   resetOnFinancialYear: boolean(),
   label: optionalText(80),
@@ -381,6 +206,13 @@ export const challanSeriesSettingInputSchema = object({
   prefix: string().trim().max(MAX_SERIES_PREFIX_LENGTH).optional(),
   suffix: optionalText(MAX_SERIES_SUFFIX_LENGTH),
 }).superRefine((value, ctx) => {
+  if (isReservedSeriesCode(value.series)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["series"],
+      message: "That code is reserved for internal numbering.",
+    });
+  }
   const builtIn = BUILT_IN_SERIES_TYPES.get(value.series);
   if (builtIn === undefined) return;
   // A built-in series keeps its own type and label; its terms, prefix, suffix
@@ -431,47 +263,14 @@ export const challanRegisterCriteriaSchema = object({
   direction: zEnum(["asc", "desc"]).default("desc"),
 });
 
-export const jobWorkSendRegisterCriteriaSchema = object({
-  company: id,
-  q: text(1000).optional(),
-  first: iso.date().optional(),
-  last: iso.date().optional(),
-  jobWorker: id.optional(),
-  pendingOnly: zEnum(["1", "true", "0", "false"])
-    .optional()
-    .transform((v) => v === "1" || v === "true"),
-  sort: zEnum(JOB_WORK_SEND_SORT_KEYS).default("date"),
-  direction: zEnum(["asc", "desc"]).default("desc"),
-});
-
-export const jobWorkReceiveRegisterCriteriaSchema = object({
-  company: id,
-  q: text(1000).optional(),
-  first: iso.date().optional(),
-  last: iso.date().optional(),
-  jobWorker: id.optional(),
-  sort: zEnum(JOB_WORK_RECEIVE_SORT_KEYS).default("date"),
-  direction: zEnum(["asc", "desc"]).default("desc"),
-});
-
 export type ChallanRecord = ZodInfer<typeof challanRecordSchema>;
-export type JobWorkSendRecord = ZodInfer<typeof jobWorkSendRecordSchema>;
-export type JobWorkReceiveRecord = ZodInfer<typeof jobWorkReceiveRecordSchema>;
 export type ChallanSave = ZodInfer<typeof challanSaveSchema>;
-export type JobWorkSendSave = ZodInfer<typeof jobWorkSendSaveSchema>;
-export type JobWorkReceiveSave = ZodInfer<typeof jobWorkReceiveSaveSchema>;
-export type JobWorkSendClose = ZodInfer<typeof jobWorkSendCloseSchema>;
 export type OperationRecords = {
   challan: ChallanRecord;
-  job_work_send: JobWorkSendRecord;
-  job_work_receive: JobWorkReceiveRecord;
+  job_work: JobWorkRecord;
 };
 
-export const CHALLAN_DRAFT_TYPES = [
-  "delivery",
-  "custom",
-  "job_work_send",
-] as const;
+export const CHALLAN_DRAFT_TYPES = ["delivery", "custom", "job_work"] as const;
 
 const draftText = (max: number) => string().trim().max(max).default("");
 const draftNullableId = string()
@@ -493,6 +292,10 @@ const draftRow = object({
   grossKg: draftText(24),
   baseTareKg: draftText(24),
   lessKg: string().trim().max(24).nullable().default(null),
+  orderId: draftNullableId.default(null),
+  orderLineId: draftNullableId.default(null),
+  lotId: draftNullableId.default(null),
+  lotKey: string().trim().max(36).nullable().optional(),
 });
 
 export const challanDraftFieldsSchema = object({
@@ -503,17 +306,14 @@ export const challanDraftFieldsSchema = object({
   date: draftText(24),
   partyId: draftNullableId,
   partyName: draftText(120),
-  orderId: draftNullableId,
-  orderNo: draftText(32),
   deliveryLocationId: draftNullableId,
-  deliveryLocationTitle: draftText(120),
   deliveryLocationLabel: draftText(1000),
   tareItems: array(tareItemSnapshotSchema).max(50).default([]),
   remarks: draftText(1000),
-  dueDate: draftText(24).nullable().default(null),
   jobWorkerId: draftNullableId,
   jobWorkerName: draftText(120),
-  closedManually: boolean().default(false),
+  makeChallan: boolean().default(true),
+  lots: array(jobWorkLotInputSchema).max(50).default([]),
   rows: array(draftRow).max(100).default([]),
 });
 export type ChallanDraftFields = ZodInfer<typeof challanDraftFieldsSchema>;
@@ -545,10 +345,7 @@ export function draftToChallanFields(draft: ChallanDraftRecord): ChallanFields {
     date: draft.date,
     partyId: draft.partyId ?? "",
     partyName: draft.partyName,
-    orderId: draft.orderId,
-    orderNo: draft.orderNo,
     deliveryLocationId: draft.deliveryLocationId,
-    deliveryLocationTitle: draft.deliveryLocationTitle,
     deliveryLocationLabel: draft.deliveryLocationLabel,
     tareItems: draft.tareItems,
     remarks: draft.remarks,
@@ -564,38 +361,25 @@ export function draftToChallanFields(draft: ChallanDraftRecord): ChallanFields {
       grossKg: row.grossKg,
       baseTareKg: row.baseTareKg,
       lessKg: row.lessKg,
+      orderId: row.orderId ?? null,
+      orderLineId: row.orderLineId ?? null,
+      lotId: row.lotId ?? null,
+      lotKey: row.lotKey ?? null,
     })),
   };
 }
 
-/** Job Work Challan fields for converting a stored draft through normal validation. */
-export function draftToJobWorkSendFields(
-  draft: ChallanDraftRecord,
-): JobWorkSendFields {
+/** Job Work fields for converting a stored draft through normal validation. */
+export function draftToJobWorkFields(draft: ChallanDraftRecord): JobWorkFields {
   return {
     companyId: draft.companyId,
     date: draft.date,
-    dueDate: draft.dueDate || null,
     jobWorkerId: draft.jobWorkerId ?? "",
     jobWorkerName: draft.jobWorkerName,
-    orderId: draft.orderId,
-    orderNo: draft.orderNo,
     deliveryLocationId: draft.deliveryLocationId,
-    deliveryLocationTitle: draft.deliveryLocationTitle,
     deliveryLocationLabel: draft.deliveryLocationLabel,
     remarks: draft.remarks,
-    closedManually: draft.closedManually,
-    rows: draft.rows.map((row) => ({
-      key: row.key,
-      boxNo: row.boxNo,
-      lotNo: row.lotNo,
-      denier: row.denier,
-      colorId: row.colorId,
-      colorLabel: row.colorLabel,
-      bags: row.bags,
-      cones: row.cones,
-      grossKg: row.grossKg,
-      lessKg: row.lessKg ?? "",
-    })),
+    makeChallan: draft.makeChallan,
+    lots: draft.lots,
   };
 }

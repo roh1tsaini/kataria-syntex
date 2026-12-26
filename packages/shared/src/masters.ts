@@ -90,7 +90,6 @@ export const companySchema = object({
 });
 export const partyLocationSchema = object({
   id: string().trim().min(1).max(36),
-  title: string().trim().min(1, "Enter an address title.").max(120),
   address: string().trim().min(1, "Enter an address.").max(1000),
 });
 export type PartyLocation = ZodInfer<typeof partyLocationSchema>;
@@ -105,7 +104,7 @@ const partySchema = object({
     .default([])
     .superRefine((rows, ctx) => {
       const seenIds = new Set<string>();
-      const seenTitles = new Map<string, number>();
+      const seenAddresses = new Map<string, number>();
       rows.forEach((row, index) => {
         if (seenIds.has(row.id)) {
           ctx.addIssue({
@@ -115,16 +114,16 @@ const partySchema = object({
           });
         }
         seenIds.add(row.id);
-        const key = row.title.trim().toLowerCase();
+        const key = row.address.trim().toLowerCase();
         if (!key) return;
-        if (seenTitles.has(key)) {
+        if (seenAddresses.has(key)) {
           ctx.addIssue({
             code: "custom",
-            path: [index, "title"],
-            message: "Address titles must be unique.",
+            path: [index, "address"],
+            message: "Each address must be different.",
           });
         } else {
-          seenTitles.set(key, index);
+          seenAddresses.set(key, index);
         }
       });
     }),
@@ -164,12 +163,10 @@ export type PartyMasterInput = ZodInfer<typeof partySchema>;
 
 /**
  * Quick-add Party creation from a shared entry picker: a name plus an
- * optional first address with its title. When an address is provided without
- * a title, the title defaults to "Main".
+ * optional first address.
  */
 export const quickAddPartySchema = object({
   name,
-  deliveryAddressTitle: optionalText(120),
   deliveryAddress: optionalText(1000),
 });
 export type QuickAddPartyBody = ZodInfer<typeof quickAddPartySchema>;
@@ -184,11 +181,10 @@ export function quickAddPartyInput(
   newLocationId: () => string,
 ): PartyMasterInput {
   const address = body.deliveryAddress;
-  const title = body.deliveryAddressTitle || "Main";
   return partySchema.parse({
     kind: "party",
     name: body.name,
-    locations: address ? [{ id: newLocationId(), title, address }] : [],
+    locations: address ? [{ id: newLocationId(), address }] : [],
   });
 }
 export function newMaster(kind: MasterKind): MasterInput {

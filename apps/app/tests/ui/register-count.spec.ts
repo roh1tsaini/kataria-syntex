@@ -5,7 +5,7 @@ const REGISTERS = [
   { path: "/orders", name: "Orders" },
   { path: "/job-work", name: "Job work" },
   { path: "/challans", name: "Challans" },
-  { path: "/analysis", name: "Analysis" },
+  { path: "/tracker", name: "Tracker" },
   { path: "/masters", name: "Masters" },
   { path: "/color-recipes", name: "Color recipes" },
   { path: "/recycle-bin", name: "Recycle bin" },

@@ -30,6 +30,7 @@ import {
 import type { Database, Transaction } from "../lib/db";
 import { executeStockOperation } from "../lib/stock-operation";
 import { generateId } from "../lib/token";
+import { recalculateOrderLineProgress } from "./job-work-flow";
 import { hydrateOrders, OrderError } from "./orders";
 
 type Input = OrderCreateInput | OrderUpdateInput;
@@ -136,7 +137,6 @@ async function validateInput(
     existingOrder?: {
       partyId: string;
       deliveryLocationId: string | null;
-      deliveryLocationName: string | null;
       deliveryLocationAddress: string | null;
     };
     allowedDeletedColorIds?: ReadonlySet<string>;
@@ -148,11 +148,10 @@ async function validateInput(
     input.partyId,
     options.allowedPartyId === input.partyId,
   );
-  let deliveryLocationName: string | null = null;
   let deliveryLocationAddress: string | null = null;
   if (input.deliveryLocationId !== null) {
     const [location] = await tx
-      .select({ title: locations.title, address: locations.address })
+      .select({ address: locations.address })
       .from(locations)
       .where(
         and(
@@ -161,7 +160,6 @@ async function validateInput(
         ),
       );
     if (location) {
-      deliveryLocationName = location.title;
       deliveryLocationAddress = location.address;
     } else if (
       options.existingOrder &&
@@ -169,7 +167,6 @@ async function validateInput(
       options.existingOrder.deliveryLocationId === input.deliveryLocationId
     ) {
       // Editing keeps the saved snapshot when the party removed that address later.
-      deliveryLocationName = options.existingOrder.deliveryLocationName;
       deliveryLocationAddress = options.existingOrder.deliveryLocationAddress;
     } else {
       throw new OrderError("invalid_request", 400, "deliveryLocationId");
@@ -182,7 +179,6 @@ async function validateInput(
     dueDate: input.dueDate,
     partyId: input.partyId,
     deliveryLocationId: input.deliveryLocationId,
-    deliveryLocationName,
     deliveryLocationAddress,
     notes: input.notes,
   };
@@ -278,18 +274,23 @@ export async function createOrder(
         deletedAt: null,
       };
       await tx.insert(orders).values(row);
-      await tx.insert(orderLines).values(
-        input.lines.map((line, position) => ({
-          ...line,
-          id: generateId(),
-          orderId: row.id,
-          position,
-          status: "open",
-          statusReason: null,
-          statusChangedAt: null,
-          createdAt: now,
-          updatedAt: now,
-        })),
+      const insertedLines = input.lines.map((line, position) => ({
+        ...line,
+        id: generateId(),
+        orderId: row.id,
+        position,
+        status: "open",
+        statusReason: null,
+        statusChangedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      await tx.insert(orderLines).values(insertedLines);
+      await recalculateOrderLineProgress(
+        tx,
+        input.companyId,
+        insertedLines.map((line) => line.id),
+        now,
       );
       const saved = await hydrated(tx, row);
       return { order: saved };
@@ -384,10 +385,7 @@ export async function updateOrder(
       .set({
         ...fields,
         status,
-        statusReason:
-          status === "open" || status === "in_progress"
-            ? null
-            : row.statusReason,
+        statusReason: status === "open" ? null : row.statusReason,
         statusChangedAt: status !== row.status ? now : row.statusChangedAt,
         revision: row.revision + 1,
         updatedAt: now,
@@ -435,6 +433,14 @@ export async function updateOrder(
           updatedAt: line.updatedAt,
         })
         .where(and(eq(orderLines.orderId, id), eq(orderLines.id, line.id)));
+    }
+    const touchedLineIds = [
+      ...removedIds,
+      ...added.map((line) => line.id),
+      ...changed.map((line) => line.id),
+    ];
+    if (touchedLineIds.length) {
+      await recalculateOrderLineProgress(tx, company, touchedLineIds, now);
     }
     const after = await current(tx, company, id);
     return { order: after };
@@ -490,16 +496,13 @@ export async function changeOrderStatus(
             throw new OrderError("invalid_order_transition", 409);
           change = true;
         }
-      } else if (action.status === "in_progress")
-        change = line.status === "open";
-      else if (action.status === "completed")
-        change = line.status === "open" || line.status === "in_progress";
+      } else if (action.status === "completed") change = line.status === "open";
       else if (action.status === "cancelled")
         change =
           action.cancelScope === "all" ||
           !existing.some((item) => item.status === "completed")
             ? line.status !== "cancelled"
-            : line.status === "open" || line.status === "in_progress";
+            : line.status === "open";
       else change = line.status === "completed" || line.status === "cancelled";
       if (change) {
         line.status = action.status;
@@ -518,7 +521,7 @@ export async function changeOrderStatus(
       action.target === "order" &&
       (action.status === "completed" || action.status === "cancelled")
         ? action.reason
-        : status === "open" || status === "in_progress"
+        : status === "open"
           ? null
           : row.statusReason;
     await tx
@@ -547,6 +550,7 @@ export async function changeOrderStatus(
       .where(
         and(eq(orderLines.orderId, id), inArray(orderLines.id, [...changed])),
       );
+    await recalculateOrderLineProgress(tx, company, [...changed], now);
     const after = await current(tx, company, id);
     return { order: after };
   });

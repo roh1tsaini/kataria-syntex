@@ -9,12 +9,9 @@ import {
 import type { Company, Party, Quality } from "@kataria-syntex/shared";
 import type {
   ChallanRecord,
-  JobWorkReceiveRecord,
-  JobWorkSendRecord,
   TareItemSnapshot,
 } from "@kataria-syntex/shared/challan";
 import {
-  boxWeights,
   challanRowWeights,
   roundKg3,
 } from "@kataria-syntex/shared/challan-core";
@@ -44,10 +41,7 @@ export const DEMO_TOKEN = "demo-session-token-0123456789abcdefghij0123";
 type DemoOrderSeed = OrderInput & { id: string; companyId: string };
 
 /** A seeded operation record loaded into the demo registers on startup. */
-type DemoOperationSeed =
-  | { kind: "challan"; record: ChallanRecord }
-  | { kind: "job_work_send"; record: JobWorkSendRecord }
-  | { kind: "job_work_receive"; record: JobWorkReceiveRecord };
+type DemoOperationSeed = { kind: "challan"; record: ChallanRecord };
 
 export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
   const now = Date.now();
@@ -104,6 +98,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     { id: "demo-supplier-3", name: "Mahavir Polyester and Yarn Trading" },
     { id: "demo-owner", name: "Shah Textiles" },
     { id: "demo-worker", name: "Surat Dye Works" },
+    { id: "demo-in-house", name: "In-House" },
     { id: "demo-quiet-buyer", name: "Om Lace Works" },
   ];
   const qualities: Quality[] = [
@@ -156,13 +151,11 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       locations: [
         {
           id: "demo-owner-location-1",
-          title: "Godown",
           address:
             "Shah Textiles Godown\nPlot 12, GIDC Industrial Estate\nSurat, Gujarat 395002",
         },
         {
           id: "demo-owner-location-2",
-          title: "Warehouse",
           address:
             "Shah Textiles Warehouse\nNear Diamond Market\nVarachha, Surat, Gujarat 395006",
         },
@@ -174,13 +167,11 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       locations: [
         {
           id: "demo-worker-location-1",
-          title: "Unit 1",
           address:
             "Surat Dye Works Unit 1\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
         },
         {
           id: "demo-worker-location-2",
-          title: "Unit 2",
           address:
             "Surat Dye Works Unit 2\nNear Sachin GIDC\nSurat, Gujarat 394230",
         },
@@ -190,7 +181,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       locations: [
         {
           id: "demo-quiet-buyer-location-1",
-          title: "Main",
           address:
             "Om Lace Works\nNear Powerloom Society\nBhiwandi, Maharashtra 421302",
         },
@@ -405,141 +395,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     bags: "1",
   });
   type LooseRow = ReturnType<typeof looseRow>;
-  const buildSend = (input: {
-    id: string;
-    sendNo: string;
-    date: string;
-    dueDate?: string | null;
-    jobWorkerId: string;
-    jobWorkerName: string;
-    orderId?: string | null;
-    orderNo?: string;
-    deliveryLocationId?: string | null;
-    deliveryLocationTitle?: string;
-    deliveryLocationLabel?: string;
-    remarks?: string;
-    closedManually?: boolean;
-    rows: Array<LooseRow>;
-  }): JobWorkSendRecord => {
-    const weights = input.rows.map((row) => challanRowWeights(row));
-    return {
-      companyId: "demo-company",
-      date: input.date,
-      dueDate: input.dueDate ?? null,
-      jobWorkerId: input.jobWorkerId,
-      jobWorkerName: input.jobWorkerName,
-      orderId: input.orderId ?? null,
-      orderNo: input.orderNo ?? "",
-      deliveryLocationId: input.deliveryLocationId ?? null,
-      deliveryLocationTitle: input.deliveryLocationTitle ?? "",
-      deliveryLocationLabel: input.deliveryLocationLabel ?? "",
-      remarks: input.remarks ?? "",
-      closedManually: input.closedManually ?? false,
-      rows: input.rows,
-      id: input.id,
-      revision: 1,
-      updatedAt: at(input.date),
-      sendNo: input.sendNo,
-      financialYear: financialYearLabel(input.date),
-      reason: "",
-      totalRows: input.rows.length,
-      totalBags: input.rows.reduce((sum, row) => sum + Number(row.bags), 0),
-      ...totals(weights, input.rows),
-    };
-  };
-  const receiveRow = (input: {
-    key: string;
-    boxNo: string;
-    lotNo: string;
-    denier: string;
-    colorId: string | null;
-    colorLabel: string;
-    cones: string;
-    grossKg: string;
-    baseTareKg?: string;
-    lessKg?: string | null;
-    isReject?: boolean;
-    rejectNote?: string;
-    bags?: string;
-  }) => ({
-    key: input.key,
-    boxNo: input.boxNo,
-    lotNo: input.lotNo,
-    denier: input.denier,
-    colorId: input.colorId,
-    colorLabel: input.colorLabel,
-    bags: input.bags ?? "1",
-    cones: input.cones,
-    grossKg: input.grossKg,
-    baseTareKg: input.baseTareKg ?? "",
-    lessKg: input.lessKg ?? null,
-    isReject: input.isReject ?? false,
-    rejectNote: input.rejectNote ?? "",
-  });
-  type ReceiveRow = ReturnType<typeof receiveRow>;
-  const buildReceive = (input: {
-    id: string;
-    receiveNo: string;
-    date: string;
-    jobWorkerId: string;
-    jobWorkerName: string;
-    workerChallanNo?: string;
-    orderId?: string | null;
-    orderNo?: string;
-    deliveryLocationId?: string | null;
-    deliveryLocationTitle?: string;
-    deliveryLocationLabel?: string;
-    sendLinks?: Array<{ sendId: string; sendNo: string }>;
-    closeLinkedSends?: boolean;
-    tareItems?: TareItemSnapshot[];
-    remarks?: string;
-    rows: ReceiveRow[];
-  }): JobWorkReceiveRecord => {
-    const tareItems = input.tareItems ?? [];
-    const weights = input.rows.map((row) => boxWeights(row, tareItems));
-    const totalGoodKg = roundKg3(
-      input.rows.reduce(
-        (sum, row, index) =>
-          row.isReject ? sum : sum + (weights[index]?.netKg ?? 0),
-        0,
-      ),
-    );
-    const totalRejectKg = roundKg3(
-      input.rows.reduce(
-        (sum, row, index) =>
-          row.isReject ? sum + (weights[index]?.netKg ?? 0) : sum,
-        0,
-      ),
-    );
-    return {
-      companyId: "demo-company",
-      date: input.date,
-      jobWorkerId: input.jobWorkerId,
-      jobWorkerName: input.jobWorkerName,
-      workerChallanNo: input.workerChallanNo ?? "",
-      orderId: input.orderId ?? null,
-      orderNo: input.orderNo ?? "",
-      deliveryLocationId: input.deliveryLocationId ?? null,
-      deliveryLocationTitle: input.deliveryLocationTitle ?? "",
-      deliveryLocationLabel: input.deliveryLocationLabel ?? "",
-      sendLinks: input.sendLinks ?? [],
-      closeLinkedSends: input.closeLinkedSends ?? false,
-      tareItems,
-      remarks: input.remarks ?? "",
-      rows: input.rows,
-      id: input.id,
-      revision: 1,
-      updatedAt: at(input.date),
-      receiveNo: input.receiveNo,
-      financialYear: financialYearLabel(input.date),
-      reason: "",
-      totalRows: input.rows.length,
-      totalBags: input.rows.reduce((sum, row) => sum + Number(row.bags), 0),
-      totalGoodKg,
-      totalRejectKg,
-      ...totals(weights, input.rows),
-    };
-  };
   const buildChallan = (input: {
     id: string;
     challanNo: string;
@@ -562,6 +417,9 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
         "baseTareKg" in row && typeof row.baseTareKg === "string"
           ? row.baseTareKg
           : "",
+      orderId: input.challanType === "custom" ? null : (input.orderId ?? null),
+      orderLineId: null,
+      lotId: null,
     }));
     const weights = rows.map((row) => challanRowWeights(row, tareItems));
     return {
@@ -572,10 +430,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       date: input.date,
       partyId: input.partyId,
       partyName: input.partyName,
-      orderId: input.orderId ?? null,
-      orderNo: input.orderNo ?? "",
       deliveryLocationId: null,
-      deliveryLocationTitle: "",
       deliveryLocationLabel: "",
       tareItems,
       remarks: input.remarks ?? "",
@@ -586,179 +441,13 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       challanNo: input.challanNo,
       financialYear: financialYearLabel(input.date),
       reason: "",
+      finishLineIds: [],
       totalRows: rows.length,
       totalBags: rows.reduce((sum, row) => sum + Number(row.bags), 0),
       ...totals(weights, rows),
     };
   };
 
-  const sendPastDue = buildSend({
-    id: "d1000000-0000-4000-8000-000000000001",
-    sendNo: "JW1-1",
-    date: isoDay(-20),
-    dueDate: isoDay(-6),
-    jobWorkerId: "demo-worker",
-    jobWorkerName: "Surat Dye Works",
-    orderId: orderSeeds[0]?.id ?? null,
-    orderNo: "ORD-1",
-    deliveryLocationId: "demo-worker-location-1",
-    deliveryLocationTitle: "Unit 1",
-    deliveryLocationLabel:
-      "Surat Dye Works Unit 1\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
-    remarks: "Dark shade dyeing, urgent.",
-    rows: [
-      looseRow({
-        key: "d1000000-0000-4000-8000-000000000101",
-        lotNo: "KS-JW-150",
-        denier: "150/48",
-        colorId: "demo-color",
-        colorLabel: "Maroon 8016",
-        cones: "8",
-        grossKg: "8",
-        lessKg: "0.5",
-      }),
-    ],
-  });
-  const sendPartial = buildSend({
-    id: "d1000000-0000-4000-8000-000000000002",
-    sendNo: "JW1-2",
-    date: isoDay(-12),
-    dueDate: isoDay(2),
-    jobWorkerId: "demo-worker",
-    jobWorkerName: "Surat Dye Works",
-    orderId: orderSeeds[0]?.id ?? null,
-    orderNo: "ORD-1",
-    remarks: "Second lot.",
-    rows: [
-      looseRow({
-        key: "d1000000-0000-4000-8000-000000000102",
-        lotNo: "KS-JW-150",
-        denier: "150/48",
-        colorId: "demo-color",
-        colorLabel: "Maroon 8016",
-        cones: "6",
-        grossKg: "6.5",
-        lessKg: "0.25",
-      }),
-      looseRow({
-        key: "d1000000-0000-4000-8000-000000000105",
-        lotNo: "KS-JW-150",
-        denier: "150/48",
-        colorId: "demo-color",
-        colorLabel: "Maroon 8016",
-        cones: "10",
-        grossKg: "10",
-        lessKg: "0.25",
-      }),
-    ],
-  });
-  const sendFinished = buildSend({
-    id: "d1000000-0000-4000-8000-000000000003",
-    sendNo: "JW1-3",
-    date: isoDay(-5),
-    dueDate: null,
-    jobWorkerId: "demo-worker",
-    jobWorkerName: "Surat Dye Works",
-    orderId: orderSeeds[1]?.id ?? null,
-    orderNo: "ORD-2",
-    closedManually: true,
-    rows: [
-      looseRow({
-        key: "d1000000-0000-4000-8000-000000000103",
-        lotNo: "KS-JW-300",
-        denier: "300/96",
-        colorId: null,
-        colorLabel: "",
-        cones: "15",
-        grossKg: "15",
-        lessKg: "0.4",
-      }),
-      looseRow({
-        key: "d1000000-0000-4000-8000-000000000104",
-        lotNo: "KS-JW-300",
-        denier: "300/96",
-        colorId: null,
-        colorLabel: "",
-        cones: "14",
-        grossKg: "14.5",
-        lessKg: "0.4",
-      }),
-    ],
-  });
-
-  const receivePartial = buildReceive({
-    id: "e1000000-0000-4000-8000-000000000001",
-    receiveNo: "JWR-1",
-    date: isoDay(-4),
-    jobWorkerId: "demo-worker",
-    jobWorkerName: "Surat Dye Works",
-    workerChallanNo: "SDW-118",
-    orderId: orderSeeds[0]?.id ?? null,
-    orderNo: "ORD-1",
-    sendLinks: [{ sendId: sendPartial.id, sendNo: sendPartial.sendNo }],
-    rows: [
-      receiveRow({
-        key: "f1000000-0000-4000-8000-000000000001",
-        boxNo: "BOX-102",
-        lotNo: "KS-JW-150",
-        denier: "150/48",
-        colorId: "demo-color",
-        colorLabel: "Maroon 8016",
-        cones: "6",
-        grossKg: "10",
-        lessKg: "0.4",
-      }),
-      receiveRow({
-        key: "f1000000-0000-4000-8000-000000000002",
-        boxNo: "BOX-102",
-        lotNo: "KS-JW-150",
-        denier: "150/48",
-        colorId: "demo-color",
-        colorLabel: "Maroon 8016",
-        cones: "2",
-        grossKg: "2",
-        lessKg: "0.1",
-        isReject: true,
-        rejectNote: "Shade patch",
-      }),
-    ],
-  });
-  const receiveFinished = buildReceive({
-    id: "e1000000-0000-4000-8000-000000000002",
-    receiveNo: "JWR-2",
-    date: isoDay(-2),
-    jobWorkerId: "demo-worker",
-    jobWorkerName: "Surat Dye Works",
-    orderId: orderSeeds[1]?.id ?? null,
-    orderNo: "ORD-2",
-    sendLinks: [{ sendId: sendFinished.id, sendNo: sendFinished.sendNo }],
-    closeLinkedSends: true,
-    remarks: "Returned finished cartons.",
-    rows: [
-      receiveRow({
-        key: "f2000000-0000-4000-8000-000000000011",
-        boxNo: "BOX-401",
-        lotNo: "KS-JW-300",
-        denier: "300/96",
-        colorId: null,
-        colorLabel: "",
-        cones: "15",
-        grossKg: "13",
-        lessKg: "0.4",
-      }),
-      receiveRow({
-        key: "f2000000-0000-4000-8000-000000000012",
-        boxNo: "BOX-402",
-        lotNo: "KS-JW-300",
-        denier: "300/96",
-        colorId: null,
-        colorLabel: "",
-        cones: "14",
-        grossKg: "12.5",
-        lessKg: "0.4",
-      }),
-    ],
-  });
   const challanSale = buildChallan({
     id: "a2000000-0000-4000-8000-000000000001",
     challanNo: "DC1-1",
@@ -830,11 +519,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
   });
 
   const operationSeeds: DemoOperationSeed[] = [
-    { kind: "job_work_send", record: sendPastDue },
-    { kind: "job_work_send", record: sendPartial },
-    { kind: "job_work_send", record: sendFinished },
-    { kind: "job_work_receive", record: receivePartial },
-    { kind: "job_work_receive", record: receiveFinished },
     { kind: "challan", record: challanSale },
     { kind: "challan", record: challanCustom },
     { kind: "challan", record: challanToday },

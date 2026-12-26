@@ -7,8 +7,6 @@ export function orderStatusBadgeVariant(
   status: OrderStatus,
 ): "default" | "warning" | "success" | "secondary" {
   switch (status) {
-    case "in_progress":
-      return "warning";
     case "completed":
       return "success";
     case "cancelled":
@@ -48,7 +46,7 @@ export function orderLineSummary(order: OrderRecord): string {
   if (!line) return "No items";
   const facts = [
     line.denier,
-    line.colorName || "Undyed",
+    line.colorId ? line.colorName?.trim() || null : null,
     line.targetKg === null
       ? null
       : `Target about ${fmtKg(line.targetKg)}\u00A0kg`,

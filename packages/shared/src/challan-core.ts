@@ -19,17 +19,14 @@ export const CHALLAN_SERIES = {
 export type ChallanType = keyof typeof CHALLAN_SERIES;
 
 /**
- * Series owned by the Job Work screen, never by a sales challan. The send
- * series keeps the internal kind `job_work_send` and prints as Job Work
- * Challan.
+ * Series owned by the Job Work screen, never by a sales challan.
  */
-export const JOB_WORK_SERIES = { send: "JW1", receive: "JWR" } as const;
+export const JOB_WORK_SERIES = { send: "JW1" } as const;
 export const JOB_WORK_SERIES_LABELS: Record<
   keyof typeof JOB_WORK_SERIES,
   string
 > = {
   send: "Job Work Challan",
-  receive: "Job Work Receive",
 };
 
 export const CHALLAN_SERIES_LABELS: Record<ChallanType, string> = {
@@ -86,26 +83,13 @@ export type ChallanSeriesSetting = {
 };
 
 export type ChallanSortKey = "date" | "challanNo" | "partyName" | "netKg";
-export const JOB_WORK_SEND_SORT_KEYS = [
+export const JOB_WORK_SORT_KEYS = [
   "date",
-  "sendNo",
+  "challanNo",
   "jobWorkerName",
   "netKg",
 ] as const;
-export type JobWorkSendSortKey = (typeof JOB_WORK_SEND_SORT_KEYS)[number];
-export const JOB_WORK_RECEIVE_SORT_KEYS = [
-  "date",
-  "receiveNo",
-  "jobWorkerName",
-  "netKg",
-] as const;
-export type JobWorkReceiveSortKey = (typeof JOB_WORK_RECEIVE_SORT_KEYS)[number];
-export const JOB_WORK_PENDING_STATUSES = [
-  "open",
-  "partial",
-  "completed",
-] as const;
-export type JobWorkPendingStatus = (typeof JOB_WORK_PENDING_STATUSES)[number];
+export type JobWorkSortKey = (typeof JOB_WORK_SORT_KEYS)[number];
 
 export type OperationCursor = {
   scope: string;
@@ -121,28 +105,29 @@ export type ChallanSummary = {
   totalNetKg: number;
 };
 
-export type JobWorkSendSummary = {
+export type JobWorkSummary = {
   total: number;
   count: number;
-  totalRows: number;
+  totalLots: number;
+  totalBoxes: number;
+  totalCones: number;
   totalNetKg: number;
-  pendingKg: number;
-};
-
-export type JobWorkReceiveSummary = {
-  total: number;
-  count: number;
-  totalRows: number;
-  totalNetKg: number;
-  totalGoodKg: number;
-  totalRejectKg: number;
 };
 
 /** The register summary each operation kind returns with its page. */
 export type OperationSummary = {
   challan: ChallanSummary;
-  job_work_send: JobWorkSendSummary;
-  job_work_receive: JobWorkReceiveSummary;
+  job_work: JobWorkSummary;
+};
+
+export type JobWorkRegisterCriteria = {
+  company: string;
+  q?: string;
+  first?: string;
+  last?: string;
+  worker?: string;
+  sort: JobWorkSortKey;
+  direction: "asc" | "desc";
 };
 
 export type ChallanRegisterCriteria = {
@@ -152,27 +137,6 @@ export type ChallanRegisterCriteria = {
   last?: string;
   challanType?: ChallanType;
   sort: ChallanSortKey;
-  direction: "asc" | "desc";
-};
-
-export type JobWorkSendRegisterCriteria = {
-  company: string;
-  q?: string;
-  first?: string;
-  last?: string;
-  jobWorker?: string;
-  pendingOnly?: boolean;
-  sort: JobWorkSendSortKey;
-  direction: "asc" | "desc";
-};
-
-export type JobWorkReceiveRegisterCriteria = {
-  company: string;
-  q?: string;
-  first?: string;
-  last?: string;
-  jobWorker?: string;
-  sort: JobWorkReceiveSortKey;
   direction: "asc" | "desc";
 };
 
@@ -285,21 +249,5 @@ export function challanRowWeights(
   return { grossKg, lessKg, netKg };
 }
 
-/** Simple gross, direct less and net weights for a Job Work Send row. */
-export function directRowWeights(
-  grossKg: string | number | null | undefined,
-  lessKg: string | number | null | undefined,
-) {
-  const gross = parseKg(
-    typeof grossKg === "number" ? String(grossKg) : grossKg,
-  );
-  const less = parseKg(typeof lessKg === "number" ? String(lessKg) : lessKg);
-  return { grossKg: gross, lessKg: less, netKg: roundKg(gross - less) };
-}
-
-export const OPERATION_KINDS = [
-  "challan",
-  "job_work_send",
-  "job_work_receive",
-] as const;
+export const OPERATION_KINDS = ["challan", "job_work"] as const;
 export type OperationKind = (typeof OPERATION_KINDS)[number];

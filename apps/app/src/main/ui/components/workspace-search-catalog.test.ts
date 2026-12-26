@@ -38,9 +38,9 @@ describe("workspaceSearchCatalog", () => {
 
   test("every signed-in user sees every page and action", () => {
     expect(titlesFor("job work")).toContain("New Job Work Challan");
-    expect(titlesFor("job work")).toContain("Receive from job worker");
     expect(titlesFor("job work")).toContain("Open Job work");
-    expect(titlesFor("analysis")).toContain("Open Match & Analysis");
+    expect(titlesFor("job work")).toContain("Open Job work");
+    expect(titlesFor("tracker")).toContain("Open Tracker");
     expect(titlesFor("recycle")).toContain("Recycle bin");
   });
 
@@ -66,10 +66,10 @@ describe("workspaceSearchCatalog", () => {
     const hits = workspaceSearchCatalog("company-1", "job work");
     const send = hits.find((hit) => hit.title === "New Job Work Challan");
     expect(send?.category).toBe("actions");
-    expect(send?.href).toBe("/job-work?tab=sent&task=new");
+    expect(send?.href).toBe("/job-work?task=new");
     expect(
-      hits.find((hit) => hit.title === "Receive from job worker")?.href,
-    ).toBe("/job-work?tab=received&task=new");
+      hits.find((hit) => hit.title === "Receive from job worker"),
+    ).toBeUndefined();
   });
 
   test("retired Return challan entries are gone", () => {
@@ -100,12 +100,12 @@ describe("workspaceSearchCatalog", () => {
     }
   });
 
-  test("the Match & Analysis hit is a quick action on its page", () => {
-    const hit = workspaceSearchCatalog("company-1", "match analysis").find(
-      (entry) => entry.title === "Open Match & Analysis",
+  test("the Tracker hit is a quick action on its page", () => {
+    const hit = workspaceSearchCatalog("company-1", "tracker").find(
+      (entry) => entry.title === "Open Tracker",
     );
     expect(hit?.category).toBe("actions");
-    expect(hit?.href).toBe("/analysis");
+    expect(hit?.href).toBe("/tracker");
   });
 
   test("typing Settings returns the Settings destination", () => {

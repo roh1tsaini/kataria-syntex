@@ -1,4 +1,8 @@
-import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+/**
+ * Job Work: one place for everything sent to job workers, what each job worker
+ * still holds, marking returns (one tap or counted), assigning advance yarn to
+ * an order or color, and combining rejected cones for re-dyeing.
+ */
 import {
   memo,
   Suspense,
@@ -9,56 +13,46 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link } from "react-router-dom";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeftRight,
   Building2,
-  CheckCircle2,
+  Check,
+  Eye,
+  PencilLine,
   Plus,
-  Printer,
   Repeat,
   RotateCcw,
+  Search,
   Settings,
+  Tag,
   Trash,
+  X,
 } from "lucide-react";
-import { fmtDay, fmtKg, fmtInt } from "@kataria-syntex/shared/format";
-import { financialYearLabel } from "@kataria-syntex/shared/print-format";
-import {
-  JOB_WORK_SERIES,
-  type JobWorkReceiveSortKey,
-  type JobWorkSendSortKey,
-} from "@kataria-syntex/shared/challan-core";
-import {
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
-  type JobWorkReceiveRecord,
-  type JobWorkSendRecord,
-} from "@kataria-syntex/shared/challan";
+import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
+import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
+import type {
+  JobWorkLotStateRecord,
+  JobWorkRecord,
+  JobWorkRejectItem,
+  JobWorkWorkerSummary,
+} from "@kataria-syntex/shared/job-work-flow";
+import { reopenJobWorkLot } from "@kataria-syntex/app-core/job-work-flow";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
-import { deleteOperationEntry } from "@kataria-syntex/app-core/operation-registers";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
-  registerPeriodActive,
-  registerPeriodBounds,
-  type RegisterSort,
-} from "@kataria-syntex/app-core/registers";
-import type { Party } from "@kataria-syntex/shared/business";
-import {
-  invalidateOperations,
-  useCloseJobWorkSend,
-  useOperationRecord,
-  useOperationRegister,
-} from "@/lib/operation-queries";
+  invalidateFlowQueries,
+  jobWorkLotsQuery,
+  jobWorkRecordDetailQuery,
+  jobWorkRejectsQuery,
+  jobWorkWorkersQuery,
+} from "@/lib/job-work-flow-queries";
 import { lazyRoute } from "@/lib/lazy-route";
+import { registerAccountKey } from "@/lib/query";
 import { useMasters } from "@/store/masters";
-import { OperationRecordPage } from "@/ui/components/operation-record-page";
-import { useConfirm } from "@/ui/components/confirm-dialog";
-import { Button } from "@/ui/components/ui/button";
-import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
 import { MoreMenu } from "@/ui/components/more-menu";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import {
   RegisterActions,
   RegisterCard,
@@ -69,39 +63,40 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
-  RegisterFilterField,
-  RegisterPeriodFilterField,
-  registerPeriodLabel,
-  RegisterNoMatches,
-  RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
-  SortableHeading,
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
-  type RegisterSortOption,
 } from "@/ui/components/register-controls";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
-import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { Button } from "@/ui/components/ui/button";
+import { Checkbox } from "@/ui/components/ui/checkbox";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import { WorkPage } from "@/ui/components/work-page";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
+import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
+import { Skeleton } from "@/ui/components/motion";
 import {
   ChallanSeriesWindowSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
+import { WorkPage } from "@/ui/components/work-page";
 import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
-import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
-import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   WORK_LAYER_PARAM,
   createWorkLayers,
@@ -109,76 +104,41 @@ import {
   useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
-import { toast } from "@/ui/components/toast";
-import { printJobWorkSendSlip } from "@/lib/job-work-send-print";
+import { AssignLotDialog } from "@/ui/components/job-lots/assign-lot-dialog";
+import type { RedyeSelection } from "@/ui/components/job-lots/job-work-form";
 import {
-  jobWorkSendPendingKg,
-  jobWorkSendPendingWarning,
-  sendStatus,
-} from "@/lib/job-work-send-status";
+  formatQtyPair,
+  formatReturnedQty,
+  formatSentQty,
+  lotLabel,
+  lotOrderSummary,
+  lotStateBadge,
+  lotTitleText,
+  workerUncountedText,
+} from "@/ui/components/job-lots/job-work-format";
+import { LotContextMenu } from "@/ui/components/job-lots/lot-context-menu";
+import { RemoveRejectsDialog } from "@/ui/components/job-lots/remove-rejects-dialog";
+import {
+  ReturnSheet,
+  useMarkReturned,
+} from "@/ui/components/job-lots/return-sheet";
+import "@/ui/components/job-lots/job-lots.css";
 
-const JobWorkSendForm = lazyRoute(() =>
-  import("@/ui/components/job-work-send-form").then((module) => ({
-    default: module.JobWorkSendForm,
+const JobWorkForm = lazyRoute(() =>
+  import("@/ui/components/job-lots/job-work-form").then((module) => ({
+    default: module.JobWorkForm,
   })),
 );
-const JobWorkSendDetails = lazyRoute(() =>
-  import("@/ui/components/job-work-send-details").then((module) => ({
-    default: module.JobWorkSendDetails,
+const JobWorkDetails = lazyRoute(() =>
+  import("@/ui/components/job-lots/job-work-details").then((module) => ({
+    default: module.JobWorkDetails,
   })),
 );
-const JobWorkReceiveForm = lazyRoute(() =>
-  import("@/ui/components/job-work-receive-form").then((module) => ({
-    default: module.JobWorkReceiveForm,
-  })),
-);
-const JobWorkReceiveDetails = lazyRoute(() =>
-  import("@/ui/components/job-work-receive-details").then((module) => ({
-    default: module.JobWorkReceiveDetails,
-  })),
-);
-const preloadJobWorkSendDetails = () => {
-  void JobWorkSendDetails.preload().catch(() => {});
-};
-const preloadJobWorkReceiveDetails = () => {
-  void JobWorkReceiveDetails.preload().catch(() => {});
-};
-
-const loadChallanSeriesPage = () =>
+const ChallanSeriesPage = lazyRoute(() =>
   import("@/ui/components/challan-series-page").then((module) => ({
     default: module.ChallanSeriesPage,
-  }));
-const ChallanSeriesPage = lazyRoute(loadChallanSeriesPage);
-const prefetchChallanSeriesPage = () => {
-  void ChallanSeriesPage.preload().catch(() => {});
-};
-
-function JobWorkLoadError({
-  title,
-  width,
-  onBack,
-}: {
-  title: string;
-  width: "compact" | "wide";
-  onBack: () => void;
-}) {
-  return (
-    <WorkPage id="job-work-error" width={width} title={title} onBack={onBack}>
-      <ScreenNotice
-        tone="error"
-        action={
-          <Button variant="outline" size="sm" onClick={onBack}>
-            Close
-          </Button>
-        }
-      >
-        This page could not load. Close it and try again.
-      </ScreenNotice>
-    </WorkPage>
-  );
-}
-
-type JobWorkTab = "sent" | "received";
+  })),
+);
 
 type JobWorkLayer =
   { kind: "new" } | { kind: "series" } | { kind: "view" | "edit"; id: string };
@@ -199,157 +159,454 @@ const jobWorkLayers = createWorkLayers<JobWorkLayer>(
       : `${layer.kind}:${layer.id}`,
 );
 
-type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
+type LotFilter = "out" | "returned" | "all" | "rejected";
 
-type SendFilters = {
-  period: RegisterPeriod;
-  jobWorker: string;
-  pendingOnly: "" | "yes";
-};
-
-type ReceiveFilters = {
-  period: RegisterPeriod;
-  jobWorker: string;
-};
-
-const EMPTY_SEND_FILTERS: SendFilters = {
-  period: "all",
-  jobWorker: "",
-  pendingOnly: "",
-};
-
-const EMPTY_RECEIVE_FILTERS: ReceiveFilters = {
-  period: "all",
-  jobWorker: "",
-};
-
-const DEFAULT_SEND_SORT: RegisterSort<JobWorkSendSortKey> = {
-  key: "date",
-  direction: "desc",
-};
-
-const DEFAULT_RECEIVE_SORT: RegisterSort<JobWorkReceiveSortKey> = {
-  key: "date",
-  direction: "desc",
-};
-
-const SEND_SORT_OPTIONS: RegisterSortOption<JobWorkSendSortKey>[] = [
-  {
-    label: "Date: newest first",
-    sort: { key: "date", direction: "desc" },
-  },
-  {
-    label: "Date: oldest first",
-    sort: { key: "date", direction: "asc" },
-  },
-  {
-    label: "Challan no: A to Z",
-    sort: { key: "sendNo", direction: "asc" },
-  },
-  {
-    label: "Challan no: Z to A",
-    sort: { key: "sendNo", direction: "desc" },
-  },
-  {
-    label: "Job worker: A to Z",
-    sort: { key: "jobWorkerName", direction: "asc" },
-  },
-  {
-    label: "Job worker: Z to A",
-    sort: { key: "jobWorkerName", direction: "desc" },
-  },
-  {
-    label: "Net kg: high to low",
-    sort: { key: "netKg", direction: "desc" },
-  },
-  {
-    label: "Net kg: low to high",
-    sort: { key: "netKg", direction: "asc" },
-  },
-];
-
-// The receive picker names its fields with the tab's own context, so no
-// label repeats the send picker's: every sort in this file states one label
-// of its own, each ending in its direction pair.
-const RECEIVE_SORT_OPTIONS: RegisterSortOption<JobWorkReceiveSortKey>[] = [
-  {
-    label: "Received date: newest first",
-    sort: { key: "date", direction: "desc" },
-  },
-  {
-    label: "Received date: oldest first",
-    sort: { key: "date", direction: "asc" },
-  },
-  {
-    label: "Receive no: A to Z",
-    sort: { key: "receiveNo", direction: "asc" },
-  },
-  {
-    label: "Receive no: Z to A",
-    sort: { key: "receiveNo", direction: "desc" },
-  },
-  {
-    label: "Received from: A to Z",
-    sort: { key: "jobWorkerName", direction: "asc" },
-  },
-  {
-    label: "Received from: Z to A",
-    sort: { key: "jobWorkerName", direction: "desc" },
-  },
-  {
-    label: "Net kg received: high to low",
-    sort: { key: "netKg", direction: "desc" },
-  },
-  {
-    label: "Net kg received: low to high",
-    sort: { key: "netKg", direction: "asc" },
-  },
-];
-
-/** One immutable list: the filter sheet re-maps its rows on identity change. */
-const PENDING_OPTIONS: readonly {
-  value: SendFilters["pendingOnly"];
-  label: string;
-}[] = [
-  { value: "", label: "All sends" },
-  { value: "yes", label: "Pending only" },
-];
-
-function tabFromParams(params: URLSearchParams): JobWorkTab {
-  return params.get("tab") === "received" ? "received" : "sent";
+function parseRedyeParam(raw: string | null): RedyeSelection[] {
+  if (!raw) return [];
+  const items: RedyeSelection[] = [];
+  for (const part of raw.split(",")) {
+    const [lotId, conesRaw] = part.trim().split(":");
+    const cones = Number(conesRaw);
+    if (lotId && Number.isInteger(cones) && cones > 0) {
+      items.push({ lotId, cones });
+    }
+  }
+  return items;
 }
 
-function jobWorkerFilterOptions(parties: readonly Party[]) {
-  return [
-    { value: "", label: "All job workers" },
-    ...[...parties]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((party) => ({ value: party.id, label: party.name })),
-  ];
+function parseRowsParam(raw: string | null): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
 }
 
-/** Owns the phone send-card virtualizer so scrolling never re-renders the page. */
-const SendCardList = memo(function SendCardList({
-  records,
+function WorkerSummarySection({
+  workers,
+  loading,
+  selectedWorkerId,
+  onSelect,
+  phone,
+}: {
+  workers: readonly JobWorkWorkerSummary[];
+  loading: boolean;
+  selectedWorkerId: string | null;
+  onSelect: (workerId: string | null) => void;
+  phone: boolean;
+}) {
+  if (loading) {
+    return (
+      <section className="jw-workers-section" aria-label="At job workers">
+        <Skeleton className="h-24 w-full rounded-(--radius-surface)" />
+      </section>
+    );
+  }
+  if (!workers.length) return null;
+
+  return (
+    <section className="jw-workers-section" aria-label="At job workers">
+      <div className="jw-workers-head">
+        <h2 className="jw-section-heading">At job workers</h2>
+        {selectedWorkerId && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onSelect(null)}
+          >
+            <X aria-hidden />
+            Show all job workers
+          </Button>
+        )}
+      </div>
+
+      {!phone ? (
+        <div className="jw-workers-scroll">
+          <table className="jw-workers-table">
+            <thead>
+              <tr>
+                <th scope="col">Job worker</th>
+                <th scope="col">Sent</th>
+                <th scope="col">Good</th>
+                <th scope="col">Rejected</th>
+                <th scope="col">Lost</th>
+                <th scope="col">Still there</th>
+              </tr>
+            </thead>
+            <tbody>
+              {workers.map((worker) => {
+                const active = selectedWorkerId === worker.jobWorkerId;
+                const uncounted = workerUncountedText(worker);
+                return (
+                  <tr
+                    key={worker.jobWorkerId}
+                    className="jw-worker-row"
+                    data-active={active ? "true" : undefined}
+                    onClick={() => onSelect(active ? null : worker.jobWorkerId)}
+                  >
+                    <td>
+                      <button
+                        type="button"
+                        className="jw-worker-name-btn"
+                        aria-pressed={active}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onSelect(active ? null : worker.jobWorkerId);
+                        }}
+                      >
+                        {worker.jobWorkerName}
+                      </button>
+                      {worker.conesOutNoOrder > 0 && (
+                        <div className="jw-worker-sub">
+                          {fmtInt(worker.conesOutNoOrder)} sent in advance, no
+                          order
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {formatQtyPair(worker.sentCones, worker.sentKg) ?? "-"}
+                    </td>
+                    <td>
+                      <div>
+                        {formatQtyPair(worker.goodCones, worker.goodKg) ?? "-"}
+                      </div>
+                      {uncounted && (
+                        <div className="jw-worker-sub">{uncounted}</div>
+                      )}
+                    </td>
+                    <td
+                      className={
+                        worker.rejectedCones > 0 ? "jw-bad-ink" : undefined
+                      }
+                    >
+                      {worker.rejectedCones > 0
+                        ? fmtInt(worker.rejectedCones)
+                        : "0"}
+                    </td>
+                    <td>
+                      {worker.lostCones > 0 ? fmtInt(worker.lostCones) : "0"}
+                    </td>
+                    <td className="font-semibold">
+                      {worker.pendingCones > 0 || worker.pendingKg > 0
+                        ? (formatQtyPair(
+                            worker.pendingCones,
+                            worker.pendingKg > 0 ? worker.pendingKg : null,
+                          ) ?? "0")
+                        : "0"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <ul className="jw-workers-cards">
+          {workers.map((worker) => {
+            const active = selectedWorkerId === worker.jobWorkerId;
+            const uncounted = workerUncountedText(worker);
+            return (
+              <li key={worker.jobWorkerId}>
+                <button
+                  type="button"
+                  className="jw-worker-card"
+                  data-active={active ? "true" : undefined}
+                  aria-pressed={active}
+                  onClick={() => onSelect(active ? null : worker.jobWorkerId)}
+                >
+                  <div className="jw-worker-card-top">
+                    <span className="jw-worker-card-name">
+                      {worker.jobWorkerName}
+                    </span>
+                    <span className="jw-worker-card-pending">
+                      {fmtInt(worker.pendingCones)} cones
+                    </span>
+                  </div>
+                  <div className="jw-worker-card-stats">
+                    <span>Sent {fmtInt(worker.sentCones)}</span>
+                    <span>Good {fmtInt(worker.goodCones)}</span>
+                    {uncounted && <span>{uncounted}</span>}
+                    {worker.rejectedCones > 0 && (
+                      <span className="jw-bad-ink">
+                        Rejected {fmtInt(worker.rejectedCones)}
+                      </span>
+                    )}
+                    {worker.lostCones > 0 && (
+                      <span>Lost {fmtInt(worker.lostCones)}</span>
+                    )}
+                    {worker.pendingKg > 0 && (
+                      <span>{fmtKg(worker.pendingKg)} kg</span>
+                    )}
+                  </div>
+                  {worker.conesOutNoOrder > 0 && (
+                    <div className="jw-worker-sub">
+                      {fmtInt(worker.conesOutNoOrder)} sent in advance, no order
+                    </div>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const LotTableList = memo(function LotTableList({
+  lots,
   windowKey,
+  showStateBadge,
+  selectedIds,
+  onToggleSelect,
+  onToggleAll,
   actionsFor,
-  onOpen,
+  onOpenRecord,
+  onMarkReturned,
+  onAssign,
   footer,
 }: {
-  records: readonly JobWorkSendRecord[];
+  lots: readonly JobWorkLotStateRecord[];
   windowKey: string;
-  actionsFor: (row: JobWorkSendRecord) => readonly RegisterAction[];
-  onOpen: (row: JobWorkSendRecord) => void;
+  showStateBadge: boolean;
+  selectedIds: ReadonlySet<string>;
+  onToggleSelect: (id: string) => void;
+  onToggleAll: () => void;
+  actionsFor: (lot: JobWorkLotStateRecord) => readonly RegisterAction[];
+  onOpenRecord: (recordId: string) => void;
+  onMarkReturned: (lot: JobWorkLotStateRecord) => void;
+  onAssign: (lot: JobWorkLotStateRecord) => void;
+  footer: ReactNode;
+}) {
+  const listRef = useRef<HTMLTableSectionElement | null>(null);
+  const tableWindow = useRegisterWindow(lots, listRef, TABLE_ROW_ESTIMATE, {
+    enabled: true,
+    anchorIsList: true,
+    windowKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const openLotIds = lots
+    .filter((lot) => lot.state !== "returned")
+    .map((lot) => lot.id);
+  const allOpenSelected =
+    openLotIds.length > 0 && openLotIds.every((id) => selectedIds.has(id));
+  const colSpan = showStateBadge ? 8 : 7;
+
+  return (
+    <RegisterTable
+      label="Job work lots"
+      criteriaKey={windowKey}
+      footer={footer}
+    >
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th scope="col" className="w-10">
+              {openLotIds.length > 0 && (
+                <Checkbox
+                  aria-label="Select all open lots"
+                  checked={allOpenSelected}
+                  onChange={onToggleAll}
+                />
+              )}
+            </th>
+            <th scope="col">Lot / Yarn</th>
+            <th scope="col">Job worker</th>
+            <th scope="col">Party / Order</th>
+            <th scope="col">Sent vs back</th>
+            {showStateBadge && <th scope="col">State</th>}
+            <th scope="col" className="register-col-date">
+              Date
+            </th>
+            <th scope="col" className="register-col-actions text-right">
+              Actions
+            </th>
+          </tr>
+        </thead>
+        <tbody ref={listRef}>
+          <RegisterWindowRows
+            items={tableItems}
+            colSpan={colSpan}
+            renderRow={(virtualRow) => {
+              const lot = lots[virtualRow.index];
+              if (!lot) return null;
+              const badge = lotStateBadge(lot);
+              const actions = actionsFor(lot);
+              const isOpen = lot.state !== "returned";
+              const isUnassigned = lot.allocations.length === 0;
+              return (
+                <LotContextMenu key={lot.id} actions={actions}>
+                  <tr
+                    data-index={virtualRow.index}
+                    data-opens-record=""
+                    data-last={
+                      virtualRow.index === lots.length - 1 ? "" : undefined
+                    }
+                    ref={tableWindow.measureElement}
+                  >
+                    <td>
+                      {isOpen && (
+                        <Checkbox
+                          aria-label={`Select ${lotLabel(lot.lotNo)}`}
+                          checked={selectedIds.has(lot.id)}
+                          onChange={() => onToggleSelect(lot.id)}
+                        />
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="record-link"
+                        onClick={() => onOpenRecord(lot.recordId)}
+                      >
+                        <span className="record-id">
+                          {lotTitleText(lot.lotNo, lot.colorLabel)}
+                        </span>
+                      </button>
+                      <div className="table-secondary">
+                        {[
+                          lot.denier,
+                          lot.makeChallan && lot.challanNo
+                            ? lot.challanNo
+                            : NO_CHALLAN_LABEL,
+                          lot.isRedye ? "Re-dye" : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    </td>
+                    <td>{lot.jobWorkerName}</td>
+                    <td>
+                      <div className="text-(length:--text-dense)">
+                        {lot.allocations.length === 0
+                          ? "No order"
+                          : lot.allocations.map((alloc, index) => (
+                              <span
+                                key={alloc.orderLineId}
+                                className="jw-table-order"
+                              >
+                                {index > 0 ? ", " : null}
+                                {alloc.partyName || "Order"}
+                                {alloc.orderNo ? (
+                                  <>
+                                    {" "}
+                                    <span className="jw-table-order-no">
+                                      {alloc.orderNo}
+                                    </span>
+                                  </>
+                                ) : null}
+                                {alloc.cones !== null &&
+                                alloc.cones !== undefined
+                                  ? ` (${fmtInt(alloc.cones)})`
+                                  : null}
+                              </span>
+                            ))}
+                      </div>
+                    </td>
+                    <td className="tabular-nums">
+                      <div>Sent {formatSentQty(lot)}</div>
+                      <div className="table-secondary">
+                        Back {formatReturnedQty(lot)}
+                        {lot.rejectedCones > 0 ? (
+                          <span className="jw-bad-ink">
+                            {" "}
+                            · {fmtInt(lot.rejectedCones)} rejected
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    {showStateBadge && (
+                      <td>
+                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                      </td>
+                    )}
+                    <td className="whitespace-nowrap tabular-nums text-muted-foreground">
+                      {fmtDay(lot.date)}
+                    </td>
+                    <td className="register-col-actions" data-actions="">
+                      <div className="register-row-actions jw-row-actions-group">
+                        {isOpen ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            className="whitespace-nowrap shrink-0"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onMarkReturned(lot);
+                            }}
+                          >
+                            <Check aria-hidden />
+                            Mark returned
+                          </Button>
+                        ) : isUnassigned ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            className="whitespace-nowrap shrink-0"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onAssign(lot);
+                            }}
+                          >
+                            <Tag aria-hidden />
+                            Assign to order
+                          </Button>
+                        ) : null}
+                        <RegisterActions
+                          record={lotLabel(lot.lotNo)}
+                          actions={actions}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                </LotContextMenu>
+              );
+            }}
+          />
+          <RegisterVirtualSpacer height={tableBottom} colSpan={colSpan} />
+        </tbody>
+      </table>
+    </RegisterTable>
+  );
+});
+
+const LotCardList = memo(function LotCardList({
+  lots,
+  windowKey,
+  showStateBadge,
+  selectedIds,
+  onToggleSelect,
+  actionsFor,
+  onOpenRecord,
+  onMarkReturned,
+  onAssign,
+  footer,
+}: {
+  lots: readonly JobWorkLotStateRecord[];
+  windowKey: string;
+  showStateBadge: boolean;
+  selectedIds: ReadonlySet<string>;
+  onToggleSelect: (id: string) => void;
+  actionsFor: (lot: JobWorkLotStateRecord) => readonly RegisterAction[];
+  onOpenRecord: (recordId: string) => void;
+  onMarkReturned: (lot: JobWorkLotStateRecord) => void;
+  onAssign: (lot: JobWorkLotStateRecord) => void;
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
-  const cardsWindow = useRegisterWindow(records, listRef, 132, {
+  const cardsWindow = useRegisterWindow(lots, listRef, 148, {
     enabled: true,
     anchorIsList: true,
     windowKey,
   });
   const cardsItems = cardsWindow.getVirtualItems();
   const cardsHeight = cardsWindow.getTotalSize();
+
   return (
     <>
       <ul
@@ -358,16 +615,16 @@ const SendCardList = memo(function SendCardList({
         style={{ height: cardsHeight }}
       >
         {cardsItems.map((virtualRow) => {
-          const row = records[virtualRow.index];
-          if (!row) return null;
-          const status = sendStatus(row);
+          const lot = lots[virtualRow.index];
+          if (!lot) return null;
+          const badge = lotStateBadge(lot);
+          const isOpen = lot.state !== "returned";
+          const isUnassigned = lot.allocations.length === 0;
           return (
             <li
-              key={row.id}
+              key={lot.id}
               data-index={virtualRow.index}
-              data-last={
-                virtualRow.index === records.length - 1 ? "" : undefined
-              }
+              data-last={virtualRow.index === lots.length - 1 ? "" : undefined}
               ref={cardsWindow.measureElement}
               className="receipt-card"
               style={{ transform: `translateY(${virtualRow.start}px)` }}
@@ -375,289 +632,93 @@ const SendCardList = memo(function SendCardList({
               <RegisterCardHeader
                 quantity={
                   <div className="receipt-weight">
-                    <span className="receipt-weight-value">
-                      {fmtKg(row.totalNetKg)}
-                      <span className="receipt-weight-unit">kg</span>
-                    </span>
-                    <p className="receipt-weight-stock">
-                      {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
-                    </p>
+                    {lot.sentCones !== null ? (
+                      <>
+                        <span className="receipt-weight-value">
+                          {fmtInt(lot.sentCones)}
+                          <span className="receipt-weight-unit">cones</span>
+                        </span>
+                        {lot.sentKg !== null && (
+                          <p className="receipt-weight-stock">
+                            {fmtKg(lot.sentKg)} kg
+                          </p>
+                        )}
+                      </>
+                    ) : lot.sentKg !== null ? (
+                      <span className="receipt-weight-value">
+                        {fmtKg(lot.sentKg)}
+                        <span className="receipt-weight-unit">kg</span>
+                      </span>
+                    ) : (
+                      <span className="receipt-weight-value">-</span>
+                    )}
                   </div>
                 }
               >
-                <button
-                  type="button"
-                  className="receipt-title text-left"
-                  aria-label={`Details for ${row.sendNo}`}
-                  onPointerEnter={preloadJobWorkSendDetails}
-                  onFocus={preloadJobWorkSendDetails}
-                  onClick={() => onOpen(row)}
-                >
-                  <span className="record-id">{row.sendNo}</span> ·{" "}
-                  {row.jobWorkerName}
-                </button>
+                <div className="flex items-start gap-(--space-2)">
+                  {isOpen && (
+                    <Checkbox
+                      aria-label={`Select ${lotLabel(lot.lotNo)}`}
+                      checked={selectedIds.has(lot.id)}
+                      onChange={() => onToggleSelect(lot.id)}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="receipt-title text-left"
+                    onClick={() => onOpenRecord(lot.recordId)}
+                  >
+                    <span className="record-id">
+                      {lotTitleText(lot.lotNo, lot.colorLabel, lot.denier)}
+                    </span>
+                  </button>
+                </div>
               </RegisterCardHeader>
               <RegisterCardFacts
                 facts={[
-                  fmtDay(row.date),
-                  row.financialYear || financialYearLabel(row.date),
-                  row.orderNo || null,
-                  row.totalCones > 0 ? `${fmtInt(row.totalCones)} cones` : null,
-                  jobWorkSendPendingKg(row) > 0
-                    ? `${fmtKg(jobWorkSendPendingKg(row))} kg pending`
+                  lot.jobWorkerName,
+                  fmtDay(lot.date),
+                  lot.makeChallan && lot.challanNo
+                    ? lot.challanNo
+                    : NO_CHALLAN_LABEL,
+                  lotOrderSummary(lot.allocations),
+                  lot.hasReturn ? `Back ${formatReturnedQty(lot)}` : null,
+                  lot.rejectedCones > 0
+                    ? `${fmtInt(lot.rejectedCones)} rejected`
                     : null,
                 ]}
               />
               <RegisterCardActions
-                status={<Badge variant={status.variant}>{status.label}</Badge>}
-              >
-                <RegisterActions
-                  record={row.sendNo}
-                  actions={actionsFor(row)}
-                />
-              </RegisterCardActions>
-            </li>
-          );
-        })}
-      </ul>
-      {footer}
-    </>
-  );
-});
-
-/** Owns the wide send-table virtualizer so scrolling never re-renders the page. */
-const SendTableList = memo(function SendTableList({
-  records,
-  windowKey,
-  sort,
-  onSortChange,
-  actionsFor,
-  onOpen,
-  footer,
-}: {
-  records: readonly JobWorkSendRecord[];
-  windowKey: string;
-  sort: RegisterSort<JobWorkSendSortKey>;
-  onSortChange: (next: RegisterSort<JobWorkSendSortKey>) => void;
-  actionsFor: (row: JobWorkSendRecord) => readonly RegisterAction[];
-  onOpen: (row: JobWorkSendRecord) => void;
-  footer: ReactNode;
-}) {
-  const listRef = useRef<HTMLTableSectionElement | null>(null);
-  const tableWindow = useRegisterWindow(records, listRef, TABLE_ROW_ESTIMATE, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  return (
-    <RegisterTable
-      label="Job Work Challan records"
-      criteriaKey={windowKey}
-      footer={footer}
-    >
-      <table className="data-table">
-        <thead>
-          <tr>
-            <SortableHeading
-              column="sendNo"
-              sort={sort}
-              onSortChange={onSortChange}
-            >
-              Challan / Job worker
-            </SortableHeading>
-            {/* The status badge sits beside the record name, not at the
-                trailing edge: at a narrow container the table scrolls under
-                the pinned action column, and a badge travelling there would
-                be painted over mid-word at rest. */}
-            <th scope="col">Pending</th>
-            <SortableHeading
-              column="date"
-              sort={sort}
-              onSortChange={onSortChange}
-              className="register-col-date"
-            >
-              Date
-            </SortableHeading>
-            <th scope="col">Items / Cones</th>
-            <SortableHeading
-              column="netKg"
-              sort={sort}
-              onSortChange={onSortChange}
-              numeric
-              className="register-col-weight text-right"
-            >
-              Net kg
-            </SortableHeading>
-            <th scope="col" className="register-col-actions text-right">
-              Actions
-            </th>
-          </tr>
-        </thead>
-        <tbody ref={listRef}>
-          <RegisterWindowRows
-            items={tableItems}
-            colSpan={6}
-            renderRow={(virtualRow) => {
-              const row = records[virtualRow.index];
-              if (!row) return null;
-              const status = sendStatus(row);
-              return (
-                <tr
-                  key={row.id}
-                  data-index={virtualRow.index}
-                  data-opens-record=""
-                  data-last={
-                    virtualRow.index === records.length - 1 ? "" : undefined
-                  }
-                  ref={tableWindow.measureElement}
-                >
-                  <td>
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        className="record-link"
-                        aria-label={`Details for ${row.sendNo}`}
-                        onPointerEnter={preloadJobWorkSendDetails}
-                        onFocus={preloadJobWorkSendDetails}
-                        onClick={() => onOpen(row)}
-                      >
-                        <span className="record-id">{row.sendNo}</span> ·{" "}
-                        {row.jobWorkerName}
-                      </button>
-                      {row.orderNo && (
-                        <div className="table-secondary">
-                          Order {row.orderNo}
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                  <td>
-                    <Badge variant={status.variant}>{status.label}</Badge>
-                  </td>
-                  <td className="whitespace-nowrap tabular-nums text-muted-foreground">
-                    <div>{fmtDay(row.date)}</div>
-                    <div className="table-secondary">
-                      {row.financialYear || financialYearLabel(row.date)}
-                    </div>
-                  </td>
-                  <td className="tabular-nums">
-                    {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
-                    <div className="table-secondary">
-                      {fmtInt(row.totalCones)} cones
-                    </div>
-                  </td>
-                  <td className="text-right font-semibold tabular-nums text-foreground">
-                    {fmtKg(row.totalNetKg)}
-                    <div className="table-secondary font-normal whitespace-nowrap">
-                      {fmtKg(jobWorkSendPendingKg(row))} kg pending
-                    </div>
-                  </td>
-                  <td className="register-col-actions" data-actions="">
-                    <div className="register-row-actions">
-                      <RegisterActions
-                        record={row.sendNo}
-                        actions={actionsFor(row)}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              );
-            }}
-          />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={6} />
-        </tbody>
-      </table>
-    </RegisterTable>
-  );
-});
-
-/** Owns the phone receive-card virtualizer so scrolling never re-renders the page. */
-const ReceiveCardList = memo(function ReceiveCardList({
-  records,
-  windowKey,
-  actionsFor,
-  onOpen,
-  footer,
-}: {
-  records: readonly JobWorkReceiveRecord[];
-  windowKey: string;
-  actionsFor: (row: JobWorkReceiveRecord) => readonly RegisterAction[];
-  onOpen: (row: JobWorkReceiveRecord) => void;
-  footer: ReactNode;
-}) {
-  const listRef = useRef<HTMLUListElement | null>(null);
-  const cardsWindow = useRegisterWindow(records, listRef, 132, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const cardsItems = cardsWindow.getVirtualItems();
-  const cardsHeight = cardsWindow.getTotalSize();
-  return (
-    <>
-      <ul
-        ref={listRef}
-        className="receipt-cards register-virtual-list"
-        style={{ height: cardsHeight }}
-      >
-        {cardsItems.map((virtualRow) => {
-          const row = records[virtualRow.index];
-          if (!row) return null;
-          return (
-            <li
-              key={row.id}
-              data-index={virtualRow.index}
-              data-last={
-                virtualRow.index === records.length - 1 ? "" : undefined
-              }
-              ref={cardsWindow.measureElement}
-              className="receipt-card"
-              style={{ transform: `translateY(${virtualRow.start}px)` }}
-            >
-              <RegisterCardHeader
-                quantity={
-                  <div className="receipt-weight">
-                    <span className="receipt-weight-value">
-                      {fmtKg(row.totalGoodKg)}
-                      <span className="receipt-weight-unit">kg</span>
-                    </span>
-                    <p className="receipt-weight-stock">
-                      {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
-                    </p>
-                  </div>
+                status={
+                  showStateBadge || lot.state === "partial" ? (
+                    <Badge variant={badge.variant}>{badge.label}</Badge>
+                  ) : (
+                    <span aria-hidden />
+                  )
                 }
               >
-                <button
-                  type="button"
-                  className="receipt-title text-left"
-                  aria-label={`Details for ${row.receiveNo}`}
-                  onPointerEnter={preloadJobWorkReceiveDetails}
-                  onFocus={preloadJobWorkReceiveDetails}
-                  onClick={() => onOpen(row)}
-                >
-                  <span className="record-id">{row.receiveNo}</span> ·{" "}
-                  {row.jobWorkerName}
-                </button>
-              </RegisterCardHeader>
-              <RegisterCardFacts
-                facts={[
-                  fmtDay(row.date),
-                  row.financialYear || financialYearLabel(row.date),
-                  row.workerChallanNo ? `Worker ${row.workerChallanNo}` : null,
-                  row.orderNo || null,
-                  row.totalCones > 0 ? `${fmtInt(row.totalCones)} cones` : null,
-                  row.totalRejectKg > 0
-                    ? `${fmtKg(row.totalRejectKg)} kg reject`
-                    : null,
-                ]}
-              />
-              <RegisterCardActions>
+                {isOpen ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onMarkReturned(lot)}
+                  >
+                    Mark returned
+                  </Button>
+                ) : isUnassigned ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onAssign(lot)}
+                  >
+                    Assign to order
+                  </Button>
+                ) : null}
                 <RegisterActions
-                  record={row.receiveNo}
-                  actions={actionsFor(row)}
+                  record={lotLabel(lot.lotNo)}
+                  actions={actionsFor(lot)}
                 />
               </RegisterCardActions>
             </li>
@@ -669,1426 +730,935 @@ const ReceiveCardList = memo(function ReceiveCardList({
   );
 });
 
-/** Owns the wide receive-table virtualizer so scrolling never re-renders the page. */
-const ReceiveTableList = memo(function ReceiveTableList({
-  records,
-  windowKey,
-  sort,
-  onSortChange,
-  actionsFor,
-  onOpen,
-  footer,
+function RejectedListSection({
+  rejects,
+  loading,
+  error,
+  onRetry,
+  selectedIds,
+  onToggle,
+  onSendRedye,
+  onRemove,
 }: {
-  records: readonly JobWorkReceiveRecord[];
-  windowKey: string;
-  sort: RegisterSort<JobWorkReceiveSortKey>;
-  onSortChange: (next: RegisterSort<JobWorkReceiveSortKey>) => void;
-  actionsFor: (row: JobWorkReceiveRecord) => readonly RegisterAction[];
-  onOpen: (row: JobWorkReceiveRecord) => void;
-  footer: ReactNode;
+  rejects: readonly JobWorkRejectItem[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  selectedIds: ReadonlySet<string>;
+  onToggle: (lotId: string) => void;
+  onSendRedye: () => void;
+  onRemove: (item: JobWorkRejectItem) => void;
 }) {
-  const listRef = useRef<HTMLTableSectionElement | null>(null);
-  const tableWindow = useRegisterWindow(records, listRef, TABLE_ROW_ESTIMATE, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  return (
-    <RegisterTable
-      label="Job work receive records"
-      criteriaKey={windowKey}
-      footer={footer}
-    >
-      <table className="data-table">
-        <thead>
-          <tr>
-            <SortableHeading
-              column="receiveNo"
-              sort={sort}
-              onSortChange={onSortChange}
-            >
-              Receive / Job worker
-            </SortableHeading>
-            <SortableHeading
-              column="date"
-              sort={sort}
-              onSortChange={onSortChange}
-              className="register-col-date"
-            >
-              Date
-            </SortableHeading>
-            <th scope="col">Items / Cones</th>
-            <SortableHeading
-              column="netKg"
-              sort={sort}
-              onSortChange={onSortChange}
-              numeric
-              className="register-col-weight text-right"
-            >
-              Good kg
-            </SortableHeading>
-            <th scope="col" className="register-col-actions text-right">
-              Actions
-            </th>
-          </tr>
-        </thead>
-        <tbody ref={listRef}>
-          <RegisterWindowRows
-            items={tableItems}
-            colSpan={5}
-            renderRow={(virtualRow) => {
-              const row = records[virtualRow.index];
-              if (!row) return null;
-              return (
-                <tr
-                  key={row.id}
-                  data-index={virtualRow.index}
-                  data-opens-record=""
-                  data-last={
-                    virtualRow.index === records.length - 1 ? "" : undefined
-                  }
-                  ref={tableWindow.measureElement}
-                >
-                  <td>
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        className="record-link"
-                        aria-label={`Details for ${row.receiveNo}`}
-                        onPointerEnter={preloadJobWorkReceiveDetails}
-                        onFocus={preloadJobWorkReceiveDetails}
-                        onClick={() => onOpen(row)}
-                      >
-                        <span className="record-id">{row.receiveNo}</span> ·{" "}
-                        {row.jobWorkerName}
-                      </button>
-                      {(row.orderNo || row.workerChallanNo) && (
-                        <div className="table-secondary">
-                          {[
-                            row.orderNo ? `Order ${row.orderNo}` : null,
-                            row.workerChallanNo
-                              ? `Worker ${row.workerChallanNo}`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap tabular-nums text-muted-foreground">
-                    <div>{fmtDay(row.date)}</div>
-                    <div className="table-secondary">
-                      {row.financialYear || financialYearLabel(row.date)}
-                    </div>
-                  </td>
-                  <td className="tabular-nums">
-                    {row.totalRows} {row.totalRows === 1 ? "row" : "rows"}
-                    <div className="table-secondary">
-                      {fmtInt(row.totalCones)} cones
-                    </div>
-                  </td>
-                  <td className="text-right font-semibold tabular-nums text-foreground">
-                    {fmtKg(row.totalGoodKg)}
-                    <div className="table-secondary font-normal whitespace-nowrap">
-                      {fmtKg(row.totalRejectKg)} kg reject
-                    </div>
-                  </td>
-                  <td className="register-col-actions" data-actions="">
-                    <div className="register-row-actions">
-                      <RegisterActions
-                        record={row.receiveNo}
-                        actions={actionsFor(row)}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              );
-            }}
-          />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
-        </tbody>
-      </table>
-    </RegisterTable>
+  const selectedTotal = useMemo(
+    () =>
+      rejects
+        .filter((item) => selectedIds.has(item.lotId))
+        .reduce((sum, item) => sum + item.availableCones, 0),
+    [rejects, selectedIds],
   );
-});
+
+  if (error) {
+    return (
+      <ScreenNotice
+        tone="error"
+        action={
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      >
+        {error}
+      </ScreenNotice>
+    );
+  }
+  if (loading) {
+    return <Skeleton className="h-28 w-full rounded-(--radius-surface)" />;
+  }
+  if (!rejects.length) {
+    return (
+      <Empty className="register-empty">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Repeat aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>No rejected cones</EmptyTitle>
+          <EmptyDescription>
+            Cones marked rejected on a return show up here ready to combine and
+            send for re-dyeing.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+
+  return (
+    <div className="grid gap-(--space-3)">
+      {selectedIds.size > 0 && (
+        <div className="jw-bulk-bar" role="status">
+          <span className="jw-bulk-count">
+            {fmtInt(selectedTotal)} cones selected
+          </span>
+          <div className="jw-bulk-actions">
+            <Button type="button" size="sm" onClick={onSendRedye}>
+              <Repeat aria-hidden />
+              Send for re-dyeing
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <ul className="jw-reject-list" aria-label="Rejected cones">
+        {rejects.map((item) => {
+          const checked = selectedIds.has(item.lotId);
+          return (
+            <li
+              key={item.lotId}
+              className="jw-reject-row"
+              data-selected={checked ? "true" : undefined}
+            >
+              <label className="jw-reject-check">
+                <Checkbox
+                  checked={checked}
+                  onChange={() => onToggle(item.lotId)}
+                />
+                <div className="jw-reject-info">
+                  <div className="jw-reject-title">
+                    {lotTitleText(item.lotNo, item.colorLabel, item.denier)}
+                  </div>
+                  <div className="jw-reject-meta">
+                    {item.jobWorkerName} · {fmtDay(item.date)}
+                    {item.allocations.length
+                      ? ` · ${lotOrderSummary(item.allocations)}`
+                      : " · No order"}
+                  </div>
+                </div>
+              </label>
+              <div className="jw-reject-end">
+                <span className="jw-reject-count">
+                  {fmtInt(item.availableCones)} rejected
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRemove(item)}
+                >
+                  <Trash aria-hidden />
+                  Remove
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function JobWorkEditLayer({
+  companyId,
+  recordId,
+  onBack,
+  onSaved,
+}: {
+  companyId: string;
+  recordId: string;
+  onBack: () => void;
+  onSaved: () => void;
+}) {
+  const account = useAuth((state) => registerAccountKey(state.user));
+  const detailQuery = useQuery({
+    ...jobWorkRecordDetailQuery(account, companyId, recordId),
+    enabled: Boolean(account && companyId && recordId),
+  });
+  if (detailQuery.isPending) {
+    return (
+      <WorkLayerSkeleton width="wide" title="Edit job work" onBack={onBack} />
+    );
+  }
+  if (detailQuery.isError || !detailQuery.data) {
+    return (
+      <WorkPage
+        id="job-work-edit-error"
+        width="compact"
+        title="Edit job work"
+        onBack={onBack}
+      >
+        <ScreenNotice tone="error">
+          {friendlyError(
+            detailQuery.error,
+            "This job work record could not be loaded.",
+          )}
+        </ScreenNotice>
+      </WorkPage>
+    );
+  }
+  return (
+    <JobWorkForm
+      companyId={companyId}
+      initialRecord={detailQuery.data.record}
+      lotStates={detailQuery.data.lotStates}
+      onBack={onBack}
+      onSaved={onSaved}
+    />
+  );
+}
 
 export function JobWorkPage() {
+  const phone = useFormFactor();
+  const user = useAuth((state) => state.user);
+  const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
-  const noCompany = companiesLoaded && !companyId;
-  const parties = useMasters((state) => state.parties);
-  const phone = useFormFactor();
-  const wide = useWideLayout();
-  const { confirm, dialog } = useConfirm();
-  const closeSend = useCloseJobWorkSend(companyId ?? "");
+
   const [params, setParams] = useLiveSearchParams();
-  const tab = tabFromParams(params);
   const layers = useMemo(
     () => jobWorkLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],
   );
-  const { appendLayer, closeLayers } = useWorkLayers(jobWorkLayers, setParams);
-  const [newPrefill, setNewPrefill] = useState<{
-    orderId: string | null;
-    sendId: string | null;
-  }>({ orderId: null, sendId: null });
+  const { appendLayer, closeLayers, replaceLayers } = useWorkLayers(
+    jobWorkLayers,
+    setParams,
+  );
+  const push = appendLayer;
+  const pop = useCallback(
+    () => closeLayers(Math.max(0, layers.length - 1)),
+    [closeLayers, layers.length],
+  );
+  const replace = useCallback(
+    (next: JobWorkLayer) => replaceLayers([next]),
+    [replaceLayers],
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   useWorkLayerMemory(rootRef, layers.length);
-  // Wide Challan series is a dialog over the register, so the page behind
-  // stays painted and only stops answering pointers and keys.
-  const seriesOverlay =
-    wide && layers.length === 1 && layers[0].kind === "series";
 
-  const [sendSearch, setSendSearch] = useState("");
-  const [sendFilters, setSendFilters] =
-    useState<SendFilters>(EMPTY_SEND_FILTERS);
-  const [sendSort, setSendSort] =
-    useState<RegisterSort<JobWorkSendSortKey>>(DEFAULT_SEND_SORT);
-  const [receiveSearch, setReceiveSearch] = useState("");
-  const [receiveFilters, setReceiveFilters] = useState<ReceiveFilters>(
-    EMPTY_RECEIVE_FILTERS,
-  );
-  const [receiveSort, setReceiveSort] =
-    useState<RegisterSort<JobWorkReceiveSortKey>>(DEFAULT_RECEIVE_SORT);
+  // Capture handoff query params (`rows=` and `redye=`) before cleaning URL.
+  const [handoffRows, setHandoffRows] = useState<string[]>([]);
+  const [handoffRedye, setHandoffRedye] = useState<RedyeSelection[]>([]);
 
-  const sendSearchDebounced = useDebouncedValue(sendSearch);
-  const receiveSearchDebounced = useDebouncedValue(receiveSearch);
-  const sendPeriodBounds = useMemo(
-    () => registerPeriodBounds(sendFilters.period),
-    [sendFilters.period],
-  );
-  const receivePeriodBounds = useMemo(
-    () => registerPeriodBounds(receiveFilters.period),
-    [receiveFilters.period],
-  );
-
-  const sendCriteria = useMemo(
-    () => ({
-      q: sendSearchDebounced.trim().slice(0, 1000) || undefined,
-      first: sendPeriodBounds?.first,
-      last: sendPeriodBounds?.last,
-      jobWorker: sendFilters.jobWorker || undefined,
-      pendingOnly: sendFilters.pendingOnly === "yes" ? true : undefined,
-      sort: sendSort.key,
-      direction: sendSort.direction,
-    }),
-    [
-      sendSearchDebounced,
-      sendPeriodBounds?.first,
-      sendPeriodBounds?.last,
-      sendFilters.jobWorker,
-      sendFilters.pendingOnly,
-      sendSort.key,
-      sendSort.direction,
-    ],
-  );
-  const receiveCriteria = useMemo(
-    () => ({
-      q: receiveSearchDebounced.trim().slice(0, 1000) || undefined,
-      first: receivePeriodBounds?.first,
-      last: receivePeriodBounds?.last,
-      jobWorker: receiveFilters.jobWorker || undefined,
-      sort: receiveSort.key,
-      direction: receiveSort.direction,
-    }),
-    [
-      receiveSearchDebounced,
-      receivePeriodBounds?.first,
-      receivePeriodBounds?.last,
-      receiveFilters.jobWorker,
-      receiveSort.key,
-      receiveSort.direction,
-    ],
-  );
-
-  const sendQuery = useOperationRegister(
-    "job_work_send",
-    tab === "sent" ? companyId : null,
-    sendCriteria,
-  );
-  const receiveQuery = useOperationRegister(
-    "job_work_receive",
-    tab === "received" ? companyId : null,
-    receiveCriteria,
-  );
-  const topLayer = layers[layers.length - 1];
-  const activeReceiveViewId =
-    tab === "received" && topLayer?.kind === "view" ? topLayer.id : null;
-  const receiveDetailQuery = useOperationRecord(
-    "job_work_receive",
-    activeReceiveViewId ? companyId : null,
-    activeReceiveViewId,
-  );
-
-  const sendPages = useMemo(
-    () => sendQuery.data?.pages ?? [],
-    [sendQuery.data?.pages],
-  );
-  const receivePages = useMemo(
-    () => receiveQuery.data?.pages ?? [],
-    [receiveQuery.data?.pages],
-  );
-  const sendRecords = useMemo(
-    () => sendPages.flatMap((page) => page.records),
-    [sendPages],
-  );
-  const receiveRecords = useMemo(
-    () => receivePages.flatMap((page) => page.records),
-    [receivePages],
-  );
-  const sendSummary = sendPages[0]?.summary;
-  const receiveSummary = receivePages[0]?.summary;
-  const activeRecords = tab === "sent" ? sendRecords : receiveRecords;
-  const activeQuery = tab === "sent" ? sendQuery : receiveQuery;
-
-  const workerOptions = useMemo(
-    () => jobWorkerFilterOptions(parties),
-    [parties],
-  );
-
-  // A deep `?record` link opens the record's page as the top work layer.
   useEffect(() => {
-    const record = params.get("record");
-    if (!record || !isWorkLayerId(record)) return;
+    const rawRows = params.get("rows");
+    const rawRedye = params.get("redye");
+    if (!rawRows && !rawRedye) return;
+    if (rawRows) setHandoffRows(parseRowsParam(rawRows));
+    if (rawRedye) setHandoffRedye(parseRedyeParam(rawRedye));
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        next.delete("record");
-        const stack = jobWorkLayers.parse(next.get(WORK_LAYER_PARAM));
-        if (
-          stack.some(
-            (layer) =>
-              layer.kind !== "new" &&
-              layer.kind !== "series" &&
-              layer.id === record,
-          )
-        )
-          return next;
-        return jobWorkLayers.withLayers(next, [
-          ...stack,
-          { kind: "view", id: record },
-        ]);
+        next.delete("rows");
+        next.delete("redye");
+        if (!next.get(WORK_LAYER_PARAM)) {
+          next.set(WORK_LAYER_PARAM, "new");
+        }
+        return next;
       },
       { replace: true },
     );
   }, [params, setParams]);
 
-  // The new-entry form captures its link prefill on mount; keep the values
-  // for the lazy form and drop them from the address so a later New send or
-  // receive starts clean.
-  useEffect(() => {
-    if (!params.has("orderId") && !params.has("sendId")) return;
-    if (!layers.some((layer) => layer.kind === "new")) return;
-    setNewPrefill({
-      orderId: params.get("orderId"),
-      sendId: params.get("sendId"),
-    });
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("orderId");
-        next.delete("sendId");
-        return next;
-      },
-      { replace: true },
-    );
-  }, [layers, params, setParams]);
-
-  useEffect(() => {
-    if (layers.some((layer) => layer.kind === "new")) return;
-    setNewPrefill({ orderId: null, sendId: null });
-  }, [layers]);
-
-  const resetCompanyRef = useRef(companyId);
-  useEffect(() => {
-    const previous = resetCompanyRef.current;
-    if (previous === companyId) return;
-    resetCompanyRef.current = companyId;
-    if (!previous) return;
-    setSendSearch("");
-    setSendFilters(EMPTY_SEND_FILTERS);
-    setSendSort(DEFAULT_SEND_SORT);
-    setReceiveSearch("");
-    setReceiveFilters(EMPTY_RECEIVE_FILTERS);
-    setReceiveSort(DEFAULT_RECEIVE_SORT);
-  }, [companyId]);
-
-  const switchTab = (next: JobWorkTab) => {
-    setParams((current) => {
-      const value = new URLSearchParams(current);
-      if (next === "sent") value.delete("tab");
-      else value.set("tab", next);
-      value.delete(WORK_LAYER_PARAM);
-      value.delete("record");
-      value.delete("orderId");
-      value.delete("sendId");
-      return value;
-    });
-  };
-
-  const clearSendPrefills = () => {
-    if (!["orderId", "sendId"].some((key) => params.has(key))) return;
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.delete("orderId");
-        next.delete("sendId");
-        return next;
-      },
-      { replace: true },
-    );
-  };
-
-  const registerSectionRef = useRef<HTMLElement>(null);
-  const { recoverRowFocus } = useRowFocusRecovery<{ id: string }>(
-    activeRecords,
-    registerSectionRef,
-    {
-      paused: layers.length > 0,
-    },
+  const [filter, setFilter] = useState<LotFilter>("out");
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search).trim();
+  const [selectedLotIds, setSelectedLotIds] = useState<Set<string>>(new Set());
+  const [selectedRejectIds, setSelectedRejectIds] = useState<Set<string>>(
+    new Set(),
   );
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [returnSheetLotIds, setReturnSheetLotIds] = useState<string[] | null>(
+    null,
+  );
+  const [assignLot, setAssignLot] = useState<JobWorkLotStateRecord | null>(
+    null,
+  );
+  const [removeRejectItem, setRemoveRejectItem] =
+    useState<JobWorkRejectItem | null>(null);
+  const oneTapReturn = useMarkReturned(companyId ?? "");
+  const [editSeed, setEditSeed] = useState<{
+    record: JobWorkRecord;
+    lotStates: JobWorkLotStateRecord[];
+  } | null>(null);
 
-  const serverEnd = (
+  const queryState: "out" | "returned" | "all" =
+    filter === "rejected" ? "all" : filter;
+
+  const workersQuery = useQuery({
+    ...jobWorkWorkersQuery(account, companyId ?? ""),
+    enabled: Boolean(account && companyId),
+  });
+
+  const rejectsQuery = useQuery({
+    ...jobWorkRejectsQuery(account, companyId ?? ""),
+    enabled: Boolean(account && companyId),
+  });
+
+  const lotsCriteria = useMemo(
+    () => ({
+      company: companyId ?? "",
+      worker: selectedWorkerId ?? undefined,
+      state: queryState,
+      unassigned: false,
+      q: debouncedSearch || undefined,
+    }),
+    [companyId, selectedWorkerId, queryState, debouncedSearch],
+  );
+
+  const lotsQuery = useInfiniteQuery({
+    ...jobWorkLotsQuery(account, lotsCriteria),
+    enabled: Boolean(account && companyId && filter !== "rejected"),
+  });
+
+  const lots = useMemo(
+    () => lotsQuery.data?.pages.flatMap((page) => page.lots) ?? [],
+    [lotsQuery.data],
+  );
+  const summary = lotsQuery.data?.pages.at(-1)?.summary;
+  const workers = useMemo(
+    () => workersQuery.data?.workers ?? [],
+    [workersQuery.data],
+  );
+  const rejects = useMemo(
+    () => rejectsQuery.data?.rejects ?? [],
+    [rejectsQuery.data],
+  );
+
+  const clearSelection = useCallback(() => {
+    setSelectedLotIds(new Set());
+  }, []);
+
+  const toggleLotSelection = useCallback((id: string) => {
+    setSelectedLotIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleAllOpenLots = useCallback(() => {
+    const openIds = lots
+      .filter((lot) => lot.state !== "returned")
+      .map((lot) => lot.id);
+    setSelectedLotIds((prev) => {
+      if (openIds.length > 0 && openIds.every((id) => prev.has(id))) {
+        return new Set();
+      }
+      return new Set(openIds);
+    });
+  }, [lots]);
+
+  const toggleRejectSelection = useCallback((lotId: string) => {
+    setSelectedRejectIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(lotId)) next.delete(lotId);
+      else next.add(lotId);
+      return next;
+    });
+  }, []);
+
+  const handleSendRedye = useCallback(() => {
+    const picked = rejects
+      .filter((item) => selectedRejectIds.has(item.lotId))
+      .map((item) => ({ lotId: item.lotId, cones: item.availableCones }));
+    if (!picked.length) return;
+    setHandoffRows([]);
+    setHandoffRedye(picked);
+    setSelectedRejectIds(new Set());
+    push({ kind: "new" });
+  }, [rejects, selectedRejectIds, push]);
+
+  const handleReopenLot = useCallback(
+    async (lot: JobWorkLotStateRecord) => {
+      if (!companyId) return;
+      try {
+        await reopenJobWorkLot(companyId, lot.id);
+        await invalidateFlowQueries(companyId);
+        toast.success(`${lotLabel(lot.lotNo)} reopened`);
+      } catch (error) {
+        toast.error("Could not reopen lot", {
+          description: friendlyError(error),
+        });
+      }
+    },
+    [companyId],
+  );
+
+  const actionsFor = useCallback(
+    (lot: JobWorkLotStateRecord): readonly RegisterAction[] => {
+      const items: RegisterAction[] = [
+        {
+          label: "View record",
+          name: `View ${lotLabel(lot.lotNo)}`,
+          icon: Eye,
+          onSelect: () => push({ kind: "view", id: lot.recordId }),
+        },
+        {
+          label: "Edit record",
+          name: `Edit ${lotLabel(lot.lotNo)}`,
+          icon: PencilLine,
+          onSelect: () => {
+            setEditSeed(null);
+            push({ kind: "edit", id: lot.recordId });
+          },
+        },
+      ];
+      if (lot.state !== "returned") {
+        items.push({
+          label: "Mark returned",
+          name: `Mark ${lotLabel(lot.lotNo)} returned`,
+          icon: Check,
+          onSelect: () => {
+            void oneTapReturn.markReturned([lot.id], {
+              label: lotLabel(lot.lotNo),
+            });
+          },
+        });
+        items.push({
+          label: "Return with count",
+          name: `Return ${lotLabel(lot.lotNo)} with count`,
+          icon: PencilLine,
+          onSelect: () => setReturnSheetLotIds([lot.id]),
+        });
+      } else {
+        items.push({
+          label: "Reopen",
+          name: `Reopen ${lotLabel(lot.lotNo)}`,
+          icon: RotateCcw,
+          onSelect: () => void handleReopenLot(lot),
+        });
+      }
+      items.push({
+        label: lot.allocations.length
+          ? "Edit color / order"
+          : "Assign to order",
+        name: `Assign ${lotLabel(lot.lotNo)}`,
+        icon: Tag,
+        onSelect: () => setAssignLot(lot),
+      });
+      return items;
+    },
+    [push, handleReopenLot, oneTapReturn],
+  );
+
+  const openNewForm = useCallback(() => {
+    setHandoffRows([]);
+    setHandoffRedye([]);
+    push({ kind: "new" });
+  }, [push]);
+
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const windowKey = useMemo(
+    () =>
+      JSON.stringify([
+        companyId,
+        selectedWorkerId,
+        queryState,
+        debouncedSearch,
+      ]),
+    [companyId, selectedWorkerId, queryState, debouncedSearch],
+  );
+
+  const activeLayer = layers.at(-1) ?? null;
+
+  // Render active work layer (new send, view record, edit record, series).
+  if (activeLayer && companyId) {
+    if (activeLayer.kind === "new") {
+      return (
+        <LazyLoadBoundary
+          fallback={
+            <WorkPage
+              id="job-work-new-err"
+              width="wide"
+              title="New Job Work Challan"
+              onBack={pop}
+            >
+              <ScreenNotice tone="error">
+                This form could not load. Close it and try again.
+              </ScreenNotice>
+            </WorkPage>
+          }
+        >
+          <Suspense
+            fallback={
+              <WorkLayerSkeleton
+                width="wide"
+                title="New Job Work Challan"
+                onBack={pop}
+              />
+            }
+          >
+            <JobWorkForm
+              companyId={companyId}
+              orderRowIds={handoffRows}
+              redyeSelections={handoffRedye}
+              onBack={() => {
+                setHandoffRows([]);
+                setHandoffRedye([]);
+                pop();
+              }}
+              onSaved={() => {
+                setHandoffRows([]);
+                setHandoffRedye([]);
+                pop();
+              }}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
+      );
+    }
+    if (activeLayer.kind === "series") {
+      return (
+        <LazyLoadBoundary
+          fallback={
+            <WorkPage
+              id="series-err"
+              width="wide"
+              title="Challan series"
+              onBack={pop}
+            >
+              <ScreenNotice tone="error">
+                Could not load challan series.
+              </ScreenNotice>
+            </WorkPage>
+          }
+        >
+          <Suspense fallback={<ChallanSeriesWindowSkeleton />}>
+            <ChallanSeriesPage
+              companyId={companyId}
+              onBack={pop}
+              onSaved={pop}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
+      );
+    }
+    if (activeLayer.kind === "view") {
+      return (
+        <LazyLoadBoundary
+          fallback={
+            <WorkPage
+              id="job-work-view-err"
+              width="compact"
+              title="Job work"
+              onBack={pop}
+            >
+              <ScreenNotice tone="error">
+                This record could not load.
+              </ScreenNotice>
+            </WorkPage>
+          }
+        >
+          <Suspense
+            fallback={
+              <WorkLayerSkeleton
+                width="compact"
+                hasDescription
+                title="Job work"
+                onBack={pop}
+              />
+            }
+          >
+            <JobWorkDetails
+              companyId={companyId}
+              recordId={activeLayer.id}
+              onBack={pop}
+              onEdit={(record, lotStates) => {
+                setEditSeed({ record, lotStates });
+                push({ kind: "edit", id: record.id });
+              }}
+              onOpenRecord={(targetId) =>
+                replace({ kind: "view", id: targetId })
+              }
+              onDeleted={pop}
+            />
+          </Suspense>
+        </LazyLoadBoundary>
+      );
+    }
+    if (activeLayer.kind === "edit") {
+      const seeded = editSeed?.record.id === activeLayer.id ? editSeed : null;
+      return (
+        <LazyLoadBoundary
+          fallback={
+            <WorkPage
+              id="job-work-edit-err"
+              width="wide"
+              title="Edit job work"
+              onBack={pop}
+            >
+              <ScreenNotice tone="error">
+                This form could not load.
+              </ScreenNotice>
+            </WorkPage>
+          }
+        >
+          <Suspense
+            fallback={
+              <WorkLayerSkeleton
+                width="wide"
+                title="Edit job work"
+                onBack={pop}
+              />
+            }
+          >
+            {seeded ? (
+              <JobWorkForm
+                companyId={companyId}
+                initialRecord={seeded.record}
+                lotStates={seeded.lotStates}
+                onBack={pop}
+                onSaved={pop}
+              />
+            ) : (
+              <JobWorkEditLayer
+                companyId={companyId}
+                recordId={activeLayer.id}
+                onBack={pop}
+                onSaved={pop}
+              />
+            )}
+          </Suspense>
+        </LazyLoadBoundary>
+      );
+    }
+  }
+
+  const endFooter = (
     <RegisterServerEnd
       sentinelRef={sentinelRef}
-      active={Boolean(
-        activeQuery.hasNextPage &&
-        !activeQuery.isPlaceholderData &&
-        layers.length === 0,
-      )}
-      loading={activeQuery.isFetchingNextPage}
-      error={activeQuery.isFetchNextPageError ? activeQuery.error : null}
-      load={activeQuery.fetchNextPage}
-      shown={activeRecords.length}
-      total={
-        tab === "sent"
-          ? (sendSummary?.count ?? 0)
-          : (receiveSummary?.count ?? 0)
-      }
+      active={Boolean(lotsQuery.hasNextPage && lots.length > 0)}
+      loading={lotsQuery.isFetchingNextPage}
+      error={lotsQuery.isFetchNextPageError ? lotsQuery.error : null}
+      load={lotsQuery.fetchNextPage}
+      shown={lots.length}
+      total={summary?.count ?? lots.length}
     />
   );
 
-  const sendWindowKey = useMemo(
-    () => JSON.stringify(["send", companyId, sendCriteria]),
-    [companyId, sendCriteria],
-  );
-  const receiveWindowKey = useMemo(
-    () => JSON.stringify(["receive", companyId, receiveCriteria]),
-    [companyId, receiveCriteria],
-  );
-
-  const openSend = useCallback(
-    (row: JobWorkSendRecord) => appendLayer({ kind: "view", id: row.id }),
-    [appendLayer],
-  );
-  const openReceive = useCallback(
-    (row: JobWorkReceiveRecord) => appendLayer({ kind: "view", id: row.id }),
-    [appendLayer],
-  );
-
-  const printSend = useCallback((row: JobWorkSendRecord) => {
-    void printJobWorkSendSlip(row).catch((error: unknown) =>
-      toast.error("Could not print the slip", {
-        description: friendlyError(error),
-      }),
-    );
-  }, []);
-
-  const receiveBack = useCallback(
-    (row: JobWorkSendRecord) => {
-      setNewPrefill({ orderId: null, sendId: row.id });
-      setParams((current) => {
-        const next = new URLSearchParams(current);
-        next.set("tab", "received");
-        next.set(WORK_LAYER_PARAM, "new");
-        next.set("sendId", row.id);
-        // A receive-back starts a fresh form; drop any stale link prefill.
-        next.delete("orderId");
-        next.delete("record");
-        return next;
-      });
-    },
-    [setParams],
-  );
-
-  const deleteOperation = useCallback(
-    (
-      kind: "job_work_send" | "job_work_receive",
-      row: { id: string; revision: number },
-    ) => {
-      if (!companyId) return;
-      void confirm({
-        title: "Delete this job work entry?",
-        description:
-          "The entry moves to the Recycle bin and its linked order effects are reversed.",
-        confirmLabel: "Delete",
-        destructive: true,
-        onConfirm: async () => {
-          try {
-            await deleteOperationEntry(kind, companyId, row.id, row.revision);
-            recoverRowFocus(row.id);
-            void invalidateOperations(companyId).catch(() => undefined);
-            toast.success("Moved to the Recycle bin");
-            closeLayers(0);
-          } catch (error) {
-            toast.error("Could not delete the entry", {
-              description: friendlyError(error),
-            });
-            throw error;
-          }
-        },
-      });
-    },
-    [companyId, confirm, recoverRowFocus, closeLayers],
-  );
-
-  const setSendClosed = async (row: JobWorkSendRecord, closing: boolean) => {
-    try {
-      await closeSend.mutateAsync({
-        id: row.id,
-        input: { revision: row.revision, closed: closing },
-      });
-      toast.success(
-        closing ? "Job Work Challan closed" : "Job Work Challan reopened",
-        {
-          description: closing
-            ? "It stops asking for pending returns."
-            : "It asks for pending returns again.",
-        },
-      );
-    } catch (error) {
-      toast.error("Could not update the Job Work Challan", {
-        description: friendlyError(error),
-      });
-      throw error;
-    }
-  };
-  const toggleSendClosed = (row: JobWorkSendRecord) => {
-    const closing = !row.closedManually;
-    const pendingKg = jobWorkSendPendingKg(row);
-    if (pendingKg <= 0) {
-      void setSendClosed(row, closing).catch(() => undefined);
-      return;
-    }
-    void confirm({
-      title: `${closing ? "Close" : "Reopen"} ${row.sendNo}?`,
-      description: jobWorkSendPendingWarning(pendingKg, closing),
-      confirmLabel: closing
-        ? "Close Job Work Challan"
-        : "Reopen Job Work Challan",
-      onConfirm: () => setSendClosed(row, closing),
-    });
-  };
-  const sendActions = (row: JobWorkSendRecord): RegisterAction[] => [
-    {
-      label: "Receive back",
-      name: `Receive back ${row.sendNo}`,
-      icon: ArrowLeftRight,
-      onSelect: () => receiveBack(row),
-    },
-    {
-      label: "Print",
-      name: `Print Job Work Challan for ${row.sendNo}`,
-      icon: Printer,
-      title: "Print the Job Work Challan",
-      onSelect: () => printSend(row),
-    },
-    {
-      label: row.closedManually
-        ? "Reopen Job Work Challan"
-        : "Close Job Work Challan",
-      name: `${row.closedManually ? "Reopen" : "Close"} Job Work Challan ${row.sendNo}`,
-      icon: row.closedManually ? RotateCcw : CheckCircle2,
-      disabled: closeSend.isPending,
-      onSelect: () => toggleSendClosed(row),
-    },
-    {
-      label: "Delete",
-      name: `Delete ${row.sendNo}`,
-      icon: Trash,
-      destructive: true,
-      onSelect: () => deleteOperation("job_work_send", row),
-    },
-  ];
-  const receiveActions = (row: JobWorkReceiveRecord): RegisterAction[] => [
-    {
-      label: "Delete",
-      name: `Delete ${row.receiveNo}`,
-      icon: Trash,
-      destructive: true,
-      onSelect: () => deleteOperation("job_work_receive", row),
-    },
-  ];
-
-  const sendActiveFilters = [
-    ...(sendFilters.pendingOnly === "yes"
-      ? [
-          {
-            key: "pendingOnly",
-            label: "Pending only",
-            onRemove: () =>
-              setSendFilters((current) => ({ ...current, pendingOnly: "" })),
-          },
-        ]
-      : []),
-    ...(sendFilters.jobWorker
-      ? [
-          {
-            key: "jobWorker",
-            label: `Job worker: ${
-              workerOptions.find(
-                (option) => option.value === sendFilters.jobWorker,
-              )?.label ?? sendFilters.jobWorker
-            }`,
-            onRemove: () =>
-              setSendFilters((current) => ({ ...current, jobWorker: "" })),
-          },
-        ]
-      : []),
-    ...(registerPeriodActive(sendFilters.period)
-      ? [
-          {
-            key: "period",
-            label: `Date: ${registerPeriodLabel(sendFilters.period)}`,
-            onRemove: () =>
-              setSendFilters((current) => ({ ...current, period: "all" })),
-          },
-        ]
-      : []),
-  ];
-  const receiveActiveFilters = [
-    ...(receiveFilters.jobWorker
-      ? [
-          {
-            key: "jobWorker",
-            label: `Job worker: ${
-              workerOptions.find(
-                (option) => option.value === receiveFilters.jobWorker,
-              )?.label ?? receiveFilters.jobWorker
-            }`,
-            onRemove: () =>
-              setReceiveFilters((current) => ({ ...current, jobWorker: "" })),
-          },
-        ]
-      : []),
-    ...(registerPeriodActive(receiveFilters.period)
-      ? [
-          {
-            key: "period",
-            label: `Date: ${registerPeriodLabel(receiveFilters.period)}`,
-            onRemove: () =>
-              setReceiveFilters((current) => ({ ...current, period: "all" })),
-          },
-        ]
-      : []),
-  ];
-
-  const clearSendAll = () => {
-    setSendSearch("");
-    setSendFilters(EMPTY_SEND_FILTERS);
-  };
-  const clearReceiveAll = () => {
-    setReceiveSearch("");
-    setReceiveFilters(EMPTY_RECEIVE_FILTERS);
-  };
-
-  const preloadNewForm = () => {
-    void (tab === "sent" ? JobWorkSendForm : JobWorkReceiveForm)
-      .preload()
-      .catch(() => {});
-  };
-  const newLayer = () => {
-    setNewPrefill({ orderId: null, sendId: null });
-    clearSendPrefills();
-    appendLayer({ kind: "new" });
-  };
-
-  const activeSummary = tab === "sent" ? sendSummary : receiveSummary;
-  const totalSaved = activeSummary?.total ?? 0;
-  const pageActions = (
-    <>
-      <MoreMenu
-        label="More job work actions"
-        onPreload={prefetchChallanSeriesPage}
-        items={[
-          {
-            id: "series-settings",
-            label: "Challan series",
-            icon: Settings,
-            disabled: !companyId,
-            onSelect: () => appendLayer({ kind: "series" }),
-          },
-        ]}
-      />
-      <PagePrimaryAction
-        disabled={!companyId}
-        onClick={newLayer}
-        onPointerEnter={preloadNewForm}
-        onFocus={preloadNewForm}
-        icon={<Plus aria-hidden />}
-        label={
-          tab === "sent" ? "New Job Work Challan" : "Receive from job worker"
-        }
-      />
-    </>
-  );
-  const sectionSwitch = (
-    <div
-      className="section-chips register-section-chips"
-      role="group"
-      aria-label="Job work section"
-    >
-      <button
-        type="button"
-        className="section-chip"
-        aria-pressed={tab === "sent"}
-        onClick={() => switchTab("sent")}
-      >
-        <span>Sent</span>
-      </button>
-      <button
-        type="button"
-        className="section-chip"
-        aria-pressed={tab === "received"}
-        onClick={() => switchTab("received")}
-      >
-        <span>Received</span>
-      </button>
-    </div>
-  );
+  const openCount = (summary?.outCount ?? 0) + (summary?.partialCount ?? 0);
+  const returnedCount = summary?.returnedCount ?? 0;
+  const totalLots = summary?.total ?? 0;
 
   return (
-    <>
-      {dialog}
-      <div
-        ref={rootRef}
-        hidden={layers.length > 0 && !seriesOverlay}
-        inert={layers.length > 0}
-        aria-hidden={layers.length > 0 ? "true" : undefined}
-        className="work-page-host"
-      >
-        <PageLayout>
-          <PageHeader
-            title="Job work"
-            action={wide ? undefined : pageActions}
-          />
-
-          {tab === "sent" ? (
-            <>
-              <MetricStrip
-                className="register-summary"
-                label="Send summary"
-                filtered={Boolean(
-                  sendSearch.trim() || sendActiveFilters.length,
-                )}
-                pending={sendQuery.isPlaceholderData}
-                metrics={[
+    <div ref={rootRef}>
+      <PageLayout width="wide">
+        <PageHeader
+          title="Job work"
+          action={
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <MoreMenu
+                label="More job work actions"
+                items={[
                   {
-                    label: "Total net",
-                    value: companyId
-                      ? sendSummary
-                        ? fmtKg(sendSummary.totalNetKg)
-                        : sendQuery.isError
-                          ? "-"
-                          : undefined
-                      : fmtKg(0),
-                    unit:
-                      companyId && sendQuery.isError && !sendSummary
-                        ? undefined
-                        : "kg",
-                  },
-                  {
-                    label: "Pending",
-                    value: companyId
-                      ? sendSummary
-                        ? fmtKg(sendSummary.pendingKg)
-                        : sendQuery.isError
-                          ? "-"
-                          : undefined
-                      : fmtKg(0),
-                    unit:
-                      companyId && sendQuery.isError && !sendSummary
-                        ? undefined
-                        : "kg",
-                  },
-                  {
-                    label: "Saved sends",
-                    singular: "Saved send",
-                    value: companyId
-                      ? sendSummary
-                        ? fmtInt(sendSummary.count)
-                        : sendQuery.isError
-                          ? "-"
-                          : undefined
-                      : "0",
+                    id: "series",
+                    label: "Challan series",
+                    icon: Settings,
+                    onSelect: () => push({ kind: "series" }),
                   },
                 ]}
               />
-
-              <section ref={registerSectionRef} className="register-section">
-                <RegisterToolbar
-                  loading={sendQuery.isPending && !sendQuery.isError}
-                  srOnlyTitle
-                  title="Sent to job workers"
-                  count={
-                    companyId && sendSummary
-                      ? sendSummary.count
-                      : sendQuery.isError
-                        ? 0
-                        : undefined
-                  }
-                  total={
-                    companyId && sendSummary
-                      ? sendSummary.total
-                      : sendQuery.isError
-                        ? 0
-                        : undefined
-                  }
-                  search={sendSearch}
-                  onSearchChange={setSendSearch}
-                  searchLabel="Search job work challans"
-                  placeholder="Search challan no, worker or lot"
-                  sort={sendSort}
-                  sortOptions={SEND_SORT_OPTIONS}
-                  onSortChange={setSendSort}
-                  filters={sendActiveFilters}
-                  onClearFilters={() => setSendFilters(EMPTY_SEND_FILTERS)}
-                  onClearAll={clearSendAll}
-                  actions={wide ? pageActions : undefined}
-                >
-                  <RegisterFilterField
-                    label="Job worker"
-                    value={sendFilters.jobWorker}
-                    options={workerOptions}
-                    onChange={(jobWorker) =>
-                      setSendFilters((current) => ({ ...current, jobWorker }))
-                    }
-                  />
-                  <RegisterFilterField
-                    label="Pending"
-                    value={sendFilters.pendingOnly}
-                    options={PENDING_OPTIONS}
-                    onChange={(value) =>
-                      setSendFilters((current) => ({
-                        ...current,
-                        pendingOnly: value === "yes" ? "yes" : "",
-                      }))
-                    }
-                  />
-                  <RegisterPeriodFilterField
-                    label="Send date"
-                    value={sendFilters.period}
-                    onChange={(period) =>
-                      setSendFilters((current) => ({ ...current, period }))
-                    }
-                  />
-                </RegisterToolbar>
-
-                {sectionSwitch}
-
-                <RegisterCard>
-                  {companyId && sendQuery.isError ? (
-                    <div className="m-3 md:m-4">
-                      <ScreenNotice
-                        tone="error"
-                        action={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void sendQuery.refetch()}
-                          >
-                            Try again
-                          </Button>
-                        }
-                      >
-                        Could not load the send register. Check your connection
-                        and try again.
-                      </ScreenNotice>
-                    </div>
-                  ) : companyId && sendQuery.isPending ? (
-                    <DelayedSkeleton
-                      reserve={
-                        <div className="register-loading-reserve" aria-hidden />
-                      }
-                    >
-                      <RegisterRowsSkeleton
-                        kind="jobWorkSend"
-                        rows={3}
-                        label="Loading Job Work Challans…"
-                      />
-                    </DelayedSkeleton>
-                  ) : !companyId || totalSaved === 0 ? (
-                    <Empty className="register-empty">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          {noCompany ? (
-                            <Building2 aria-hidden />
-                          ) : (
-                            <Repeat aria-hidden />
-                          )}
-                        </EmptyMedia>
-                        <EmptyTitle>
-                          {noCompany
-                            ? "Add a company first"
-                            : companyId
-                              ? "No Job Work Challans yet"
-                              : "Choose a company first"}
-                        </EmptyTitle>
-                        {(!companyId || noCompany) && (
-                          <EmptyDescription>
-                            {noCompany
-                              ? "Job work records and their numbers belong to one company."
-                              : "Job work records and their numbers belong to one company. Choose it from the company switcher."}
-                          </EmptyDescription>
-                        )}
-                      </EmptyHeader>
-                      {noCompany && (
-                        <EmptyContent>
-                          <Button
-                            nativeButton={false}
-                            render={<Link to="/masters?list=company" />}
-                          >
-                            Add company
-                          </Button>
-                        </EmptyContent>
-                      )}
-                    </Empty>
-                  ) : sendRecords.length === 0 ? (
-                    <RegisterNoMatches onClear={clearSendAll} />
-                  ) : phone ? (
-                    <SendCardList
-                      records={sendRecords}
-                      windowKey={sendWindowKey}
-                      actionsFor={sendActions}
-                      onOpen={openSend}
-                      footer={serverEnd}
-                    />
-                  ) : (
-                    <SendTableList
-                      records={sendRecords}
-                      windowKey={sendWindowKey}
-                      sort={sendSort}
-                      onSortChange={setSendSort}
-                      actionsFor={sendActions}
-                      onOpen={openSend}
-                      footer={serverEnd}
-                    />
-                  )}
-                </RegisterCard>
-              </section>
-            </>
-          ) : (
-            <>
-              <MetricStrip
-                className="register-summary"
-                label="Receive summary"
-                filtered={Boolean(
-                  receiveSearch.trim() || receiveActiveFilters.length,
-                )}
-                pending={receiveQuery.isPlaceholderData}
-                metrics={[
-                  {
-                    label: "Good kg",
-                    value: companyId
-                      ? receiveSummary
-                        ? fmtKg(receiveSummary.totalGoodKg)
-                        : receiveQuery.isError
-                          ? "-"
-                          : undefined
-                      : fmtKg(0),
-                    unit:
-                      companyId && receiveQuery.isError && !receiveSummary
-                        ? undefined
-                        : "kg",
-                  },
-                  {
-                    label: "Reject kg",
-                    value: companyId
-                      ? receiveSummary
-                        ? fmtKg(receiveSummary.totalRejectKg)
-                        : receiveQuery.isError
-                          ? "-"
-                          : undefined
-                      : fmtKg(0),
-                    unit:
-                      companyId && receiveQuery.isError && !receiveSummary
-                        ? undefined
-                        : "kg",
-                  },
-                  {
-                    label: "Saved receives",
-                    singular: "Saved receive",
-                    value: companyId
-                      ? receiveSummary
-                        ? fmtInt(receiveSummary.count)
-                        : receiveQuery.isError
-                          ? "-"
-                          : undefined
-                      : "0",
-                  },
-                ]}
+              <PagePrimaryAction
+                type="button"
+                icon={<Plus aria-hidden />}
+                label={phone ? "New challan" : "New Job Work Challan"}
+                onClick={openNewForm}
+                disabled={!companyId}
               />
+            </div>
+          }
+        />
 
-              <section ref={registerSectionRef} className="register-section">
-                <RegisterToolbar
-                  loading={receiveQuery.isPending && !receiveQuery.isError}
-                  srOnlyTitle
-                  title="Received from job workers"
-                  count={
-                    companyId && receiveSummary
-                      ? receiveSummary.count
-                      : receiveQuery.isError
-                        ? 0
-                        : undefined
-                  }
-                  total={
-                    companyId && receiveSummary
-                      ? receiveSummary.total
-                      : receiveQuery.isError
-                        ? 0
-                        : undefined
-                  }
-                  search={receiveSearch}
-                  onSearchChange={setReceiveSearch}
-                  searchLabel="Search job work receives"
-                  placeholder="Search receive no, worker or lot"
-                  sort={receiveSort}
-                  sortOptions={RECEIVE_SORT_OPTIONS}
-                  onSortChange={setReceiveSort}
-                  filters={receiveActiveFilters}
-                  onClearFilters={() =>
-                    setReceiveFilters(EMPTY_RECEIVE_FILTERS)
-                  }
-                  onClearAll={clearReceiveAll}
-                  actions={wide ? pageActions : undefined}
-                >
-                  <RegisterFilterField
-                    label="Job worker"
-                    value={receiveFilters.jobWorker}
-                    options={workerOptions}
-                    onChange={(jobWorker) =>
-                      setReceiveFilters((current) => ({
-                        ...current,
-                        jobWorker,
-                      }))
-                    }
-                  />
-                  <RegisterPeriodFilterField
-                    label="Receive date"
-                    value={receiveFilters.period}
-                    onChange={(period) =>
-                      setReceiveFilters((current) => ({ ...current, period }))
-                    }
-                  />
-                </RegisterToolbar>
+        {!companyId ? (
+          companiesLoaded ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Building2 aria-hidden />
+                </EmptyMedia>
+                <EmptyTitle>Choose a company</EmptyTitle>
+                <EmptyDescription>
+                  Select a firm to see its job work.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : null
+        ) : (
+          <div className="jw-page">
+            <WorkerSummarySection
+              workers={workers}
+              loading={workersQuery.isPending}
+              selectedWorkerId={selectedWorkerId}
+              onSelect={(id) => {
+                setSelectedWorkerId(id);
+                clearSelection();
+              }}
+              phone={phone}
+            />
 
-                {sectionSwitch}
-
-                <RegisterCard>
-                  {companyId && receiveQuery.isError ? (
-                    <div className="m-3 md:m-4">
-                      <ScreenNotice
-                        tone="error"
-                        action={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void receiveQuery.refetch()}
-                          >
-                            Try again
-                          </Button>
-                        }
-                      >
-                        Could not load the receive register. Check your
-                        connection and try again.
-                      </ScreenNotice>
-                    </div>
-                  ) : companyId && receiveQuery.isPending ? (
-                    <DelayedSkeleton
-                      reserve={
-                        <div className="register-loading-reserve" aria-hidden />
-                      }
-                    >
-                      <RegisterRowsSkeleton
-                        kind="jobWorkReceive"
-                        rows={3}
-                        label="Loading job work receives…"
-                      />
-                    </DelayedSkeleton>
-                  ) : !companyId || totalSaved === 0 ? (
-                    <Empty className="register-empty">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          {noCompany ? (
-                            <Building2 aria-hidden />
-                          ) : (
-                            <Repeat aria-hidden />
-                          )}
-                        </EmptyMedia>
-                        <EmptyTitle>
-                          {noCompany
-                            ? "Add a company first"
-                            : companyId
-                              ? "No job work receives yet"
-                              : "Choose a company first"}
-                        </EmptyTitle>
-                        {(!companyId || noCompany) && (
-                          <EmptyDescription>
-                            {noCompany
-                              ? "Job work records and their numbers belong to one company."
-                              : "Job work records and their numbers belong to one company. Choose it from the company switcher."}
-                          </EmptyDescription>
-                        )}
-                      </EmptyHeader>
-                      {noCompany && (
-                        <EmptyContent>
-                          <Button
-                            nativeButton={false}
-                            render={<Link to="/masters?list=company" />}
-                          >
-                            Add company
-                          </Button>
-                        </EmptyContent>
-                      )}
-                    </Empty>
-                  ) : receiveRecords.length === 0 ? (
-                    <RegisterNoMatches onClear={clearReceiveAll} />
-                  ) : phone ? (
-                    <ReceiveCardList
-                      records={receiveRecords}
-                      windowKey={receiveWindowKey}
-                      actionsFor={receiveActions}
-                      onOpen={openReceive}
-                      footer={serverEnd}
-                    />
-                  ) : (
-                    <ReceiveTableList
-                      records={receiveRecords}
-                      windowKey={receiveWindowKey}
-                      sort={receiveSort}
-                      onSortChange={setReceiveSort}
-                      actionsFor={receiveActions}
-                      onOpen={openReceive}
-                      footer={serverEnd}
-                    />
-                  )}
-                </RegisterCard>
-              </section>
-            </>
-          )}
-        </PageLayout>
-      </div>
-
-      {layers.map((layer, index) => {
-        const visible = index === layers.length - 1;
-        const back = () => closeLayers(index);
-        const close = () => closeLayers(index);
-        return (
-          <div
-            key={`${layer.kind}-${layer.kind === "new" || layer.kind === "series" ? index : layer.id}`}
-            data-work-layer={index}
-            hidden={!visible}
-            inert={!visible}
-            className="work-page-host"
-          >
-            {!companyId ? (
-              <WorkPage
-                id="job-work-missing"
-                width="compact"
-                title="Choose a company"
-                onBack={back}
+            <div className="jw-section-bar">
+              <div
+                className="section-chips"
+                role="group"
+                aria-label="Filter job work"
               >
-                <ScreenNotice tone="info">
-                  {noCompany
-                    ? "Add a company in Masters, then start again."
-                    : "Pick a company in the company switcher, then start again."}
-                </ScreenNotice>
-              </WorkPage>
-            ) : layer.kind === "series" ? (
-              <LazyLoadBoundary
-                fallback={
-                  <WorkPage
-                    id="challan-series"
-                    width="compact"
-                    title="Challan series"
-                    onBack={back}
+                <button
+                  type="button"
+                  className="section-chip"
+                  aria-pressed={filter === "out"}
+                  onClick={() => {
+                    setFilter("out");
+                    clearSelection();
+                  }}
+                >
+                  With job worker
+                  {openCount > 0 && (
+                    <span className="section-chip-count tabular-nums">
+                      {fmtInt(openCount)}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="section-chip"
+                  aria-pressed={filter === "returned"}
+                  onClick={() => {
+                    setFilter("returned");
+                    clearSelection();
+                  }}
+                >
+                  Returned
+                  {returnedCount > 0 && (
+                    <span className="section-chip-count tabular-nums">
+                      {fmtInt(returnedCount)}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="section-chip"
+                  aria-pressed={filter === "all"}
+                  onClick={() => {
+                    setFilter("all");
+                    clearSelection();
+                  }}
+                >
+                  All
+                  {totalLots > 0 && (
+                    <span className="section-chip-count tabular-nums">
+                      {fmtInt(totalLots)}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="section-chip"
+                  aria-pressed={filter === "rejected"}
+                  onClick={() => {
+                    setFilter("rejected");
+                    clearSelection();
+                  }}
+                >
+                  Rejected
+                  {rejects.length > 0 && (
+                    <span className="section-chip-count tabular-nums">
+                      {fmtInt(rejects.length)}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {filter !== "rejected" && (
+                <InputGroup className="jw-search" role="search">
+                  <InputGroupAddon align="inline-start">
+                    <Search aria-hidden />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    aria-label="Search lots"
+                    placeholder="Search lot, denier, color or worker"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                  {search && (
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label="Clear search"
+                        onClick={() => setSearch("")}
+                      >
+                        <X aria-hidden />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+              )}
+            </div>
+
+            {filter !== "rejected" && selectedLotIds.size > 0 && (
+              <div className="jw-bulk-bar" role="status">
+                <span className="jw-bulk-count">
+                  {fmtInt(selectedLotIds.size)}{" "}
+                  {selectedLotIds.size === 1 ? "lot" : "lots"} selected
+                </span>
+                <div className="jw-bulk-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearSelection}
                   >
+                    Clear
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={oneTapReturn.isPending}
+                    onClick={() => {
+                      const ids = [...selectedLotIds];
+                      void oneTapReturn.markReturned(ids, {
+                        onReturned: clearSelection,
+                      });
+                    }}
+                  >
+                    <Check aria-hidden />
+                    Mark returned
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {filter === "rejected" ? (
+              <RejectedListSection
+                rejects={rejects}
+                loading={rejectsQuery.isPending}
+                error={
+                  rejectsQuery.isError
+                    ? friendlyError(rejectsQuery.error)
+                    : null
+                }
+                onRetry={() => void rejectsQuery.refetch()}
+                selectedIds={selectedRejectIds}
+                onToggle={toggleRejectSelection}
+                onSendRedye={handleSendRedye}
+                onRemove={setRemoveRejectItem}
+              />
+            ) : (
+              <RegisterCard>
+                {lotsQuery.isError ? (
+                  <div className="m-3 md:m-4">
                     <ScreenNotice
                       tone="error"
                       action={
-                        <Button variant="outline" size="sm" onClick={back}>
-                          Close
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void lotsQuery.refetch()}
+                        >
+                          Try again
                         </Button>
                       }
                     >
-                      This page could not load. Close it and try again.
+                      {friendlyError(lotsQuery.error)}
                     </ScreenNotice>
-                  </WorkPage>
-                }
-              >
-                <Suspense
-                  fallback={
-                    wide ? (
-                      <ChallanSeriesWindowSkeleton />
-                    ) : (
-                      <WorkLayerSkeleton
-                        width="compact"
-                        hasDescription
-                        title="Challan series"
-                        actionLabel="Save changes"
-                        onBack={back}
-                      />
-                    )
-                  }
-                >
-                  <ChallanSeriesPage
-                    companyId={companyId}
-                    initialSeries={
-                      tab === "sent"
-                        ? JOB_WORK_SERIES.send
-                        : JOB_WORK_SERIES.receive
+                  </div>
+                ) : lotsQuery.isPending ? (
+                  <div
+                    className="p-4 grid gap-(--space-2)"
+                    role="status"
+                    aria-label="Loading job work lots…"
+                  >
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                ) : lots.length === 0 ? (
+                  <Empty className="register-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <Repeat aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>
+                        {selectedWorkerId || debouncedSearch
+                          ? "No matching lots"
+                          : filter === "out"
+                            ? "Nothing with job workers"
+                            : "No job work yet"}
+                      </EmptyTitle>
+                      <EmptyDescription>
+                        {selectedWorkerId || debouncedSearch
+                          ? "Clear your filters to see all lots."
+                          : "Send yarn to a job worker to track cones, returns and rejects here."}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : !phone ? (
+                  <LotTableList
+                    lots={lots}
+                    windowKey={windowKey}
+                    showStateBadge={filter !== "out"}
+                    selectedIds={selectedLotIds}
+                    onToggleSelect={toggleLotSelection}
+                    onToggleAll={toggleAllOpenLots}
+                    actionsFor={actionsFor}
+                    onOpenRecord={(recordId) =>
+                      push({ kind: "view", id: recordId })
                     }
-                    onBack={back}
-                    onSaved={close}
+                    onMarkReturned={(lot) => {
+                      void oneTapReturn.markReturned([lot.id], {
+                        label: lotLabel(lot.lotNo),
+                      });
+                    }}
+                    onAssign={setAssignLot}
+                    footer={endFooter}
                   />
-                </Suspense>
-              </LazyLoadBoundary>
-            ) : tab === "sent" ? (
-              layer.kind === "view" ? (
-                <OperationRecordPage
-                  kind="job_work_send"
-                  company={companyId}
-                  id={layer.id}
-                  onBack={back}
-                  skeletonWidth="compact"
-                  skeletonHasDescription
-                >
-                  {(record) => (
-                    <LazyLoadBoundary
-                      fallback={
-                        <JobWorkLoadError
-                          title="Job Work Challan"
-                          width="compact"
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <Suspense
-                        fallback={
-                          <WorkLayerSkeleton
-                            width="compact"
-                            hasDescription
-                            onBack={back}
-                          />
-                        }
-                      >
-                        <JobWorkSendDetails
-                          record={record}
-                          onBack={back}
-                          onEdit={() =>
-                            appendLayer({ kind: "edit", id: record.id })
-                          }
-                          onDelete={(row) =>
-                            deleteOperation("job_work_send", row)
-                          }
-                        />
-                      </Suspense>
-                    </LazyLoadBoundary>
-                  )}
-                </OperationRecordPage>
-              ) : layer.kind === "edit" ? (
-                <OperationRecordPage
-                  kind="job_work_send"
-                  company={companyId}
-                  id={layer.id}
-                  onBack={back}
-                  skeletonActionLabel="Save changes"
-                >
-                  {(record) => (
-                    <LazyLoadBoundary
-                      fallback={
-                        <JobWorkLoadError
-                          title="Job Work Challan"
-                          width="wide"
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <Suspense
-                        fallback={
-                          <WorkLayerSkeleton
-                            width="wide"
-                            actionLabel="Save changes"
-                            onBack={back}
-                          />
-                        }
-                      >
-                        <JobWorkSendForm
-                          companyId={companyId}
-                          initialDraft={record}
-                          onBack={back}
-                          onSaved={close}
-                        />
-                      </Suspense>
-                    </LazyLoadBoundary>
-                  )}
-                </OperationRecordPage>
-              ) : (
-                <LazyLoadBoundary
-                  fallback={
-                    <JobWorkLoadError
-                      title="New Job Work Challan"
-                      width="wide"
-                      onBack={back}
-                    />
-                  }
-                >
-                  <Suspense
-                    fallback={
-                      <WorkLayerSkeleton
-                        width="wide"
-                        title="New Job Work Challan"
-                        actionLabel="Save Job Work Challan"
-                        onBack={back}
-                      />
+                ) : (
+                  <LotCardList
+                    lots={lots}
+                    windowKey={windowKey}
+                    showStateBadge={filter !== "out"}
+                    selectedIds={selectedLotIds}
+                    onToggleSelect={toggleLotSelection}
+                    actionsFor={actionsFor}
+                    onOpenRecord={(recordId) =>
+                      push({ kind: "view", id: recordId })
                     }
-                  >
-                    <JobWorkSendForm
-                      companyId={companyId}
-                      initialDraft={null}
-                      initialOrderId={
-                        newPrefill.orderId ?? params.get("orderId")
-                      }
-                      onBack={back}
-                      onSaved={close}
-                    />
-                  </Suspense>
-                </LazyLoadBoundary>
-              )
-            ) : layer.kind === "view" ? (
-              <OperationRecordPage
-                kind="job_work_receive"
-                company={companyId}
-                id={layer.id}
-                onBack={back}
-                skeletonWidth="compact"
-                skeletonHasDescription
-              >
-                {(record) => (
-                  <LazyLoadBoundary
-                    fallback={
-                      <JobWorkLoadError
-                        title="Job work receive"
-                        width="compact"
-                        onBack={back}
-                      />
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        <WorkLayerSkeleton
-                          width="compact"
-                          hasDescription
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <JobWorkReceiveDetails
-                        record={record}
-                        linkedSendSentKg={
-                          receiveDetailQuery.data?.linkedSendSentKg
-                        }
-                        linkedSendCumulativeReceivedKg={
-                          receiveDetailQuery.data
-                            ?.linkedSendCumulativeReceivedKg
-                        }
-                        onBack={back}
-                        onEdit={() =>
-                          appendLayer({ kind: "edit", id: record.id })
-                        }
-                        onDelete={(row) =>
-                          deleteOperation("job_work_receive", row)
-                        }
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
+                    onMarkReturned={(lot) => {
+                      void oneTapReturn.markReturned([lot.id], {
+                        label: lotLabel(lot.lotNo),
+                      });
+                    }}
+                    onAssign={setAssignLot}
+                    footer={endFooter}
+                  />
                 )}
-              </OperationRecordPage>
-            ) : layer.kind === "edit" ? (
-              <OperationRecordPage
-                kind="job_work_receive"
-                company={companyId}
-                id={layer.id}
-                onBack={back}
-                skeletonActionLabel="Save changes"
-              >
-                {(record) => (
-                  <LazyLoadBoundary
-                    fallback={
-                      <JobWorkLoadError
-                        title="Job work receive"
-                        width="wide"
-                        onBack={back}
-                      />
-                    }
-                  >
-                    <Suspense
-                      fallback={
-                        <WorkLayerSkeleton
-                          width="wide"
-                          actionLabel="Save changes"
-                          onBack={back}
-                        />
-                      }
-                    >
-                      <JobWorkReceiveForm
-                        companyId={companyId}
-                        initialDraft={record}
-                        onBack={back}
-                        onSaved={close}
-                      />
-                    </Suspense>
-                  </LazyLoadBoundary>
-                )}
-              </OperationRecordPage>
-            ) : (
-              <LazyLoadBoundary
-                fallback={
-                  <JobWorkLoadError
-                    title="Receive from job worker"
-                    width="wide"
-                    onBack={back}
-                  />
-                }
-              >
-                <Suspense
-                  fallback={
-                    <WorkLayerSkeleton
-                      width="wide"
-                      title="Receive from job worker"
-                      actionLabel="Save receive"
-                      onBack={back}
-                    />
-                  }
-                >
-                  <JobWorkReceiveForm
-                    companyId={companyId}
-                    initialDraft={null}
-                    initialSendId={newPrefill.sendId ?? params.get("sendId")}
-                    onBack={back}
-                    onSaved={close}
-                  />
-                </Suspense>
-              </LazyLoadBoundary>
+              </RegisterCard>
             )}
           </div>
-        );
-      })}
-    </>
+        )}
+
+        {oneTapReturn.sheet}
+        {companyId && returnSheetLotIds && (
+          <ReturnSheet
+            companyId={companyId}
+            lotIds={returnSheetLotIds}
+            onClose={() => setReturnSheetLotIds(null)}
+            onReturned={clearSelection}
+          />
+        )}
+        {companyId && assignLot && (
+          <AssignLotDialog
+            companyId={companyId}
+            lot={assignLot}
+            onClose={() => setAssignLot(null)}
+          />
+        )}
+        {companyId && removeRejectItem && (
+          <RemoveRejectsDialog
+            companyId={companyId}
+            item={removeRejectItem}
+            onClose={() => setRemoveRejectItem(null)}
+          />
+        )}
+      </PageLayout>
+    </div>
   );
 }

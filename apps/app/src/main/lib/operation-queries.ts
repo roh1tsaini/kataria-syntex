@@ -1,11 +1,9 @@
 import {
   infiniteQueryOptions,
   useInfiniteQuery,
-  useMutation,
   useQuery,
 } from "@tanstack/react-query";
 import {
-  closeJobWorkSend,
   listChallanDrafts,
   listOperationRegister,
   readChallanDraft,
@@ -14,12 +12,8 @@ import {
   type OperationRegisterCriteria,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
-import type {
-  ChallanDraftRecord,
-  JobWorkSendClose,
-} from "@kataria-syntex/shared/challan";
+import type { ChallanDraftRecord } from "@kataria-syntex/shared/challan";
 import type { OperationKind } from "@kataria-syntex/shared/challan-core";
-import { invalidateAnalysisQueries } from "./analysis-queries";
 import { appQueryClient, registerAccountKey } from "./query";
 
 export function operationRegisterQueryOptions<K extends OperationKind>(
@@ -76,7 +70,7 @@ export function useOperationRecord<K extends OperationKind>(
 /** Server-stored challan drafts for one firm, optionally one kind. */
 export function useChallanDrafts(
   companyId: string | null,
-  kind?: "challan" | "job_work_send",
+  kind?: "challan" | "job_work",
 ) {
   const account = useAuth((state) => registerAccountKey(state.user));
   return useQuery({
@@ -127,27 +121,17 @@ export function useChallanDraft(companyId: string | null, id: string | null) {
   });
 }
 
-/** Close or reopen a send, then refresh every affected view. */
-export function useCloseJobWorkSend(company: string) {
-  return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: JobWorkSendClose }) =>
-      closeJobWorkSend(company, id, input),
-    onSuccess: () => {
-      void invalidateOperations().catch(() => undefined);
-    },
-  });
-}
-
 /** Datasets an operation write makes stale. */
 const operationDatasets: ReadonlySet<string> = new Set([
   "operations",
   "overview",
   "orders",
+  "tracker",
 ]);
 
 /**
  * Marks every cached view an operation write can change stale: the operation
- * registers, Home overview lanes, order progress and Match & Analysis, plus
+ * registers, Home overview lanes, order progress and Tracker, plus
  * the recycle bin. Pass a company to keep the refresh to one firm.
  */
 export async function invalidateOperations(company?: string) {
@@ -160,7 +144,6 @@ export async function invalidateOperations(company?: string) {
         owner === account &&
         (!company || firm === company),
     }),
-    invalidateAnalysisQueries(account, company ?? null),
     appQueryClient.invalidateQueries({
       queryKey: ["recycle-bin", account],
     }),

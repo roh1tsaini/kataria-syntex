@@ -80,8 +80,7 @@ const DEFAULT_SORT: RegisterSort<RecycleSortKey> = {
 const entityLabels: Record<RecycleItem["entity"], string> = {
   order: "Order",
   challan: "Challan",
-  job_work_send: "Job Work Challan",
-  job_work_receive: "Job work receive",
+  job_work: "Job work",
   color_recipe: "Color recipe",
   company: "Company",
   party: "Party",
@@ -499,11 +498,7 @@ export function RecycleBinPage() {
             .load(true)
             .catch(() => undefined);
         }
-        if (
-          item.entity === "challan" ||
-          item.entity === "job_work_send" ||
-          item.entity === "job_work_receive"
-        ) {
+        if (item.entity === "challan" || item.entity === "job_work") {
           void invalidateOperations().catch(() => undefined);
         }
         if (item.entity === "order") {

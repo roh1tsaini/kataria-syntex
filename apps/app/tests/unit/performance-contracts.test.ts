@@ -281,59 +281,6 @@ test("Home lazy-loads its status sheet and date-only reads skip the picker", () 
   expect(overview).not.toContain('from "./ui/date-field"');
 });
 
-test("Analysis loading alerts mirror real cards and keep clamped balances neutral", () => {
-  const analysis = stripJsComments(readApp("src/main/ui/pages/analysis.tsx"));
-  const routeSkeletons = stripJsComments(
-    readApp("src/main/ui/components/page-skeletons.tsx"),
-  );
-  const pendingAlert = blockAfter(analysis, "function AnalysisAlertSkeleton");
-  const routeAlert = blockAfter(
-    routeSkeletons,
-    "function AnalysisAlertSkeleton",
-  );
-  expect(pendingAlert.length).toBeGreaterThan(0);
-  expect(routeAlert).toBe(pendingAlert);
-  for (const geometry of [
-    "analysis-alert-icon",
-    "analysis-alert-body",
-    "analysis-alert-head",
-    "analysis-alert-message",
-    "analysis-alert-tail",
-  ]) {
-    expect(pendingAlert).toContain(geometry);
-  }
-  const loadedAlerts = analysis.slice(
-    analysis.indexOf("function AnalysisAlerts"),
-    analysis.indexOf("function AnalysisSkeleton"),
-  );
-  expect(loadedAlerts).toContain("<CountPillSkeleton />");
-  const routeAlerts = routeSkeletons.slice(
-    routeSkeletons.indexOf("function AnalysisSkeleton"),
-    routeSkeletons.indexOf("function ColorRecipesSkeleton"),
-  );
-  expect(routeAlerts).toContain("<CountPillSkeleton />");
-  const loadingRule = cssRules(readApp("src/main/ui/styles/analysis.css")).find(
-    (rule) => rule.selector === ".analysis-alert-loading",
-  );
-  expect(loadingRule).toBeDefined();
-  expect(loadingRule?.body).toBe("pointer-events: none;");
-
-  const balanceViews = analysis.slice(
-    analysis.indexOf("const renderBalanceCard"),
-    analysis.indexOf("const renderFlowCard"),
-  );
-  expect(balanceViews.length).toBeGreaterThan(0);
-  expect(balanceViews).not.toContain("data-negative");
-  expect(balanceViews).not.toContain("negative=");
-  const flowCard = analysis.slice(
-    analysis.indexOf("const renderFlowCard"),
-    analysis.indexOf("const renderFlowRow"),
-  );
-  expect(flowCard).toContain(
-    'data-negative={row.pendingKg < 0 ? "" : undefined}',
-  );
-});
-
 test("Home keeps named summary details and stable inline copy", () => {
   const home = stripJsComments(readApp("src/main/ui/pages/home.tsx"));
   expect(home).toContain("kg on challans");

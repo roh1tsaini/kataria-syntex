@@ -264,7 +264,7 @@ const MENU_ICONS = new Set<WhatsAppMenuIconName>([
   "orders",
   "job-work",
   "challans",
-  "analysis",
+  "tracker",
   "color-recipes",
   "masters",
   "recycle-bin",

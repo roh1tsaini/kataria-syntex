@@ -1,16 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Ban,
   Check,
   FileQuestionMark,
   FileSpreadsheet,
-  RotateCcwClock,
   PencilLine,
   RotateCcw,
   Send,
   Trash,
-  type LucideIcon,
+  Undo2,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@kataria-syntex/app-core/api";
@@ -19,11 +18,9 @@ import { fmtDateTime } from "@kataria-syntex/app-core/format-date";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
-  emptyOrderProgress,
   formatOrderNumber,
   type OrderLinkedRecord,
   type OrderLinkedRecordKind,
-  type OrderStatus,
 } from "@kataria-syntex/shared/orders-core";
 import {
   type OrderRecord,
@@ -60,8 +57,29 @@ import {
 import { Field, FieldLabel } from "./ui/field";
 import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
+import {
+  computeOrderRowStage,
+  type OrderRowProgress,
+} from "@kataria-syntex/shared/flow-core";
+import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
+import { useMarkReturned } from "./job-lots/return-sheet";
+import {
+  OrderReturnSheetHost,
+  findOpenLotIdsForLines,
+} from "./order-rows/lazy-return-sheet";
+import {
+  emptyOrderRowProgress,
+  orderRowHeadline,
+  orderRowPrimaryAction,
+  orderRowStageLabel,
+  orderRowStageTone,
+  orderRowStatusLine,
+  orderRowSteps,
+  orderRowsHandoffHref,
+} from "./order-rows/order-row-helpers";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/order-details.css";
+import "@/ui/styles/order-rows.css";
 
 import {
   OrderReopenedError,
@@ -93,21 +111,18 @@ type OrderDetailsPageProps = {
 };
 
 const linkedRecordLabels: Record<OrderLinkedRecordKind, string> = {
-  job_work_send: "Job work sent",
-  job_work_receive: "Job work received",
+  job_work: "Job work",
   challan: "Challan",
 };
 /**
- * The page a linked movement opens. Challans stack their record pages in
- * `task`; job work opens the record on its own register tab.
+ * The page a linked movement opens. Both challans and job work stack their
+ * record pages in `task`.
  */
 function orderLinkedRecordHref(record: OrderLinkedRecord): string {
   const id = encodeURIComponent(record.id);
   switch (record.kind) {
-    case "job_work_send":
-      return `/job-work?tab=sent&record=${id}`;
-    case "job_work_receive":
-      return `/job-work?tab=received&record=${id}`;
+    case "job_work":
+      return `/job-work?task=view:${id}`;
     case "challan":
       return `/challans?task=view:${id}`;
   }
@@ -164,33 +179,6 @@ type PendingAction =
       target: "reason";
       previousOrder: OrderRecord;
     };
-function Status({
-  status,
-  reason,
-  at,
-}: {
-  status: OrderStatus;
-  reason: string | null;
-  at: string | null;
-}) {
-  return (
-    <>
-      <Badge variant={orderStatusBadgeVariant(status)} className="status-badge">
-        {orderStatusLabel(status)}
-      </Badge>
-      {reason && (
-        <p className="mt-1 text-(length:--text-body) whitespace-pre-wrap wrap-anywhere">
-          {reason}
-        </p>
-      )}
-      {at && (
-        <p className="mt-1 text-(length:--text-meta) text-muted-foreground">
-          Changed <time dateTime={at}>{fmtDateTime(at)}</time>
-        </p>
-      )}
-    </>
-  );
-}
 export function OrderDetailsPage({
   order,
   visible = true,
@@ -205,6 +193,7 @@ export function OrderDetailsPage({
   onOpenReason,
 }: OrderDetailsPageProps) {
   const wide = useWideLayout();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
@@ -212,6 +201,32 @@ export function OrderDetailsPage({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dialogTitleRef = useRef<HTMLHeadingElement>(null);
   const descriptionId = useId();
+  const [returnLineIds, setReturnLineIds] = useState<string[] | null>(null);
+  const quickReturn = useMarkReturned(order.companyId);
+  const markLineReturned = async (line: OrderRecord["lines"][number]) => {
+    if (quickReturn.isPending) return;
+    try {
+      const lotIds = await findOpenLotIdsForLines(order.companyId, [line.id]);
+      if (lotIds.length === 0) {
+        setError("No open lots found for this row.");
+        return;
+      }
+      await quickReturn.markReturned(lotIds, {
+        label: orderRowHeadline({
+          colorId: line.colorId,
+          colorName: line.colorName,
+          denier: line.denier,
+        }),
+        onReturned: () => {
+          void invalidateFlowQueries(order.companyId);
+          void linkedQuery.refetch();
+          void onReload().catch(() => undefined);
+        },
+      });
+    } catch (cause) {
+      setError(friendlyError(cause, "Could not mark returned."));
+    }
+  };
   const restoreFocus = () => {
     const trigger = document.querySelector<HTMLElement>(
       `[aria-label^="Details for ${CSS.escape(formatOrderNumber(order.number))}"]`,
@@ -509,16 +524,6 @@ export function OrderDetailsPage({
     }
   };
   const lines = [...order.lines].sort((a, b) => a.position - b.position);
-  const targetLines = lines.filter((line) => line.targetKg !== null);
-  const totalTargetKg =
-    targetLines.reduce(
-      (sum, line) => sum + Math.round((line.targetKg ?? 0) * 1000),
-      0,
-    ) / 1000;
-  const itemCountText = `${lines.length} ${lines.length === 1 ? "item" : "items"}`;
-  // The lead figure is the whole order's target; the item count reads quieter
-  // beside it and becomes the figure itself when no line has a kg target.
-  const hasTarget = targetLines.length > 0;
   const latestLineChange = lines.reduce<{
     at: string;
     reason: string | null;
@@ -533,80 +538,33 @@ export function OrderDetailsPage({
   const statusChangeReason =
     order.statusReason ??
     (order.statusChangedAt ? null : (latestLineChange?.reason ?? null));
-  const hasOpen = lines.some((line) => line.status === "open");
-  const active = lines.some(
-    (line) => line.status === "open" || line.status === "in_progress",
-  );
+  const active = lines.some((line) => line.status === "open");
   const completed = lines.some((line) => line.status === "completed");
   const canReopen = lines.some(
     (line) => line.status === "completed" || line.status === "cancelled",
   );
-  const primaryAction = hasOpen
-    ? "in_progress"
-    : active
-      ? "completed"
-      : canReopen
-        ? "reopen"
-        : null;
+  const primaryAction = active ? "completed" : canReopen ? "reopen" : null;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const overdue =
-    order.dueDate !== null &&
-    order.dueDate < today &&
-    (order.status === "open" || order.status === "in_progress");
+    order.dueDate !== null && order.dueDate < today && order.status === "open";
   const disabled = busy || conflict;
-  const progress = order.progress ?? emptyOrderProgress();
-  // The flow reads in the order the work moves, and a stage that has not
-  // started yet still holds its place so the strip never reshuffles.
-  const progressStages = [
-    { label: "Ordered", kg: progress.orderedKg, cones: progress.orderedCones },
-    { label: "Sent", kg: progress.sentKg, cones: progress.sentCones },
-    {
-      label: "Received",
-      kg: progress.receivedKg,
-      cones: progress.receivedCones,
-    },
-    {
-      label: "Dispatched",
-      kg: progress.dispatchedKg,
-      cones: progress.dispatchedCones,
-    },
-  ];
-  // 1-tap handoffs open the next document's own form, so the order's primary
-  // action keeps its place alone.
-  const handoffs: { label: string; to: string; icon: LucideIcon }[] = [];
-  const orderParam = encodeURIComponent(order.id);
-  handoffs.push(
-    {
-      label: "Job Work Challan",
-      to: `/job-work?tab=sent&task=new&orderId=${orderParam}`,
-      icon: Send,
-    },
-    {
-      label: "Make challan",
-      to: `/challans?task=new&orderId=${orderParam}`,
-      icon: FileSpreadsheet,
-    },
+  const linkedOrder = linkedQuery.data?.order;
+  const linkedLineById = new Map(
+    (linkedOrder?.lines ?? []).map((item) => [item.id, item]),
   );
+  const lineProgressOf = (
+    line: OrderRecord["lines"][number],
+  ): OrderRowProgress => {
+    const fresh = linkedLineById.get(line.id)?.progress ?? line.progress;
+    return fresh ?? emptyOrderRowProgress(line.targetCones, line.targetKg);
+  };
+  const lineStageOf = (line: OrderRecord["lines"][number]) =>
+    computeOrderRowStage(line.status, lineProgressOf(line));
   const linkedRecords = linkedQuery.data?.linkedRecords ?? [];
-  const multiLine = lines.length > 1;
   const hasCancellable = lines.some((line) => line.status !== "cancelled");
   const primary =
-    primaryAction === "in_progress" ? (
-      <Button
-        disabled={disabled}
-        onClick={() =>
-          void change({
-            target: "order",
-            status: "in_progress",
-            reason: null,
-            revision: order.revision,
-          })
-        }
-      >
-        Mark in progress
-      </Button>
-    ) : primaryAction === "completed" ? (
+    primaryAction === "completed" ? (
       <Button disabled={disabled} onClick={() => void completeOrderNow()}>
         Complete order
       </Button>
@@ -788,53 +746,94 @@ export function OrderDetailsPage({
       </div>
     </section>
   ) : null;
+  const runRowPrimaryAction = (line: OrderRecord["lines"][number]) => {
+    const stage = lineStageOf(line);
+    const primaryStep = orderRowPrimaryAction(stage);
+    if (primaryStep.kind === "send") {
+      navigate(orderRowsHandoffHref("/job-work", [line.id]));
+      return;
+    }
+    if (primaryStep.kind === "return") {
+      void markLineReturned(line);
+      return;
+    }
+    if (primaryStep.kind === "deliver") {
+      navigate(orderRowsHandoffHref("/challans", [line.id]));
+      return;
+    }
+    void change({
+      target: "line",
+      lineId: line.id,
+      status: "open",
+      reason: null,
+      revision: order.revision,
+    });
+  };
+
   const lineMoreItems = (
     line: OrderRecord["lines"][number],
     index: number,
   ): MoreMenuItem[] => {
     const items: MoreMenuItem[] = [];
-    if (line.status === "open") {
+    const lineProgress = lineProgressOf(line);
+    const stage = lineStageOf(line);
+    if (stage !== "cancelled" && stage !== "finished") {
       items.push({
-        id: "in-progress",
-        label: "Mark in progress",
-        icon: RotateCcwClock,
+        id: "send",
+        label: "Send to job work",
+        icon: Send,
         disabled,
-        onSelect: () =>
-          void change({
-            target: "line",
-            lineId: line.id,
-            status: "in_progress",
-            reason: null,
-            revision: order.revision,
-          }),
+        onSelect: () => navigate(orderRowsHandoffHref("/job-work", [line.id])),
       });
     }
-    if (line.status === "open" || line.status === "in_progress") {
+    if (stage === "at_worker" || lineProgress.hasOpenLot) {
       items.push({
-        id: "complete",
-        label: "Complete",
+        id: "return",
+        label: "Mark returned",
+        icon: Undo2,
+        disabled,
+        onSelect: () => void markLineReturned(line),
+      });
+      items.push({
+        id: "return-count",
+        label: "Return with count",
+        icon: Check,
+        disabled,
+        onSelect: () => setReturnLineIds([line.id]),
+      });
+    }
+    if (stage !== "cancelled") {
+      items.push({
+        id: "deliver",
+        label: "Make delivery challan",
+        icon: FileSpreadsheet,
+        disabled,
+        onSelect: () => navigate(orderRowsHandoffHref("/challans", [line.id])),
+      });
+    }
+    if (line.status === "open") {
+      items.push({
+        id: "finish",
+        label: "Finish row",
         icon: Check,
         disabled,
         onSelect: () =>
           start({
-            label: `Complete item ${index + 1}`,
+            label: `Finish row ${index + 1}`,
             target: "line",
             lineId: line.id,
             status: "completed",
           }),
       });
-    }
-    // The server refuses to cancel a completed item; it must be reopened.
-    if (line.status === "open" || line.status === "in_progress") {
       items.push({
         id: "cancel",
-        label: "Cancel",
+        label: "Cancel row",
         icon: Ban,
         destructive: true,
         disabled,
         onSelect: () =>
           start({
-            label: `Cancel item ${index + 1}`,
+            label: `Cancel row ${index + 1}`,
             target: "line",
             lineId: line.id,
             status: "cancelled",
@@ -844,7 +843,7 @@ export function OrderDetailsPage({
     if (line.status === "completed" || line.status === "cancelled") {
       items.push({
         id: "reopen",
-        label: "Reopen",
+        label: "Reopen row",
         icon: RotateCcw,
         disabled,
         onSelect: () =>
@@ -859,6 +858,208 @@ export function OrderDetailsPage({
     }
     return items;
   };
+
+  const orderTitle = `${formatOrderNumber(order.number)} · ${order.partyName}`;
+
+  const renderRowCards = () => (
+    <div className="order-detail-row-list">
+      {lines.map((line, index) => {
+        const lineProgress = lineProgressOf(line);
+        const stage = lineStageOf(line);
+        const steps = orderRowSteps(lineProgress);
+        const statusLine = orderRowStatusLine({
+          status: line.status,
+          stage,
+          jobWorkerName: line.jobWorkerName,
+          progress: lineProgress,
+        });
+        const primaryStep = orderRowPrimaryAction(stage);
+        const headline = orderRowHeadline({
+          colorId: line.colorId,
+          colorName: line.colorName,
+          denier: line.denier,
+        });
+        const isCancelled = stage === "cancelled";
+        return (
+          <article
+            key={line.id}
+            className="order-detail-row-card"
+            data-cancelled={isCancelled ? "true" : undefined}
+            data-stage={stage}
+            aria-label={`Row ${index + 1}: ${headline}`}
+          >
+            <div className="order-row-top">
+              <div className="order-row-identity">
+                <div className="order-row-title-row">
+                  <span className="text-(length:--text-body) font-semibold text-foreground">
+                    {headline}
+                  </span>
+                  <Badge
+                    variant={orderRowStageTone(stage)}
+                    className="status-badge"
+                    data-stage={stage}
+                  >
+                    {orderRowStageLabel(stage)}
+                  </Badge>
+                </div>
+                {line.jobWorkerName && (
+                  <p className="order-row-sub">{line.jobWorkerName}</p>
+                )}
+              </div>
+              <div className="order-row-aside">
+                <MoreMenu
+                  items={lineMoreItems(line, index)}
+                  label={`More actions for row ${index + 1}`}
+                  disabled={disabled}
+                />
+              </div>
+            </div>
+
+            <div className="order-row-steps" aria-label="Row progress">
+              {steps.map((step) => (
+                <div
+                  key={step.key}
+                  className="order-row-step"
+                  data-state={step.state}
+                >
+                  <div className="order-row-step-value-row">
+                    <span className="order-row-step-value">{step.value}</span>
+                    {step.sub && (
+                      <span className="order-row-step-sub">{step.sub}</span>
+                    )}
+                  </div>
+                  <span className="order-row-step-label">{step.label}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="order-row-foot">
+              <p className="order-row-now" data-tone={statusLine.tone}>
+                {statusLine.main}
+                {statusLine.rejected && (
+                  <>
+                    {" · "}
+                    <span className="order-row-rejected">
+                      {statusLine.rejected}
+                    </span>
+                  </>
+                )}
+              </p>
+              <div className="order-row-foot-actions">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={() => runRowPrimaryAction(line)}
+                >
+                  {primaryStep.label}
+                </Button>
+              </div>
+            </div>
+            {line.status !== order.status &&
+              (line.statusReason || line.statusChangedAt) && (
+                <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere m-0">
+                  {line.statusChangedAt && (
+                    <time dateTime={line.statusChangedAt}>
+                      {fmtDateTime(line.statusChangedAt)}
+                    </time>
+                  )}
+                  {line.statusReason
+                    ? `${line.statusChangedAt ? " · " : ""}${line.statusReason}`
+                    : null}
+                </p>
+              )}
+          </article>
+        );
+      })}
+    </div>
+  );
+
+  const compactSummary = (
+    <section
+      className="order-detail-compact-summary"
+      aria-label="Order summary"
+    >
+      <div className="order-detail-summary-top">
+        <Badge
+          variant={orderStatusBadgeVariant(order.status)}
+          className="status-badge"
+          data-status={order.status}
+        >
+          {orderStatusLabel(order.status)}
+        </Badge>
+        {statusChangedAt && (
+          <span className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
+            <time dateTime={statusChangedAt}>
+              {fmtDateTime(statusChangedAt)}
+            </time>
+            {statusChangeReason ? ` · ${statusChangeReason}` : null}
+          </span>
+        )}
+      </div>
+      <dl className="order-detail-meta-grid">
+        <div className="order-detail-meta-item">
+          <dt>Party</dt>
+          <dd>{order.partyName}</dd>
+        </div>
+        <div className="order-detail-meta-item">
+          <dt>Order</dt>
+          <dd className="tabular-nums">{formatOrderNumber(order.number)}</dd>
+        </div>
+        <div className="order-detail-meta-item">
+          <dt>Date</dt>
+          <dd className="tabular-nums">{fmtDay(order.date)}</dd>
+        </div>
+        {order.dueDate && (
+          <div className="order-detail-meta-item">
+            <dt>Due</dt>
+            <dd
+              className="order-row-due"
+              data-overdue={overdue ? "true" : undefined}
+            >
+              {fmtDay(order.dueDate)}
+              {overdue && <span className="sr-only"> (Overdue)</span>}
+            </dd>
+          </div>
+        )}
+        {order.deliveryLocationAddress && (
+          <div className="order-detail-meta-item">
+            <dt>Address</dt>
+            <dd className="whitespace-pre-wrap wrap-anywhere">
+              {order.deliveryLocationAddress}
+            </dd>
+          </div>
+        )}
+        {order.notes && (
+          <div className="order-detail-meta-item">
+            <dt>Notes</dt>
+            <dd className="whitespace-pre-wrap wrap-anywhere">{order.notes}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+
+  const returnSheetNode = (
+    <>
+      {quickReturn.sheet}
+      {returnLineIds ? (
+        <OrderReturnSheetHost
+          companyId={order.companyId}
+          orderLineIds={returnLineIds}
+          onClose={() => setReturnLineIds(null)}
+          onReturned={() => {
+            setReturnLineIds(null);
+            void invalidateFlowQueries(order.companyId);
+            void linkedQuery.refetch();
+            void onReload().catch(() => undefined);
+          }}
+        />
+      ) : null}
+    </>
+  );
+
   if (wide) {
     if (!visible) return null;
     return (
@@ -877,18 +1078,15 @@ export function OrderDetailsPage({
           finalFocus={restoreFocus}
         >
           <header className="settings-dialog-header">
-            <DialogTitle ref={dialogTitleRef} className="settings-dialog-title">
-              Order
+            <DialogTitle ref={dialogTitleRef} className="sr-only">
+              {orderTitle}
             </DialogTitle>
-            <span className="settings-dialog-separator" aria-hidden="true">
-              /
-            </span>
             <h1
               ref={titleRef}
               tabIndex={-1}
               className="settings-dialog-section-title"
             >
-              {order.partyName}
+              {orderTitle}
             </h1>
             <DialogClose
               render={
@@ -905,201 +1103,30 @@ export function OrderDetailsPage({
               aria-label="Order details"
             >
               <p id={descriptionId} className="sr-only">
-                {formatOrderNumber(order.number)}
+                {orderTitle}
               </p>
               {errorNotice}
-              <section
-                className="ui-surface job-summary order-details-summary"
-                aria-label="Order summary"
-              >
-                <div className="job-summary-head">
-                  <div className="job-summary-lead">
-                    <span className="job-summary-label">Order target</span>
-                    <div className="job-summary-figure">
-                      <span className="job-summary-value">
-                        {hasTarget ? (
-                          <>
-                            {fmtKg(totalTargetKg)}{" "}
-                            <span className="receipt-weight-unit">kg</span>
-                          </>
-                        ) : (
-                          itemCountText
-                        )}
-                      </span>
-                      {hasTarget && (
-                        <span className="job-summary-tail">
-                          {" "}
-                          · {itemCountText}
-                        </span>
-                      )}
-                      <Badge
-                        variant={orderStatusBadgeVariant(order.status)}
-                        className="status-badge"
-                        data-status={order.status}
-                      >
-                        {orderStatusLabel(order.status)}
-                      </Badge>
-                      {overdue && (
-                        <Badge variant="destructive" className="status-badge">
-                          Overdue
-                        </Badge>
-                      )}
-                    </div>
-                    {statusChangedAt && (
-                      <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
-                        {orderStatusLabel(order.status)}{" "}
-                        <time dateTime={statusChangedAt}>
-                          {fmtDateTime(statusChangedAt)}
-                        </time>
-                        {statusChangeReason ? ` · ${statusChangeReason}` : null}
-                      </p>
-                    )}
-                  </div>
-                </div>
+              {compactSummary}
+              <section className="order-details-section" aria-label="Rows">
+                <h2 className="order-details-section-title">Rows</h2>
+                {renderRowCards()}
               </section>
+              {pendingSection}
               <section
                 className="order-details-section"
-                aria-label="Order details"
-              >
-                <h2 className="order-details-section-title">Order details</h2>
-                <div className="order-details-table-wrap">
-                  <table className="order-details-table order-details-facts-table">
-                    <tbody>
-                      <tr>
-                        <th scope="row">Order number</th>
-                        <td className="tabular-nums">
-                          {formatOrderNumber(order.number)}
-                        </td>
-                      </tr>
-                      <tr>
-                        <th scope="row">Order date</th>
-                        <td>{fmtDay(order.date)}</td>
-                      </tr>
-                      <tr>
-                        <th scope="row">Delivery date</th>
-                        <td
-                          className={
-                            order.dueDate ? undefined : "text-muted-foreground"
-                          }
-                        >
-                          {order.dueDate
-                            ? fmtDay(order.dueDate)
-                            : "No due date"}
-                        </td>
-                      </tr>
-                      {(order.deliveryLocationName ||
-                        order.deliveryLocationAddress) && (
-                        <tr>
-                          <th scope="row">Address</th>
-                          <td className="whitespace-pre-wrap wrap-anywhere">
-                            {order.deliveryLocationName && (
-                              <strong className="font-medium">
-                                {order.deliveryLocationName}
-                              </strong>
-                            )}
-                            {order.deliveryLocationName &&
-                              order.deliveryLocationAddress &&
-                              "\n"}
-                            {order.deliveryLocationAddress}
-                          </td>
-                        </tr>
-                      )}
-                      {order.statusReason && (
-                        <tr>
-                          <th scope="row">Status reason</th>
-                          <td className="whitespace-pre-wrap wrap-anywhere">
-                            {order.statusReason}
-                          </td>
-                        </tr>
-                      )}
-                      {order.notes && (
-                        <tr>
-                          <th scope="row">Notes</th>
-                          <td className="whitespace-pre-wrap wrap-anywhere">
-                            {order.notes}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-              <section
-                className="order-details-section"
-                aria-label="Order progress"
-              >
-                <h2 className="order-details-section-title">Order progress</h2>
-                <div className="order-details-table-wrap">
-                  <table className="order-details-table order-details-progress-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Stage</th>
-                        <th scope="col" className="order-details-num">
-                          Weight (kg)
-                        </th>
-                        <th scope="col" className="order-details-num">
-                          Cones
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {progressStages.map((stage) => (
-                        <tr key={stage.label}>
-                          <th scope="row">{stage.label}</th>
-                          <td
-                            className={
-                              stage.kg === 0 && stage.cones === 0
-                                ? "order-details-num tabular-nums text-muted-foreground"
-                                : "order-details-num tabular-nums"
-                            }
-                          >
-                            {fmtKg(stage.kg)}
-                          </td>
-                          <td
-                            className={
-                              stage.kg === 0 && stage.cones === 0
-                                ? "order-details-num tabular-nums text-muted-foreground"
-                                : "order-details-num tabular-nums"
-                            }
-                          >
-                            {stage.cones > 0 ? fmtInt(stage.cones) : "-"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {handoffs.length > 0 && (
-                  <div className="order-details-handoffs">
-                    {handoffs.map(({ label, to, icon: Icon }) => (
-                      <Button
-                        key={label}
-                        variant="outline"
-                        nativeButton={false}
-                        render={<Link to={to} />}
-                      >
-                        <Icon aria-hidden="true" />
-                        {label}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </section>
-              <section
-                className="order-details-section"
-                aria-label="Linked movements"
+                aria-label="Linked lots and challans"
               >
                 <h2 className="order-details-section-title">
-                  Linked movements
+                  Linked lots and challans
                 </h2>
                 {linkedQuery.isPending ? (
                   <p className="order-details-empty">
-                    Loading linked movements…
+                    Loading linked lots and challans…
                   </p>
                 ) : linkedQuery.isError ? (
                   <div className="order-details-empty-row">
                     <p className="order-details-empty">
-                      Linked movements could not load.
+                      Linked lots and challans could not load.
                     </p>
                     <Button
                       size="sm"
@@ -1111,7 +1138,7 @@ export function OrderDetailsPage({
                   </div>
                 ) : linkedRecords.length === 0 ? (
                   <p className="order-details-empty">
-                    No linked job work or challans yet.
+                    No linked job work lots or challans yet.
                   </p>
                 ) : (
                   <div className="order-details-table-wrap">
@@ -1172,94 +1199,6 @@ export function OrderDetailsPage({
                   </div>
                 )}
               </section>
-              {pendingSection}
-              <section className="order-details-section" aria-label="Items">
-                <h2 className="order-details-section-title">Items</h2>
-                <div className="order-details-table-wrap">
-                  <table className="order-details-table order-details-items-table">
-                    <thead>
-                      <tr>
-                        <th scope="col" className="order-details-index">
-                          #
-                        </th>
-                        <th scope="col">Denier / quality</th>
-                        <th scope="col">Color</th>
-                        <th scope="col" className="order-details-num">
-                          Cones
-                        </th>
-                        <th scope="col" className="order-details-num">
-                          Rough weight (kg)
-                        </th>
-                        <th scope="col">Job worker</th>
-                        {multiLine && <th scope="col">Status</th>}
-                        {multiLine && (
-                          <th scope="col" className="order-details-actions-col">
-                            <span className="sr-only">Actions</span>
-                          </th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {lines.map((line, index) => (
-                        <tr key={line.id}>
-                          <td className="order-details-index tabular-nums">
-                            {index + 1}
-                          </td>
-                          <td>{line.denier}</td>
-                          <td>
-                            {line.colorId === null
-                              ? "Undyed"
-                              : (line.colorName ?? "")}
-                          </td>
-                          <td className="order-details-num tabular-nums">
-                            {line.targetCones === null ? (
-                              <MutedValue>Not set</MutedValue>
-                            ) : (
-                              fmtInt(line.targetCones)
-                            )}
-                          </td>
-                          <td className="order-details-num tabular-nums">
-                            {line.targetKg === null ? (
-                              <MutedValue>Not set</MutedValue>
-                            ) : (
-                              fmtKg(line.targetKg)
-                            )}
-                          </td>
-                          <td>
-                            {line.jobWorkerId === null ? (
-                              <MutedValue>Not set</MutedValue>
-                            ) : (
-                              (line.jobWorkerName ?? "")
-                            )}
-                          </td>
-                          {multiLine && (
-                            <td>
-                              {line.status !== order.status ? (
-                                <Status
-                                  status={line.status}
-                                  reason={line.statusReason}
-                                  at={line.statusChangedAt}
-                                />
-                              ) : (
-                                <MutedValue>-</MutedValue>
-                              )}
-                            </td>
-                          )}
-                          {multiLine && (
-                            <td className="order-details-actions-col">
-                              <MoreMenu
-                                items={lineMoreItems(line, index)}
-                                label={`More actions for item ${index + 1}`}
-                                disabled={disabled}
-                              />
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
             </section>
             <footer className="order-details-footer">
               <Button
@@ -1273,6 +1212,7 @@ export function OrderDetailsPage({
               <div className="order-details-footer-actions">{actions}</div>
             </footer>
           </div>
+          {returnSheetNode}
           {dialog}
         </DialogContent>
       </Dialog>
@@ -1282,351 +1222,90 @@ export function OrderDetailsPage({
     <WorkPage
       id="order-details"
       width="compact"
-      title={order.partyName}
-      description={formatOrderNumber(order.number)}
+      title={orderTitle}
       onBack={onBack}
       backDisabled={busy}
       actions={actions}
       actionsClassName="job-detail-footer"
     >
       {errorNotice}
-      <section className="ui-surface job-summary" aria-label="Order summary">
-        <div className="job-summary-head">
-          <div className="job-summary-lead">
-            <span className="job-summary-label">Order target</span>
-            <div className="job-summary-figure">
-              <span className="job-summary-value">
-                {hasTarget ? (
-                  <>
-                    {fmtKg(totalTargetKg)}{" "}
-                    <span className="receipt-weight-unit">kg</span>
-                  </>
-                ) : (
-                  itemCountText
-                )}
-              </span>
-              {hasTarget && (
-                <span className="job-summary-tail"> · {itemCountText}</span>
-              )}
-              <Badge
-                variant={orderStatusBadgeVariant(order.status)}
-                className="status-badge"
-                data-status={order.status}
-              >
-                {orderStatusLabel(order.status)}
-              </Badge>
-              {overdue && (
-                <Badge variant="destructive" className="status-badge">
-                  Overdue
-                </Badge>
-              )}
-            </div>
-            {statusChangedAt && (
-              <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
-                {orderStatusLabel(order.status)}{" "}
-                <time dateTime={statusChangedAt}>
-                  {fmtDateTime(statusChangedAt)}
-                </time>
-                {statusChangeReason ? ` · ${statusChangeReason}` : null}
-              </p>
-            )}
-          </div>
-        </div>
-        <dl className="job-facts">
-          <div>
-            <dt>Order date</dt>
-            <dd>{fmtDay(order.date)}</dd>
-          </div>
-          <div>
-            <dt>Delivery date</dt>
-            <dd className={order.dueDate ? undefined : "text-muted-foreground"}>
-              {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
-            </dd>
-          </div>
-          {(order.deliveryLocationName || order.deliveryLocationAddress) && (
-            <div>
-              <dt>Address</dt>
-              <dd className="whitespace-pre-wrap wrap-anywhere">
-                {order.deliveryLocationName && (
-                  <strong className="font-medium">
-                    {order.deliveryLocationName}
-                  </strong>
-                )}
-                {order.deliveryLocationName &&
-                  order.deliveryLocationAddress &&
-                  "\n"}
-                {order.deliveryLocationAddress}
-              </dd>
-            </div>
-          )}
-        </dl>
-        {(order.statusReason || order.notes) && (
-          <div className="job-remarks">
-            {order.statusReason && (
-              <div>
-                <h3 className="job-fact-label">Status reason</h3>
-                <p>{order.statusReason}</p>
-              </div>
-            )}
-            {order.notes && (
-              <div>
-                <h3 className="job-fact-label">Notes</h3>
-                <p>{order.notes}</p>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-      <section
-        className="ui-surface job-detail-section"
-        aria-label="Order progress"
-      >
-        <h2 className="job-detail-title">Order progress</h2>
-        <dl className="job-facts">
-          {progressStages.map((stage) => (
-            <div key={stage.label}>
-              <dt>{stage.label}</dt>
-              <dd
-                className={
-                  stage.kg === 0 && stage.cones === 0
-                    ? "text-muted-foreground"
-                    : undefined
-                }
-              >
-                {fmtKg(stage.kg)}{" "}
-                <span className="receipt-weight-unit">
-                  kg
-                  {stage.cones > 0 ? ` · ${fmtInt(stage.cones)} cones` : ""}
-                </span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {handoffs.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {handoffs.map(({ label, to, icon: Icon }) => (
-              <Button
-                key={label}
-                variant="outline"
-                nativeButton={false}
-                render={<Link to={to} />}
-              >
-                <Icon aria-hidden="true" />
-                {label}
-              </Button>
-            ))}
-          </div>
-        )}
-      </section>
-      <section
-        className="ui-surface job-detail-section"
-        aria-label="Linked movements"
-      >
-        <h2 className="job-detail-title">Linked movements</h2>
-        {linkedQuery.isPending ? (
-          <p className="job-detail-empty">Loading linked movements…</p>
-        ) : linkedQuery.isError ? (
-          <div className="grid justify-items-start gap-2">
-            <p className="job-detail-empty">Linked movements could not load.</p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void linkedQuery.refetch()}
-            >
-              Try again
-            </Button>
-          </div>
-        ) : linkedRecords.length === 0 ? (
-          <p className="job-detail-empty">
-            No linked job work or challans yet.
-          </p>
-        ) : (
-          <ul className="job-list">
-            {linkedRecords.map((item) => (
-              <li key={`${item.kind}-${item.id}`}>
-                <div className="grid min-w-0 gap-1">
-                  <span className="register-badges">
-                    <Link
-                      className="record-link"
-                      to={orderLinkedRecordHref(item)}
-                      aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
-                    >
-                      {item.number}
-                    </Link>
-                    <Badge variant="outline">
-                      {linkedRecordLabels[item.kind]}
-                    </Badge>
-                    {item.status && (
-                      <Badge variant="secondary">
-                        {linkedRecordStatusLabel(item.status)}
-                      </Badge>
-                    )}
-                  </span>
-                  <span className="job-fact-note">
-                    {[fmtDay(item.date), item.partyName]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </div>
-                <span className="job-list-value">
-                  {fmtKg(item.netKg)}{" "}
-                  <span className="receipt-weight-unit">kg</span>
-                  {item.cones !== null && item.cones > 0 && (
-                    <span className="receipt-weight-unit">
-                      · {fmtInt(item.cones)} cones
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+      {compactSummary}
+      <section className="job-section" aria-label="Rows">
+        <h2 className="job-detail-title">Rows</h2>
+        {renderRowCards()}
       </section>
       {pendingSection}
-      <section className="job-section">
-        <h2 className="job-detail-title">Items</h2>
-        {lines.map((line, index) => (
-          <div className="job-batch" key={line.id}>
-            <h3 className="form-section-title">Item {index + 1}</h3>
-            <dl className="job-facts">
-              <div>
-                <dt>Denier / quality</dt>
-                <dd>{line.denier}</dd>
-              </div>
-              <div>
-                <dt>Color</dt>
-                <dd>
-                  {line.colorId === null ? "Undyed" : (line.colorName ?? "")}
-                </dd>
-              </div>
-              <div>
-                <dt>Cones</dt>
-                <dd
-                  className={
-                    line.targetCones === null
-                      ? "text-muted-foreground"
-                      : undefined
-                  }
-                >
-                  {line.targetCones === null
-                    ? "Not set"
-                    : `${line.targetCones} cones`}
-                </dd>
-              </div>
-              <div>
-                <dt>Rough weight</dt>
-                <dd
-                  className={
-                    line.targetKg === null ? "text-muted-foreground" : undefined
-                  }
-                >
-                  {line.targetKg === null
-                    ? "Not set"
-                    : `about ${fmtKg(line.targetKg)}\u00A0kg`}
-                </dd>
-              </div>
-              <div>
-                <dt>Job worker</dt>
-                <dd
-                  className={
-                    line.jobWorkerId === null
-                      ? "text-muted-foreground"
-                      : undefined
-                  }
-                >
-                  {line.jobWorkerName ?? "Not set"}
-                </dd>
-              </div>
-              {line.status !== order.status && (
-                <div>
-                  <dt>Status</dt>
-                  <dd>
-                    <Status
-                      status={line.status}
-                      reason={line.statusReason}
-                      at={line.statusChangedAt}
-                    />
-                  </dd>
-                </div>
-              )}
-            </dl>
-            {multiLine && (
-              <div className="flex flex-wrap gap-2">
-                {line.status === "open" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() =>
-                      void change({
-                        target: "line",
-                        lineId: line.id,
-                        status: "in_progress",
-                        reason: null,
-                        revision: order.revision,
-                      })
-                    }
-                  >
-                    Mark in progress
-                  </Button>
-                )}
-                {(line.status === "open" || line.status === "in_progress") && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() =>
-                      start({
-                        label: `Complete item ${index + 1}`,
-                        target: "line",
-                        lineId: line.id,
-                        status: "completed",
-                      })
-                    }
-                  >
-                    Complete
-                  </Button>
-                )}
-                {(line.status === "open" || line.status === "in_progress") && (
-                  <Button
-                    size="sm"
-                    variant="destructive-outline"
-                    disabled={disabled}
-                    onClick={() =>
-                      start({
-                        label: `Cancel item ${index + 1}`,
-                        target: "line",
-                        lineId: line.id,
-                        status: "cancelled",
-                      })
-                    }
-                  >
-                    Cancel
-                  </Button>
-                )}
-                {(line.status === "completed" ||
-                  line.status === "cancelled") && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() =>
-                      void change({
-                        target: "line",
-                        lineId: line.id,
-                        status: "open",
-                        reason: null,
-                        revision: order.revision,
-                      })
-                    }
-                  >
-                    Reopen
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        ))}
+      <section
+        className="order-details-section"
+        aria-label="Linked lots and challans"
+      >
+        <h2 className="order-details-section-title">
+          Linked lots and challans
+        </h2>
+        <div className="order-detail-compact-summary">
+          {linkedQuery.isPending ? (
+            <p className="job-detail-empty">
+              Loading linked lots and challans…
+            </p>
+          ) : linkedQuery.isError ? (
+            <div className="grid justify-items-start gap-2">
+              <p className="job-detail-empty">
+                Linked lots and challans could not load.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void linkedQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : linkedRecords.length === 0 ? (
+            <p className="job-detail-empty">
+              No linked job work lots or challans yet.
+            </p>
+          ) : (
+            <ul className="job-list">
+              {linkedRecords.map((item) => (
+                <li key={`${item.kind}-${item.id}`}>
+                  <div className="grid min-w-0 gap-1">
+                    <span className="register-badges">
+                      <Link
+                        className="record-link"
+                        to={orderLinkedRecordHref(item)}
+                        aria-label={`Open ${linkedRecordLabels[item.kind]} ${item.number}`}
+                      >
+                        {item.number}
+                      </Link>
+                      <Badge variant="outline">
+                        {linkedRecordLabels[item.kind]}
+                      </Badge>
+                      {item.status && (
+                        <Badge variant="secondary">
+                          {linkedRecordStatusLabel(item.status)}
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="job-fact-note">
+                      {[fmtDay(item.date), item.partyName]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
+                  <span className="job-list-value">
+                    {fmtKg(item.netKg)}{" "}
+                    <span className="receipt-weight-unit">kg</span>
+                    {item.cones !== null && item.cones > 0 && (
+                      <span className="receipt-weight-unit">
+                        · {fmtInt(item.cones)} cones
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
       <div className="job-detail-danger">
         <Button
@@ -1638,6 +1317,7 @@ export function OrderDetailsPage({
           Delete order
         </Button>
       </div>
+      {returnSheetNode}
       {dialog}
     </WorkPage>
   );

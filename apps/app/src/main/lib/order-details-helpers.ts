@@ -16,9 +16,7 @@ export type OrderCompletionReasonDraft = {
 export class OrderReopenedError extends Error {
   readonly orderId: string;
   constructor(orderId: string) {
-    super(
-      "Order was reopened to Open, but could not be moved back to In progress.",
-    );
+    super("Order was reopened to Open.");
     this.name = "OrderReopenedError";
     this.orderId = orderId;
   }
@@ -37,9 +35,12 @@ export async function undoOrderCompletion(
   const completedOrder = await fetchOrder(savedOrder.companyId, savedOrder.id);
   if (completedOrder.status !== "completed") return completedOrder;
   const changedLines = previousOrder.lines.filter(
-    (line) => line.status === "open" || line.status === "in_progress",
+    (line) => line.status === "open",
   );
-  if (previousOrder.status === "open") {
+  if (
+    changedLines.length === previousOrder.lines.length ||
+    previousOrder.status === "open"
+  ) {
     return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
       target: "order",
       status: "open",
@@ -47,47 +48,12 @@ export async function undoOrderCompletion(
       reason: null,
     });
   }
-  const [firstChanged] = changedLines;
-  if (
-    changedLines.length === previousOrder.lines.length &&
-    changedLines.every((line) => line.status === "in_progress")
-  ) {
-    if (changedLines.length === 1 && firstChanged) {
-      return changeOrderStatus(completedOrder.companyId, completedOrder.id, {
-        target: "line",
-        lineId: firstChanged.id,
-        status: "in_progress",
-        revision: completedOrder.revision,
-        reason: null,
-      });
-    }
-    const reopened = await changeOrderStatus(
-      completedOrder.companyId,
-      completedOrder.id,
-      {
-        target: "order",
-        status: "open",
-        revision: completedOrder.revision,
-        reason: null,
-      },
-    );
-    try {
-      return await changeOrderStatus(reopened.companyId, reopened.id, {
-        target: "order",
-        status: "in_progress",
-        revision: reopened.revision,
-        reason: null,
-      });
-    } catch {
-      throw new OrderReopenedError(reopened.id);
-    }
-  }
   let current = completedOrder;
   for (const line of changedLines) {
     current = await changeOrderStatus(current.companyId, current.id, {
       target: "line",
       lineId: line.id,
-      status: line.status,
+      status: "open",
       revision: current.revision,
       reason: null,
     });
@@ -105,7 +71,7 @@ export async function saveOrderCompletionReason(
   reasonText: string | null,
 ): Promise<OrderRecord> {
   const changedLines = previousOrder.lines.filter(
-    (line) => line.status === "open" || line.status === "in_progress",
+    (line) => line.status === "open",
   );
   if (changedLines.length === 0) return completedOrder;
   let current = completedOrder;
@@ -138,7 +104,6 @@ export async function saveOrderCompletionReason(
 export function orderStatusLabel(status: OrderStatus): string {
   return {
     open: "Open",
-    in_progress: "In progress",
     completed: "Completed",
     cancelled: "Cancelled",
   }[status];

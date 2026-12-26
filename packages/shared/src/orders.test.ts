@@ -33,17 +33,11 @@ describe("orders", () => {
     expect(formatOrderNumber(42)).toBe("ORD-42");
   });
   test("derives every pair of statuses and empty", () => {
-    const statuses: OrderStatus[] = [
-      "open",
-      "in_progress",
-      "completed",
-      "cancelled",
-    ];
+    const statuses: OrderStatus[] = ["open", "completed", "cancelled"];
     const expected: OrderStatus[][] = [
-      ["open", "in_progress", "in_progress", "in_progress"],
-      ["in_progress", "in_progress", "in_progress", "in_progress"],
-      ["in_progress", "in_progress", "completed", "completed"],
-      ["in_progress", "in_progress", "completed", "cancelled"],
+      ["open", "open", "open"],
+      ["open", "completed", "completed"],
+      ["open", "completed", "cancelled"],
     ];
     expect(deriveOrderStatus([])).toBe("open");
     statuses.forEach((a, i) =>
@@ -135,7 +129,7 @@ describe("orders", () => {
   });
   test("validates one linked downstream record", () => {
     const linked = {
-      kind: "job_work_send" as const,
+      kind: "job_work" as const,
       id: "send-1",
       number: "JW1-12",
       date: "2026-01-02",
@@ -152,7 +146,7 @@ describe("orders", () => {
       orderLinkedRecordSchema.safeParse({ ...linked, kind: "invoice" }).success,
     ).toBe(false);
   });
-  test("matches normalized denier and undyed color among active orders", () => {
+  test("matches normalized denier and blank color among active orders", () => {
     const matches = [
       { denier: " 30D ", colorId: null, status: "open" as const },
       { denier: "30d", colorId: null, status: "completed" as const },

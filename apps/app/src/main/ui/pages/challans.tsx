@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Building2,
   FileSpreadsheet,
@@ -61,15 +61,20 @@ import {
   useChallanDrafts,
   useOperationRegister,
 } from "@/lib/operation-queries";
+import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
+import {
+  registerLotSummary,
+  reopenWarningText,
+} from "@/ui/components/challan-delivery-groups";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
 import {
   ChallanSeriesWindowSkeleton,
   WorkLayerSkeleton,
 } from "@/ui/components/work-layer-skeleton";
 
-const JobWorkSendForm = lazyRoute(() =>
-  import("@/ui/components/job-work-send-form").then((module) => ({
-    default: module.JobWorkSendForm,
+const JobWorkForm = lazyRoute(() =>
+  import("@/ui/components/job-lots/job-work-form").then((module) => ({
+    default: module.JobWorkForm,
   })),
 );
 const ChallanForm = lazyRoute(() =>
@@ -171,7 +176,7 @@ const challanLayers = createWorkLayers<ChallanLayer>(
 );
 
 function draftTitle(draft: ChallanDraftRecord): string {
-  if (draft.challanType === "job_work_send")
+  if (draft.challanType === "job_work")
     return draft.jobWorkerName || "Job Work Challan draft";
   if (draft.challanType === "custom")
     return draft.customHeading || draft.partyName || "Custom challan draft";
@@ -179,7 +184,7 @@ function draftTitle(draft: ChallanDraftRecord): string {
 }
 
 function draftTypeLabel(draft: ChallanDraftRecord): string {
-  if (draft.challanType === "job_work_send") return "Job Work Challan";
+  if (draft.challanType === "job_work") return "Job Work Challan";
   if (draft.challanType === "custom") return "Custom challan";
   return "Delivery challan";
 }
@@ -248,7 +253,7 @@ function ChallanDraftLayer({
     );
   }
   const draft = query.data.draft;
-  if (draft.challanType === "job_work_send") {
+  if (draft.challanType === "job_work") {
     return (
       <LazyLoadBoundary
         fallback={
@@ -269,12 +274,11 @@ function ChallanDraftLayer({
             />
           }
         >
-          <JobWorkSendForm
+          <JobWorkForm
             companyId={companyId}
-            initialDraft={null}
             draft={draft}
             onBack={onBack}
-            onSaved={onSaved}
+            onSaved={() => onSaved()}
           />
         </Suspense>
       </LazyLoadBoundary>
@@ -441,6 +445,7 @@ const ChallanCardList = memo(function ChallanCardList({
                     row.financialYear || financialYearLabel(row.date),
                   ),
                   challanTypeTitle(row),
+                  registerLotSummary(row.rows) || null,
                   row.totalCones > 0
                     ? fmtCount(row.totalCones, "cone", "cones")
                     : null,
@@ -555,11 +560,9 @@ const ChallanTableList = memo(function ChallanTableList({
                         <span className="record-id">{row.challanNo}</span> ·{" "}
                         {row.partyName}
                       </button>
-                      {(row.deliveryLocationTitle ||
-                        row.deliveryLocationLabel) && (
+                      {row.deliveryLocationLabel && (
                         <div className="table-secondary">
-                          {row.deliveryLocationTitle ||
-                            row.deliveryLocationLabel}
+                          {row.deliveryLocationLabel.split(/\r?\n/)[0]}
                         </div>
                       )}
                     </div>
@@ -578,10 +581,13 @@ const ChallanTableList = memo(function ChallanTableList({
                   <td className="tabular-nums">
                     {row.totalRows}
                     {"\u00a0"}
-                    {row.totalRows === 1 ? "row" : "rows"}
-                    {(row.totalBags > 0 || row.totalCones > 0) && (
+                    {row.totalRows === 1 ? "box" : "boxes"}
+                    {(registerLotSummary(row.rows) ||
+                      row.totalBags > 0 ||
+                      row.totalCones > 0) && (
                       <RegisterCardFacts
                         facts={[
+                          registerLotSummary(row.rows) || null,
                           row.totalBags > 0
                             ? fmtCount(row.totalBags, "bag", "bags")
                             : null,
@@ -656,6 +662,7 @@ export function ChallansPage() {
   const phone = useFormFactor();
   const wide = useWideLayout();
   const [params, setParams] = useLiveSearchParams();
+  const navigate = useNavigate();
   const layers = useMemo(
     () => challanLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],
@@ -696,19 +703,40 @@ export function ChallansPage() {
   }, [params, setParams]);
 
   // The new-entry form is lazy and captures its link prefill on mount; keep
-  // the value for it and drop it from the address so a later New challan
-  // starts clean.
-  const [newPrefillOrderId, setNewPrefillOrderId] = useState<string | null>(
+  // the row ids for it and drop them from the address so a later New challan
+  // starts clean. Remember when we arrived from another page so saving can
+  // return straight back to it.
+  const [newPrefillRowIds, setNewPrefillRowIds] = useState<string[] | null>(
     null,
   );
+  const [returnToCaller, setReturnToCaller] = useState(false);
   useEffect(() => {
-    if (!params.has("orderId")) return;
+    if (!params.has("rows")) return;
     if (!layers.some((layer) => layer.kind === "new")) return;
-    setNewPrefillOrderId(params.get("orderId"));
+    const raw = params.get("rows") ?? "";
+    const parsedIds = [
+      ...new Set(
+        raw
+          .split(",")
+          .map((part) => {
+            try {
+              return decodeURIComponent(part).trim();
+            } catch {
+              return part.trim();
+            }
+          })
+          .filter(Boolean),
+      ),
+    ];
+    if (parsedIds.length) {
+      setNewPrefillRowIds(parsedIds);
+      const historyIdx = (window.history.state as { idx?: number } | null)?.idx;
+      setReturnToCaller(typeof historyIdx === "number" && historyIdx > 0);
+    }
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        next.delete("orderId");
+        next.delete("rows");
         return next;
       },
       { replace: true },
@@ -717,7 +745,8 @@ export function ChallansPage() {
 
   useEffect(() => {
     if (layers.some((layer) => layer.kind === "new")) return;
-    setNewPrefillOrderId(null);
+    setNewPrefillRowIds(null);
+    setReturnToCaller(false);
   }, [layers]);
 
   const resetCompanyRef = useRef(companyId);
@@ -848,10 +877,13 @@ export function ChallansPage() {
   // one confirmation, one toast and one focus restore.
   const deleteChallan = (row: ChallanDraft) => {
     if (!companyId) return;
+    const finishedCount = row.finishLineIds?.length ?? 0;
     void confirm({
       title: "Delete this challan entry?",
       description:
-        "The entry moves to the Recycle bin and its order effects are reversed.",
+        finishedCount > 0
+          ? reopenWarningText(finishedCount, "delete")
+          : "The entry moves to the Recycle bin.",
       confirmLabel: "Delete",
       destructive: true,
       onConfirm: async () => {
@@ -864,6 +896,7 @@ export function ChallansPage() {
           );
           recoverRowFocus(row.id);
           void invalidateOperations(companyId).catch(() => undefined);
+          void invalidateFlowQueries(companyId).catch(() => undefined);
           toast.success("Moved to the Recycle bin");
           // A deleted record never reads back, so the register takes over
           // whether the delete came from a row or from the record's page.
@@ -1430,9 +1463,21 @@ export function ChallansPage() {
                   <ChallanForm
                     companyId={companyId}
                     initialDraft={null}
-                    prefillOrderId={newPrefillOrderId ?? params.get("orderId")}
+                    prefillRowIds={
+                      newPrefillRowIds ??
+                      (params.get("rows")
+                        ? params
+                            .get("rows")
+                            ?.split(",")
+                            .map((part) => part.trim())
+                            .filter(Boolean)
+                        : null)
+                    }
                     onBack={back}
-                    onSaved={() => closeLayers(index)}
+                    onSaved={() => {
+                      if (returnToCaller) navigate(-1);
+                      else closeLayers(index);
+                    }}
                     onPrintSaved={printSavedChallan}
                   />
                 </Suspense>

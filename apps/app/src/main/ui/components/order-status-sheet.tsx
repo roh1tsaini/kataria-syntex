@@ -41,19 +41,10 @@ type StatusChoice = {
  */
 function statusChoices(order: OrderRecord): StatusChoice[] {
   const statuses = order.lines.map((line) => line.status);
-  const hasOpen = statuses.includes("open");
-  const hasActive = statuses.some(
-    (status) => status === "open" || status === "in_progress",
-  );
+  const hasActive = statuses.includes("open");
   const hasCompleted = statuses.includes("completed");
-  const active = order.status === "open" || order.status === "in_progress";
+  const active = order.status === "open";
   const choices: StatusChoice[] = [];
-  if (order.status === "open" && hasOpen)
-    choices.push({
-      key: "in_progress",
-      status: "in_progress",
-      label: "Mark in progress",
-    });
   if (active && hasActive)
     choices.push({
       key: "completed",
@@ -81,14 +72,14 @@ function statusChoices(order: OrderRecord): StatusChoice[] {
 
 /** Transitions that skip the confirmation step, exactly like the register. */
 function appliesDirectly(choice: StatusChoice) {
-  return choice.status === "in_progress" || choice.status === "open";
+  return choice.status === "open";
 }
 
 function confirmation(order: OrderRecord, choice: StatusChoice) {
   if (choice.status === "completed")
     return {
       title: `Complete ${formatOrderNumber(order.number)}?`,
-      description: `Open and in-progress lines for ${order.partyName} will be marked completed.`,
+      description: `Open lines for ${order.partyName} will be marked completed.`,
     };
   if (choice.cancelScope === "remaining")
     return {

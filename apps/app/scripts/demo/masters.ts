@@ -86,7 +86,7 @@ function masterSearchText(record: MasterRecord): string[] {
         record.name,
         record.gstin,
         record.mobile,
-        ...record.locations.flatMap((row) => [row.title, row.address]),
+        ...record.locations.map((row) => row.address),
       ];
     case "color":
       return [record.name];
@@ -389,11 +389,43 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     if (nameTaken(input)) return c.json({ error: "master_name_taken" }, 409);
     return c.json({ party: save(input) }, 201);
   });
+  function exportState() {
+    return [
+      ...records.map((record) => ({
+        record: structuredClone(record),
+        deletedAt: null as string | null,
+      })),
+      ...[...deleted.values()].map((entry) => ({
+        record: structuredClone(entry.record),
+        deletedAt: entry.deletedAt,
+      })),
+    ];
+  }
+  function replaceState(
+    entries: readonly { record: MasterRecord; deletedAt: string | null }[],
+  ) {
+    records.length = 0;
+    deleted.clear();
+    data.companies.length = 0;
+    data.parties.length = 0;
+    data.qualities.length = 0;
+    for (const entry of entries) {
+      const cloned = structuredClone(entry.record);
+      if (entry.deletedAt) {
+        deleted.set(cloned.id, { record: cloned, deletedAt: entry.deletedAt });
+      } else {
+        records.push(cloned);
+        syncMirror(cloned);
+      }
+    }
+  }
   return {
     app,
     save,
     recycleItems,
     restoreMaster,
     findMaster,
+    exportState,
+    replaceState,
   };
 }

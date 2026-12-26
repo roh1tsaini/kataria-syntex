@@ -90,6 +90,213 @@
   }
 }
 
+/* ── Home three-list overview ───────────────────────────────────────────────── */
+
+.home-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  align-items: start;
+}
+
+@media (width < 1100px) {
+  .home-lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 768px) {
+  .home-lanes {
+    padding-bottom: calc(
+      var(--touch-min) + var(--space-8) + var(--safe-area-inset-bottom)
+    );
+  }
+}
+
+.home-lane {
+  display: grid;
+  min-width: 0;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.home-lane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-w) solid var(--border);
+  background: color-mix(in srgb, var(--muted) 42%, var(--card));
+}
+
+.dark .home-lane-head {
+  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
+}
+
+.home-lane-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.home-lane-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.home-lane-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.375rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-lane-see-all {
+  flex-shrink: 0;
+  font-size: var(--text-dense);
+  font-weight: 500;
+  color: var(--primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .home-lane-see-all:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.home-lane-see-all:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+  border-radius: var(--shape-sm);
+}
+
+.home-lane-list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.home-lane-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-w) solid var(--border);
+  min-width: 0;
+}
+
+.home-lane-row:first-child {
+  border-top: 0;
+}
+
+@media (hover: hover) {
+  .home-lane-row:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.home-lane-row-main {
+  display: grid;
+  gap: var(--space-0-5);
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.home-lane-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.home-lane-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-lane-row-order {
+  white-space: nowrap;
+}
+
+.home-lane-row-status {
+  color: var(--foreground);
+  font-size: var(--text-dense);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.home-lane-row-rejected {
+  color: var(--destructive);
+  font-weight: 500;
+}
+
+.home-lane-row-action {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+.home-lane-empty {
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+}
+
+.home-lane-loading {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.home-empty-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+@media (forced-colors: active) {
+  .home-lane-see-all {
+    color: LinkText;
+  }
+  .home-lane-count {
+    border: 1px solid CanvasText;
+  }
+}
+
 /* Where the stage itself stretches to the panel, center its row as well, so
    the block stays on the centre line whatever the row's own height; safe
    centering still scrolls an overflowing page from the top. */

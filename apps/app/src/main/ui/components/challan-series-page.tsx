@@ -51,10 +51,9 @@ import "@/ui/styles/draft-forms.css";
 import "./challan-series-page.css";
 
 /** The job-work series offered beside the challan series even before the
- *  server has issued them, so their annual reset is configurable too. */
+ *  server has issued it, so its annual reset is configurable too. */
 const JOB_WORK_SERIES_ROWS = [
   { series: JOB_WORK_SERIES.send, label: JOB_WORK_SERIES_LABELS.send },
-  { series: JOB_WORK_SERIES.receive, label: JOB_WORK_SERIES_LABELS.receive },
 ] as const;
 const JOB_WORK_LABEL_BY_CODE: ReadonlyMap<string, string> = new Map(
   JOB_WORK_SERIES_ROWS.map((row) => [row.series, row.label]),
@@ -65,7 +64,9 @@ const RESERVED_SERIES_CODES: ReadonlySet<string> = new Set([
   CHALLAN_SERIES.delivery,
   CHALLAN_SERIES.custom,
   JOB_WORK_SERIES.send,
-  JOB_WORK_SERIES.receive,
+  "LOT",
+  "JWBOX",
+  "DCBOX",
   "RT1",
 ]);
 
@@ -178,9 +179,9 @@ export function ChallanSeriesPage({
 
   const rows = useMemo<ChallanSeriesSetting[]>(() => {
     const settings = [...(settingsQuery.data?.settings ?? [])];
-    // Job work keeps its own JW1 and JWR series; offer them here even when
-    // the server has not issued them yet, so their annual reset is
-    // configurable beside the challan series.
+    // Job work keeps its own JW1 series; offer it here even when the server
+    // has not issued it yet, so its annual reset is configurable beside the
+    // challan series.
     for (const jobWork of JOB_WORK_SERIES_ROWS) {
       if (!settings.some((row) => row.series === jobWork.series)) {
         settings.push({

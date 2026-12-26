@@ -99,7 +99,7 @@ const TAB_MENU_ICONS: Record<string, WhatsAppMenuIconName> = {
   "/orders": "orders",
   "/job-work": "job-work",
   "/challans": "challans",
-  "/analysis": "analysis",
+  "/tracker": "tracker",
   "/color-recipes": "color-recipes",
   "/masters": "masters",
   "/recycle-bin": "recycle-bin",

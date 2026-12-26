@@ -122,7 +122,7 @@ describe("private diagnostics", () => {
     expect(diagnosticRoute("/api/job-work/sends")).toBe("/api/job-work");
     expect(diagnosticRoute("/api/overview")).toBe("/api/overview");
     expect(diagnosticRoute("/api/search")).toBe("/api/search");
-    expect(diagnosticRoute("/api/analysis")).toBe("/api/analysis");
+    expect(diagnosticRoute("/api/tracker")).toBe("/api/tracker");
     expect(diagnosticRoute("/api/recycle-bin")).toBe("/api/recycle-bin");
     expect(diagnosticRoute("/api/parties")).toBe("/api/parties");
     expect(diagnosticRoute("/api/qualities")).toBe("/api/qualities");
@@ -133,12 +133,12 @@ describe("private diagnostics", () => {
     expect(diagnosticRoute("/api/unknown")).toBe("unknown");
     for (const route of [
       "/job-work",
-      "/analysis",
+      "/tracker",
       "/recycle-bin",
       "/api/job-work",
       "/api/overview",
       "/api/search",
-      "/api/analysis",
+      "/api/tracker",
       "/api/recycle-bin",
       "/api/parties",
       "/api/qualities",

@@ -5,14 +5,12 @@ import {
   CHALLAN_SERIES_LABELS,
   JOB_WORK_SERIES,
   JOB_WORK_SERIES_LABELS,
-  boxWeights,
   challanDraftFieldsSchema,
   challanDraftRecordSchema,
   challanDraftSaveSchema,
   draftToChallanFields,
-  draftToJobWorkSendFields,
+  draftToJobWorkFields,
   challanRegisterCriteriaSchema,
-  challanRowWeights,
   challanSaveSchema,
   challanSeriesSchema,
   challanSeriesSettingsSaveSchema,
@@ -21,11 +19,6 @@ import {
   fmtDay,
   fmtKg,
   formatOperationNumber,
-  jobWorkReceiveRegisterCriteriaSchema,
-  jobWorkReceiveSaveSchema,
-  jobWorkSendCloseSchema,
-  jobWorkSendRegisterCriteriaSchema,
-  jobWorkSendSaveSchema,
   operationCursorSchema,
   operationDeleteSchema,
   roundKg3,
@@ -35,13 +28,13 @@ import {
   type ChallanRecord,
   type ChallanSeriesSetting,
   type ChallanType,
-  type JobWorkPendingStatus,
-  type JobWorkReceiveRecord,
-  type JobWorkSendRecord,
-  type OperationKind,
-  type OperationRecords,
   type RecycleItem,
 } from "@kataria-syntex/shared";
+import {
+  DC_BOX_COUNTER,
+  LOT_COUNTER,
+  isReservedSeriesCode,
+} from "@kataria-syntex/shared/flow-core";
 import {
   colorRecipeInputSchema,
   sortColorRecipes,
@@ -65,139 +58,8 @@ import type { createDemoRecords } from "./content/records.ts";
 const DAY = 86_400_000;
 const recycleCutoff = () => new Date(Date.now() - 30 * DAY).toISOString();
 
-type Entry = ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
+type Entry = ChallanRecord;
 type DemoColorRecipe = ColorRecipeRecord & { deletedAt: string | null };
-
-/** Pending weight below this reads as nothing left to receive. */
-const PENDING_KG_EPSILON = 0.0005;
-
-/** Reserved series codes that can never be created or configured. */
-const RESERVED_SERIES_CODES = new Set<string>(["RT1"]);
-
-function isReservedSeriesCode(series: string): boolean {
-  return RESERVED_SERIES_CODES.has(series.toUpperCase());
-}
-
-type DemoSendCredit = {
-  receivedGoodKg: number;
-  receivedRejectKg: number;
-  receivedCones: number;
-};
-
-function emptyCredit(): DemoSendCredit {
-  return { receivedGoodKg: 0, receivedRejectKg: 0, receivedCones: 0 };
-}
-
-/**
- * Splits each receive across the sends it names, in link order, so a shared
- * receive is never credited whole to every linked send. A send takes at most
- * what it still has pending; weight no linked send can still hold stays
- * uncredited instead of overfilling the last send. Receives are read oldest
- * first, so the split is stable. Same sequential FIFO split as the server's
- * allocateReceiveCredits.
- */
-export function allocateReceiveCredits(
-  sends: readonly JobWorkSendRecord[],
-  receives: readonly JobWorkReceiveRecord[],
-): Map<string, DemoSendCredit> {
-  const sendById = new Map(sends.map((send) => [send.id, send]));
-  const credits = new Map<string, DemoSendCredit>(
-    sends.map((send) => [send.id, emptyCredit()]),
-  );
-  const ordered = [...receives].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
-  );
-  for (const receive of ordered) {
-    const links = receive.sendLinks.flatMap((link) => {
-      const send = sendById.get(link.sendId);
-      return send ? [send] : [];
-    });
-    if (!links.length) continue;
-    let good = receive.totalGoodKg;
-    let reject = receive.totalRejectKg;
-    let cones = receive.totalCones;
-    for (const send of links) {
-      const credit = credits.get(send.id);
-      if (!credit) continue;
-      const kgCapacity = Math.max(
-        0,
-        roundKg3(
-          send.totalNetKg - credit.receivedGoodKg - credit.receivedRejectKg,
-        ),
-      );
-      const goodShare = Math.min(good, kgCapacity);
-      const rejectShare = Math.min(reject, Math.max(0, kgCapacity - goodShare));
-      const coneCapacity = Math.max(0, send.totalCones - credit.receivedCones);
-      const coneShare = Math.min(cones, coneCapacity);
-      credit.receivedGoodKg = roundKg3(credit.receivedGoodKg + goodShare);
-      credit.receivedRejectKg = roundKg3(credit.receivedRejectKg + rejectShare);
-      credit.receivedCones = roundKg3(credit.receivedCones + coneShare);
-      good = roundKg3(good - goodShare);
-      reject = roundKg3(reject - rejectShare);
-      cones = roundKg3(cones - coneShare);
-    }
-  }
-  return credits;
-}
-
-export type DemoSendProgress = {
-  receivedGoodKg: number;
-  receivedRejectKg: number;
-  receivedCones: number;
-  pendingKg: number;
-  pendingStatus: JobWorkPendingStatus;
-};
-
-/**
- * The one pending reading: net sent minus everything received, good or
- * reject. A send is done when that reaches zero after something came back,
- * or when it was closed by hand. Matches the server's jobWorkSendProgress.
- */
-export function jobWorkSendProgress(
-  send: JobWorkSendRecord,
-  credit: DemoSendCredit = emptyCredit(),
-): DemoSendProgress {
-  const receivedGoodKg = roundKg3(credit.receivedGoodKg);
-  const receivedRejectKg = roundKg3(credit.receivedRejectKg);
-  const receivedKg = roundKg3(receivedGoodKg + receivedRejectKg);
-  const pendingKg = roundKg3(Math.max(0, send.totalNetKg - receivedKg));
-  const pendingStatus: JobWorkPendingStatus = send.closedManually
-    ? "completed"
-    : pendingKg <= PENDING_KG_EPSILON && receivedKg > 0
-      ? "completed"
-      : receivedKg > 0
-        ? "partial"
-        : "open";
-  return {
-    receivedGoodKg,
-    receivedRejectKg,
-    receivedCones: credit.receivedCones,
-    pendingKg,
-    pendingStatus,
-  };
-}
-
-/** Whether two send states keep the same worker and the same sent rows. */
-function sameSendRows(
-  before: JobWorkSendRecord,
-  after: JobWorkSendRecord,
-): boolean {
-  if (before.rows.length !== after.rows.length) return false;
-  const nextByKey = new Map(after.rows.map((row) => [row.key, row]));
-  return before.rows.every((row) => {
-    const next = nextByKey.get(row.key);
-    return (
-      next !== undefined &&
-      next.boxNo === row.boxNo &&
-      next.lotNo === row.lotNo &&
-      next.denier === row.denier &&
-      next.colorId === row.colorId &&
-      next.cones === row.cones &&
-      next.grossKg === row.grossKg &&
-      next.lessKg === row.lessKg
-    );
-  });
-}
 
 const collator = new Intl.Collator("en-IN", {
   numeric: true,
@@ -221,37 +83,49 @@ function compareField(
 function isChallan(record: Entry | null): record is ChallanRecord {
   return Boolean(record && "challanNo" in record);
 }
-function isSend(record: Entry | null): record is JobWorkSendRecord {
-  return Boolean(record && "sendNo" in record);
-}
-function isReceive(record: Entry | null): record is JobWorkReceiveRecord {
-  return Boolean(record && "receiveNo" in record);
-}
 
 function recordNumber(record: Entry): string | null {
-  if (isChallan(record)) return record.challanNo;
-  if (isSend(record)) return record.sendNo;
-  if (isReceive(record)) return record.receiveNo;
-  return null;
+  return isChallan(record) ? record.challanNo : null;
 }
 function recordSeries(record: Entry): string | null {
-  if (isChallan(record)) return record.seriesCode;
-  if (isSend(record)) return JOB_WORK_SERIES.send;
-  if (isReceive(record)) return JOB_WORK_SERIES.receive;
-  return null;
+  return isChallan(record) ? record.seriesCode : null;
 }
+
+export type DemoFlowHooks = {
+  peekCounter: (company: string, series: string) => number;
+  takeCounter: (company: string, series: string) => number;
+  bumpCounterPast: (company: string, series: string, raw: string) => void;
+  getLotNo: (company: string, lotId: string) => string | null;
+  syncDeliveryChallan: (
+    company: string,
+    recordId: string,
+    rows: readonly ChallanRecord["rows"][number][],
+    tareItems: ChallanRecord["tareItems"],
+    finishLineIds: readonly string[],
+    now: string,
+  ) => void;
+  setDeliveryLinesDeleted: (recordId: string, deletedAt: string | null) => void;
+  reopenFinishedBy: (company: string, challanId: string, now: string) => void;
+  saveRecord: (rawInput: unknown, id: string | null) => { id: string };
+};
 
 export function demoOperationRegisters(
   data: ReturnType<typeof createDemoRecords>,
-  findOrder?: (id: string) => { companyId: string; orderNo: string } | null,
+  findOrder?: (
+    id: string,
+  ) => { companyId: string; orderNo: string; partyId?: string } | null,
   findMaster: (id: string) => MasterRecord | null = () => null,
+  getFlow?: () => DemoFlowHooks | null,
+  findOrderLine?: (
+    lineId: string,
+  ) => { companyId: string; orderId: string; partyId: string } | null,
 ) {
   const app = new Hono();
   const records = new Map<
     string,
     {
-      kind: OperationKind;
-      record: Entry;
+      kind: "challan";
+      record: ChallanRecord;
       deletedAt: string | null;
     }
   >();
@@ -345,7 +219,13 @@ export function demoOperationRegisters(
     const key = reset ? yearKey : globalKey;
     const keys = [globalKey, yearKey];
     const existingSeq = numbers.get(key);
-    if (existingSeq !== undefined) return { keys, sequence: existingSeq };
+    const flowSeq =
+      series === JOB_WORK_SERIES.send
+        ? (getFlow?.()?.peekCounter(company, JOB_WORK_SERIES.send) ?? undefined)
+        : undefined;
+    if (existingSeq !== undefined || flowSeq !== undefined) {
+      return { keys, sequence: Math.max(existingSeq ?? 1, flowSeq ?? 1) };
+    }
     if (!reset) return { keys, sequence: 1 };
     const year = financialYearLabel(date);
     const format = seriesFormat(company, series);
@@ -381,7 +261,6 @@ export function demoOperationRegisters(
       [CHALLAN_SERIES.delivery, "delivery"],
       [CHALLAN_SERIES.custom, "custom"],
       [JOB_WORK_SERIES.send, "custom"],
-      [JOB_WORK_SERIES.receive, "custom"],
     ]);
     const meta = new Map<
       string,
@@ -408,14 +287,6 @@ export function demoOperationRegisters(
         {
           challanType: "custom",
           label: JOB_WORK_SERIES_LABELS.send,
-          isCustom: false,
-        },
-      ],
-      [
-        JOB_WORK_SERIES.receive,
-        {
-          challanType: "custom",
-          label: JOB_WORK_SERIES_LABELS.receive,
           isCustom: false,
         },
       ],
@@ -497,7 +368,6 @@ export function demoOperationRegisters(
     allowDeletedColors?: boolean;
     allowedDeletedColorIds?: ReadonlySet<string>;
     allowMissingLocation?: boolean;
-    fallbackLocationTitle?: string;
     fallbackLocationLabel?: string;
     previousSeriesCode?: string;
   };
@@ -525,28 +395,16 @@ export function demoOperationRegisters(
     return stored?.kind === kind ? stored : null;
   }
 
-  function resolveDemoPartyName(id: string, allowDeleted: boolean) {
-    const { party, master } = findDemoParty(id);
-    if (party) return party.name;
-    if (master) return master.name;
-    if (allowDeleted) {
-      const stored = deletedOrActiveMaster(id, "party");
-      if (stored?.kind === "party") return stored.name;
-    }
-    throw new RegisterError("invalid_request", 400);
-  }
-
   function resolveDemoDeliveryLocation(
     partyId: string,
     deliveryLocationId: string | null,
     allowDeletedParty: boolean,
     options: {
       allowMissing?: boolean;
-      fallbackTitle?: string;
       fallbackLabel?: string;
     } = {},
-  ): { title: string; address: string } {
-    if (!deliveryLocationId) return { title: "", address: "" };
+  ): { address: string } {
+    if (!deliveryLocationId) return { address: "" };
     const { master } = findDemoParty(partyId);
     const fallback =
       !master && allowDeletedParty
@@ -560,24 +418,11 @@ export function demoOperationRegisters(
     if (!location) {
       if (options.allowMissing)
         return {
-          title: options.fallbackTitle ?? "",
           address: options.fallbackLabel ?? "",
         };
       throw new RegisterError("invalid_request", 400);
     }
-    return { title: location.title, address: location.address };
-  }
-
-  function resolveOrderNo(
-    companyId: string,
-    orderId: string | null,
-    orderNo: string,
-  ) {
-    if (!orderId) return "";
-    const order = findOrder?.(orderId) ?? null;
-    if (findOrder && (!order || order.companyId !== companyId))
-      throw new RegisterError("invalid_request", 400);
-    return order?.orderNo ?? orderNo;
+    return { address: location.address };
   }
 
   function resolveDemoChallanRefs(
@@ -608,7 +453,6 @@ export function demoOperationRegisters(
       Boolean(options.allowDeletedParty),
       {
         allowMissing: options.allowMissingLocation,
-        fallbackTitle: options.fallbackLocationTitle,
         fallbackLabel: options.fallbackLocationLabel,
       },
     );
@@ -619,12 +463,7 @@ export function demoOperationRegisters(
     );
     return {
       partyName,
-      deliveryLocationTitle: location.title,
       deliveryLocationLabel: location.address,
-      orderNo:
-        fields.challanType === "custom"
-          ? ""
-          : resolveOrderNo(fields.companyId, fields.orderId, fields.orderNo),
     };
   }
 
@@ -647,189 +486,17 @@ export function demoOperationRegisters(
     }
   }
 
-  function change(
-    kind: OperationKind,
-    record: Entry,
-    deletedAt: string | null,
-  ) {
-    records.set(record.id, { kind, record, deletedAt });
+  function change(record: ChallanRecord, deletedAt: string | null) {
+    records.set(record.id, { kind: "challan", record, deletedAt });
   }
 
-  function activeRecords(company: string, kind: OperationKind): Entry[] {
-    const out: Entry[] = [];
+  function activeRecords(company: string): ChallanRecord[] {
+    const out: ChallanRecord[] = [];
     for (const row of records.values()) {
-      if (
-        !row.deletedAt &&
-        row.kind === kind &&
-        row.record.companyId === company
-      )
+      if (!row.deletedAt && row.record.companyId === company)
         out.push(row.record);
     }
     return out;
-  }
-
-  function liveSends(): JobWorkSendRecord[] {
-    const out: JobWorkSendRecord[] = [];
-    for (const row of records.values()) {
-      if (!row.deletedAt && isSend(row.record)) out.push(row.record);
-    }
-    return out;
-  }
-
-  function liveReceives(): JobWorkReceiveRecord[] {
-    const out: JobWorkReceiveRecord[] = [];
-    for (const row of records.values()) {
-      if (!row.deletedAt && isReceive(row.record)) out.push(row.record);
-    }
-    return out;
-  }
-
-  /**
-   * Progress for every live send, with receives split by the same sequential
-   * FIFO credit as the server, so a shared receive is never counted whole by
-   * two sends. Batched so register pages and listings stay consistent.
-   */
-  function sendProgressMap(): Map<string, DemoSendProgress> {
-    const sends = liveSends();
-    const credits = allocateReceiveCredits(sends, liveReceives());
-    return new Map(
-      sends.map((send) => [
-        send.id,
-        jobWorkSendProgress(send, credits.get(send.id) ?? emptyCredit()),
-      ]),
-    );
-  }
-
-  function progressOfSend(
-    send: JobWorkSendRecord,
-    progress?: Map<string, DemoSendProgress>,
-  ): DemoSendProgress {
-    return (
-      (progress ?? sendProgressMap()).get(send.id) ?? jobWorkSendProgress(send)
-    );
-  }
-
-  function pendingKgOf(send: JobWorkSendRecord) {
-    return progressOfSend(send).pendingKg;
-  }
-
-  /**
-   * Locks the sends a receive names and checks they are live, in the same
-   * firm and with the same job worker. A send that is already closed or fully
-   * received cannot take a new link: its stock is gone. Links the receive
-   * being edited already had stay allowed. Same checks as the server's
-   * validateSendLinks.
-   */
-  function validateSendLinks(
-    company: string,
-    jobWorkerId: string,
-    links: readonly { sendId: string }[],
-    alreadyLinked: readonly { sendId: string }[] = [],
-  ): JobWorkSendRecord[] {
-    const ids = [...new Set(links.map((link) => link.sendId))].sort();
-    if (!ids.length) return [];
-    const sends: JobWorkSendRecord[] = [];
-    for (const id of ids) {
-      const row = records.get(id);
-      if (
-        !row ||
-        row.deletedAt ||
-        row.kind !== "job_work_send" ||
-        row.record.companyId !== company ||
-        !isSend(row.record)
-      ) {
-        throw new RegisterError("operation_job_work_unavailable");
-      }
-      sends.push(row.record);
-    }
-    if (sends.some((send) => send.jobWorkerId !== jobWorkerId)) {
-      throw new RegisterError("operation_job_work_unavailable");
-    }
-    const receives = liveReceives().filter((receive) =>
-      receive.sendLinks.some((link) => ids.includes(link.sendId)),
-    );
-    const credits = allocateReceiveCredits(sends, receives);
-    const allowed = new Set(alreadyLinked.map((link) => link.sendId));
-    for (const send of sends) {
-      const progress = jobWorkSendProgress(
-        send,
-        credits.get(send.id) ?? emptyCredit(),
-      );
-      if (
-        (send.closedManually || progress.pendingStatus === "completed") &&
-        !allowed.has(send.id)
-      ) {
-        throw new RegisterError("operation_job_work_unavailable");
-      }
-    }
-    return sends;
-  }
-
-  /** A send leaves the bin or is binned only when no live receive names it. */
-  function assertSendLinksClear(sendId: string): void {
-    const linked = [...records.values()].some(
-      (entry) =>
-        !entry.deletedAt &&
-        isReceive(entry.record) &&
-        entry.record.sendLinks.some((link) => link.sendId === sendId),
-    );
-    if (linked) throw new RegisterError("operation_job_work_unavailable");
-  }
-
-  /**
-   * A send with live linked receives keeps its worker and its rows: a receive
-   * credits what the send still holds, so removing or shrinking a sent row
-   * would free a carton that is still out. Metadata edits (remarks, vehicle,
-   * dueDate) stay allowed. Same rule as the server's assertSendEditSafe.
-   */
-  function assertSendEditSafe(
-    before: JobWorkSendRecord,
-    after: JobWorkSendRecord,
-  ): void {
-    if (before.jobWorkerId === after.jobWorkerId && sameSendRows(before, after))
-      return;
-    assertSendLinksClear(before.id);
-  }
-
-  /**
-   * Total sent weight of the sends a receive names and the cumulative weight
-   * of every live receive linked to any of those sends, matching the server's
-   * receiveLinkedSendTotals. Sums whole receives uncapped so over-receipt
-   * stays visible instead of being clipped to the send total by FIFO credits.
-   */
-  function linkedSendTotals(receive: JobWorkReceiveRecord) {
-    const linkedIds = new Set(receive.sendLinks.map((link) => link.sendId));
-    let sentKg = 0;
-    let cumulativeReceivedKg = 0;
-    for (const send of liveSends()) {
-      if (send.companyId !== receive.companyId || !linkedIds.has(send.id))
-        continue;
-      sentKg += send.totalNetKg;
-    }
-    for (const row of liveReceives()) {
-      if (row.companyId !== receive.companyId) continue;
-      if (!row.sendLinks.some((link) => linkedIds.has(link.sendId))) continue;
-      cumulativeReceivedKg += row.totalNetKg;
-    }
-    return {
-      linkedSendCumulativeReceivedKg: roundKg3(cumulativeReceivedKg),
-      linkedSendSentKg: roundKg3(sentKg),
-    };
-  }
-
-  function viewRecord<K extends OperationKind>(
-    kind: K,
-    record: OperationRecords[K],
-    sendProgress?: Map<string, DemoSendProgress>,
-  ): OperationRecords[K] {
-    if (kind === "job_work_send") {
-      const send = record as JobWorkSendRecord;
-      return {
-        ...send,
-        ...progressOfSend(send, sendProgress),
-      } as unknown as OperationRecords[K];
-    }
-    return record;
   }
 
   // Load the sample records in date order.
@@ -918,7 +585,7 @@ export function demoOperationRegisters(
   }
 
   function draftKindOf(record: Pick<ChallanDraftRecord, "challanType">) {
-    return record.challanType === "job_work_send" ? "job_work_send" : "challan";
+    return record.challanType === "job_work" ? "job_work" : "challan";
   }
 
   function draftRecordFrom(
@@ -968,7 +635,7 @@ export function demoOperationRegisters(
     const kind = c.req.query("kind");
     if (
       !company ||
-      (kind !== undefined && kind !== "challan" && kind !== "job_work_send")
+      (kind !== undefined && kind !== "challan" && kind !== "job_work")
     ) {
       return c.json({ error: "invalid_request" }, 400);
     }
@@ -1058,22 +725,27 @@ export function demoOperationRegisters(
     if (!draft || draft.companyId !== company) {
       return c.json({ error: "not_found" }, 404);
     }
-    const isJobWork = draft.challanType === "job_work_send";
-    const path = isJobWork ? "/job-work/sends" : "/challans";
-    const body = isJobWork
-      ? {
+    if (draft.challanType === "job_work") {
+      const flow = getFlow?.() ?? null;
+      if (!flow) return c.json({ error: "invalid_request" }, 400);
+      const saved = flow.saveRecord(
+        {
           revision: null,
           reason: "",
-          draftId: draft.id,
-          fields: draftToJobWorkSendFields(draft),
-        }
-      : {
-          revision: null,
-          reason: "",
-          draftId: draft.id,
-          fields: draftToChallanFields(draft),
-        };
-    const forwarded = new Request(new URL(path, "http://demo.local"), {
+          fields: draftToJobWorkFields(draft),
+        },
+        null,
+      );
+      drafts.delete(draft.id);
+      return c.json({ id: saved.id }, 201);
+    }
+    const body = {
+      revision: null,
+      reason: "",
+      draftId: draft.id,
+      fields: draftToChallanFields(draft),
+    };
+    const forwarded = new Request(new URL("/challans", "http://demo.local"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1086,839 +758,419 @@ export function demoOperationRegisters(
     return app.fetch(forwarded);
   });
 
-  const PATHS = {
-    challan: "/challans",
-    job_work_send: "/job-work/sends",
-    job_work_receive: "/job-work/receives",
-  } as const satisfies Record<OperationKind, string>;
-
-  const CRITERIA = {
-    challan: challanRegisterCriteriaSchema,
-    job_work_send: jobWorkSendRegisterCriteriaSchema,
-    job_work_receive: jobWorkReceiveRegisterCriteriaSchema,
-  } as const;
-
-  function haystack(kind: OperationKind, record: Entry): string {
-    if (kind === "challan" && isChallan(record)) {
-      return [
-        record.date,
-        record.challanNo,
-        record.seriesCode,
-        record.financialYear,
-        record.partyName,
-        record.deliveryLocationTitle,
-        record.deliveryLocationLabel,
-        record.customHeading,
-        record.remarks,
-        record.orderNo,
-        ...record.rows.flatMap((r) => [
-          r.lotNo,
-          r.boxNo,
-          r.denier,
-          r.colorLabel,
-        ]),
-      ]
-        .join(" ")
-        .toLowerCase();
-    }
-    if (kind === "job_work_send" && isSend(record)) {
-      return [
-        record.date,
-        record.sendNo,
-        record.financialYear,
-        record.jobWorkerName,
-        record.orderNo,
-        record.deliveryLocationTitle,
-        record.deliveryLocationLabel,
-        record.remarks,
-        record.dueDate ?? "",
-        ...record.rows.flatMap((r) => [
-          r.lotNo,
-          r.boxNo,
-          r.denier,
-          r.colorLabel,
-        ]),
-      ]
-        .join(" ")
-        .toLowerCase();
-    }
-    if (kind === "job_work_receive" && isReceive(record)) {
-      return [
-        record.date,
-        record.receiveNo,
-        record.financialYear,
-        record.jobWorkerName,
-        record.workerChallanNo,
-        record.orderNo,
-        record.deliveryLocationTitle,
-        record.deliveryLocationLabel,
-        record.remarks,
-        ...record.rows.flatMap((r) => [
-          r.lotNo,
-          r.boxNo,
-          r.denier,
-          r.colorLabel,
-          r.rejectNote,
-        ]),
-      ]
-        .join(" ")
-        .toLowerCase();
-    }
-    return "";
+  function haystack(record: ChallanRecord): string {
+    return [
+      record.date,
+      record.challanNo,
+      record.seriesCode,
+      record.financialYear,
+      record.partyName,
+      record.deliveryLocationLabel,
+      record.customHeading,
+      record.remarks,
+      ...record.rows.flatMap((r) => [r.lotNo, r.boxNo, r.denier, r.colorLabel]),
+    ]
+      .join(" ")
+      .toLowerCase();
   }
 
   function matchesCriteria(
-    kind: OperationKind,
-    record: Entry,
-    criteria: z.infer<(typeof CRITERIA)[OperationKind]>,
+    record: ChallanRecord,
+    criteria: z.infer<typeof challanRegisterCriteriaSchema>,
     words: string[],
   ): boolean {
     if (criteria.first && record.date < criteria.first) return false;
     if (criteria.last && record.date > criteria.last) return false;
-    if (kind === "challan" && isChallan(record)) {
-      const value = criteria as z.infer<typeof challanRegisterCriteriaSchema>;
-      if (value.challanType && record.challanType !== value.challanType)
-        return false;
-    }
-    if (kind === "job_work_send" && isSend(record)) {
-      const value = criteria as z.infer<
-        typeof jobWorkSendRegisterCriteriaSchema
-      >;
-      if (value.jobWorker && record.jobWorkerId !== value.jobWorker)
-        return false;
-      if (
-        value.pendingOnly &&
-        progressOfSend(record).pendingStatus === "completed"
-      )
-        return false;
-    }
-    if (kind === "job_work_receive" && isReceive(record)) {
-      const value = criteria as z.infer<
-        typeof jobWorkReceiveRegisterCriteriaSchema
-      >;
-      if (value.jobWorker && record.jobWorkerId !== value.jobWorker)
-        return false;
-    }
+    if (criteria.challanType && record.challanType !== criteria.challanType)
+      return false;
     if (!words.length) return true;
-    const text = haystack(kind, record);
-    return words.every((word) => text.includes(word));
+    return words.every((word) => haystack(record).includes(word));
   }
 
-  function sortValue(record: Entry, sort: string): string | number | null {
+  function sortValue(
+    record: ChallanRecord,
+    sort: string,
+  ): string | number | null {
     if (sort === "netKg") return record.totalNetKg;
-    if (sort === "challanNo" && isChallan(record))
-      return record.challanNo.toLowerCase() || null;
-    if (sort === "partyName" && isChallan(record))
-      return record.partyName.toLowerCase() || null;
-    if (sort === "sendNo" && isSend(record))
-      return record.sendNo.toLowerCase() || null;
-    if (sort === "receiveNo" && isReceive(record))
-      return record.receiveNo.toLowerCase() || null;
-    if (sort === "jobWorkerName" && (isSend(record) || isReceive(record)))
-      return record.jobWorkerName.toLowerCase() || null;
+    if (sort === "challanNo") return record.challanNo.toLowerCase() || null;
+    if (sort === "partyName") return record.partyName.toLowerCase() || null;
     return record.date;
   }
 
-  function summaryFor(kind: OperationKind, all: Entry[], matching: Entry[]) {
-    const totalNetKg = roundKg3(
-      matching.reduce((sum, row) => sum + row.totalNetKg, 0),
-    );
-    if (kind === "challan") {
-      return {
-        total: all.length,
-        count: matching.length,
-        totalRows: matching.reduce(
-          (sum, row) => sum + (row as ChallanRecord).totalRows,
-          0,
-        ),
-        totalNetKg,
-      };
-    }
-    if (kind === "job_work_send") {
-      const progress = sendProgressMap();
-      return {
-        total: all.length,
-        count: matching.length,
-        totalRows: matching.reduce(
-          (sum, row) => sum + (row as JobWorkSendRecord).totalRows,
-          0,
-        ),
-        totalNetKg,
-        pendingKg: roundKg3(
-          matching.reduce((sum, row) => {
-            const send = row as JobWorkSendRecord;
-            const reading = progress.get(send.id) ?? jobWorkSendProgress(send);
-            return reading.pendingStatus === "completed"
-              ? sum
-              : sum + reading.pendingKg;
-          }, 0),
-        ),
-      };
-    }
+  function summaryFor(all: ChallanRecord[], matching: ChallanRecord[]) {
     return {
       total: all.length,
       count: matching.length,
-      totalRows: matching.reduce(
-        (sum, row) => sum + (row as JobWorkReceiveRecord).totalRows,
-        0,
-      ),
-      totalNetKg,
-      totalGoodKg: roundKg3(
-        matching.reduce(
-          (sum, row) => sum + (row as JobWorkReceiveRecord).totalGoodKg,
-          0,
-        ),
-      ),
-      totalRejectKg: roundKg3(
-        matching.reduce(
-          (sum, row) => sum + (row as JobWorkReceiveRecord).totalRejectKg,
-          0,
-        ),
+      totalRows: matching.reduce((sum, row) => sum + row.totalRows, 0),
+      totalNetKg: roundKg3(
+        matching.reduce((sum, row) => sum + row.totalNetKg, 0),
       ),
     };
   }
 
-  function buildSendRecord(
-    input: z.infer<typeof jobWorkSendSaveSchema>,
-    previous: JobWorkSendRecord | null,
-    id: string,
-    now: string,
-    number: string,
-  ): JobWorkSendRecord {
-    const location = resolveDemoDeliveryLocation(
-      input.fields.jobWorkerId,
-      input.fields.deliveryLocationId,
-      previous?.jobWorkerId === input.fields.jobWorkerId,
-      {
-        allowMissing:
-          previous !== null &&
-          previous.jobWorkerId === input.fields.jobWorkerId &&
-          input.fields.deliveryLocationId !== null &&
-          previous.deliveryLocationId === input.fields.deliveryLocationId,
-        fallbackTitle: previous?.deliveryLocationTitle,
-        fallbackLabel: previous?.deliveryLocationLabel,
-      },
-    );
-    const fields = {
-      ...input.fields,
-      deliveryLocationTitle: location.title,
-      deliveryLocationLabel: location.address,
-      orderNo: resolveOrderNo(
-        input.fields.companyId,
-        input.fields.orderId,
-        input.fields.orderNo,
-      ),
-    };
-    const weights = fields.rows.map((row) => challanRowWeights(row));
-    return {
-      ...fields,
-      id,
-      updatedAt: now,
-      revision: (previous?.revision ?? 0) + 1,
-      reason: input.reason.trim(),
-      sendNo: number,
-      financialYear: previous?.financialYear || financialYearLabel(fields.date),
-      totalRows: fields.rows.length,
-      totalBags: fields.rows.reduce((sum, row) => sum + Number(row.bags), 0),
-      totalCones: fields.rows.reduce(
-        (sum, row) => sum + (Number(row.cones) || 0),
-        0,
-      ),
-      totalGrossKg: roundKg3(
-        weights.reduce((sum, row) => sum + row.grossKg, 0),
-      ),
-      totalLessKg: roundKg3(weights.reduce((sum, row) => sum + row.lessKg, 0)),
-      totalNetKg: roundKg3(weights.reduce((sum, row) => sum + row.netKg, 0)),
-    };
-  }
+  const kind = "challan" as const;
+  const path = "/challans";
 
-  function buildReceiveRecord(
-    input: z.infer<typeof jobWorkReceiveSaveSchema>,
-    previous: JobWorkReceiveRecord | null,
-    id: string,
-    now: string,
-    number: string,
-  ): JobWorkReceiveRecord {
-    const location = resolveDemoDeliveryLocation(
-      input.fields.jobWorkerId,
-      input.fields.deliveryLocationId,
-      previous?.jobWorkerId === input.fields.jobWorkerId,
-      {
-        allowMissing:
-          previous !== null &&
-          previous.jobWorkerId === input.fields.jobWorkerId &&
-          input.fields.deliveryLocationId !== null &&
-          previous.deliveryLocationId === input.fields.deliveryLocationId,
-        fallbackTitle: previous?.deliveryLocationTitle,
-        fallbackLabel: previous?.deliveryLocationLabel,
-      },
-    );
-    const fields = {
-      ...input.fields,
-      deliveryLocationTitle: location.title,
-      deliveryLocationLabel: location.address,
-      orderNo: resolveOrderNo(
-        input.fields.companyId,
-        input.fields.orderId,
-        input.fields.orderNo,
-      ),
-    };
-    const rows = fields.rows;
-    const weights = rows.map((row) => boxWeights(row, fields.tareItems));
-    const totalGoodKg = roundKg3(
-      rows.reduce(
-        (sum, row, index) =>
-          row.isReject ? sum : sum + (weights[index]?.netKg ?? 0),
-        0,
-      ),
-    );
-    const totalRejectKg = roundKg3(
-      rows.reduce(
-        (sum, row, index) =>
-          row.isReject ? sum + (weights[index]?.netKg ?? 0) : sum,
-        0,
-      ),
-    );
-    return {
-      ...fields,
-      rows,
-      id,
-      updatedAt: now,
-      revision: (previous?.revision ?? 0) + 1,
-      reason: input.reason.trim(),
-      receiveNo: number,
-      financialYear: previous?.financialYear || financialYearLabel(fields.date),
-      totalRows: rows.length,
-      totalBags: rows.reduce((sum, row) => sum + Number(row.bags), 0),
-      totalCones: weights.reduce((sum, row) => sum + row.cones, 0),
-      totalGoodKg,
-      totalRejectKg,
-      totalGrossKg: roundKg3(
-        weights.reduce((sum, row) => sum + row.grossKg, 0),
-      ),
-      totalLessKg: roundKg3(weights.reduce((sum, row) => sum + row.lessKg, 0)),
-      totalNetKg: roundKg3(weights.reduce((sum, row) => sum + row.netKg, 0)),
-    };
-  }
+  app.get(`${path}/operations/:id`, async (c) =>
+    c.json(await saveStatus(kind, c.req.param("id"), c.req.query("createdAt"))),
+  );
 
-  for (const kind of [
-    "challan",
-    "job_work_send",
-    "job_work_receive",
-  ] as const) {
-    const path = PATHS[kind];
-    app.get(`${path}/operations/:id`, async (c) =>
-      c.json(
-        await saveStatus(kind, c.req.param("id"), c.req.query("createdAt")),
-      ),
+  app.get(path, async (c) => {
+    const parsed = challanRegisterCriteriaSchema.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const criteria = parsed.data;
+    const scope = await registerScope(
+      { userId: data.user.id, authVersion: data.user.authVersion },
+      `operation:${kind}`,
+      criteria,
     );
+    const cursor = readScopedCursor(
+      c.req.query("cursor"),
+      scope,
+      operationCursorSchema,
+    );
+    if (cursor === null) return c.json({ error: "invalid_request" }, 400);
 
-    app.get(path, async (c) => {
-      const criteriaSchema = CRITERIA[kind];
-      const parsed = criteriaSchema.safeParse(c.req.query());
-      if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-      const criteria = parsed.data;
-      const scope = await registerScope(
-        { userId: data.user.id, authVersion: data.user.authVersion },
-        `operation:${kind}`,
-        criteria,
-      );
-      const cursor = readScopedCursor(
-        c.req.query("cursor"),
-        scope,
-        operationCursorSchema,
-      );
-      if (cursor === null) return c.json({ error: "invalid_request" }, 400);
-
-      const all = activeRecords(criteria.company, kind);
-      const words = registerWords(criteria.q);
-      const matching = all
-        .filter((entry) =>
-          matchesCriteria(
-            kind,
-            entry,
-            criteria as z.infer<(typeof CRITERIA)[OperationKind]>,
-            words,
-          ),
-        )
-        .sort((a, b) => {
-          const valOf = (item: Entry) => sortValue(item, criteria.sort);
-          return (
-            compareField(valOf(a), valOf(b), criteria.direction) ||
-            b.date.localeCompare(a.date) ||
-            b.id.localeCompare(a.id)
-          );
-        });
-
-      const start = cursor
-        ? matching.findIndex((entry) => entry.id === cursor.id) + 1
-        : 0;
-      const page = matching.slice(start, start + REGISTER_BATCH);
-      const last = page.at(-1);
-      const sendProgress =
-        kind === "job_work_send" ? sendProgressMap() : undefined;
-      return c.json({
-        records: page.map((record) => viewRecord(kind, record, sendProgress)),
-        summary: summaryFor(kind, all, matching),
-        next:
-          last && start + page.length < matching.length
-            ? {
-                scope,
-                id: last.id,
-                date: last.date,
-                value: sortValue(last, criteria.sort),
-              }
-            : null,
+    const all = activeRecords(criteria.company);
+    const words = registerWords(criteria.q);
+    const matching = all
+      .filter((entry) => matchesCriteria(entry, criteria, words))
+      .sort((a, b) => {
+        const valOf = (item: ChallanRecord) => sortValue(item, criteria.sort);
+        return (
+          compareField(valOf(a), valOf(b), criteria.direction) ||
+          b.date.localeCompare(a.date) ||
+          b.id.localeCompare(a.id)
+        );
       });
+
+    const start = cursor
+      ? matching.findIndex((entry) => entry.id === cursor.id) + 1
+      : 0;
+    const page = matching.slice(start, start + REGISTER_BATCH);
+    const last = page.at(-1);
+    return c.json({
+      records: page,
+      summary: summaryFor(all, matching),
+      next:
+        last && start + page.length < matching.length
+          ? {
+              scope,
+              id: last.id,
+              date: last.date,
+              value: sortValue(last, criteria.sort),
+            }
+          : null,
     });
+  });
 
-    if (kind === "challan") {
-      app.get(`${path}/next-number`, (c) => {
-        const company = c.req.query("company");
-        const code = challanSeriesSchema.safeParse(c.req.query("series"));
-        const dateQuery = z.iso
-          .date()
-          .optional()
-          .safeParse(c.req.query("date"));
-        if (
-          !company ||
-          !code.success ||
-          isReservedSeriesCode(code.data) ||
-          !dateQuery.success
-        ) {
-          return c.json({ error: "invalid_request" }, 400);
-        }
-        const format = seriesFormat(company, code.data);
-        const { sequence } = nextDemoNumber(company, code.data, dateQuery.data);
-        return c.json({
-          number: formatOperationNumber(format.prefix, sequence, format.suffix),
-        });
-      });
-      app.get(`${path}/series-settings`, (c) => {
-        const company = c.req.query("company");
-        const dateQuery = z.iso
-          .date()
-          .optional()
-          .safeParse(c.req.query("date"));
-        if (!company || !dateQuery.success) {
-          return c.json({ error: "invalid_request" }, 400);
-        }
-        return c.json({
-          settings: listDemoSeriesSettings(company, dateQuery.data),
-        });
-      });
-      app.put(`${path}/series-settings`, async (c) => {
-        const raw = await c.req.json<unknown>().catch(() => null);
-        const parsed = challanSeriesSettingsSaveSchema.safeParse(raw);
-        if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-        if (
-          parsed.data.settings.some((item) => isReservedSeriesCode(item.series))
-        ) {
-          return c.json({ error: "invalid_request" }, 400);
-        }
-        if (!data.companies.some((co) => co.id === parsed.data.companyId)) {
-          return c.json({ error: "not_found" }, 404);
-        }
-        for (const item of parsed.data.settings) {
-          const key = `${parsed.data.companyId}:${item.series}`;
-          const existing = seriesSettings.get(key);
-          seriesSettings.set(key, {
-            resetOnFinancialYear: item.resetOnFinancialYear,
-            label: item.label,
-            challanType: item.challanType ?? "",
-            terms: item.terms,
-            prefix:
-              item.prefix === undefined
-                ? (existing?.prefix ?? null)
-                : item.prefix,
-            suffix: item.suffix || null,
-          });
-        }
-        return c.json({
-          settings: listDemoSeriesSettings(parsed.data.companyId),
-        });
+  app.get(`${path}/next-number`, (c) => {
+    const company = c.req.query("company");
+    const code = challanSeriesSchema.safeParse(c.req.query("series"));
+    const dateQuery = z.iso.date().optional().safeParse(c.req.query("date"));
+    if (
+      !company ||
+      !code.success ||
+      isReservedSeriesCode(code.data) ||
+      !dateQuery.success
+    ) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    const format = seriesFormat(company, code.data);
+    const { sequence } = nextDemoNumber(company, code.data, dateQuery.data);
+    return c.json({
+      number: formatOperationNumber(format.prefix, sequence, format.suffix),
+    });
+  });
+
+  app.get(`${path}/series-settings`, (c) => {
+    const company = c.req.query("company");
+    const dateQuery = z.iso.date().optional().safeParse(c.req.query("date"));
+    if (!company || !dateQuery.success) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    return c.json({
+      settings: listDemoSeriesSettings(company, dateQuery.data),
+    });
+  });
+
+  app.put(`${path}/series-settings`, async (c) => {
+    const raw = await c.req.json<unknown>().catch(() => null);
+    const parsed = challanSeriesSettingsSaveSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    if (
+      parsed.data.settings.some((item) => isReservedSeriesCode(item.series))
+    ) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    if (!data.companies.some((co) => co.id === parsed.data.companyId)) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    for (const item of parsed.data.settings) {
+      const key = `${parsed.data.companyId}:${item.series}`;
+      const existing = seriesSettings.get(key);
+      seriesSettings.set(key, {
+        resetOnFinancialYear: item.resetOnFinancialYear,
+        label: item.label,
+        challanType: item.challanType ?? "",
+        terms: item.terms,
+        prefix:
+          item.prefix === undefined ? (existing?.prefix ?? null) : item.prefix,
+        suffix: item.suffix || null,
       });
     }
+    return c.json({
+      settings: listDemoSeriesSettings(parsed.data.companyId),
+    });
+  });
 
-    if (kind === "job_work_send") {
-      app.get(`${path}/next-number`, (c) => {
-        const company = c.req.query("company");
-        const dateQuery = z.iso
-          .date()
-          .optional()
-          .safeParse(c.req.query("date"));
-        if (!company || !dateQuery.success)
-          return c.json({ error: "invalid_request" }, 400);
-        if (!data.companies.some((co) => co.id === company))
-          return c.json({ error: "not_found" }, 404);
-        const format = seriesFormat(company, JOB_WORK_SERIES.send);
-        const { sequence } = nextDemoNumber(
-          company,
-          JOB_WORK_SERIES.send,
-          dateQuery.data,
-        );
-        return c.json({
-          number: formatOperationNumber(format.prefix, sequence, format.suffix),
-        });
-      });
-      app.post(`${path}/:id/close`, async (c) => {
-        const parsed = jobWorkSendCloseSchema.safeParse(
-          await c.req.json<unknown>().catch(() => null),
-        );
-        if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-        const company = c.req.query("company");
-        const row = records.get(c.req.param("id") ?? "");
-        if (!row || row.kind !== kind || row.deletedAt || !isSend(row.record))
-          return c.json({ error: "not_found" }, 404);
-        if (company && row.record.companyId !== company)
-          return c.json({ error: "not_found" }, 404);
-        if (row.record.revision !== parsed.data.revision)
+  app.get(`${path}/:id`, (c) => {
+    const row = records.get(c.req.param("id") ?? "");
+    if (
+      !row ||
+      row.deletedAt ||
+      row.record.companyId !== c.req.query("company")
+    ) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    return c.json({ record: row.record });
+  });
+
+  app.on(["POST", "PUT"], [path, `${path}/:id`], async (c) => {
+    const pathId = c.req.param("id");
+    const raw = await c.req.json<unknown>().catch(() => null);
+    const parsed = challanSaveSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const input = parsed.data;
+    if (
+      (c.req.method === "POST") !== (pathId === undefined) ||
+      Boolean(pathId) !== Boolean(input.revision)
+    ) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    const result = await saveOnce(
+      c.req.raw.headers,
+      kind,
+      { pathId, input },
+      async () => {
+        const id = pathId ?? crypto.randomUUID();
+        const existing = pathId ? records.get(pathId) : undefined;
+        if (
+          pathId &&
+          (!existing ||
+            existing.deletedAt ||
+            existing.record.companyId !== input.fields.companyId)
+        ) {
+          throw new RegisterError("not_found", 404);
+        }
+        if (existing && existing.record.revision !== input.revision) {
           throw new RegisterError("operation_revision_changed");
-        if (row.record.closedManually === parsed.data.closed) {
-          return c.json({ id: row.record.id });
         }
-        const before = row.record;
-        const record: JobWorkSendRecord = {
-          ...before,
-          closedManually: parsed.data.closed,
-          revision: before.revision + 1,
-          updatedAt: new Date().toISOString(),
-        };
-        change(kind, record, null);
-        return c.json({ id: record.id });
-      });
-    }
-
-    app.get(`${path}/:id`, (c) => {
-      const row = records.get(c.req.param("id") ?? "");
-      if (
-        !row ||
-        row.kind !== kind ||
-        row.deletedAt ||
-        row.record.companyId !== c.req.query("company")
-      ) {
-        return c.json({ error: "not_found" }, 404);
-      }
-      const record = viewRecord(kind, row.record);
-      if (kind === "job_work_receive") {
-        const receive = row.record as JobWorkReceiveRecord;
-        return c.json({
-          record,
-          ...linkedSendTotals(receive),
+        if (
+          !data.companies.some(
+            (company) => company.id === input.fields.companyId,
+          )
+        ) {
+          throw new RegisterError("not_found", 404);
+        }
+        const draftId = input.draftId ?? null;
+        if (draftId && pathId !== undefined) {
+          throw new RegisterError("invalid_request", 400);
+        }
+        const draft = draftId ? drafts.get(draftId) : null;
+        if (
+          draftId &&
+          (!draft ||
+            draft.companyId !== input.fields.companyId ||
+            draft.challanType === "job_work")
+        ) {
+          throw new RegisterError("not_found", 404);
+        }
+        const previous = existing?.record ?? null;
+        const now = new Date().toISOString();
+        const fields = input.fields;
+        const resolved = resolveDemoChallanRefs(fields, {
+          allowDeletedParty: previous?.partyId === fields.partyId,
+          allowMissingLocation:
+            previous !== null &&
+            previous.partyId === fields.partyId &&
+            fields.deliveryLocationId !== null &&
+            previous.deliveryLocationId === fields.deliveryLocationId,
+          fallbackLocationLabel: previous?.deliveryLocationLabel,
+          allowedDeletedColorIds: previous
+            ? new Set(
+                previous.rows.flatMap((row) =>
+                  row.colorId ? [row.colorId] : [],
+                ),
+              )
+            : new Set(),
+          previousSeriesCode: previous?.seriesCode,
         });
-      }
-      return c.json({ record });
-    });
-
-    app.on(["POST", "PUT"], [path, `${path}/:id`], async (c) => {
-      const pathId = c.req.param("id");
-      const raw = await c.req.json<unknown>().catch(() => null);
-      const parsed =
-        kind === "challan"
-          ? challanSaveSchema.safeParse(raw)
-          : kind === "job_work_send"
-            ? jobWorkSendSaveSchema.safeParse(raw)
-            : jobWorkReceiveSaveSchema.safeParse(raw);
-      if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-      const input = parsed.data;
-      if (
-        (c.req.method === "POST") !== (pathId === undefined) ||
-        Boolean(pathId) !== Boolean(input.revision)
-      ) {
-        return c.json({ error: "invalid_request" }, 400);
-      }
-      const result = await saveOnce(
-        c.req.raw.headers,
-        kind,
-        { pathId, input },
-        async () => {
-          const id = pathId ?? crypto.randomUUID();
-          const existing = pathId ? records.get(pathId) : undefined;
-          if (
-            pathId &&
-            (!existing ||
-              existing.kind !== kind ||
-              existing.deletedAt ||
-              existing.record.companyId !== input.fields.companyId)
-          ) {
-            throw new RegisterError("not_found", 404);
-          }
-          if (existing && existing.record.revision !== input.revision) {
-            throw new RegisterError("operation_revision_changed");
-          }
-          if (
-            !data.companies.some(
-              (company) => company.id === input.fields.companyId,
-            )
-          ) {
-            throw new RegisterError("not_found", 404);
-          }
-          const draftId = "draftId" in input ? (input.draftId ?? null) : null;
-          if (draftId && pathId !== undefined) {
-            throw new RegisterError("invalid_request", 400);
-          }
-          const draft = draftId ? drafts.get(draftId) : null;
-          if (draftId) {
+        const flow = getFlow?.() ?? null;
+        const autoLotByKey = new Map<string, string>();
+        const numberedRows = fields.rows.map((row) => {
+          let orderId = row.orderId ?? null;
+          const orderLineId = row.orderLineId ?? null;
+          const lotId = row.lotId ?? null;
+          if (orderLineId && findOrderLine) {
+            const line = findOrderLine(orderLineId);
             if (
-              !draft ||
-              draft.companyId !== input.fields.companyId ||
-              (draft.challanType === "job_work_send"
-                ? kind !== "job_work_send"
-                : kind !== "challan")
+              !line ||
+              line.companyId !== fields.companyId ||
+              line.partyId !== fields.partyId
             ) {
-              throw new RegisterError("not_found", 404);
+              throw new RegisterError("invalid_request", 400);
+            }
+            if (orderId && orderId !== line.orderId) {
+              throw new RegisterError("invalid_request", 400);
+            }
+            orderId = line.orderId;
+          } else if (orderId && findOrder) {
+            const order = findOrder(orderId);
+            if (
+              !order ||
+              order.companyId !== fields.companyId ||
+              (order.partyId && order.partyId !== fields.partyId)
+            ) {
+              throw new RegisterError("invalid_request", 400);
             }
           }
-          const old = existing?.record ?? null;
-          const now = new Date().toISOString();
-          let nextSeries: { keys: string[]; sequence: number } | null = null;
-          let record: Entry;
-          if (kind === "challan") {
-            const fields = (input as z.infer<typeof challanSaveSchema>).fields;
-            const previous = isChallan(old) ? old : null;
-            const resolved = resolveDemoChallanRefs(fields, {
-              allowDeletedParty: previous?.partyId === fields.partyId,
-              allowMissingLocation:
-                previous !== null &&
-                previous.partyId === fields.partyId &&
-                fields.deliveryLocationId !== null &&
-                previous.deliveryLocationId === fields.deliveryLocationId,
-              fallbackLocationTitle: previous?.deliveryLocationTitle,
-              fallbackLocationLabel: previous?.deliveryLocationLabel,
-              allowedDeletedColorIds: previous
-                ? new Set(
-                    previous.rows.flatMap((row) =>
-                      row.colorId ? [row.colorId] : [],
-                    ),
-                  )
-                : new Set(),
-              previousSeriesCode: previous?.seriesCode,
-            });
-            const { keys, sequence } = nextDemoNumber(
-              fields.companyId,
-              fields.seriesCode,
-              fields.date,
-            );
-            if (!previous) nextSeries = { keys, sequence: sequence + 1 };
-            const format = seriesFormat(fields.companyId, fields.seriesCode);
-            record = buildChallanRecord(
-              {
-                ...(input as z.infer<typeof challanSaveSchema>),
-                fields: { ...fields, ...resolved },
-              },
-              previous,
-              id,
-              now,
-              previous?.challanNo ??
-                formatOperationNumber(format.prefix, sequence, format.suffix),
-            );
-          } else if (kind === "job_work_send") {
-            const save = input as z.infer<typeof jobWorkSendSaveSchema>;
-            const fields = save.fields;
-            const previous = isSend(old) ? old : null;
-            resolveDemoPartyName(
-              fields.jobWorkerId,
-              previous?.jobWorkerId === fields.jobWorkerId,
-            );
-            validateColors(
-              fields.rows.map((row) => row.colorId),
-              {
-                allowedDeletedColorIds: previous
-                  ? new Set(
-                      previous.rows.flatMap((row) =>
-                        row.colorId ? [row.colorId] : [],
-                      ),
-                    )
-                  : new Set(),
-              },
-            );
-            const { keys, sequence } = nextDemoNumber(
-              fields.companyId,
-              JOB_WORK_SERIES.send,
-              fields.date,
-            );
-            if (!previous) nextSeries = { keys, sequence: sequence + 1 };
-            const format = seriesFormat(fields.companyId, JOB_WORK_SERIES.send);
-            record = buildSendRecord(
-              save,
-              previous,
-              id,
-              now,
-              previous?.sendNo ??
-                formatOperationNumber(format.prefix, sequence, format.suffix),
-            );
-            if (previous) {
-              assertSendEditSafe(previous, record as JobWorkSendRecord);
-            }
-          } else {
-            const save = input as z.infer<typeof jobWorkReceiveSaveSchema>;
-            const fields = save.fields;
-            const previous = isReceive(old) ? old : null;
-            resolveDemoPartyName(
-              fields.jobWorkerId,
-              previous?.jobWorkerId === fields.jobWorkerId,
-            );
-            validateColors(
-              fields.rows.map((row) => row.colorId),
-              {
-                allowedDeletedColorIds: previous
-                  ? new Set(
-                      previous.rows.flatMap((row) =>
-                        row.colorId ? [row.colorId] : [],
-                      ),
-                    )
-                  : new Set(),
-              },
-            );
-            const linkedSends = validateSendLinks(
-              fields.companyId,
-              fields.jobWorkerId,
-              fields.sendLinks,
-              previous?.sendLinks ?? [],
-            );
-            const { keys, sequence } = nextDemoNumber(
-              fields.companyId,
-              JOB_WORK_SERIES.receive,
-              fields.date,
-            );
-            if (!previous) nextSeries = { keys, sequence: sequence + 1 };
-            const format = seriesFormat(
-              fields.companyId,
-              JOB_WORK_SERIES.receive,
-            );
-            record = buildReceiveRecord(
-              {
-                ...save,
-                fields: {
-                  ...fields,
-                  sendLinks: linkedSends.map((send) => ({
-                    sendId: send.id,
-                    sendNo: send.sendNo,
-                  })),
-                },
-              },
-              previous,
-              id,
-              now,
-              previous?.receiveNo ??
-                formatOperationNumber(format.prefix, sequence, format.suffix),
-            );
-          }
-          if (nextSeries) {
-            for (const key of nextSeries.keys) {
-              numbers.set(
-                key,
-                Math.max(numbers.get(key) ?? 1, nextSeries.sequence),
-              );
-            }
-          }
-          if (kind === "job_work_receive" && isReceive(record)) {
-            if (record.closeLinkedSends) {
-              for (const link of record.sendLinks) {
-                const sendRow = records.get(link.sendId);
-                if (
-                  !sendRow ||
-                  sendRow.deletedAt ||
-                  !isSend(sendRow.record) ||
-                  sendRow.record.closedManually
-                )
-                  continue;
-                const before = sendRow.record;
-                const closed: JobWorkSendRecord = {
-                  ...before,
-                  closedManually: true,
-                  revision: before.revision + 1,
-                  updatedAt: now,
-                };
-                change("job_work_send", closed, null);
+          let lotNo = row.lotNo.trim();
+          if (!lotNo) {
+            const linkedLotNo =
+              lotId && flow ? flow.getLotNo(fields.companyId, lotId) : null;
+            if (linkedLotNo) {
+              lotNo = linkedLotNo;
+            } else {
+              const lotKey = row.lotKey?.trim() || null;
+              const shared = lotKey ? autoLotByKey.get(lotKey) : undefined;
+              if (shared) {
+                lotNo = shared;
+              } else {
+                lotNo = flow
+                  ? String(flow.takeCounter(fields.companyId, LOT_COUNTER))
+                  : "";
+                if (lotKey && lotNo) autoLotByKey.set(lotKey, lotNo);
               }
             }
+          } else if (flow) {
+            flow.bumpCounterPast(fields.companyId, LOT_COUNTER, lotNo);
           }
-          change(kind, record, null);
-          if (draftId) drafts.delete(draftId);
-          return { id };
-        },
-      );
-      return c.json(result, pathId ? 200 : 201);
-    });
-
-    app.delete(`${path}/:id`, async (c) => {
-      const input = operationDeleteSchema.safeParse(
-        await c.req.json<unknown>().catch(() => null),
-      );
-      if (!input.success) return c.json({ error: "invalid_request" }, 400);
-      const row = records.get(c.req.param("id") ?? "");
-      if (
-        !row ||
-        row.kind !== kind ||
-        row.deletedAt ||
-        row.record.companyId !== c.req.query("company")
-      ) {
-        return c.json({ error: "not_found" }, 404);
-      }
-      if (row.record.revision !== input.data.revision) {
-        throw new RegisterError("operation_revision_changed");
-      }
-      const now = new Date().toISOString();
-      if (kind === "job_work_send" && isSend(row.record)) {
-        assertSendLinksClear(row.record.id);
-      }
-      change(
-        kind,
-        {
-          ...row.record,
-          updatedAt: now,
-          revision: row.record.revision + 1,
-        },
-        now,
-      );
-      return c.body(null, 204);
-    });
-
-    app.post(`/recycle-bin/${kind}/:id/restore`, (c) => {
-      const company = z
-        .string()
-        .trim()
-        .min(1)
-        .max(36)
-        .safeParse(c.req.query("company"));
-      if (!company.success) return c.json({ error: "invalid_request" }, 400);
-      const row = records.get(c.req.param("id") ?? "");
-      if (
-        !row ||
-        row.kind !== kind ||
-        !row.deletedAt ||
-        row.deletedAt <= recycleCutoff() ||
-        row.record.companyId !== company.data
-      ) {
-        return c.json({ error: "not_found" }, 404);
-      }
-      const record = {
-        ...row.record,
-        revision: row.record.revision + 1,
-        updatedAt: new Date().toISOString(),
-      };
-      if (kind === "challan" && isChallan(record)) {
-        assertCustomChallanStandalone(record);
-      }
-      if (kind === "job_work_receive" && isReceive(record)) {
-        // Restoring keeps the links the binned receive already had, but they
-        // must still name live sends of the same worker and firm.
-        const linkedSends = validateSendLinks(
-          record.companyId,
-          record.jobWorkerId,
-          record.sendLinks,
-          record.sendLinks,
+          let boxNo = row.boxNo.trim();
+          if (!boxNo) {
+            boxNo = flow
+              ? String(flow.takeCounter(fields.companyId, DC_BOX_COUNTER))
+              : "";
+          } else if (flow) {
+            flow.bumpCounterPast(fields.companyId, DC_BOX_COUNTER, boxNo);
+          }
+          return {
+            ...row,
+            boxNo,
+            lotNo,
+            orderId,
+            orderLineId,
+            lotId,
+            lotKey: null,
+          };
+        });
+        const { keys, sequence } = nextDemoNumber(
+          fields.companyId,
+          fields.seriesCode,
+          fields.date,
         );
-        record.sendLinks = linkedSends.map((send) => ({
-          sendId: send.id,
-          sendNo: send.sendNo,
-        }));
-      }
-      change(kind, record, null);
-      return c.json({ status: "restored" });
-    });
-  }
+        const format = seriesFormat(fields.companyId, fields.seriesCode);
+        const record = buildChallanRecord(
+          {
+            ...input,
+            fields: { ...fields, ...resolved, rows: numberedRows },
+          },
+          previous,
+          id,
+          now,
+          previous?.challanNo ??
+            formatOperationNumber(format.prefix, sequence, format.suffix),
+        );
+        if (fields.challanType === "delivery" && flow) {
+          flow.syncDeliveryChallan(
+            fields.companyId,
+            id,
+            numberedRows,
+            fields.tareItems,
+            input.finishLineIds ?? [],
+            now,
+          );
+        }
+        if (!previous) {
+          for (const key of keys) {
+            numbers.set(key, Math.max(numbers.get(key) ?? 1, sequence + 1));
+          }
+        }
+        change(record, null);
+        if (draftId) drafts.delete(draftId);
+        return { id };
+      },
+    );
+    return c.json(result, pathId ? 200 : 201);
+  });
+
+  app.delete(`${path}/:id`, async (c) => {
+    const input = operationDeleteSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!input.success) return c.json({ error: "invalid_request" }, 400);
+    const row = records.get(c.req.param("id") ?? "");
+    if (
+      !row ||
+      row.deletedAt ||
+      row.record.companyId !== c.req.query("company")
+    ) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    if (row.record.revision !== input.data.revision) {
+      throw new RegisterError("operation_revision_changed");
+    }
+    const now = new Date().toISOString();
+    const flow = getFlow?.() ?? null;
+    flow?.setDeliveryLinesDeleted(row.record.id, now);
+    flow?.reopenFinishedBy(row.record.companyId, row.record.id, now);
+    change(
+      {
+        ...row.record,
+        updatedAt: now,
+        revision: row.record.revision + 1,
+      },
+      now,
+    );
+    return c.body(null, 204);
+  });
+
+  app.post(`/recycle-bin/${kind}/:id/restore`, (c) => {
+    const company = z
+      .string()
+      .trim()
+      .min(1)
+      .max(36)
+      .safeParse(c.req.query("company"));
+    if (!company.success) return c.json({ error: "invalid_request" }, 400);
+    const row = records.get(c.req.param("id") ?? "");
+    if (
+      !row ||
+      !row.deletedAt ||
+      row.deletedAt <= recycleCutoff() ||
+      row.record.companyId !== company.data
+    ) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    const record = {
+      ...row.record,
+      revision: row.record.revision + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    assertCustomChallanStandalone(record);
+    change(record, null);
+    return c.json({ status: "restored" });
+  });
 
   function colorRecipeFields(
     input: ColorRecipeInput,
@@ -2093,11 +1345,7 @@ export function demoOperationRegisters(
         id: record.id,
         deletedAt: row.deletedAt,
         purgeAt: deadline(row.deletedAt),
-        title: isChallan(record)
-          ? `${record.challanNo} · ${record.partyName}`
-          : isSend(record)
-            ? `${record.sendNo} · ${record.jobWorkerName}`
-            : `${(record as JobWorkReceiveRecord).receiveNo} · ${(record as JobWorkReceiveRecord).jobWorkerName}`,
+        title: `${record.challanNo} · ${record.partyName}`,
         description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
         companyName:
           data.companies.find((company) => company.id === record.companyId)
@@ -2121,31 +1369,82 @@ export function demoOperationRegisters(
     return items;
   }
 
-  function listActiveRecords<K extends OperationKind>(
-    kind: K,
+  function listActiveRecords(
+    _kind: "challan",
     companyId: string,
-  ): OperationRecords[K][] {
-    const out: OperationRecords[K][] = [];
-    const sendProgress =
-      kind === "job_work_send" ? sendProgressMap() : undefined;
-    for (const row of records.values()) {
-      if (
-        !row.deletedAt &&
-        row.kind === kind &&
-        row.record.companyId === companyId
-      ) {
-        out.push(
-          viewRecord(kind, row.record as OperationRecords[K], sendProgress),
-        );
+  ): ChallanRecord[] {
+    return activeRecords(companyId);
+  }
+
+  function exportState() {
+    return {
+      records: [...records.entries()].map(([id, entry]) => ({
+        id,
+        kind: entry.kind,
+        record: structuredClone(entry.record),
+        deletedAt: entry.deletedAt,
+      })),
+      drafts: [...drafts.values()].map((d) => structuredClone(d)),
+      colorRecipes: colorRecipes.map((r) => structuredClone(r)),
+      numbers: Object.fromEntries(numbers.entries()),
+      seriesSettings: Object.fromEntries(
+        [...seriesSettings.entries()].map(([k, v]) => [k, { ...v }]),
+      ),
+    };
+  }
+  function replaceState(state: {
+    records: readonly {
+      id: string;
+      kind: "challan";
+      record: ChallanRecord;
+      deletedAt: string | null;
+    }[];
+    drafts: readonly ChallanDraftRecord[];
+    colorRecipes: readonly DemoColorRecipe[];
+    numbers: Record<string, number>;
+    seriesSettings: Record<
+      string,
+      {
+        resetOnFinancialYear: boolean;
+        label: string;
+        challanType: string;
+        terms: string;
+        prefix: string | null;
+        suffix: string | null;
       }
+    >;
+  }) {
+    records.clear();
+    for (const entry of state.records) {
+      records.set(entry.id, {
+        kind: entry.kind,
+        record: structuredClone(entry.record),
+        deletedAt: entry.deletedAt,
+      });
     }
-    return out;
+    drafts.clear();
+    for (const d of state.drafts) {
+      drafts.set(d.id, structuredClone(d));
+    }
+    colorRecipes.length = 0;
+    for (const r of state.colorRecipes) {
+      colorRecipes.push(structuredClone(r));
+    }
+    numbers.clear();
+    for (const [k, v] of Object.entries(state.numbers)) {
+      if (Number.isSafeInteger(v) && v >= 1) numbers.set(k, v);
+    }
+    seriesSettings.clear();
+    for (const [k, v] of Object.entries(state.seriesSettings)) {
+      seriesSettings.set(k, { ...v });
+    }
   }
 
   return {
     app,
     recycleItems,
     listActiveRecords,
-    sendPendingKg: pendingKgOf,
+    exportState,
+    replaceState,
   };
 }

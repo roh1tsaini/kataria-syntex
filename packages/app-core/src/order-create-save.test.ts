@@ -32,7 +32,7 @@ const order: OrderRecord = {
   companyId: "c",
   number: 1,
   partyName: "Party",
-  deliveryLocationName: null,
+  deliveryLocationId: null,
   deliveryLocationAddress: null,
   status: "open",
   statusReason: null,

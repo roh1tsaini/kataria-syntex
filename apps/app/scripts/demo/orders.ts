@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import {
+  challanRowWeights,
   deriveOrderStatus,
   fmtDay,
   formatOrderNumber,
@@ -13,21 +14,19 @@ import {
   orderRegisterQuerySchema,
   orderRecordSchema,
   roundKg3,
-  type ChallanRecord,
-  type JobWorkReceiveRecord,
-  type JobWorkSendRecord,
   type OrderLinkedRecord,
   type OrderProgress,
   type OrderRecord,
   type OrderInput,
   type RecycleItem,
 } from "@kataria-syntex/shared";
+import {
+  computeOrderRowStage,
+  type OrderRowProgress,
+} from "@kataria-syntex/shared/flow-core";
 import type { MasterRecord } from "@kataria-syntex/shared/masters";
 import type { createDemoRecords } from "./content/records.ts";
-import {
-  allocateReceiveCredits,
-  type demoOperationRegisters,
-} from "./operation-registers.ts";
+import type { demoOperationRegisters } from "./operation-registers.ts";
 
 type DemoOrder = {
   order: OrderRecord;
@@ -44,6 +43,28 @@ export function demoOrdersApi(
   data: Data,
   registers: Operations,
   masters?: MasterLookup,
+  getLineProgress?: (
+    companyId: string,
+    lineId: string,
+    status: string,
+    targetCones: number | null,
+    targetKg: number | null,
+  ) => OrderRowProgress,
+  getFlowAccess?: () => {
+    orderLinkedJobWork: (
+      companyId: string,
+      orderId: string,
+    ) => OrderLinkedRecord[];
+    orderJobWorkTotals: (
+      companyId: string,
+      order: OrderRecord,
+    ) => {
+      sentKg: number;
+      sentCones: number;
+      receivedKg: number;
+      receivedCones: number;
+    };
+  } | null,
 ) {
   const findMaster =
     masters?.findMaster ??
@@ -65,7 +86,7 @@ export function demoOrdersApi(
     old?: OrderRecord,
   ): Pick<
     OrderRecord,
-    "partyName" | "deliveryLocationName" | "deliveryLocationAddress" | "lines"
+    "partyName" | "deliveryLocationAddress" | "lines"
   > | null {
     const activeParty = data.parties.find((p) => p.id === input.partyId);
     const activeMaster = data.masters.find(
@@ -151,9 +172,6 @@ export function demoOrdersApi(
     }
     return {
       partyName,
-      deliveryLocationName:
-        location?.title ??
-        (sameLocation ? (old?.deliveryLocationName ?? null) : null),
       deliveryLocationAddress:
         location?.address ??
         (sameLocation ? (old?.deliveryLocationAddress ?? null) : null),
@@ -219,85 +237,23 @@ export function demoOrdersApi(
       (r) => r.order.id === id && r.order.companyId === company && !r.deletedAt,
     );
 
-  /**
-   * One index per company resolves an order from a record's own link and the
-   * sends a receive came through.
-   */
-  function orderIndex(company: string) {
-    const sends = registers.listActiveRecords("job_work_send", company);
-    const receives = registers.listActiveRecords("job_work_receive", company);
+  function orderProgress(order: OrderRecord): OrderProgress {
+    const flow = getFlowAccess?.() ?? null;
+    const jwTotals = flow
+      ? flow.orderJobWorkTotals(order.companyId, order)
+      : { sentKg: 0, sentCones: 0, receivedKg: 0, receivedCones: 0 };
     // Only delivery challans dispatch; custom challans are standalone.
     const challans = registers
-      .listActiveRecords("challan", company)
+      .listActiveRecords("challan", order.companyId)
       .filter((row) => row.challanType === "delivery");
-    const sendById = new Map(sends.map((row) => [row.id, row]));
-    return {
-      sends,
-      receives,
-      challans,
-      sendById,
-    };
-  }
-  type OrderIndex = ReturnType<typeof orderIndex>;
-  function orderIdsFor(
-    record: ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord,
-    index: OrderIndex,
-  ) {
-    const ids = new Set<string>();
-    if (record.orderId) ids.add(record.orderId);
-    if ("sendLinks" in record) {
-      for (const link of record.sendLinks) {
-        const send = index.sendById.get(link.sendId);
-        if (send?.orderId) ids.add(send.orderId);
-      }
-    }
-    return ids;
-  }
-  function orderProgress(order: OrderRecord): OrderProgress {
-    const index = orderIndex(order.companyId);
-    const linked = <T extends { orderId: string | null }>(rows: T[]) =>
-      rows.filter((row) => {
-        const ids = orderIdsFor(
-          row as unknown as
-            ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord,
-          index,
-        );
-        return ids.has(order.id);
-      });
-    const sends = linked(index.sends);
-    const receives = linked(index.receives);
-    const challans = linked(index.challans);
-    // The same FIFO split the registers use, so a receive shared by sends of
-    // two orders is never counted whole by both.
-    const credits = allocateReceiveCredits(index.sends, index.receives);
-    let sentKg = 0;
-    let sentCones = 0;
-    let receivedKg = 0;
-    let receivedCones = 0;
     let dispatchedKg = 0;
     let dispatchedCones = 0;
-    for (const send of sends) {
-      sentKg += send.totalNetKg;
-      sentCones += send.totalCones;
-      // The send's credited share of its receives, not the full receive.
-      const credit = credits.get(send.id);
-      if (credit) {
-        receivedKg += credit.receivedGoodKg;
-        receivedCones += credit.receivedCones;
-      }
-    }
-    for (const receive of receives) {
-      // Only a receive with no send links counts here in full; one linked to
-      // sends is already counted through each send's credit above.
-      if (receive.sendLinks.length) continue;
-      receivedKg += receive.totalGoodKg ?? receive.totalNetKg;
-      receivedCones += receive.totalCones;
-    }
     for (const challan of challans) {
-      // Custom challans are standalone and never count as dispatched.
-      if (challan.challanType !== "delivery") continue;
-      dispatchedKg += challan.totalNetKg;
-      dispatchedCones += challan.totalCones;
+      for (const row of challan.rows) {
+        if (row.orderId !== order.id) continue;
+        dispatchedKg += challanRowWeights(row, challan.tareItems).netKg;
+        dispatchedCones += Number(row.cones) || 0;
+      }
     }
     return {
       orderedKg: roundKg3(
@@ -307,46 +263,29 @@ export function demoOrdersApi(
         (sum, line) => sum + (line.targetCones ?? 0),
         0,
       ),
-      sentKg: roundKg3(sentKg),
-      sentCones: Math.round(sentCones),
-      receivedKg: roundKg3(receivedKg),
-      receivedCones: Math.round(receivedCones),
+      sentKg: jwTotals.sentKg,
+      sentCones: jwTotals.sentCones,
+      receivedKg: jwTotals.receivedKg,
+      receivedCones: jwTotals.receivedCones,
       dispatchedKg: roundKg3(dispatchedKg),
       dispatchedCones: Math.round(dispatchedCones),
     };
   }
   function orderLinkedRecords(order: OrderRecord): OrderLinkedRecord[] {
-    const index = orderIndex(order.companyId);
-    const linked = <T extends { orderId: string | null }>(rows: T[]) =>
-      rows.filter((row) =>
-        orderIdsFor(
-          row as unknown as
-            ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord,
-          index,
-        ).has(order.id),
+    const flow = getFlowAccess?.() ?? null;
+    const jobWork = flow
+      ? flow.orderLinkedJobWork(order.companyId, order.id)
+      : [];
+    const challans = registers
+      .listActiveRecords("challan", order.companyId)
+      .filter(
+        (row) =>
+          row.challanType === "delivery" &&
+          row.rows.some((line) => line.orderId === order.id),
       );
     const out: OrderLinkedRecord[] = [
-      ...linked(index.sends).map((row) => ({
-        kind: "job_work_send" as const,
-        id: row.id,
-        number: row.sendNo,
-        date: row.date,
-        partyName: row.jobWorkerName,
-        netKg: row.totalNetKg,
-        cones: row.totalCones,
-        status: row.pendingStatus ?? null,
-      })),
-      ...linked(index.receives).map((row) => ({
-        kind: "job_work_receive" as const,
-        id: row.id,
-        number: row.receiveNo,
-        date: row.date,
-        partyName: row.jobWorkerName,
-        netKg: row.totalGoodKg,
-        cones: row.totalCones,
-        status: "Received",
-      })),
-      ...linked(index.challans).map((row) => ({
+      ...jobWork,
+      ...challans.map((row) => ({
         kind: "challan" as const,
         id: row.id,
         number: row.challanNo,
@@ -366,10 +305,29 @@ export function demoOrdersApi(
     ...order,
     progress: orderProgress(order),
   });
-  const envelope = (order: OrderRecord) => ({
-    order: orderView(order),
-    linkedRecords: orderLinkedRecords(order),
-  });
+  const envelope = (order: OrderRecord) => {
+    const view = orderView(order);
+    const lines = getLineProgress
+      ? view.lines.map((line) => {
+          const progress = getLineProgress(
+            view.companyId,
+            line.id,
+            line.status,
+            line.targetCones,
+            line.targetKg,
+          );
+          return {
+            ...line,
+            progress,
+            stage: computeOrderRowStage(line.status, progress),
+          };
+        })
+      : view.lines;
+    return {
+      order: { ...view, lines },
+      linkedRecords: orderLinkedRecords(order),
+    };
+  };
   const orderOption = (order: OrderRecord) => {
     const firstLine = order.lines[0];
     return {
@@ -402,7 +360,6 @@ export function demoOrdersApi(
     const words = (q ?? "").trim().split(/\s+/).filter(Boolean);
     const statusWords: Record<string, string> = {
       open: "open",
-      in_progress: "in progress",
       completed: "completed",
       cancelled: "cancelled",
     };
@@ -433,8 +390,6 @@ export function demoOrdersApi(
       totalMatching: matching.filter((o) => !status || o.status === status)
         .length,
       openCount: matching.filter((o) => o.status === "open").length,
-      inProgressCount: matching.filter((o) => o.status === "in_progress")
-        .length,
       completedCount: matching.filter((o) => o.status === "completed").length,
       cancelledCount: matching.filter((o) => o.status === "cancelled").length,
     };
@@ -530,7 +485,7 @@ export function demoOrdersApi(
           !r.deletedAt &&
           r.order.companyId === company &&
           r.order.partyId === party &&
-          (r.order.status === "open" || r.order.status === "in_progress") &&
+          r.order.status === "open" &&
           r.order.date === date &&
           r.order.id !== exclude,
       )
@@ -657,15 +612,13 @@ export function demoOrdersApi(
       const change =
         action.target === "line"
           ? l.id === action.lineId && l.status !== action.status
-          : action.status === "in_progress"
+          : action.status === "completed"
             ? l.status === "open"
-            : action.status === "completed"
-              ? l.status === "open" || l.status === "in_progress"
-              : action.status === "cancelled"
-                ? action.cancelScope === "all" || !hasCompleted
-                  ? l.status !== "cancelled"
-                  : l.status === "open" || l.status === "in_progress"
-                : l.status === "completed" || l.status === "cancelled";
+            : action.status === "cancelled"
+              ? action.cancelScope === "all" || !hasCompleted
+                ? l.status !== "cancelled"
+                : l.status === "open"
+              : l.status === "completed" || l.status === "cancelled";
       if (!change) return l;
       changed++;
       return {
@@ -685,7 +638,7 @@ export function demoOrdersApi(
       action.target === "order" &&
       (action.status === "completed" || action.status === "cancelled")
         ? action.reason
-        : row.order.status === "open" || row.order.status === "in_progress"
+        : row.order.status === "open"
           ? null
           : row.order.statusReason;
     row.order.statusChangedAt = now;
@@ -755,13 +708,57 @@ export function demoOrdersApi(
     row.order.updatedAt = new Date().toISOString();
     return true;
   }
+  function exportState() {
+    return {
+      orders: orders.map((row) => ({
+        order: structuredClone(row.order),
+        deletedAt: row.deletedAt,
+      })),
+      counters: Object.fromEntries(counters.entries()),
+    };
+  }
+  function replaceState(state: {
+    orders: readonly { order: OrderRecord; deletedAt: string | null }[];
+    counters: Record<string, number>;
+  }) {
+    orders.length = 0;
+    for (const entry of state.orders) {
+      orders.push({
+        order: structuredClone(entry.order),
+        deletedAt: entry.deletedAt,
+      });
+    }
+    counters.clear();
+    for (const [key, value] of Object.entries(state.counters)) {
+      if (Number.isSafeInteger(value) && value >= 1) counters.set(key, value);
+    }
+    // Never let an order counter fall behind an existing order number.
+    for (const row of orders) {
+      const next = row.order.number + 1;
+      const cur = counters.get(row.order.companyId) ?? 1;
+      if (next > cur) counters.set(row.order.companyId, next);
+    }
+  }
   return {
     app,
     recycleItems,
     restore,
     orderProgress,
     orderLinkedRecords,
+    exportState,
+    replaceState,
     findOrder: (id: string) => find(id)?.order ?? null,
+    syncOrderStatus: (orderId: string, now: string) => {
+      const row = find(orderId);
+      if (!row) return;
+      row.order.status = deriveOrderStatus(row.order.lines);
+      row.order.statusChangedAt = now;
+      row.order.updatedAt = now;
+    },
+    allActiveOrders: (companyId: string) =>
+      orders
+        .filter((row) => !row.deletedAt && row.order.companyId === companyId)
+        .map((row) => row.order),
     listActiveOrders: (companyId: string) =>
       orders
         .filter((row) => !row.deletedAt && row.order.companyId === companyId)

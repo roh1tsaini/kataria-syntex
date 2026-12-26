@@ -268,7 +268,7 @@ export function RegisterPeriodFilterField({
   label: string;
   value: RegisterPeriod;
   onChange: (value: RegisterPeriod) => void;
-  /** Analysis already shows these two fields on phone for every preset. */
+  /** Tracker shows these two fields on phone for every preset. */
   showPhoneRange?: boolean;
 }) {
   const phone = useFormFactor();

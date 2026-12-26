@@ -1,0 +1,512 @@
+/* Delivery challan yarn cards, ready-order picker, inline finish switch,
+ * quiet totals line and grouped detail tables. Box row grid/cards live in
+ * box-rows.css. Uses shared design tokens only; flat, shadow-free, opaque. */
+
+.dc-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dc-groups {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.dc-group-card {
+  display: grid;
+  gap: var(--space-3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.dc-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.dc-group-identity {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.dc-group-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-heading);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.dc-group-sub {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dc-group-head-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dc-lot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  color: var(--foreground);
+  padding: var(--space-0-5) var(--space-3);
+  font-size: var(--text-dense);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dc-lot-select-wrap {
+  min-width: 10rem;
+  max-width: 16rem;
+}
+
+.dc-group-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 9rem);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.dc-input-auto::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+@container work-page (inline-size < 36rem) {
+  .dc-group-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 768px) {
+  .dc-group-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Live count, inline finish switch and calm over-delivery note ────────── */
+
+.dc-foot-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.dc-group-progress {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.dc-progress-main {
+  font-size: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.dc-progress-main[data-tone="ok"] {
+  color: var(--success);
+}
+
+.dc-progress-sub {
+  font-size: var(--text-meta);
+  font-weight: 400;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-over-note {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--warning);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.dc-over-note svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  flex-shrink: 0;
+}
+
+/* Plain inline switch; only the ask state adds the soft warning tint. */
+.dc-finish-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dc-finish-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  border: var(--border-w) solid
+    color-mix(in srgb, var(--warning) var(--status-edge-mix), var(--border));
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+  padding: var(--space-2) var(--space-3);
+}
+
+.dc-finish-text {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+.dc-finish-label {
+  font-size: var(--text-dense);
+  font-weight: 500;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.dc-finish-question {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sliding switch matching appearance-settings.css tokens */
+.dc-switch {
+  position: relative;
+  display: inline-flex;
+  width: 52px;
+  height: max(32px, var(--touch-min));
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  cursor: pointer;
+}
+
+.dc-switch:focus-visible {
+  outline: none;
+}
+
+.dc-switch::before {
+  box-sizing: border-box;
+  width: 44px;
+  height: 26px;
+  border: var(--border-w) solid var(--input);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--input) 60%, var(--card));
+  content: "";
+  transition:
+    background-color var(--duration-fast) var(--ease-feedback),
+    border-color var(--duration-fast) var(--ease-feedback);
+}
+
+.dc-switch:focus-visible::before {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.dc-switch[aria-checked="true"]::before {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.dc-switch-thumb {
+  box-sizing: border-box;
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 22px + 3px);
+  width: 20px;
+  height: 20px;
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--card);
+  background-clip: padding-box;
+  translate: 0 -50%;
+  transition: transform var(--duration-fast) var(--ease-feedback);
+}
+
+.dc-switch[aria-checked="true"] .dc-switch-thumb {
+  transform: translateX(18px);
+}
+
+.dc-switch:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+@media (forced-colors: active) {
+  .dc-switch {
+    forced-color-adjust: none;
+  }
+  .dc-switch::before {
+    border: 2px solid CanvasText;
+    background: Canvas;
+  }
+  .dc-switch[aria-checked="true"]::before {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .dc-switch-thumb {
+    border: 2px solid CanvasText;
+    background: CanvasText;
+  }
+  .dc-switch[aria-checked="true"] .dc-switch-thumb {
+    border-color: HighlightText;
+    background: HighlightText;
+  }
+  .dc-switch:focus-visible::before {
+    outline: var(--focus-outline-w) solid Highlight;
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+/* ── Ready order rows picker and collapsed one-line toggle ───────────────── */
+
+.dc-ready-panel {
+  display: grid;
+  gap: var(--space-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  padding: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+
+.dc-ready-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dc-ready-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.dc-ready-collapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  justify-self: start;
+  min-height: var(--touch-min);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: var(--text-body);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dc-ready-collapsed:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+  border-radius: var(--radius-control);
+}
+
+.dc-ready-list {
+  display: grid;
+  gap: var(--space-1-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dc-ready-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  min-height: var(--touch-min);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.dc-ready-item[data-selected="true"] {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+@media (hover: hover) {
+  .dc-ready-item:hover {
+    border-color: var(--input);
+  }
+}
+
+.dc-ready-item-text {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dc-ready-item-title {
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.dc-ready-item-meta {
+  font-size: var(--text-meta);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .dc-ready-item[data-selected="true"] {
+    border-color: Highlight;
+    outline: var(--focus-outline-w) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-outline-w));
+  }
+}
+
+/* ── Quiet totals line and toolbar under the last yarn card ─────────────── */
+
+.dc-totals-line {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-totals-line[data-invalid="true"] {
+  color: var(--destructive);
+}
+
+.dc-groups-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* ── Delivery details grouped box table ──────────────────────────────────── */
+
+.dc-detail-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dc-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.dc-detail-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+}
+
+.dc-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-dense);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-detail-table th,
+.dc-detail-table td {
+  padding: var(--space-1-5) var(--space-2-5);
+  text-align: right;
+  border-bottom: var(--border-w) solid var(--border);
+  white-space: nowrap;
+}
+
+.dc-detail-table th:first-child,
+.dc-detail-table td:first-child {
+  text-align: left;
+}
+
+.dc-detail-table th {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  background: var(--muted);
+}
+
+.dc-detail-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.dc-summary-card {
+  padding: var(--space-4);
+}
+
+.dc-detail-unit-note {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--muted-foreground);
+}
+
+@media (width < 768px) {
+  .dc-group-card {
+    padding: var(--space-3);
+  }
+  .dc-group-head-end {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .dc-detail-table th,
+  .dc-detail-table td {
+    padding: var(--space-1-5) var(--space-1-5);
+  }
+}

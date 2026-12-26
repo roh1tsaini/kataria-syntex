@@ -1,0 +1,631 @@
+/**
+ * Persistence helpers for blank Dev mode (`scripts/demo/plugin.ts`, `seed: false`).
+ *
+ * - Writes atomically via temp file + rename in the same directory.
+ * - Coalesces rapid writes so bursts flush once; never races two writes.
+ * - Keeps one `.bak` copy before the first write of a session.
+ * - Validates every record on load against today's Zod schemas, drops invalid
+ *   (and dependent) records, logs how many were skipped, and never crashes.
+ * - Never allows counters to go backwards.
+ * - Refuses any path inside the repository.
+ */
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { writeFile, rename, unlink } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import {
+  challanDraftRecordSchema,
+  challanRecordSchema,
+  type ChallanDraftRecord,
+  type ChallanRecord,
+} from "@kataria-syntex/shared";
+import {
+  SWATCH_HEX_REGEX,
+  type ColorRecipeRecord,
+} from "@kataria-syntex/shared/color-recipes";
+import {
+  jobWorkRecordSchema,
+  type JobWorkRecord,
+} from "@kataria-syntex/shared/job-work-flow";
+import {
+  masterInputSchema,
+  type MasterRecord,
+} from "@kataria-syntex/shared/masters";
+import {
+  orderRecordSchema,
+  type OrderRecord,
+} from "@kataria-syntex/shared/orders";
+
+export const DEMO_STATE_VERSION = 1;
+
+const defaultRepoRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../..",
+);
+
+const nullableIso = z.string().nullable();
+
+const colorRecipeRecordSchema = z.object({
+  id: z.string().min(1).max(36),
+  qualityId: z.string().min(1).max(36),
+  denier: z.string().min(1).max(60),
+  colorId: z.string().min(1).max(36),
+  colorName: z.string().min(1).max(120),
+  note: z.string().max(1000),
+  swatchHex: z.string().regex(SWATCH_HEX_REGEX).nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+function parseMasterRecord(raw: unknown): MasterRecord | null {
+  if (!isObjectRecord(raw) || typeof raw.id !== "string" || !raw.id.trim()) {
+    return null;
+  }
+  const { id, ...rest } = raw;
+  const parsed = masterInputSchema.safeParse(rest);
+  if (!parsed.success) return null;
+  return { ...parsed.data, id } as MasterRecord;
+}
+
+const demoLotSchema = z.object({
+  id: z.string().min(1).max(36),
+  recordId: z.string().min(1).max(36),
+  companyId: z.string().min(1).max(36),
+  position: z.number().int().nonnegative(),
+  lotNo: z.string().max(60),
+  denier: z.string().min(1).max(60),
+  colorId: z.string().min(1).max(36).nullable(),
+  jobWorkerId: z.string().min(1).max(36),
+  date: z.iso.date(),
+  sentCones: z.number().int().nonnegative().nullable(),
+  sentKg: z.number().finite().nonnegative().nullable(),
+  isRedye: z.boolean(),
+  closedAt: nullableIso,
+  lostCones: z.number().int().nonnegative(),
+  lostKg: z.number().finite().nonnegative(),
+  rejectsRemovedCones: z.number().int().nonnegative(),
+  updatedAt: z.string(),
+  deletedAt: nullableIso,
+  allocations: z.array(
+    z.object({
+      orderId: z.string().min(1).max(36),
+      orderLineId: z.string().min(1).max(36),
+      cones: z.number().int().nonnegative().nullable(),
+    }),
+  ),
+  redyeOf: z.array(
+    z.object({
+      sourceLotId: z.string().min(1).max(36),
+      cones: z.number().int().positive(),
+    }),
+  ),
+});
+
+const demoReturnSchema = z.object({
+  id: z.string().min(1).max(36),
+  lotId: z.string().min(1).max(36),
+  companyId: z.string().min(1).max(36),
+  date: z.iso.date(),
+  cones: z.number().int().nonnegative().nullable(),
+  kg: z.number().finite().nonnegative().nullable(),
+  rejectedCones: z.number().int().nonnegative(),
+  rejectedKg: z.number().finite().nonnegative(),
+  note: z.string().max(1000),
+  createdBy: z.string().max(36),
+  createdAt: z.string(),
+});
+
+const demoDeliveryLineSchema = z.object({
+  id: z.string().min(1).max(36),
+  recordId: z.string().min(1).max(36),
+  companyId: z.string().min(1).max(36),
+  orderId: z.string().min(1).max(36).nullable(),
+  orderLineId: z.string().min(1).max(36).nullable(),
+  lotId: z.string().min(1).max(36).nullable(),
+  cones: z.number().int().nonnegative().nullable(),
+  netKg: z.number().finite().nonnegative(),
+  deletedAt: nullableIso,
+});
+
+const seriesSettingSchema = z.object({
+  resetOnFinancialYear: z.boolean(),
+  label: z.string(),
+  challanType: z.string(),
+  terms: z.string(),
+  prefix: z.string().nullable(),
+  suffix: z.string().nullable(),
+});
+
+export type DemoStateSnapshot = {
+  version: number;
+  masters: { record: MasterRecord; deletedAt: string | null }[];
+  colorRecipes: (ColorRecipeRecord & { deletedAt: string | null })[];
+  orders: { order: OrderRecord; deletedAt: string | null }[];
+  orderCounters: Record<string, number>;
+  operationRecords: {
+    id: string;
+    kind: "challan";
+    record: ChallanRecord;
+    deletedAt: string | null;
+  }[];
+  drafts: ChallanDraftRecord[];
+  operationNumbers: Record<string, number>;
+  seriesSettings: Record<string, z.infer<typeof seriesSettingSchema>>;
+  flowRecords: { record: JobWorkRecord; deletedAt: string | null }[];
+  flowLots: z.infer<typeof demoLotSchema>[];
+  flowReturns: z.infer<typeof demoReturnSchema>[];
+  flowDeliveryLines: z.infer<typeof demoDeliveryLineSchema>[];
+  flowCounters: Record<string, number>;
+};
+
+export type ValidationReport = {
+  snapshot: DemoStateSnapshot;
+  skipped: Record<string, number>;
+  totalSkipped: number;
+};
+
+/**
+ * Resolves `KC_DEV_STATE_FILE`. Returns `null` when unset/blank or when the
+ * target path points inside the repository.
+ */
+export function resolveDevStatePath(
+  raw: string | undefined = process.env.KC_DEV_STATE_FILE,
+  repoRoot: string = defaultRepoRoot,
+  log: (msg: string) => void = console.warn,
+): string | null {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return null;
+  const resolved = path.resolve(trimmed);
+  const root = path.resolve(repoRoot);
+  const rel = path.relative(root, resolved);
+  if (!rel || (!rel.startsWith("..") && !path.isAbsolute(rel))) {
+    log(`[demo-state] refusing state file inside repository: ${resolved}`);
+    return null;
+  }
+  return resolved;
+}
+
+function bumpCounter(
+  target: Record<string, number>,
+  key: string,
+  candidate: number,
+) {
+  if (!Number.isSafeInteger(candidate) || candidate < 1) return;
+  const cur = target[key] ?? 1;
+  if (candidate > cur) target[key] = candidate;
+}
+
+function bumpFromText(
+  target: Record<string, number>,
+  key: string,
+  raw: string,
+) {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return;
+  const parsed = Number(trimmed);
+  if (Number.isSafeInteger(parsed) && parsed > 0) {
+    bumpCounter(target, key, parsed + 1);
+  }
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Validates an arbitrary parsed JSON value into a safe `DemoStateSnapshot`.
+ * Drops invalid items and anything depending on dropped parents, never throws,
+ * and reports skipped counts.
+ */
+export function validateStateSnapshot(
+  raw: unknown,
+  log: (msg: string) => void = console.warn,
+): ValidationReport | null {
+  if (!isObjectRecord(raw)) {
+    log("[demo-state] ignored state file: root value is not an object");
+    return null;
+  }
+
+  const skipped: Record<string, number> = {};
+  const bumpSkip = (bucket: string) => {
+    skipped[bucket] = (skipped[bucket] ?? 0) + 1;
+  };
+
+  // 1. Masters (all 5 kinds, active + deleted).
+  const masters: DemoStateSnapshot["masters"] = [];
+  const companyIds = new Set<string>();
+  const qualityIds = new Set<string>();
+  const colorIds = new Set<string>();
+  if (Array.isArray(raw.masters)) {
+    for (const item of raw.masters) {
+      if (!isObjectRecord(item)) {
+        bumpSkip("masters");
+        continue;
+      }
+      const parsed = parseMasterRecord(item.record);
+      const deletedAt =
+        item.deletedAt === null || typeof item.deletedAt === "string"
+          ? item.deletedAt
+          : undefined;
+      if (!parsed || deletedAt === undefined) {
+        bumpSkip("masters");
+        continue;
+      }
+      masters.push({ record: parsed, deletedAt });
+      if (parsed.kind === "company") companyIds.add(parsed.id);
+      if (parsed.kind === "quality") qualityIds.add(parsed.id);
+      if (parsed.kind === "color") colorIds.add(parsed.id);
+    }
+  }
+
+  // 2. Color recipes (depend on quality & color).
+  const colorRecipes: DemoStateSnapshot["colorRecipes"] = [];
+  if (Array.isArray(raw.colorRecipes)) {
+    for (const item of raw.colorRecipes) {
+      if (!isObjectRecord(item)) {
+        bumpSkip("colorRecipes");
+        continue;
+      }
+      const parsed = colorRecipeRecordSchema.safeParse(item);
+      const deletedAt =
+        item.deletedAt === null || typeof item.deletedAt === "string"
+          ? item.deletedAt
+          : undefined;
+      if (
+        !parsed.success ||
+        deletedAt === undefined ||
+        !qualityIds.has(parsed.data.qualityId) ||
+        !colorIds.has(parsed.data.colorId)
+      ) {
+        bumpSkip("colorRecipes");
+        continue;
+      }
+      colorRecipes.push({ ...parsed.data, deletedAt });
+    }
+  }
+
+  // 3. Orders (depend on company).
+  const orders: DemoStateSnapshot["orders"] = [];
+  const orderCounters: Record<string, number> = {};
+  if (isObjectRecord(raw.orderCounters)) {
+    for (const [key, val] of Object.entries(raw.orderCounters)) {
+      if (typeof val === "number") bumpCounter(orderCounters, key, val);
+    }
+  }
+  if (Array.isArray(raw.orders)) {
+    for (const item of raw.orders) {
+      if (!isObjectRecord(item)) {
+        bumpSkip("orders");
+        continue;
+      }
+      const parsed = orderRecordSchema.safeParse(item.order);
+      const deletedAt =
+        item.deletedAt === null || typeof item.deletedAt === "string"
+          ? item.deletedAt
+          : undefined;
+      if (
+        !parsed.success ||
+        deletedAt === undefined ||
+        !companyIds.has(parsed.data.companyId)
+      ) {
+        bumpSkip("orders");
+        continue;
+      }
+      orders.push({ order: parsed.data, deletedAt });
+      bumpCounter(orderCounters, parsed.data.companyId, parsed.data.number + 1);
+    }
+  }
+
+  // 4. Operation records (challans + any legacy records; depend on company).
+  const operationRecords: DemoStateSnapshot["operationRecords"] = [];
+  const opRecordIds = new Set<string>();
+  const flowCounters: Record<string, number> = {};
+  if (isObjectRecord(raw.flowCounters)) {
+    for (const [key, val] of Object.entries(raw.flowCounters)) {
+      if (typeof val === "number") bumpCounter(flowCounters, key, val);
+    }
+  }
+  if (Array.isArray(raw.operationRecords)) {
+    for (const item of raw.operationRecords) {
+      if (!isObjectRecord(item)) {
+        bumpSkip("operationRecords");
+        continue;
+      }
+      const kind = item.kind;
+      const deletedAt =
+        item.deletedAt === null || typeof item.deletedAt === "string"
+          ? item.deletedAt
+          : undefined;
+      if (
+        deletedAt === undefined ||
+        typeof item.id !== "string" ||
+        kind !== "challan"
+      ) {
+        bumpSkip("operationRecords");
+        continue;
+      }
+      const parsed = challanRecordSchema.safeParse(item.record);
+      if (!parsed.success || !companyIds.has(parsed.data.companyId)) {
+        bumpSkip("operationRecords");
+        continue;
+      }
+      operationRecords.push({
+        id: item.id,
+        kind: "challan",
+        record: parsed.data,
+        deletedAt,
+      });
+      opRecordIds.add(item.id);
+      for (const row of parsed.data.rows) {
+        bumpFromText(flowCounters, `${parsed.data.companyId}|DCBOX`, row.boxNo);
+        bumpFromText(flowCounters, `${parsed.data.companyId}|LOT`, row.lotNo);
+      }
+    }
+  }
+
+  // 5. Drafts.
+  const drafts: ChallanDraftRecord[] = [];
+  if (Array.isArray(raw.drafts)) {
+    for (const item of raw.drafts) {
+      const parsed = challanDraftRecordSchema.safeParse(item);
+      if (!parsed.success || !companyIds.has(parsed.data.companyId)) {
+        bumpSkip("drafts");
+        continue;
+      }
+      drafts.push(parsed.data);
+    }
+  }
+
+  // 6. Operation numbers & series settings.
+  const operationNumbers: Record<string, number> = {};
+  if (isObjectRecord(raw.operationNumbers)) {
+    for (const [key, val] of Object.entries(raw.operationNumbers)) {
+      if (typeof val === "number") bumpCounter(operationNumbers, key, val);
+    }
+  }
+  const seriesSettings: DemoStateSnapshot["seriesSettings"] = {};
+  if (isObjectRecord(raw.seriesSettings)) {
+    for (const [key, val] of Object.entries(raw.seriesSettings)) {
+      const parsed = seriesSettingSchema.safeParse(val);
+      if (!parsed.success) {
+        bumpSkip("seriesSettings");
+        continue;
+      }
+      seriesSettings[key] = parsed.data;
+    }
+  }
+
+  // 7. Job work flow records (depend on company).
+  const flowRecords: DemoStateSnapshot["flowRecords"] = [];
+  const flowRecordIds = new Set<string>();
+  if (Array.isArray(raw.flowRecords)) {
+    for (const item of raw.flowRecords) {
+      if (!isObjectRecord(item)) {
+        bumpSkip("flowRecords");
+        continue;
+      }
+      const parsed = jobWorkRecordSchema.safeParse(item.record);
+      const deletedAt =
+        item.deletedAt === null || typeof item.deletedAt === "string"
+          ? item.deletedAt
+          : undefined;
+      if (
+        !parsed.success ||
+        deletedAt === undefined ||
+        !companyIds.has(parsed.data.companyId)
+      ) {
+        bumpSkip("flowRecords");
+        continue;
+      }
+      flowRecords.push({ record: parsed.data, deletedAt });
+      flowRecordIds.add(parsed.data.id);
+      for (const lot of parsed.data.lots) {
+        bumpFromText(flowCounters, `${parsed.data.companyId}|LOT`, lot.lotNo);
+        for (const box of lot.boxes) {
+          bumpFromText(
+            flowCounters,
+            `${parsed.data.companyId}|JWBOX`,
+            box.boxNo,
+          );
+        }
+      }
+    }
+  }
+
+  // 8. Flow lots (depend on flowRecords).
+  const flowLots: DemoStateSnapshot["flowLots"] = [];
+  const lotIds = new Set<string>();
+  if (Array.isArray(raw.flowLots)) {
+    for (const item of raw.flowLots) {
+      const parsed = demoLotSchema.safeParse(item);
+      if (
+        !parsed.success ||
+        !companyIds.has(parsed.data.companyId) ||
+        !flowRecordIds.has(parsed.data.recordId)
+      ) {
+        bumpSkip("flowLots");
+        continue;
+      }
+      flowLots.push(parsed.data);
+      lotIds.add(parsed.data.id);
+      bumpFromText(
+        flowCounters,
+        `${parsed.data.companyId}|LOT`,
+        parsed.data.lotNo,
+      );
+    }
+  }
+
+  // 9. Flow returns (depend on flowLots).
+  const flowReturns: DemoStateSnapshot["flowReturns"] = [];
+  if (Array.isArray(raw.flowReturns)) {
+    for (const item of raw.flowReturns) {
+      const parsed = demoReturnSchema.safeParse(item);
+      if (!parsed.success || !lotIds.has(parsed.data.lotId)) {
+        bumpSkip("flowReturns");
+        continue;
+      }
+      flowReturns.push(parsed.data);
+    }
+  }
+
+  // 10. Delivery lines (depend on operationRecords).
+  const flowDeliveryLines: DemoStateSnapshot["flowDeliveryLines"] = [];
+  if (Array.isArray(raw.flowDeliveryLines)) {
+    for (const item of raw.flowDeliveryLines) {
+      const parsed = demoDeliveryLineSchema.safeParse(item);
+      if (!parsed.success || !opRecordIds.has(parsed.data.recordId)) {
+        bumpSkip("flowDeliveryLines");
+        continue;
+      }
+      flowDeliveryLines.push(parsed.data);
+    }
+  }
+
+  const totalSkipped = Object.values(skipped).reduce((a, b) => a + b, 0);
+  if (totalSkipped > 0) {
+    const detail = Object.entries(skipped)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(", ");
+    log(
+      `[demo-state] skipped ${totalSkipped} outdated/invalid record(s) (${detail})`,
+    );
+  }
+
+  return {
+    snapshot: {
+      version: DEMO_STATE_VERSION,
+      masters,
+      colorRecipes,
+      orders,
+      orderCounters,
+      operationRecords,
+      drafts,
+      operationNumbers,
+      seriesSettings,
+      flowRecords,
+      flowLots,
+      flowReturns,
+      flowDeliveryLines,
+      flowCounters,
+    },
+    skipped,
+    totalSkipped,
+  };
+}
+
+/** Loads and validates a saved state file. Never throws. */
+export function loadDevState(
+  filePath: string,
+  log: (msg: string) => void = console.warn,
+): ValidationReport | null {
+  let rawText: string;
+  try {
+    rawText = readFileSync(filePath, "utf8");
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error
+        ? String(error.code)
+        : "";
+    if (code === "ENOENT") return null;
+    log(`[demo-state] could not read ${filePath} (${code || "error"})`);
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    log(`[demo-state] could not parse JSON in ${filePath}; starting empty`);
+    return null;
+  }
+  return validateStateSnapshot(parsed, log);
+}
+
+/**
+ * Atomic, coalesced writer with one session backup before the first write.
+ */
+export function createStateWriter(
+  filePath: string,
+  getSnapshot: () => DemoStateSnapshot,
+  options: { debounceMs?: number; log?: (msg: string) => void } = {},
+) {
+  const debounceMs = options.debounceMs ?? 60;
+  const log = options.log ?? console.warn;
+  let backedUp = false;
+  let writeSeq = 0;
+  let dirty = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let activeWrite: Promise<void> | null = null;
+  let waiters: Array<() => void> = [];
+
+  const ensureBackupOnce = () => {
+    if (backedUp) return;
+    backedUp = true;
+    try {
+      if (existsSync(filePath)) {
+        mkdirSync(path.dirname(filePath), { recursive: true });
+        copyFileSync(filePath, `${filePath}.bak`);
+      }
+    } catch (error) {
+      log(`[demo-state] could not write backup: ${String(error)}`);
+    }
+  };
+
+  const writeOnce = async () => {
+    const dir = path.dirname(filePath);
+    mkdirSync(dir, { recursive: true });
+    ensureBackupOnce();
+    const payload = JSON.stringify(getSnapshot());
+    const tmp = `${filePath}.${process.pid}.${++writeSeq}.tmp`;
+    try {
+      await writeFile(tmp, payload, "utf8");
+      await rename(tmp, filePath);
+    } catch (error) {
+      await unlink(tmp).catch(() => undefined);
+      log(`[demo-state] failed to save state: ${String(error)}`);
+    }
+  };
+
+  const startDrain = () => {
+    if (activeWrite) return;
+    activeWrite = (async () => {
+      try {
+        while (dirty) {
+          dirty = false;
+          await writeOnce();
+        }
+      } finally {
+        activeWrite = null;
+        const done = waiters;
+        waiters = [];
+        for (const resolve of done) resolve();
+      }
+    })();
+  };
+
+  return {
+    scheduleSave() {
+      dirty = true;
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        startDrain();
+      }, debounceMs);
+    },
+    async flush() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (!dirty && !activeWrite) return;
+      await new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        startDrain();
+      });
+    },
+    hasPending() {
+      return dirty || timer !== null || activeWrite !== null;
+    },
+  };
+}

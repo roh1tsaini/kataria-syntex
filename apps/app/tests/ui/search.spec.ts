@@ -151,12 +151,12 @@ test("job work search offers its quick actions and finds sent and received recor
     page.getByRole("option", { name: /Receive from job worker/ }),
   ).toBeVisible();
   await expect(
-    page.getByRole("option", { name: /Open Match & Analysis/ }),
+    page.getByRole("option", { name: /Open Tracker/ }),
   ).toBeVisible();
   // A sent record is a job_work hit from the server, not only a catalog row.
   const input = page.getByRole("combobox", { name: "Search" });
   await input.fill("JW1-1");
-  const send = page.getByRole("option", { name: /JW1-1/ });
+  const send = page.getByRole("option", { name: /JW1-1/ }).first();
   await expect(send).toBeVisible();
   await expect(send).toContainText("Surat Dye Works");
   await expect(

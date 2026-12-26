@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { recycleBinCriteriaSchema } from "@kataria-syntex/shared/recycle-bin";
-import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/challan";
+import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import { listRecycleBinPage } from "./recycle-bin";
 
 type SqlRecord = Record<string, string | number | null>;
@@ -107,32 +107,47 @@ describe("listRecycleBinPage", () => {
     const operationRows: SqlRecord[] = Array.from(
       { length: 25 },
       (_, index) => {
-        const record = jobWorkSendRecordSchema.parse({
+        const record = jobWorkRecordSchema.parse({
           companyId: "company-1",
           date: "2026-11-20",
           jobWorkerId: "worker-1",
           jobWorkerName: `Worker ${index + 1}`,
-          rows: [
+          deliveryLocationId: null,
+          deliveryLocationLabel: "",
+          remarks: "",
+          makeChallan: true,
+          lots: [
             {
-              key: "row-1",
-              boxNo: "",
+              key: `lot-k-${index}`,
+              id: `lot-${index}`,
               lotNo: `LOT-${index + 1}`,
               denier: "150D/48",
               colorId: null,
               colorLabel: "",
-              bags: "1",
-              cones: "10",
-              grossKg: "10",
-              lessKg: "0",
+              allocations: [],
+              redyeOf: [],
+              isRedye: false,
+              sentCones: 10,
+              sentKg: 10,
+              boxes: [
+                {
+                  key: `box-k-${index}`,
+                  boxNo: "",
+                  cones: "10",
+                  grossKg: "10",
+                  tareKg: "0",
+                },
+              ],
             },
           ],
           id: `send-${String(index + 1).padStart(3, "0")}`,
           revision: 1,
           updatedAt: "2026-11-20T10:00:00.000Z",
-          sendNo: `JW1-${index + 1}`,
+          challanNo: `JW1-${index + 1}`,
+          financialYear: "FY 2026-27",
           reason: "",
-          totalRows: 1,
-          totalBags: 1,
+          totalLots: 1,
+          totalBoxes: 1,
           totalCones: 10,
           totalGrossKg: 10,
           totalLessKg: 0,
@@ -140,7 +155,7 @@ describe("listRecycleBinPage", () => {
         });
         return {
           id: record.id,
-          kind: "job_work_send",
+          kind: "job_work",
           companyName: "Kataria Syntex",
           date: record.date,
           data: JSON.stringify(record),
@@ -231,35 +246,50 @@ describe("recycle bin round trips", () => {
 });
 
 describe("job work recycle items", () => {
-  test("lists binned job work sends with the operation records query", async () => {
+  test("lists binned job work records with the operation records query", async () => {
     const scope = "s".repeat(43);
     const now = new Date("2026-11-26T12:00:00.000Z");
-    const send = jobWorkSendRecordSchema.parse({
+    const jw = jobWorkRecordSchema.parse({
       companyId: "company-1",
       date: "2026-11-20",
       jobWorkerId: "worker-1",
       jobWorkerName: "Shree Dyers",
-      rows: [
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      makeChallan: true,
+      lots: [
         {
-          key: "row-1",
-          boxNo: "B-1",
+          key: "lot-k1",
+          id: "lot-1",
           lotNo: "LOT-1",
           denier: "150D/48",
           colorId: null,
           colorLabel: "",
-          bags: "1",
-          cones: "10",
-          grossKg: "10",
-          lessKg: "0",
+          allocations: [],
+          redyeOf: [],
+          isRedye: false,
+          sentCones: 10,
+          sentKg: 10,
+          boxes: [
+            {
+              key: "box-k1",
+              boxNo: "B-1",
+              cones: "10",
+              grossKg: "10",
+              tareKg: "0",
+            },
+          ],
         },
       ],
-      id: "send-1",
+      id: "jw-1",
       revision: 1,
       updatedAt: "2026-11-20T10:00:00.000Z",
-      sendNo: "JW1-1",
+      challanNo: "JW1-1",
+      financialYear: "FY 2026-27",
       reason: "",
-      totalRows: 1,
-      totalBags: 1,
+      totalLots: 1,
+      totalBoxes: 1,
       totalCones: 10,
       totalGrossKg: 10,
       totalLessKg: 0,
@@ -272,10 +302,10 @@ describe("job work recycle items", () => {
       if (query.includes("from `operation_records`"))
         return [
           {
-            id: "send-1",
-            kind: "job_work_send",
+            id: "jw-1",
+            kind: "job_work",
             companyName: "Kataria Syntex",
-            data: JSON.stringify(send),
+            data: JSON.stringify(jw),
             deletedAt: "2026-11-25T08:00:00.000Z",
             total: 1,
             count: 1,
@@ -294,15 +324,14 @@ describe("job work recycle items", () => {
     );
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
-      entity: "job_work_send",
-      id: "send-1",
+      entity: "job_work",
+      id: "jw-1",
       title: "JW1-1 · Shree Dyers",
     });
     const opQuery = queries.find((query) =>
       query.includes("from `operation_records`"),
     );
-    expect(opQuery).toContain("'job_work_send'");
-    expect(opQuery).toContain("'job_work_receive'");
+    expect(opQuery).toContain("'job_work'");
   });
 });
 
@@ -421,32 +450,47 @@ describe("firm scoping in the recycle bin", () => {
   test("filters orders and operation records by company while keeping color recipes shared", async () => {
     const scope = "s".repeat(43);
     const now = new Date("2026-11-26T12:00:00.000Z");
-    const send = jobWorkSendRecordSchema.parse({
+    const send = jobWorkRecordSchema.parse({
       companyId: "firm-a",
       date: "2026-11-20",
       jobWorkerId: "worker-1",
       jobWorkerName: "Firm A Worker",
-      rows: [
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      remarks: "",
+      makeChallan: true,
+      lots: [
         {
-          key: "row-1",
-          boxNo: "",
+          key: "lot-a1",
+          id: "lot-a1",
           lotNo: "FIRM-A-LOT",
           denier: "150D/48",
           colorId: null,
           colorLabel: "",
-          bags: "1",
-          cones: "10",
-          grossKg: "10",
-          lessKg: "0",
+          allocations: [],
+          redyeOf: [],
+          isRedye: false,
+          sentCones: 10,
+          sentKg: 10,
+          boxes: [
+            {
+              key: "box-a1",
+              boxNo: "",
+              cones: "10",
+              grossKg: "10",
+              tareKg: "0",
+            },
+          ],
         },
       ],
       id: "send-a",
       revision: 1,
       updatedAt: "2026-11-20T10:00:00.000Z",
-      sendNo: "JW1-1",
+      challanNo: "JW1-1",
+      financialYear: "FY 2026-27",
       reason: "",
-      totalRows: 1,
-      totalBags: 1,
+      totalLots: 1,
+      totalBoxes: 1,
       totalCones: 10,
       totalGrossKg: 10,
       totalLessKg: 0,
@@ -463,7 +507,7 @@ describe("firm scoping in the recycle bin", () => {
     };
     const operationRow: SqlRecord = {
       id: "send-a",
-      kind: "job_work_send",
+      kind: "job_work",
       companyName: "Firm A",
       data: JSON.stringify(send),
       deletedAt: "2026-11-25T09:00:00.000Z",

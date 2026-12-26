@@ -64,10 +64,7 @@ export function OperationRecordPage<K extends OperationKind>({
   // state instead of a retry that fails every time.
   const missing =
     query.error instanceof ApiError && query.error.code === "not_found";
-  const register =
-    kind === "job_work_send" || kind === "job_work_receive"
-      ? "job work"
-      : "challans";
+  const register = kind === "job_work" ? "job work" : "challans";
   return (
     <WorkPage
       id="operation-record"

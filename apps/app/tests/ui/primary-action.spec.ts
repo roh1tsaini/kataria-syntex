@@ -389,23 +389,25 @@ async function mockEmptyRegister(page: Page, pathname: "/api/challans") {
   );
 }
 
-test("empty registers keep their one create action outside the empty state", async ({
+test("empty registers keep their create actions accessible", async ({
   page,
 }) => {
-  const emptyOrders = {
-    orders: [],
-    nextCursor: null,
+  const emptyOrdersRows = {
+    rows: [],
+    next: null,
     summary: {
-      totalMatching: 0,
-      openCount: 0,
-      inProgressCount: 0,
-      completedCount: 0,
+      total: 0,
+      count: 0,
+      toSendCount: 0,
+      atWorkerCount: 0,
+      readyCount: 0,
+      finishedCount: 0,
       cancelledCount: 0,
     },
   };
   await page.route(
-    (url) => url.pathname === "/api/orders",
-    (route) => route.fulfill({ json: emptyOrders }),
+    (url) => url.pathname === "/api/orders/rows",
+    (route) => route.fulfill({ json: emptyOrdersRows }),
   );
   await mockEmptyRegister(page, "/api/challans");
   const registers = [
@@ -426,8 +428,13 @@ test("empty registers keep their one create action outside the empty state", asy
         level: 1,
       }),
     ).toBeVisible();
-    // The page header owns the create action, so the empty state repeats none.
-    await expect(empty.getByRole("button")).toHaveCount(0);
+    if (register.path === "/challans") {
+      await expect(empty.getByRole("button")).toHaveCount(0);
+    } else {
+      await expect(
+        empty.getByRole("button", { name: "New order", exact: true }),
+      ).toBeVisible();
+    }
     await expect(visiblePrimaryAction(page)).toHaveCount(1);
   }
 });

@@ -1,0 +1,156 @@
+/* Shared weighed box-row grid (wide) and compact cards (phone) used by
+ * Delivery challans and Job Work send forms. Tokens only; flat, shadow-free,
+ * opaque surfaces. */
+
+.br-wrap {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.br-grid {
+  display: grid;
+  grid-template-columns:
+    4.5rem minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 0.95fr)
+    var(--touch-min);
+  gap: var(--space-2);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.br-grid-head {
+  font-size: var(--text-dense);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  padding-bottom: var(--space-0-5);
+}
+
+.br-grid-head > .br-num-col {
+  text-align: right;
+}
+
+.br-grid-head > .br-tare-head[data-has-slot="true"] {
+  padding-inline-end: calc(1.5rem + var(--space-1));
+}
+
+.br-input-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Automatic numbers and derived net look quieter than typed inputs. */
+.br-input-auto::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.br-input-auto-value {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.br-tare-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.5rem;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.br-tare-cell-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+}
+
+.br-net {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--control-h);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted);
+  color: var(--foreground);
+  padding: var(--space-1) var(--control-px);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.br-net[data-invalid="true"] {
+  border-color: var(--destructive);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+.br-net[data-empty="true"] {
+  color: var(--muted-foreground);
+}
+
+.br-remove-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Phone compact box card ──────────────────────────────────────────────── */
+
+.br-card {
+  display: grid;
+  gap: var(--space-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  padding: var(--space-3);
+  min-width: 0;
+}
+
+.br-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.br-card-title {
+  font-size: var(--text-dense);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.br-card-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+/* ── Footer row directly below boxes ─────────────────────────────────────── */
+
+.br-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-top: var(--space-2);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.br-foot-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+@media (width < 768px) {
+  .br-foot {
+    align-items: center;
+  }
+}

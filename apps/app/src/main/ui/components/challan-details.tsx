@@ -1,29 +1,39 @@
+import { useMemo, type ReactNode } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { PencilLine, Printer, Trash } from "lucide-react";
-import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   challanRowWeights,
   challanTareBreakdown,
 } from "@kataria-syntex/shared/challan-core";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
 import {
   financialYearDisplay,
   financialYearLabel,
 } from "@kataria-syntex/shared/print-format";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import { orderDetailQuery } from "@/lib/orders-queries";
+import { registerAccountKey } from "@/lib/query";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import {
+  badgeForFinishedByChallan,
+  groupChallanRows,
+} from "./challan-delivery-groups";
 import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { TareBreakdownTrigger } from "./tare-controls";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { WorkPage } from "./work-page";
 import { useWorkTabLabel } from "@/ui/lib/work-tab-label";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
-import { fmtInt } from "@kataria-syntex/shared/format";
+import "./challan-delivery.css";
 
 type ChallanDetailsPageProps = {
   record: ChallanRecord;
-  /** The masthead the printed document and the register row use. */
   typeTitle: string;
   onBack: () => void;
   onEdit: () => void;
@@ -33,9 +43,8 @@ type ChallanDetailsPageProps = {
 };
 
 /**
- * The read-first challan page: the document's net weight beside its row count,
- * the dispatch facts it actually holds, then one card per delivered row. The
- * print actions sit behind More; deleting waits alone at the end.
+ * Read-first challan detail page: net weight summary, dispatch facts, then
+ * one card per lot/order group listing its weighed boxes.
  */
 export function ChallanDetailsPage({
   record,
@@ -46,40 +55,76 @@ export function ChallanDetailsPage({
   onPrintTriplicate,
   onDelete,
 }: ChallanDetailsPageProps) {
+  const user = useAuth((state) => state.user);
+  const account = registerAccountKey(user);
+  const phone = useFormFactor();
   const financialYear = record.financialYear || financialYearLabel(record.date);
   useWorkTabLabel(
     record.challanType === "custom" ? "Custom challan" : "Delivery challan",
   );
+
+  const groups = useMemo(() => groupChallanRows(record.rows), [record.rows]);
+  const finishedLineSet = useMemo(
+    () => new Set(record.finishLineIds ?? []),
+    [record.finishLineIds],
+  );
+  const orderIds = useMemo(
+    () => [
+      ...new Set(
+        record.rows.flatMap((row) => (row.orderId ? [row.orderId] : [])),
+      ),
+    ],
+    [record.rows],
+  );
+
+  const orderQueries = useQueries({
+    queries: orderIds.map((orderId) => ({
+      ...orderDetailQuery(account, record.companyId, orderId),
+      enabled: Boolean(account && record.companyId && orderId),
+      staleTime: 60_000,
+    })),
+  });
+  const orderNoById = useMemo(() => {
+    const map = new Map<string, string>();
+    orderIds.forEach((orderId, idx) => {
+      const order = orderQueries[idx]?.data;
+      if (order) map.set(orderId, formatOrderNumber(order.number));
+    });
+    return map;
+  }, [orderIds, orderQueries]);
+
   const facts: { label: string; value: ReactNode }[] = [
-    ...(record.challanType !== "custom" && record.orderId
+    ...(record.challanType !== "custom" && orderIds.length > 0
       ? [
           {
-            label: "Order",
+            label: orderIds.length === 1 ? "Order" : "Orders",
             value: (
-              <Link
-                className="record-link"
-                to={`/orders?task=detail:${encodeURIComponent(record.orderId)}`}
-              >
-                {record.orderNo || "Open order"}
-              </Link>
+              <span className="flex flex-wrap gap-x-1 gap-y-1">
+                {orderIds.map((orderId, idx) => (
+                  <span key={orderId}>
+                    <Link
+                      className="record-link"
+                      to={`/orders?task=detail:${encodeURIComponent(orderId)}`}
+                    >
+                      {orderNoById.get(orderId) ??
+                        (orderIds.length === 1
+                          ? "Open order"
+                          : `Order ${idx + 1}`)}
+                    </Link>
+                    {idx < orderIds.length - 1 ? ", " : null}
+                  </span>
+                ))}
+              </span>
             ),
           },
         ]
       : []),
-    ...(record.deliveryLocationTitle || record.deliveryLocationLabel
+    ...(record.deliveryLocationLabel
       ? [
           {
             label: "Address",
             value: (
               <span className="whitespace-pre-wrap wrap-anywhere">
-                {record.deliveryLocationTitle && (
-                  <strong className="font-medium">
-                    {record.deliveryLocationTitle}
-                  </strong>
-                )}
-                {record.deliveryLocationTitle &&
-                  record.deliveryLocationLabel &&
-                  "\n"}
                 {record.deliveryLocationLabel}
               </span>
             ),
@@ -87,6 +132,7 @@ export function ChallanDetailsPage({
         ]
       : []),
   ];
+
   const moreItems: MoreMenuItem[] = [
     { id: "print", label: "Print", icon: Printer, onSelect: onPrint },
     {
@@ -108,6 +154,16 @@ export function ChallanDetailsPage({
       {primary}
     </>
   );
+
+  const summaryTailParts = [
+    `${fmtInt(record.totalRows)} ${record.totalRows === 1 ? "box" : "boxes"}`,
+  ];
+  if (record.totalCones > 0) {
+    summaryTailParts.push(
+      `${fmtInt(record.totalCones)} ${record.totalCones === 1 ? "cone" : "cones"}`,
+    );
+  }
+
   return (
     <WorkPage
       id="challan-detail"
@@ -118,7 +174,10 @@ export function ChallanDetailsPage({
       actions={actions}
       actionsClassName="job-detail-footer"
     >
-      <section className="ui-surface job-summary" aria-label="Challan summary">
+      <section
+        className="ui-surface job-summary dc-summary-card"
+        aria-label="Challan summary"
+      >
         <div className="job-summary-head">
           <div className="job-summary-lead">
             <span className="job-summary-label">Total net</span>
@@ -128,8 +187,7 @@ export function ChallanDetailsPage({
                 <span className="receipt-weight-unit">kg</span>
               </span>
               <span className="job-summary-tail">
-                · {fmtInt(record.totalRows)}{" "}
-                {record.totalRows === 1 ? "row" : "rows"}
+                · {summaryTailParts.join(" · ")}
               </span>
             </div>
             <p className="text-(length:--text-meta) text-muted-foreground">
@@ -157,90 +215,103 @@ export function ChallanDetailsPage({
           </div>
         )}
       </section>
-      <section className="job-section" aria-label="Items">
-        <h2 className="job-detail-title">Items</h2>
-        {record.rows.map((row, index) => {
-          const weights = challanRowWeights(row, record.tareItems);
-          const breakdown = challanTareBreakdown(row, record.tareItems);
-          const itemTitle = `Item ${index + 1}`;
+
+      <section className="job-section" aria-label="Yarn">
+        <h2 className="job-detail-title">
+          {record.challanType === "custom" ? "Items" : "Yarn"}
+        </h2>
+        {groups.map((group, index) => {
+          const titleText = [group.denier, group.colorLabel]
+            .filter(Boolean)
+            .join(" · ");
+          const showBags = group.rows.some((row) => Boolean(row.bags));
+          const orderLabel = group.orderId
+            ? (orderNoById.get(group.orderId) ?? "Order")
+            : null;
+          const isFinished = Boolean(
+            group.orderLineId && finishedLineSet.has(group.orderLineId),
+          );
+          const groupTitle = titleText || `Yarn ${index + 1}`;
           return (
-            <section className="job-batch" key={row.key} aria-label={itemTitle}>
-              <h3 className="form-section-title">{itemTitle}</h3>
-              <dl className="job-facts">
-                <div>
-                  <dt>Box no</dt>
-                  <dd>
-                    {row.boxNo ? (
-                      row.boxNo
-                    ) : (
-                      <MutedValue>Not recorded</MutedValue>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Lot no</dt>
-                  <dd>
-                    {row.lotNo ? row.lotNo : <MutedValue>No lot</MutedValue>}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Denier / quality</dt>
-                  <dd>
-                    {row.denier ? (
-                      row.denier
-                    ) : (
-                      <MutedValue>Not recorded</MutedValue>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Color</dt>
-                  <dd>
-                    {row.colorLabel ? (
-                      row.colorLabel
-                    ) : (
-                      <MutedValue>Undyed</MutedValue>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Bags</dt>
-                  <dd>{row.bags ? row.bags : <MutedValue>None</MutedValue>}</dd>
-                </div>
-                <div>
-                  <dt>Cones</dt>
-                  <dd>
-                    {row.cones ? row.cones : <MutedValue>None</MutedValue>}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Gross weight</dt>
-                  <dd>
-                    <KgValue kg={weights.grossKg} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Tare weight</dt>
-                  <dd>
-                    <TareBreakdownTrigger
-                      breakdown={breakdown}
-                      label={`Tare breakdown, ${itemTitle}`}
+            <section
+              className="job-batch"
+              key={group.key}
+              aria-label={groupTitle}
+            >
+              <div className="dc-detail-group-head">
+                <h3 className="form-section-title">{groupTitle}</h3>
+                <div className="dc-detail-badges">
+                  {group.lotNo && (
+                    <Badge variant="secondary">Lot {group.lotNo}</Badge>
+                  )}
+                  {group.orderId && (
+                    <Link
+                      className="record-link text-(length:--text-dense)"
+                      to={`/orders?task=detail:${encodeURIComponent(group.orderId)}`}
                     >
-                      <KgValue kg={weights.lessKg} />
-                    </TareBreakdownTrigger>
-                  </dd>
+                      {orderLabel}
+                    </Link>
+                  )}
+                  {isFinished && badgeForFinishedByChallan()}
                 </div>
-                <div>
-                  <dt>Net weight</dt>
-                  <dd>
-                    <KgValue kg={weights.netKg} />
-                  </dd>
-                </div>
-              </dl>
+              </div>
+
+              <div className="dc-detail-table-wrap">
+                <table className="dc-detail-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Box</th>
+                      {showBags && <th scope="col">Bags</th>}
+                      <th scope="col">Cones</th>
+                      <th scope="col">{phone ? "Gross" : "Gross (kg)"}</th>
+                      <th scope="col">{phone ? "Tare" : "Tare (kg)"}</th>
+                      <th scope="col">{phone ? "Net" : "Net (kg)"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.rows.map((row) => {
+                      const weights = challanRowWeights(row, record.tareItems);
+                      const breakdown = challanTareBreakdown(
+                        row,
+                        record.tareItems,
+                      );
+                      return (
+                        <tr key={row.key}>
+                          <td>
+                            {row.boxNo ? row.boxNo : <MutedValue>-</MutedValue>}
+                          </td>
+                          {showBags && (
+                            <td>
+                              {row.bags ? row.bags : <MutedValue>-</MutedValue>}
+                            </td>
+                          )}
+                          <td>
+                            {row.cones ? row.cones : <MutedValue>-</MutedValue>}
+                          </td>
+                          <td>{fmtKg(weights.grossKg)}</td>
+                          <td>
+                            <TareBreakdownTrigger
+                              breakdown={breakdown}
+                              label={`Tare breakdown, box ${row.boxNo || row.key}`}
+                            >
+                              {fmtKg(weights.lessKg)}
+                            </TareBreakdownTrigger>
+                          </td>
+                          <td className="font-semibold text-foreground">
+                            {fmtKg(weights.netKg)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {phone && <p className="dc-detail-unit-note">Weights in kg.</p>}
             </section>
           );
         })}
       </section>
+
       <div className="job-detail-danger">
         <Button variant="destructive-outline" onClick={() => onDelete(record)}>
           <Trash aria-hidden="true" />

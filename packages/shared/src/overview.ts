@@ -11,13 +11,18 @@ import {
   enum as zEnum,
 } from "zod";
 import type { output as ZodOutput } from "zod";
-import { orderRecordSchema } from "./orders";
-import { challanRecordSchema, jobWorkSendRecordSchema } from "./challan";
+import { challanRecordSchema } from "./challan";
+import { orderRowItemSchema } from "./job-work-flow";
 
 export const OVERVIEW_INITIAL_BATCH = 20;
 export const OVERVIEW_LANE_BATCH = 50;
 
-export const overviewLaneSchema = zEnum(["orders", "job_work", "challans"]);
+export const overviewLaneSchema = zEnum([
+  "orders",
+  "job_work",
+  "ready",
+  "challans",
+]);
 export type OverviewLane = ZodOutput<typeof overviewLaneSchema>;
 
 const idSchema = string().trim().min(1).max(36);
@@ -46,6 +51,13 @@ export const overviewCursorSchema = discriminatedUnion("lane", [
   }),
   strictObject({
     scope: string().length(43),
+    lane: literal("ready"),
+    date: iso.date(),
+    id: idSchema,
+    edge: zEnum(["next", "prev"]).optional(),
+  }),
+  strictObject({
+    scope: string().length(43),
     lane: literal("challans"),
     date: iso.date(),
     id: idSchema,
@@ -58,17 +70,13 @@ export const overviewSummarySchema = strictObject({
   ordersCount: number().int().nonnegative().nullable(),
   jobWorkCount: number().int().nonnegative().nullable(),
   jobWorkPendingKg: number().nonnegative().nullable(),
+  readyCount: number().int().nonnegative().nullable(),
   challansCount: number().int().nonnegative().nullable(),
   challansNetKg: number().nonnegative().nullable(),
 });
 
-export const overviewOrdersSliceSchema = strictObject({
-  items: array(orderRecordSchema),
-  nextCursor: overviewCursorSchema.nullable(),
-  prevCursor: overviewCursorSchema.nullable(),
-});
-export const overviewJobWorkSliceSchema = strictObject({
-  records: array(jobWorkSendRecordSchema),
+export const overviewOrderRowsSliceSchema = strictObject({
+  items: array(orderRowItemSchema),
   nextCursor: overviewCursorSchema.nullable(),
   prevCursor: overviewCursorSchema.nullable(),
 });
@@ -82,11 +90,13 @@ export const overviewResponseSchema = strictObject({
   allowed: strictObject({
     orders: boolean(),
     job_work: boolean(),
+    ready: boolean(),
     challans: boolean(),
   }),
   summary: overviewSummarySchema,
-  orders: overviewOrdersSliceSchema.nullable(),
-  job_work: overviewJobWorkSliceSchema.nullable(),
+  orders: overviewOrderRowsSliceSchema.nullable(),
+  job_work: overviewOrderRowsSliceSchema.nullable(),
+  ready: overviewOrderRowsSliceSchema.nullable(),
   challans: overviewChallansSliceSchema.nullable(),
 });
 export type OverviewResponse = ZodOutput<typeof overviewResponseSchema>;
@@ -94,8 +104,9 @@ export type OverviewResponse = ZodOutput<typeof overviewResponseSchema>;
 export const overviewLanePageSchema = strictObject({
   lane: overviewLaneSchema,
   count: number().int().nonnegative(),
-  orders: overviewOrdersSliceSchema.optional(),
-  job_work: overviewJobWorkSliceSchema.optional(),
+  orders: overviewOrderRowsSliceSchema.optional(),
+  job_work: overviewOrderRowsSliceSchema.optional(),
+  ready: overviewOrderRowsSliceSchema.optional(),
   challans: overviewChallansSliceSchema.optional(),
 });
 export type OverviewLanePage = ZodOutput<typeof overviewLanePageSchema>;

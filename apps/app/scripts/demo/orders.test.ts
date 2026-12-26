@@ -94,17 +94,26 @@ describe("demo orders", () => {
     const api = createDemoApi();
     const page = orderPageSchema.parse(
       await (
-        await api.request("/api/orders?company=demo-company&status=in_progress")
+        await api.request("/api/orders?company=demo-company&status=open")
       ).json(),
     );
-    let order = page.orders[0];
+    let order = page.orders.find(
+      (item) =>
+        item.lines.some((line) => line.status === "completed") &&
+        item.lines.some((line) => line.status === "open"),
+    );
     if (!order) throw new Error("Missing sample order");
-    const change = (body: object) =>
-      api.request(`/api/orders/${order.id}/status?company=demo-company`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+    const change = (body: object) => {
+      if (!order) throw new Error("Missing sample order");
+      return api.request(
+        `/api/orders/${order.id}/status?company=demo-company`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+    };
     const base = {
       target: "order",
       status: "cancelled",
@@ -206,7 +215,7 @@ describe("demo orders", () => {
       },
     );
     order = orderEnvelopeSchema.parse(await status.json()).order;
-    expect(order.status).toBe("in_progress");
+    expect(order.status).toBe("open");
     const update = await api.request(
       `/api/orders/${order.id}?company=demo-company`,
       {
@@ -313,8 +322,7 @@ describe("demo orders", () => {
         )
       ).json(),
     );
-    expect(filtered.summary.openCount).toBe(2);
-    expect(filtered.summary.inProgressCount).toBe(1);
+    expect(filtered.summary.openCount).toBe(3);
     expect(filtered.summary.totalMatching).toBe(0);
     const partial = orderPageSchema.parse(
       await (
@@ -394,16 +402,6 @@ describe("demo orders", () => {
       ).status,
     ).toBe(400);
     order = orderEnvelopeSchema.parse(
-      await (await change({ target: "order", status: "in_progress" })).json(),
-    ).order;
-    expect(order.lines.map((l) => l.status)).toEqual([
-      "completed",
-      "in_progress",
-    ]);
-    expect(
-      (await change({ target: "order", status: "in_progress" })).status,
-    ).toBe(409);
-    order = orderEnvelopeSchema.parse(
       await (
         await change({
           target: "order",
@@ -452,7 +450,7 @@ describe("demo orders", () => {
     const json = { "Content-Type": "application/json" };
     const statusBody = JSON.stringify({
       target: "order",
-      status: "in_progress",
+      status: "completed",
       reason: null,
       revision: order.revision,
     });
@@ -676,16 +674,13 @@ describe("demo orders", () => {
       ).json(),
     );
     const kinds = (detail.linkedRecords ?? []).map((row) => row.kind);
-    expect(kinds).toEqual(
-      expect.arrayContaining(["job_work_send", "job_work_receive"]),
-    );
+    expect(kinds).toEqual(expect.arrayContaining(["job_work"]));
     expect(kinds).not.toContain("packing");
     expect(kinds).not.toContain("challan");
-    // The send badge carries its derived pending status, not a stored field.
-    const send = (detail.linkedRecords ?? []).find(
-      (row) => row.kind === "job_work_send",
+    const jw = (detail.linkedRecords ?? []).find(
+      (row) => row.kind === "job_work",
     );
-    expect(send?.status).toBeTruthy();
+    expect(jw?.status).toBeTruthy();
   });
 
   test("active orders for overview carry computed progress", () => {
@@ -698,8 +693,6 @@ describe("demo orders", () => {
     const first = active.find((order) => order.number === 1);
     if (!first) throw new Error("Missing first sample order");
     expect(first.progress?.orderedKg).toBe(300);
-    expect(first.progress?.sentKg).toBeGreaterThan(0);
-    expect(first.progress?.receivedKg).toBeGreaterThan(0);
     expect("packedKg" in (first.progress ?? {})).toBe(false);
     expect(first.progress?.dispatchedKg).toBe(0);
   });
@@ -735,7 +728,6 @@ describe("demo orders", () => {
     const createdOrder = orderEnvelopeSchema.parse(
       await createOrderRes.json(),
     ).order;
-    expect(createdOrder.deliveryLocationName).toBe(firstLoc.title);
     expect(createdOrder.deliveryLocationAddress).toBe(firstLoc.address);
 
     // 2. Create a delivery challan using the same address.
@@ -756,7 +748,6 @@ describe("demo orders", () => {
           orderId: null,
           orderNo: "",
           deliveryLocationId: firstLoc.id,
-          deliveryLocationTitle: "",
           deliveryLocationLabel: "",
           tareItems: [],
           remarks: "",
@@ -790,7 +781,7 @@ describe("demo orders", () => {
     });
     expect(savePartyRes.status).toBe(200);
 
-    // 4. Editing the order still succeeds and preserves its snapshot title & address.
+    // 4. Editing the order still succeeds and preserves its snapshot address.
     const editOrderRes = await api.request(
       `/api/orders/${createdOrder.id}?company=demo-company`,
       {
@@ -818,10 +809,9 @@ describe("demo orders", () => {
     const updatedOrder = orderEnvelopeSchema.parse(
       await editOrderRes.json(),
     ).order;
-    expect(updatedOrder.deliveryLocationName).toBe(firstLoc.title);
     expect(updatedOrder.deliveryLocationAddress).toBe(firstLoc.address);
 
-    // 5. Editing the challan still succeeds and preserves its snapshot title & address.
+    // 5. Editing the challan still succeeds and preserves its snapshot address.
     const detailRes = await api.request(
       `/api/challans/${challanId}?company=demo-company`,
     );
@@ -829,12 +819,10 @@ describe("demo orders", () => {
     const { record: challan } = (await detailRes.json()) as {
       record: {
         revision: number;
-        deliveryLocationTitle: string;
         deliveryLocationLabel: string;
         [key: string]: unknown;
       };
     };
-    expect(challan.deliveryLocationTitle).toBe(firstLoc.title);
     expect(challan.deliveryLocationLabel).toBe(firstLoc.address);
 
     const editChallanRes = await api.request(`/api/challans/${challanId}`, {
@@ -854,7 +842,6 @@ describe("demo orders", () => {
           orderId: null,
           orderNo: "",
           deliveryLocationId: firstLoc.id,
-          deliveryLocationTitle: challan.deliveryLocationTitle,
           deliveryLocationLabel: challan.deliveryLocationLabel,
           tareItems: [],
           remarks: "Updated remark",
@@ -882,12 +869,10 @@ describe("demo orders", () => {
     );
     const { record: afterChallan } = (await afterDetailRes.json()) as {
       record: {
-        deliveryLocationTitle: string;
         deliveryLocationLabel: string;
         remarks: string;
       };
     };
-    expect(afterChallan.deliveryLocationTitle).toBe(firstLoc.title);
     expect(afterChallan.deliveryLocationLabel).toBe(firstLoc.address);
     expect(afterChallan.remarks).toBe("Updated remark");
   });

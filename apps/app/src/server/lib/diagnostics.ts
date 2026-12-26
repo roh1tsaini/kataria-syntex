@@ -22,7 +22,7 @@ const diagnosticInputSchema = strictObject({
     "/orders",
     "/challans",
     "/job-work",
-    "/analysis",
+    "/tracker",
     "/color-recipes",
     "/recycle-bin",
     "/masters",
@@ -32,7 +32,7 @@ const diagnosticInputSchema = strictObject({
     "/api/job-work",
     "/api/overview",
     "/api/search",
-    "/api/analysis",
+    "/api/tracker",
     "/api/color-recipes",
     "/api/recycle-bin",
     "/api/masters",
@@ -90,7 +90,6 @@ const DELETE_EXPIRED_SQL = `delete from diagnostics where id in (select id from 
 // names a known module instead of leaking a path.
 const FRAME_MODULE_NAMES = [
   "admission",
-  "analysis",
   "api-error",
   "app-version",
   "auth",

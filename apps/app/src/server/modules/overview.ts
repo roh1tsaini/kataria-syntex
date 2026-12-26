@@ -5,17 +5,23 @@ import {
   desc,
   eq,
   exists,
-  getTableColumns,
   gt,
   gte,
-  inArray,
   isNull,
   lt,
+  notInArray,
   or,
   sql,
 } from "drizzle-orm";
 import { roundKg3 } from "@kataria-syntex/shared/challan-core";
-import { emptyOrderProgress } from "@kataria-syntex/shared/orders-core";
+import {
+  computeOrderRowStage,
+  orderRowNeeds,
+  type OrderRowProgress,
+} from "@kataria-syntex/shared/flow-core";
+import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
+import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
+import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   OVERVIEW_INITIAL_BATCH,
   OVERVIEW_LANE_BATCH,
@@ -26,27 +32,17 @@ import type {
   OverviewLanePage,
   OverviewResponse,
 } from "@kataria-syntex/shared/overview";
-import type {
-  JobWorkSendRecord,
-  OperationRecords,
-} from "@kataria-syntex/shared/challan";
+import type { OperationRecords } from "@kataria-syntex/shared/challan";
 import {
   colors,
   operationRecords,
+  orderLineProgress,
   orderLines,
   orders,
   parties,
 } from "../db/schema";
 import type { Database } from "../lib/db";
 import { containsWord, registerWords } from "../lib/register-read";
-import { hydrateOrdersConcurrent, orderProgressFor } from "./orders";
-import {
-  allocateReceiveCredits,
-  jobWorkSendProgress,
-  jobWorkSendRowGuards,
-  loadJobWorkSendCreditContext,
-  type JobWorkSendCreditInput,
-} from "./job-work";
 import {
   operationSearchWord,
   safeDecodeOperationRecord,
@@ -59,77 +55,150 @@ function recentDateCutoff(days: number): string {
   return now.toISOString().slice(0, 10);
 }
 
-async function queryOrdersLane(
+type OrderRowLane = "orders" | "job_work" | "ready";
+
+function laneCondition(lane: OrderRowLane) {
+  if (lane === "orders") return eq(orderLineProgress.needToSend, 1);
+  if (lane === "job_work") return eq(orderLineProgress.needAtWorker, 1);
+  return eq(orderLineProgress.needReady, 1);
+}
+
+function laneExtraText(lane: OrderRowLane) {
+  if (lane === "orders") return sql<string>`'orders to send'`;
+  if (lane === "job_work") return sql<string>`'job work at worker'`;
+  return sql<string>`'ready to deliver'`;
+}
+
+async function queryOrderRowsLane(
   db: Database,
   company: string,
+  lane: OrderRowLane,
   words: string[],
   scope: string,
   limit: number,
-  cursor?: Extract<OverviewCursor, { lane: "orders" }>,
+  cursor?: Extract<OverviewCursor, { lane: OrderRowLane }>,
 ) {
   const reverse = Boolean(cursor && cursor.edge === "prev");
-  const partyName = sql`coalesce(${parties.name}, 'Unknown party')`;
-  const statusLabel = sql<string>`case when ${orders.status} = 'in_progress' then 'in progress' else 'open' end`;
+  const partyNameExpr = sql<string>`coalesce((select p.name from parties p where p.id = ${orders.partyId}), 'Unknown party')`;
   const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
   const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
+
   const matching = and(
     eq(orders.companyId, company),
     isNull(orders.deletedAt),
-    inArray(orders.status, ["open", "in_progress"]),
+    notInArray(orderLines.status, ["completed", "cancelled"]),
+    laneCondition(lane),
     ...words.map((word) =>
       or(
         containsWord(
           word,
-          sql`'orders'`,
+          laneExtraText(lane),
           sql`concat('ord-', ${orders.number})`,
-          partyName,
-          orders.notes,
-          statusLabel,
+          partyNameExpr,
+          orderLines.denier,
+          colors.name,
           formattedDate,
           formattedDue,
         ),
         exists(
           db
-            .select({ id: orderLines.id })
-            .from(orderLines)
-            .leftJoin(colors, eq(colors.id, orderLines.colorId))
+            .select({ id: parties.id })
+            .from(parties)
             .where(
               and(
-                eq(orderLines.orderId, orders.id),
-                containsWord(word, orderLines.denier, colors.name),
+                eq(parties.id, orderLines.jobWorkerId),
+                containsWord(word, parties.name),
               ),
             ),
         ),
       ),
     ),
   );
+
   const cursorCond = cursor
     ? reverse
       ? or(
           gt(orders.date, cursor.date),
-          and(eq(orders.date, cursor.date), gt(orders.id, cursor.id)),
+          and(eq(orders.date, cursor.date), gt(orderLines.id, cursor.id)),
         )
       : or(
           lt(orders.date, cursor.date),
-          and(eq(orders.date, cursor.date), lt(orders.id, cursor.id)),
+          and(eq(orders.date, cursor.date), lt(orderLines.id, cursor.id)),
         )
     : undefined;
 
-  const [countRows, rows] = await Promise.all([
+  const [totalsRows, rows] = await Promise.all([
     db
-      .select({ count: count() })
-      .from(orders)
-      .leftJoin(parties, eq(parties.id, orders.partyId))
+      .select({
+        count: count(),
+        pendingKg:
+          lane === "job_work"
+            ? sql<number>`round(coalesce(sum(${orderLineProgress.pendingKg}), 0), 3)`.mapWith(
+                Number,
+              )
+            : sql<number>`0`.mapWith(Number),
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .innerJoin(
+        orderLineProgress,
+        eq(orderLineProgress.orderLineId, orderLines.id),
+      )
+      .leftJoin(colors, eq(colors.id, orderLines.colorId))
       .where(matching),
     db
-      .select({ ...getTableColumns(orders), partyName: parties.name })
-      .from(orders)
-      .leftJoin(parties, eq(parties.id, orders.partyId))
+      .select({
+        lineId: orderLines.id,
+        orderId: orders.id,
+        orderNumber: orders.number,
+        date: orders.date,
+        dueDate: orders.dueDate,
+        partyId: orders.partyId,
+        partyName: partyNameExpr,
+        deliveryLocationId: orders.deliveryLocationId,
+        deliveryLocationAddress: orders.deliveryLocationAddress,
+        position: orderLines.position,
+        denier: orderLines.denier,
+        colorId: orderLines.colorId,
+        colorName: colors.name,
+        jobWorkerId: orderLines.jobWorkerId,
+        jobWorkerName: parties.name,
+        status: orderLines.status,
+        targetCones: orderLines.targetCones,
+        targetKg: orderLines.targetKg,
+        sentCones: orderLineProgress.sentCones,
+        sentKg: orderLineProgress.sentKg,
+        toSendCones: orderLineProgress.toSendCones,
+        toSendKg: orderLineProgress.toSendKg,
+        pendingCones: orderLineProgress.pendingCones,
+        pendingKg: orderLineProgress.pendingKg,
+        goodCones: orderLineProgress.goodCones,
+        goodKg: orderLineProgress.goodKg,
+        readyCones: orderLineProgress.readyCones,
+        readyKg: orderLineProgress.readyKg,
+        rejectedCones: orderLineProgress.rejectedCones,
+        rejectedOpenCones: orderLineProgress.rejectedOpenCones,
+        lostCones: orderLineProgress.lostCones,
+        lostKg: orderLineProgress.lostKg,
+        deliveredCones: orderLineProgress.deliveredCones,
+        deliveredKg: orderLineProgress.deliveredKg,
+        counted: orderLineProgress.counted,
+        hasReturn: orderLineProgress.hasReturn,
+        hasOpenLot: orderLineProgress.hasOpenLot,
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .innerJoin(
+        orderLineProgress,
+        eq(orderLineProgress.orderLineId, orderLines.id),
+      )
+      .leftJoin(colors, eq(colors.id, orderLines.colorId))
+      .leftJoin(parties, eq(parties.id, orderLines.jobWorkerId))
       .where(and(matching, cursorCond))
       .orderBy(
         ...(reverse
-          ? [asc(orders.date), asc(orders.id)]
-          : [desc(orders.date), desc(orders.id)]),
+          ? [asc(orders.date), asc(orderLines.id)]
+          : [desc(orders.date), desc(orderLines.id)]),
       )
       .limit(limit + 1),
   ]);
@@ -138,27 +207,69 @@ async function queryOrdersLane(
   const pageRows = reverse
     ? rows.slice(0, limit).reverse()
     : rows.slice(0, limit);
-  const hydrated = await hydrateOrdersConcurrent(db, pageRows);
-  const progress = await orderProgressFor(db, company, hydrated);
-  const items = hydrated.map((order) => ({
-    ...order,
-    progress: progress.get(order.id) ?? emptyOrderProgress(),
-  }));
+
+  const items: OrderRowItem[] = pageRows.map((row) => {
+    const status = row.status as OrderStatus;
+    const progress: OrderRowProgress = {
+      orderedCones: row.targetCones,
+      orderedKg: row.targetKg,
+      sentCones: row.sentCones,
+      sentKg: row.sentKg,
+      toSendCones: row.toSendCones,
+      toSendKg: row.toSendKg,
+      pendingCones: row.pendingCones,
+      pendingKg: row.pendingKg,
+      goodCones: row.goodCones,
+      goodKg: row.goodKg,
+      readyCones: row.readyCones,
+      readyKg: row.readyKg,
+      rejectedCones: row.rejectedCones,
+      rejectedOpenCones: row.rejectedOpenCones,
+      lostCones: row.lostCones,
+      lostKg: row.lostKg,
+      deliveredCones: row.deliveredCones,
+      deliveredKg: row.deliveredKg,
+      counted: row.counted !== 0,
+      hasReturn: row.hasReturn !== 0,
+      hasOpenLot: row.hasOpenLot !== 0,
+    };
+    return {
+      id: row.lineId,
+      orderId: row.orderId,
+      orderNumber: row.orderNumber,
+      orderNo: formatOrderNumber(row.orderNumber),
+      date: row.date,
+      dueDate: row.dueDate,
+      partyId: row.partyId,
+      partyName: row.partyName,
+      deliveryLocationId: row.deliveryLocationId,
+      deliveryLocationAddress: row.deliveryLocationAddress,
+      position: row.position,
+      denier: row.denier,
+      colorId: row.colorId,
+      colorName: row.colorName ?? null,
+      jobWorkerId: row.jobWorkerId,
+      jobWorkerName: row.jobWorkerName ?? null,
+      status,
+      stage: computeOrderRowStage(status, progress),
+      needs: orderRowNeeds(status, progress),
+      progress,
+    };
+  });
+
   const first = items[0];
   const last = items.at(-1);
-  const makeCursor = (
-    item: (typeof items)[number],
-    edge?: "prev",
-  ): OverviewCursor => ({
+  const makeCursor = (item: OrderRowItem, edge?: "prev"): OverviewCursor => ({
     scope,
-    lane: "orders",
+    lane,
     date: item.date,
     id: item.id,
     ...(edge ? { edge } : {}),
   });
 
   return {
-    count: countRows[0]?.count ?? 0,
+    count: Number(totalsRows[0]?.count ?? 0),
+    pendingKg: roundKg3(Number(totalsRows[0]?.pendingKg ?? 0)),
     slice: {
       items,
       nextCursor:
@@ -281,213 +392,6 @@ async function queryChallansLane(
   };
 }
 
-const jobWorkField = (path: string) =>
-  sql`json_unquote(json_extract(${operationRecords.data}, ${path}))`;
-
-function jobWorkSearchWord(word: string) {
-  return containsWord(
-    word,
-    operationRecords.date,
-    jobWorkField("$.sendNo"),
-    jobWorkField("$.jobWorkerName"),
-    jobWorkField("$.orderNo"),
-    jobWorkField("$.financialYear"),
-    jobWorkField("$.remarks"),
-    sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.rows[*].boxNo') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.rows[*].denier') as char)`,
-    sql`cast(json_extract(${operationRecords.data}, '$.rows[*].colorLabel') as char)`,
-  );
-}
-
-type JobWorkLaneSend = JobWorkSendCreditInput & {
-  rowId: string;
-  date: string;
-  closedManually: boolean;
-};
-
-async function queryJobWorkLane(
-  db: Database,
-  company: string,
-  words: string[],
-  scope: string,
-  limit: number,
-  cursor?: Extract<OverviewCursor, { lane: "job_work" }>,
-) {
-  const reverse = Boolean(cursor && cursor.edge === "prev");
-  // Only the stored closed flag narrows in SQL; pending weight needs the
-  // exact receive split, which SQL json_contains cannot compute without
-  // crediting a shared receive whole to every send it names.
-  const matching = and(
-    eq(operationRecords.kind, "job_work_send"),
-    eq(operationRecords.companyId, company),
-    isNull(operationRecords.deletedAt),
-    sql`coalesce(cast(json_extract(${operationRecords.data}, '$.closedManually') as signed), 0) = 0`,
-    ...words.map(jobWorkSearchWord),
-  );
-
-  const sendRows = await db
-    .select({
-      rowId: operationRecords.id,
-      id: sql<
-        string | null
-      >`json_unquote(json_extract(${operationRecords.data}, '$.id'))`.as(
-        "send_id",
-      ),
-      date: sql<
-        string | null
-      >`json_unquote(json_extract(${operationRecords.data}, '$.date'))`.as(
-        "send_date",
-      ),
-      totalNetKg:
-        sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalNetKg'), 0) as double)`
-          .mapWith(Number)
-          .as("total_net_kg"),
-      totalCones:
-        sql<number>`cast(coalesce(json_extract(${operationRecords.data}, '$.totalCones'), 0) as double)`
-          .mapWith(Number)
-          .as("total_cones"),
-      closedManually:
-        sql<number>`coalesce(cast(json_extract(${operationRecords.data}, '$.closedManually') as signed), 0)`
-          .mapWith(Number)
-          .as("closed_manually"),
-    })
-    .from(operationRecords)
-    .where(and(matching, ...jobWorkSendRowGuards()))
-    .orderBy(desc(operationRecords.date), desc(operationRecords.id));
-
-  const sends: JobWorkLaneSend[] = sendRows.flatMap((row) =>
-    row.id && row.date
-      ? [
-          {
-            rowId: row.rowId,
-            id: row.id,
-            date: row.date,
-            totalNetKg: Number(row.totalNetKg),
-            totalCones: Number(row.totalCones),
-            closedManually: Number(row.closedManually) !== 0,
-          },
-        ]
-      : [],
-  );
-
-  const empty = {
-    count: 0,
-    pendingKg: 0,
-    slice: { records: [], nextCursor: null, prevCursor: null },
-  };
-  if (!sends.length) return empty;
-
-  const context = await loadJobWorkSendCreditContext(
-    db,
-    company,
-    sends.map((send) => send.id),
-  );
-
-  // The same split the register and Match & Analysis use, so a receive shared
-  // by two sends is not credited whole to both.
-  const credits = allocateReceiveCredits(
-    [...sends, ...context.siblings],
-    context.receives,
-  );
-  const hydrated = sends.map((send) => ({
-    ...send,
-    ...jobWorkSendProgress(send, credits.get(send.id)),
-  }));
-  const pending = hydrated.filter(
-    (send) =>
-      !send.closedManually &&
-      send.pendingStatus !== "completed" &&
-      (send.pendingKg ?? 0) > 0,
-  );
-
-  const count = pending.length;
-  const pendingKg = roundKg3(
-    pending.reduce((sum, send) => sum + (send.pendingKg ?? 0), 0),
-  );
-
-  // Paginate the filtered pending set in JS so cursors, counts and records
-  // all describe the same rows.
-  const curated = cursor
-    ? pending.filter((send) =>
-        reverse
-          ? send.date > cursor.date ||
-            (send.date === cursor.date && send.id > cursor.id)
-          : send.date < cursor.date ||
-            (send.date === cursor.date && send.id < cursor.id),
-      )
-    : pending;
-  const hasMore = curated.length > limit;
-  const pageItems = reverse
-    ? curated.slice(0, limit).reverse()
-    : curated.slice(0, limit);
-  const pageRowIds = pageItems.map((item) => item.rowId);
-  const fullRows = pageRowIds.length
-    ? await db
-        .select()
-        .from(operationRecords)
-        .where(
-          and(
-            eq(operationRecords.companyId, company),
-            eq(operationRecords.kind, "job_work_send"),
-            isNull(operationRecords.deletedAt),
-            inArray(operationRecords.id, pageRowIds),
-          ),
-        )
-    : [];
-  const fullById = new Map<string, JobWorkSendRecord>();
-  for (const row of fullRows) {
-    const record = safeDecodeOperationRecord("job_work_send", row);
-    if (record) fullById.set(row.id, record);
-  }
-  const progressById = new Map(hydrated.map((item) => [item.id, item]));
-  const records = pageItems.flatMap((item) => {
-    const record = fullById.get(item.rowId);
-    const progress = progressById.get(item.id);
-    if (!record || !progress) return [];
-    return [
-      {
-        ...record,
-        receivedGoodKg: progress.receivedGoodKg,
-        receivedRejectKg: progress.receivedRejectKg,
-        receivedCones: progress.receivedCones,
-        pendingKg: progress.pendingKg,
-        pendingStatus: progress.pendingStatus,
-      },
-    ];
-  });
-  const firstItem = pageItems[0];
-  const lastItem = pageItems.at(-1);
-  const makeCursor = (
-    item: Pick<JobWorkLaneSend, "date" | "id">,
-    edge?: "prev",
-  ): OverviewCursor => ({
-    scope,
-    lane: "job_work",
-    date: item.date,
-    id: item.id,
-    ...(edge ? { edge } : {}),
-  });
-
-  return {
-    count,
-    pendingKg,
-    slice: {
-      records,
-      nextCursor:
-        (reverse ? Boolean(lastItem) : hasMore && Boolean(lastItem)) && lastItem
-          ? makeCursor(lastItem)
-          : null,
-      prevCursor:
-        (reverse
-          ? hasMore && Boolean(firstItem)
-          : Boolean(cursor) && Boolean(firstItem)) && firstItem
-          ? makeCursor(firstItem, "prev")
-          : null,
-    },
-  };
-}
-
 export async function readOverview(
   db: Database,
   criteria: OverviewCriteria,
@@ -499,34 +403,40 @@ export async function readOverview(
 
   if (criteria.lane) {
     if (criteria.lane === "orders") {
-      const result = await queryOrdersLane(
+      const result = await queryOrderRowsLane(
         db,
         criteria.company,
+        "orders",
         words,
         scope,
         OVERVIEW_LANE_BATCH,
         cursor?.lane === "orders" ? cursor : undefined,
       );
-      return {
-        lane: "orders",
-        count: result.count,
-        orders: result.slice,
-      };
+      return { lane: "orders", count: result.count, orders: result.slice };
     }
     if (criteria.lane === "job_work") {
-      const result = await queryJobWorkLane(
+      const result = await queryOrderRowsLane(
         db,
         criteria.company,
+        "job_work",
         words,
         scope,
         OVERVIEW_LANE_BATCH,
         cursor?.lane === "job_work" ? cursor : undefined,
       );
-      return {
-        lane: "job_work",
-        count: result.count,
-        job_work: result.slice,
-      };
+      return { lane: "job_work", count: result.count, job_work: result.slice };
+    }
+    if (criteria.lane === "ready") {
+      const result = await queryOrderRowsLane(
+        db,
+        criteria.company,
+        "ready",
+        words,
+        scope,
+        OVERVIEW_LANE_BATCH,
+        cursor?.lane === "ready" ? cursor : undefined,
+      );
+      return { lane: "ready", count: result.count, ready: result.slice };
     }
     const result = await queryChallansLane(
       db,
@@ -537,18 +447,30 @@ export async function readOverview(
       cursor?.lane === "challans" ? cursor : undefined,
       recentChallans,
     );
-    return {
-      lane: "challans",
-      count: result.count,
-      challans: result.slice,
-    };
+    return { lane: "challans", count: result.count, challans: result.slice };
   }
 
-  const [ordersData, jobWorkData, challansData] = await Promise.all([
-    queryOrdersLane(db, criteria.company, words, scope, OVERVIEW_INITIAL_BATCH),
-    queryJobWorkLane(
+  const [ordersData, jobWorkData, readyData, challansData] = await Promise.all([
+    queryOrderRowsLane(
       db,
       criteria.company,
+      "orders",
+      words,
+      scope,
+      OVERVIEW_INITIAL_BATCH,
+    ),
+    queryOrderRowsLane(
+      db,
+      criteria.company,
+      "job_work",
+      words,
+      scope,
+      OVERVIEW_INITIAL_BATCH,
+    ),
+    queryOrderRowsLane(
+      db,
+      criteria.company,
+      "ready",
       words,
       scope,
       OVERVIEW_INITIAL_BATCH,
@@ -568,17 +490,20 @@ export async function readOverview(
     allowed: {
       orders: true,
       job_work: true,
+      ready: true,
       challans: true,
     },
     summary: {
       ordersCount: ordersData.count,
       jobWorkCount: jobWorkData.count,
       jobWorkPendingKg: jobWorkData.pendingKg,
+      readyCount: readyData.count,
       challansCount: challansData.count,
       challansNetKg: challansData.netKg,
     },
     orders: ordersData.slice,
     job_work: jobWorkData.slice,
+    ready: readyData.slice,
     challans: challansData.slice,
   };
 }

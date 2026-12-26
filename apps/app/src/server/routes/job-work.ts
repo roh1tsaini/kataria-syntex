@@ -1,59 +1,225 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { object } from "zod";
+import { iso, object } from "zod";
 import {
-  jobWorkReceiveRegisterCriteriaSchema,
-  jobWorkReceiveSaveSchema,
-  jobWorkSendCloseSchema,
-  jobWorkSendRegisterCriteriaSchema,
-  jobWorkSendSaveSchema,
   operationCursorSchema,
   operationDeleteSchema,
   operationIdSchema,
 } from "@kataria-syntex/shared/challan";
+import {
+  jobWorkBulkReturnSchema,
+  jobWorkLotAssignSchema,
+  jobWorkLotCursorSchema,
+  jobWorkLotsQuerySchema,
+  jobWorkRecordsQuerySchema,
+  jobWorkRejectRemoveSchema,
+  jobWorkReturnCreateSchema,
+  jobWorkReturnUpdateSchema,
+  jobWorkSaveSchema,
+  pastConesQuerySchema,
+} from "@kataria-syntex/shared/job-work-flow";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { readScopedCursor, registerScope } from "../lib/register-read";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
-import { closeJobWorkSend } from "../modules/job-work";
+import {
+  assignJobWorkLot,
+  createBulkJobWorkReturns,
+  createJobWorkReturn,
+  deleteJobWorkReturn,
+  getJobWorkRecordDetail,
+  getNextNumbers,
+  getPastCones,
+  listJobWorkLots,
+  listJobWorkRejects,
+  listJobWorkWorkers,
+  removeJobWorkRejects,
+  reopenJobWorkLot,
+  saveJobWorkRecord,
+  updateJobWorkReturn,
+} from "../modules/job-work-flow";
 import {
   changeOperationDeletion,
-  getOperationRecordDetail,
   listOperationRecords,
-  saveOperationRecord,
 } from "../modules/operation-records";
 import { registerRoute, registerSaveLookup } from "./operation-registers";
 import type { AuthEnv } from "./auth-shared";
 
 const companyQuery = object({ company: operationIdSchema });
+const datedCompanyQuery = companyQuery.extend({
+  date: iso.date().optional(),
+});
 export const jobWorkRoute = registerRoute();
 
-function deleteHandler(kind: "job_work_send" | "job_work_receive") {
-  return async (c: Context<AuthEnv>) => {
-    const id = operationIdSchema.safeParse(c.req.param("id"));
-    const query = companyQuery.safeParse(c.req.query());
-    const input = await readJson(c.req, operationDeleteSchema);
-    if (!id.success || !query.success || !input) {
-      return apiError(c, "invalid_request", 400);
-    }
-    await changeOperationDeletion(getDb(c.env), c.get("auth"), kind, id.data, {
-      revision: input.revision,
-      company: query.data.company,
-    });
-    return c.body(null, 204);
-  };
+function resolveCompany(c: Context<AuthEnv>, bodyCompany?: string) {
+  const value = c.req.query("company") ?? bodyCompany;
+  const parsed = operationIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
-const sends = new Hono<AuthEnv>();
-registerSaveLookup(sends, "job_work_send.save");
+// ── New Job Work flow routes ────────────────────────────────────────────────
 
-sends.get("/", async (c) => {
-  const query = jobWorkSendRegisterCriteriaSchema.safeParse(c.req.query());
+jobWorkRoute.get("/next-numbers", async (c) => {
+  const query = datedCompanyQuery.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await getNextNumbers(getDb(c.env), query.data.company, query.data.date),
+  );
+});
+
+jobWorkRoute.get("/past-cones", async (c) => {
+  const query = pastConesQuerySchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await getPastCones(getDb(c.env), query.data.company, {
+      denier: query.data.denier,
+      worker: query.data.worker,
+    }),
+  );
+});
+
+jobWorkRoute.get("/workers", async (c) => {
+  const query = companyQuery.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  return c.json(await listJobWorkWorkers(getDb(c.env), query.data.company));
+});
+
+jobWorkRoute.get("/rejects", async (c) => {
+  const query = companyQuery.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  return c.json(await listJobWorkRejects(getDb(c.env), query.data.company));
+});
+
+jobWorkRoute.get("/lots", async (c) => {
+  const query = jobWorkLotsQuerySchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  const { cursor: rawCursor, ...criteria } = query.data;
+  const scope = await registerScope(c.get("auth"), "job-work:lots", criteria);
+  const cursor = readScopedCursor(rawCursor, scope, jobWorkLotCursorSchema);
+  if (cursor === null) return apiError(c, "invalid_request", 400);
+  return c.json(await listJobWorkLots(getDb(c.env), criteria, scope, cursor));
+});
+
+jobWorkRoute.post("/lots/:id/returns", async (c) => {
+  const lotId = operationIdSchema.safeParse(c.req.param("id"));
+  const body = await readJson(c.req, jobWorkReturnCreateSchema);
+  if (!lotId.success || !body) return apiError(c, "invalid_request", 400);
+  const company = resolveCompany(c, body.company);
+  if (!company) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await createJobWorkReturn(
+      getDb(c.env),
+      c.get("auth"),
+      company,
+      lotId.data,
+      body,
+    ),
+    201,
+  );
+});
+
+jobWorkRoute.post("/lots/:id/reopen", async (c) => {
+  const lotId = operationIdSchema.safeParse(c.req.param("id"));
+  const query = companyQuery.safeParse(c.req.query());
+  if (!lotId.success || !query.success) {
+    return apiError(c, "invalid_request", 400);
+  }
+  return c.json(
+    await reopenJobWorkLot(
+      getDb(c.env),
+      c.get("auth"),
+      query.data.company,
+      lotId.data,
+    ),
+  );
+});
+
+jobWorkRoute.post("/lots/:id/assign", async (c) => {
+  const lotId = operationIdSchema.safeParse(c.req.param("id"));
+  const body = await readJson(c.req, jobWorkLotAssignSchema);
+  if (!lotId.success || !body) return apiError(c, "invalid_request", 400);
+  const company = resolveCompany(c, body.company);
+  if (!company) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await assignJobWorkLot(
+      getDb(c.env),
+      c.get("auth"),
+      company,
+      lotId.data,
+      body,
+    ),
+  );
+});
+
+jobWorkRoute.post("/lots/:id/rejects/remove", async (c) => {
+  const lotId = operationIdSchema.safeParse(c.req.param("id"));
+  const body = await readJson(c.req, jobWorkRejectRemoveSchema);
+  if (!lotId.success || !body) return apiError(c, "invalid_request", 400);
+  const company = resolveCompany(c, body.company);
+  if (!company) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await removeJobWorkRejects(
+      getDb(c.env),
+      c.get("auth"),
+      company,
+      lotId.data,
+      body,
+    ),
+  );
+});
+
+jobWorkRoute.post("/returns", async (c) => {
+  const body = await readJson(c.req, jobWorkBulkReturnSchema);
+  if (!body) return apiError(c, "invalid_request", 400);
+  const company = resolveCompany(c, body.company);
+  if (!company) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await createBulkJobWorkReturns(getDb(c.env), c.get("auth"), company, body),
+    201,
+  );
+});
+
+jobWorkRoute.put("/returns/:id", async (c) => {
+  const id = operationIdSchema.safeParse(c.req.param("id"));
+  const body = await readJson(c.req, jobWorkReturnUpdateSchema);
+  if (!id.success || !body) return apiError(c, "invalid_request", 400);
+  const company = resolveCompany(c, body.company);
+  if (!company) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await updateJobWorkReturn(
+      getDb(c.env),
+      c.get("auth"),
+      company,
+      id.data,
+      body,
+    ),
+  );
+});
+
+jobWorkRoute.delete("/returns/:id", async (c) => {
+  const id = operationIdSchema.safeParse(c.req.param("id"));
+  const query = companyQuery.safeParse(c.req.query());
+  if (!id.success || !query.success) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await deleteJobWorkReturn(
+      getDb(c.env),
+      c.get("auth"),
+      query.data.company,
+      id.data,
+    ),
+  );
+});
+
+const records = new Hono<AuthEnv>();
+registerSaveLookup(records, "job_work.save");
+
+records.get("/", async (c) => {
+  const query = jobWorkRecordsQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
   const scope = await registerScope(
     c.get("auth"),
-    "operation:job_work_send",
+    "operation:job_work",
     query.data,
   );
   const cursor = readScopedCursor(
@@ -65,7 +231,7 @@ sends.get("/", async (c) => {
   return c.json(
     await listOperationRecords(
       getDb(c.env),
-      "job_work_send",
+      "job_work",
       query.data,
       scope,
       cursor,
@@ -73,128 +239,50 @@ sends.get("/", async (c) => {
   );
 });
 
-sends.post("/:id/close", async (c) => {
+records.get("/:id", async (c) => {
   const id = operationIdSchema.safeParse(c.req.param("id"));
   const query = companyQuery.safeParse(c.req.query());
-  const input = await readJson(c.req, jobWorkSendCloseSchema);
+  if (!id.success || !query.success) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await getJobWorkRecordDetail(getDb(c.env), query.data.company, id.data),
+  );
+});
+
+records.on(["POST", "PUT"], ["/", "/:id"], async (c) => {
+  const id = operationIdSchema.nullable().safeParse(c.req.param("id") ?? null);
+  if (!id.success || (c.req.method === "POST") !== (id.data === null)) {
+    return apiError(c, "invalid_request", 400);
+  }
+  const reference = readStockOperationReference(c.req.raw.headers);
+  const input = await readJson(c.req, jobWorkSaveSchema);
+  if (!input) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await saveJobWorkRecord(
+      getDb(c.env),
+      c.get("auth"),
+      input,
+      id.data,
+      reference,
+    ),
+    id.data ? 200 : 201,
+  );
+});
+
+records.delete("/:id", async (c) => {
+  const id = operationIdSchema.safeParse(c.req.param("id"));
+  const query = companyQuery.safeParse(c.req.query());
+  const input = await readJson(c.req, operationDeleteSchema);
   if (!id.success || !query.success || !input) {
     return apiError(c, "invalid_request", 400);
   }
-  return c.json(
-    await closeJobWorkSend(
-      getDb(c.env),
-      c.get("auth"),
-      query.data.company,
-      id.data,
-      input,
-    ),
-  );
-});
-
-sends.get("/:id", async (c) => {
-  const id = operationIdSchema.safeParse(c.req.param("id"));
-  const query = companyQuery.safeParse(c.req.query());
-  if (!id.success || !query.success) {
-    return apiError(c, "invalid_request", 400);
-  }
-  return c.json(
-    await getOperationRecordDetail(
-      getDb(c.env),
-      "job_work_send",
-      query.data.company,
-      id.data,
-    ),
-  );
-});
-
-sends.on(["POST", "PUT"], ["/", "/:id"], async (c) => {
-  const id = operationIdSchema.nullable().safeParse(c.req.param("id") ?? null);
-  if (!id.success || (c.req.method === "POST") !== (id.data === null)) {
-    return apiError(c, "invalid_request", 400);
-  }
-  const reference = readStockOperationReference(c.req.raw.headers);
-  const input = await readJson(c.req, jobWorkSendSaveSchema);
-  if (!input) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await saveOperationRecord(
-      getDb(c.env),
-      c.get("auth"),
-      { kind: "job_work_send", input },
-      id.data,
-      reference,
-    ),
-    id.data ? 200 : 201,
-  );
-});
-
-sends.delete("/:id", deleteHandler("job_work_send"));
-
-jobWorkRoute.route("/sends", sends);
-
-const receives = new Hono<AuthEnv>();
-registerSaveLookup(receives, "job_work_receive.save");
-
-receives.get("/", async (c) => {
-  const query = jobWorkReceiveRegisterCriteriaSchema.safeParse(c.req.query());
-  if (!query.success) return apiError(c, "invalid_request", 400);
-  const scope = await registerScope(
+  await changeOperationDeletion(
+    getDb(c.env),
     c.get("auth"),
-    "operation:job_work_receive",
-    query.data,
+    "job_work",
+    id.data,
+    { revision: input.revision, company: query.data.company },
   );
-  const cursor = readScopedCursor(
-    c.req.query("cursor"),
-    scope,
-    operationCursorSchema,
-  );
-  if (cursor === null) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await listOperationRecords(
-      getDb(c.env),
-      "job_work_receive",
-      query.data,
-      scope,
-      cursor,
-    ),
-  );
+  return c.body(null, 204);
 });
 
-receives.get("/:id", async (c) => {
-  const id = operationIdSchema.safeParse(c.req.param("id"));
-  const query = companyQuery.safeParse(c.req.query());
-  if (!id.success || !query.success) {
-    return apiError(c, "invalid_request", 400);
-  }
-  return c.json(
-    await getOperationRecordDetail(
-      getDb(c.env),
-      "job_work_receive",
-      query.data.company,
-      id.data,
-    ),
-  );
-});
-
-receives.on(["POST", "PUT"], ["/", "/:id"], async (c) => {
-  const id = operationIdSchema.nullable().safeParse(c.req.param("id") ?? null);
-  if (!id.success || (c.req.method === "POST") !== (id.data === null)) {
-    return apiError(c, "invalid_request", 400);
-  }
-  const reference = readStockOperationReference(c.req.raw.headers);
-  const input = await readJson(c.req, jobWorkReceiveSaveSchema);
-  if (!input) return apiError(c, "invalid_request", 400);
-  return c.json(
-    await saveOperationRecord(
-      getDb(c.env),
-      c.get("auth"),
-      { kind: "job_work_receive", input },
-      id.data,
-      reference,
-    ),
-    id.data ? 200 : 201,
-  );
-});
-
-receives.delete("/:id", deleteHandler("job_work_receive"));
-
-jobWorkRoute.route("/receives", receives);
+jobWorkRoute.route("/records", records);

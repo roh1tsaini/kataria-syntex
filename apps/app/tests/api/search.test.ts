@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { SearchResponse } from "@kataria-syntex/shared";
-import {
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/challan";
+import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
@@ -93,76 +90,51 @@ function rowReply(query: string, values: RegisterValues) {
 /** Serves one challan and job work row to the search queries. */
 function mockRegisterRows() {
   const timestamp = "2026-11-26T00:00:00.000Z";
-  const send = jobWorkSendRecordSchema.parse({
+  const record = jobWorkRecordSchema.parse({
     companyId: "company",
     date: "2026-11-26",
     jobWorkerId: "worker-1",
     jobWorkerName: "Shree Dyers",
-    orderId: "order-1",
-    orderNo: "ORD-4",
-    rows: [
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    remarks: "",
+    makeChallan: true,
+    lots: [
       {
-        key: "row-1",
-        boxNo: "B-1",
+        key: "lot-1",
+        id: "lot-1",
         lotNo: "L1",
         denier: "150D/48",
         colorId: null,
         colorLabel: "",
-        bags: "1",
-        cones: "10",
-        grossKg: "20",
-        lessKg: "0",
+        allocations: [],
+        redyeOf: [],
+        isRedye: false,
+        sentCones: 10,
+        sentKg: 20,
+        boxes: [
+          {
+            key: "box-1",
+            boxNo: "B-1",
+            cones: "10",
+            grossKg: "20",
+            tareKg: "0",
+          },
+        ],
       },
     ],
     id: "jw-1",
     revision: 1,
     updatedAt: timestamp,
-    sendNo: "JW1-3",
+    challanNo: "JW1-3",
+    financialYear: "FY 2026-27",
     reason: "",
-    totalRows: 1,
-    totalBags: 1,
+    totalLots: 1,
+    totalBoxes: 1,
     totalCones: 10,
     totalGrossKg: 20,
     totalLessKg: 0,
     totalNetKg: 20,
-  });
-  // A receive covering half the send keeps the badge at Partial.
-  const receive = jobWorkReceiveRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-26",
-    jobWorkerId: "worker-1",
-    jobWorkerName: "Shree Dyers",
-    sendLinks: [{ sendId: "jw-1" }],
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "B-2",
-        lotNo: "L1",
-        denier: "150D/48",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "10",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-      },
-    ],
-    id: "jwr-1",
-    revision: 1,
-    updatedAt: timestamp,
-    receiveNo: "JWR-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGoodKg: 10,
-    totalRejectKg: 0,
-    totalGrossKg: 10,
-    totalLessKg: 0,
-    totalNetKg: 10,
   });
   return spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(session())
@@ -175,26 +147,15 @@ function mockRegisterRows() {
       ).query;
       if (!query || !/^select/i.test(query)) return databaseReply();
       if (query.includes("from `operation_records`")) {
-        // Send hydration reads the receives naming the matched sends.
-        if (
-          query.includes("'job_work_receive'") &&
-          query.includes("json_contains") &&
-          query.startsWith("select `id`, `data`")
-        )
-          return rowReply(query, {
-            id: "jwr-1",
-            data: JSON.stringify(receive),
-          });
-        if (query.includes("$.sendNo"))
+        if (query.includes("'job_work'"))
           return rowReply(query, {
             id: "jw-1",
-            kind: "job_work_send",
+            kind: "job_work",
             date: "2026-11-26",
-            data: JSON.stringify(send),
-            "$.sendNo": "JW1-3",
-            "$.receiveNo": null,
+            data: JSON.stringify(record),
+            "$.challanNo": "JW1-3",
+            "$.makeChallan": 1,
             "$.jobWorkerName": "Shree Dyers",
-            "$.orderNo": "ORD-4",
           });
         if (query.includes("$.challanNo"))
           return rowReply(query, {
@@ -318,8 +279,8 @@ describe("workspace search", () => {
         id: "jw-1",
         category: "job_work",
         title: "JW1-3",
-        href: "/job-work?tab=sent&record=jw-1",
-        badge: "Partial",
+        href: "/job-work?task=view:jw-1",
+        badge: "Job work",
       }),
     ]);
     expect(body.job_work[0]?.subtitle).toContain("Shree Dyers");
@@ -423,17 +384,16 @@ describe("workspace search", () => {
     const jobWorkQuery = queries.find(
       (query) =>
         query.includes("from `operation_records`") &&
-        query.includes("'$.sendNo'"),
+        query.includes("'job_work'"),
     );
     expect(jobWorkQuery).toContain("REPLACE(REPLACE(");
     expect(jobWorkQuery).toContain("ILIKE");
     expect(jobWorkQuery).not.toContain("LOWER(");
-    expect(jobWorkQuery?.split("'$.sendNo'").length).toBe(3);
-    expect(jobWorkQuery?.split("'$.receiveNo'").length).toBe(3);
-    expect(jobWorkQuery?.split("'$.rows[*].boxNo'").length).toBe(2);
+    expect(jobWorkQuery?.split("'$.challanNo'").length).toBe(3);
     const challanQuery = queries.find(
       (query) =>
         query.includes("from `operation_records`") &&
+        query.includes("'challan'") &&
         query.includes("'$.challanNo'"),
     );
     expect(challanQuery).toContain("REPLACE(REPLACE(");

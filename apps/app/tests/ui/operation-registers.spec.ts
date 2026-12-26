@@ -725,6 +725,12 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await challanForm
+    .getByRole("combobox", { name: "Challan type", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Custom challan", exact: true })
+    .click();
+  await challanForm
     .getByRole("button", { name: "Add item", exact: true })
     .tap();
   const sheet = page.getByRole("dialog", { name: "Add item", exact: true });
@@ -794,40 +800,47 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   await expect(item1).toContainText("12.5 kg net");
 });
 
-test("a delivery challan offers direct rows, Order link and no Packaging import", async ({
+test("delivery challan groups replace header Order link and custom challans stay standalone", async ({
   page,
-  isMobile,
 }) => {
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await expect(challanForm).toBeVisible();
+  // No header Order link anywhere on Delivery or Custom challans.
   await expect(
-    challanForm.getByRole("button", { name: "Add item", exact: true }),
+    challanForm.getByRole("combobox", { name: "Order", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    challanForm.getByRole("button", { name: "Add box", exact: true }),
+  ).toBeVisible();
+  await expect(
+    challanForm.getByRole("button", {
+      name: "Add yarn without an order",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     challanForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
   ).toHaveCount(0);
   await expect(challanForm.getByText(/Packaging/i)).toHaveCount(0);
 
-  // Delivery challans offer the Order link; Custom challans are standalone
-  // and hide it. Neither offers a Packaging import.
+  // Delivery box accepts an optional box number.
+  const boxNumber = challanForm.locator('input[data-dc-field="boxNo"]').first();
+  await expect(boxNumber).toBeVisible();
+  await boxNumber.fill("BOX-77");
+  await expect(boxNumber).toHaveValue("BOX-77");
+
+  // Custom challans keep standalone heading, series code and item rows.
   const typeField = challanForm.getByRole("combobox", {
     name: "Challan type",
     exact: true,
   });
-  const chooseType = async (type: string) => {
-    await typeField.click();
-    await page.getByRole("option", { name: type, exact: true }).click();
-  };
+  await typeField.click();
+  await page
+    .getByRole("option", { name: "Custom challan", exact: true })
+    .click();
   await expect(
     challanForm.getByRole("combobox", { name: "Order", exact: true }),
-  ).toBeVisible();
-  await chooseType("Custom challan");
-  await expect(
-    challanForm.getByRole("combobox", { name: "Order", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    challanForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
   ).toHaveCount(0);
   await expect(
     challanForm.getByLabel("Custom heading", { exact: true }),
@@ -838,35 +851,21 @@ test("a delivery challan offers direct rows, Order link and no Packaging import"
   await expect(
     challanForm.getByRole("button", { name: "Add item", exact: true }),
   ).toBeVisible();
-  await chooseType("Delivery challan (DC1)");
-  await expect(
-    challanForm.getByRole("combobox", { name: "Order", exact: true }),
-  ).toBeVisible();
-  await expect(
-    challanForm.getByRole("button", { name: "Pick packed boxes", exact: true }),
-  ).toHaveCount(0);
-
-  // A direct row accepts a plain optional box number.
-  const rowScope = isMobile
-    ? await openRowSheet(
-        page,
-        challanForm.getByRole("button", { name: "Add item", exact: true }),
-        "Add item",
-      )
-    : challanForm.locator("tr.entry-row").first();
-  const boxNumber = rowScope.getByLabel(/^Box number/);
-  await expect(boxNumber).toBeVisible();
-  await boxNumber.fill("BOX-77");
-  await expect(boxNumber).toHaveValue("BOX-77");
 });
 
-test("challan tare items drive direct rows with formula and direct overrides", async ({
+test("challan tare items drive custom rows with formula and direct overrides", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await expect(challanForm).toBeVisible();
+  await challanForm
+    .getByRole("combobox", { name: "Challan type", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Custom challan", exact: true })
+    .click();
   await expect(
     challanForm.getByRole("checkbox", { name: /Manual/i }),
   ).toHaveCount(0);
@@ -954,7 +953,13 @@ test("the phone challan island offers Add & next on a new item and keeps an inva
   await page.goto("/challans?task=new");
   const challanForm = page.locator('[data-work-page="challan-form"]');
   await expect(challanForm).toBeVisible();
-  // Zero-start: a new challan on phone opens with no item cards.
+  await challanForm
+    .getByRole("combobox", { name: "Challan type", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Custom challan", exact: true })
+    .click();
+  // Zero-start: a new custom challan on phone opens with no item cards.
   await expect(
     challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
   ).toHaveCount(0);
@@ -974,11 +979,10 @@ test("the phone challan island offers Add & next on a new item and keeps an inva
   await expect(sheet).toBeVisible();
   await expect(
     page.locator(".toast-slot", {
-      hasText: "Enter a lot number or box number.",
+      hasText: "Choose a denier or quality.",
     }),
   ).toBeVisible();
-  await expect(sheet.getByLabel("Lot number", { exact: true })).toHaveAttribute(
-    "aria-invalid",
-    "true",
-  );
+  await expect(
+    sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
 });

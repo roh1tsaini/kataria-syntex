@@ -5,14 +5,26 @@ export const NONE_LOCATION = "__none__";
 
 export type AddressOption = {
   id: string;
-  title: string;
   address: string;
 };
 
+function splitAddressLines(address: string): {
+  firstLine: string;
+  rest: string | undefined;
+} {
+  const lines = address
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const firstLine = lines[0] ?? address.trim();
+  const rest = lines.length > 1 ? lines.slice(1).join(", ") : undefined;
+  return { firstLine, rest };
+}
+
 /**
- * Address picker for a party or job worker: shows saved address titles with
- * the full address as secondary text. Sits beside the party picker and stays
- * disabled until a party with saved addresses is chosen.
+ * Address picker for a party or job worker: shows the address text itself
+ * (first line prominent, rest as secondary text). Sits beside the party picker
+ * and stays disabled until a party with saved addresses is chosen.
  */
 export function DeliveryAddressField({
   label = "Address",
@@ -35,11 +47,14 @@ export function DeliveryAddressField({
 }) {
   const options = useMemo<PickerOption[]>(
     () =>
-      locations.map((location) => ({
-        id: location.id,
-        name: location.title,
-        description: location.address,
-      })),
+      locations.map((location) => {
+        const { firstLine, rest } = splitAddressLines(location.address);
+        return {
+          id: location.id,
+          name: firstLine,
+          description: rest,
+        };
+      }),
     [locations],
   );
   const resolvedPlaceholder = !partyId

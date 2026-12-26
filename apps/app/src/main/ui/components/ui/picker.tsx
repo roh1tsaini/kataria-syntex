@@ -511,7 +511,7 @@ export function PickerField({
   const itemToStringLabel = (id: string) =>
     id === NONE_ID ? clearLabel : (optionIndex.byId.get(id)?.name ?? "");
   const pickedValue = value ?? (optional ? NONE_ID : null);
-  // An optional field whose clear label names a real default (an undyed color,
+  // An optional field whose clear label names a real default (rather than
   // say) reads as filled rather than as an empty prompt. The sheet trigger
   // already shows that label as its value; the inline input shows it in the
   // foreground instead of the muted placeholder colour. A genuine "Choose …"
@@ -549,7 +549,7 @@ export function PickerField({
           onClick={() => handleOpenChange(true)}
         >
           <span className="ui-select-value">
-            {selected?.name ?? (optional ? clearLabel : placeholder)}
+            {selected?.name ?? placeholder ?? (optional ? clearLabel : "")}
           </span>
           <ChevronDown
             className="ui-trigger-chevron size-(--icon-size) text-muted-foreground"

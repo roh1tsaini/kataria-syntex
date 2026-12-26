@@ -1,25 +1,18 @@
 import type {
-  AnalysisCriteria,
-  AnalysisResponse,
-} from "@kataria-syntex/shared/analysis-core";
-import type {
   ChallanRegisterCriteria,
   ChallanSeriesSetting,
-  JobWorkReceiveRegisterCriteria,
-  JobWorkSendRegisterCriteria,
+  JobWorkRegisterCriteria,
   OperationCursor,
   OperationKind,
   OperationSummary,
 } from "@kataria-syntex/shared/challan-core";
+import type { JobWorkSave } from "@kataria-syntex/shared/job-work-flow";
 import {
   operationSaveStatusSchema,
   type ChallanDraftRecord,
   type ChallanDraftSave,
   type ChallanSave,
   type ChallanSeriesSettingsSave,
-  type JobWorkReceiveSave,
-  type JobWorkSendClose,
-  type JobWorkSendSave,
   type OperationRecords,
 } from "@kataria-syntex/shared/challan";
 import type { StockOperationReference } from "@kataria-syntex/shared/stock-operation-core";
@@ -30,15 +23,13 @@ export type { OperationCursor };
 /** The register criteria each operation kind reads. */
 export type OperationRegisterCriteria = {
   challan: ChallanRegisterCriteria;
-  job_work_send: JobWorkSendRegisterCriteria;
-  job_work_receive: JobWorkReceiveRegisterCriteria;
+  job_work: JobWorkRegisterCriteria;
 };
 
 /** The save body each operation kind writes. */
 export type OperationSave = {
   challan: ChallanSave;
-  job_work_send: JobWorkSendSave;
-  job_work_receive: JobWorkReceiveSave;
+  job_work: JobWorkSave;
 };
 
 export type OperationPage<K extends OperationKind> = {
@@ -49,17 +40,12 @@ export type OperationPage<K extends OperationKind> = {
 
 export type OperationRecordDetail<K extends OperationKind> = {
   record: OperationRecords[K];
-  /** Job Work Receive detail: total sent weight of its linked sends. */
-  linkedSendSentKg?: number;
-  /** Job Work Receive detail: cumulative received weight on those sends. */
-  linkedSendCumulativeReceivedKg?: number;
 };
 
 /** API path of each operation register; `api()` adds the `/api` prefix. */
 const OPERATION_PATHS = {
   challan: "/challans",
-  job_work_send: "/job-work/sends",
-  job_work_receive: "/job-work/receives",
+  job_work: "/job-work/records",
 } as const satisfies Record<OperationKind, string>;
 
 const scope = (company: string) => new URLSearchParams({ company });
@@ -84,8 +70,8 @@ export function listOperationRegister<K extends OperationKind>(
 ) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(criteria)) {
-    if (value === undefined || value === "" || value === false) continue;
-    query.set(key, value === true ? "1" : String(value));
+    if (value === undefined || value === "") continue;
+    query.set(key, String(value));
   }
   if (cursor) query.set("cursor", JSON.stringify(cursor));
   return api<OperationPage<K>>(`${OPERATION_PATHS[kind]}?${query.toString()}`, {
@@ -105,28 +91,6 @@ export function readOperationRecord<K extends OperationKind>(
   );
 }
 
-/** Close or reopen a send so it stops asking for pending returns. */
-export function closeJobWorkSend(
-  company: string,
-  id: string,
-  input: JobWorkSendClose,
-) {
-  return api<{ id: string }>(
-    `${OPERATION_PATHS.job_work_send}/${encodeURIComponent(id)}/close?${scope(company)}`,
-    { method: "POST", body: input },
-  );
-}
-
-/** Quantity-only inward/outward match rows for one analysis tab. */
-export function readAnalysis(criteria: AnalysisCriteria) {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(criteria)) {
-    if (value === undefined || value === "") continue;
-    query.set(key, String(value));
-  }
-  return api<AnalysisResponse>(`/analysis?${query.toString()}`);
-}
-
 export function listChallanSeriesSettings(
   company: string,
   date?: string,
@@ -142,7 +106,7 @@ export function listChallanSeriesSettings(
 
 export function listChallanDrafts(
   company: string,
-  kind?: "challan" | "job_work_send",
+  kind?: "challan" | "job_work",
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams({ company });

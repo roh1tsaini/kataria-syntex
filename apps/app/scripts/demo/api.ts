@@ -3,7 +3,8 @@ import { demoOverviewApi } from "./overview.ts";
 import { demoOperationRegisters } from "./operation-registers.ts";
 import { demoMastersApi } from "./masters.ts";
 import { demoOrdersApi } from "./orders.ts";
-import { demoAnalysisApi } from "./analysis.ts";
+import { createDemoJobWorkFlow } from "./job-work-flow.ts";
+import { DEMO_STATE_VERSION, type DemoStateSnapshot } from "./state-store.ts";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import {
@@ -37,8 +38,8 @@ import {
 
 const DAY = 86_400_000;
 
-/** Local Dev mode responses. Never imported by the production API. */
-export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
+/** Local Dev mode responses with snapshot export/import. Never imported by production builds. */
+export function createDemoInstance({ seed = true }: { seed?: boolean } = {}) {
   const data = createDemoRecords({ seed });
   const app = new Hono();
   // Pre-authentication paths stay reachable after sign-out: the same set the
@@ -73,22 +74,92 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
   });
   const masters = demoMastersApi(data);
   let findOrder:
-    ((id: string) => { companyId: string; orderNo: string } | null) | null =
-    null;
+    | ((
+        id: string,
+      ) => { companyId: string; orderNo: string; partyId: string } | null)
+    | null = null;
+  let findOrderLine:
+    | ((
+        lineId: string,
+      ) => { companyId: string; orderId: string; partyId: string } | null)
+    | null = null;
+  let flowRef: ReturnType<typeof createDemoJobWorkFlow> | null = null;
   const operations = demoOperationRegisters(
     data,
     (id) => findOrder?.(id) ?? null,
     masters.findMaster,
+    () => flowRef,
+    (lineId) => findOrderLine?.(lineId) ?? null,
   );
-  const orders = demoOrdersApi(data, operations, masters);
+  const orders = demoOrdersApi(
+    data,
+    operations,
+    masters,
+    (companyId, lineId, status, targetCones, targetKg) =>
+      flowRef
+        ? flowRef.lineProgress(companyId, lineId, status, targetCones, targetKg)
+        : {
+            orderedCones: targetCones,
+            orderedKg: targetKg,
+            sentCones: 0,
+            sentKg: 0,
+            toSendCones:
+              targetCones !== null && targetCones > 0 ? targetCones : null,
+            toSendKg: targetKg !== null && targetKg > 0 ? targetKg : null,
+            pendingCones: 0,
+            pendingKg: 0,
+            goodCones: 0,
+            goodKg: 0,
+            readyCones: 0,
+            readyKg: 0,
+            rejectedCones: 0,
+            rejectedOpenCones: 0,
+            lostCones: 0,
+            lostKg: 0,
+            deliveredCones: 0,
+            deliveredKg: 0,
+            counted: true,
+            hasReturn: false,
+            hasOpenLot: false,
+          },
+    () => flowRef,
+  );
   findOrder = (id) => {
     const order = orders.findOrder(id);
     return order
-      ? { companyId: order.companyId, orderNo: formatOrderNumber(order.number) }
+      ? {
+          companyId: order.companyId,
+          orderNo: formatOrderNumber(order.number),
+          partyId: order.partyId,
+        }
       : null;
   };
-  app.route("/api/overview", demoOverviewApi({ data, orders, operations }));
+  findOrderLine = (lineId) => {
+    for (const company of data.companies) {
+      for (const order of orders.allActiveOrders(company.id)) {
+        if (order.lines.some((l) => l.id === lineId)) {
+          return {
+            companyId: order.companyId,
+            orderId: order.id,
+            partyId: order.partyId,
+          };
+        }
+      }
+    }
+    return null;
+  };
+  const flow = createDemoJobWorkFlow(data, () => ({
+    allActiveOrders: orders.allActiveOrders,
+    findOrder: orders.findOrder,
+    syncOrderStatus: orders.syncOrderStatus,
+  }));
+  flowRef = flow;
+  if (seed) flow.seedFlowData();
+  app.route("/api/overview", demoOverviewApi({ data, operations, flow }));
+  app.get("/api/orders/rows", flow.orderRowsHandler);
   app.route("/api/orders", orders.app);
+  app.route("/api/job-work", flow.jobWorkApp);
+  app.route("/api/tracker", flow.trackerApp);
 
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.get("/api/auth/me", (c) => c.json({ user: data.user }));
@@ -296,15 +367,7 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
     return c.json({ ok: true, revokedCurrent: false });
   });
 
-  app.route("/api/search", demoSearchApi({ data, orders, operations }));
-  app.route(
-    "/api/analysis",
-    demoAnalysisApi({
-      data,
-      operations,
-      orders,
-    }),
-  );
+  app.route("/api/search", demoSearchApi({ data, orders, operations, flow }));
   app.route("/api", masters.app);
   app.route("/api", operations.app);
   app.get("/api/recycle-bin", async (c) => {
@@ -329,6 +392,7 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
     const allItems: RecycleItem[] = [
       ...orders.recycleItems(criteria.company),
       ...operations.recycleItems(criteria.company),
+      ...flow.recycleItems(criteria.company),
       ...masters.recycleItems(),
     ];
 
@@ -445,6 +509,32 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
           : null,
     });
   });
+  app.post("/api/recycle-bin/job_work/:id/restore", (c) => {
+    const company = z
+      .string()
+      .trim()
+      .min(1)
+      .max(36)
+      .safeParse(c.req.query("company"));
+    if (!company.success) return c.json({ error: "invalid_request" }, 400);
+    try {
+      if (!flow.restoreRecord(c.req.param("id"), company.data))
+        return c.json({ error: "not_found" }, 404);
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        "status" in error &&
+        typeof error.code === "string" &&
+        typeof error.status === "number"
+      ) {
+        return c.json({ error: error.code }, error.status as 400 | 404 | 409);
+      }
+      throw error;
+    }
+    return c.json({ status: "restored" });
+  });
   app.post("/api/recycle-bin/order/:id/restore", (c) => {
     const company = z
       .string()
@@ -463,5 +553,64 @@ export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
   app.onError(() =>
     Response.json({ error: "invalid_request" }, { status: 400 }),
   );
-  return app;
+
+  function exportState(): DemoStateSnapshot {
+    const ops = operations.exportState();
+    const ord = orders.exportState();
+    const fl = flow.exportState();
+    return {
+      version: DEMO_STATE_VERSION,
+      masters: masters.exportState(),
+      colorRecipes: ops.colorRecipes,
+      orders: ord.orders,
+      orderCounters: ord.counters,
+      operationRecords: ops.records,
+      drafts: ops.drafts,
+      operationNumbers: ops.numbers,
+      seriesSettings: ops.seriesSettings,
+      flowRecords: fl.records,
+      flowLots: fl.lots,
+      flowReturns: fl.returns,
+      flowDeliveryLines: fl.deliveryLines,
+      flowCounters: fl.counters,
+    };
+  }
+
+  function importState(snapshot: DemoStateSnapshot) {
+    masters.replaceState(snapshot.masters);
+    operations.replaceState({
+      records: snapshot.operationRecords,
+      drafts: snapshot.drafts,
+      colorRecipes: snapshot.colorRecipes,
+      numbers: snapshot.operationNumbers,
+      seriesSettings: snapshot.seriesSettings,
+    });
+    orders.replaceState({
+      orders: snapshot.orders,
+      counters: snapshot.orderCounters,
+    });
+    flow.replaceState({
+      records: snapshot.flowRecords,
+      lots: snapshot.flowLots,
+      returns: snapshot.flowReturns,
+      deliveryLines: snapshot.flowDeliveryLines,
+      counters: snapshot.flowCounters,
+    });
+    // Ensure DCBOX/LOT counters never lag behind restored delivery challans.
+    for (const entry of snapshot.operationRecords) {
+      if (entry.kind === "challan" && "rows" in entry.record) {
+        for (const row of entry.record.rows) {
+          flow.bumpCounterPast(entry.record.companyId, "DCBOX", row.boxNo);
+          flow.bumpCounterPast(entry.record.companyId, "LOT", row.lotNo);
+        }
+      }
+    }
+  }
+
+  return { app, exportState, importState };
+}
+
+/** Local Dev mode responses. Never imported by the production API. */
+export function createDemoApi({ seed = true }: { seed?: boolean } = {}) {
+  return createDemoInstance({ seed }).app;
 }

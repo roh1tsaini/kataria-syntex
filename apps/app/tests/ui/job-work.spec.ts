@@ -1,1156 +1,603 @@
-import type { Locator, Page } from "@playwright/test";
-import type { createDemoApi } from "../../scripts/demo/api";
-import {
-  closeTareBreakdown,
-  expect,
-  expectLockedMutedNet,
-  openTareBreakdown,
-  pickTareItems,
-  registerRows,
-  test,
-} from "./fixtures/app";
-import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+import { expect, test } from "./fixtures/app";
+import type { Page } from "@playwright/test";
 
-const THEMES = ["light", "dark"] as const;
+const COMPANY = "demo-company";
 
-/** Picks one option from a picker, in the wide dropdown or the phone island. */
-async function pickOption(
-  page: Page,
-  scope: Page | Locator,
-  fieldLabel: string,
-  searchQuery: string,
-  optionMatch: RegExp,
-  mobile: boolean,
-) {
-  const combobox = scope.getByRole("combobox", {
-    name: fieldLabel,
-    exact: true,
+async function apiJson<T>(
+  demoApi: {
+    request: (url: string, init?: RequestInit) => Response | Promise<Response>;
+  },
+  path: string,
+  method = "GET",
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  const res = await demoApi.request(`http://demo.local${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  await combobox.click();
-  const input = mobile
-    ? page.getByRole("combobox", {
-        name: new RegExp(`Search ${fieldLabel}`, "i"),
-      })
-    : combobox;
-  if (await input.count()) await input.fill(searchQuery);
-  const option = page.getByRole("option", { name: optionMatch }).first();
-  await expect(option).toBeVisible();
-  if (mobile) await option.tap();
-  else await option.click();
-}
-
-/** Rare row or page actions: a wide menu or a phone action sheet. */
-async function chooseMoreAction(page: Page, trigger: string, action: string) {
-  await page.getByRole("button", { name: trigger, exact: true }).click();
-  const item = page
-    .getByRole("menuitem", { name: action, exact: true })
-    .or(page.getByRole("button", { name: action, exact: true }));
-  await item.first().click();
-}
-
-async function openSendDetail(page: Page, sendNo: string): Promise<Locator> {
-  await page
-    .getByRole("button", { name: `Details for ${sendNo}`, exact: true })
-    .click();
-  const detail = page.locator('[data-work-page="job-work-send-detail"]');
-  await expect(detail).toBeVisible();
-  return detail;
-}
-
-/** A local Date for an ISO `YYYY-MM-DD` day, the way the app parses it. */
-function isoDate(iso: string): Date {
-  return new Date(
-    Number(iso.slice(0, 4)),
-    Number(iso.slice(5, 7)) - 1,
-    Number(iso.slice(8, 10)),
-  );
-}
-
-/** The day text the date field shows for a stored ISO day, mirroring fmtDay. */
-const DAY_TEXT_FORMAT = new Intl.DateTimeFormat("en-IN", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
-
-function dayText(iso: string): string {
-  return DAY_TEXT_FORMAT.format(isoDate(iso));
-}
-
-const MONTH_NAMES: readonly string[] = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-/** Signed month distance from a "Month YYYY" calendar heading to a date. */
-function monthStep(openedLabel: string, target: Date): number {
-  const match = /^([A-Za-z]+) (\d{4})$/.exec(openedLabel);
-  const openedMonth = match ? MONTH_NAMES.indexOf(match[1]) : -1;
-  const openedYear = match ? Number(match[2]) : Number.NaN;
-  if (openedMonth < 0 || !Number.isInteger(openedYear)) {
-    throw new Error(`Unreadable calendar month heading: "${openedLabel}".`);
-  }
-  return (
-    (target.getFullYear() - openedYear) * 12 + target.getMonth() - openedMonth
-  );
-}
-
-/**
- * Sets the Due date field by picking the day from its calendar, in the wide
- * popover or the phone sheet.
- */
-async function setDueDate(page: Page, form: Locator, iso: string) {
-  await form.getByRole("button", { name: /^Choose due date,/ }).click();
-  const picker = page.getByRole("dialog", {
-    name: "Choose due date",
-    exact: true,
-  });
-  await expect(picker).toBeVisible();
-  const target = isoDate(iso);
-  // Walk the grid from the month it opens on to the target month.
-  const heading = picker.locator(".calendar-heading .sr-only");
-  const opened = ((await heading.textContent()) ?? "").trim();
-  const step = monthStep(opened, target);
-  for (let index = 0; index < Math.abs(step); index += 1) {
-    await picker
-      .getByRole("button", {
-        name: step < 0 ? "Previous month" : "Next month",
-        exact: true,
-      })
-      .click();
-  }
-  await expect(heading).toHaveText(
-    new Intl.DateTimeFormat("en-IN", {
-      month: "long",
-      year: "numeric",
-    }).format(target),
-  );
-  const dayLabel = new Intl.DateTimeFormat("en-IN", {
-    weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(target);
-  await picker.getByRole("button", { name: dayLabel, exact: true }).click();
-}
-
-/** Prints by writing an iframe's srcdoc, so a test can read every page printed. */
-async function capturePrints(page: Page) {
-  await page.addInitScript(() => {
-    const captured: string[] = [];
-    (window as unknown as { __capturedPrints?: string[] }).__capturedPrints =
-      captured;
-    const descriptor = Object.getOwnPropertyDescriptor(
-      HTMLIFrameElement.prototype,
-      "srcdoc",
+  if (!res.ok) {
+    throw new Error(
+      `${method} ${path} failed: ${res.status} ${await res.text()}`,
     );
-    if (descriptor?.set) {
-      Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
-        configurable: true,
-        get() {
-          return descriptor.get?.call(this) ?? "";
-        },
-        set(value: string) {
-          captured.push(value);
-          descriptor.set?.call(this, value);
-        },
-      });
-    }
-    window.print = () => undefined;
-  });
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-function readCapturedPrints(page: Page): Promise<string[]> {
-  return page.evaluate(
-    () =>
-      (window as unknown as { __capturedPrints?: string[] }).__capturedPrints ??
-      [],
-  );
-}
-
-/** Operation headers for a direct demo API write from a UI test. */
-function operationHeaders() {
+function opHeaders() {
   return {
-    "Content-Type": "application/json",
     "X-Operation-Id": crypto.randomUUID(),
     "X-Operation-Created-At": new Date().toISOString(),
   };
 }
 
-/** Creates a direct 150/48 job work send and returns its id. */
-async function createJobWorkSend(
-  demoApi: ReturnType<typeof createDemoApi>,
-  grossKg: string,
-  lotNo: string,
-): Promise<{ id: string }> {
-  const response = await demoApi.request(
-    "http://localhost/api/job-work/sends",
+async function seedMasters(demoApi: {
+  request: (url: string, init?: RequestInit) => Response | Promise<Response>;
+}) {
+  const companies = await apiJson<{ records: { id: string; name: string }[] }>(
+    demoApi,
+    "/api/masters/company",
+  );
+  const companyId = companies.records[0]?.id ?? COMPANY;
+  const tag = crypto.randomUUID().slice(0, 6);
+  const workerA = await apiJson<{ record: { id: string; name: string } }>(
+    demoApi,
+    "/api/masters/party",
+    "POST",
     {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: {
-          companyId: "demo-company",
-          date: "2026-12-17",
-          dueDate: null,
-          jobWorkerId: "demo-worker",
-          jobWorkerName: "Surat Dye Works",
-          orderId: null,
-          orderNo: "",
-          remarks: "",
-          closedManually: false,
-          rows: [
-            {
-              key: crypto.randomUUID(),
-              boxNo: "",
-              lotNo,
-              denier: "150/48",
-              colorId: null,
-              colorLabel: "",
-              bags: "1",
-              cones: "1",
-              grossKg,
-              lessKg: "0",
-            },
-          ],
-        },
-      }),
+      kind: "party",
+      name: `Alpha Dye Works ${tag}`,
+      locations: [
+        { id: crypto.randomUUID(), address: "Plot 12, Pandesara GIDC, Surat" },
+      ],
     },
   );
-  if (response.status !== 201)
-    throw new Error(`Could not seed job work send (${response.status})`);
-  return (await response.json()) as { id: string };
-}
-
-/** Creates a direct receive linked to one send and returns its id. */
-async function createLinkedReceive(
-  demoApi: ReturnType<typeof createDemoApi>,
-  sendId: string,
-  grossKg: string,
-  lotNo: string,
-): Promise<{ id: string }> {
-  const response = await demoApi.request(
-    "http://localhost/api/job-work/receives",
+  const workerB = await apiJson<{ record: { id: string; name: string } }>(
+    demoApi,
+    "/api/masters/party",
+    "POST",
     {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify({
-        revision: null,
-        reason: "",
-        fields: {
-          companyId: "demo-company",
-          date: "2026-12-17",
-          jobWorkerId: "demo-worker",
-          jobWorkerName: "Surat Dye Works",
-          workerChallanNo: "",
-          orderId: null,
-          orderNo: "",
-          sendLinks: [{ sendId, sendNo: "" }],
-          closeLinkedSends: false,
-          tareItems: [],
-          remarks: "",
-          rows: [
-            {
-              key: crypto.randomUUID(),
-              boxNo: "",
-              lotNo,
-              denier: "150/48",
-              colorId: null,
-              colorLabel: "",
-              bags: "1",
-              cones: "1",
-              grossKg,
-              baseTareKg: "",
-              lessKg: "0",
-              isReject: false,
-              rejectNote: "",
-            },
-          ],
-        },
-      }),
+      kind: "party",
+      name: `Beta Dyeing ${tag}`,
+      locations: [],
     },
   );
-  if (response.status !== 201)
-    throw new Error(`Could not seed job work receive (${response.status})`);
-  return (await response.json()) as { id: string };
+  const party = await apiJson<{ record: { id: string; name: string } }>(
+    demoApi,
+    "/api/masters/party",
+    "POST",
+    {
+      kind: "party",
+      name: `Gamma Textiles ${tag}`,
+      locations: [
+        { id: crypto.randomUUID(), address: "Ring Road Market, Surat" },
+      ],
+    },
+  );
+  const quality = await apiJson<{ record: { id: string; name: string } }>(
+    demoApi,
+    "/api/masters/quality",
+    "POST",
+    { kind: "quality", name: `200/${tag}` },
+  );
+  const red = await apiJson<{ record: { id: string; name: string } }>(
+    demoApi,
+    "/api/masters/color",
+    "POST",
+    { kind: "color", name: `Crimson ${tag}` },
+  );
+  return {
+    companyId,
+    workerA: workerA.record,
+    workerB: workerB.record,
+    party: party.record,
+    quality: quality.record,
+    red: red.record,
+  };
 }
 
-for (const theme of THEMES) {
-  test(`${theme}: job work registers list seeded sends and receives`, async ({
-    page,
-    isMobile,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/job-work");
-    await expect(
-      page.getByRole("heading", { name: "Job work", level: 1 }),
-    ).toBeVisible();
-    const sections = page.getByRole("group", { name: "Job work section" });
-    const sent = sections.getByRole("button", { name: "Sent", exact: true });
-    const received = sections.getByRole("button", {
-      name: "Received",
-      exact: true,
-    });
-    await expect(sent).toHaveAttribute("aria-pressed", "true");
-    await expect(received).toHaveAttribute("aria-pressed", "false");
-
-    const sendSummary = page.getByLabel("Send summary", { exact: true });
-    await expect(sendSummary).toContainText("Total net");
-    await expect(sendSummary).toContainText("Pending");
-    await expect(sendSummary).toContainText("Saved sends");
-    await expect(
-      page.locator(".register-result-count span").first(),
-    ).toHaveText("3 results");
-
-    const rows = registerRows(page);
-    await expect(rows.filter({ hasText: "JW1-1" })).toContainText(
-      "Surat Dye Works",
-    );
-    await expect(rows.filter({ hasText: "JW1-2" })).toContainText("Partial");
-    await expect(rows.filter({ hasText: "JW1-3" })).toContainText("Closed");
-
-    if (!isMobile) {
-      const search = page.getByRole("searchbox", {
-        name: "Search job work challans",
-      });
-      await search.fill("JW1-2");
-      await expect(rows).toHaveCount(1);
-      await expect(rows.first()).toContainText("JW1-2");
-      await search.fill("");
-      await expect(rows).toHaveCount(3);
-    }
-
-    await received.click();
-    await expect(page).toHaveURL(/tab=received/);
-    await expect(received).toHaveAttribute("aria-pressed", "true");
-    const receiveSummary = page.getByLabel("Receive summary", { exact: true });
-    await expect(receiveSummary).toContainText("Good kg");
-    await expect(receiveSummary).toContainText("Reject kg");
-    await expect(receiveSummary).toContainText("Saved receives");
-    await expect(
-      page.locator(".register-result-count span").first(),
-    ).toHaveText("2 results");
-    await expect(
-      page.getByRole("button", { name: "Details for JWR-1", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Details for JWR-2", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText("Already packed")).toHaveCount(0);
-    if (!isMobile) {
-      await expect(
-        page.locator(".data-table thead th").filter({ hasText: "Type" }),
-      ).toHaveCount(0);
-    }
-    await expect(
-      page.getByRole("button", {
-        name: isMobile ? "New receive" : "Receive from job worker",
-        exact: true,
-      }),
-    ).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
-  });
-
-  test(`${theme}: a Job Work Challan saves direct rows and links an order without Packaging import`, async ({
-    page,
-    isMobile,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/challans?task=new");
-    const challanForm = page.locator('[data-work-page="challan-form"]');
-    await expect(challanForm).toBeVisible();
-    await expect(
-      challanForm.getByRole("button", {
-        name: "Pick packed boxes",
-        exact: true,
-      }),
-    ).toHaveCount(0);
-    await expect(challanForm.getByText(/Packaging/i)).toHaveCount(0);
-
-    await page.goto("/job-work?task=new");
-    const form = page.locator('[data-work-page="job-work-send-form"]');
-    await expect(form).toBeVisible();
-    await expect(
-      form.getByRole("button", { name: "Pick packed boxes", exact: true }),
-    ).toHaveCount(0);
-    await expect(form.getByText(/Packaging/i)).toHaveCount(0);
-    await pickOption(
-      page,
-      form,
-      "Job worker",
-      "Surat Dye Works",
-      /Surat Dye Works/,
-      isMobile,
-    );
-    await pickOption(page, form, "Order", "ORD-2", /ORD-2/, isMobile);
-
-    if (isMobile) {
-      const sheet = await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add row", exact: true }),
-        "Add row",
-      );
-      await sheet.getByLabel("Lot number", { exact: true }).fill("KS-LOOSE-1");
-      await sheet.getByLabel("Box number", { exact: true }).fill("BOX-701");
-      await pickOption(
-        page,
-        sheet,
-        "Denier / quality",
-        "150/48",
-        /150\/48/,
-        isMobile,
-      );
-      await sheet.getByLabel("Gross weight", { exact: true }).fill("4");
-      await sheet.getByLabel("Cones", { exact: true }).fill("2");
-      await saveRowSheet(sheet, "Add row");
-    } else {
-      // Wide starts with one ready row; fill it directly.
-      const row = form.locator("tr.entry-row").first();
-      await row
-        .getByLabel("Lot number, Row 1", { exact: true })
-        .fill("KS-LOOSE-1");
-      await row
-        .getByLabel("Box number, Row 1", { exact: true })
-        .fill("BOX-701");
-      const denierCombo = row.getByRole("combobox", {
-        name: /^Denier \/ quality/,
-      });
-      await denierCombo.click();
-      await denierCombo.fill("150/48");
-      await page
-        .getByRole("option", { name: /150\/48/ })
-        .first()
-        .click();
-      await row.getByLabel("Gross weight, Row 1", { exact: true }).fill("4");
-      await row.getByLabel("Cones, Row 1", { exact: true }).fill("2");
-    }
-
-    await expect(form.getByLabel("Send totals")).toContainText("Total net");
-    await page
-      .getByRole("button", { name: "Save Job Work Challan", exact: true })
-      .click();
-    await expect(form).toBeHidden();
-
-    const saved = registerRows(page).filter({ hasText: "JW1-4" });
-    await expect(saved).toContainText("Surat Dye Works");
-    await expect(saved).toContainText("ORD-2");
-    await expect(
-      page.locator(".register-result-count span").first(),
-    ).toHaveText("4 results");
-  });
-
-  test(`${theme}: Receive back links the send, records shades and saves a direct receive`, async ({
-    page,
-    isMobile,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/job-work");
-    await openSendDetail(page, "JW1-2");
-    await chooseMoreAction(
-      page,
-      "More Job Work Challan actions",
-      "Receive back",
-    );
-
-    const form = page.locator('[data-work-page="job-work-receive-form"]');
-    await expect(form).toBeVisible();
-    await expect(
-      form.getByRole("button", { name: /Linked sends \(1\)/ }),
-    ).toBeVisible();
-    await expect(
-      form.getByRole("list", { name: "Linked sends" }).getByText("JW1-2"),
-    ).toBeVisible();
-
-    await expect(
-      form.getByLabel("Already packed for sale", { exact: true }),
-    ).toHaveCount(0);
-    await expect(form.getByText(/Packaging/i)).toHaveCount(0);
-
-    if (isMobile) {
-      const sheet = await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Edit row 1", exact: true }),
-        "Edit row 1",
-      );
-      await expect(sheet.getByLabel("Lot number", { exact: true })).toHaveValue(
-        "KS-JW-150",
-      );
-      await sheet.getByLabel("Box number", { exact: true }).fill("BOX-601");
-      await sheet.getByLabel("Gross weight", { exact: true }).fill("4");
-      await sheet.getByLabel("Cones", { exact: true }).fill("3");
-      await saveRowSheet(sheet, "Save changes");
-    } else {
-      const row1 = form.locator("tr.entry-row").first();
-      await expect(
-        row1.getByLabel("Lot number, Row 1", { exact: true }),
-      ).toHaveValue("KS-JW-150");
-      await row1
-        .getByLabel("Box number, Row 1", { exact: true })
-        .fill("BOX-601");
-      await row1.getByLabel("Gross weight, Row 1", { exact: true }).fill("4");
-      await row1.getByLabel("Cones, Row 1", { exact: true }).fill("3");
-    }
-
-    if (isMobile) {
-      const sheet = await openRowSheet(
-        page,
-        form.getByRole("button", { name: "Add row", exact: true }),
-        "Add row",
-      );
-      await sheet.getByLabel("Lot number", { exact: true }).fill("KS-RCV-2");
-      await pickOption(
-        page,
-        sheet,
-        "Denier / quality",
-        "300/96",
-        /300\/96/,
-        isMobile,
-      );
-      await pickOption(page, sheet, "Color", "SKY", /SKY/, isMobile);
-      await sheet.getByLabel("Box number", { exact: true }).fill("BOX-602");
-      await sheet.getByLabel("Gross weight", { exact: true }).fill("12");
-      await sheet.getByLabel("Cones", { exact: true }).fill("2");
-      await sheet.getByLabel("Mark as reject", { exact: true }).click();
-      await sheet
-        .getByLabel("Reject note", { exact: true })
-        .fill("Shade patch");
-      await saveRowSheet(sheet, "Add row");
-    } else {
-      await form.getByRole("button", { name: "Add row", exact: true }).click();
-      const row2 = form.locator("tr.entry-row").nth(1);
-      await row2
-        .getByLabel("Lot number, Row 2", { exact: true })
-        .fill("KS-RCV-2");
-      const denierCombo = row2.getByRole("combobox", {
-        name: /^Denier \/ quality/,
-      });
-      await denierCombo.click();
-      await denierCombo.fill("300/96");
-      await page
-        .getByRole("option", { name: /300\/96/ })
-        .first()
-        .click();
-      const colorCombo = row2.getByRole("combobox", { name: /^Color/ });
-      await colorCombo.click();
-      await colorCombo.fill("SKY");
-      await page.getByRole("option", { name: /SKY/ }).first().click();
-      await row2
-        .getByLabel("Box number, Row 2", { exact: true })
-        .fill("BOX-602");
-      await row2.getByLabel("Gross weight, Row 2", { exact: true }).fill("12");
-      await row2.getByLabel("Cones, Row 2", { exact: true }).fill("2");
-      await row2.getByLabel("Mark as reject", { exact: true }).click();
-      // The reject note rides in a sub-row directly beneath its main row.
-      await form.getByLabel("Reject note", { exact: true }).fill("Shade patch");
-    }
-
-    const balance = form.getByLabel("Sent versus received");
-    await expect(balance).toContainText("Still pending");
-    await expect(balance).toContainText("Nothing pending");
-    const overReceiptWarning =
-      "Received weight is above sent pending weight. Saving is allowed.";
-    await expect(
-      form.getByText(overReceiptWarning, { exact: true }),
-    ).toBeVisible();
-
-    await page
-      .getByRole("button", { name: "Save receive", exact: true })
-      .click();
-    await expect(form).toBeHidden();
-    await expect(
-      page.getByRole("button", { name: "Details for JWR-3", exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Details for JWR-3", exact: true })
-      .click();
-    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
-    await expect(detail).toBeVisible();
-    await expect(
-      detail.getByText(
-        /^Received .+ kg across linked receives, above .+ kg sent\. Review linked receives or edit this entry\.$/,
-      ),
-    ).toBeVisible();
-    await expect(
-      detail.getByLabel("Receive summary", { exact: true }),
-    ).not.toContainText("Already packed");
-    await expect(
-      detail.getByRole("button", { name: "Edit receive", exact: true }),
-    ).toBeVisible();
-    await expect(
-      detail.getByRole("button", { name: "Make challan", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      detail.getByText("Shade patch", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      detail.getByRole("link", { name: "JW1-2", exact: true }),
-    ).toBeVisible();
-  });
-
-  test(`${theme}: receive detail warns on cumulative over-receipt across linked receives`, async ({
-    page,
-    demoApi,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    const send = await createJobWorkSend(demoApi, "100", "KS-OVER-100");
-    const first = await createLinkedReceive(
-      demoApi,
-      send.id,
-      "60",
-      "KS-OVER-60",
-    );
-    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
-    const anyOverReceipt =
-      /^Received .+ kg across linked receives, above .+ kg sent\. Review linked receives or edit this entry\.$/;
-    const cumulativeWarning =
-      "Received 110 kg across linked receives, above 100 kg sent. Review linked receives or edit this entry.";
-
-    await page.goto(`/job-work?tab=received&record=${first.id}`);
-    await expect(detail).toBeVisible();
-    await expect(detail.getByText(anyOverReceipt)).toHaveCount(0);
-
-    const second = await createLinkedReceive(
-      demoApi,
-      send.id,
-      "50",
-      "KS-OVER-50",
-    );
-    await page.goto(`/job-work?tab=received&record=${second.id}`);
-    await expect(detail).toBeVisible();
-    await expect(
-      detail.getByText(cumulativeWarning, { exact: true }),
-    ).toBeVisible();
-
-    await page.goto(`/job-work?tab=received&record=${first.id}`);
-    await expect(detail).toBeVisible();
-    await expect(
-      detail.getByText(cumulativeWarning, { exact: true }),
-    ).toBeVisible();
-  });
-
-  test(`${theme}: closing linked Job Work Challans warns about pending weight and asks to confirm`, async ({
-    page,
-    demoApi,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/job-work?tab=received");
-    await page
-      .getByRole("button", { name: "Details for JWR-1", exact: true })
-      .click();
-    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
-    await expect(detail).toBeVisible();
-    await detail
-      .getByRole("button", { name: "Edit receive", exact: true })
-      .click();
-    const form = page.locator('[data-work-page="job-work-receive-form"]');
-    await expect(form).toBeVisible();
-    await form
-      .getByLabel("Close the linked sends after this receive", {
-        exact: true,
-      })
-      .click();
-    await expect(
-      form.getByText(
-        "4.5 kg will still be pending at the worker after this receive. Closing the linked Job Work Challans is allowed and asks for confirmation before saving.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    const cancelConfirm = page.getByRole("alertdialog");
-    await expect(cancelConfirm).toContainText(
-      "Close linked Job Work Challans?",
-    );
-    await expect(cancelConfirm).toContainText(
-      "4.5 kg is still pending at the worker after this receive. Closing the linked Job Work Challans is still allowed.",
-    );
-    await cancelConfirm
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
-    await expect(cancelConfirm).toBeHidden();
-    await expect(form).toBeVisible();
-
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    const saveConfirm = page.getByRole("alertdialog");
-    await expect(saveConfirm).toContainText("Close linked Job Work Challans?");
-    await saveConfirm
-      .getByRole("button", { name: "Close and save receive", exact: true })
-      .click();
-    await expect(form).toBeHidden();
-
-    const sendResponse = await demoApi.request(
-      "http://localhost/api/job-work/sends/d1000000-0000-4000-8000-000000000002?company=demo-company",
-    );
-    const sendBody = (await sendResponse.json()) as {
-      record: { closedManually: boolean };
-    };
-    expect(sendBody.record.closedManually).toBe(true);
-  });
-
-  test(`${theme}: Job Work Challan details close, reopen and print`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await capturePrints(page);
-    await page.goto("/job-work");
-    const detail = await openSendDetail(page, "JW1-1");
-    const summary = detail.getByLabel("Send summary", { exact: true });
-    await expect(summary).not.toContainText("Closed");
-
-    await chooseMoreAction(
-      page,
-      "More Job Work Challan actions",
-      "Close Job Work Challan",
-    );
-    const closeConfirm = page.getByRole("alertdialog");
-    await expect(closeConfirm).toContainText("Close JW1-1?");
-    await expect(closeConfirm).toContainText(
-      /kg is still pending\. You can still close this Job Work Challan\./,
-    );
-    await closeConfirm
-      .getByRole("button", { name: "Close Job Work Challan", exact: true })
-      .click();
-    await expect(closeConfirm).toHaveCount(0);
-    await expect(summary).toContainText("Closed");
-
-    await chooseMoreAction(
-      page,
-      "More Job Work Challan actions",
-      "Reopen Job Work Challan",
-    );
-    const reopenConfirm = page.getByRole("alertdialog");
-    await expect(reopenConfirm).toContainText("Reopen JW1-1?");
-    await expect(reopenConfirm).toContainText(
-      /kg is still pending\. You can still reopen this Job Work Challan\./,
-    );
-    await reopenConfirm
-      .getByRole("button", { name: "Reopen Job Work Challan", exact: true })
-      .click();
-    await expect(reopenConfirm).toHaveCount(0);
-    await expect(summary).not.toContainText("Closed");
-
-    await chooseMoreAction(
-      page,
-      "More Job Work Challan actions",
-      "Print Job Work Challan",
-    );
-    await expect
-      .poll(async () => (await readCapturedPrints(page)).length)
-      .toBeGreaterThan(0);
-    expect((await readCapturedPrints(page)).join("\n")).toContain(
-      "Job Work Challan",
-    );
-    expect((await readCapturedPrints(page)).join("\n")).toContain("JW1-1");
-  });
-
-  test(`${theme}: a deleted send waits in the recycle bin and restores`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/job-work");
-    const detail = await openSendDetail(page, "JW1-1");
-    await detail
-      .getByRole("button", { name: "Delete Job Work Challan", exact: true })
-      .click();
-    const confirm = page.getByRole("alertdialog");
-    await expect(confirm).toContainText("Delete this job work entry?");
-    await confirm.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(detail).toBeHidden();
-    await expect(
-      page.getByRole("button", { name: "Details for JW1-1", exact: true }),
-    ).toHaveCount(0);
-
-    await page.goto("/recycle-bin");
-    await expect(
-      page.getByText("JW1-1 · Surat Dye Works").first(),
-    ).toBeVisible();
-    // Every row action lives inside the row's three-dot menu now: open it
-    // first, then choose Restore from the menu (wide) or the sheet (phone).
-    await page
-      .getByRole("button", {
-        name: "More actions for JW1-1 · Surat Dye Works",
-        exact: true,
-      })
-      .click();
-    await page
-      .getByRole("menuitem", {
-        name: "Restore JW1-1 · Surat Dye Works",
-        exact: true,
-      })
-      .or(
-        page.getByRole("button", {
-          name: "Restore JW1-1 · Surat Dye Works",
-          exact: true,
-        }),
-      )
-      .first()
-      .click();
-    await expect(page.getByText("JW1-1 · Surat Dye Works")).toHaveCount(0);
-
-    await page.goto("/job-work");
-    await expect(
-      page.getByRole("button", { name: "Details for JW1-1", exact: true }),
-    ).toBeVisible();
-  });
-
-  test(`${theme}: a send due date saves and stays editable with linked receives`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-
-    // JW1-2 is pending at Surat Dye Works and carries a live linked receive
-    // (JWR-1). Set its due date in the past. A fresh page load reads the saved
-    // record back, so each readback below starts from the persisted state, not
-    // a cached one.
-    await page.goto("/job-work");
-    const detail = await openSendDetail(page, "JW1-2");
-    await detail
-      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
-      .click();
-    const form = page.locator('[data-work-page="job-work-send-form"]');
-    await expect(form).toBeVisible();
-    const pastDate = new Date(Date.now() - 5 * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-    await setDueDate(page, form, pastDate);
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(form).toBeHidden();
-
-    // The due date persisted: reopen the edit form and read it back.
-    await page.goto("/job-work");
-    const reopened = await openSendDetail(page, "JW1-2");
-    await reopened
-      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
-      .click();
-    await expect(form).toBeVisible();
-    await expect(
-      form.getByRole("button", { name: /^Choose due date,/ }),
-    ).toHaveText(dayText(pastDate));
-
-    // Editing only the due date is a metadata change, so the save stays
-    // allowed even with the linked receive.
-    await page.goto("/job-work");
-    const linkedDetail = await openSendDetail(page, "JW1-2");
-    await linkedDetail
-      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
-      .click();
-    await expect(form).toBeVisible();
-    const futureDate = new Date(Date.now() + 5 * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-    await setDueDate(page, form, futureDate);
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(form).toBeHidden();
-
-    // The new due date persisted on the send with linked receives.
-    await page.goto("/job-work");
-    const verifyDetail = await openSendDetail(page, "JW1-2");
-    await verifyDetail
-      .getByRole("button", { name: "Edit Job Work Challan", exact: true })
-      .click();
-    await expect(form).toBeVisible();
-    await expect(
-      form.getByRole("button", { name: /^Choose due date,/ }),
-    ).toHaveText(dayText(futureDate));
-  });
-
-  test(`${theme}: receive rows expose a plain optional Box number and stay editable`, async ({
-    page,
-    isMobile,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/job-work?tab=received");
-    await page
-      .getByRole("button", { name: "Details for JWR-2", exact: true })
-      .click();
-    const detail = page.locator('[data-work-page="job-work-receive-detail"]');
-    await expect(detail).toBeVisible();
-    await expect(
-      detail.getByText("Already packed", { exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      detail.getByText("Used on a challan", { exact: true }),
-    ).toHaveCount(0);
-    await detail
-      .getByRole("button", { name: "Edit receive", exact: true })
-      .click();
-
-    const form = page.locator('[data-work-page="job-work-receive-form"]');
-    await expect(form).toBeVisible();
-    await expect(
-      form.getByLabel("Already packed for sale", { exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      form.getByRole("button", { name: /^Tare items/ }),
-    ).toBeEnabled();
-    await expect(form.getByText(/Packaging/i)).toHaveCount(0);
-
-    if (isMobile) {
-      const rowCard = form.locator("section.row-summary").first();
-      const sheet = await openRowSheet(
-        page,
-        rowCard.getByRole("button", { name: "Edit row 1", exact: true }),
-        "Edit row 1",
-      );
-      const boxNumber = sheet.getByLabel("Box number", { exact: true });
-      await expect(boxNumber).toBeVisible();
-      await expect(boxNumber).not.toHaveAttribute("readonly", "");
-      await boxNumber.fill("BOX-801");
-      await expect(boxNumber).toHaveValue("BOX-801");
-      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-    } else {
-      const row1 = form.locator("tr.entry-row").first();
-      const boxNumber = row1.getByLabel("Box number, Row 1", { exact: true });
-      await expect(boxNumber).toBeVisible();
-      await expect(boxNumber).not.toHaveAttribute("readonly", "");
-      await boxNumber.fill("BOX-801");
-      await expect(boxNumber).toHaveValue("BOX-801");
-    }
-  });
+async function openJobWork(page: Page) {
+  await page.goto("/job-work");
+  await expect(page.locator(".jw-page")).toBeVisible();
 }
 
-test("series settings open from Job Work, preview JW1 prefix and suffix, and save them", async ({
+async function pickMasterOption(page: Page, label: string, name: string) {
+  const width = page.viewportSize()?.width ?? 1440;
+  if (width >= 768) {
+    await page.getByRole("combobox", { name: label }).fill(name);
+    await page.getByRole("option", { name }).click();
+  } else {
+    const field = page
+      .locator('[data-slot="field"]')
+      .filter({ hasText: label })
+      .first();
+    await field.getByRole("button").click();
+    await page.getByRole("option", { name }).click();
+  }
+}
+
+test("empty state shows helpful message when no job work exists", async ({
   page,
-  isMobile,
+}) => {
+  await page.route("**/api/job-work/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/workers")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ workers: [] }),
+      });
+      return;
+    }
+    if (url.pathname.endsWith("/rejects")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ rejects: [] }),
+      });
+      return;
+    }
+    if (url.pathname.endsWith("/lots")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          lots: [],
+          next: null,
+          summary: {
+            total: 0,
+            count: 0,
+            outCount: 0,
+            partialCount: 0,
+            returnedCount: 0,
+          },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await openJobWork(page);
+  await expect(page.getByText("Nothing with job workers")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /New (Job Work Challan|challan)/ }),
+  ).toBeVisible();
+});
+
+test("send form: keyboard entry copies cones and tare, focuses gross, saves with automatic numbers", async ({
+  page,
   demoApi,
 }) => {
-  await page.goto("/job-work");
-  await chooseMoreAction(page, "More job work actions", "Challan series");
-  // Both layouts open the series editor; wide keeps the register painted
-  // behind the dialog.
-  const seriesPage = page.locator('[data-work-page="challan-series"]');
-  await expect(seriesPage).toBeVisible();
-  await expect(page).toHaveURL(/task=series/);
-  if (!isMobile) {
-    const register = page.locator(".work-page-host").first();
-    await expect(register).not.toHaveAttribute("hidden");
-    await expect(register.locator(".page-title")).toHaveText("Job work");
-  }
-  if (isMobile) {
-    const picker = seriesPage.getByRole("combobox", {
-      name: "Challan series",
-      exact: true,
-    });
-    await expect(picker).toContainText("JW1 Job Work Challan");
-    await picker.click();
-    await page.getByRole("option", { name: /JW1 Job Work Challan/ }).click();
-  } else {
-    const jw1 = seriesPage.getByRole("button", {
-      name: /^JW1 Job Work Challan/,
-    });
-    await expect(jw1).toHaveAttribute("aria-current", "page");
-    await jw1.click();
-  }
-  await expect(
-    seriesPage.getByRole("heading", {
-      name: "Job Work Challan",
-      exact: true,
-    }),
-  ).toBeVisible();
-  const prefix = seriesPage.getByLabel("Prefix for JW1", { exact: true });
-  const suffix = seriesPage.getByLabel("Suffix for JW1", { exact: true });
-  await expect(prefix).toHaveValue("JW1");
-  await expect(suffix).toHaveValue("");
-  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
-    "JW1-4",
-  );
-  await prefix.fill("KS/");
-  await suffix.fill("/26");
-  await expect(seriesPage.locator(".challan-series-preview-value")).toHaveText(
-    "KS/4/26",
-  );
-  await seriesPage
-    .getByRole("button", { name: "Save changes", exact: true })
-    .click();
-  await expect(seriesPage).toBeHidden();
-  await expect(page).not.toHaveURL(/task=series/);
+  const { workerA, quality } = await seedMasters(demoApi);
+  await openJobWork(page);
 
   await page
-    .getByRole("button", {
-      name: isMobile ? "New send" : "New Job Work Challan",
-      exact: true,
-    })
+    .getByRole("button", { name: /New (Job Work Challan|challan)/ })
     .click();
-  const form = page.locator('[data-work-page="job-work-send-form"]');
-  await expect(form).toBeVisible();
-  const companiesRes = await demoApi.request("http://localhost/api/companies");
-  const { companies } = (await companiesRes.json()) as {
-    companies: { id: string }[];
-  };
-  const nextRes = await demoApi.request(
-    `http://localhost/api/job-work/sends/next-number?company=${encodeURIComponent(companies[0]!.id)}`,
-  );
-  const next = (await nextRes.json()) as { number?: string };
-  expect(next.number).toBe("KS/4/26");
-});
-
-test("the phone send island offers Add & next on a new direct row and keeps an invalid draft open", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "The row island is a phone control.");
-  await page.goto("/job-work?task=new");
-  const form = page.locator('[data-work-page="job-work-send-form"]');
-  await expect(form).toBeVisible();
-  // Zero-start: a new send on phone opens with no row cards.
+  await expect(page.locator('[data-work-page="job-work-form"]')).toBeVisible();
   await expect(
-    form.getByRole("button", { name: "Edit row 1", exact: true }),
-  ).toHaveCount(0);
-  await expect(form.locator("section.row-summary")).toHaveCount(0);
-  await form.getByRole("button", { name: "Add row", exact: true }).tap();
-  const sheet = page.getByRole("dialog", { name: "Add row", exact: true });
-  await expect(sheet).toBeVisible();
-  // The island offers Add & next beside the Add row submit.
-  await expect(
-    sheet.getByRole("button", { name: "Add & next", exact: true }),
+    page.getByRole("heading", { name: "New Job Work Challan" }),
   ).toBeVisible();
-  // An invalid draft keeps the island open and shows its first problem as a
-  // toast instead of shifting the sheet with inline error text.
-  await sheet.getByLabel("Gross weight", { exact: true }).fill("4");
-  await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
-  await expect(sheet).toBeVisible();
-  const lot = sheet.getByLabel("Lot number", { exact: true });
-  await expect(lot).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator(".jw-lot-pill")).toHaveCount(0);
+  await expect(page.locator(".jw-remarks-auto")).toHaveAttribute("rows", "1");
+  await expect(page.getByPlaceholder("Choose job worker first")).toBeVisible();
+
+  await pickMasterOption(page, "Job worker", workerA.name);
+  await pickMasterOption(page, "Denier", quality.name);
+
+  const width = page.viewportSize()?.width ?? 1440;
+  if (width >= 768) {
+    const cones1 = page.getByLabel("Cones, lot 1, box 1");
+    await cones1.fill("50");
+    await cones1.press("Enter");
+    const gross1 = page.getByLabel("Gross weight, lot 1, box 1");
+    await expect(gross1).toBeFocused();
+    await gross1.fill("104.5");
+    await gross1.press("Enter");
+    const tare1 = page.getByLabel("Tare weight, lot 1, box 1");
+    await expect(tare1).toBeFocused();
+    await tare1.fill("4.5");
+    await expect(page.locator(".br-net").first()).toHaveText("100");
+
+    // Enter on last field adds box copying cones & tare, focuses gross
+    await tare1.press("Enter");
+    const cones2 = page.getByLabel("Cones, lot 1, box 2");
+    const gross2 = page.getByLabel("Gross weight, lot 1, box 2");
+    const tare2 = page.getByLabel("Tare weight, lot 1, box 2");
+    await expect(gross2).toBeFocused();
+    await expect(cones2).toHaveValue("50");
+    await expect(tare2).toHaveValue("4.5");
+    await gross2.fill("104.2");
+  } else {
+    const cones = page.locator('.br-card input[inputmode="numeric"]').first();
+    await cones.fill("50");
+    const decimals = page.locator('.br-card input[inputmode="decimal"]');
+    await decimals.nth(0).fill("104.5");
+    await decimals.nth(1).fill("4.5");
+  }
+
+  // Toggle Make challan off -> no challan number badge appears
+  await page.getByRole("switch", { name: "Make challan" }).click();
+  await expect(page.getByText("No challan number")).toBeVisible();
   await expect(
-    page.locator(".toast-slot", {
-      hasText: "Enter a lot number or box number.",
-    }),
+    page.getByRole("button", { name: "Save and print" }),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".jw-page")).toBeVisible();
+  await expect(page.getByText(/Lot \d+/).first()).toBeVisible();
+  await expect(page.getByText("No challan").first()).toBeVisible();
+});
+
+test("returns: one-tap mark returned with undo and add count editing same return, worker not counted, and shortage choice", async ({
+  page,
+  demoApi,
+}) => {
+  const { companyId, workerA, quality, red } = await seedMasters(demoApi);
+  const created = await apiJson<{ id: string }>(
+    demoApi,
+    "/api/job-work/records",
+    "POST",
+    {
+      revision: null,
+      reason: "",
+      fields: {
+        companyId,
+        date: "2026-12-26",
+        jobWorkerId: workerA.id,
+        jobWorkerName: workerA.name,
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        makeChallan: true,
+        lots: [
+          {
+            key: crypto.randomUUID(),
+            lotNo: "501",
+            denier: quality.name,
+            colorId: red.id,
+            colorLabel: red.name,
+            allocations: [],
+            redyeOf: [],
+            boxes: [
+              {
+                key: crypto.randomUUID(),
+                boxNo: "",
+                cones: "100",
+                grossKg: "204",
+                tareKg: "4",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    opHeaders(),
+  );
+
+  await openJobWork(page);
+  await expect(page.getByText("Lot 501")).toBeVisible();
+
+  const width = page.viewportSize()?.width ?? 1440;
+  if (width >= 768) {
+    // While "With job worker" filter is active, repeating state badge column is hidden.
+    await expect(
+      page.locator(".data-table thead th", { hasText: "State" }),
+    ).toHaveCount(0);
+  }
+
+  const lot501 = page
+    .locator("tr, .receipt-card")
+    .filter({ hasText: "Lot 501" })
+    .first();
+
+  // One-tap Mark returned saves IMMEDIATELY (no dialog)
+  await lot501.getByRole("button", { name: "Mark returned" }).click();
+  await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
+  await expect(
+    page.locator(".toast-title").filter({ hasText: "Lot 501 returned" }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add count" })).toBeVisible();
+
+  // Worker summary shows uncounted cones so Sent vs Good + Still there adds up
+  const workerSummary = page
+    .locator(".jw-worker-row, .jw-worker-card")
+    .filter({ hasText: workerA.name });
+  await expect(workerSummary.getByText("100 not counted")).toBeVisible();
+
+  // Undo toast puts it back at job worker
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Lot 501").first()).toBeVisible();
+
+  // Mark returned one-tap again, then "Add count" edits that SAME return
+  await lot501.getByRole("button", { name: "Mark returned" }).click();
+  await expect(
+    page.locator(".toast-title").filter({ hasText: "Lot 501 returned" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Add count" }).click();
+  const countDialog = page.locator('[data-slot="dialog-content"]');
+  await expect(countDialog).toBeVisible();
+  await expect(countDialog.getByText(/100 cones.*sent/)).toBeVisible();
+  await expect(countDialog.getByLabel("Cones back")).toBeVisible();
+  await expect(
+    countDialog.getByLabel("Rejected", { exact: true }),
+  ).toBeVisible();
+  await expect(countDialog.getByLabel("Weight (kg)")).toBeVisible();
+  await expect(countDialog.getByLabel("Rejected weight (kg)")).toBeHidden();
+  await countDialog.getByText("More", { exact: true }).click();
+  await expect(countDialog.getByLabel("Rejected weight (kg)")).toBeVisible();
+
+  await countDialog.getByLabel("Cones back").fill("97");
+  await countDialog.getByRole("button", { name: "Save return" }).click();
+  await expect(
+    page.locator(".toast-title").filter({ hasText: "Lot 501 count saved" }),
+  ).toBeVisible();
+
+  const detail = await apiJson<{
+    lotStates: {
+      id: string;
+      returns?: { id: string; cones: number | null }[];
+    }[];
+  }>(demoApi, `/api/job-work/records/${created.id}?company=${companyId}`);
+  expect(detail.lotStates[0].returns).toHaveLength(1);
+  expect(detail.lotStates[0].returns?.[0].cones).toBe(97);
 });
 
-test("Job Work Challan keeps simple Gross, Tare and locked Net without tare items", async ({
+test("return with count menu opens sheet directly with shortage choice", async ({
   page,
-  isMobile,
+  demoApi,
 }) => {
-  await page.goto("/job-work?task=new");
-  const form = page.locator('[data-work-page="job-work-send-form"]');
-  await expect(form).toBeVisible();
-  await expect(form.getByRole("button", { name: /^Tare items/ })).toHaveCount(
-    0,
+  const { companyId, workerA, quality, red } = await seedMasters(demoApi);
+  await apiJson(
+    demoApi,
+    "/api/job-work/records",
+    "POST",
+    {
+      revision: null,
+      reason: "",
+      fields: {
+        companyId,
+        date: "2026-12-26",
+        jobWorkerId: workerA.id,
+        jobWorkerName: workerA.name,
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        makeChallan: true,
+        lots: [
+          {
+            key: crypto.randomUUID(),
+            lotNo: "502",
+            denier: quality.name,
+            colorId: red.id,
+            colorLabel: red.name,
+            allocations: [],
+            redyeOf: [],
+            boxes: [
+              {
+                key: crypto.randomUUID(),
+                boxNo: "",
+                cones: "100",
+                grossKg: "204",
+                tareKg: "4",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    opHeaders(),
   );
-  await expect(form.getByRole("checkbox", { name: /Manual/i })).toHaveCount(0);
 
-  let rowScope: Locator;
-  if (isMobile) {
-    rowScope = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add row", exact: true }),
-      "Add row",
-    );
-  } else {
-    rowScope = form.locator("tr.entry-row").first();
-  }
-  const suffix = isMobile ? "" : ", Row 1";
-  await expect(
-    rowScope.getByLabel(`Base tare${suffix}`, { exact: true }),
-  ).toHaveCount(0);
-  await rowScope
-    .getByLabel(`Gross weight${suffix}`, { exact: true })
-    .fill("10");
-  await rowScope.getByLabel(`Tare weight${suffix}`, { exact: true }).fill("2");
-  const net = isMobile
-    ? rowScope.locator("output.draft-derived-value").last()
-    : rowScope.locator("div.entry-cell-derived");
-  await expectLockedMutedNet(net, "8");
-  if (isMobile) {
-    await rowScope.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(rowScope).toBeHidden();
-  }
-});
-
-test("job work receive tare items drive formula tare, direct override and Use formula", async ({
-  page,
-  isMobile,
-}) => {
-  await page.goto("/job-work?tab=received&task=new");
-  const form = page.locator('[data-work-page="job-work-receive-form"]');
-  await expect(form).toBeVisible();
-  await expect(form.getByRole("checkbox", { name: /Manual/i })).toHaveCount(0);
-  await expect(
-    form.getByRole("group", { name: "Weight unit", exact: true }),
-  ).toHaveCount(0);
-  await pickTareItems(
-    page,
-    form,
-    [/^Paper tube · 0\.025 kg · Per cone$/, /^Carton · 1\.86 kg · Per row$/],
-    isMobile,
-  );
-  const strip = form.getByRole("button", { name: /^Tare items/ });
-  await expect(strip).toContainText("2 items");
-
-  let rowScope: Locator;
-  if (isMobile) {
-    rowScope = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add row", exact: true }),
-      "Add row",
-    );
-  } else {
-    rowScope = form.locator("tr.entry-row").first();
-  }
-  const suffix = isMobile ? "" : ", Row 1";
-  const gross = rowScope.getByLabel(`Gross weight${suffix}`, { exact: true });
-  const cones = rowScope.getByLabel(`Cones${suffix}`, { exact: true });
-  const base = rowScope.getByLabel(`Base tare${suffix}`, { exact: true });
-  const tare = rowScope.getByLabel(`Tare weight${suffix}`, { exact: true });
-  await gross.fill("10");
-  await cones.fill("10");
-  await expect(base).toHaveAttribute("placeholder", "0");
-  await base.fill("0.5");
-  await expect(tare).toHaveValue("2.61");
-  const net = isMobile
-    ? rowScope.locator("output.draft-derived-value").last()
-    : rowScope.locator("output.entry-cell-derived");
-  await expectLockedMutedNet(net, "7.39");
-
-  const breakdown = rowScope.getByRole("button", {
-    name: `Tare breakdown${suffix}`,
-    exact: true,
-  });
-  let popover = await openTareBreakdown(page, breakdown, isMobile);
-  await expect(popover).toContainText("Paper tube (0.025 kg) x 10 = 0.25 kg");
-  await expect(popover).toContainText("Carton (1.86 kg, per row)");
-  await expect(popover).toContainText("Base tare (0.5 kg)");
-  await expect(popover).toContainText("Total = 2.61 kg");
-  await closeTareBreakdown(page, breakdown, popover, isMobile);
-
-  await tare.fill("1.5");
-  await expect(tare).toHaveValue("1.5");
-  await expect(net).toContainText("8.5");
-  popover = await openTareBreakdown(page, breakdown, isMobile);
-  await expect(popover).toContainText("Entered directly: 1.5 kg");
-  await popover
-    .getByRole("button", { name: "Use formula", exact: true })
+  await openJobWork(page);
+  const lot502 = page
+    .locator("tr, .receipt-card")
+    .filter({ hasText: "Lot 502" })
+    .first();
+  await lot502
+    .getByRole("button", { name: /More actions for Lot 502/ })
     .click();
-  await expect(popover).toBeHidden();
-  await expect(tare).toHaveValue("2.61");
-  await expect(net).toContainText("7.39");
-  if (isMobile) {
-    await rowScope.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(rowScope).toBeHidden();
-  }
+  await page
+    .locator('[role="menuitem"], .ui-field-sheet button')
+    .filter({ hasText: /Return.*with count/ })
+    .first()
+    .click();
+
+  const countDialog = page.locator('[data-slot="dialog-content"]');
+  await expect(countDialog).toBeVisible();
+  await countDialog.getByLabel("Cones back").fill("97");
+  await expect(countDialog.getByText("3 still with job worker")).toBeVisible();
+  await expect(countDialog.getByText("3 lost")).toBeVisible();
+  await countDialog.getByText("3 lost").click();
+  await countDialog.getByRole("button", { name: "Save return" }).click();
+  await expect(
+    page.locator(".toast-title").filter({ hasText: "Lot 502 return saved" }),
+  ).toBeVisible();
+});
+
+test("rejects list, remove with undo, and re-dye chain in both directions", async ({
+  page,
+  demoApi,
+}) => {
+  const { companyId, workerA, workerB, quality, red } =
+    await seedMasters(demoApi);
+  const created = await apiJson<{ id: string }>(
+    demoApi,
+    "/api/job-work/records",
+    "POST",
+    {
+      revision: null,
+      reason: "",
+      fields: {
+        companyId,
+        date: "2026-12-26",
+        jobWorkerId: workerA.id,
+        jobWorkerName: workerA.name,
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        remarks: "",
+        makeChallan: true,
+        lots: [
+          {
+            key: crypto.randomUUID(),
+            lotNo: "598",
+            denier: quality.name,
+            colorId: red.id,
+            colorLabel: red.name,
+            allocations: [],
+            redyeOf: [],
+            boxes: [
+              {
+                key: crypto.randomUUID(),
+                boxNo: "",
+                cones: "80",
+                grossKg: "160",
+                tareKg: "0",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    opHeaders(),
+  );
+  const detail = await apiJson<{ lotStates: { id: string }[] }>(
+    demoApi,
+    `/api/job-work/records/${created.id}?company=${companyId}`,
+  );
+  const sourceLotId = detail.lotStates[0].id;
+  await apiJson(
+    demoApi,
+    `/api/job-work/lots/${sourceLotId}/returns?company=${companyId}`,
+    "POST",
+    {
+      date: "2026-12-26",
+      cones: 80,
+      rejectedCones: 20,
+      rest: "close",
+    },
+  );
+
+  await openJobWork(page);
+  const rejChip = page.getByRole("button", { name: /^Rejected/ });
+  await rejChip.evaluate((el) =>
+    el.scrollIntoView({ inline: "center", block: "nearest" }),
+  );
+  await rejChip.click();
+  const rejectRow = page.locator(".jw-reject-row").filter({ hasText: "598" });
+  await expect(rejectRow.getByText("20 rejected")).toBeVisible();
+
+  // Remove button is quiet (outline, not destructive-outline)
+  await expect(
+    rejectRow.getByRole("button", { name: "Remove" }),
+  ).toHaveAttribute("data-variant", "outline");
+
+  // Remove 5 with undo
+  await rejectRow.getByRole("button", { name: "Remove" }).click();
+  const remDialog = page.locator('[data-slot="dialog-content"]');
+  await remDialog.locator('input[inputmode="numeric"]').fill("5");
+  await remDialog.getByRole("button", { name: "Remove" }).click();
+  await expect(rejectRow.getByText("15 rejected")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(rejectRow.getByText("20 rejected")).toBeVisible();
+
+  // Send rejects for re-dyeing to a different job worker
+  await rejectRow.locator(".jw-reject-check input").click();
+  await page.getByRole("button", { name: "Send for re-dyeing" }).click();
+  await expect(page.getByText("Re-dye from Lot 598 · 20 cones")).toBeVisible();
+  await pickMasterOption(page, "Job worker", workerB.name);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".jw-page")).toBeVisible();
+
+  // Check forward re-dye chain on original Lot 598
+  const allChip = page.getByRole("button", { name: /^All/ });
+  await allChip.evaluate((el) =>
+    el.scrollIntoView({ inline: "center", block: "nearest" }),
+  );
+  await allChip.click();
+  await page
+    .getByRole("button", { name: /Lot 598/ })
+    .first()
+    .click();
+  await expect(
+    page.locator('[data-work-page="job-work-detail"]'),
+  ).toBeVisible();
+  await expect(page.getByText(/Sent again as Lot/)).toBeVisible();
+
+  // Delete is refused clearly when lot has returns/re-dye
+  await page.getByRole("button", { name: "Delete job work" }).click();
+  await page
+    .locator('[role="alertdialog"], [data-slot="dialog-content"]')
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(
+    page
+      .locator(".toast-title, .toast-description")
+      .filter({
+        hasText: /cannot be removed/i,
+      })
+      .first(),
+  ).toBeVisible();
+});
+
+test("rows= handoff groups same denier/color/worker into one lot, uses remaining cones, and queues multiple workers", async ({
+  page,
+  demoApi,
+}) => {
+  const { companyId, workerA, workerB, party, quality, red } =
+    await seedMasters(demoApi);
+  const created = await apiJson<{
+    order: { id: string; lines: { id: string }[] };
+  }>(
+    demoApi,
+    "/api/orders",
+    "POST",
+    {
+      companyId,
+      partyId: party.id,
+      deliveryLocationId: null,
+      date: "2026-12-26",
+      dueDate: null,
+      notes: "",
+      lines: [
+        {
+          denier: quality.name,
+          colorId: red.id,
+          jobWorkerId: workerA.id,
+          targetCones: 40,
+          targetKg: 80,
+        },
+        {
+          denier: quality.name,
+          colorId: red.id,
+          jobWorkerId: workerA.id,
+          targetCones: 60,
+          targetKg: 120,
+        },
+        {
+          denier: quality.name,
+          colorId: red.id,
+          jobWorkerId: workerB.id,
+          targetCones: 30,
+          targetKg: 60,
+        },
+      ],
+    },
+    opHeaders(),
+  );
+  const ids = created.order.lines.map((line) => line.id).join(",");
+
+  await page.goto(`/job-work?task=new&rows=${encodeURIComponent(ids)}`);
+  await expect(page.locator('[data-work-page="job-work-form"]')).toBeVisible();
+  await expect(page.getByText("1 of 2")).toBeVisible();
+  // First two rows merged into ONE lot of 100 cones
+  await expect(page.locator(".jw-lot-card")).toHaveCount(1);
+  await expect(page.getByText("100 of 100 cones")).toBeVisible();
+
+  // Save first challan -> advances to 2 of 2 (workerB, 30 cones)
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("2 of 2")).toBeVisible();
+  await expect(page.getByText("30 of 30 cones")).toBeVisible();
 });

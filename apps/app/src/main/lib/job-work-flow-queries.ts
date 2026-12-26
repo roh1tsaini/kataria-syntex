@@ -1,0 +1,182 @@
+/**
+ * TanStack Query keys, options and invalidation helpers for the new Job Work
+ * flow, Order rows register, and Tracker views.
+ */
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  listJobWorkLots,
+  listJobWorkRejects,
+  listJobWorkWorkers,
+  listOrderRows,
+  readJobWorkRecord,
+  readNextJobWorkNumbers,
+  readPastCones,
+  readTracker,
+} from "@kataria-syntex/app-core/job-work-flow";
+import { useAuth } from "@kataria-syntex/app-core/store/auth";
+import type {
+  JobWorkLotCursor,
+  JobWorkLotsQuery,
+  OrderRowCursor,
+  OrderRowRegisterQuery,
+  TrackerCursor,
+  TrackerQuery,
+} from "@kataria-syntex/shared/job-work-flow";
+import { appQueryClient, registerAccountKey } from "./query";
+
+export const flowQueryKeys = {
+  all: ["job-work-flow"] as const,
+  nextNumbers: (account: string | null, company: string, date?: string) =>
+    ["job-work-flow", account, company, "next-numbers", date ?? ""] as const,
+  pastCones: (
+    account: string | null,
+    company: string,
+    denier?: string,
+    worker?: string,
+  ) =>
+    [
+      "job-work-flow",
+      account,
+      company,
+      "past-cones",
+      denier ?? "",
+      worker ?? "",
+    ] as const,
+  record: (account: string | null, company: string, id: string) =>
+    ["job-work-flow", account, company, "record", id] as const,
+  lots: (account: string | null, criteria: Omit<JobWorkLotsQuery, "cursor">) =>
+    ["job-work-flow", account, criteria.company, "lots", criteria] as const,
+  workers: (account: string | null, company: string) =>
+    ["job-work-flow", account, company, "workers"] as const,
+  rejects: (account: string | null, company: string) =>
+    ["job-work-flow", account, company, "rejects"] as const,
+  orderRows: (
+    account: string | null,
+    criteria: Omit<OrderRowRegisterQuery, "cursor">,
+  ) => ["orders", account, criteria.company, "rows", criteria] as const,
+  tracker: (account: string | null, criteria: Omit<TrackerQuery, "cursor">) =>
+    ["tracker", account, criteria.company, criteria] as const,
+};
+
+export function nextJobWorkNumbersQuery(
+  account: string | null,
+  company: string,
+  date?: string,
+) {
+  return queryOptions({
+    queryKey: flowQueryKeys.nextNumbers(account, company, date),
+    queryFn: ({ signal }) => readNextJobWorkNumbers(company, date, signal),
+    staleTime: 10_000,
+  });
+}
+
+export function pastConesQuery(
+  account: string | null,
+  company: string,
+  filters: { denier?: string; worker?: string } = {},
+) {
+  return queryOptions({
+    queryKey: flowQueryKeys.pastCones(
+      account,
+      company,
+      filters.denier,
+      filters.worker,
+    ),
+    queryFn: ({ signal }) => readPastCones(company, filters, signal),
+    staleTime: 60_000,
+  });
+}
+
+export function jobWorkRecordDetailQuery(
+  account: string | null,
+  company: string,
+  id: string,
+) {
+  return queryOptions({
+    queryKey: flowQueryKeys.record(account, company, id),
+    queryFn: ({ signal }) => readJobWorkRecord(company, id, signal),
+  });
+}
+
+export function jobWorkLotsQuery(
+  account: string | null,
+  criteria: Omit<JobWorkLotsQuery, "cursor">,
+) {
+  return infiniteQueryOptions({
+    queryKey: flowQueryKeys.lots(account, criteria),
+    initialPageParam: undefined as JobWorkLotCursor | undefined,
+    maxPages: 5,
+    queryFn: ({ pageParam, signal }) =>
+      listJobWorkLots(criteria, pageParam, signal),
+    getNextPageParam: (page) => page.next ?? undefined,
+  });
+}
+
+export function jobWorkWorkersQuery(account: string | null, company: string) {
+  return queryOptions({
+    queryKey: flowQueryKeys.workers(account, company),
+    queryFn: ({ signal }) => listJobWorkWorkers(company, signal),
+  });
+}
+
+export function jobWorkRejectsQuery(account: string | null, company: string) {
+  return queryOptions({
+    queryKey: flowQueryKeys.rejects(account, company),
+    queryFn: ({ signal }) => listJobWorkRejects(company, signal),
+  });
+}
+
+export function orderRowsQuery(
+  account: string | null,
+  criteria: Omit<OrderRowRegisterQuery, "cursor">,
+) {
+  return infiniteQueryOptions({
+    queryKey: flowQueryKeys.orderRows(account, criteria),
+    initialPageParam: undefined as OrderRowCursor | undefined,
+    maxPages: 5,
+    queryFn: ({ pageParam, signal }) =>
+      listOrderRows(criteria, pageParam, signal),
+    getNextPageParam: (page) => page.next ?? undefined,
+  });
+}
+
+export function trackerQuery(
+  account: string | null,
+  criteria: Omit<TrackerQuery, "cursor">,
+) {
+  return infiniteQueryOptions({
+    queryKey: flowQueryKeys.tracker(account, criteria),
+    initialPageParam: undefined as TrackerCursor | undefined,
+    maxPages: 5,
+    queryFn: ({ pageParam, signal }) =>
+      readTracker(criteria, pageParam, signal),
+    getNextPageParam: (page) => page.next ?? undefined,
+  });
+}
+
+/**
+ * Invalidates all caches touched by a job work, return, reject, order or
+ * delivery write.
+ */
+export async function invalidateFlowQueries(company?: string) {
+  const account = registerAccountKey(useAuth.getState().user);
+  const datasets = new Set([
+    "job-work-flow",
+    "operations",
+    "orders",
+    "tracker",
+    "overview",
+  ]);
+  await Promise.all([
+    appQueryClient.invalidateQueries({
+      predicate: ({ queryKey: [dataset, owner, firm] }) =>
+        typeof dataset === "string" &&
+        datasets.has(dataset) &&
+        owner === account &&
+        (!company || firm === company),
+    }),
+    appQueryClient.invalidateQueries({
+      queryKey: ["recycle-bin", account],
+    }),
+  ]);
+}

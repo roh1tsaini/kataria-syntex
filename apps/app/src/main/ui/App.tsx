@@ -93,8 +93,8 @@ const ChallansPage = lazyRoute(() =>
 const JobWorkPage = lazyRoute(() =>
   import("@/ui/pages/job-work").then((m) => ({ default: m.JobWorkPage })),
 );
-const AnalysisPage = lazyRoute(() =>
-  import("@/ui/pages/analysis").then((m) => ({ default: m.AnalysisPage })),
+const TrackerPage = lazyRoute(() =>
+  import("@/ui/pages/tracker").then((m) => ({ default: m.TrackerPage })),
 );
 const ColorRecipesPage = lazyRoute(() =>
   import("@/ui/pages/color-recipes").then((m) => ({
@@ -117,7 +117,7 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/downloads": DownloadPage.preload,
   "/challans": ChallansPage.preload,
   "/job-work": JobWorkPage.preload,
-  "/analysis": AnalysisPage.preload,
+  "/tracker": TrackerPage.preload,
   "/color-recipes": ColorRecipesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
@@ -149,14 +149,17 @@ function seedRouteQuery(key: string, account: string) {
     stillCurrent() && useMasters.getState().activeCompanyId === company;
   switch (key) {
     case "/":
-      // The overview's first query needs nothing but the account and company;
-      // its lanes seed themselves from the same response.
+      // Prefetch Home's three urgent order-row lanes directly.
       if (!company) return;
       void import("@/lib/overview-queries")
-        .then(({ overviewInitialQuery }) => {
+        .then(({ homeLaneQuery }) => {
           if (!companyCurrent()) return;
-          return appQueryClient.prefetchQuery(
-            overviewInitialQuery(account, company, ""),
+          return Promise.all(
+            (["to_send", "at_worker", "ready"] as const).map((need) =>
+              appQueryClient.prefetchInfiniteQuery(
+                homeLaneQuery(account, company, need),
+              ),
+            ),
           );
         })
         .catch(() => {});
@@ -193,40 +196,40 @@ function seedRouteQuery(key: string, account: string) {
       return;
     case "/job-work":
       if (!company) return;
-      void import("@/lib/operation-queries")
-        .then(({ operationRegisterQueryOptions }) => {
-          if (!companyCurrent()) return;
-          // Sent and received share one route and either tab can open from a
-          // link, so both registers seed with the page's default criteria:
-          // no search, every date, newest first.
-          const criteria = {
-            company,
-            sort: "date",
-            direction: "desc",
-          } as const;
-          return Promise.all([
-            appQueryClient.prefetchInfiniteQuery(
-              operationRegisterQueryOptions(account, "job_work_send", criteria),
-            ),
-            appQueryClient.prefetchInfiniteQuery(
-              operationRegisterQueryOptions(
-                account,
-                "job_work_receive",
-                criteria,
+      void import("@/lib/job-work-flow-queries")
+        .then(
+          ({ jobWorkLotsQuery, jobWorkRejectsQuery, jobWorkWorkersQuery }) => {
+            if (!companyCurrent()) return;
+            return Promise.all([
+              appQueryClient.prefetchQuery(
+                jobWorkWorkersQuery(account, company),
               ),
-            ),
-          ]);
-        })
+              appQueryClient.prefetchQuery(
+                jobWorkRejectsQuery(account, company),
+              ),
+              appQueryClient.prefetchInfiniteQuery(
+                jobWorkLotsQuery(account, {
+                  company,
+                  state: "out",
+                  unassigned: false,
+                }),
+              ),
+            ]);
+          },
+        )
         .catch(() => {});
       return;
-    case "/analysis":
+    case "/tracker":
       if (!company) return;
-      void import("@/lib/analysis-queries")
-        .then(({ analysisQueryOptions }) => {
+      void import("@/lib/job-work-flow-queries")
+        .then(({ trackerQuery }) => {
           if (!companyCurrent()) return;
-          // The page opens on the worker balance tab, with no search or dates.
-          return appQueryClient.prefetchQuery(
-            analysisQueryOptions(company, { tab: "job_worker" }),
+          return appQueryClient.prefetchInfiniteQuery(
+            trackerQuery(account, {
+              company,
+              tab: "orders",
+              direction: "desc",
+            }),
           );
         })
         .catch(() => {});
@@ -357,7 +360,7 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/orders": <OrdersPage />,
   "/challans": <ChallansPage />,
   "/job-work": <JobWorkPage />,
-  "/analysis": <AnalysisPage />,
+  "/tracker": <TrackerPage />,
   "/color-recipes": <ColorRecipesPage />,
   "/recycle-bin": <RecycleBinPage />,
   "/settings": <SettingsRoute />,

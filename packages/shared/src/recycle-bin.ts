@@ -15,16 +15,15 @@ import { SWATCH_HEX_REGEX } from "./color-recipes";
 /**
  * Every entity the recycle bin can list.
  *
- * Operational entities (`order`, `challan`, `job_work_send`,
- * `job_work_receive`) filter by `criteria.company`. Master entities
- * (`company`, `party`, `quality`, `color`, `tare_item`) and `color_recipe`
- * are shared across firms and list with `companyName: null`.
+ * Operational entities (`order`, `challan`, `job_work`) filter by
+ * `criteria.company`. Master entities (`company`, `party`, `quality`, `color`,
+ * `tare_item`) and `color_recipe` are shared across firms and list with
+ * `companyName: null`.
  */
 export const RECYCLE_BIN_ENTITIES = [
   "order",
   "challan",
-  "job_work_send",
-  "job_work_receive",
+  "job_work",
   "color_recipe",
   "company",
   "party",
@@ -37,8 +36,7 @@ export const RECYCLE_BIN_ENTITIES = [
 export const OPERATIONAL_RECYCLE_BIN_ENTITIES = [
   "order",
   "challan",
-  "job_work_send",
-  "job_work_receive",
+  "job_work",
 ] as const;
 
 export const recycleBinEntitySchema = zEnum(RECYCLE_BIN_ENTITIES);

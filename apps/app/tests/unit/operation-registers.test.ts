@@ -157,7 +157,7 @@ describe("operation register domain helpers", () => {
   test("validates challan input schemas strictly", () => {
     expect(challanSeriesSchema.parse(" dc1 ")).toBe("DC1");
     expect(challanSeriesSchema.safeParse("ß".repeat(16)).success).toBe(false);
-    for (const reserved of ["DC1", "JW1", "JWR"]) {
+    for (const reserved of ["DC1", "JW1", "LOT"]) {
       const badCustom = {
         ...baseChallanSave().fields,
         challanType: "custom" as const,
@@ -276,6 +276,6 @@ describe("operation register domain helpers", () => {
         ],
       }).success,
     ).toBe(true);
-    expect(() => assertSeriesCodeAvailable("RT1")).toThrow(RegisterError);
+    expect(() => assertSeriesCodeAvailable("LOT")).toThrow(RegisterError);
   });
 });

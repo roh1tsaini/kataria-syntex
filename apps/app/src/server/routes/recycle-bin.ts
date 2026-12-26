@@ -73,11 +73,7 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
   }
   const company = companyQuerySchema.safeParse(c.req.query());
   if (!company.success) return apiError(c, "invalid_request", 400);
-  if (
-    entity.data === "challan" ||
-    entity.data === "job_work_send" ||
-    entity.data === "job_work_receive"
-  ) {
+  if (entity.data === "challan" || entity.data === "job_work") {
     await changeOperationDeletion(
       db,
       c.get("auth"),

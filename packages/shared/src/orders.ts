@@ -14,6 +14,7 @@ import {
 } from "zod";
 import type { RefinementCtx, ZodType, output as ZodOutput } from "zod";
 import { hasAtMostThreeDecimals } from "./weight";
+import { orderRowProgressSchema, orderRowStageSchema } from "./job-work-flow";
 
 import {
   ORDER_CREATE_OPERATION_SCOPE,
@@ -134,6 +135,9 @@ export const orderLineRecordSchema = strictObject({
   status: orderStatusSchema,
   statusReason: nullableString,
   statusChangedAt: nullableString,
+  finishedBy: nullableString.optional(),
+  progress: orderRowProgressSchema.optional(),
+  stage: orderRowStageSchema.optional(),
 });
 export const orderProgressSchema = strictObject({
   orderedKg: number().nonnegative(),
@@ -164,7 +168,6 @@ export const orderRecordSchema = strictObject({
   partyId: id,
   partyName: string(),
   deliveryLocationId: nullableString,
-  deliveryLocationName: nullableString,
   deliveryLocationAddress: nullableString,
   notes: nullableString,
   status: orderStatusSchema,
@@ -180,7 +183,6 @@ export type OrderRecord = ZodOutput<typeof orderRecordSchema>;
 export const orderSummarySchema = strictObject({
   totalMatching: number().int().nonnegative(),
   openCount: number().int().nonnegative(),
-  inProgressCount: number().int().nonnegative(),
   completedCount: number().int().nonnegative(),
   cancelledCount: number().int().nonnegative(),
 });

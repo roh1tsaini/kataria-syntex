@@ -214,9 +214,9 @@ function OrderLineInputs({
         label="Color"
         value={line.colorId}
         options={colorOptions}
-        placeholder="Undyed"
+        placeholder="Choose color"
         optional
-        clearLabel="Undyed"
+        clearLabel="None"
         onChange={(colorId) =>
           onChange({
             colorId,
@@ -321,9 +321,9 @@ const OrderLineRow = memo(function OrderLineRow({
           hideLabel
           value={line.colorId}
           options={colorOptions}
-          placeholder="Undyed"
+          placeholder="Choose color"
           optional
-          clearLabel="Undyed"
+          clearLabel="None"
           onChange={(colorId) =>
             patch(line.key, {
               colorId,
@@ -542,12 +542,11 @@ export function OrderForm({
     if (
       savedOrder?.deliveryLocationId &&
       !options.some((item) => item.id === savedOrder.deliveryLocationId) &&
-      (savedOrder.deliveryLocationName || savedOrder.deliveryLocationAddress)
+      savedOrder.deliveryLocationAddress
     ) {
       options.unshift({
         id: savedOrder.deliveryLocationId,
-        title: savedOrder.deliveryLocationName || "Saved address",
-        address: savedOrder.deliveryLocationAddress || "",
+        address: savedOrder.deliveryLocationAddress,
       });
     }
     return options;
@@ -1003,7 +1002,7 @@ export function OrderForm({
                 {duplicates
                   .map(
                     (match) =>
-                      `${formatOrderNumber(match.orderNumber)} · ${match.denier} · ${match.colorName || "Undyed"}`,
+                      `${formatOrderNumber(match.orderNumber)} · ${match.denier}${match.colorName ? ` · ${match.colorName}` : ""}`,
                   )
                   .join(", ")}
                 . You can still save.
@@ -1041,7 +1040,7 @@ export function OrderForm({
                                 ? (colorNames.get(line.colorId) ??
                                   line.colorName ??
                                   "Color")
-                                : "Undyed",
+                                : "-",
                               line.cones.trim() && `${line.cones.trim()} cones`,
                               line.jobWorkerName
                                 ? `Job worker: ${line.jobWorkerName}`

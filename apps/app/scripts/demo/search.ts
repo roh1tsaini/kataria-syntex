@@ -11,6 +11,7 @@ import {
 import type { createDemoRecords } from "./content/records.ts";
 import type { demoOrdersApi } from "./orders.ts";
 import type { demoOperationRegisters } from "./operation-registers.ts";
+import type { createDemoJobWorkFlow } from "./job-work-flow.ts";
 
 const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
   delivery: "Delivery",
@@ -21,10 +22,12 @@ export function demoSearchApi({
   data,
   orders,
   operations,
+  flow,
 }: {
   data: ReturnType<typeof createDemoRecords>;
   orders: ReturnType<typeof demoOrdersApi>;
   operations: ReturnType<typeof demoOperationRegisters>;
+  flow?: ReturnType<typeof createDemoJobWorkFlow>;
 }) {
   const app = new Hono();
   app.get("/", (c) => {
@@ -93,7 +96,6 @@ export function demoSearchApi({
               r.seriesCode,
               r.financialYear,
               r.partyName,
-              r.deliveryLocationTitle,
               r.deliveryLocationLabel,
               r.customHeading,
               r.remarks,
@@ -122,83 +124,7 @@ export function demoSearchApi({
         }));
     }
     if (company && allowed("job_work")) {
-      const sends = operations
-        .listActiveRecords("job_work_send", company)
-        .filter(
-          (r) =>
-            numberMatch(r.sendNo) ||
-            match(
-              r.sendNo,
-              r.financialYear,
-              r.jobWorkerName,
-              r.orderNo,
-              r.remarks,
-              r.dueDate,
-            ) ||
-            r.rows.some(
-              (row) =>
-                numberMatch(row.boxNo) ||
-                match(row.boxNo, row.lotNo, row.denier, row.colorLabel),
-            ),
-        )
-        .map((r) => ({
-          id: r.id,
-          date: r.date,
-          hit: {
-            id: r.id,
-            category: "job_work" as const,
-            title: r.sendNo,
-            subtitle:
-              [r.jobWorkerName, r.date].filter(Boolean).join(" · ") ||
-              undefined,
-            badge:
-              r.pendingStatus === "completed"
-                ? "Received"
-                : r.pendingStatus === "partial"
-                  ? "Partial"
-                  : "Pending",
-            href: `/job-work?task=view:${r.id}`,
-          },
-        }));
-      const receives = operations
-        .listActiveRecords("job_work_receive", company)
-        .filter(
-          (r) =>
-            numberMatch(r.receiveNo) ||
-            match(
-              r.receiveNo,
-              r.financialYear,
-              r.jobWorkerName,
-              r.workerChallanNo,
-              r.orderNo,
-              r.remarks,
-            ) ||
-            r.rows.some(
-              (row) =>
-                numberMatch(row.boxNo) ||
-                match(row.boxNo, row.lotNo, row.denier, row.colorLabel),
-            ),
-        )
-        .map((r) => ({
-          id: r.id,
-          date: r.date,
-          hit: {
-            id: r.id,
-            category: "job_work" as const,
-            title: r.receiveNo,
-            subtitle:
-              [r.jobWorkerName, r.date].filter(Boolean).join(" · ") ||
-              undefined,
-            badge: "Received",
-            href: `/job-work?task=view:${r.id}`,
-          },
-        }));
-      result.job_work = [...sends, ...receives]
-        .sort(
-          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
-        )
-        .slice(0, 6)
-        .map((row) => row.hit);
+      result.job_work = (flow?.searchHits(company, q) ?? []).slice(0, 6);
     }
     if (allowed("masters")) {
       const badgeFor = {
@@ -227,7 +153,7 @@ export function demoSearchApi({
                 master.name,
                 master.gstin,
                 master.mobile,
-                ...master.locations.flatMap((row) => [row.title, row.address]),
+                ...master.locations.map((row) => row.address),
               ];
             case "color":
               return [master.name];

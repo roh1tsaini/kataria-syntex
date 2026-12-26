@@ -95,24 +95,12 @@ for (const theme of ["light", "dark"] as const) {
     await form.getByRole("button", { name: "Save order", exact: true }).click();
     const detail = page.locator('[data-work-page="order-details"]');
     await expect(detail).toBeVisible();
-    const firstItem = isMobile
-      ? detail.locator(".job-batch").nth(0)
-      : detail.locator(".order-details-items-table tbody tr").nth(0);
-    const secondItem = isMobile
-      ? detail.locator(".job-batch").nth(1)
-      : detail.locator(".order-details-items-table tbody tr").nth(1);
-    if (isMobile) {
-      await expect(firstItem).toContainText("Job worker");
-      await expect(firstItem).toContainText("Surat Dye Works");
-      await expect(secondItem).toContainText("Job worker");
-      await expect(secondItem).toContainText("Not set");
-    } else {
-      await expect(
-        detail.locator(".order-details-items-table thead"),
-      ).toContainText("Job worker");
-      await expect(firstItem).toContainText("Surat Dye Works");
-      await expect(secondItem).toContainText("Not set");
-    }
+    const firstItem = detail.locator(".order-detail-row-card").nth(0);
+    const secondItem = detail.locator(".order-detail-row-card").nth(1);
+    await expect(firstItem).toContainText("Surat Dye Works");
+    await expect(secondItem).not.toContainText("Surat Dye Works");
+    await expect(secondItem).not.toContainText("No job worker");
+    await expect(secondItem).not.toContainText("Not set");
     const more = (name: string) =>
       page
         .getByRole("menuitem", { name, exact: true })
@@ -152,10 +140,8 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(detail).toBeVisible();
-    await expect(
-      isMobile
-        ? detail.locator(".job-batch").nth(1)
-        : detail.locator(".order-details-items-table tbody tr").nth(1),
-    ).toContainText("Om Lace Works");
+    await expect(detail.locator(".order-detail-row-card").nth(1)).toContainText(
+      "Om Lace Works",
+    );
   });
 }

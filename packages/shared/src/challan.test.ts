@@ -5,13 +5,6 @@ import {
   challanRecordSchema,
   challanRegisterCriteriaSchema,
   challanSeriesSettingInputSchema,
-  draftToJobWorkSendFields,
-  jobWorkReceiveFieldsSchema,
-  jobWorkReceiveRowSchema,
-  jobWorkReceiveRecordSchema,
-  jobWorkSendCloseSchema,
-  jobWorkSendFieldsSchema,
-  jobWorkSendRecordSchema,
 } from "./challan";
 import {
   CHALLAN_SERIES,
@@ -22,7 +15,6 @@ import {
   MAX_SERIES_SUFFIX_LENGTH,
   challanRowWeights,
   challanTareBreakdown,
-  directRowWeights,
   formatOperationNumber,
   boxWeights,
 } from "./challan-core";
@@ -61,40 +53,6 @@ const looseChallanRow = {
   lotNo: "L1",
 };
 
-const sendRow = { ...challanRow };
-
-const send = {
-  companyId: "company",
-  date: "2026-01-02",
-  jobWorkerId: "worker",
-  jobWorkerName: "Worker",
-  rows: [sendRow],
-};
-
-const receiveRow = {
-  key: "row1",
-  boxNo: "BOX-1",
-  lotNo: "L1",
-  denier: "30",
-  colorId: null,
-  colorLabel: "",
-  bags: "1",
-  cones: "5",
-  grossKg: "10",
-  baseTareKg: "",
-  lessKg: null as string | null,
-  isReject: false,
-  rejectNote: "",
-};
-
-const receive = {
-  companyId: "company",
-  date: "2026-01-02",
-  jobWorkerId: "worker",
-  jobWorkerName: "Worker",
-  rows: [receiveRow],
-};
-
 describe("challan and job work links", () => {
   test("only delivery and custom challan types exist", () => {
     expect(CHALLAN_SERIES).toEqual({ delivery: "DC1", custom: "CH1" });
@@ -104,7 +62,6 @@ describe("challan and job work links", () => {
     });
     expect(JOB_WORK_SERIES_LABELS).toEqual({
       send: "Job Work Challan",
-      receive: "Job Work Receive",
     });
     expect(
       challanFieldsSchema.safeParse({
@@ -162,13 +119,13 @@ describe("challan and job work links", () => {
     expect(
       challanFieldsSchema.safeParse({
         ...custom,
-        orderId: "order-1",
+        rows: [{ ...looseChallanRow, orderId: "order-1" }],
       }).success,
     ).toBe(false);
     expect(
       challanFieldsSchema.safeParse({
         ...custom,
-        orderNo: "ORD-7",
+        rows: [{ ...looseChallanRow, lotId: "lot-1" }],
       }).success,
     ).toBe(false);
     const parsed = challanFieldsSchema.parse({
@@ -177,12 +134,13 @@ describe("challan and job work links", () => {
     });
     const firstRow = parsed.rows[0];
     expect(firstRow && "boxId" in firstRow).toBe(false);
-    expect(parsed.orderId).toBeNull();
-    expect(parsed.orderNo).toBe("");
+    expect(firstRow?.orderId).toBeNull();
+    expect(firstRow?.orderLineId).toBeNull();
+    expect(firstRow?.lotId).toBeNull();
   });
 
   test("a custom challan never takes a job-work or built-in series, but may use BOX", () => {
-    for (const seriesCode of ["JW1", "JWR", "DC1"]) {
+    for (const seriesCode of ["JW1", "DC1"]) {
       expect(
         challanFieldsSchema.safeParse({
           ...challan,
@@ -250,7 +208,7 @@ describe("challan and job work links", () => {
         terms: "1. Please do not mix lots.",
       }).success,
     ).toBe(true);
-    for (const series of ["DC1", "JW1", "CH1", "JWR"]) {
+    for (const series of ["DC1", "JW1", "CH1"]) {
       expect(
         challanSeriesSettingInputSchema.safeParse({
           series,
@@ -400,23 +358,6 @@ describe("challan and job work links", () => {
         challanNo: number,
       }).challanNo,
     ).toBe(number);
-    expect(
-      jobWorkSendRecordSchema.parse({
-        ...send,
-        ...recordBase,
-        sendNo: number,
-      }).sendNo,
-    ).toBe(number);
-    const receiveRecord = jobWorkReceiveRecordSchema.parse({
-      ...receive,
-      ...recordBase,
-      receiveNo: number,
-      sendLinks: [{ sendId: "send-1", sendNo: number }],
-      totalGoodKg: 10,
-      totalRejectKg: 0,
-    });
-    expect(receiveRecord.receiveNo).toBe(number);
-    expect(receiveRecord.sendLinks[0]?.sendNo).toBe(number);
   });
 
   test("old stored records with removed fields still parse", () => {
@@ -455,8 +396,8 @@ describe("challan and job work links", () => {
       totalBags: 1,
     });
     expect(legacy.challanNo).toBe("DC1-1");
-    expect(legacy.orderId).toBe("order-1");
-    expect(legacy.orderNo).toBe("ORD-7");
+    expect("orderId" in legacy).toBe(false);
+    expect("orderNo" in legacy).toBe(false);
     expect("brokerId" in legacy).toBe(false);
     expect("broker" in legacy).toBe(false);
     expect("buyersOrderNo" in legacy).toBe(false);
@@ -466,25 +407,6 @@ describe("challan and job work links", () => {
     expect("through" in legacy).toBe(false);
     expect("vehicleNo" in legacy).toBe(false);
     expect("ewayBillNo" in legacy).toBe(false);
-
-    const legacySend = jobWorkSendRecordSchema.parse({
-      ...send,
-      vehicleNo: "GJ-05-AB-1234",
-      id: "send-1",
-      revision: 1,
-      updatedAt: "2026-01-02T00:00:00.000Z",
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 0.5,
-      totalNetKg: 9.5,
-      sendNo: "JW1-1",
-      financialYear: "FY 2026-27",
-      reason: "",
-      totalRows: 1,
-      totalBags: 1,
-    });
-    expect(legacySend.sendNo).toBe("JW1-1");
-    expect("vehicleNo" in legacySend).toBe(false);
   });
 });
 
@@ -681,253 +603,5 @@ describe("challan tare formula", () => {
         rows: [{ ...looseRow, grossKg: "2.201" }],
       }).success,
     ).toBe(true);
-  });
-});
-
-describe("job work send", () => {
-  test("defaults its optional links and header fields", () => {
-    const parsed = jobWorkSendFieldsSchema.parse(send);
-    expect(parsed.dueDate).toBeNull();
-    expect(parsed.orderId).toBeNull();
-    expect(parsed.orderNo).toBe("");
-    expect(parsed.deliveryLocationId).toBeNull();
-    expect(parsed.deliveryLocationLabel).toBe("");
-    expect(parsed.closedManually).toBe(false);
-  });
-
-  test("keeps a chosen delivery address and carries it from a draft", () => {
-    const parsed = jobWorkSendFieldsSchema.parse({
-      ...send,
-      deliveryLocationId: "loc-1",
-      deliveryLocationLabel: "Unit 1",
-    });
-    expect(parsed.deliveryLocationId).toBe("loc-1");
-    expect(parsed.deliveryLocationLabel).toBe("Unit 1");
-    const draft = challanDraftRecordSchema.parse({
-      companyId: "company",
-      challanType: "job_work_send",
-      date: "2026-01-02",
-      jobWorkerId: "worker",
-      jobWorkerName: "Worker",
-      deliveryLocationId: "loc-1",
-      deliveryLocationLabel: "Unit 1",
-      rows: [sendRow],
-      id: "draft-1",
-      revision: 1,
-      createdAt: "2026-01-02T00:00:00.000Z",
-      updatedAt: "2026-01-02T00:00:00.000Z",
-    });
-    const fields = draftToJobWorkSendFields(draft);
-    expect(fields.deliveryLocationId).toBe("loc-1");
-    expect(fields.deliveryLocationLabel).toBe("Unit 1");
-  });
-
-  test("a row needs a lot or box number and a denier", () => {
-    expect(
-      jobWorkSendFieldsSchema.safeParse({
-        ...send,
-        rows: [{ ...sendRow, lotNo: "", boxNo: "" }],
-      }).success,
-    ).toBe(false);
-    expect(
-      jobWorkSendFieldsSchema.safeParse({
-        ...send,
-        rows: [{ ...sendRow, lotNo: "L1" }],
-      }).success,
-    ).toBe(true);
-  });
-
-  test("rejects duplicate keys and zero net weight", () => {
-    expect(
-      jobWorkSendFieldsSchema.safeParse({
-        ...send,
-        rows: [sendRow, sendRow],
-      }).success,
-    ).toBe(false);
-    expect(
-      jobWorkSendFieldsSchema.safeParse({
-        ...send,
-        rows: [{ ...sendRow, grossKg: "0.5", lessKg: "0.5" }],
-      }).success,
-    ).toBe(false);
-  });
-
-  test("a send row stores only gross and direct less weights", () => {
-    const parsed = jobWorkSendFieldsSchema.parse({
-      ...send,
-      rows: [{ ...sendRow, baseTareKg: "1" }],
-    });
-    expect(parsed.rows[0] && "baseTareKg" in parsed.rows[0]).toBe(false);
-    expect(parsed.rows[0]?.lessKg).toBe("0.5");
-  });
-
-  test("reads direct weights with a blank less as zero", () => {
-    expect(directRowWeights("10", "")).toEqual({
-      grossKg: 10,
-      lessKg: 0,
-      netKg: 10,
-    });
-    expect(directRowWeights("10", "0.5")).toEqual({
-      grossKg: 10,
-      lessKg: 0.5,
-      netKg: 9.5,
-    });
-  });
-
-  test("closing a send asks for a revision and a flag", () => {
-    expect(jobWorkSendCloseSchema.parse({ revision: 2, closed: true })).toEqual(
-      {
-        revision: 2,
-        closed: true,
-      },
-    );
-  });
-
-  test("reads a saved send with its totals and derived pending state", () => {
-    const parsed = jobWorkSendRecordSchema.parse({
-      ...send,
-      dueDate: null,
-      orderId: null,
-      orderNo: "",
-      remarks: "",
-      closedManually: false,
-      id: "send-1",
-      revision: 1,
-      updatedAt: "2026-01-02T00:00:00.000Z",
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 0.5,
-      totalNetKg: 9.5,
-      sendNo: "JW1-1",
-      financialYear: "FY 2026-27",
-      reason: "",
-      totalRows: 1,
-      totalBags: 1,
-      receivedGoodKg: 9,
-      pendingStatus: "partial",
-    });
-    expect(parsed.pendingStatus).toBe("partial");
-    expect(parsed.totalNetKg).toBe(9.5);
-  });
-});
-
-describe("job work receive", () => {
-  test("defaults tares, links and switches and drops legacy packed flags", () => {
-    const parsed = jobWorkReceiveFieldsSchema.parse({
-      ...receive,
-      alreadyPacked: true,
-      rows: [{ ...receiveRow, cones: "" }],
-    });
-    expect(parsed.sendLinks).toEqual([]);
-    expect(parsed.closeLinkedSends).toBe(false);
-    expect("alreadyPacked" in parsed).toBe(false);
-    expect(parsed.tareItems).toEqual([]);
-    expect(parsed.deliveryLocationId).toBeNull();
-    expect(parsed.deliveryLocationLabel).toBe("");
-  });
-
-  test("keeps a chosen delivery address on a receive", () => {
-    const parsed = jobWorkReceiveFieldsSchema.parse({
-      ...receive,
-      deliveryLocationId: "loc-1",
-      deliveryLocationLabel: "Unit 1",
-    });
-    expect(parsed.deliveryLocationId).toBe("loc-1");
-    expect(parsed.deliveryLocationLabel).toBe("Unit 1");
-  });
-
-  test("a blank direct tare reads as zero and formula tare uses header items", () => {
-    const blank = jobWorkReceiveRowSchema.parse({ ...receiveRow, lessKg: "" });
-    expect(blank.lessKg).toBe("");
-    const tareItems = [
-      {
-        id: "tube-1",
-        label: "Paper tube",
-        weightKg: 0.1,
-        appliesTo: "cone" as const,
-      },
-    ];
-    const row = { ...receiveRow, baseTareKg: "0.2", lessKg: null };
-    expect(
-      jobWorkReceiveFieldsSchema.safeParse({
-        ...receive,
-        tareItems,
-        rows: [row],
-      }).success,
-    ).toBe(true);
-    expect(boxWeights(row, tareItems)).toEqual({
-      grossKg: 10,
-      lessKg: 0.7,
-      netKg: 9.3,
-      cones: 5,
-    });
-  });
-
-  test("the computed net weight must be more than zero", () => {
-    expect(
-      jobWorkReceiveFieldsSchema.safeParse({
-        ...receive,
-        rows: [{ ...receiveRow, grossKg: "0" }],
-      }).success,
-    ).toBe(false);
-  });
-
-  test("applies per-row tare items even with zero cones", () => {
-    const tareItems = [
-      {
-        id: "box-1",
-        label: "Carton",
-        weightKg: 0.3,
-        appliesTo: "row" as const,
-      },
-    ];
-    const row = { ...receiveRow, cones: "", lessKg: null };
-    expect(
-      jobWorkReceiveFieldsSchema.safeParse({
-        ...receive,
-        tareItems,
-        rows: [row],
-      }).success,
-    ).toBe(true);
-    expect(boxWeights(row, tareItems)).toEqual({
-      grossKg: 10,
-      lessKg: 0.3,
-      netKg: 9.7,
-      cones: 0,
-    });
-  });
-
-  test("links each pending send once", () => {
-    expect(
-      jobWorkReceiveFieldsSchema.safeParse({
-        ...receive,
-        sendLinks: [{ sendId: "send-1" }, { sendId: "send-1" }],
-      }).success,
-    ).toBe(false);
-  });
-
-  test("reads a saved receive and strips legacy batch ids", () => {
-    const parsed = jobWorkReceiveRecordSchema.parse({
-      ...receive,
-      alreadyPacked: true,
-      id: "receive-1",
-      revision: 1,
-      updatedAt: "2026-01-02T00:00:00.000Z",
-      totalCones: 5,
-      totalGrossKg: 10,
-      totalLessKg: 0,
-      totalNetKg: 10,
-      receiveNo: "JWR-1",
-      financialYear: "FY 2026-27",
-      reason: "",
-      rows: [{ ...receiveRow, batchId: "batch-1" }],
-      totalRows: 1,
-      totalBags: 1,
-      totalGoodKg: 10,
-      totalRejectKg: 0,
-    });
-    expect(parsed.rows[0]?.boxNo).toBe("BOX-1");
-    expect(parsed.rows[0] && "batchId" in parsed.rows[0]).toBe(false);
-    expect("alreadyPacked" in parsed).toBe(false);
   });
 });

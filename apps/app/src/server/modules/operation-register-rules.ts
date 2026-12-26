@@ -1,11 +1,8 @@
 import type { ApiCode } from "@kataria-syntex/shared/errors";
+import { isReservedSeriesCode } from "@kataria-syntex/shared/flow-core";
+import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
 import { financialYearLabel } from "@kataria-syntex/shared/print-format";
 import {
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/challan";
-import {
-  boxWeights,
   challanRowWeights,
   roundKg3,
 } from "@kataria-syntex/shared/challan-core";
@@ -13,12 +10,7 @@ import type {
   ChallanFields,
   ChallanRecord,
   ChallanSave,
-  JobWorkReceiveRecord,
-  JobWorkReceiveSave,
-  JobWorkSendRecord,
-  JobWorkSendSave,
 } from "@kataria-syntex/shared/challan";
-import type { OperationKind } from "@kataria-syntex/shared/challan-core";
 
 export class RegisterError extends Error {
   constructor(
@@ -29,35 +21,34 @@ export class RegisterError extends Error {
   }
 }
 
-export type OperationRecord =
-  ChallanRecord | JobWorkSendRecord | JobWorkReceiveRecord;
+export type OperationRecord = ChallanRecord | JobWorkRecord;
 
-/** Rejects any custom challan payload that tries to link an order. */
+/** Rejects any custom challan payload that tries to link an order or lot. */
 export function assertCustomChallanStandalone(
-  fields: Pick<ChallanFields, "challanType" | "orderId" | "orderNo">,
+  fields: Pick<ChallanFields, "challanType" | "rows">,
 ) {
   if (
     fields.challanType === "custom" &&
-    ((fields.orderId ?? null) !== null || (fields.orderNo ?? "") !== "")
+    fields.rows.some(
+      (row) =>
+        (row.orderId ?? null) !== null ||
+        (row.orderLineId ?? null) !== null ||
+        (row.lotId ?? null) !== null,
+    )
   ) {
     throw new RegisterError("invalid_request", 400);
   }
 }
 
-const RESERVED_SERIES_CODES = new Set(["RT1"]);
-
 /**
- * RT1 was the removed Return series. Existing legacy records keep their stored
- * series for reading, but no new document or settings row may use it.
+ * Reserved counter codes (`LOT`, `JWBOX`, `DCBOX`) cannot be used as a
+ * challan series code.
  */
 export function assertSeriesCodeAvailable(
   seriesCode: string,
   previousSeriesCode?: string,
 ) {
-  if (
-    RESERVED_SERIES_CODES.has(seriesCode) &&
-    previousSeriesCode !== seriesCode
-  ) {
+  if (isReservedSeriesCode(seriesCode) && previousSeriesCode !== seriesCode) {
     throw new RegisterError("invalid_request", 400);
   }
 }
@@ -93,6 +84,7 @@ export function buildChallanRecord(
     revision: (previous?.revision ?? 0) + 1,
     reason: input.reason.trim(),
     challanNo: number,
+    finishLineIds: input.finishLineIds ?? [],
     totalRows: fields.rows.length,
     totalBags: fields.rows.reduce((total, row) => total + Number(row.bags), 0),
     totalCones: fields.rows.reduce(
@@ -107,85 +99,4 @@ export function buildChallanRecord(
     ),
     totalNetKg: roundKg3(weights.reduce((total, row) => total + row.netKg, 0)),
   };
-}
-
-export function buildJobWorkSendRecord(
-  input: JobWorkSendSave,
-  previous: JobWorkSendRecord | null,
-  id: string,
-  now: string,
-  number: string,
-): JobWorkSendRecord {
-  const fields = input.fields;
-  const weights = fields.rows.map((row) => challanRowWeights(row));
-  return jobWorkSendRecordSchema.parse({
-    ...fields,
-    // Closing has its own action; an ordinary edit keeps the closed state.
-    closedManually: previous?.closedManually ?? fields.closedManually,
-    financialYear: previous?.financialYear || financialYearLabel(fields.date),
-    id,
-    updatedAt: now,
-    revision: (previous?.revision ?? 0) + 1,
-    reason: input.reason.trim(),
-    sendNo: number,
-    totalRows: fields.rows.length,
-    totalBags: fields.rows.reduce((total, row) => total + Number(row.bags), 0),
-    totalCones: fields.rows.reduce(
-      (total, row) => total + Number(row.cones),
-      0,
-    ),
-    totalGrossKg: roundKg3(
-      weights.reduce((total, row) => total + row.grossKg, 0),
-    ),
-    totalLessKg: roundKg3(
-      weights.reduce((total, row) => total + row.lessKg, 0),
-    ),
-    totalNetKg: roundKg3(weights.reduce((total, row) => total + row.netKg, 0)),
-  });
-}
-
-export function buildJobWorkReceiveRecord(
-  input: JobWorkReceiveSave,
-  previous: JobWorkReceiveRecord | null,
-  id: string,
-  now: string,
-  number: string,
-): JobWorkReceiveRecord {
-  const fields = input.fields;
-  const rows = fields.rows;
-  const weights = rows.map((row) => boxWeights(row, fields.tareItems));
-  return jobWorkReceiveRecordSchema.parse({
-    ...fields,
-    rows,
-    financialYear: previous?.financialYear || financialYearLabel(fields.date),
-    id,
-    updatedAt: now,
-    revision: (previous?.revision ?? 0) + 1,
-    reason: input.reason.trim(),
-    receiveNo: number,
-    totalRows: rows.length,
-    totalBags: rows.reduce((total, row) => total + Number(row.bags), 0),
-    totalCones: weights.reduce((total, row) => total + row.cones, 0),
-    totalGoodKg: roundKg3(
-      weights.reduce(
-        (total, row, index) =>
-          rows[index]?.isReject ? total : total + row.netKg,
-        0,
-      ),
-    ),
-    totalRejectKg: roundKg3(
-      weights.reduce(
-        (total, row, index) =>
-          rows[index]?.isReject ? total + row.netKg : total,
-        0,
-      ),
-    ),
-    totalGrossKg: roundKg3(
-      weights.reduce((total, row) => total + row.grossKg, 0),
-    ),
-    totalLessKg: roundKg3(
-      weights.reduce((total, row) => total + row.lessKg, 0),
-    ),
-    totalNetKg: roundKg3(weights.reduce((total, row) => total + row.netKg, 0)),
-  });
 }

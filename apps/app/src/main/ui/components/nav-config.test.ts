@@ -24,26 +24,17 @@ describe("taskTabLabel", () => {
     );
   });
 
-  test("names job work layers by the active tab", () => {
-    expect(taskTabLabel("/job-work", "/job-work?task=new")).toBe("New send");
-    expect(taskTabLabel("/job-work", "/job-work?tab=received&task=new")).toBe(
-      "New receive",
-    );
+  test("names job work layers", () => {
+    expect(taskTabLabel("/job-work", "/job-work?task=new")).toBe("New challan");
     expect(taskTabLabel("/job-work", "/job-work?task=series")).toBe(
       "Challan series",
     );
     expect(taskTabLabel("/job-work", "/job-work?task=view:abc")).toBe(
-      "Job Work Challan",
+      "Job work",
     );
-    expect(
-      taskTabLabel("/job-work", "/job-work?tab=received&task=view:abc"),
-    ).toBe("Job work receive");
     expect(taskTabLabel("/job-work", "/job-work?task=edit:abc")).toBe(
-      "Edit send",
+      "Edit job work",
     );
-    expect(
-      taskTabLabel("/job-work", "/job-work?tab=received&task=edit:abc"),
-    ).toBe("Edit receive");
   });
 
   test("names master form layers", () => {

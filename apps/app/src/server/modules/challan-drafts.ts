@@ -37,7 +37,7 @@ function uniqueDraftRows(fields: ChallanDraftFields): ChallanDraftFields {
 }
 
 function draftKind(fields: Pick<ChallanDraftFields, "challanType">) {
-  return fields.challanType === "job_work_send" ? "job_work_send" : "challan";
+  return fields.challanType === "job_work" ? "job_work" : "challan";
 }
 
 async function lockActiveCompany(tx: Transaction, company: string) {
@@ -83,13 +83,13 @@ function recordFromFields(
 export function listChallanDrafts(
   db: Db,
   company: string,
-  kind?: "challan" | "job_work_send",
+  kind?: "challan" | "job_work",
 ): Promise<ChallanDraftRecord[]> {
   const kindFilter =
-    kind === "job_work_send"
-      ? eq(challanDrafts.challanType, "job_work_send")
+    kind === "job_work"
+      ? eq(challanDrafts.challanType, "job_work")
       : kind === "challan"
-        ? ne(challanDrafts.challanType, "job_work_send")
+        ? ne(challanDrafts.challanType, "job_work")
         : undefined;
   return db
     .select()
@@ -219,7 +219,7 @@ export async function lockDraftForConversion(
   tx: Transaction,
   company: string,
   id: string,
-  kind: "challan" | "job_work_send" | "job_work_receive",
+  kind: "challan" | "job_work",
 ): Promise<ChallanDraftRecord> {
   const [row] = await tx
     .select()
@@ -229,7 +229,7 @@ export async function lockDraftForConversion(
     .for("update");
   if (!row) throw new RegisterError("not_found", 404);
   const draft = decodeDraft(row);
-  if (kind === "job_work_receive" || draftKind(draft) !== kind) {
+  if (draftKind(draft) !== kind) {
     throw new RegisterError("invalid_request", 400);
   }
   return draft;

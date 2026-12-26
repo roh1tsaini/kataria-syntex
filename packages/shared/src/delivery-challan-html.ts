@@ -39,9 +39,10 @@ export type DeliveryChallanRow = {
   /** Packages on a row without a box number; counted in Total Box. */
   bags: number | null;
   cheese: number | null;
-  grossKg: number;
-  lessKg: number;
-  netKg: number;
+  /** Null when the row was not weighed; it prints blank, never zero. */
+  grossKg: number | null;
+  lessKg: number | null;
+  netKg: number | null;
   denier: string;
   color: string;
   lotNo: string;
@@ -63,6 +64,8 @@ export type DeliveryChallanView = {
   rows: DeliveryChallanRow[];
   /** "Original", "Duplicate" and optionally "Triplicate". */
   copies: ChallanCopy[];
+  /** Visually separate consecutive lots with a horizontal rule. */
+  groupByLot?: boolean;
 };
 
 export type DeliveryChallanTotals = {
@@ -92,9 +95,9 @@ export function challanTotals(
   const weights = printable.reduce(
     (sum, row) => ({
       cheese: sum.cheese + (row.cheese ?? 0),
-      grossKg: round3(sum.grossKg + row.grossKg),
-      lessKg: round3(sum.lessKg + row.lessKg),
-      netKg: round3(sum.netKg + row.netKg),
+      grossKg: round3(sum.grossKg + (row.grossKg ?? 0)),
+      lessKg: round3(sum.lessKg + (row.lessKg ?? 0)),
+      netKg: round3(sum.netKg + (row.netKg ?? 0)),
     }),
     { cheese: 0, grossKg: 0, lessKg: 0, netKg: 0 },
   );
@@ -215,13 +218,13 @@ export function paginateChallanRows(
 
 const COLUMNS: { label: string; width: number; className?: string }[] = [
   { label: "Sr.", width: 4 },
-  { label: "Box No.", width: 8 },
-  { label: "Cones", width: 7.5 },
-  { label: "Gross Wt.", width: 9.5, className: "num" },
-  { label: "Tare Wt.", width: 8.5, className: "num" },
-  { label: "Net Wt.", width: 9.5, className: "num" },
-  { label: "Denier", width: 24, className: "text" },
-  { label: "Color", width: 19, className: "text" },
+  { label: "Box No.", width: 7 },
+  { label: "Cones", width: 7 },
+  { label: "Gross Wt.", width: 11.5, className: "num" },
+  { label: "Tare Wt.", width: 10, className: "num" },
+  { label: "Net Wt.", width: 11.5, className: "num" },
+  { label: "Denier", width: 21.5, className: "text" },
+  { label: "Color", width: 17.5, className: "text" },
   { label: "Lot No.", width: 10 },
 ];
 
@@ -276,10 +279,12 @@ function copyPage(
     })
     .join("");
   const body = pageRows
-    .map(
-      (row, index) =>
-        `<tr><td>${firstSr + index}</td><td>${escapeHtml(boxCell(row.boxNo, row.bags))}</td><td>${row.cheese ?? ""}</td><td class="num">${printKg(row.grossKg)}</td><td class="num">${printKg(row.lessKg)}</td><td class="num">${printKg(row.netKg)}</td><td class="text">${escapeHtml(row.denier)}</td><td class="text">${escapeHtml(row.color)}</td><td>${escapeHtml(row.lotNo)}</td></tr>`,
-    )
+    .map((row, index) => {
+      const prev = index > 0 ? pageRows[index - 1] : null;
+      const lotStart =
+        Boolean(view.groupByLot) && prev !== null && prev.lotNo !== row.lotNo;
+      return `<tr${lotStart ? ' class="lot-start"' : ""}><td>${firstSr + index}</td><td>${escapeHtml(boxCell(row.boxNo, row.bags))}</td><td>${row.cheese ?? ""}</td><td class="num">${printKg(row.grossKg)}</td><td class="num">${printKg(row.lessKg)}</td><td class="num">${printKg(row.netKg)}</td><td class="text">${escapeHtml(row.denier)}</td><td class="text">${escapeHtml(row.color)}</td><td>${escapeHtml(row.lotNo)}</td></tr>`;
+    })
     .join("");
   const totalsRows: [string, string, boolean][] = [
     ["Total Box", String(totals.boxes), true],
@@ -319,13 +324,14 @@ const CSS = `@page{size:A5 landscape;margin:0}
 .firm-long{font-size:10pt}
 .firm-address{font-size:5.5pt;line-height:1.3;margin-top:0.6mm}
 .frame{flex:1;min-height:0;display:flex;flex-direction:column;border:0.3mm solid CanvasText;border-radius:0.8mm}
-.party-row{display:grid;grid-template-columns:1fr 30mm;border-bottom:0.25mm solid CanvasText;flex-shrink:0}
+.party-row{display:grid;grid-template-columns:1fr 37mm;border-bottom:0.25mm solid CanvasText;flex-shrink:0}
 .party{padding:1.2mm 1.5mm;min-height:11mm;overflow-wrap:anywhere}
 .party .ms{margin-right:1mm}
 .party-name{font-size:7.5pt}
 .party-address,.party-contact{font-size:6pt;margin-top:0.4mm}
 .number{border-left:0.25mm solid CanvasText;padding:1.2mm 1.5mm;display:grid;grid-template-columns:auto 1fr;gap:0.4mm 1.5mm;align-items:baseline;align-content:start}
-.number b{font-size:8.5pt;text-align:right;overflow-wrap:anywhere}
+.number span{white-space:nowrap}
+.number b{font-size:8pt;text-align:right;white-space:nowrap}
 .number .fy{grid-column:1/-1;text-align:right;font-weight:700;font-size:6pt}
 .extras{display:grid;grid-template-columns:1fr 1fr;margin:0;padding:0.6mm 1.5mm;column-gap:3mm;border-bottom:0.25mm solid CanvasText;font-size:6pt;flex-shrink:0}
 .extras div{display:flex;gap:1mm;min-height:3.3mm;align-items:baseline}
@@ -335,9 +341,10 @@ const CSS = `@page{size:A5 landscape;margin:0}
 .guides{position:absolute;inset:0;pointer-events:none}
 .guides i{position:absolute;top:0;bottom:0;border-left:0.2mm solid CanvasText}
 .lines{width:100%;border-collapse:collapse;table-layout:fixed;font-size:6pt;line-height:2.55mm;position:relative}
-.lines th{font-size:5.5pt;line-height:1.15;font-weight:700;padding:0.6mm 0.3mm;height:6mm;border-bottom:0.4mm solid CanvasText;text-align:center;vertical-align:middle}
-.lines td{padding:0.4mm 0.6mm;text-align:center;vertical-align:top;overflow-wrap:anywhere}
-.lines .num{text-align:right}
+.lines th{font-size:5.2pt;line-height:1.2;font-weight:700;padding:0.6mm 0.8mm;height:6mm;border-bottom:0.4mm solid CanvasText;text-align:center;vertical-align:middle}
+.lines td{padding:0.4mm 0.8mm;text-align:center;vertical-align:top;overflow-wrap:anywhere}
+.lines tr.lot-start td{border-top:0.25mm solid CanvasText}
+.lines .num{text-align:right;white-space:nowrap}
 .lines .text{text-align:left}
 .bottom{display:grid;grid-template-columns:1fr 38mm;border-top:0.25mm solid CanvasText;flex-shrink:0}
 .bottom-left{padding:1mm 1.5mm;display:flex;flex-direction:column;gap:0.8mm;position:relative;min-width:0}

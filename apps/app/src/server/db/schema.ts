@@ -15,6 +15,14 @@ export {
 } from "./operation-registers";
 export { colorRecipes } from "./color-recipes";
 export { orderSequences, orders, orderLines } from "./orders";
+export {
+  jobWorkLots,
+  jobWorkLotOrders,
+  jobWorkReturns,
+  jobWorkRedyes,
+  deliveryLines,
+  orderLineProgress,
+} from "./job-work-flow";
 export { stockOperations } from "./stock-operations";
 export { loginCodes } from "./login-codes";
 export { telegramPendingActions } from "./telegram-admin";
@@ -189,7 +197,6 @@ export const locations = mysqlTable(
     partyId: varchar("party_id", { length: 36 })
       .notNull()
       .references(() => parties.id),
-    title: varchar("title", { length: 120 }).notNull(),
     address: text("address").notNull(),
     position: int("position").notNull().default(0),
   },

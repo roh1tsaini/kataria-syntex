@@ -87,7 +87,6 @@ function partyRecords(
         .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
         .map((location) => ({
           id: location.id,
-          title: location.title,
           address: location.address,
         })),
     }),
@@ -309,7 +308,7 @@ export async function saveMaster(
         const existingById = new Map(
           existingLocations.map((location, position) => [
             location.id,
-            { title: location.title, address: location.address, position },
+            { address: location.address, position },
           ]),
         );
         const submittedIds = new Set(
@@ -334,7 +333,6 @@ export async function saveMaster(
           await tx.insert(locations).values(
             added.map(({ location, position }) => ({
               id: location.id,
-              title: location.title,
               address: location.address,
               position,
               partyId: recordId,
@@ -344,14 +342,12 @@ export async function saveMaster(
           const previous = existingById.get(location.id);
           if (
             previous !== undefined &&
-            (previous.title !== location.title ||
-              previous.address !== location.address ||
+            (previous.address !== location.address ||
               previous.position !== position)
           )
             await tx
               .update(locations)
               .set({
-                title: location.title,
                 address: location.address,
                 position,
               })

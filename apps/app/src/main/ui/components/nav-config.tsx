@@ -44,8 +44,8 @@ export const SECTIONS: NavSection[] = [
         icon: FileSpreadsheet,
       },
       {
-        to: "/analysis",
-        label: "Match & Analysis",
+        to: "/tracker",
+        label: "Tracker",
         icon: BarChart3,
       },
     ],
@@ -110,12 +110,10 @@ export function taskTabLabel(path: string, href: string): string | null {
     if (top.startsWith("draft:")) return "Challan draft";
   }
   if (path === "/job-work") {
-    const received = url.searchParams.get("tab") === "received";
-    if (top === "new") return received ? "New receive" : "New send";
+    if (top === "new") return "New challan";
     if (top === "series") return "Challan series";
-    if (top.startsWith("view:"))
-      return received ? "Job work receive" : "Job Work Challan";
-    if (top.startsWith("edit:")) return received ? "Edit receive" : "Edit send";
+    if (top.startsWith("view:")) return "Job work";
+    if (top.startsWith("edit:")) return "Edit job work";
   }
   if (path === "/masters") {
     if (top === "form") return "Add master";

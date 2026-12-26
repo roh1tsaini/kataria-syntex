@@ -18,10 +18,8 @@ import {
 import type { RecycleItem } from "@kataria-syntex/shared/business";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
 import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
-import {
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/challan";
+import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
+import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import type {
   RecycleBinCriteria,
   RecycleBinCursor,
@@ -171,24 +169,26 @@ function jobWorkBinItem(row: OperationBinRow): RecycleItem | null {
   } catch {
     return null;
   }
-  const record =
-    row.kind === "job_work_send"
-      ? jobWorkSendRecordSchema.safeParse(parsed)
-      : jobWorkReceiveRecordSchema.safeParse(parsed);
-  if (!record.success) return null;
-  const doc = record.data;
-  const number = "sendNo" in doc ? doc.sendNo : doc.receiveNo;
-  return {
-    entity: row.kind === "job_work_send" ? "job_work_send" : "job_work_receive",
-    id: row.id,
-    title: `${number} · ${doc.jobWorkerName}`,
-    description: `${fmtDay(doc.date)} · ${fmtKg(doc.totalNetKg)} kg`,
-    companyName: row.companyName,
-    deletedAt: row.deletedAt,
-    purgeAt: new Date(
-      Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS,
-    ).toISOString(),
-  };
+  if (row.kind === "job_work") {
+    const record = jobWorkRecordSchema.safeParse(parsed);
+    if (!record.success) return null;
+    const doc = record.data;
+    const titleNo = doc.challanNo ?? NO_CHALLAN_LABEL;
+    const kgText =
+      doc.totalNetKg !== null ? ` · ${fmtKg(doc.totalNetKg)} kg` : "";
+    return {
+      entity: "job_work",
+      id: row.id,
+      title: `${titleNo} · ${doc.jobWorkerName}`,
+      description: `${fmtDay(doc.date)}${kgText}`,
+      companyName: row.companyName,
+      deletedAt: row.deletedAt,
+      purgeAt: new Date(
+        Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS,
+      ).toISOString(),
+    };
+  }
+  return null;
 }
 
 export async function listRecycleBinPage(
@@ -238,8 +238,7 @@ export async function listRecycleBinPage(
 
   const opTitleExpr = sql<string>`case
     when ${operationRecords.kind} = 'challan' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.challanNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.partyName')), ''))
-    when ${operationRecords.kind} = 'job_work_send' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.sendNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
-    when ${operationRecords.kind} = 'job_work_receive' then concat(coalesce(json_unquote(json_extract(${operationRecords.data}, '$.receiveNo')), ''), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
+    when ${operationRecords.kind} = 'job_work' then concat(coalesce(nullif(json_unquote(json_extract(${operationRecords.data}, '$.challanNo')), 'null'), 'No challan'), ' · ', coalesce(json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName')), ''))
   end`;
   const opTitleLower = sql<string>`lower(${opTitleExpr})`;
   const opNetKgExpr = sql`json_extract(${operationRecords.data}, '$.totalNetKg')`;
@@ -248,11 +247,7 @@ export async function listRecycleBinPage(
     isNotNull(operationRecords.deletedAt),
     gt(operationRecords.deletedAt, cutoffIso),
     eq(operationRecords.companyId, criteria.company),
-    inArray(operationRecords.kind, [
-      "challan",
-      "job_work_send",
-      "job_work_receive",
-    ]),
+    inArray(operationRecords.kind, ["challan", "job_work"]),
   );
   const opsCriteria = and(
     criteria.deletedAfter
@@ -665,9 +660,7 @@ export async function listRecycleBinPage(
   }
   for (const row of opRows) {
     const item =
-      row.kind === "job_work_send" || row.kind === "job_work_receive"
-        ? jobWorkBinItem(row)
-        : operationBinItem(row);
+      row.kind === "job_work" ? jobWorkBinItem(row) : operationBinItem(row);
     if (item) candidates.push(item);
   }
   for (const row of recipeRows) {

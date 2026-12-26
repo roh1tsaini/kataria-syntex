@@ -153,7 +153,7 @@ export function operationRegisterRoute(kind: "challan") {
       !query.success ||
       (kindQuery !== undefined &&
         kindQuery !== "challan" &&
-        kindQuery !== "job_work_send")
+        kindQuery !== "job_work")
     ) {
       return apiError(c, "invalid_request", 400);
     }

@@ -85,7 +85,7 @@ test("the dropdown lists 12 px to 20 px and applies and persists the chosen size
     await expect(
       page
         .locator(".shell-nav-link")
-        .filter({ hasText: "Match & Analysis" })
+        .filter({ hasText: "Tracker" })
         .locator("span")
         .first(),
     ).toHaveCSS("white-space", "normal");

@@ -156,7 +156,7 @@ test("every register picker offers both directions of every sort key", () => {
   expect(
     declared,
     "the pages declare their sorts in the shared shape",
-  ).toBeGreaterThan(30);
+  ).toBeGreaterThan(25);
 });
 
 test("a declared direction always brings its opposite along", () => {

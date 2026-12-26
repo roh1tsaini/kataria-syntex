@@ -2,11 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { getColumns } from "drizzle-orm";
-import {
-  challanSaveSchema,
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/challan";
+import { challanSaveSchema } from "@kataria-syntex/shared/challan";
 import { OperationError } from "../lib/stock-operation";
 import {
   createColorRecipe,
@@ -558,10 +554,9 @@ describe("TiDB operation register transactions", () => {
         row: { id: "party-1", name: "Shree Textiles" },
       },
       {
-        query: /^select `id`, `title`, `address` from `locations`/,
+        query: /^select `id`, `address` from `locations`/,
         row: {
           id: "loc-1",
-          title: "Gate 2",
           address: "Gate 2, Ring Road, Surat",
         },
       },
@@ -587,6 +582,11 @@ describe("TiDB operation register transactions", () => {
           expect(q).toContain("Shree Textiles");
           expect(q).toContain("Gate 2, Ring Road, Surat");
         },
+      },
+      { query: /^delete from `delivery_lines`/ },
+      { query: /^insert into `delivery_lines`/ },
+      {
+        query: /^select .* from `order_lines`.*for update$/,
       },
       { query: /^update `stock_operations`/ },
       commit,
@@ -1223,6 +1223,8 @@ describe("operation reference validation after master deletion", () => {
         query: /^update `operation_records`/,
         inspect: (query) => expect(query).toContain("`deleted_at` = null"),
       },
+      { query: /^select `order_line_id` from `delivery_lines`/ },
+      { query: /^update `delivery_lines`/ },
       commit,
     ]);
 
@@ -1236,121 +1238,6 @@ describe("operation reference validation after master deletion", () => {
         companyId,
       ),
     ).resolves.toBeUndefined();
-    fixture.done();
-  });
-
-  test("receive detail returns cumulative linked-send and received weights", async () => {
-    const timestamp = "2026-11-26T09:00:00.000Z";
-    const receive = (id: string, netKg: number) =>
-      jobWorkReceiveRecordSchema.parse({
-        companyId,
-        date: "2026-11-26",
-        jobWorkerId: "worker-1",
-        jobWorkerName: "Rainbow Dyeing",
-        sendLinks: [{ sendId: "send-1", sendNo: "JW1-1" }],
-        rows: [
-          {
-            key: "row-1",
-            boxNo: "",
-            lotNo: "LOT-1",
-            denier: "150D/48",
-            colorId: null,
-            colorLabel: "",
-            bags: "1",
-            cones: "5",
-            grossKg: String(netKg),
-            baseTareKg: "",
-            lessKg: null,
-            isReject: false,
-            rejectNote: "",
-          },
-        ],
-        id,
-        receiveNo: `JWR-${id}`,
-        financialYear: "FY 2026-27",
-        reason: "",
-        totalRows: 1,
-        totalBags: 1,
-        totalCones: 5,
-        totalGoodKg: netKg,
-        totalRejectKg: 0,
-        totalGrossKg: netKg,
-        totalLessKg: 0,
-        totalNetKg: netKg,
-        revision: 1,
-        updatedAt: timestamp,
-      });
-    const send = jobWorkSendRecordSchema.parse({
-      companyId,
-      date: "2026-11-26",
-      jobWorkerId: "worker-1",
-      jobWorkerName: "Rainbow Dyeing",
-      rows: [
-        {
-          key: "row-1",
-          boxNo: "",
-          lotNo: "LOT-1",
-          denier: "150D/48",
-          colorId: null,
-          colorLabel: "",
-          bags: "1",
-          cones: "5",
-          grossKg: "100",
-          lessKg: "0",
-        },
-      ],
-      id: "send-1",
-      sendNo: "JW1-1",
-      financialYear: "FY 2026-27",
-      reason: "",
-      totalRows: 1,
-      totalBags: 1,
-      totalCones: 5,
-      totalGrossKg: 100,
-      totalLessKg: 0,
-      totalNetKg: 100,
-      revision: 1,
-      updatedAt: timestamp,
-    });
-    const current = receive("receive-current", 50);
-    const earlier = receive("receive-earlier", 60);
-    const fixture = database([
-      {
-        query: /^select .* from `operation_records`/,
-        row: {
-          id: "receive-current",
-          kind: "job_work_receive",
-          company_id: companyId,
-          date: "2026-11-26",
-          data: JSON.stringify(current),
-          updated_at: timestamp,
-          deleted_at: null,
-        },
-      },
-      {
-        query:
-          /^select `data` from `operation_records`.*`kind` = 'job_work_send'/,
-        row: { data: JSON.stringify(send) },
-      },
-      {
-        query: /^select .* from `operation_records`.*json_contains/,
-        rows: [
-          { id: "receive-earlier", data: JSON.stringify(earlier) },
-          { id: "receive-current", data: JSON.stringify(current) },
-        ],
-      },
-    ]);
-
-    const detail = await getOperationRecordDetail(
-      fixture.db,
-      "job_work_receive",
-      companyId,
-      "receive-current",
-    );
-    expect(detail).toMatchObject({
-      linkedSendSentKg: 100,
-      linkedSendCumulativeReceivedKg: 110,
-    });
     fixture.done();
   });
 });

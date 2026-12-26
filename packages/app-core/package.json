@@ -16,6 +16,7 @@
     "./errors": "./src/errors.ts",
     "./format-date": "./src/format-date.ts",
     "./id": "./src/id.ts",
+    "./job-work-flow": "./src/job-work-flow.ts",
     "./network": "./src/network.ts",
     "./offline/core": "./src/offline/core.ts",
     "./offline/sync-state": "./src/offline/sync-state.ts",

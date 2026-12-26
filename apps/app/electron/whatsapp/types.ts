@@ -124,7 +124,7 @@ export type WhatsAppMenuIconName =
   | "orders"
   | "job-work"
   | "challans"
-  | "analysis"
+  | "tracker"
   | "color-recipes"
   | "masters"
   | "recycle-bin"

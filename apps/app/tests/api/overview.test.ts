@@ -43,10 +43,10 @@ function fullAccessTransport() {
     const q = body.query;
     queries.push(q);
     if (q.includes("from `sessions`")) return sessionReply();
-    if (q.includes("from `orders`")) {
+    if (q.includes("from `order_lines`")) {
       return q.includes("count(*)")
-        ? tidbResponse(["count"], [[0]])
-        : tidbResponse(["id"], []);
+        ? tidbResponse(["count", "pendingKg"], [[0, 0]])
+        : tidbResponse(["lineId"], []);
     }
     if (q.includes("from `operation_records`") && q.includes("count(*)")) {
       return tidbResponse(["count", "netKg"], [[0, 0]]);
@@ -86,19 +86,22 @@ describe("overview HTTP route", () => {
     expect(parsed.allowed).toEqual({
       orders: true,
       job_work: true,
+      ready: true,
       challans: true,
     });
     expect(parsed.summary).toEqual({
       ordersCount: 0,
       jobWorkCount: 0,
       jobWorkPendingKg: 0,
+      readyCount: 0,
       challansCount: 0,
       challansNetKg: 0,
     });
     expect(parsed.orders?.items).toEqual([]);
-    expect(parsed.job_work?.records).toEqual([]);
+    expect(parsed.job_work?.items).toEqual([]);
+    expect(parsed.ready?.items).toEqual([]);
     expect(parsed.challans?.records).toEqual([]);
-    expect(queries.some((q) => q.includes("from `orders`"))).toBe(true);
+    expect(queries.some((q) => q.includes("from `order_lines`"))).toBe(true);
     const challanQueries = queries.filter((q) =>
       q.includes("`operation_records`.`kind` = 'challan'"),
     );

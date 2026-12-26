@@ -17,7 +17,6 @@ import type {
   ServerSearchCategory,
 } from "@kataria-syntex/shared/search-core";
 import type { ChallanRecord } from "@kataria-syntex/shared/challan";
-import { jobWorkSendRecordSchema } from "@kataria-syntex/shared/challan";
 import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   colors,
@@ -30,11 +29,9 @@ import {
 } from "../db/schema";
 import { orders, orderLines } from "../db/orders";
 import type { Database } from "../lib/db";
-import { hydrateJobWorkSends } from "./job-work";
 
 const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   open: "Open",
-  in_progress: "In progress",
   completed: "Completed",
   cancelled: "Cancelled",
 };
@@ -159,89 +156,51 @@ export async function searchWorkspaceData(db: Database, query: Query) {
               id: operationRecords.id,
               kind: operationRecords.kind,
               date: operationRecords.date,
-              data: operationRecords.data,
-              // Only the hit title and subtitle fields travel as scalars;
-              // the send badge needs the full record to derive pending status.
-              sendNo: sql<
+              challanNo: sql<
                 string | null
-              >`json_unquote(json_extract(${operationRecords.data}, '$.sendNo'))`,
-              receiveNo: sql<
-                string | null
-              >`json_unquote(json_extract(${operationRecords.data}, '$.receiveNo'))`,
+              >`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
+              makeChallan: sql<
+                number | null
+              >`cast(json_extract(${operationRecords.data}, '$.makeChallan') as signed)`,
               jobWorkerName: sql<
                 string | null
               >`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
-              orderNo: sql<
-                string | null
-              >`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
             })
             .from(operationRecords)
             .where(
               and(
-                inArray(operationRecords.kind, [
-                  "job_work_send",
-                  "job_work_receive",
-                ]),
+                eq(operationRecords.kind, "job_work"),
                 eq(operationRecords.companyId, query.company ?? ""),
                 isNull(operationRecords.deletedAt),
                 or(
-                  compactOrLike(recordField("$.sendNo")),
-                  compactOrLike(recordField("$.receiveNo")),
-                  like(recordField("$.workerChallanNo")),
+                  compactOrLike(recordField("$.challanNo")),
                   like(recordField("$.jobWorkerName")),
-                  like(recordField("$.orderNo")),
                   like(recordField("$.financialYear")),
                   like(recordField("$.remarks")),
-                  compactOrLike(rowBoxNumbers),
-                  like(rowLots),
-                  like(rowDeniers),
-                  like(rowColors),
+                  like(jsonList("$.lots[*].lotNo")),
+                  like(jsonList("$.lots[*].denier")),
+                  like(jsonList("$.lots[*].colorLabel")),
+                  compactOrLike(jsonList("$.lots[*].boxes[*].boxNo")),
                 ),
               ),
             )
             .orderBy(desc(operationRecords.date), desc(operationRecords.id))
             .limit(6);
-          // Pendings status is derived, never stored; hydrate sends so the
-          // badge reads the same split the register and overview use.
-          const sendRows = rows.filter((row) => row.kind === "job_work_send");
-          const parsedSends = sendRows.flatMap((row) => {
-            try {
-              const parsed = jobWorkSendRecordSchema.safeParse(
-                JSON.parse(row.data),
-              );
-              return parsed.success ? [parsed.data] : [];
-            } catch {
-              return [];
-            }
-          });
-          const hydratedSends = await hydrateJobWorkSends(db, parsedSends);
-          const statusById = new Map(
-            hydratedSends.map((send) => [send.id, send] as const),
-          );
           return rows.map((row) => {
-            const sent = row.kind === "job_work_send";
-            const hydrated = sent ? statusById.get(row.id) : undefined;
-            const badge = sent
-              ? hydrated?.closedManually
-                ? "Closed"
-                : hydrated?.pendingStatus === "partial"
-                  ? "Partial"
-                  : hydrated?.pendingStatus === "completed"
-                    ? "Received"
-                    : "Pending"
-              : "Received";
+            const noChallan =
+              row.makeChallan === 0 ||
+              !row.challanNo ||
+              row.challanNo === "null";
             return {
               id: row.id,
               category: "job_work",
-              title: (sent ? row.sendNo : row.receiveNo) || "Job work entry",
+              title: noChallan ? "No challan" : (row.challanNo ?? "Job work"),
               subtitle:
-                [row.jobWorkerName, row.orderNo, fmtDay(row.date)]
+                [row.jobWorkerName, fmtDay(row.date)]
                   .filter(Boolean)
                   .join(" \u00b7 ") || undefined,
-              badge,
-              href: sent
-                ? `/job-work?tab=sent&record=${row.id}`
-                : `/job-work?tab=received&record=${row.id}`,
+              badge: noChallan ? "No challan" : "Job work",
+              href: `/job-work?task=view:${row.id}`,
             };
           });
         })()
@@ -278,7 +237,6 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                   like(recordField("$.seriesCode")),
                   like(recordField("$.financialYear")),
                   like(recordField("$.partyName")),
-                  like(recordField("$.deliveryLocationTitle")),
                   like(recordField("$.deliveryLocationLabel")),
                   like(recordField("$.customHeading")),
                   like(recordField("$.remarks")),
@@ -338,10 +296,7 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                         .where(
                           and(
                             eq(locations.partyId, parties.id),
-                            or(
-                              wordLike(locations.title, word),
-                              wordLike(locations.address, word),
-                            ),
+                            wordLike(locations.address, word),
                           ),
                         ),
                     ),

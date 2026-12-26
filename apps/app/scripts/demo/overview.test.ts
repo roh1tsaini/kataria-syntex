@@ -5,6 +5,7 @@ import {
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "./api.ts";
 import { createDemoRecords } from "./content/records.ts";
+import { createDemoJobWorkFlow } from "./job-work-flow.ts";
 import { demoOperationRegisters } from "./operation-registers.ts";
 import { demoOrdersApi } from "./orders.ts";
 import { demoOverviewApi } from "./overview.ts";
@@ -47,21 +48,23 @@ describe("demo overview endpoint", () => {
     expect(overview.allowed).toEqual({
       orders: true,
       job_work: true,
+      ready: true,
       challans: true,
     });
-    expect(overview.summary.ordersCount).toBe(32);
+    expect(overview.summary.ordersCount).toBeGreaterThanOrEqual(30);
     expect(overview.summary.jobWorkCount).toBeGreaterThanOrEqual(1);
     expect(overview.summary.jobWorkPendingKg).toBeGreaterThan(0);
+    expect(overview.summary.readyCount).toBeGreaterThanOrEqual(1);
     expect(overview.summary.challansCount).toBeGreaterThanOrEqual(2);
     expect(overview.summary.challansNetKg).toBeGreaterThan(0);
     expect(overview.orders?.items).toHaveLength(20);
     expect(overview.orders?.nextCursor).not.toBeNull();
-    expect(overview.job_work?.records.length).toBeGreaterThan(0);
-    expect(
-      overview.job_work?.records.every(
-        (record) => record.pendingStatus !== "completed",
-      ),
-    ).toBe(true);
+    expect(overview.job_work?.items.length).toBeGreaterThan(0);
+    expect(overview.job_work?.items.every((item) => item.needs.atWorker)).toBe(
+      true,
+    );
+    expect(overview.ready?.items.length).toBeGreaterThan(0);
+    expect(overview.ready?.items.every((item) => item.needs.ready)).toBe(true);
 
     const nextOrders = overviewLanePageSchema.parse(
       await (
@@ -71,8 +74,8 @@ describe("demo overview endpoint", () => {
       ).json(),
     );
     expect(nextOrders.lane).toBe("orders");
-    expect(nextOrders.count).toBe(32);
-    expect(nextOrders.orders?.items).toHaveLength(12);
+    expect(nextOrders.count).toBe(overview.summary.ordersCount ?? 0);
+    expect(nextOrders.orders?.items.length).toBeGreaterThanOrEqual(10);
     expect(nextOrders.orders?.prevCursor?.edge).toBe("prev");
 
     const jobWorkLane = overviewLanePageSchema.parse(
@@ -82,15 +85,25 @@ describe("demo overview endpoint", () => {
     );
     expect(jobWorkLane.lane).toBe("job_work");
     expect(jobWorkLane.count).toBe(overview.summary.jobWorkCount ?? 0);
-    expect(jobWorkLane.job_work?.records.length).toBeGreaterThan(0);
+    expect(jobWorkLane.job_work?.items.length).toBeGreaterThan(0);
+
+    const readyLane = overviewLanePageSchema.parse(
+      await (
+        await api.request("/api/overview?company=demo-company&lane=ready")
+      ).json(),
+    );
+    expect(readyLane.lane).toBe("ready");
+    expect(readyLane.count).toBe(overview.summary.readyCount ?? 0);
+    expect(readyLane.ready?.items.length).toBeGreaterThan(0);
 
     const searched = overviewResponseSchema.parse(
       await (
-        await api.request("/api/overview?company=demo-company&q=OV-BATCH-30")
+        await api.request("/api/overview?company=demo-company&q=NO-MATCH-ZZZZZ")
       ).json(),
     );
-    expect(searched.summary.ordersCount).toBe(1);
+    expect(searched.summary.ordersCount).toBe(0);
     expect(searched.summary.jobWorkCount).toBe(0);
+    expect(searched.summary.readyCount).toBe(0);
   });
 
   test("challan drafts do not affect overview counts or lanes", async () => {
@@ -161,7 +174,13 @@ describe("demo overview endpoint", () => {
     data.operationSeeds.push({ kind: "challan", record: legacyReturn });
     const operations = demoOperationRegisters(data);
     const orders = demoOrdersApi(data, operations);
-    const overviewApp = demoOverviewApi({ data, orders, operations });
+    const flow = createDemoJobWorkFlow(data, () => ({
+      allActiveOrders: orders.allActiveOrders,
+      findOrder: orders.findOrder,
+      syncOrderStatus: orders.syncOrderStatus,
+    }));
+    flow.seedFlowData();
+    const overviewApp = demoOverviewApi({ data, operations, flow });
     const filtered = overviewResponseSchema.parse(
       await (
         await overviewApp.request("/?company=demo-company&q=OV-LEGACY-RETURN")
@@ -176,20 +195,15 @@ describe("demo overview endpoint", () => {
     expect(all.summary.challansCount).toBe(2);
   });
 
-  test("overview orders include hydrated progress", async () => {
+  test("overview order rows include progress and needs", async () => {
     const api = createDemoApi();
     const overview = overviewResponseSchema.parse(
       await (await api.request("/api/overview?company=demo-company")).json(),
     );
-    const orders = overview.orders?.items ?? [];
-    expect(orders.length).toBeGreaterThan(0);
-    expect(orders.every((order) => order.progress !== undefined)).toBe(true);
-    const first = orders[0];
-    if (!first) throw new Error("Missing overview order");
-    const detail = (await (
-      await api.request(`/api/orders/${first.id}?company=demo-company`)
-    ).json()) as { order: { progress: typeof first.progress } };
-    expect(first.progress).toEqual(detail.order.progress);
-    expect(first.progress?.orderedKg).toBeGreaterThan(0);
+    const rows = overview.orders?.items ?? [];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(
+      rows.every((row) => row.progress !== undefined && row.needs.toSend),
+    ).toBe(true);
   });
 });

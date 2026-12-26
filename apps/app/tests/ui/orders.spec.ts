@@ -1,8 +1,15 @@
 import { expect, registerRows, searchAndSettle, test } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
-import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+
+async function switchToOrdersMode(page: Page) {
+  await page
+    .getByRole("group", { name: "Rows or orders", exact: true })
+    .getByRole("button", { name: "Orders", exact: true })
+    .click();
+  await expect(page.getByLabel("Order summary", { exact: true })).toBeVisible();
+}
 
 function orderActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.
@@ -104,12 +111,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
     ).toBeVisible();
+    await switchToOrdersMode(page);
     await expect(page.getByLabel("Order summary")).toBeVisible();
     // The register states no total at its end: the heading count line owns it
     // on every layout.
     await expect(page.locator(".register-reveal-end")).toHaveCount(0);
     await expect(page.locator(".register-server-end")).toHaveText("");
     await expect(page.getByText(/Showing (?:all )?\d+/)).toHaveCount(0);
+    await expect(page.getByText("No due date")).toHaveCount(0);
     if (isMobile) {
       await expect(page.locator(".register-result-count")).toBeVisible();
       await expect(page.locator(".register-result-count")).toContainText(
@@ -184,11 +193,10 @@ for (const theme of ["light", "dark"] as const) {
         page.getByText("Denier", { exact: true }).last(),
       ).toBeVisible();
       await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: "Board", exact: true }).click();
+      // No confusing List/Board switch on Orders.
       await expect(
-        page.getByRole("region", { name: "Orders board, loaded orders" }),
-      ).toBeVisible();
-      await page.getByRole("button", { name: "List", exact: true }).click();
+        page.getByRole("group", { name: "List or board", exact: true }),
+      ).toHaveCount(0);
     }
     await page.getByRole("button", { name: "New order", exact: true }).click();
     const form = page.locator('[data-work-page="order-form"]');
@@ -303,12 +311,20 @@ for (const theme of ["light", "dark"] as const) {
 test("partially completed order retains both cancellation choices", async ({
   page,
   demoApi,
-  isMobile,
 }) => {
   const result = (await (
-    await demoApi.request("/api/orders?company=demo-company&status=in_progress")
-  ).json()) as { orders: { id: string }[] };
-  await page.goto(`/orders?task=detail:${result.orders[0].id}`);
+    await demoApi.request("/api/orders?company=demo-company&status=open")
+  ).json()) as {
+    orders: { id: string; lines: { status: string }[] }[];
+  };
+  const mixed = result.orders.find(
+    (order) =>
+      order.lines.some((line) => line.status === "completed") &&
+      order.lines.some((line) => line.status === "open"),
+  );
+  expect(mixed).toBeDefined();
+  if (!mixed) return;
+  await page.goto(`/orders?task=detail:${mixed.id}`);
   const detail = page.locator('[data-work-page="order-details"]');
   await detail
     .getByRole("button", { name: "More order actions", exact: true })
@@ -341,30 +357,13 @@ test("partially completed order retains both cancellation choices", async ({
   ).toBeVisible();
   const summary = detail.getByLabel("Order summary");
   await expect(summary).toContainText("Completed");
-  await expect(summary.locator(".job-summary-lead")).toContainText(
-    /Completed .+ · Party cancelled remaining/,
+  await expect(summary).toContainText("Party cancelled remaining");
+  await expect(detail.locator(".order-detail-row-card").nth(0)).toContainText(
+    "Finished",
   );
-  if (isMobile) {
-    await expect(summary.locator(".job-remarks")).toContainText(
-      "Status reason",
-    );
-    await expect(summary.locator(".job-remarks")).toContainText(
-      "Party cancelled remaining",
-    );
-    await expect(detail.locator(".job-batch").nth(0)).not.toContainText(
-      "Status",
-    );
-    await expect(detail.locator(".job-batch").nth(1)).toContainText(
-      "Cancelled",
-    );
-  } else {
-    await expect(
-      detail.getByRole("row", { name: /Status reason/ }),
-    ).toContainText("Party cancelled remaining");
-    const itemRows = detail.locator(".order-details-items-table tbody tr");
-    await expect(itemRows.nth(0)).not.toContainText("Status");
-    await expect(itemRows.nth(1)).toContainText("Cancelled");
-  }
+  await expect(detail.locator(".order-detail-row-card").nth(1)).toContainText(
+    "Cancelled",
+  );
 });
 
 test("Home leads with orders and opens order details", async ({
@@ -466,33 +465,20 @@ test("creates an order with two lines in the entered order", async ({
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   await expect(form).toHaveCount(0);
   const detail = page.locator('[data-work-page="order-details"]');
+  await expect(detail.getByRole("heading", { level: 1 })).toContainText(
+    /ORD-\d+ · Shah Textiles/,
+  );
+  await expect(detail.getByText("Order target")).toHaveCount(0);
   const summary = detail.getByLabel("Order summary");
-  await expect(summary).toContainText("100 kg · 2 items");
-  // The target leads as the hero figure, with the count quieter beside it.
-  await expect(
-    summary.getByText("Order target", { exact: true }),
-  ).toBeVisible();
-  await expect(summary.locator(".job-summary-value")).toHaveText("100 kg");
-  if (isMobile) {
-    await expect(detail.locator(".job-batch").nth(0)).toContainText("150/48");
-    await expect(detail.locator(".job-batch").nth(0)).toContainText("60 cones");
-    await expect(detail.locator(".job-batch").nth(0)).not.toContainText(
-      "Status",
-    );
-    await expect(detail.locator(".job-batch").nth(1)).toContainText("75/36");
-    await expect(detail.locator(".job-batch").nth(1)).toContainText("Undyed");
-    await expect(detail.locator(".job-batch").nth(1)).not.toContainText(
-      "Status",
-    );
-  } else {
-    const itemRows = detail.locator(".order-details-items-table tbody tr");
-    await expect(itemRows.nth(0)).toContainText("150/48");
-    await expect(itemRows.nth(0)).toContainText("60");
-    await expect(itemRows.nth(0)).not.toContainText("Status");
-    await expect(itemRows.nth(1)).toContainText("75/36");
-    await expect(itemRows.nth(1)).toContainText("Undyed");
-    await expect(itemRows.nth(1)).not.toContainText("Status");
-  }
+  await expect(summary).toContainText("Shah Textiles");
+  const rows = detail.locator(".order-detail-row-card");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("150/48");
+  await expect(rows.nth(0)).toContainText("Maroon");
+  await expect(rows.nth(0)).toContainText("60");
+  await expect(rows.nth(0)).toContainText("100 kg");
+  await expect(rows.nth(1)).toContainText("75/36");
+  await expect(rows.nth(1)).not.toContainText("No job worker");
 });
 
 test("uncertain order save resolves without another post", async ({
@@ -613,15 +599,9 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(detail).toBeVisible();
-  if (isMobile) {
-    await expect(detail.locator(".job-remarks")).toContainText(
-      "Changed in test",
-    );
-  } else {
-    await expect(detail.getByRole("row", { name: /Notes/ })).toContainText(
-      "Changed in test",
-    );
-  }
+  await expect(detail.getByLabel("Order summary")).toContainText(
+    "Changed in test",
+  );
   await detail.getByRole("button", { name: "Delete order" }).click();
   await page
     .getByRole("alertdialog")
@@ -654,6 +634,7 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
     .click();
   await expect(row).toHaveCount(0);
   await page.goto("/orders");
+  await switchToOrdersMode(page);
   await expect(
     page
       .getByRole("button", {
@@ -814,80 +795,24 @@ test("Home Change status confirms an order status change", async ({
   const deepSheet = statusSheet("Update order status");
   await expect(deepSheet).toBeVisible();
   await expect(deepSheet).toContainText("ORD-1 · Shah Textiles");
-  // A direct step applies without a confirmation step.
+  // A direct step (Complete or Reopen) exists without any manual In progress option.
+  await expect(
+    deepSheet.getByRole("button", { name: "Mark in progress" }),
+  ).toHaveCount(0);
   await deepSheet
-    .getByRole("button", { name: "Mark in progress", exact: true })
+    .getByRole("button", { name: "Complete order", exact: true })
     .click();
-  await expect(deepSheet).toHaveCount(0);
+  const deepConfirm = statusSheet("Complete ORD-1?");
+  await expect(deepConfirm).toBeVisible();
+  await deepConfirm
+    .getByRole("button", { name: "Complete", exact: true })
+    .click();
+  await expect(deepConfirm).toHaveCount(0);
   await expect(page).not.toHaveURL(/sheet=/);
   expect(
     (await status()).orders.find((item) => item.number === 1)?.status,
-  ).toBe("in_progress");
-  await expect(card("ORD-1")).toContainText("In progress");
-});
-
-test("Orders board drag-and-drop confirms completion with pending weight and rejects invalid drops", async ({
-  page,
-  demoApi,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Drag across columns uses the wide board.");
-  await page.goto("/orders?view=board");
-  const board = page.getByRole("region", {
-    name: "Orders board, loaded orders",
-  });
-  const openCol = board.getByRole("region", { name: "Open", exact: true });
-  const progressCol = board.getByRole("region", {
-    name: "In progress",
-    exact: true,
-  });
-  const completedCol = board.getByRole("region", {
-    name: "Completed",
-    exact: true,
-  });
-  const ord1 = openCol
-    .locator("[data-pointer-draggable]")
-    .filter({ hasText: "ORD-1" })
-    .first();
-  await expect(ord1).toBeVisible();
-  // Open -> In progress applies directly without confirmation.
-  await dragCard(page, ord1, progressCol.getByRole("heading"));
-  await expect(progressCol).toContainText("ORD-1");
-  // In progress -> Completed warns about pending weight, then offers Undo / Add reason.
-  const moved = progressCol
-    .locator("[data-pointer-draggable]")
-    .filter({ hasText: "ORD-1" })
-    .first();
-  await dragCard(page, moved, completedCol.getByRole("heading"));
-  const completeConfirm = page.getByRole("alertdialog");
-  await expect(completeConfirm).toBeVisible();
-  await expect(completeConfirm).toContainText(
-    /kg is still pending on this order\. You can still complete it\./,
-  );
-  await completeConfirm
-    .getByRole("button", { name: "Complete order", exact: true })
-    .click();
-  await expect(completeConfirm).toHaveCount(0);
-  await expect(completedCol).toContainText("ORD-1");
-  await expect(
-    page.getByRole("button", { name: "Undo", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Add reason", exact: true }),
-  ).toBeVisible();
-  // Completed -> In progress is disallowed and explains why.
-  const doneCard = completedCol
-    .locator("[data-pointer-draggable]")
-    .filter({ hasText: "ORD-1" })
-    .first();
-  await dragCard(page, doneCard, progressCol.getByRole("heading"));
-  await expect(completedCol).toContainText("ORD-1");
-  const latest = (await (
-    await demoApi.request("/api/orders?company=demo-company")
-  ).json()) as { orders: { number: number; status: string }[] };
-  expect(latest.orders.find((order) => order.number === 1)?.status).toBe(
-    "completed",
-  );
+  ).toBe("completed");
+  await expect(card("ORD-1")).toHaveCount(0);
 });
 
 const MONTH_NAMES: readonly string[] = [
@@ -1019,12 +944,10 @@ test("due date validation focuses the field and duplicate warning is shown", asy
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
-  await expect(createdDetail.getByLabel("Order summary")).toContainText(
-    "1 item",
+  await expect(createdDetail.getByRole("heading", { level: 1 })).toContainText(
+    /ORD-\d+ · Shah Textiles/,
   );
-  await expect(createdDetail.getByLabel("Order summary")).not.toContainText(
-    "kg · 1 item",
-  );
+  await expect(createdDetail.locator(".order-detail-row-card")).toHaveCount(1);
 });
 
 test("clearing an invalid delivery date from the phone calendar permits saving", async ({
@@ -1079,15 +1002,13 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   await form.getByRole("button", { name: "Save order" }).click();
   const createdDetail = page.locator('[data-work-page="order-details"]');
   await expect(createdDetail).toBeVisible();
-  await expect(createdDetail.getByLabel("Order summary")).toContainText(
-    "1 item",
+  await expect(createdDetail.getByRole("heading", { level: 1 })).toContainText(
+    /ORD-\d+ · Shah Textiles/,
   );
-  await expect(createdDetail.getByLabel("Order summary")).not.toContainText(
-    "kg · 1 item",
-  );
+  await expect(createdDetail.locator(".order-detail-row-card")).toHaveCount(1);
 });
 
-test("party addresses pick by title, auto-select the first address, and color choices sort by name", async ({
+test("party addresses pick by text, auto-select the first address, and color choices sort by name", async ({
   page,
   demoApi,
   isMobile,
@@ -1106,13 +1027,11 @@ test("party addresses pick by title, auto-select the first address, and color ch
       locations: [
         {
           id: "test-location-1",
-          title: "Office",
-          address: "Test address one",
+          address: "Test address one\nRing Road, Surat",
         },
         {
           id: "test-location-2",
-          title: "Factory",
-          address: "Test address two",
+          address: "Test address two\nVarachha, Surat",
         },
       ],
     }),
@@ -1135,22 +1054,22 @@ test("party addresses pick by title, auto-select the first address, and color ch
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  // Picking a party selects its first address by title.
+  // Picking a party selects its first address by its first line.
   const deliveryAddress = form.getByRole("combobox", {
     name: "Address",
     exact: true,
   });
   await expect(deliveryAddress).toBeVisible();
-  await expect(deliveryAddress).toHaveValue("Office");
+  await expect(deliveryAddress).toHaveValue("Test address one");
   await deliveryAddress.click();
-  await expect(page.getByRole("option", { name: /Office/ })).toContainText(
-    "Test address one",
-  );
-  await expect(page.getByRole("option", { name: /Factory/ })).toContainText(
-    "Test address two",
-  );
-  await page.getByRole("option", { name: /Factory/ }).click();
-  await expect(deliveryAddress).toHaveValue("Factory");
+  await expect(
+    page.getByRole("option", { name: /Test address one/ }),
+  ).toContainText("Ring Road, Surat");
+  await expect(
+    page.getByRole("option", { name: /Test address two/ }),
+  ).toContainText("Varachha, Surat");
+  await page.getByRole("option", { name: /Test address two/ }).click();
+  await expect(deliveryAddress).toHaveValue("Test address two");
   // Wide types in Item 1's inline Color field; a phone new order starts
   // empty, so its Color picker lives in the Add item sheet.
   const colorScope = isMobile
@@ -1236,6 +1155,7 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
     expect(response.status).toBe(201);
   }
   await page.goto("/orders");
+  await switchToOrdersMode(page);
   const scroller = page.locator(".register-server-end");
   await expect(scroller).toHaveAttribute("data-shown", "50");
   await expect(scroller).toHaveAttribute("data-total", "264");
@@ -1347,6 +1267,7 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   };
 
   await page.goto("/orders");
+  await switchToOrdersMode(page);
   await expect(
     page.getByRole("heading", { name: "Orders", exact: true, level: 2 }),
   ).toBeVisible();
@@ -1354,15 +1275,11 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   const row = await searchAndSettle(
     page,
     page.getByRole("searchbox", { name: "Search orders" }),
-    registerRows(page),
+    page.locator(".orders-full-line, .order-row-card"),
     num,
   );
   await expect(row).toHaveCount(1);
 
-  // Every row action lives inside the row's three-dot menu now: no labelled
-  // action button renders on the row itself. Open the menu first, then read
-  // or choose the action from it (a menuitem on wide, a sheet button on
-  // phone).
   const rowAction = (name: string) =>
     page
       .getByRole("menuitem", { name, exact: true })
@@ -1395,25 +1312,13 @@ test("orders confirm completion and cancellation with pending weight, while Undo
     await expect(confirm).toHaveCount(0);
   };
 
-  // No stray inline action button renders beside the three-dot trigger, and
-  // the menu holds the row's actions instead. Phone offers Complete only once
-  // the order is in progress, so that first read is wide only.
+  // Actions live in the row's three-dot menu, with no manual In progress option.
   await expect(
     row.getByRole("button", { name: `Complete ${num}`, exact: true }),
   ).toHaveCount(0);
   await openRowMenu();
-  if (!isMobile) {
-    await expect(rowAction(`Complete ${num}`)).toBeVisible();
-  }
-  await expect(rowAction(`Change status for ${num}`)).toBeVisible();
-  await closeRowMenu();
-
-  await chooseRowAction(`Change status for ${num}`);
-  await page
-    .getByRole("button", { name: "Mark in progress", exact: true })
-    .click();
-  await openRowMenu();
   await expect(rowAction(`Complete ${num}`)).toBeVisible();
+  await expect(rowAction(`Change status for ${num}`)).toBeVisible();
   await closeRowMenu();
 
   await chooseRowAction(`Complete ${num}`);
@@ -1423,9 +1328,9 @@ test("orders confirm completion and cancellation with pending weight, while Undo
   await expect(rowAction(`Reopen ${num}`)).toBeVisible();
   await closeRowMenu();
 
-  // Undo restores the previous in-progress status.
+  // Undo restores Open status.
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(row).toContainText("In progress");
+  await expect(row).toContainText("Open");
   await openRowMenu();
   await expect(rowAction(`Complete ${num}`)).toBeVisible();
   await closeRowMenu();
@@ -1571,35 +1476,28 @@ test("wide items summaries never begin a painted line with a separator dot", asy
   ).toEqual([]);
   expect(cardPainted.map((line) => line.trim())).not.toContain("·");
 
-  // The two-line cell of a 1024px orders table is the other half: its second
-  // line starts with a word, and no visible line is a lone separator.
+  // The compact card fallback at 1024px never starts a painted line with a dot.
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/orders");
-  const items = page.locator(
-    ".data-table tbody tr:not(.register-virtual-spacer) td:nth-child(2) p:not(.table-secondary):visible",
-  );
+  await switchToOrdersMode(page);
+  const items = page.locator(".order-row-card .order-row-sub:visible");
   await expect(items.first()).toBeVisible();
   const cellLines: string[][] = [];
   for (let index = 0; index < (await items.count()); index += 1)
     cellLines.push(await paintedLines(items.nth(index)));
   const cellPainted = cellLines.flat();
-  expect(cellLines.some((lines) => lines.length > 1)).toBe(true);
   expect(
     cellPainted.filter((line) => line.trimStart().startsWith("·")),
   ).toEqual([]);
   expect(cellPainted.map((line) => line.trim())).not.toContain("·");
 });
 
-test("board card feet stay inside their cards on Home and Orders", async ({
+test("board card feet stay inside their cards on Home", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Wide board columns.");
   await page.goto("/");
-  await expect(page.locator(".register-board-card").first()).toBeVisible();
-  await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
-
-  await page.goto("/orders?view=board");
   await expect(page.locator(".register-board-card").first()).toBeVisible();
   await expect.poll(() => boardFootOverhang(page)).toBeLessThanOrEqual(0.5);
 

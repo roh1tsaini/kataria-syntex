@@ -1,74 +1,26 @@
-import {
-  memo,
-  useCallback,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+/**
+ * Calm, compact Home view with three urgent lists drawn directly from order
+ * rows: Not sent, With job workers, and Ready to deliver. Each list shows its
+ * count, the few earliest-due entries, one clear next action, and a See all
+ * link.
+ */
 import { Link } from "react-router-dom";
-import {
-  ArrowRightLeft,
-  CircleCheck,
-  FileText,
-  Search,
-  Send,
-  Undo2,
-  X,
-} from "lucide-react";
-import { fmtDay, fmtInt, fmtKg } from "@kataria-syntex/shared/format";
-import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
-import type { OrderRecord } from "@kataria-syntex/shared/orders";
-import type { OverviewLane } from "@kataria-syntex/shared/overview";
-import type {
-  ChallanRecord,
-  JobWorkSendRecord,
-} from "@kataria-syntex/shared/challan";
-import { CHALLAN_SERIES_LABELS } from "@kataria-syntex/shared/challan-core";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import {
-  orderLineSummary,
-  orderStatusBadgeVariant,
-} from "@/ui/lib/order-status";
-import {
-  RegisterBoard,
-  RegisterViewControl,
-  RegisterViewPanel,
-  type BoardCardContent,
-  type BoardColumnDef,
-  type RegisterMove,
-} from "./register-board";
-import {
-  RegisterSectionChips,
-  REGISTER_ALL_SECTION,
-} from "./register-sections";
-import { Badge } from "./ui/badge";
-import { useTooltip } from "./ui/tooltip";
+import { Check, Plus, Send, Truck } from "lucide-react";
+import { fmtInt } from "@kataria-syntex/shared/format";
+import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
+import { HOME_LANE_LIMIT } from "@/lib/overview-queries";
 import { todayIso } from "../lib/date-iso";
 import {
-  RegisterActions,
-  RegisterCard,
-  RegisterCardActions,
-  RegisterTable,
-  type RegisterAction,
-} from "./register-card";
-import { RegisterRowsSkeleton } from "./register-loading";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
-import {
-  RegisterHeading,
-  RegisterNoMatches,
-  RegisterVirtualSpacer,
-  RegisterWindowRows,
-  useRegisterWindow,
-} from "./register-controls";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "./ui/input-group";
+  orderRowHeadline,
+  orderRowIsOverdue,
+  orderRowMetaFacts,
+  orderRowStatusLine,
+  orderRowsHandoffHref,
+} from "./order-rows/order-row-helpers";
+import { Skeleton } from "./motion";
+import { ScreenNotice } from "./screen-notice";
+import { Badge } from "./ui/badge";
+import { Button, buttonVariants } from "./ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -77,855 +29,225 @@ import {
   EmptyTitle,
 } from "./ui/empty";
 import "./process-overview.css";
-import { foldSearch } from "@kataria-syntex/shared/format";
 
-type RecordRow =
-  | { id: string; kind: "order"; order: OrderRecord }
-  | { id: string; kind: "job_work"; record: JobWorkSendRecord }
-  | { id: string; kind: "challan"; record: ChallanRecord };
-
-type LaneColumn = {
-  id: OverviewLane;
-  label: string;
+export type HomeLaneData = {
+  id: "to_send" | "at_worker" | "ready";
+  title: string;
+  count: number;
+  rows: readonly OrderRowItem[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
   seeAllTo: string;
-  seeAllLabel: string;
+  emptyText: string;
 };
 
-const COLUMNS: readonly LaneColumn[] = [
-  {
-    id: "orders",
-    label: "Active orders",
-    seeAllTo: "/orders",
-    seeAllLabel: "See all orders",
-  },
-  {
-    id: "job_work",
-    label: "With job workers",
-    seeAllTo: "/job-work",
-    seeAllLabel: "See all Job Work Challans",
-  },
-  {
-    id: "challans",
-    label: "Challans",
-    seeAllTo: "/challans",
-    seeAllLabel: "See all challans",
-  },
-];
-
-const COLUMN_LABELS = new Map<OverviewLane, string>(
-  COLUMNS.map(({ id, label }) => [id, label]),
-);
-
-function column(row: RecordRow): OverviewLane {
-  switch (row.kind) {
-    case "order":
-      return "orders";
-    case "job_work":
-      return "job_work";
-    case "challan":
-      return "challans";
-  }
-}
-
-type BadgeTone =
-  "default" | "secondary" | "warning" | "success" | "destructive";
-type Chip = { label: string; tone: BadgeTone; status?: string };
-
-type RecordFacts = {
-  name: string;
-  source: string;
-  sourceId?: string;
-  quantity: string;
-  /** Numeric kg figure when the quantity cell should right-align in wide list. */
-  quantityKg?: string;
-  quantitySub?: string;
-  detail: string;
-  chips: Chip[];
-  link: string;
-  extra: (string | null | undefined)[];
-};
-
-function facts(row: RecordRow, today: string) {
-  const item = recordFacts(row, today);
-  return { ...item, status: item.chips.map((chip) => chip.label).join(" · ") };
-}
-
-function recordFacts(row: RecordRow, today: string): RecordFacts {
-  if (row.kind === "order") {
-    const order = row.order;
-    const statuses = {
-      open: "Open",
-      in_progress: "In progress",
-      completed: "Completed",
-      cancelled: "Cancelled",
-    };
-    const completed = order.lines.filter(
-      (item) => item.status === "completed",
-    ).length;
-    const overdue =
-      order.dueDate &&
-      order.dueDate < today &&
-      (order.status === "open" || order.status === "in_progress");
-    return {
-      name: order.partyName,
-      sourceId: formatOrderNumber(order.number),
-      source: `${formatOrderNumber(order.number)} · ${fmtDay(order.date)}${order.dueDate ? ` · Due ${fmtDay(order.dueDate)}` : " · No due date"}`,
-      quantity: orderLineSummary(order),
-      detail: "",
-      chips: [
-        {
-          label: statuses[order.status],
-          tone: orderStatusBadgeVariant(order.status),
-          status: order.status,
-        },
-        ...(order.lines.length > 1
-          ? [
-              {
-                label: `${completed} of ${order.lines.length} done`,
-                tone: "secondary" as const,
-              },
-            ]
-          : []),
-        ...(overdue
-          ? [{ label: "Overdue", tone: "destructive" as const }]
-          : []),
-      ],
-      link: `/orders?task=detail:${encodeURIComponent(order.id)}`,
-      extra: [
-        formatOrderNumber(order.number),
-        order.notes,
-        ...order.lines.flatMap((item) => [item.denier, item.colorName]),
-      ],
-    };
-  }
-  if (row.kind === "job_work") {
-    const record = row.record;
-    // Everything received back, good or reject, reduces the send, matching
-    // the server's pending figure.
-    const pendingKg = Math.max(
-      record.totalNetKg -
-        (record.receivedGoodKg ?? 0) -
-        (record.receivedRejectKg ?? 0),
-      0,
-    );
-    const pendingCones = Math.max(
-      record.totalCones - (record.receivedCones ?? 0),
-      0,
-    );
-    return {
-      name: record.jobWorkerName,
-      sourceId: record.sendNo,
-      source: `${record.sendNo} · ${fmtDay(record.date)}`,
-      quantity: `${fmtKg(pendingKg)} kg`,
-      quantityKg: `${fmtKg(pendingKg)} kg`,
-      quantitySub: "Pending",
-      detail: [
-        `${fmtInt(pendingCones)} ${pendingCones === 1 ? "cone" : "cones"} pending`,
-        record.orderNo ? `Order ${record.orderNo}` : null,
-        record.dueDate ? `Due ${fmtDay(record.dueDate)}` : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      chips: [
-        ...(record.pendingStatus === "partial"
-          ? [{ label: "Partly received", tone: "warning" as const }]
-          : []),
-        ...(record.pendingStatus !== "partial"
-          ? [{ label: "Pending", tone: "secondary" as const }]
-          : []),
-      ],
-      link: `/job-work?tab=sent&task=view:${encodeURIComponent(record.id)}`,
-      extra: [
-        record.sendNo,
-        record.jobWorkerName,
-        record.orderNo,
-        record.remarks,
-        ...record.rows.flatMap((item) => [
-          item.lotNo,
-          item.boxNo,
-          item.denier,
-          item.colorLabel,
-        ]),
-      ],
-    };
-  }
-  const record = row.record;
-  const typeLabel = CHALLAN_SERIES_LABELS[record.challanType];
-  return {
-    name: record.partyName,
-    sourceId: record.challanNo,
-    source: `${record.challanNo} · ${fmtDay(record.date)}`,
-    quantity: `${fmtKg(record.totalNetKg)} kg`,
-    quantityKg: `${fmtKg(record.totalNetKg)} kg`,
-    quantitySub: "Net",
-    detail: [
-      `${record.totalRows} ${record.totalRows === 1 ? "row" : "rows"}`,
-      record.challanType === "custom" ? record.customHeading : null,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    chips: [{ label: typeLabel, tone: "secondary" as const }],
-    link: `/challans?task=view:${encodeURIComponent(record.id)}`,
-    extra: [
-      record.remarks,
-      ...record.rows.flatMap((item) => [
-        item.lotNo,
-        item.boxNo,
-        item.denier,
-        item.colorLabel,
-      ]),
-    ],
-  };
-}
-
-function StatusBadge({ chip }: { chip: Chip }) {
-  // The pill's own words name it; the styled tooltip only mirrors them for a
-  // reader whose column clipped the badge, and never joins the accessible
-  // name.
-  const tooltip = useTooltip(chip.label);
-  return (
-    <Badge
-      variant={chip.tone}
-      className="status-badge"
-      data-status={chip.status}
-      {...tooltip}
-    >
-      {chip.label}
-    </Badge>
-  );
-}
-
-function StatusBadges({ chips }: { chips: readonly Chip[] }) {
-  return (
-    <div className="register-badges">
-      {chips.map((chip) => (
-        <StatusBadge key={chip.label} chip={chip} />
-      ))}
-    </div>
-  );
-}
-
-const ProcessOverviewCardRow = memo(function ProcessOverviewCardRow({
+function HomeLaneRow({
+  laneId,
   row,
-  index,
-  isLast,
-  start,
-  measure,
-  factsFor,
-  actionsFor,
-  recordName,
+  today,
+  onMarkReturned,
+  returningRowId,
 }: {
-  row: RecordRow;
-  index: number;
-  isLast: boolean;
-  start: number;
-  measure: (element: HTMLElement | null) => void;
-  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
-  actionsFor: (row: RecordRow) => readonly RegisterAction[];
-  recordName: (row: RecordRow) => string;
+  laneId: HomeLaneData["id"];
+  row: OrderRowItem;
+  today: string;
+  onMarkReturned: (row: OrderRowItem) => void;
+  returningRowId: string | null;
 }) {
-  const itemFacts = factsFor(row);
-  const rowActions = actionsFor(row);
+  const headline = orderRowHeadline(row);
+  const meta = orderRowMetaFacts(row);
+  const status = orderRowStatusLine(row);
+  const overdue = orderRowIsOverdue(row, today);
+  const detailTo = `/orders?task=detail:${encodeURIComponent(row.orderId)}`;
+  const isReturning = returningRowId === row.id;
+
   return (
-    <article
-      className="receipt-card"
-      data-record-id={row.kind === "order" ? row.order.id : row.record.id}
-      data-index={index}
-      data-last={isLast ? "" : undefined}
-      ref={measure}
-      style={{ transform: `translateY(${start}px)` }}
-    >
-      <div className="register-record">
-        <div className="register-record-identity">
-          <div className="receipt-identity">
-            <Link className="record-link" to={itemFacts.link}>
-              {itemFacts.name}
-            </Link>
-          </div>
-          <p className="register-record-secondary">{itemFacts.source}</p>
+    <li className="home-lane-row" data-row-id={row.id}>
+      <div className="home-lane-row-main">
+        <div className="home-lane-row-title">
+          <Link to={detailTo} className="record-link">
+            {headline}
+          </Link>
+          {overdue && <Badge variant="destructive">Overdue</Badge>}
         </div>
-        <div className="register-record-identity">
-          {/* A summary line such as an order's targets is the card's second
-           * level, so only a recorded kg figure takes the full-strength
-           * quantity line. */}
-          <p
-            className={
-              itemFacts.quantityKg === undefined
-                ? "register-record-summary"
-                : "register-record-quantity"
-            }
-          >
-            {itemFacts.quantity}
-          </p>
-          {itemFacts.detail && (
-            <p className="register-record-secondary">{itemFacts.detail}</p>
+        <div className="home-lane-row-meta">
+          <span>
+            {row.partyName} ·{" "}
+            <span className="home-lane-row-order">{row.orderNo}</span>
+          </span>
+          {meta.dueLabel && <span>Due {meta.dueLabel}</span>}
+        </div>
+        <div className="home-lane-row-status">
+          {status.main}
+          {status.rejected && (
+            <span className="home-lane-row-rejected"> · {status.rejected}</span>
           )}
         </div>
       </div>
-      <RegisterCardActions status={<StatusBadges chips={itemFacts.chips} />}>
-        <RegisterActions record={recordName(row)} actions={rowActions} />
-      </RegisterCardActions>
-    </article>
-  );
-});
 
-const ProcessOverviewTableRow = memo(function ProcessOverviewTableRow({
-  row,
-  index,
-  measure,
-  factsFor,
-  actionsFor,
-  recordName,
-}: {
-  row: RecordRow;
-  index: number;
-  measure: (element: HTMLElement | null) => void;
-  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
-  actionsFor: (row: RecordRow) => readonly RegisterAction[];
-  recordName: (row: RecordRow) => string;
-}) {
-  const itemFacts = factsFor(row);
-  const isKg = itemFacts.quantityKg !== undefined;
-  return (
-    <tr
-      data-record-id={row.kind === "order" ? row.order.id : row.record.id}
-      data-index={index}
-      data-opens-record=""
-      ref={measure}
-    >
-      <td>
-        <Link className="record-link" to={itemFacts.link}>
-          {itemFacts.name}
-        </Link>
-        <p className="table-secondary">{itemFacts.source}</p>
-        {itemFacts.detail && (
-          <p className="table-secondary">{itemFacts.detail}</p>
-        )}
-      </td>
-      <td
-        className={
-          isKg
-            ? "numeric process-quantity"
-            : "process-quantity process-quantity-text"
-        }
-      >
-        {isKg ? (
-          <>
-            <p>{itemFacts.quantityKg}</p>
-            {itemFacts.quantitySub && (
-              <p className="table-secondary">{itemFacts.quantitySub}</p>
-            )}
-          </>
+      <div className="home-lane-row-action">
+        {laneId === "to_send" ? (
+          <Link
+            to={orderRowsHandoffHref("/job-work", [row.id])}
+            className={buttonVariants({ variant: "outline", size: "xs" })}
+          >
+            <Send aria-hidden />
+            Send
+          </Link>
+        ) : laneId === "at_worker" ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={Boolean(returningRowId)}
+            onClick={() => onMarkReturned(row)}
+          >
+            <Check aria-hidden />
+            {isReturning ? "Saving…" : "Mark returned"}
+          </Button>
         ) : (
-          itemFacts.quantity
+          <Link
+            to={orderRowsHandoffHref("/challans", [row.id])}
+            className={buttonVariants({ variant: "outline", size: "xs" })}
+          >
+            <Truck aria-hidden />
+            Deliver
+          </Link>
         )}
-      </td>
-      <td>
-        <p className="mb-1 text-foreground">{COLUMN_LABELS.get(column(row))}</p>
-        <StatusBadges chips={itemFacts.chips} />
-      </td>
-      <td className="register-col-actions" data-actions="">
-        <div className="register-row-actions">
-          <RegisterActions record={recordName(row)} actions={actionsFor(row)} />
-        </div>
-      </td>
-    </tr>
+      </div>
+    </li>
   );
-});
+}
 
-/** Owns the phone card virtualizer so scrolling never re-renders ProcessOverview chrome. */
-const ProcessOverviewCardList = memo(function ProcessOverviewCardList({
-  rows,
-  windowKey,
-  revealStart,
-  factsFor,
-  actionsFor,
-  recordName,
+export function ProcessOverview({
+  lanes,
+  onMarkReturned,
+  returningRowId,
 }: {
-  rows: readonly RecordRow[];
-  windowKey: string;
-  revealStart?: ReactNode;
-  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
-  actionsFor: (row: RecordRow) => readonly RegisterAction[];
-  recordName: (row: RecordRow) => string;
+  lanes: readonly HomeLaneData[];
+  onMarkReturned: (row: OrderRowItem) => void;
+  returningRowId: string | null;
 }) {
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const cards = useRegisterWindow(rows, listRef, 190, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const cardItems = cards.getVirtualItems();
-  const cardsHeight = cards.getTotalSize();
+  const today = todayIso();
+  const anyLoading = lanes.some((lane) => lane.loading);
+  const anyError = lanes.some((lane) => Boolean(lane.error));
+  const totalCount = lanes.reduce((sum, lane) => sum + lane.count, 0);
+
+  if (!anyLoading && !anyError && totalCount === 0) {
+    return (
+      <section className="process-overview" aria-label="Home overview">
+        <div className="home-lane">
+          <Empty className="register-empty">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Plus aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>Ready to start</EmptyTitle>
+              <EmptyDescription>
+                Add a party and a denier, then create your first order to track
+                work from here.
+              </EmptyDescription>
+            </EmptyHeader>
+            <div className="home-empty-steps">
+              <Link
+                to="/masters?list=party&task=form"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Add a party
+              </Link>
+              <Link
+                to="/masters?list=quality&task=form"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Add a denier
+              </Link>
+              <Link
+                to="/orders?task=new"
+                className={buttonVariants({ variant: "default", size: "sm" })}
+              >
+                <Plus aria-hidden />
+                Make an order
+              </Link>
+            </div>
+          </Empty>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <>
-      {revealStart}
-      <div
-        ref={listRef}
-        // `receipt-cards` is the class the shell's register detector reads
-        // (app-shell.tsx `hasRegisterContent`), the same class the Orders
-        // card list carries: without it Home never states `data-register`,
-        // so the page keeps the smaller float clearance and the last card can
-        // slide under the bottom-left Search circle.
-        className="receipt-cards process-list register-virtual-list"
-        style={{ height: cardsHeight }}
-        role="region"
-        aria-label="Company process list"
-      >
-        {cardItems.map((item) => {
-          const row = rows[item.index];
+    <section className="process-overview" aria-label="Home overview">
+      <div className="home-lanes">
+        {lanes.map((lane) => {
+          const shown = lane.rows.slice(0, HOME_LANE_LIMIT);
           return (
-            <ProcessOverviewCardRow
-              key={row.id}
-              row={row}
-              index={item.index}
-              isLast={item.index === rows.length - 1}
-              start={item.start}
-              measure={cards.measureElement}
-              factsFor={factsFor}
-              actionsFor={actionsFor}
-              recordName={recordName}
-            />
+            <section
+              key={lane.id}
+              className="home-lane"
+              aria-label={lane.title}
+            >
+              <div className="home-lane-head">
+                <div className="home-lane-title-group">
+                  <h2 className="home-lane-title">{lane.title}</h2>
+                  {!lane.loading && !lane.error && (
+                    <span className="home-lane-count">
+                      {fmtInt(lane.count)}
+                    </span>
+                  )}
+                </div>
+                <Link to={lane.seeAllTo} className="home-lane-see-all">
+                  See all
+                </Link>
+              </div>
+
+              {lane.error ? (
+                <div className="p-3">
+                  <ScreenNotice
+                    tone="error"
+                    action={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={lane.onRetry}
+                      >
+                        Try again
+                      </Button>
+                    }
+                  >
+                    {lane.error}
+                  </ScreenNotice>
+                </div>
+              ) : lane.loading ? (
+                <div
+                  className="home-lane-loading"
+                  role="status"
+                  aria-label={`Loading ${lane.title}…`}
+                >
+                  <Skeleton className="h-14 w-full" />
+                  <Skeleton className="h-14 w-full" />
+                  <Skeleton className="h-14 w-full" />
+                </div>
+              ) : shown.length === 0 ? (
+                <p className="home-lane-empty">{lane.emptyText}</p>
+              ) : (
+                <ul className="home-lane-list">
+                  {shown.map((row) => (
+                    <HomeLaneRow
+                      key={row.id}
+                      laneId={lane.id}
+                      row={row}
+                      today={today}
+                      onMarkReturned={onMarkReturned}
+                      returningRowId={returningRowId}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
           );
         })}
       </div>
-    </>
-  );
-});
-
-/** Owns the wide table virtualizer so scrolling never re-renders ProcessOverview chrome. */
-const ProcessOverviewTableList = memo(function ProcessOverviewTableList({
-  rows,
-  windowKey,
-  revealStart,
-  scrollFooter,
-  factsFor,
-  actionsFor,
-  recordName,
-}: {
-  rows: readonly RecordRow[];
-  windowKey: string;
-  revealStart?: ReactNode;
-  scrollFooter: ReactNode;
-  factsFor: (row: RecordRow) => ReturnType<typeof facts>;
-  actionsFor: (row: RecordRow) => readonly RegisterAction[];
-  recordName: (row: RecordRow) => string;
-}) {
-  const listRef = useRef<HTMLTableSectionElement | null>(null);
-  const table = useRegisterWindow(rows, listRef, 110, {
-    enabled: true,
-    anchorIsList: true,
-    windowKey,
-  });
-  const tableItems = table.getVirtualItems();
-  const tableBottom = table.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  return (
-    <>
-      {revealStart}
-      <RegisterTable
-        label="Company process list"
-        criteriaKey={windowKey}
-        footer={scrollFooter}
-      >
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Source / record</th>
-              <th scope="col" className="numeric text-right">
-                Quantity
-              </th>
-              <th scope="col">Stage / status</th>
-              <th scope="col" className="register-col-actions text-right">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody ref={listRef}>
-            <RegisterWindowRows
-              items={tableItems}
-              colSpan={4}
-              renderRow={(item) => {
-                const row = rows[item.index];
-                return (
-                  <ProcessOverviewTableRow
-                    key={row.id}
-                    row={row}
-                    index={item.index}
-                    measure={table.measureElement}
-                    factsFor={factsFor}
-                    actionsFor={actionsFor}
-                    recordName={recordName}
-                  />
-                );
-              }}
-            />
-            <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
-          </tbody>
-        </table>
-      </RegisterTable>
-    </>
-  );
-});
-
-export function ProcessOverview({
-  orders,
-  jobWork,
-  challans,
-  ordersReady,
-  jobWorkReady,
-  challansReady,
-  ordersLoading = false,
-  jobWorkLoading = false,
-  challansLoading = false,
-  counts,
-  totalCount,
-  search,
-  criteriaKey = search,
-  onSearch,
-  view,
-  onView,
-  onOrderStatus,
-  onOpenTask,
-  sentinelRef,
-  revealStart,
-  revealEnd,
-  loading = false,
-}: {
-  orders: OrderRecord[];
-  jobWork: JobWorkSendRecord[];
-  challans: ChallanRecord[];
-  ordersReady: boolean;
-  jobWorkReady: boolean;
-  challansReady: boolean;
-  ordersLoading?: boolean;
-  jobWorkLoading?: boolean;
-  challansLoading?: boolean;
-  counts?: Partial<Record<OverviewLane, number>>;
-  totalCount?: number;
-  search: string;
-  criteriaKey?: string;
-  onSearch: (value: string) => void;
-  view: "list" | "board";
-  onView: (value: "list" | "board") => void;
-  /** Order status changes stay in a floating sheet over the board or list. */
-  onOrderStatus: (order: OrderRecord) => void;
-  /** Opens a prefilled form for a card's next step. */
-  onOpenTask: (to: string) => void;
-  sentinelRef: RefObject<HTMLDivElement | null>;
-  revealStart?: ReactNode;
-  revealEnd?: ReactNode;
-  loading?: boolean;
-}) {
-  const phone = useFormFactor();
-  const headingId = useId();
-  // Phone's one view control replaces the List/Board switch: All first, then
-  // each source with the overview's own count.
-  const [section, setSection] = useState<string>(REGISTER_ALL_SECTION);
-
-  // Decision 9 (spec.md Kanban, lists and orders): include only items needing
-  // action; exclude finished records in both Board and List views.
-  const rows = useMemo<RecordRow[]>(
-    () => [
-      ...orders
-        .filter(
-          (order) => order.status === "open" || order.status === "in_progress",
-        )
-        .map((order) => ({
-          id: `order:${order.id}`,
-          kind: "order" as const,
-          order,
-        })),
-      ...jobWork.map((record) => ({
-        id: `job_work:${record.id}`,
-        kind: "job_work" as const,
-        record,
-      })),
-      ...challans.map((record) => ({
-        id: `challan:${record.id}`,
-        kind: "challan" as const,
-        record,
-      })),
-    ],
-    [orders, jobWork, challans],
-  );
-
-  const today = todayIso();
-  const factsFor = useMemo(() => {
-    const cache = new WeakMap<RecordRow, ReturnType<typeof facts>>();
-    return (row: RecordRow) => {
-      const previous = cache.get(row);
-      if (previous) return previous;
-      const item = facts(row, today);
-      cache.set(row, item);
-      return item;
-    };
-  }, [today]);
-
-  const term = foldSearch(search.trim());
-  const searching = term.length > 0;
-  const filtered = rows;
-  const sectionRows = useMemo(
-    () =>
-      section === REGISTER_ALL_SECTION
-        ? filtered
-        : filtered.filter((row) => column(row) === section),
-    [section, filtered],
-  );
-
-  // Draw every column from the first frame while loading or ready, hiding a
-  // source whose load errored so it never displays a false zero.
-  const columns = useMemo<BoardColumnDef[]>(() => {
-    const reading: Record<OverviewLane, { ready: boolean; loading: boolean }> =
-      {
-        orders: { ready: ordersReady, loading: ordersLoading },
-        job_work: { ready: jobWorkReady, loading: jobWorkLoading },
-        challans: { ready: challansReady, loading: challansLoading },
-      };
-    return COLUMNS.filter(({ id }) => {
-      const source = reading[id];
-      return source.ready || source.loading;
-    }).map((item) => ({ ...item, loading: reading[item.id].loading }));
-  }, [
-    ordersReady,
-    ordersLoading,
-    jobWorkReady,
-    jobWorkLoading,
-    challansReady,
-    challansLoading,
-  ]);
-
-  const recordName = useCallback(
-    (row: RecordRow) => {
-      const item = factsFor(row);
-      return item.sourceId ?? item.name;
-    },
-    [factsFor],
-  );
-  // The chip row offers the same sources and counts the board columns show.
-  const sections = useMemo(() => {
-    const visible = new Set(columns.map((item) => item.id));
-    return COLUMNS.filter((item) => visible.has(item.id)).map((item) => ({
-      id: item.id,
-      label: item.label,
-      count: counts?.[item.id],
-    }));
-  }, [columns, counts]);
-
-  const actionsFor = useCallback(
-    (row: RecordRow): RegisterAction[] => {
-      const name = recordName(row);
-      if (row.kind === "order")
-        return [
-          {
-            label: "Job Work Challan",
-            name: `Make a Job Work Challan for ${name}`,
-            icon: Send,
-            onSelect: () =>
-              onOpenTask(
-                `/job-work?tab=sent&task=new&orderId=${encodeURIComponent(row.order.id)}`,
-              ),
-          },
-          {
-            label: "Make challan",
-            name: `Make a challan for ${name}`,
-            icon: FileText,
-            onSelect: () =>
-              onOpenTask(
-                `/challans?task=new&orderId=${encodeURIComponent(row.order.id)}`,
-              ),
-          },
-          {
-            label: "Change status",
-            name: `Change status for ${name}`,
-            icon: ArrowRightLeft,
-            onSelect: () => onOrderStatus(row.order),
-          },
-        ];
-      if (row.kind === "job_work")
-        return [
-          {
-            label: "Receive back",
-            name: `Receive back ${name}`,
-            icon: Undo2,
-            onSelect: () =>
-              onOpenTask(
-                `/job-work?tab=received&task=new&sendId=${encodeURIComponent(row.record.id)}`,
-              ),
-          },
-        ];
-      return [];
-    },
-    [recordName, onOrderStatus, onOpenTask],
-  );
-
-  const dragMoves = useCallback((_row: RecordRow): RegisterMove[] => [], []);
-
-  const boardCard = useCallback(
-    (row: RecordRow): BoardCardContent => {
-      const item = factsFor(row);
-      return {
-        title: (
-          <Link className="record-link" to={item.link}>
-            {item.name}
-          </Link>
-        ),
-        titleText: item.name,
-        meta: item.source,
-        quantity: item.quantity,
-        quantityIsText: item.quantityKg === undefined,
-        detail: item.detail || undefined,
-        status: <StatusBadges chips={item.chips} />,
-      };
-    },
-    [factsFor],
-  );
-
-  const scrollFooter = revealEnd ?? <div ref={sentinelRef} aria-hidden />;
-
-  const listLoading = loading && rows.length === 0;
-  const anyReady = ordersReady || jobWorkReady || challansReady || !loading;
-  const emptyTotal =
-    totalCount === undefined ? rows.length === 0 : totalCount === 0;
-  // A search that matches nothing replaces the board or list, so the person
-  // never reads an empty column grid beside a second message saying so.
-  const noMatches = searching && filtered.length === 0;
-  const showCount = !loading && totalCount !== undefined;
-
-  return (
-    <section
-      className="register-section process-overview"
-      data-view={view}
-      aria-labelledby={headingId}
-    >
-      <div className="register-tools">
-        <RegisterHeading
-          id={headingId}
-          title="Needs action"
-          count={showCount ? totalCount : undefined}
-          countLabel="records need action"
-          // Holds the count pill's slot with a same-height placeholder while
-          // the overview loads, so the heading never jumps when it resolves.
-          loading={loading}
-        />
-        {!phone && (
-          <div className="register-toolbar process-toolbar">
-            <InputGroup className="register-search" role="search">
-              <InputGroupAddon align="inline-start">
-                <Search aria-hidden />
-              </InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                aria-label="Search process overview"
-                placeholder="Search overview"
-                value={search}
-                onChange={(event) => onSearch(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {search.length > 0 && (
-                <InputGroupButton
-                  size="icon-sm"
-                  shape="circle"
-                  className="ui-search-clear"
-                  aria-label="Clear search"
-                  onClick={() => onSearch("")}
-                >
-                  <X aria-hidden />
-                </InputGroupButton>
-              )}
-            </InputGroup>
-            <RegisterViewControl value={view} onChange={onView} />
-          </div>
-        )}
-      </div>
-      {/* On phone the section strip sits above the card, never inside
-       * it, and only where the card would list records. */}
-      {phone &&
-        columns.length > 0 &&
-        !noMatches &&
-        !(emptyTotal && !searching && anyReady) && (
-          <RegisterSectionChips
-            label="Overview sections"
-            sections={sections}
-            value={section}
-            onChange={setSection}
-            allCount={totalCount}
-          />
-        )}
-      {(columns.length > 0 || noMatches) && (
-        <RegisterCard>
-          {noMatches ? (
-            <RegisterNoMatches onClear={() => onSearch("")} />
-          ) : (
-            <RegisterViewPanel view={phone ? "list" : view}>
-              {!phone && view === "board" ? (
-                <RegisterBoard
-                  label="Company process board"
-                  columns={columns}
-                  records={filtered}
-                  counts={counts}
-                  columnFor={column}
-                  recordName={recordName}
-                  actionsFor={actionsFor}
-                  dragMovesFor={dragMoves}
-                  renderCard={boardCard}
-                />
-              ) : listLoading ? (
-                <DelayedSkeleton>
-                  <RegisterRowsSkeleton
-                    kind="overview"
-                    view="list"
-                    label="Loading process records…"
-                  />
-                </DelayedSkeleton>
-              ) : emptyTotal && !searching && anyReady ? (
-                <Empty className="register-empty">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <CircleCheck aria-hidden />
-                    </EmptyMedia>
-                    <EmptyTitle>All caught up</EmptyTitle>
-                    <EmptyDescription>
-                      No pending orders, job work or challans right now.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : phone ? (
-                sectionRows.length === 0 ? (
-                  <Empty className="register-empty">
-                    <EmptyHeader>
-                      <EmptyTitle>Nothing in this section</EmptyTitle>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <ProcessOverviewCardList
-                    rows={sectionRows}
-                    windowKey={`${criteriaKey}:${section}`}
-                    revealStart={revealStart}
-                    factsFor={factsFor}
-                    actionsFor={actionsFor}
-                    recordName={recordName}
-                  />
-                )
-              ) : (
-                <ProcessOverviewTableList
-                  rows={filtered}
-                  windowKey={criteriaKey}
-                  revealStart={revealStart}
-                  scrollFooter={scrollFooter}
-                  factsFor={factsFor}
-                  actionsFor={actionsFor}
-                  recordName={recordName}
-                />
-              )}
-            </RegisterViewPanel>
-          )}
-          {columns.length > 0 &&
-            !noMatches &&
-            (view !== "list" || phone) &&
-            scrollFooter}
-        </RegisterCard>
-      )}
     </section>
   );
 }

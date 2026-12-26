@@ -273,7 +273,7 @@ describe("operation register HTTP routes", () => {
     for (const [path, createdAt, expected] of [
       ["challans", nowIso, { status: "committed", result: { id: "saved-1" } }],
       ["challans", futureIso, { status: "unknown" }],
-      ["job-work/sends", nowIso, { status: "unknown" }],
+      ["job-work/records", nowIso, { status: "unknown" }],
     ] as const) {
       const query = new URLSearchParams({ createdAt });
       const response = await app.request(
@@ -345,7 +345,7 @@ describe("operation register HTTP routes", () => {
 
     const wrongScope = await registerScope(
       { userId: "staff-1", authVersion: 1 } as never,
-      "operation:job_work_send",
+      "operation:job_work",
       { company: companyId, sort: "date", direction: "desc" },
     );
     const badCursor = encodeURIComponent(
@@ -400,15 +400,24 @@ describe("operation register HTTP routes", () => {
     expect(
       (await attempt({ challanType: "return", seriesCode: "RT1" })).status,
     ).toBe(400);
-    const rt1Custom = await attempt({
+    const reservedCustom = await attempt({
       challanType: "custom",
-      seriesCode: "RT1",
+      seriesCode: "LOT",
       customHeading: "Gate pass",
     });
-    expect(rt1Custom.status).toBe(400);
-    expect(await rt1Custom.json()).toMatchObject({ error: "invalid_request" });
+    expect(reservedCustom.status).toBe(400);
+    expect(await reservedCustom.json()).toMatchObject({
+      error: "invalid_request",
+    });
     expect(
-      (await attempt({ orderId: "order-1", orderNo: "ORD-1" })).status,
+      (
+        await attempt({
+          challanType: "custom",
+          seriesCode: "CH1",
+          customHeading: "Gate pass",
+          rows: [{ ...validChallanBody.fields.rows[0], orderId: "order-1" }],
+        })
+      ).status,
     ).toBe(400);
   });
 
@@ -476,7 +485,7 @@ describe("operation register HTTP routes", () => {
         headers: baseHeaders,
         body: JSON.stringify({
           companyId,
-          settings: [{ series: "RT1", resetOnFinancialYear: false }],
+          settings: [{ series: "LOT", resetOnFinancialYear: false }],
         }),
       },
       databaseEnv,

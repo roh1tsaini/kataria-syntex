@@ -184,7 +184,7 @@ test("only choosing a work page from + creates a tab", async ({
     "Orders",
     "Job work",
     "Challans",
-    "Match & Analysis",
+    "Tracker",
   ]);
   await expect(groups.nth(1).getByRole("menuitem")).toHaveText([
     "Masters",

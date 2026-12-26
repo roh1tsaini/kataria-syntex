@@ -2,12 +2,7 @@ export const ORDER_CREATE_OPERATION_SCOPE = "order_create";
 export function formatOrderNumber(number: number): string {
   return `ORD-${number}`;
 }
-export const ORDER_STATUSES = [
-  "open",
-  "in_progress",
-  "completed",
-  "cancelled",
-] as const;
+export const ORDER_STATUSES = ["open", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const MAX_ORDER_LINES = 100;
 
@@ -36,11 +31,7 @@ export function emptyOrderProgress(): OrderProgress {
   };
 }
 
-export const ORDER_LINKED_RECORD_KINDS = [
-  "job_work_send",
-  "job_work_receive",
-  "challan",
-] as const;
+export const ORDER_LINKED_RECORD_KINDS = ["job_work", "challan"] as const;
 export type OrderLinkedRecordKind = (typeof ORDER_LINKED_RECORD_KINDS)[number];
 
 /** One downstream document linked to an order, shown on its detail page. */
@@ -65,7 +56,6 @@ export function deriveOrderStatus(
     )
   )
     return "completed";
-  if (lines.some((line) => line.status !== "open")) return "in_progress";
   return "open";
 }
 
@@ -78,7 +68,7 @@ export function findDuplicateOrderMatches<
 ): T[] {
   return existingMatches.filter(
     (match) =>
-      (match.status === "open" || match.status === "in_progress") &&
+      match.status === "open" &&
       lines.some(
         (line) =>
           line.denier.trim().toLowerCase() ===

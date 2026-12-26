@@ -10,12 +10,18 @@ import {
   orderStatusActionSchema,
   orderUpdateInputSchema,
 } from "@kataria-syntex/shared/orders";
+import {
+  orderRowCursorSchema,
+  orderRowRegisterQuerySchema,
+} from "@kataria-syntex/shared/job-work-flow";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
+import { readScopedCursor, registerScope } from "../lib/register-read";
 import { getStockOperation, OperationError } from "../lib/stock-operation";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { readJson } from "../lib/validate";
+import { listOrderRows } from "../modules/job-work-flow";
 import {
   checkDuplicateOrders,
   getOrder,
@@ -86,6 +92,15 @@ ordersRoute.get("/", async (c) => {
       ...rest,
     }),
   );
+});
+ordersRoute.get("/rows", async (c) => {
+  const query = orderRowRegisterQuerySchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  const { cursor: rawCursor, ...criteria } = query.data;
+  const scope = await registerScope(c.get("auth"), "orders:rows", criteria);
+  const cursor = readScopedCursor(rawCursor, scope, orderRowCursorSchema);
+  if (cursor === null) return apiError(c, "invalid_request", 400);
+  return c.json(await listOrderRows(getDb(c.env), criteria, scope, cursor));
 });
 ordersRoute.get("/options", async (c) => {
   const query = orderRegisterQuerySchema.safeParse(c.req.query());

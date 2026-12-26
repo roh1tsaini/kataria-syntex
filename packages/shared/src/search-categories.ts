@@ -2,7 +2,6 @@ export const SEARCH_CATEGORIES = [
   "orders",
   "job_work",
   "challans",
-  "analysis",
   "masters",
   "settings",
   "actions",

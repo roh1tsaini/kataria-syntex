@@ -48,9 +48,7 @@ const party: MasterRecord = {
   name: "SHRI RAM EMBROIDERY",
   gstin: "03ABCDE1234F1Z5",
   mobile: "98140 00000",
-  locations: [
-    { id: "loc1", title: "Factory", address: "Focal Point, Ludhiana" },
-  ],
+  locations: [{ id: "loc1", address: "Focal Point, Ludhiana" }],
 };
 
 const color: MasterRecord = {

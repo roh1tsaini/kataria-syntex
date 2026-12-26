@@ -1,15 +1,48 @@
 import type { Plugin } from "vite";
-import { createDemoApi } from "./api.ts";
+import { createDemoInstance } from "./api.ts";
+import {
+  createStateWriter,
+  loadDevState,
+  resolveDevStatePath,
+} from "./state-store.ts";
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const SKIP_SAVE_PATHS = new Set([
+  "/api/auth/logout",
+  "/api/auth/dev/session",
+  "/api/auth/login/start",
+  "/api/auth/login/claim",
+  "/api/auth/qr/start",
+  "/api/auth/qr/approve",
+  "/api/auth/qr/status",
+]);
 
 export function demoPlugin(): Plugin {
   return {
     name: "kataria-local-demo",
     apply: "serve",
     configureServer(server) {
-      const api = createDemoApi({ seed: false });
+      const instance = createDemoInstance({ seed: false });
+      const api = instance.app;
+      const stateFile = resolveDevStatePath();
+      const writer = stateFile
+        ? createStateWriter(stateFile, instance.exportState)
+        : null;
+      if (stateFile) {
+        const loaded = loadDevState(stateFile);
+        if (loaded) instance.importState(loaded.snapshot);
+      }
+      if (writer) {
+        const flushSync = () => {
+          void writer.flush();
+        };
+        server.httpServer?.once("close", flushSync);
+      }
       server.middlewares.use((request, response, next) => {
         const path = request.url ?? "/";
         if (path !== "/api" && !path.startsWith("/api/")) return next();
+        const pathname = path.split("?")[0] ?? path;
+        const method = (request.method ?? "GET").toUpperCase();
 
         const respond = async () => {
           let body = "";
@@ -32,10 +65,19 @@ export function demoPlugin(): Plugin {
           if (typeof operationCreatedAt === "string")
             headers["X-Operation-Created-At"] = operationCreatedAt;
           const result = await api.request(`http://demo.local${path}`, {
-            method: request.method,
+            method,
             headers,
             body: body || undefined,
           });
+          if (
+            writer &&
+            result.status >= 200 &&
+            result.status < 300 &&
+            MUTATING_METHODS.has(method) &&
+            !SKIP_SAVE_PATHS.has(pathname)
+          ) {
+            writer.scheduleSave();
+          }
           const cookies = result.headers.getSetCookie();
           response.writeHead(result.status, {
             "Content-Type": "application/json",

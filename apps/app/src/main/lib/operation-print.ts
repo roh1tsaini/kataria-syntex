@@ -23,6 +23,9 @@ import {
   dispatchReportView,
   firmFromMaster,
 } from "./operation-print-models";
+import { jobWorkView } from "@kataria-syntex/shared/challan-view";
+import type { JobWorkRecord } from "@kataria-syntex/shared/job-work-flow";
+import { JOB_WORK_SERIES } from "@kataria-syntex/shared/challan-core";
 import { printLongDate } from "@kataria-syntex/shared/print-format";
 import { appQueryClient, registerAccountKey } from "./query";
 import { masterListQuery } from "./register-queries";
@@ -89,7 +92,7 @@ export async function seriesTerms(
 export function savedPartyMaster(
   id: string,
   name: string,
-  delivery?: { id: string; title: string; label: string } | null,
+  delivery?: { id: string; label: string } | null,
 ): MasterRecord {
   return {
     kind: "party",
@@ -102,7 +105,6 @@ export function savedPartyMaster(
         ? [
             {
               id: delivery.id,
-              title: delivery.title || "Saved address",
               address: delivery.label,
             },
           ]
@@ -125,7 +127,6 @@ export async function printChallanRecord(
     partyById.get(record.partyId) ??
     savedPartyMaster(record.partyId, record.partyName, {
       id: record.deliveryLocationId ?? "",
-      title: record.deliveryLocationTitle,
       label: record.deliveryLocationLabel,
     });
   const view = deliveryChallanView(
@@ -143,6 +144,48 @@ export async function printChallanRecord(
   await printDocument(
     deliveryChallanHtml(view),
     `Challan ${record.challanNo}`,
+    "a5-landscape",
+  );
+}
+
+/**
+ * Prints a new `job_work` record using the shared A5 two-up challan layout,
+ * grouped by lot. Refuses "No challan" records.
+ */
+export async function printJobWorkRecord(
+  record: JobWorkRecord,
+  options: { triplicate?: boolean } = {},
+): Promise<void> {
+  if (!record.makeChallan || !record.challanNo) {
+    throw new Error("no_challan");
+  }
+  const [companies, parties, colors, terms] = await Promise.all([
+    masters("company"),
+    masters("party"),
+    masters("color"),
+    seriesTerms(record.companyId, JOB_WORK_SERIES.send, record.date),
+  ]);
+  const partyById = new Map(parties.map((row) => [row.id, row]));
+  const jobWorker =
+    partyById.get(record.jobWorkerId) ??
+    savedPartyMaster(record.jobWorkerId, record.jobWorkerName, {
+      id: record.deliveryLocationId ?? "",
+      label: record.deliveryLocationLabel,
+    });
+  const view = jobWorkView(
+    record,
+    {
+      company: companies.find((row) => row.id === record.companyId),
+      companyName: companyName(record.companyId),
+      jobWorker,
+      colors: colorMap(colors),
+      seriesTerms: terms || null,
+    },
+    { triplicate: options.triplicate },
+  );
+  await printDocument(
+    deliveryChallanHtml(view),
+    `Job Work Challan ${record.challanNo}`,
     "a5-landscape",
   );
 }

@@ -18,7 +18,7 @@ async function pickOption(
   await combobox.click();
   const input = isMobile
     ? page.getByRole("combobox", {
-        name: new RegExp(`Search ${fieldLabel}`, "i"),
+        name: new RegExp(`Search ${fieldLabel.split(",")[0]}`, "i"),
       })
     : combobox;
   if (await input.count()) await input.fill(searchQuery);
@@ -66,43 +66,27 @@ async function fillDraft(
       await page.keyboard.press("Escape");
     }
   }
-  if (isMobile) {
-    const sheet = await openRowSheet(
-      page,
-      form.getByRole("button", { name: "Add item", exact: true }),
-      "Add item",
-    );
-    await sheet.getByLabel("Lot number", { exact: true }).fill(input.lotNo);
-    await pickOption(
-      page,
-      sheet,
-      "Denier / quality",
-      input.denier ?? "150/48",
-      new RegExp(`^${input.denier ?? "150/48"}$`),
-      true,
-    );
-    await sheet.getByLabel("Gross weight", { exact: true }).fill(input.grossKg);
-    if (input.baseTareKg)
-      await sheet
-        .getByLabel("Base tare", { exact: true })
-        .fill(input.baseTareKg);
-    await sheet.getByLabel("Cones", { exact: true }).fill(input.cones);
-    await saveRowSheet(sheet, "Add item");
-  } else {
-    const row = form.locator("tr.entry-row").first();
-    await row.getByLabel(/^Lot number/).fill(input.lotNo);
-    await row.getByRole("combobox", { name: /^Denier \/ quality/ }).click();
-    await page
-      .getByRole("option", {
-        name: new RegExp(`^${input.denier ?? "150/48"}$`),
-      })
-      .first()
+  const group = form.locator("section.dc-group-card").first();
+  if ((await group.count()) === 0) {
+    await form
+      .getByRole("button", { name: "Add yarn without an order", exact: true })
       .click();
-    await row.getByLabel(/^Gross weight/).fill(input.grossKg);
-    if (input.baseTareKg)
-      await row.getByLabel(/^Base tare/).fill(input.baseTareKg);
-    await row.getByLabel(/^Cones/).fill(input.cones);
   }
+  await expect(group).toBeVisible();
+  await pickOption(
+    page,
+    group,
+    "Denier, New yarn 1",
+    input.denier ?? "150/48",
+    new RegExp(`^${input.denier ?? "150/48"}$`),
+    isMobile,
+  );
+  await group.getByLabel("Lot", { exact: true }).fill(input.lotNo);
+  await group.locator('input[data-dc-field="cones"]').first().fill(input.cones);
+  await group
+    .locator('input[data-dc-field="grossKg"]')
+    .first()
+    .fill(input.grossKg);
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -122,19 +106,12 @@ for (const theme of ["light", "dark"] as const) {
       tareItem: true,
       denier: "150/48",
     });
-    // Paper tube 10 x 0.025 + base 0.2 = 0.45; net 12.05.
-    if (isMobile) {
-      await expect(
-        form.getByRole("region", { name: "Item 1", exact: true }),
-      ).toContainText(/12\.05/);
-    } else {
-      await expect(
-        form
-          .locator("tr.entry-row")
-          .first()
-          .getByLabel(/^Tare weight/),
-      ).toHaveValue("0.45");
-    }
+    // Paper tube 10 x 0.025 = 0.25; net 12.25.
+    const firstGroup = form.locator("section.dc-group-card").first();
+    await expect(
+      firstGroup.locator('input[data-dc-field="tareKg"]').first(),
+    ).toHaveValue("0.25");
+    await expect(firstGroup.locator(".br-net").first()).toContainText("12.25");
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     await expect(form).toBeHidden();
 
@@ -159,37 +136,15 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       reopened.getByRole("heading", { name: "Edit challan draft" }),
     ).toBeVisible();
-    if (isMobile) {
-      await expect(
-        reopened.getByRole("region", { name: "Item 1", exact: true }),
-      ).toContainText("DRAFT-UI-1");
-    } else {
-      await expect(
-        reopened
-          .locator("tr.entry-row")
-          .first()
-          .getByLabel(/^Lot number/),
-      ).toHaveValue("DRAFT-UI-1");
-    }
+    const reopenedGroup = reopened.locator("section.dc-group-card").first();
+    await expect(reopenedGroup.getByLabel("Lot", { exact: true })).toHaveValue(
+      "DRAFT-UI-1",
+    );
     await page.screenshot({
       path: `tmp/drafts/${testInfo.project.name}-${theme}-form.png`,
       fullPage: true,
     });
-    if (isMobile) {
-      const sheet = await openRowSheet(
-        page,
-        reopened.getByRole("button", { name: "Edit item 1", exact: true }),
-        "Edit item 1",
-      );
-      await sheet.getByLabel("Lot number", { exact: true }).fill("DRAFT-UI-2");
-      await saveRowSheet(sheet, "Save changes");
-    } else {
-      await reopened
-        .locator("tr.entry-row")
-        .first()
-        .getByLabel(/^Lot number/)
-        .fill("DRAFT-UI-2");
-    }
+    await reopenedGroup.getByLabel("Lot", { exact: true }).fill("DRAFT-UI-2");
     await reopened
       .getByRole("button", { name: "Save draft", exact: true })
       .click();

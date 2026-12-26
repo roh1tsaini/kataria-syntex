@@ -3,32 +3,25 @@ import {
   OVERVIEW_INITIAL_BATCH,
   OVERVIEW_LANE_BATCH,
   fmtDay,
-  formatOrderNumber,
   overviewCriteriaSchema,
   overviewCursorSchema,
   roundKg3,
   type ChallanRecord,
-  type JobWorkSendRecord,
   type OverviewCursor,
   type OverviewLanePage,
   type OverviewResponse,
 } from "@kataria-syntex/shared";
+import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import {
   readScopedCursor,
   registerScope,
   registerWords,
 } from "../../src/server/lib/register-read.ts";
 import type { createDemoRecords } from "./content/records.ts";
-import {
-  allocateReceiveCredits,
-  jobWorkSendProgress,
-  type DemoSendProgress,
-  type demoOperationRegisters,
-} from "./operation-registers.ts";
-import type { demoOrdersApi } from "./orders.ts";
+import type { createDemoJobWorkFlow } from "./job-work-flow.ts";
+import type { demoOperationRegisters } from "./operation-registers.ts";
 
 type Data = ReturnType<typeof createDemoRecords>;
-type HydratedSend = JobWorkSendRecord & DemoSendProgress;
 
 function recentDateCutoff(days: number): string {
   const now = new Date(Date.now() + 330 * 60_000);
@@ -81,14 +74,35 @@ function searchWords(text: string, words: string[]) {
   return words.every((word) => haystack.includes(word));
 }
 
+function compareOrderRows(a: OrderRowItem, b: OrderRowItem) {
+  return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+}
+
+function rowMatchesWords(row: OrderRowItem, words: string[], extra = "") {
+  return searchWords(
+    [
+      extra,
+      row.orderNo,
+      row.partyName,
+      row.denier,
+      row.colorName ?? "",
+      row.jobWorkerName ?? "",
+      row.date,
+      fmtDay(row.date),
+      row.dueDate ? `${row.dueDate} ${fmtDay(row.dueDate)}` : "",
+    ].join(" "),
+    words,
+  );
+}
+
 export function demoOverviewApi({
   data,
-  orders,
   operations,
+  flow,
 }: {
   data: Data;
-  orders: ReturnType<typeof demoOrdersApi>;
   operations: ReturnType<typeof demoOperationRegisters>;
+  flow: Pick<ReturnType<typeof createDemoJobWorkFlow>, "buildOrderRowItems">;
 }) {
   const app = new Hono();
 
@@ -115,6 +129,7 @@ export function demoOverviewApi({
     const allowed = {
       orders: true,
       job_work: true,
+      ready: true,
       challans: true,
     };
     const batchSize = criteria.lane
@@ -122,83 +137,30 @@ export function demoOverviewApi({
       : OVERVIEW_INITIAL_BATCH;
     const recentChallans = recentDateCutoff(30);
 
-    const matchingOrders = () =>
-      orders
-        .listActiveOrders(company)
+    const activeOrderRows = () =>
+      flow
+        .buildOrderRowItems(company)
         .filter(
-          (order) => order.status === "open" || order.status === "in_progress",
-        )
-        .filter((order) =>
-          searchWords(
-            [
-              "orders",
-              formatOrderNumber(order.number),
-              order.partyName,
-              order.notes ?? "",
-              order.date,
-              fmtDay(order.date),
-              order.dueDate ? `${order.dueDate} ${fmtDay(order.dueDate)}` : "",
-              order.status === "in_progress" ? "in progress" : "open",
-              ...order.lines.flatMap((line) => [
-                line.denier,
-                line.colorName ?? "",
-              ]),
-            ].join(" "),
-            words,
-          ),
-        )
-        .sort(
-          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+          (row) => row.status !== "completed" && row.status !== "cancelled",
         );
 
-    const matchingSends = (): HydratedSend[] => {
-      // Only the stored closed flag and the words narrow first; pending
-      // weight needs the exact receive split, so hydrate the matched sends
-      // against every live receive like the server does.
-      const matched = operations
-        .listActiveRecords("job_work_send", company)
-        .filter((record) => !record.closedManually)
-        .filter((record) =>
-          searchWords(
-            [
-              "job work",
-              record.sendNo,
-              record.date,
-              fmtDay(record.date),
-              record.jobWorkerName,
-              record.orderNo,
-              record.remarks,
-              record.dueDate
-                ? `${record.dueDate} ${fmtDay(record.dueDate)}`
-                : "",
-              record.pendingStatus ?? "",
-              ...record.rows.flatMap((row) => [
-                row.lotNo,
-                row.boxNo,
-                row.denier,
-                row.colorLabel,
-              ]),
-            ].join(" "),
-            words,
-          ),
-        );
-      const receives = operations.listActiveRecords(
-        "job_work_receive",
-        company,
-      );
-      const credits = allocateReceiveCredits(matched, receives);
-      const hydrated: HydratedSend[] = matched.map((send) => ({
-        ...send,
-        ...jobWorkSendProgress(send, credits.get(send.id)),
-      }));
-      return hydrated
-        .filter(
-          (send) => send.pendingStatus !== "completed" && send.pendingKg > 0,
-        )
-        .sort(
-          (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
-        );
-    };
+    const matchingOrders = (rows: OrderRowItem[]) =>
+      rows
+        .filter((row) => row.needs.toSend)
+        .filter((row) => rowMatchesWords(row, words, "orders to send"))
+        .sort(compareOrderRows);
+
+    const matchingJobWork = (rows: OrderRowItem[]) =>
+      rows
+        .filter((row) => row.needs.atWorker)
+        .filter((row) => rowMatchesWords(row, words, "job work at worker"))
+        .sort(compareOrderRows);
+
+    const matchingReady = (rows: OrderRowItem[]) =>
+      rows
+        .filter((row) => row.needs.ready)
+        .filter((row) => rowMatchesWords(row, words, "ready to deliver"))
+        .sort(compareOrderRows);
 
     const matchingChallans = (): ChallanRecord[] =>
       operations
@@ -212,7 +174,6 @@ export function demoOverviewApi({
               record.challanNo,
               record.financialYear,
               record.partyName,
-              record.deliveryLocationTitle ?? "",
               record.deliveryLocationLabel ?? "",
               record.customHeading ?? "",
               record.remarks ?? "",
@@ -231,7 +192,7 @@ export function demoOverviewApi({
         );
 
     if (criteria.lane === "orders") {
-      const all = matchingOrders();
+      const all = matchingOrders(activeOrderRows());
       const page = paginateLane(all, batchSize, cursor, (item, edge) => ({
         scope,
         lane: "orders",
@@ -247,22 +208,34 @@ export function demoOverviewApi({
     }
 
     if (criteria.lane === "job_work") {
-      const all = matchingSends();
-      const page = paginateLane(all, batchSize, cursor, (record, edge) => ({
+      const all = matchingJobWork(activeOrderRows());
+      const page = paginateLane(all, batchSize, cursor, (item, edge) => ({
         scope,
         lane: "job_work",
-        date: record.date,
-        id: record.id,
+        date: item.date,
+        id: item.id,
         ...(edge ? { edge } : {}),
       }));
       return c.json<OverviewLanePage>({
         lane: "job_work",
         count: all.length,
-        job_work: {
-          records: page.items,
-          nextCursor: page.nextCursor,
-          prevCursor: page.prevCursor,
-        },
+        job_work: page,
+      });
+    }
+
+    if (criteria.lane === "ready") {
+      const all = matchingReady(activeOrderRows());
+      const page = paginateLane(all, batchSize, cursor, (item, edge) => ({
+        scope,
+        lane: "ready",
+        date: item.date,
+        id: item.id,
+        ...(edge ? { edge } : {}),
+      }));
+      return c.json<OverviewLanePage>({
+        lane: "ready",
+        count: all.length,
+        ready: page,
       });
     }
 
@@ -286,8 +259,10 @@ export function demoOverviewApi({
       });
     }
 
-    const orderRows = allowed.orders ? matchingOrders() : [];
-    const sendRows = allowed.job_work ? matchingSends() : [];
+    const baseRows = activeOrderRows();
+    const orderRows = allowed.orders ? matchingOrders(baseRows) : [];
+    const jobWorkRows = allowed.job_work ? matchingJobWork(baseRows) : [];
+    const readyRows = allowed.ready ? matchingReady(baseRows) : [];
     const challanRows = allowed.challans ? matchingChallans() : [];
 
     const orderPage = paginateLane(orderRows, batchSize, undefined, (item) => ({
@@ -296,11 +271,22 @@ export function demoOverviewApi({
       date: item.date,
       id: item.id,
     }));
-    const sendPage = paginateLane(sendRows, batchSize, undefined, (record) => ({
+    const jobWorkPage = paginateLane(
+      jobWorkRows,
+      batchSize,
+      undefined,
+      (item) => ({
+        scope,
+        lane: "job_work",
+        date: item.date,
+        id: item.id,
+      }),
+    );
+    const readyPage = paginateLane(readyRows, batchSize, undefined, (item) => ({
       scope,
-      lane: "job_work",
-      date: record.date,
-      id: record.id,
+      lane: "ready",
+      date: item.date,
+      id: item.id,
     }));
     const challanPage = paginateLane(
       challanRows,
@@ -318,23 +304,21 @@ export function demoOverviewApi({
       allowed,
       summary: {
         ordersCount: allowed.orders ? orderRows.length : null,
-        jobWorkCount: allowed.job_work ? sendRows.length : null,
+        jobWorkCount: allowed.job_work ? jobWorkRows.length : null,
         jobWorkPendingKg: allowed.job_work
-          ? roundKg3(sendRows.reduce((sum, row) => sum + row.pendingKg, 0))
+          ? roundKg3(
+              jobWorkRows.reduce((sum, row) => sum + row.progress.pendingKg, 0),
+            )
           : null,
+        readyCount: allowed.ready ? readyRows.length : null,
         challansCount: allowed.challans ? challanRows.length : null,
         challansNetKg: allowed.challans
           ? roundKg3(challanRows.reduce((sum, row) => sum + row.totalNetKg, 0))
           : null,
       },
       orders: allowed.orders ? orderPage : null,
-      job_work: allowed.job_work
-        ? {
-            records: sendPage.items,
-            nextCursor: sendPage.nextCursor,
-            prevCursor: sendPage.prevCursor,
-          }
-        : null,
+      job_work: allowed.job_work ? jobWorkPage : null,
+      ready: allowed.ready ? readyPage : null,
       challans: allowed.challans
         ? {
             records: challanPage.items,

@@ -65,7 +65,6 @@ import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 import "@/ui/components/shell.css";
 import "@/ui/components/work-tabs.css";
 import "@/ui/components/process-overview.css";
-import "@/ui/styles/analysis-skeleton.css";
 export { ScanApproveSkeleton } from "@/ui/components/public-skeletons";
 
 /**
@@ -664,7 +663,7 @@ export const SHELL_ROUTES = [
   "/orders",
   "/job-work",
   "/challans",
-  "/analysis",
+  "/tracker",
   "/color-recipes",
   "/recycle-bin",
   "/settings",
@@ -678,7 +677,7 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/orders": <OrdersSkeleton />,
   "/job-work": <JobWorkSkeleton />,
   "/challans": <ChallansSkeleton />,
-  "/analysis": <AnalysisSkeleton />,
+  "/tracker": <TrackerSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
   "/settings": <SettingsSkeleton />,
@@ -743,52 +742,30 @@ function OrdersSkeleton() {
 }
 
 function JobWorkSkeleton() {
-  const wide = useWideLayout();
-  const actions = (
-    <StaticPageActions
-      more="More job work actions"
-      action={{ icon: Plus, label: "New Job Work Challan" }}
-    />
-  );
+  const phone = useFormFactor();
   return (
-    <PageLayout role="status" aria-label="Loading job work…">
+    <PageLayout width="wide" role="status" aria-label="Loading job work…">
       <StaticPageHeader
         title="Job work"
-        more={wide ? undefined : "More job work actions"}
-        action={
-          wide ? undefined : { icon: Plus, label: "New Job Work Challan" }
-        }
-      />
-      <MetricStrip
-        className="register-summary"
-        label="Send summary"
-        metrics={[
-          { label: "Total net", value: undefined, unit: "kg" },
-          { label: "Pending", value: undefined, unit: "kg" },
-          { label: "Saved sends", singular: "Saved send", value: undefined },
-        ]}
+        more="More job work actions"
+        action={{
+          icon: Plus,
+          label: phone ? "New challan" : "New Job Work Challan",
+        }}
       />
       <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          title="Sent to job workers"
-          srOnlyTitle
-          searchLabel="Search job work challans"
-          placeholder="Search challan no, worker, lot or box"
-          sortLabel="Sent: Date: newest first"
-          actions={wide ? actions : undefined}
-        />
-        {/* The two section chips are the loaded page's own tabs, disabled: the
-         * register below is the sent one, the tab the route opens on. */}
-        <div className="section-chips register-section-chips" aria-hidden>
-          <span className="section-chip">Sent</span>
-          <span className="section-chip">Received</span>
+        <div className="section-chips register-section-chips">
+          <span className="section-chip">With job worker</span>
+          <span className="section-chip">Returned</span>
+          <span className="section-chip">All</span>
+          <span className="section-chip">Rejected</span>
         </div>
         <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="jobWorkSend"
-            rows={3}
-            label="Loading Job Work Challans…"
-          />
+          <div className="p-4 grid gap-(--space-2)">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
         </RegisterCard>
       </section>
     </PageLayout>
@@ -835,79 +812,17 @@ function ChallansSkeleton() {
   );
 }
 
-function AnalysisAlertSkeleton() {
+function TrackerSkeleton() {
   return (
-    <div className="analysis-alert analysis-alert-loading">
-      <Skeleton shape="control" className="analysis-alert-icon" />
-      <div className="analysis-alert-body">
-        <div className="analysis-alert-head">
-          <div className="analysis-alert-title">
-            <Skeleton className="h-[1lh] w-24" />
-            <Skeleton className="h-[1lh] w-16" />
-          </div>
-          <div className="analysis-alert-tail">
-            <Skeleton className="h-[1lh] w-12" />
-            <ChevronRight className="size-(--icon-size-sm)" aria-hidden />
-          </div>
-        </div>
-        <div className="analysis-alert-message">
-          <Skeleton className="h-[1lh] w-full" />
-          <Skeleton className="h-[1lh] w-2/3" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AnalysisSkeleton() {
-  return (
-    <PageLayout role="status" aria-label="Loading analysis…">
-      <StaticPageHeader title="Match & Analysis" />
-      <MetricStrip
-        className="register-summary"
-        label="Analysis summary"
-        reserveNotes
-        metrics={[
-          { label: "Pending at job workers", value: undefined, unit: "kg" },
-          { label: "Unmatched alerts", value: undefined },
-        ]}
-      />
-      <section
-        className="analysis-alerts"
-        aria-labelledby="analysis-alerts-title"
-      >
-        <div className="analysis-alerts-head">
-          <h2 id="analysis-alerts-title">Unmatched and exception alerts</h2>
-          <CountPillSkeleton />
-        </div>
-        <div className="analysis-alert-grid" aria-hidden>
-          <AnalysisAlertSkeleton />
-          <AnalysisAlertSkeleton />
-          <AnalysisAlertSkeleton />
-        </div>
-      </section>
+    <PageLayout width="wide" role="status" aria-label="Loading tracker…">
+      <StaticPageHeader title="Tracker" />
       <section className="register-section" aria-hidden>
-        <PendingRegisterToolbar
-          title="Job worker balances"
-          srOnlyTitle
-          searchLabel="Search match and analysis"
-          placeholder="Search worker, lot, order or shade"
-          sortLabel="Pending: high to low"
-        />
-        {/* The loaded register's own tab chips, disabled: the worker balance
-         * tab is the one the route opens on. They sit above the card, where
-         * the loaded screen renders them. */}
-        <div className="section-chips register-section-chips">
-          <span className="section-chip">Job Worker Balance</span>
-          <span className="section-chip">Order Flow Trace</span>
+        <div className="grid gap-(--space-2) p-(--space-4) border border-border rounded-(--radius-surface) bg-card">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
         </div>
-        <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="challan"
-            rows={4}
-            label="Loading analysis rows…"
-          />
-        </RegisterCard>
       </section>
     </PageLayout>
   );

@@ -103,16 +103,8 @@ const entries: CatalogEntry[] = [
     id: "new-job-work-send",
     category: "actions",
     title: "New Job Work Challan",
-    href: "/job-work?tab=sent&task=new",
+    href: "/job-work?task=new",
     keywords: "job work challan send outward worker",
-    company: true,
-  },
-  {
-    id: "receive-job-work",
-    category: "actions",
-    title: "Receive from job worker",
-    href: "/job-work?tab=received&task=new",
-    keywords: "receive inward back job worker",
     company: true,
   },
   {
@@ -124,11 +116,11 @@ const entries: CatalogEntry[] = [
     company: true,
   },
   {
-    id: "open-analysis",
+    id: "open-tracker",
     category: "actions",
-    title: "Open Match & Analysis",
-    href: "/analysis",
-    keywords: "analysis match balance order flow",
+    title: "Open Tracker",
+    href: "/tracker",
+    keywords: "tracker compare order lot cone weight loss rejected",
   },
 ];
 

@@ -63,7 +63,7 @@ const SEND_ID = "d1000000-0000-4000-8000-000000000001";
 const RECEIVE_ID = "e1000000-0000-4000-8000-000000000001";
 
 describe("recycle-bin restore validation", () => {
-  test.each(["unknown_entity", "job_work", "orders"])(
+  test.each(["unknown_entity", "orders"])(
     "rejects invalid entity %s with 404 before business SQL",
     async (entity) => {
       const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
@@ -85,7 +85,7 @@ describe("recycle-bin restore validation", () => {
       sessionReply(),
     );
     const response = await app.request(
-      `/api/recycle-bin/job_work_send/${"x".repeat(37)}/restore?company=company-1`,
+      `/api/recycle-bin/job_work/${"x".repeat(37)}/restore?company=company-1`,
       { method: "POST", headers },
       databaseEnv,
     );
@@ -97,8 +97,7 @@ describe("recycle-bin restore validation", () => {
   test.each([
     ["order", "order-1"],
     ["challan", "ch-1"],
-    ["job_work_send", SEND_ID],
-    ["job_work_receive", RECEIVE_ID],
+    ["job_work", SEND_ID],
   ])("%s restore requires a company query parameter", async (entity, id) => {
     const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
       sessionReply(),
@@ -283,10 +282,7 @@ describe("recycle-bin color recipe restore flow", () => {
 });
 
 describe("recycle-bin job work restore flow", () => {
-  test.each([
-    ["job_work_send", SEND_ID],
-    ["job_work_receive", RECEIVE_ID],
-  ])(
+  test.each([["job_work", SEND_ID]])(
     "%s restore returns 404 when the record does not exist in the company",
     async (entity, id) => {
       const userId = "staff";

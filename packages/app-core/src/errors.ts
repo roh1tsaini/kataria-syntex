@@ -34,6 +34,14 @@ const SERVER_MESSAGES = {
     "This entry was already saved with different details. Check the saved entry before saving again.",
   operation_expired:
     "The earlier save can no longer be confirmed. Check the saved entry before saving again.",
+  lot_number_taken:
+    "That lot number is already used by another job work lot. Enter a different number or leave it blank.",
+  lot_in_use:
+    "This lot already has returns, re-dyeing or a delivery linked to it, so it cannot be removed or reduced below what came back.",
+  rejects_changed:
+    "Available rejected cones changed. Reload the rejects list and try again.",
+  duplicate_party_address:
+    "This party already has that address. Enter a different address.",
   master_name_taken:
     "This name already exists in the master lists. Open that record or use another name.",
   color_recipe_taken:

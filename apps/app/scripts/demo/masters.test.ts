@@ -472,7 +472,7 @@ describe("demo tare weights and color recipes", () => {
     expect(changedColor.status).toBe(400);
   });
 
-  test("orders keep binned masters on edits and analysis stock", async () => {
+  test("orders keep binned masters on edits", async () => {
     const api = createDemoApi();
     const orderId = "0a000000-0000-4000-8000-000000000001";
     const orderResponse = await api.request(
@@ -574,17 +574,5 @@ describe("demo tare weights and color recipes", () => {
       },
     );
     expect(changedColor.status).toBe(400);
-
-    const analysis = (await (
-      await api.request("/api/analysis?company=demo-company")
-    ).json()) as {
-      jobWorkerRows: Array<{ colorId: string | null; colorLabel: string }>;
-    };
-    expect(
-      analysis.jobWorkerRows.some(
-        (row) =>
-          row.colorId === "demo-color" && row.colorLabel === "Maroon 8016",
-      ),
-    ).toBe(true);
   });
 });

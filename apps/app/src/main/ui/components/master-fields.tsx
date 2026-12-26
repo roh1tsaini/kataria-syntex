@@ -8,7 +8,6 @@ import {
 } from "react";
 import { Plus, Trash, X } from "lucide-react";
 import {
-  masterInputSchema,
   TARE_APPLIES_TO,
   TARE_APPLIES_TO_LABELS,
   type MasterInput,
@@ -19,22 +18,11 @@ import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { WeightInput } from "@/ui/components/weight-input";
-import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
-import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { randomId } from "@kataria-syntex/app-core/id";
 
 type Errors = Record<string, string>;
-type Location = Extract<MasterInput, { kind: "party" }>["locations"][number];
-type RowSheet<Row> = {
-  /** Null while adding a new row. */
-  id: string | null;
-  draft: Row;
-  errors: Errors;
-};
-const NO_IDS: ReadonlySet<string> = new Set();
 const NO_ERRORS: Errors = {};
 const MAX_PHONES = 10;
 const MAX_LOCATIONS = 50;
@@ -46,24 +34,6 @@ const UPPERCASE_MASTER_FIELDS: ReadonlySet<string> = new Set(["gstin", "pan"]);
 type MasterFieldHandler = (
   fieldValue: string | number | boolean | readonly string[] | null,
 ) => void;
-
-/** Problems that belong to one row, such as `locations.2`, keyed by full path. */
-function rowIssues(value: MasterInput, prefix: string): Errors {
-  const parsed = masterInputSchema.safeParse(value);
-  const issues: Errors = {};
-  if (!parsed.success)
-    for (const issue of parsed.error.issues) {
-      const key = issue.path.join(".");
-      if (key.startsWith(`${prefix}.`)) issues[key] = issue.message;
-    }
-  return issues;
-}
-
-function firstRowError(errors: Errors, prefix: string) {
-  return Object.entries(errors).find(([key]) =>
-    key.startsWith(`${prefix}.`),
-  )?.[1];
-}
 
 /** Whether any listed field, or a row inside it, has a problem to show. */
 function hasError(errors: Errors, ...fields: string[]) {
@@ -297,16 +267,6 @@ export function MasterFields({
   onChange: (value: MasterInput) => void;
   errors?: Errors;
 }) {
-  const phone = useFormFactor();
-  const [locationSheet, setLocationSheet] = useState<RowSheet<Location> | null>(
-    null,
-  );
-  // Rows fixed in their island since the page last checked the form.
-  const [fixed, setFixed] = useState({ errors, ids: NO_IDS });
-  if (fixed.errors !== errors) setFixed({ errors, ids: NO_IDS });
-  const fixedIds = fixed.errors === errors ? fixed.ids : NO_IDS;
-  const markFixed = (id: string) =>
-    setFixed({ errors, ids: new Set([...fixedIds, id]) });
   // Page errors are keyed by row position. Removing a row moves the errors of
   // later rows up with them until the page checks the form again.
   const [shifted, setShifted] = useState({ source: errors, value: errors });
@@ -325,28 +285,6 @@ export function MasterFields({
       ...value,
       locations: value.locations.filter((row) => row.id !== id),
     });
-  };
-  const commitLocation = () => {
-    if (!locationSheet || value.kind !== "party") return false;
-    const { id, draft } = locationSheet;
-    const index =
-      id === null
-        ? value.locations.length
-        : value.locations.findIndex((row) => row.id === id);
-    const rows =
-      id === null
-        ? [...value.locations, draft]
-        : value.locations.map((row) => (row.id === id ? draft : row));
-    const next = { ...value, locations: rows };
-    const issues = rowIssues(next, `locations.${index}`);
-    if (Object.keys(issues).length) {
-      setLocationSheet({ ...locationSheet, errors: issues });
-      notifyFormErrors(issues);
-      return false;
-    }
-    onChange(next);
-    markFixed(draft.id);
-    return true;
   };
   // Stable per-field handlers over the latest draft (through refs), so a
   // keystroke re-renders only the field being edited, not every picker
@@ -374,7 +312,7 @@ export function MasterFields({
   };
   const sectionId = useId();
   const appliesToId = useId();
-  const addressTitleRefs = useRef<Map<string, HTMLInputElement | null>>(
+  const addressRefs = useRef<Map<string, HTMLTextAreaElement | null>>(
     new Map(),
   );
   const focusLocationId = useRef<string | null>(null);
@@ -382,7 +320,7 @@ export function MasterFields({
     const targetId = focusLocationId.current;
     if (!targetId) return;
     focusLocationId.current = null;
-    addressTitleRefs.current.get(targetId)?.focus();
+    addressRefs.current.get(targetId)?.focus();
   });
   const nameField = (
     <TextField
@@ -394,13 +332,6 @@ export function MasterFields({
       required
     />
   );
-  const sheetIndex = <Row extends { id: string }>(
-    rows: readonly Row[],
-    sheet: RowSheet<Row>,
-  ) =>
-    sheet.id === null
-      ? rows.length
-      : rows.findIndex((row) => row.id === sheet.id);
   return (
     <div className="master-fields">
       {value.kind !== "tare_item" && nameField}
@@ -498,172 +429,74 @@ export function MasterFields({
                 </span>
               )}
             </div>
-            {phone &&
-              value.locations.map((location, index) => (
-                <RowSummaryCard
-                  key={location.id}
-                  title={location.title.trim() || `Address ${index + 1}`}
-                  label={location.title.trim() || `Address ${index + 1}`}
-                  facts={[
-                    index === 0 ? "Default" : "",
-                    location.address.trim(),
-                  ]}
-                  emptyText="No address yet"
-                  error={
-                    fixedIds.has(location.id)
-                      ? undefined
-                      : firstRowError(rowErrors, `locations.${index}`)
-                  }
-                  editLabel={`Edit ${location.title.trim() || `address ${index + 1}`}`}
-                  onEdit={() =>
-                    setLocationSheet({
-                      id: location.id,
-                      draft: location,
-                      errors: fixedIds.has(location.id)
-                        ? {}
-                        : Object.fromEntries(
-                            Object.entries(rowErrors).filter(([key]) =>
-                              key.startsWith(`locations.${index}.`),
+            {value.locations.length > 0 && (
+              <div className="flex flex-col gap-(--space-3)">
+                {value.locations.map((location, index) => {
+                  const addressError = rowErrors[`locations.${index}.address`];
+                  return (
+                    <div
+                      key={location.id}
+                      className="entry-row flex items-start gap-(--space-2)"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex items-center gap-(--space-2)">
+                          <span className="text-caption font-medium text-muted-foreground">
+                            Address {index + 1}
+                            {index === 0 ? " (default)" : ""}
+                          </span>
+                        </div>
+                        <Textarea
+                          ref={(element) => {
+                            if (element)
+                              addressRefs.current.set(location.id, element);
+                            else addressRefs.current.delete(location.id);
+                          }}
+                          value={location.address}
+                          onChange={(event) => {
+                            const address = event.target.value;
+                            onChange({
+                              ...value,
+                              locations: value.locations.map((row) =>
+                                row.id === location.id
+                                  ? { ...row, address }
+                                  : row,
+                              ),
+                            });
+                          }}
+                          rows={3}
+                          maxLength={1000}
+                          placeholder="Street, area, city, pincode"
+                          aria-label={`Address ${index + 1}`}
+                          aria-invalid={Boolean(addressError)}
+                          required
+                        />
+                        {addressError && (
+                          <p className="master-field-error" role="alert">
+                            {addressError}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="entry-row-remove mt-6"
+                        aria-label={`Remove address ${index + 1}`}
+                        onClick={async (event) => {
+                          await animateRowRemoval(
+                            event.currentTarget.closest<HTMLElement>(
+                              ".entry-row",
                             ),
-                          ),
-                    })
-                  }
-                  removeLabel={`Remove ${location.title.trim() || `address ${index + 1}`}`}
-                  onRemove={() => removeLocation(location.id)}
-                />
-              ))}
-            {!phone && value.locations.length > 0 && (
-              <div className="entry-table-wrap">
-                <table
-                  className="entry-table master-address-table"
-                  aria-label="Addresses"
-                >
-                  <thead>
-                    <tr>
-                      <th scope="col">#</th>
-                      <th scope="col" className="master-address-col-title">
-                        Title
-                      </th>
-                      <th scope="col">Address</th>
-                      <th scope="col" className="entry-th-actions">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {value.locations.map((location, index) => {
-                      const titleError = rowErrors[`locations.${index}.title`];
-                      const addressError =
-                        rowErrors[`locations.${index}.address`];
-                      return (
-                        <tr
-                          key={location.id}
-                          className="entry-row"
-                          aria-label={
-                            location.title.trim() || `Address ${index + 1}`
-                          }
-                        >
-                          <td className="align-top">
-                            <span
-                              className="entry-row-index"
-                              title={
-                                index === 0 ? "Default address" : undefined
-                              }
-                            >
-                              {index + 1}
-                            </span>
-                          </td>
-                          <td className="align-top">
-                            <Input
-                              ref={(element) => {
-                                if (element)
-                                  addressTitleRefs.current.set(
-                                    location.id,
-                                    element,
-                                  );
-                                else
-                                  addressTitleRefs.current.delete(location.id);
-                              }}
-                              value={location.title}
-                              onChange={(event) => {
-                                const title = event.target.value;
-                                onChange({
-                                  ...value,
-                                  locations: value.locations.map((row) =>
-                                    row.id === location.id
-                                      ? { ...row, title }
-                                      : row,
-                                  ),
-                                });
-                              }}
-                              maxLength={120}
-                              autoComplete="off"
-                              enterKeyHint="next"
-                              placeholder={
-                                index === 0 ? "e.g. Office" : "e.g. Factory"
-                              }
-                              aria-label={`Title for address ${index + 1}`}
-                              aria-invalid={Boolean(titleError)}
-                              required
-                            />
-                            {titleError && (
-                              <p className="master-field-error" role="alert">
-                                {titleError}
-                              </p>
-                            )}
-                          </td>
-                          <td className="align-top">
-                            <Textarea
-                              value={location.address}
-                              onChange={(event) => {
-                                const address = event.target.value;
-                                onChange({
-                                  ...value,
-                                  locations: value.locations.map((row) =>
-                                    row.id === location.id
-                                      ? { ...row, address }
-                                      : row,
-                                  ),
-                                });
-                              }}
-                              rows={3}
-                              maxLength={1000}
-                              placeholder="Street, area, city, pincode"
-                              aria-label={`Address text for address ${index + 1}`}
-                              aria-invalid={Boolean(addressError)}
-                              required
-                            />
-                            {addressError && (
-                              <p className="master-field-error" role="alert">
-                                {addressError}
-                              </p>
-                            )}
-                          </td>
-                          <td className="entry-cell-actions align-top">
-                            <button
-                              type="button"
-                              className="entry-row-remove"
-                              aria-label={`Remove address ${index + 1}`}
-                              onClick={async (event) => {
-                                await animateRowRemoval(
-                                  event.currentTarget.closest<HTMLElement>(
-                                    ".entry-row",
-                                  ),
-                                );
-                                removeLocation(location.id);
-                              }}
-                            >
-                              <Trash aria-hidden />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                          );
+                          removeLocation(location.id);
+                        }}
+                      >
+                        <Trash aria-hidden />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
-            {!phone && value.locations.length < MAX_LOCATIONS && (
+            {value.locations.length < MAX_LOCATIONS && (
               <div className="entry-table-toolbar">
                 <Button
                   type="button"
@@ -674,10 +507,7 @@ export function MasterFields({
                     focusLocationId.current = id;
                     onChange({
                       ...value,
-                      locations: [
-                        ...value.locations,
-                        { id, title: "", address: "" },
-                      ],
+                      locations: [...value.locations, { id, address: "" }],
                     });
                   }}
                 >
@@ -685,101 +515,6 @@ export function MasterFields({
                   Add address
                 </Button>
               </div>
-            )}
-            {phone && value.locations.length < MAX_LOCATIONS && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="self-start"
-                onClick={() => {
-                  const location = { id: randomId(), title: "", address: "" };
-                  setLocationSheet({
-                    id: null,
-                    draft: location,
-                    errors: {},
-                  });
-                }}
-              >
-                <Plus aria-hidden />
-                Add address
-              </Button>
-            )}
-            {phone && (
-              <RowSheetDialog
-                open={locationSheet !== null}
-                onOpenChange={(open) => {
-                  if (!open) setLocationSheet(null);
-                }}
-                title={
-                  locationSheet?.id == null
-                    ? "Add address"
-                    : `Edit ${locationSheet.draft.title.trim() || `address ${sheetIndex(value.locations, locationSheet) + 1}`}`
-                }
-                submitLabel={
-                  locationSheet?.id == null ? "Add address" : "Save changes"
-                }
-                onSubmit={commitLocation}
-              >
-                {locationSheet && (
-                  <div className="master-fields">
-                    <TextField
-                      label="Title"
-                      value={locationSheet.draft.title}
-                      onChange={(title) =>
-                        setLocationSheet({
-                          ...locationSheet,
-                          draft: { ...locationSheet.draft, title },
-                          errors: {},
-                        })
-                      }
-                      maxLength={120}
-                      placeholder={
-                        sheetIndex(value.locations, locationSheet) === 0
-                          ? "e.g. Office"
-                          : "e.g. Factory"
-                      }
-                      error={
-                        locationSheet.errors[
-                          `locations.${sheetIndex(value.locations, locationSheet)}.title`
-                        ]
-                      }
-                      required
-                    />
-                    {locationSheet.errors[
-                      `locations.${sheetIndex(value.locations, locationSheet)}.title`
-                    ] && (
-                      <p className="master-field-error" role="alert">
-                        {
-                          locationSheet.errors[
-                            `locations.${sheetIndex(value.locations, locationSheet)}.title`
-                          ]
-                        }
-                      </p>
-                    )}
-                    <TextField
-                      label="Address"
-                      value={locationSheet.draft.address}
-                      onChange={(address) =>
-                        setLocationSheet({
-                          ...locationSheet,
-                          draft: { ...locationSheet.draft, address },
-                          errors: {},
-                        })
-                      }
-                      multiline
-                      maxLength={1000}
-                      placeholder="Street, area, city, pincode"
-                      error={
-                        locationSheet.errors[
-                          `locations.${sheetIndex(value.locations, locationSheet)}.address`
-                        ]
-                      }
-                      required
-                    />
-                  </div>
-                )}
-              </RowSheetDialog>
             )}
           </section>
         </>

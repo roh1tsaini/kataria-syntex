@@ -14,19 +14,23 @@ function orderDetail(page: import("@playwright/test").Page) {
   return page.locator('[data-work-page="order-details"]');
 }
 
-test("empty orders register keeps one create action", async ({ page }) => {
+test("empty orders register keeps a working New order action", async ({
+  page,
+}) => {
   await page.route(
-    (url) => url.pathname === "/api/orders",
+    (url) => url.pathname === "/api/orders/rows",
     (route) =>
       route.fulfill({
         json: {
-          orders: [],
-          nextCursor: null,
+          rows: [],
+          next: null,
           summary: {
-            totalMatching: 0,
-            openCount: 0,
-            inProgressCount: 0,
-            completedCount: 0,
+            total: 0,
+            count: 0,
+            toSendCount: 0,
+            atWorkerCount: 0,
+            readyCount: 0,
+            finishedCount: 0,
             cancelledCount: 0,
           },
         },
@@ -36,11 +40,8 @@ test("empty orders register keeps one create action", async ({ page }) => {
   const empty = page.locator('[data-slot="empty"]').filter({ visible: true });
   await expect(empty).toHaveCount(1);
   await expect(empty.getByText("No orders yet", { exact: true })).toBeVisible();
-  const create = page.getByRole("button", { name: "New order", exact: true });
-  await expect(create).toHaveCount(1);
+  const create = empty.getByRole("button", { name: "New order", exact: true });
   await expect(create).toBeEnabled();
-  // The header owns the only create action, so the empty state adds none.
-  await expect(empty.getByRole("button")).toHaveCount(0);
   await create.click();
   await expect(orderFormPage(page)).toBeVisible();
 });

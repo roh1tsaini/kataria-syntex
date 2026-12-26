@@ -5,13 +5,11 @@ import type {
   PrintParty,
 } from "./delivery-challan-html";
 import type { MasterRecord } from "./masters";
-import type {
-  ChallanRecord,
-  JobWorkSendRecord,
-  TareItemSnapshot,
-} from "./challan";
+import type { ChallanRecord, TareItemSnapshot } from "./challan";
 import { JOB_WORK_SERIES_LABELS, challanRowWeights } from "./challan-core";
 import type { TareRowInput } from "./challan-core";
+import { computeLotBoxNet } from "./flow-core";
+import type { JobWorkRecord } from "./job-work-flow";
 import { financialYearLabel, printBoxNo } from "./print-format";
 
 type CompanyMaster = Extract<MasterRecord, { kind: "company" }>;
@@ -149,6 +147,16 @@ export function deliveryChallanView(
     : ["Original", "Duplicate"];
   const firm = firmFromMaster(sources.company, sources.companyName);
   firm.terms = sources.seriesTerms?.trim() ?? "";
+  // Group rows by lot while preserving first-seen lot order so printed
+  // delivery challans keep each lot's boxes together under one rule.
+  const lotBuckets = new Map<string, typeof record.rows>();
+  for (const row of record.rows) {
+    const key = row.lotNo.trim().toLowerCase();
+    const bucket = lotBuckets.get(key);
+    if (bucket) bucket.push(row);
+    else lotBuckets.set(key, [row]);
+  }
+  const groupedRows = [...lotBuckets.values()].flat();
   return {
     title: challanTitle(record),
     number: record.challanNo,
@@ -157,12 +165,13 @@ export function deliveryChallanView(
     firm,
     party: partyFromMaster(party, record.partyName, chosenAddress),
     remarks: record.remarks,
-    rows: challanViewRows(record.rows, sources.colors, record.tareItems),
+    rows: challanViewRows(groupedRows, sources.colors, record.tareItems),
     copies,
+    groupByLot: true,
   };
 }
 
-export type JobWorkSendPrintSources = {
+export type JobWorkPrintSources = {
   company: MasterRecord | null | undefined;
   companyName: string;
   jobWorker: MasterRecord | null | undefined;
@@ -172,15 +181,17 @@ export type JobWorkSendPrintSources = {
 };
 
 /**
- * A job-work send as the same view model a sales challan prints through, so
- * the A5 two-up slip layout (`deliveryChallanHtml`) is shared, not copied. The
- * job worker prints as the party and its linked order number as Order No.
+ * A `job_work` record printed through the same A5 two-up challan layout,
+ * grouped by lot. Records marked "No challan" cannot print.
  */
-export function jobWorkSendView(
-  record: JobWorkSendRecord,
-  sources: JobWorkSendPrintSources,
+export function jobWorkView(
+  record: JobWorkRecord,
+  sources: JobWorkPrintSources,
   options: { triplicate?: boolean } = {},
 ): DeliveryChallanView {
+  if (!record.makeChallan || !record.challanNo) {
+    throw new Error("no_challan");
+  }
   const jobWorker =
     sources.jobWorker?.kind === "party" ? sources.jobWorker : null;
   const chosenAddress = resolveDeliveryAddress(record);
@@ -189,16 +200,42 @@ export function jobWorkSendView(
     : ["Original", "Duplicate"];
   const firm = firmFromMaster(sources.company, sources.companyName);
   firm.terms = sources.seriesTerms?.trim() ?? "";
+  const rows: DeliveryChallanView["rows"] = [];
+  const orderNos = new Set<string>();
+  for (const lot of record.lots) {
+    const color = shadeText(lot.colorId, lot.colorLabel, sources.colors);
+    for (const alloc of lot.allocations) {
+      if (alloc.orderNo.trim()) orderNos.add(alloc.orderNo.trim());
+    }
+    for (const box of lot.boxes) {
+      const netKg = computeLotBoxNet(box.grossKg, box.tareKg);
+      const weighed = netKg !== null;
+      const grossKg = weighed ? Number(box.grossKg) : null;
+      const lessKg = weighed ? Number(box.tareKg || 0) : null;
+      rows.push({
+        boxNo: box.boxNo ? printBoxNo(box.boxNo) : "",
+        bags: null,
+        cheese: box.cones ? Number(box.cones) : null,
+        grossKg,
+        lessKg,
+        netKg,
+        denier: lot.denier,
+        color,
+        lotNo: lot.lotNo,
+      });
+    }
+  }
   return {
     title: JOB_WORK_SERIES_LABELS.send,
-    number: record.sendNo,
+    number: record.challanNo,
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),
     firm,
     party: partyFromMaster(jobWorker, record.jobWorkerName, chosenAddress),
-    orderNo: record.orderNo,
+    orderNo: [...orderNos].join(", "),
     remarks: record.remarks,
-    rows: challanViewRows(record.rows, sources.colors),
+    rows,
     copies,
+    groupByLot: true,
   };
 }

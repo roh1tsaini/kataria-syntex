@@ -165,105 +165,6 @@ test("challans cold load keeps the register still and hides an empty Drafts sect
   await expect(page.locator("#challan-drafts-title")).toHaveCount(0);
 });
 
-test("analysis cold load reserves the alert grid and keeps alert cards even", async ({
-  page,
-  isMobile,
-}) => {
-  await installClsObserver(page);
-  await page.goto("/analysis?tab=order_flow");
-  const alerts = page.locator("a.analysis-alert");
-  await expect(alerts.first()).toBeVisible();
-  await page.waitForTimeout(600);
-  const cls = await readCls(page);
-  expect(cls, "analysis layout shift").toBeLessThan(0.01);
-  const heights = await alerts.evaluateAll((nodes) =>
-    nodes.map((node) => Math.round(node.getBoundingClientRect().height)),
-  );
-  expect(heights.length).toBe(3);
-  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
-
-  if (isMobile) {
-    const layout = await alerts.first().evaluate((node) => {
-      const head = node.querySelector(".analysis-alert-head");
-      const tail = node.querySelector(".analysis-alert-tail");
-      if (!head || !tail) return null;
-      const headRect = head.getBoundingClientRect();
-      const tailRect = tail.getBoundingClientRect();
-      return {
-        tailInHead: head.contains(tail),
-        headDisplay: getComputedStyle(head).display,
-        tracks: getComputedStyle(head).gridTemplateColumns.split(" ").length,
-        tailTop: tailRect.top,
-        headTop: headRect.top,
-      };
-    });
-    expect(layout).not.toBeNull();
-    expect(layout!.tailInHead).toBe(true);
-    expect(layout!.headDisplay).toBe("grid");
-    expect(layout!.tracks).toBe(2);
-    expect(Math.abs(layout!.tailTop - layout!.headTop)).toBeLessThanOrEqual(2);
-  }
-});
-
-test("analysis skeleton reserves three alert cards at the loaded height", async ({
-  page,
-}) => {
-  await page.route("**/api/analysis**", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    await route.fallback();
-  });
-  await page.goto("/analysis?tab=order_flow");
-  // The route skeleton hands off to the page skeleton while the API is
-  // delayed, so read all three heights in one page call and retry if the
-  // handoff lands mid-read.
-  let skeletonHeights: number[] = [];
-  await expect
-    .poll(async () => {
-      skeletonHeights = await page.evaluate(() => {
-        const nodes = [...document.querySelectorAll(".analysis-alert-loading")];
-        return nodes.length === 3
-          ? nodes.map((node) => Math.round(node.getBoundingClientRect().height))
-          : [];
-      });
-      return (
-        skeletonHeights.length === 3 &&
-        skeletonHeights.every((height) => height > 0)
-      );
-    })
-    .toBe(true);
-  expect(
-    Math.max(...skeletonHeights) - Math.min(...skeletonHeights),
-  ).toBeLessThanOrEqual(1);
-  const alerts = page.locator("a.analysis-alert");
-  await expect(alerts).toHaveCount(3);
-  const loadedHeights = await page.evaluate(() =>
-    [...document.querySelectorAll("a.analysis-alert")].map((node) =>
-      Math.round(node.getBoundingClientRect().height),
-    ),
-  );
-  expect(
-    Math.abs(loadedHeights[0] - skeletonHeights[0]),
-    "skeleton and loaded alert cards share one height",
-  ).toBeLessThanOrEqual(1);
-});
-
-test("analysis phone cards show Loss 59.1% without a space and round the demo alert", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "The fact line is the phone card presentation.");
-  await page.goto("/analysis?tab=job_worker");
-  const alerts = page.locator("a.analysis-alert");
-  await expect(alerts.first()).toBeVisible();
-  await expect(
-    alerts.filter({ hasText: "Process loss 59.1% for KS-JW-150." }),
-  ).toHaveCount(1);
-  await expect(page.getByText("59.149%", { exact: false })).toHaveCount(0);
-  const lines = page.locator(".analysis-card-line");
-  await expect(lines.filter({ hasText: "Loss 59.1%" })).toHaveCount(1);
-  await expect(page.getByText("Loss 59.1 %", { exact: false })).toHaveCount(0);
-});
-
 test("wide Settings opens with the Appearance pane already settled", async ({
   page,
   isMobile,
@@ -323,7 +224,7 @@ test("order detail loading fallback matches the destination frame", async ({
   await expect(detail).toBeVisible({ timeout: 15_000 });
 });
 
-test("board summary lines clip the leading separator dot like analysis cards", async ({
+test("board summary lines clip the leading separator dot", async ({
   page,
   isMobile,
 }) => {

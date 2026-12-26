@@ -662,13 +662,12 @@ describe("master equality, normalization and register search", () => {
     };
     const locationRows = {
       rows: [
-        ["loc-1", "party-1", "Office", "Ring road", 0],
-        ["loc-2", "party-1", "Godown", "Old address", 1],
+        ["loc-1", "party-1", "Ring road", 0],
+        ["loc-2", "party-1", "Old address", 1],
       ],
       types: [
         { name: "id", type: "VARCHAR" },
         { name: "party_id", type: "VARCHAR" },
-        { name: "title", type: "VARCHAR" },
         { name: "address", type: "VARCHAR" },
         { name: "position", type: "INT" },
       ],
@@ -694,8 +693,8 @@ describe("master equality, normalization and register search", () => {
         kind: "party",
         name: "Shah Textiles",
         locations: [
-          { id: "loc-1", title: "Office", address: "New ring road" },
-          { id: "loc-3", title: "Warehouse", address: "Warehouse 5" },
+          { id: "loc-1", address: "New ring road" },
+          { id: "loc-3", address: "Warehouse 5" },
         ],
       }),
       businessAuth,
@@ -705,8 +704,8 @@ describe("master equality, normalization and register search", () => {
       id: "party-1",
       kind: "party",
       locations: [
-        { id: "loc-1", title: "Office", address: "New ring road" },
-        { id: "loc-3", title: "Warehouse", address: "Warehouse 5" },
+        { id: "loc-1", address: "New ring road" },
+        { id: "loc-3", address: "Warehouse 5" },
       ],
     });
     const locationWrites = changed.queries.filter((query) =>
@@ -906,8 +905,8 @@ describe("master equality, normalization and register search", () => {
     expect(partySql).not.toContain("`parties`.`tags`");
     expect(partySql).not.toContain("print_name_on_document");
     expect(partySql).toContain("from `locations`");
-    expect(partySql).toContain("`locations`.`title`");
     expect(partySql).toContain("`locations`.`address`");
+    expect(partySql).not.toContain("`locations`.`title`");
     expect(partySql).not.toContain("from `job_workers`");
     expect(partySql).not.toContain("capacity_cones");
 

@@ -382,7 +382,7 @@ test("every filter-bearing register opens the shared cascading menu", async ({
     { route: "/orders", field: "Status" },
     { route: "/challans", field: "Challan type" },
     { route: "/job-work", field: "Job worker" },
-    { route: "/analysis", field: "Period" },
+    { route: "/tracker", field: "Period" },
     { route: "/recycle-bin", field: "Deleted date" },
   ];
   for (const { route, field } of cases) {
@@ -1596,20 +1596,14 @@ test("phone section chip strips keep balanced air above and below everywhere", a
   page,
 }) => {
   test.skip(!isPhoneViewport(page), "Phone chip strip spacing");
-  // Every phone screen that leads with a chip strip: Orders, Analysis, Home,
-  // Job Work and Masters. On all of them the strip sits above the register
+  // Every phone screen that leads with a chip strip: Orders, Home, Job Work
+  // and Masters. On all of them the strip sits above the register
   // card, never inside .ui-register, and keeps balanced air above its first
   // chip and below its last one, from the box above (the page header, the
   // register toolbar or note) to the first card below; a focused chip's ring
   // must never be clipped by an ancestor or the scrolling row.
   const screens = [
     { path: "/orders", name: "Orders", role: "group", label: "Order sections" },
-    {
-      path: "/analysis",
-      name: "Analysis",
-      role: "group",
-      label: "Analysis views",
-    },
     { path: "/", name: "Home", role: "group", label: "Overview sections" },
     {
       path: "/job-work",

@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
   CHALLAN_SERIES,
@@ -21,9 +21,9 @@ import {
   type ChallanDraftRecord,
   type TareItemSnapshot,
 } from "@kataria-syntex/shared/challan";
-import { fmtKg } from "@kataria-syntex/shared/format";
-import { formatOrderNumber } from "@kataria-syntex/shared/orders-core";
-import type { OrderRecord } from "@kataria-syntex/shared/orders";
+import { RESERVED_COUNTER_CODES } from "@kataria-syntex/shared/flow-core";
+import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
+import { fmtInt, fmtKg } from "@kataria-syntex/shared/format";
 import {
   formatKgInput,
   isTooPreciseWeight,
@@ -32,16 +32,23 @@ import {
 import { randomId } from "@kataria-syntex/app-core/id";
 import { friendlyError } from "@kataria-syntex/app-core/errors";
 import {
+  listJobWorkLots,
+  listOrderRows,
+} from "@kataria-syntex/app-core/job-work-flow";
+import {
   listChallanSeriesSettings,
   saveChallanDraft,
   saveOperationEntry,
 } from "@kataria-syntex/app-core/operation-registers";
 import { useAuth } from "@kataria-syntex/app-core/store/auth";
 import {
+  invalidateFlowQueries,
+  nextJobWorkNumbersQuery,
+} from "@/lib/job-work-flow-queries";
+import {
   invalidateOperations,
   storeChallanDraft,
 } from "@/lib/operation-queries";
-import { orderDetailQuery, orderOptionsQuery } from "@/lib/orders-queries";
 import { CHALLAN_TYPE_ITEMS } from "@/lib/challan-type-items";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
@@ -54,6 +61,25 @@ import {
   TareBreakdownTrigger,
   TareHeaderStrip,
 } from "@/ui/components/tare-controls";
+import {
+  DeliveryGroupCard,
+  ReadyOrderRowsPicker,
+  TareItemsButton,
+  computeBoxMetrics,
+  defaultConesForOrderRow,
+  groupChallanRows,
+  groupProgressSummary,
+  isOrderRowReady,
+  pickDefaultReturnedLot,
+  quietTotalsLine,
+  reopenCountForEdit,
+  reopenWarningText,
+  typedKg,
+  validateDeliveryBox,
+  type DeliveryBoxDraft,
+  type DeliveryBoxErrors,
+  type DeliveryGroup,
+} from "@/ui/components/challan-delivery-groups";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
@@ -92,23 +118,17 @@ import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
-import { useDebouncedValue } from "@/ui/hooks/use-debounced-value";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
-import { fmtInt } from "@kataria-syntex/shared/format";
 
 const SERIES_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
-/** Retired return series that stays reserved for new records but remains
- *  editable on legacy records that already store it. */
-const LEGACY_RETURN_SERIES = "RT1";
 const RESERVED_SERIES_CODES = new Set<string>([
   CHALLAN_SERIES.delivery,
   JOB_WORK_SERIES.send,
-  JOB_WORK_SERIES.receive,
-  LEGACY_RETURN_SERIES,
+  ...RESERVED_COUNTER_CODES,
 ]);
 
 type RowErrors = {
@@ -132,11 +152,10 @@ type RowMetrics = {
   breakdown: ChallanTareBreakdown;
 };
 
-/** Clean rows share one empty errors object, so a keystroke never hands a
-    memoized row card a fresh reference. */
 const EMPTY_ROW_ERRORS: RowErrors = {};
+const EMPTY_BOX_ERRORS: Record<string, DeliveryBoxErrors> = {};
 
-function createItemRow(): ChallanItemDraft {
+function createCustomItemRow(): ChallanItemDraft {
   return {
     key: randomId(),
     boxNo: "",
@@ -149,14 +168,60 @@ function createItemRow(): ChallanItemDraft {
     grossKg: "",
     baseTareKg: "",
     lessKg: null,
+    orderId: null,
+    orderLineId: null,
+    lotId: null,
   };
 }
 
-/**
- * Phone at mount, read once for the starting rows: a new entry on phone opens
- * with no placeholder card, only its Add button. Wide keeps one inline row so
- * the first item lands without an extra tap.
- */
+function createBlankDeliveryBox(
+  from?: Pick<DeliveryBoxDraft, "cones" | "lessKg" | "baseTareKg">,
+): DeliveryBoxDraft {
+  return {
+    key: randomId(),
+    boxNo: "",
+    cones: from?.cones ?? "",
+    grossKg: "",
+    baseTareKg: from?.baseTareKg ?? "",
+    lessKg: from?.lessKg ?? null,
+    bags: "",
+  };
+}
+
+function createBlankDeliveryGroup(): DeliveryGroup {
+  return {
+    key: randomId(),
+    orderId: null,
+    orderLineId: null,
+    orderNo: "",
+    partyName: "",
+    denier: "",
+    colorId: null,
+    colorLabel: "",
+    lotId: null,
+    lotNo: "",
+    returnedLots: [],
+    progress: null,
+    priorThisChallan: { cones: 0, netKg: 0 },
+    finishRow: false,
+    finishManual: false,
+    boxes: [createBlankDeliveryBox()],
+  };
+}
+
+function isGroupBlankStandalone(group: DeliveryGroup): boolean {
+  if (group.orderLineId || group.lotId) return false;
+  if (group.denier.trim() || group.colorId || group.lotNo.trim()) return false;
+  return group.boxes.every(
+    (box) =>
+      !box.boxNo.trim() &&
+      !box.cones.trim() &&
+      !box.grossKg.trim() &&
+      !box.baseTareKg.trim() &&
+      !box.lessKg?.trim(),
+  );
+}
+
 function phoneAtMount(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -164,14 +229,7 @@ function phoneAtMount(): boolean {
   );
 }
 
-/** A typed weight in kg, or null when blank, unreadable or too precise. */
-function typedKg(text: string): number | null {
-  if (isTooPreciseWeight(text)) return null;
-  const value = parseNumberField(text);
-  return value === null || Number.isNaN(value) ? null : roundKg3(value);
-}
-
-function computeRowMetrics(
+function computeCustomRowMetrics(
   row: ChallanItemDraft,
   tareItems: readonly TareItemSnapshot[],
 ): RowMetrics {
@@ -213,16 +271,12 @@ function computeRowMetrics(
   };
 }
 
-function validateChallanRow(
+function validateCustomRow(
   row: ChallanItemDraft,
   tareItems: readonly TareItemSnapshot[],
 ): RowErrors {
   const issues: RowErrors = {};
-  const metrics = computeRowMetrics(row, tareItems);
-  // A row carries its own lot or box number and denier.
-  if (!row.lotNo.trim() && !row.boxNo.trim()) {
-    issues.lotNo = "Enter a lot number or box number.";
-  }
+  const metrics = computeCustomRowMetrics(row, tareItems);
   if (!row.denier.trim()) {
     issues.denier = "Choose a denier or quality.";
   }
@@ -263,8 +317,163 @@ function validateChallanRow(
   return issues;
 }
 
-/** Shared challan row fields for both wide inline cards and phone RowSheetDialog. */
-function ChallanRowInputs({
+/** Walks `GET /orders/rows` pages until all target ids are found or exhausted. */
+async function fetchOrderRowsByIds(
+  companyId: string,
+  ids: readonly string[],
+  signal?: AbortSignal,
+): Promise<OrderRowItem[]> {
+  const wanted = new Set(ids);
+  const found = new Map<string, OrderRowItem>();
+  let cursor: Parameters<typeof listOrderRows>[1] = undefined;
+  for (let page = 0; page < 20 && found.size < wanted.size; page += 1) {
+    const result = await listOrderRows(
+      { company: companyId, sort: "date", direction: "desc" },
+      cursor,
+      signal,
+    );
+    for (const row of result.rows) {
+      if (wanted.has(row.id)) found.set(row.id, row);
+    }
+    if (!result.next) break;
+    cursor = result.next;
+  }
+  return ids.flatMap((id) => {
+    const item = found.get(id);
+    return item ? [item] : [];
+  });
+}
+
+async function fetchPartyOrderRows(
+  companyId: string,
+  partyId: string,
+  needs: "ready" | undefined,
+  signal?: AbortSignal,
+): Promise<OrderRowItem[]> {
+  const collected: OrderRowItem[] = [];
+  let cursor: Parameters<typeof listOrderRows>[1] = undefined;
+  for (let page = 0; page < 10; page += 1) {
+    const result = await listOrderRows(
+      {
+        company: companyId,
+        party: partyId,
+        ...(needs ? { needs } : {}),
+        sort: "date",
+        direction: "desc",
+      },
+      cursor,
+      signal,
+    );
+    collected.push(...result.rows);
+    if (!result.next) break;
+    cursor = result.next;
+  }
+  return collected;
+}
+
+async function buildGroupFromOrderRow(
+  companyId: string,
+  row: OrderRowItem,
+  tareItems: readonly TareItemSnapshot[],
+  signal?: AbortSignal,
+): Promise<DeliveryGroup> {
+  let returnedLots: DeliveryGroup["returnedLots"] = [];
+  try {
+    const lotsPage = await listJobWorkLots(
+      {
+        company: companyId,
+        orderLine: row.id,
+        state: "all",
+        unassigned: false,
+      },
+      undefined,
+      signal,
+    );
+    returnedLots = lotsPage.lots.filter((lot) => lot.hasReturn);
+  } catch {
+    returnedLots = [];
+  }
+  const pickedLot = pickDefaultReturnedLot(returnedLots);
+  const firstBox = createBlankDeliveryBox({
+    cones: defaultConesForOrderRow(row),
+    lessKg: null,
+    baseTareKg: "",
+  });
+  const baseGroup: DeliveryGroup = {
+    key: randomId(),
+    orderId: row.orderId,
+    orderLineId: row.id,
+    orderNo: row.orderNo,
+    partyName: row.partyName,
+    denier: row.denier,
+    colorId: row.colorId,
+    colorLabel: row.colorId ? (row.colorName ?? "") : "",
+    lotId: pickedLot?.id ?? null,
+    lotNo: pickedLot?.lotNo ?? "",
+    returnedLots,
+    progress: row.progress,
+    priorThisChallan: { cones: 0, netKg: 0 },
+    finishRow: false,
+    finishManual: false,
+    boxes: [firstBox],
+  };
+  const summary = groupProgressSummary(baseGroup, tareItems);
+  return {
+    ...baseGroup,
+    finishRow: summary.suggest === "finish",
+  };
+}
+
+function groupsFromSavedRows(
+  rows: readonly ChallanItemDraft[],
+  tareItems: readonly TareItemSnapshot[],
+  originalFinishLineIds: readonly string[],
+  isEdit: boolean,
+): DeliveryGroup[] {
+  const finishedSet = new Set(originalFinishLineIds);
+  const grouped = groupChallanRows(rows);
+  if (!grouped.length) return [createBlankDeliveryGroup()];
+  return grouped.map((g) => {
+    const boxes: DeliveryBoxDraft[] = g.rows.map((row) => ({
+      key: row.key || randomId(),
+      boxNo: row.boxNo,
+      cones: row.cones,
+      grossKg: row.grossKg,
+      baseTareKg: row.baseTareKg,
+      lessKg: row.lessKg,
+      bags: row.bags,
+    }));
+    let priorCones = 0;
+    let priorNetKg = 0;
+    if (isEdit) {
+      for (const box of boxes) {
+        const m = computeBoxMetrics(box, tareItems);
+        priorCones += m.cones;
+        if (m.netKg !== null && m.netKg > 0) priorNetKg += m.netKg;
+      }
+    }
+    return {
+      key: randomId(),
+      orderId: g.orderId,
+      orderLineId: g.orderLineId,
+      orderNo: "",
+      partyName: "",
+      denier: g.denier,
+      colorId: g.colorId,
+      colorLabel: g.colorLabel,
+      lotId: g.lotId,
+      lotNo: g.lotNo,
+      returnedLots: [],
+      progress: null,
+      priorThisChallan: { cones: priorCones, netKg: roundKg3(priorNetKg) },
+      finishRow: Boolean(g.orderLineId && finishedSet.has(g.orderLineId)),
+      finishManual: isEdit,
+      boxes,
+    };
+  });
+}
+
+function CustomChallanRowInputs({
   row,
   qualityOptions,
   colorOptions,
@@ -287,7 +496,7 @@ function ChallanRowInputs({
   const baseId = useId();
   const lessId = useId();
   const netId = useId();
-  const metrics = computeRowMetrics(row, tareItems);
+  const metrics = computeCustomRowMetrics(row, tareItems);
   const breakdown = metrics.breakdown;
   const tareValue =
     row.lessKg !== null
@@ -295,7 +504,6 @@ function ChallanRowInputs({
       : breakdown.mode === "formula" && breakdown.formulaLessKg > 0
         ? formatKgInput(breakdown.formulaLessKg)
         : "";
-  // A negative net is fixed in the less weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const baseInvalid = Boolean(errors.baseTareKg);
 
@@ -309,22 +517,19 @@ function ChallanRowInputs({
             value={row.boxNo}
             enterKeyHint="next"
             maxLength={32}
-            placeholder="Optional"
+            placeholder="Auto"
             className="tabular-nums"
             onChange={(event) => onChange({ boxNo: event.target.value })}
           />
         </Field>
         <Field data-invalid={Boolean(errors.lotNo) || undefined}>
-          <FieldLabel htmlFor={lotNoId} required={!row.boxNo.trim()}>
-            Lot number
-          </FieldLabel>
+          <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
           <Input
             id={lotNoId}
             value={row.lotNo}
-            required={!row.boxNo.trim()}
             enterKeyHint="next"
             maxLength={60}
-            placeholder="e.g. KS-1048"
+            placeholder="Auto"
             className="tabular-nums"
             aria-invalid={Boolean(errors.lotNo) || undefined}
             onChange={(event) => onChange({ lotNo: event.target.value })}
@@ -343,9 +548,9 @@ function ChallanRowInputs({
           label="Color"
           value={row.colorId}
           options={colorOptions}
-          placeholder="Undyed"
+          placeholder="Choose color"
           optional
-          clearLabel="Undyed"
+          clearLabel="None"
           onChange={(colorId) =>
             onChange({
               colorId,
@@ -451,7 +656,7 @@ function ChallanRowInputs({
   );
 }
 
-const ChallanEntryRow = memo(function ChallanEntryRow({
+const CustomEntryRow = memo(function CustomEntryRow({
   row,
   index,
   canRemove,
@@ -480,7 +685,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
   const baseId = useId();
   const lessId = useId();
   const netId = useId();
-  const metrics = computeRowMetrics(row, tareItems);
+  const metrics = computeCustomRowMetrics(row, tareItems);
   const breakdown = metrics.breakdown;
   const tareValue =
     row.lessKg !== null
@@ -488,7 +693,6 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
       : breakdown.mode === "formula" && breakdown.formulaLessKg > 0
         ? formatKgInput(breakdown.formulaLessKg)
         : "";
-  // A negative net is fixed in the less weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const baseInvalid = Boolean(errors.baseTareKg);
 
@@ -507,7 +711,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           value={row.boxNo}
           enterKeyHint="next"
           maxLength={32}
-          placeholder="e.g. 12"
+          placeholder="Auto"
           className="tabular-nums"
           onChange={(event) => patch({ boxNo: event.target.value })}
         />
@@ -517,10 +721,9 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           id={lotNoId}
           aria-label={`Lot number, ${itemLabel}`}
           value={row.lotNo}
-          required={!row.boxNo.trim()}
           enterKeyHint="next"
           maxLength={60}
-          placeholder="e.g. KS-1"
+          placeholder="Auto"
           className="tabular-nums"
           aria-invalid={Boolean(errors.lotNo) || undefined}
           onChange={(event) => patch({ lotNo: event.target.value })}
@@ -546,9 +749,9 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           hideLabel
           value={row.colorId}
           options={colorOptions}
-          placeholder="Undyed"
+          placeholder="Choose color"
           optional
-          clearLabel="Undyed"
+          clearLabel="None"
           onChange={(colorId) =>
             patch({
               colorId,
@@ -671,20 +874,18 @@ export function ChallanForm({
   companyId,
   initialDraft,
   draft = null,
-  prefillOrderId = null,
+  prefillRowIds = null,
   onBack,
   onSaved,
   onPrintSaved,
 }: {
   companyId: string;
   initialDraft: ChallanDraft | null;
-  /** Server-stored draft being edited or converted. */
   draft?: ChallanDraftRecord | null;
-  /** Order a link opened this new challan with (`?orderId=`). */
-  prefillOrderId?: string | null;
+  /** Order line ids passed via `/challans?task=new&rows=<ids>`. */
+  prefillRowIds?: readonly string[] | null;
   onBack: () => void;
   onSaved: () => void;
-  /** Prints the challan a save just confirmed, by its saved id. */
   onPrintSaved?: (id: string) => void;
 }) {
   const user = useAuth((state) => state.user);
@@ -767,32 +968,6 @@ export function ChallanForm({
     return options;
   }, [taresQuery.data]);
 
-  // Custom numbering series created in Challan settings surface here as
-  // extra type choices. A safe fallback keeps the built-in three while the
-  // settings load or if the request fails.
-  const seriesToday = useMemo(() => todayIso(), []);
-  const seriesSettingsQuery = useQuery({
-    queryKey: [
-      "operations",
-      account,
-      companyId,
-      "challan",
-      "series-settings",
-      seriesToday,
-    ],
-    enabled: Boolean(account && companyId),
-    queryFn: ({ signal }) =>
-      listChallanSeriesSettings(companyId, seriesToday, signal),
-    staleTime: 30_000,
-  });
-  const customSeriesSettings = useMemo(
-    () =>
-      (seriesSettingsQuery.data?.settings ?? []).filter(
-        (setting) => setting.isCustom,
-      ),
-    [seriesSettingsQuery.data],
-  );
-
   const [challanType, setChallanType] = useState<ChallanType>(
     draftFields
       ? draftFields.challanType === "custom"
@@ -800,9 +975,6 @@ export function ChallanForm({
         : "delivery"
       : (initialDraft?.challanType ?? "delivery"),
   );
-  /** Set when staff picked a settings-defined series, or when editing a legacy
-   *  record that keeps its stored series (such as RT1); null for the built-in
-   *  types and the ad-hoc Custom challan option. */
   const [pickedSeries, setPickedSeries] = useState<string | null>(() => {
     if (draftFields) {
       const code = draftFields.seriesCode;
@@ -810,9 +982,6 @@ export function ChallanForm({
     }
     if (!initialDraft) return null;
     const code = initialDraft.seriesCode;
-    // A legacy RT1 record keeps its stored series on edit, matching the
-    // server's previous-series exception. New records cannot pick it.
-    if (code === LEGACY_RETURN_SERIES) return code;
     return code && !RESERVED_SERIES_CODES.has(code) ? code : null;
   });
   const [customHeading, setCustomHeading] = useState(
@@ -837,47 +1006,66 @@ export function ChallanForm({
   const [deliveryLocationId, setDeliveryLocationId] = useState<string | null>(
     draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId ?? null,
   );
-  // Capture a link's prefill once per form: the page clears it from the
-  // address after mount so the next New challan starts clean.
-  const [prefill] = useState(() => ({
-    orderId: prefillOrderId,
-  }));
-  const [orderId, setOrderId] = useState<string | null>(
-    draftFields?.orderId ?? initialDraft?.orderId ?? prefill.orderId,
-  );
-  const [orderNo, setOrderNo] = useState(
-    draftFields?.orderNo ?? initialDraft?.orderNo ?? "",
-  );
   const [remarks, setRemarks] = useState(
     draftFields?.remarks ?? initialDraft?.remarks ?? "",
   );
-  const [rows, setRows] = useState<ChallanItemDraft[]>(() => {
-    if (draftFields) {
-      if (!draftFields.rows.length)
-        return phoneAtMount() ? [] : [createItemRow()];
-      return draftFields.rows.map((row) => ({
-        key: row.key || randomId(),
-        boxNo: row.boxNo,
-        lotNo: row.lotNo,
-        denier: row.denier,
-        colorId: row.colorId,
-        colorLabel: row.colorLabel,
-        bags: row.bags,
-        cones: row.cones,
-        grossKg: row.grossKg,
-        baseTareKg: row.baseTareKg,
-        lessKg: row.lessKg,
-      }));
-    }
-    return initialDraft?.rows.length
-      ? initialDraft.rows
-      : phoneAtMount()
-        ? []
-        : [createItemRow()];
-  });
   const [tareItems, setTareItems] = useState<TareItemSnapshot[]>(
     () => draftFields?.tareItems ?? initialDraft?.tareItems ?? [],
   );
+
+  // Delivery grouped state (for challanType === "delivery")
+  const originalFinishLineIds = useMemo(
+    () => initialDraft?.finishLineIds ?? [],
+    [initialDraft?.finishLineIds],
+  );
+  const [deliveryGroups, setDeliveryGroups] = useState<DeliveryGroup[]>(() => {
+    const sourceRows = draftFields?.rows ?? initialDraft?.rows ?? [];
+    if (sourceRows.length) {
+      return groupsFromSavedRows(
+        sourceRows,
+        draftFields?.tareItems ?? initialDraft?.tareItems ?? [],
+        initialDraft?.finishLineIds ?? [],
+        Boolean(initialDraft),
+      );
+    }
+    return [createBlankDeliveryGroup()];
+  });
+  const [deliveryGroupDenierErrors, setDeliveryGroupDenierErrors] = useState<
+    Record<string, string>
+  >({});
+  const [deliveryBoxErrors, setDeliveryBoxErrors] = useState<
+    Record<string, Record<string, DeliveryBoxErrors>>
+  >({});
+  const [prefillNotice, setPrefillNotice] = useState<string | null>(null);
+  const [showOtherOpenRows, setShowOtherOpenRows] = useState(false);
+  const [readyPickerExpanded, setReadyPickerExpanded] = useState(false);
+  const [addedStandalone, setAddedStandalone] = useState(false);
+
+  // Custom challan row state (for challanType === "custom")
+  const [customRows, setCustomRows] = useState<ChallanItemDraft[]>(() => {
+    if (draftFields?.challanType === "custom") {
+      if (!draftFields.rows.length) {
+        return phoneAtMount() ? [] : [createCustomItemRow()];
+      }
+      return draftFields.rows.map((row) => ({
+        ...row,
+        key: row.key || randomId(),
+        orderId: null,
+        orderLineId: null,
+        lotId: null,
+      }));
+    }
+    if (initialDraft?.challanType === "custom" && initialDraft.rows.length) {
+      return initialDraft.rows;
+    }
+    return phoneAtMount() ? [] : [createCustomItemRow()];
+  });
+  const [customRowErrors, setCustomRowErrors] = useState<
+    Record<string, RowErrors>
+  >({});
+  const [rowsError, setRowsError] = useState<string | null>(null);
+  const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
+
   const [headerErrors, setHeaderErrors] = useState<{
     date?: string;
     partyId?: string;
@@ -885,37 +1073,308 @@ export function ChallanForm({
     customSeries?: string;
     reason?: string;
   }>({});
-  const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({});
-  const [rowsError, setRowsError] = useState<string | null>(null);
-  const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
 
-  const [orderSearch, setOrderSearch] = useState("");
-  const orderSearchDebounced = useDebouncedValue(orderSearch);
-  const ordersQuery = useInfiniteQuery({
-    ...orderOptionsQuery(account, {
+  const seriesSettingsQuery = useQuery({
+    queryKey: [
+      "operations",
+      account,
       companyId,
-      q: orderSearchDebounced.trim() || undefined,
-      sort: "date",
-      direction: "desc",
-    }),
-    enabled: Boolean(account && companyId && challanType !== "custom"),
+      "challan",
+      "series-settings",
+      date || todayIso(),
+    ],
+    enabled: Boolean(account && companyId),
+    queryFn: ({ signal }) =>
+      listChallanSeriesSettings(companyId, date || todayIso(), signal),
+    staleTime: 30_000,
   });
-  const orderRecords = useMemo(
-    () => ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [],
-    [ordersQuery.data?.pages],
+  const customSeriesSettings = useMemo(
+    () =>
+      (seriesSettingsQuery.data?.settings ?? []).filter(
+        (setting) => setting.isCustom,
+      ),
+    [seriesSettingsQuery.data],
   );
-  const orderDetail = useQuery({
-    ...orderDetailQuery(account, companyId, orderId ?? ""),
-    enabled: Boolean(account && companyId && orderId),
-  });
-  // A link can open this form already pointed at an order. Its prefill lands
-  // before the discard baseline, so following a link never reads as unsaved
-  // typing.
-  const prefillActive = Boolean(
-    !initialDraft && !draftRecord && prefill.orderId,
-  );
-  const [prefillDone, setPrefillDone] = useState(!prefillActive);
 
+  const nextNumbersQuery = useQuery({
+    ...nextJobWorkNumbersQuery(account, companyId, date || todayIso()),
+    enabled: Boolean(account && companyId && challanType === "delivery"),
+  });
+
+  // Capture handoff row ids once per mount.
+  const [capturedRowIds] = useState<readonly string[]>(() =>
+    !initialDraft && !draftRecord && prefillRowIds?.length
+      ? [...new Set(prefillRowIds.map((id) => id.trim()).filter(Boolean))]
+      : [],
+  );
+  const prefillActive = capturedRowIds.length > 0;
+  const [prefillDone, setPrefillDone] = useState(!prefillActive);
+  const shouldFocusFirstGrossRef = useRef(prefillActive);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const focusBoxField = useCallback(
+    (groupKey: string, boxKey: string, field: string) => {
+      const container = formRef.current;
+      if (!container) return;
+      const selector = `[data-dc-group="${CSS.escape(groupKey)}"][data-dc-box="${CSS.escape(boxKey)}"][data-dc-field="${CSS.escape(field)}"]`;
+      const el = container.querySelector<HTMLInputElement>(selector);
+      el?.focus();
+    },
+    [],
+  );
+
+  // Load prefilled order rows when opened with `?rows=<ids>`.
+  useEffect(() => {
+    if (!prefillActive) return;
+    const controller = new AbortController();
+    let live = true;
+    void (async () => {
+      try {
+        const matched = await fetchOrderRowsByIds(
+          companyId,
+          capturedRowIds,
+          controller.signal,
+        );
+        if (!live) return;
+        if (!matched.length) {
+          setPrefillNotice("Could not find those order rows.");
+          setPrefillDone(true);
+          return;
+        }
+        const firstPartyId = matched[0]?.partyId ?? null;
+        const sameParty = matched.filter((row) => row.partyId === firstPartyId);
+        const skipped = matched.length - sameParty.length;
+        if (skipped > 0) {
+          setPrefillNotice(
+            `Skipped ${fmtInt(skipped)} ${skipped === 1 ? "row" : "rows"} from another party. One delivery challan holds one party.`,
+          );
+        }
+        if (firstPartyId) setPartyId(firstPartyId);
+        const firstLoc =
+          sameParty.find((row) => row.deliveryLocationId)?.deliveryLocationId ??
+          null;
+        if (firstLoc) setDeliveryLocationId(firstLoc);
+        const groups = await Promise.all(
+          sameParty.map((row) =>
+            buildGroupFromOrderRow(
+              companyId,
+              row,
+              tareItems,
+              controller.signal,
+            ),
+          ),
+        );
+        if (!live) return;
+        setDeliveryGroups(groups);
+        setPrefillDone(true);
+      } catch {
+        if (!live) return;
+        setPrefillNotice("Could not load the selected order rows.");
+        setPrefillDone(true);
+      }
+    })();
+    return () => {
+      live = false;
+      controller.abort();
+    };
+    // Run once on mount for the captured handoff row ids.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillActive, companyId]);
+
+  // Focus the first box's gross weight input once prefill settles.
+  useEffect(() => {
+    if (!prefillDone || !shouldFocusFirstGrossRef.current) return;
+    const firstGroup = deliveryGroups[0];
+    const firstBox = firstGroup?.boxes[0];
+    if (!firstGroup || !firstBox) return;
+    shouldFocusFirstGrossRef.current = false;
+    requestAnimationFrame(() => {
+      focusBoxField(firstGroup.key, firstBox.key, "grossKg");
+    });
+  }, [prefillDone, deliveryGroups, focusBoxField]);
+
+  // Hydrate live order row progress and returned lots when editing a saved challan
+  // or reopening a draft whose rows link to order lines.
+  const hydratedEditRef = useRef(false);
+  useEffect(() => {
+    if (hydratedEditRef.current || prefillActive || challanType !== "delivery")
+      return;
+    const linkedIds = [
+      ...new Set(
+        deliveryGroups.flatMap((g) => (g.orderLineId ? [g.orderLineId] : [])),
+      ),
+    ];
+    if (!linkedIds.length) {
+      hydratedEditRef.current = true;
+      return;
+    }
+    hydratedEditRef.current = true;
+    const controller = new AbortController();
+    let live = true;
+    void (async () => {
+      try {
+        const orderRows = await fetchOrderRowsByIds(
+          companyId,
+          linkedIds,
+          controller.signal,
+        );
+        const byLine = new Map(orderRows.map((row) => [row.id, row]));
+        const lotsByLine = new Map<string, DeliveryGroup["returnedLots"]>();
+        await Promise.all(
+          linkedIds.map(async (lineId) => {
+            try {
+              const page = await listJobWorkLots(
+                {
+                  company: companyId,
+                  orderLine: lineId,
+                  state: "all",
+                  unassigned: false,
+                },
+                undefined,
+                controller.signal,
+              );
+              lotsByLine.set(
+                lineId,
+                page.lots.filter((lot) => lot.hasReturn),
+              );
+            } catch {
+              lotsByLine.set(lineId, []);
+            }
+          }),
+        );
+        if (!live) return;
+        setDeliveryGroups((current) =>
+          current.map((group) => {
+            if (!group.orderLineId) return group;
+            const row = byLine.get(group.orderLineId);
+            if (!row) return group;
+            return {
+              ...group,
+              orderNo: row.orderNo,
+              partyName: row.partyName,
+              progress: row.progress,
+              returnedLots: lotsByLine.get(group.orderLineId) ?? [],
+            };
+          }),
+        );
+      } catch {
+        // Leave saved labels intact if live progress could not refresh.
+      }
+    })();
+    return () => {
+      live = false;
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, challanType, prefillActive]);
+
+  // Load party's ready rows (via needs=ready) and fetch other open rows on demand.
+  const partyReadyRowsQuery = useQuery({
+    queryKey: ["challan-party-ready-rows", account, companyId, partyId ?? ""],
+    enabled: Boolean(
+      account && companyId && partyId && challanType === "delivery",
+    ),
+    queryFn: ({ signal }) =>
+      fetchPartyOrderRows(companyId, partyId ?? "", "ready", signal),
+    staleTime: 10_000,
+  });
+  const partyAllRowsQuery = useQuery({
+    queryKey: ["challan-party-all-rows", account, companyId, partyId ?? ""],
+    enabled: Boolean(
+      account &&
+      companyId &&
+      partyId &&
+      challanType === "delivery" &&
+      showOtherOpenRows,
+    ),
+    queryFn: ({ signal }) =>
+      fetchPartyOrderRows(companyId, partyId ?? "", undefined, signal),
+    staleTime: 10_000,
+  });
+
+  // Reset party-change default location pending ref.
+  const pendingDefaultPartyRef = useRef<string | null>(null);
+  const selectedPartyRecord = useMemo(
+    () =>
+      (partyMastersQuery.data?.records ?? []).find(
+        (record) => record.kind === "party" && record.id === partyId,
+      ),
+    [partyMastersQuery.data, partyId],
+  );
+  useEffect(() => {
+    const waitingPartyId = pendingDefaultPartyRef.current;
+    if (!waitingPartyId || waitingPartyId !== partyId) return;
+    if (selectedPartyRecord?.kind !== "party") return;
+    pendingDefaultPartyRef.current = null;
+    setDeliveryLocationId(selectedPartyRecord.locations[0]?.id ?? null);
+  }, [partyId, selectedPartyRecord]);
+
+  const partyLocations = useMemo<AddressOption[]>(() => {
+    const options: AddressOption[] =
+      selectedPartyRecord?.kind === "party"
+        ? [...selectedPartyRecord.locations]
+        : [];
+    const savedLocationId =
+      draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId;
+    const savedLocationLabel =
+      draftFields?.deliveryLocationLabel ?? initialDraft?.deliveryLocationLabel;
+    const savedPartyId = draftFields?.partyId ?? initialDraft?.partyId;
+    if (
+      savedLocationId &&
+      partyId === savedPartyId &&
+      !options.some((loc) => loc.id === savedLocationId) &&
+      savedLocationLabel
+    ) {
+      options.unshift({
+        id: savedLocationId,
+        address: savedLocationLabel,
+      });
+    }
+    return options;
+  }, [
+    selectedPartyRecord,
+    draftFields?.deliveryLocationId,
+    draftFields?.deliveryLocationLabel,
+    draftFields?.partyId,
+    initialDraft,
+    partyId,
+  ]);
+  const activeLocationId =
+    !partyMastersQuery.isSuccess ||
+    (deliveryLocationId !== null &&
+      partyLocations.some((loc) => loc.id === deliveryLocationId))
+      ? deliveryLocationId
+      : null;
+  const selectedLocation =
+    activeLocationId === null
+      ? null
+      : (partyLocations.find((loc) => loc.id === activeLocationId) ?? null);
+  const locationLabel =
+    selectedLocation?.address ??
+    (activeLocationId !== null &&
+    activeLocationId ===
+      (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
+      ? (draftFields?.deliveryLocationLabel ??
+        initialDraft?.deliveryLocationLabel ??
+        "")
+      : "");
+
+  // Keep finishRow synced with suggestFinished while user has not flipped it manually.
+  const applyAutoFinish = useCallback(
+    (group: DeliveryGroup, nextTareItems: readonly TareItemSnapshot[]) => {
+      if (!group.orderLineId || !group.progress || group.finishManual) {
+        return group;
+      }
+      const summary = groupProgressSummary(group, nextTareItems);
+      const shouldFinish = summary.suggest === "finish";
+      return group.finishRow === shouldFinish
+        ? group
+        : { ...group, finishRow: shouldFinish };
+    },
+    [],
+  );
+
+  // Build snapshot for discard guard (ignore live returnedLots/progress metadata).
   const snapshot = useMemo(
     () => [
       challanType,
@@ -924,11 +1383,21 @@ export function ChallanForm({
       customSeries,
       date,
       partyId,
-      orderId,
       deliveryLocationId,
       remarks,
       tareItems,
-      rows,
+      challanType === "delivery"
+        ? deliveryGroups.map((g) => ({
+            key: g.key,
+            orderLineId: g.orderLineId,
+            lotId: g.lotId,
+            lotNo: g.lotNo,
+            denier: g.denier,
+            colorId: g.colorId,
+            finishRow: g.finishRow,
+            boxes: g.boxes,
+          }))
+        : customRows,
       reason,
     ],
     [
@@ -938,16 +1407,14 @@ export function ChallanForm({
       customSeries,
       date,
       partyId,
-      orderId,
       deliveryLocationId,
       remarks,
       tareItems,
-      rows,
+      deliveryGroups,
+      customRows,
       reason,
     ],
   );
-  // While a link's prefill is still arriving the baseline waits, so the
-  // filled fields count as the opened state, not as typing.
   const [baseline, setBaseline] = useState<unknown[] | null>(
     prefillActive ? null : snapshot,
   );
@@ -965,172 +1432,9 @@ export function ChallanForm({
   const seriesId = useId();
   const remarksId = useId();
   const reasonId = useId();
-  const formRef = useRef<HTMLFormElement>(null);
-  const pendingDefaultPartyRef = useRef<string | null>(null);
-  // The save keeps its own protocol; these two only remember what staff asked
-  // for: the record the server confirmed and whether to print it afterwards.
   const createdIdRef = useRef<string | null>(null);
   const printAfterSave = useRef(false);
 
-  const selectedPartyRecord = useMemo(
-    () =>
-      (partyMastersQuery.data?.records ?? []).find(
-        (record) => record.kind === "party" && record.id === partyId,
-      ),
-    [partyMastersQuery.data, partyId],
-  );
-  useEffect(() => {
-    const waitingPartyId = pendingDefaultPartyRef.current;
-    if (!waitingPartyId || waitingPartyId !== partyId) return;
-    if (selectedPartyRecord?.kind !== "party") return;
-    pendingDefaultPartyRef.current = null;
-    setDeliveryLocationId(selectedPartyRecord.locations[0]?.id ?? null);
-  }, [partyId, selectedPartyRecord]);
-  const partyLocations = useMemo<AddressOption[]>(() => {
-    const options: AddressOption[] =
-      selectedPartyRecord?.kind === "party"
-        ? [...selectedPartyRecord.locations]
-        : [];
-    const savedLocationId =
-      draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId;
-    const savedLocationTitle =
-      draftFields?.deliveryLocationTitle ?? initialDraft?.deliveryLocationTitle;
-    const savedLocationLabel =
-      draftFields?.deliveryLocationLabel ?? initialDraft?.deliveryLocationLabel;
-    const savedPartyId = draftFields?.partyId ?? initialDraft?.partyId;
-    if (
-      savedLocationId &&
-      partyId === savedPartyId &&
-      !options.some((loc) => loc.id === savedLocationId) &&
-      (savedLocationTitle || savedLocationLabel)
-    ) {
-      options.unshift({
-        id: savedLocationId,
-        title: savedLocationTitle || "Saved address",
-        address: savedLocationLabel ?? "",
-      });
-    }
-    return options;
-  }, [
-    selectedPartyRecord,
-    draftFields?.deliveryLocationId,
-    draftFields?.deliveryLocationTitle,
-    draftFields?.deliveryLocationLabel,
-    draftFields?.partyId,
-    initialDraft,
-    partyId,
-  ]);
-  // While parties load, a reopened draft keeps its saved location; a location
-  // missing from the party's list falls back to none.
-  const activeLocationId =
-    !partyMastersQuery.isSuccess ||
-    (deliveryLocationId !== null &&
-      partyLocations.some((loc) => loc.id === deliveryLocationId))
-      ? deliveryLocationId
-      : null;
-  const selectedLocation =
-    activeLocationId === null
-      ? null
-      : (partyLocations.find((loc) => loc.id === activeLocationId) ?? null);
-  const locationTitle =
-    selectedLocation?.title ??
-    (activeLocationId !== null &&
-    activeLocationId ===
-      (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
-      ? (draftFields?.deliveryLocationTitle ??
-        initialDraft?.deliveryLocationTitle ??
-        "")
-      : "");
-  const locationLabel =
-    selectedLocation?.address ??
-    (activeLocationId !== null &&
-    activeLocationId ===
-      (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
-      ? (draftFields?.deliveryLocationLabel ??
-        initialDraft?.deliveryLocationLabel ??
-        "")
-      : "");
-
-  const orderOptions = useMemo<PickerOption[]>(() => {
-    const options = orderRecords.map((order) => ({
-      id: order.id,
-      name: `${formatOrderNumber(order.number)} · ${order.partyName}`,
-    }));
-    const selected = orderDetail.data;
-    if (selected && !options.some((option) => option.id === selected.id)) {
-      options.unshift({
-        id: selected.id,
-        name: `${formatOrderNumber(selected.number)} · ${selected.partyName}`,
-      });
-    }
-    if (orderId && !options.some((option) => option.id === orderId)) {
-      options.unshift({ id: orderId, name: orderNo || "Linked order" });
-    }
-    return options;
-  }, [orderRecords, orderDetail.data, orderId, orderNo]);
-
-  const applyOrderFields = useCallback(
-    (order: Pick<OrderRecord, "partyId">) => {
-      setPartyId((current) => current ?? order.partyId);
-    },
-    [],
-  );
-  const pickOrder = (id: string | null) => {
-    setOrderId(id);
-    if (!id) {
-      setOrderNo("");
-      return;
-    }
-    const order =
-      orderRecords.find((item) => item.id === id) ??
-      (orderDetail.data?.id === id ? orderDetail.data : undefined);
-    if (!order) {
-      setOrderNo("");
-      return;
-    }
-    setOrderNo(formatOrderNumber(order.number));
-    applyOrderFields(order);
-  };
-
-  // Custom challans are standalone: drop any Order link.
-  const clearCustomLinks = useCallback(() => {
-    setOrderId(null);
-    setOrderNo("");
-  }, []);
-
-  // A deep-linked order fills its blanks once its detail arrives. Orders
-  // already listed fill in pickOrder, so this only waits for a link.
-  const linkedOrderRef = useRef<string | null>(null);
-  useEffect(() => {
-    const order = orderDetail.data;
-    if (!order || order.id !== orderId || linkedOrderRef.current === order.id)
-      return;
-    linkedOrderRef.current = order.id;
-    setOrderNo(formatOrderNumber(order.number));
-    applyOrderFields(order);
-  }, [orderDetail.data, orderId, applyOrderFields]);
-
-  // A deep-linked order settles before the discard baseline is captured, so
-  // following a link never reads as unsaved typing.
-  useEffect(() => {
-    if (prefillDone) return;
-    const linkedOrderId = prefill.orderId;
-    const custom = challanType === "custom";
-    const orderSettled =
-      custom || !linkedOrderId || orderDetail.isSuccess || orderDetail.isError;
-    if (!orderSettled) return;
-    setPrefillDone(true);
-  }, [
-    prefillDone,
-    prefill,
-    challanType,
-    orderDetail.isSuccess,
-    orderDetail.isError,
-  ]);
-
-  /** Built-in types plus every custom numbering series from Challan
-   *  settings. A settings series uses a `series:CODE` value so it never
-   *  collides with a built-in ChallanType. */
   const typeItems = useMemo<
     { value: string; label: string; series: string }[]
   >(() => {
@@ -1159,15 +1463,97 @@ export function ChallanForm({
       ? customSeries.trim().toUpperCase() || "CH1"
       : (CHALLAN_TYPE_ITEMS.find((item) => item.value === challanType)
           ?.series ?? "DC1"));
-  const totals = useMemo(() => {
+
+  // Compute sequential auto previews for LOT and DCBOX.
+  const autoPreviews = useMemo(() => {
+    const nextLotStart = nextNumbersQuery.data?.lot ?? null;
+    const nextBoxStart = nextNumbersQuery.data?.deliveryBox ?? null;
+    let lotOffset = 0;
+    let boxOffset = 0;
+    const groupLotPreview = new Map<string, string | null>();
+    const groupBoxPreviews = new Map<string, string[]>();
+    for (const group of deliveryGroups) {
+      if (!group.lotNo.trim() && !group.lotId && nextLotStart !== null) {
+        groupLotPreview.set(group.key, String(nextLotStart + lotOffset));
+        lotOffset += 1;
+      } else {
+        groupLotPreview.set(group.key, null);
+      }
+      const boxList: string[] = [];
+      for (const box of group.boxes) {
+        if (!box.boxNo.trim() && nextBoxStart !== null) {
+          boxList.push(String(nextBoxStart + boxOffset));
+          boxOffset += 1;
+        } else {
+          boxList.push("");
+        }
+      }
+      groupBoxPreviews.set(group.key, boxList);
+    }
+    return { groupLotPreview, groupBoxPreviews };
+  }, [deliveryGroups, nextNumbersQuery.data]);
+
+  const deliveryTotals = useMemo(() => {
+    let totalBoxes = 0;
+    let totalCones = 0;
+    let totalGrossKg = 0;
+    let totalLessKg = 0;
+    let totalNetKg = 0;
+    let hasNegativeNet = false;
+    let hasAnyValue = false;
+    for (const group of deliveryGroups) {
+      if (group.denier || group.orderLineId || group.lotNo.trim()) {
+        hasAnyValue = true;
+      }
+      for (const box of group.boxes) {
+        totalBoxes += 1;
+        const m = computeBoxMetrics(box, tareItems);
+        totalCones += m.cones;
+        if (box.grossKg.trim() || box.cones.trim() || box.boxNo.trim()) {
+          hasAnyValue = true;
+        }
+        if (m.grossKg === null) continue;
+        totalGrossKg += m.grossKg;
+        totalLessKg += m.lessKg;
+        totalNetKg += m.netKg ?? 0;
+        if (m.negativeNet) hasNegativeNet = true;
+      }
+    }
+    return {
+      totalGroups: deliveryGroups.length,
+      totalBoxes,
+      totalCones,
+      totalGrossKg: roundKg3(totalGrossKg),
+      totalLessKg: roundKg3(totalLessKg),
+      totalNetKg: roundKg3(totalNetKg),
+      hasNegativeNet,
+      hasAnyValue,
+    };
+  }, [deliveryGroups, tareItems]);
+
+  const customTotals = useMemo(() => {
     let totalBags = 0;
     let totalCones = 0;
     let totalGrossKg = 0;
     let totalLessKg = 0;
     let totalNetKg = 0;
     let hasNegativeNet = false;
-    for (const row of rows) {
-      const m = computeRowMetrics(row, tareItems);
+    let hasAnyValue = false;
+    for (const row of customRows) {
+      if (
+        row.boxNo.trim() ||
+        row.lotNo.trim() ||
+        row.denier.trim() ||
+        row.colorId ||
+        row.bags.trim() ||
+        row.cones.trim() ||
+        row.grossKg.trim() ||
+        row.baseTareKg.trim() ||
+        row.lessKg?.trim()
+      ) {
+        hasAnyValue = true;
+      }
+      const m = computeCustomRowMetrics(row, tareItems);
       totalBags += m.bags;
       totalCones += m.cones;
       if (m.grossKg === null) continue;
@@ -1177,39 +1563,206 @@ export function ChallanForm({
       if (m.negativeNet) hasNegativeNet = true;
     }
     return {
-      totalRows: rows.length,
+      totalRows: customRows.length,
       totalBags,
       totalCones,
       totalGrossKg: roundKg3(totalGrossKg),
       totalLessKg: roundKg3(totalLessKg),
       totalNetKg: roundKg3(totalNetKg),
       hasNegativeNet,
+      hasAnyValue,
     };
-  }, [rows, tareItems]);
-  const hasRowValues = useMemo(
+  }, [customRows, tareItems]);
+
+  const activeTotalsNetKg =
+    challanType === "delivery"
+      ? deliveryTotals.totalNetKg
+      : customTotals.totalNetKg;
+
+  const reopenCount = useMemo(
     () =>
-      rows.some((row) =>
-        Boolean(
-          row.boxNo.trim() ||
-          row.lotNo.trim() ||
-          row.denier.trim() ||
-          row.colorId ||
-          row.bags.trim() ||
-          row.cones.trim() ||
-          row.grossKg.trim() ||
-          row.baseTareKg.trim() ||
-          row.lessKg?.trim(),
-        ),
-      ),
-    [rows],
+      initialDraft && challanType === "delivery"
+        ? reopenCountForEdit(originalFinishLineIds, deliveryGroups)
+        : 0,
+    [initialDraft, challanType, originalFinishLineIds, deliveryGroups],
   );
 
-  const patchRow = useCallback(
+  const selectedOrderLineIds = useMemo(
+    () =>
+      new Set(
+        deliveryGroups.flatMap((g) => (g.orderLineId ? [g.orderLineId] : [])),
+      ),
+    [deliveryGroups],
+  );
+
+  const selectedPartyName =
+    parties.find((p) => p.id === partyId)?.name ??
+    draftFields?.partyName ??
+    (initialDraft?.partyId === partyId ? initialDraft.partyName : "") ??
+    "";
+
+  // Delivery group handlers
+  const patchGroup = useCallback(
+    (groupKey: string, change: Partial<DeliveryGroup>) => {
+      setDeliveryGroups((current) =>
+        current.map((group) =>
+          group.key === groupKey ? { ...group, ...change } : group,
+        ),
+      );
+      if ("denier" in change) {
+        setDeliveryGroupDenierErrors((current) => {
+          if (!current[groupKey]) return current;
+          const next = { ...current };
+          delete next[groupKey];
+          return next;
+        });
+      }
+    },
+    [],
+  );
+
+  const removeGroup = useCallback((groupKey: string) => {
+    setDeliveryGroups((current) => {
+      const next = current.filter((g) => g.key !== groupKey);
+      return next.length ? next : [createBlankDeliveryGroup()];
+    });
+    setDeliveryGroupDenierErrors((current) => {
+      if (!current[groupKey]) return current;
+      const next = { ...current };
+      delete next[groupKey];
+      return next;
+    });
+    setDeliveryBoxErrors((current) => {
+      if (!current[groupKey]) return current;
+      const next = { ...current };
+      delete next[groupKey];
+      return next;
+    });
+  }, []);
+
+  const patchBox = useCallback(
+    (groupKey: string, boxKey: string, change: Partial<DeliveryBoxDraft>) => {
+      setDeliveryGroups((current) =>
+        current.map((group) => {
+          if (group.key !== groupKey) return group;
+          const nextBoxes = group.boxes.map((box) =>
+            box.key === boxKey ? { ...box, ...change } : box,
+          );
+          return applyAutoFinish({ ...group, boxes: nextBoxes }, tareItems);
+        }),
+      );
+      setDeliveryBoxErrors((current) => {
+        if (!current[groupKey]?.[boxKey]) return current;
+        const groupMap = { ...current[groupKey] };
+        delete groupMap[boxKey];
+        return { ...current, [groupKey]: groupMap };
+      });
+    },
+    [applyAutoFinish, tareItems],
+  );
+
+  const addBox = useCallback(
+    (groupKey: string) => {
+      let addedBoxKey = "";
+      setDeliveryGroups((current) =>
+        current.map((group) => {
+          if (group.key !== groupKey) return group;
+          const lastBox = group.boxes.at(-1);
+          const nextBox = createBlankDeliveryBox(lastBox);
+          addedBoxKey = nextBox.key;
+          const nextBoxes = [...group.boxes, nextBox];
+          return applyAutoFinish({ ...group, boxes: nextBoxes }, tareItems);
+        }),
+      );
+      requestAnimationFrame(() => {
+        if (addedBoxKey) focusBoxField(groupKey, addedBoxKey, "grossKg");
+      });
+    },
+    [applyAutoFinish, focusBoxField, tareItems],
+  );
+
+  const removeBox = useCallback(
+    (groupKey: string, boxKey: string) => {
+      setDeliveryGroups((current) =>
+        current.map((group) => {
+          if (group.key !== groupKey) return group;
+          if (group.boxes.length <= 1) return group;
+          const nextBoxes = group.boxes.filter((b) => b.key !== boxKey);
+          return applyAutoFinish({ ...group, boxes: nextBoxes }, tareItems);
+        }),
+      );
+      setDeliveryBoxErrors((current) => {
+        if (!current[groupKey]?.[boxKey]) return current;
+        const groupMap = { ...current[groupKey] };
+        delete groupMap[boxKey];
+        return { ...current, [groupKey]: groupMap };
+      });
+    },
+    [applyAutoFinish, tareItems],
+  );
+
+  const toggleFinish = useCallback((groupKey: string, next: boolean) => {
+    setDeliveryGroups((current) =>
+      current.map((group) =>
+        group.key === groupKey
+          ? { ...group, finishRow: next, finishManual: true }
+          : group,
+      ),
+    );
+  }, []);
+
+  const handleToggleOrderRow = useCallback(
+    (row: OrderRowItem) => {
+      if (selectedOrderLineIds.has(row.id)) {
+        setDeliveryGroups((current) => {
+          const next = current.filter((g) => g.orderLineId !== row.id);
+          return next.length ? next : [createBlankDeliveryGroup()];
+        });
+        return;
+      }
+      if (!deliveryLocationId && row.deliveryLocationId) {
+        setDeliveryLocationId(row.deliveryLocationId);
+      }
+      void buildGroupFromOrderRow(companyId, row, tareItems).then((group) => {
+        setDeliveryGroups((current) => {
+          if (current.some((g) => g.orderLineId === row.id)) return current;
+          const nonBlank = current.filter((g) => !isGroupBlankStandalone(g));
+          return [...nonBlank, group];
+        });
+        const firstBox = group.boxes[0];
+        if (firstBox) {
+          requestAnimationFrame(() =>
+            focusBoxField(group.key, firstBox.key, "grossKg"),
+          );
+        }
+      });
+    },
+    [
+      companyId,
+      deliveryLocationId,
+      focusBoxField,
+      selectedOrderLineIds,
+      tareItems,
+    ],
+  );
+
+  const handleChangeTareItems = useCallback(
+    (next: TareItemSnapshot[]) => {
+      setTareItems(next);
+      setDeliveryGroups((current) =>
+        current.map((group) => applyAutoFinish(group, next)),
+      );
+    },
+    [applyAutoFinish],
+  );
+
+  // Custom challan row handlers
+  const patchCustomRow = useCallback(
     (key: string, change: Partial<ChallanItemDraft>) => {
-      setRows((current) =>
+      setCustomRows((current) =>
         current.map((row) => (row.key === key ? { ...row, ...change } : row)),
       );
-      setRowErrors((current) => {
+      setCustomRowErrors((current) => {
         if (!current[key]) return current;
         const next = { ...current };
         delete next[key];
@@ -1219,9 +1772,9 @@ export function ChallanForm({
     [],
   );
 
-  const removeRow = useCallback((key: string) => {
-    setRows((current) => current.filter((row) => row.key !== key));
-    setRowErrors((current) => {
+  const removeCustomRow = useCallback((key: string) => {
+    setCustomRows((current) => current.filter((row) => row.key !== key));
+    setCustomRowErrors((current) => {
       if (!current[key]) return current;
       const next = { ...current };
       delete next[key];
@@ -1233,7 +1786,6 @@ export function ChallanForm({
     setRowSheet((current) => {
       if (!current) return current;
       const cleared = { ...current.errors };
-      if ("lotNo" in change || "boxNo" in change) cleared.lotNo = undefined;
       if ("denier" in change) cleared.denier = undefined;
       if ("bags" in change) cleared.bags = undefined;
       if ("cones" in change) cleared.cones = undefined;
@@ -1259,21 +1811,21 @@ export function ChallanForm({
 
   const commitRowSheet = () => {
     if (!rowSheet) return false;
-    const issues = validateChallanRow(rowSheet.draft, tareItems);
+    const issues = validateCustomRow(rowSheet.draft, tareItems);
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
       notifyFormErrors(issues);
       return false;
     }
-    const { key, draft } = rowSheet;
-    setRows((current) =>
+    const { key, draft: sheetDraft } = rowSheet;
+    setCustomRows((current) =>
       key === null
-        ? [...current, draft]
-        : current.map((row) => (row.key === key ? draft : row)),
+        ? [...current, sheetDraft]
+        : current.map((row) => (row.key === key ? sheetDraft : row)),
     );
     setRowsError(null);
     if (key !== null) {
-      setRowErrors((current) => {
+      setCustomRowErrors((current) => {
         if (!current[key]) return current;
         const next = { ...current };
         delete next[key];
@@ -1283,24 +1835,71 @@ export function ChallanForm({
     return true;
   };
 
-  /**
-   * Add & next commits the row and leaves the island open on a fresh one, so
-   * several items are typed without closing and reopening the island.
-   */
   const commitRowAndNext = () => {
     if (!rowSheet) return;
-    // A rejected draft keeps the island and its errors.
     if (!commitRowSheet()) return;
-    setRowSheet({ key: null, draft: createItemRow(), errors: {} });
+    setRowSheet({ key: null, draft: createCustomItemRow(), errors: {} });
+  };
+
+  const flattenDeliveryRows = (forSave: boolean) => {
+    const out: ChallanItemDraft[] = [];
+    for (const group of deliveryGroups) {
+      const colorLabel = group.colorId
+        ? (colorNameById.get(group.colorId) ?? group.colorLabel)
+        : "";
+      const typedLot = group.lotNo.trim();
+      const useLotKey =
+        forSave && !typedLot && !group.lotId && group.boxes.length > 1;
+      for (const box of group.boxes) {
+        out.push({
+          key: box.key,
+          boxNo: box.boxNo.trim(),
+          lotNo: typedLot,
+          denier: group.denier.trim(),
+          colorId: group.colorId,
+          colorLabel,
+          bags: box.bags,
+          cones: box.cones.trim(),
+          grossKg: forSave
+            ? formatKgInput(typedKg(box.grossKg) ?? 0)
+            : box.grossKg,
+          baseTareKg: forSave
+            ? box.baseTareKg.trim() === ""
+              ? ""
+              : formatKgInput(typedKg(box.baseTareKg) ?? 0)
+            : box.baseTareKg,
+          lessKg: forSave
+            ? box.lessKg === null
+              ? null
+              : box.lessKg.trim() === ""
+                ? ""
+                : formatKgInput(typedKg(box.lessKg) ?? 0)
+            : box.lessKg,
+          orderId: group.orderId,
+          orderLineId: group.orderLineId,
+          lotId: group.lotId,
+          lotKey: useLotKey ? group.key : null,
+        });
+      }
+    }
+    return out;
   };
 
   const handleSaveDraft = () => {
     if (locked || draftSaving) return;
-    const partyName =
-      parties.find((item) => item.id === partyId)?.name ??
-      draftFields?.partyName ??
-      (initialDraft?.partyId === partyId ? initialDraft.partyName : "") ??
-      "";
+    const partyName = selectedPartyName;
+    const rowsForDraft =
+      challanType === "delivery"
+        ? flattenDeliveryRows(false)
+        : customRows.map((row) => ({
+            ...row,
+            orderId: null,
+            orderLineId: null,
+            lotId: null,
+            colorLabel: row.colorId
+              ? (colorNameById.get(row.colorId) ?? row.colorLabel)
+              : "",
+          }));
     const parsed = challanDraftFieldsSchema.safeParse({
       companyId,
       challanType,
@@ -1309,19 +1908,13 @@ export function ChallanForm({
       date,
       partyId,
       partyName,
-      orderId: challanType === "custom" ? null : orderId,
-      orderNo: challanType === "custom" ? "" : orderId ? orderNo : "",
+      orderId: null,
+      orderNo: "",
       deliveryLocationId: activeLocationId,
-      deliveryLocationTitle: activeLocationId === null ? "" : locationTitle,
       deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
       tareItems,
       remarks: remarks.trim(),
-      rows: rows.map((row) => ({
-        ...row,
-        colorLabel: row.colorId
-          ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-          : "",
-      })),
+      rows: rowsForDraft,
     });
     if (!parsed.success) {
       notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
@@ -1350,9 +1943,6 @@ export function ChallanForm({
   };
 
   const handleSubmit = () => {
-    // Bind the print request to this submit: spend it now so a failed
-    // validation (or a locked form) never leaves it armed for a later
-    // plain Save.
     const print = printAfterSave.current;
     printAfterSave.current = false;
     if (locked || draftSaving) return;
@@ -1376,52 +1966,113 @@ export function ChallanForm({
       if (!customHeading.trim()) {
         nextHeader.customHeading = "Enter a custom challan heading.";
       }
-      // A settings-defined series code is already validated; only the ad-hoc
-      // Custom challan option needs the pattern and reserved-code checks.
       if (!pickedSeries) {
         const normalizedSeries = customSeries.trim().toUpperCase();
-        const legacyRt1 =
-          normalizedSeries === LEGACY_RETURN_SERIES &&
-          initialDraft?.seriesCode === LEGACY_RETURN_SERIES;
         if (!SERIES_PATTERN.test(normalizedSeries)) {
           nextHeader.customSeries =
             "Use 1 to 16 letters, digits, slash or hyphen.";
-        } else if (RESERVED_SERIES_CODES.has(normalizedSeries) && !legacyRt1) {
+        } else if (RESERVED_SERIES_CODES.has(normalizedSeries)) {
           nextHeader.customSeries =
             "This series code is reserved. Choose a custom code.";
         }
       }
-    }
-    const nextRows: Record<string, RowErrors> = {};
-    for (const row of rows) {
-      const issues = validateChallanRow(row, tareItems);
-      if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
-    }
-    const nextRowsError = rows.length === 0 ? "Add at least one item." : null;
-    setHeaderErrors(nextHeader);
-    setRowErrors(nextRows);
-    setRowsError(nextRowsError);
-    if (
-      Object.keys(nextHeader).length ||
-      Object.keys(nextRows).length ||
-      nextRowsError
-    ) {
-      notifyFormErrors([
-        ...Object.values(nextHeader),
-        ...Object.values(nextRows).flatMap((issues) => Object.values(issues)),
-        nextRowsError,
-      ]);
-      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
-      return;
+      const nextRows: Record<string, RowErrors> = {};
+      for (const row of customRows) {
+        const issues = validateCustomRow(row, tareItems);
+        if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
+      }
+      const nextRowsError =
+        customRows.length === 0 ? "Add at least one item." : null;
+      setHeaderErrors(nextHeader);
+      setCustomRowErrors(nextRows);
+      setRowsError(nextRowsError);
+      if (
+        Object.keys(nextHeader).length ||
+        Object.keys(nextRows).length ||
+        nextRowsError
+      ) {
+        notifyFormErrors([
+          ...Object.values(nextHeader),
+          ...Object.values(nextRows).flatMap((issues) => Object.values(issues)),
+          nextRowsError,
+        ]);
+        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+        return;
+      }
+    } else {
+      const nextDenierErrors: Record<string, string> = {};
+      const nextBoxErrors: Record<
+        string,
+        Record<string, DeliveryBoxErrors>
+      > = {};
+      const allMessages: string[] = [];
+      for (const group of visibleDeliveryGroups) {
+        if (!group.denier.trim()) {
+          nextDenierErrors[group.key] = "Choose a denier.";
+          allMessages.push("Choose a denier.");
+        }
+        const gBoxErrors: Record<string, DeliveryBoxErrors> = {};
+        for (const box of group.boxes) {
+          const issues = validateDeliveryBox(box, tareItems);
+          if (Object.values(issues).some(Boolean)) {
+            gBoxErrors[box.key] = issues;
+            allMessages.push(
+              ...Object.values(issues).filter((v): v is string => Boolean(v)),
+            );
+          }
+        }
+        if (Object.keys(gBoxErrors).length) {
+          nextBoxErrors[group.key] = gBoxErrors;
+        }
+      }
+      if (visibleDeliveryGroups.length === 0) {
+        allMessages.push("Choose an order row or add yarn.");
+      }
+      setHeaderErrors(nextHeader);
+      setDeliveryGroupDenierErrors(nextDenierErrors);
+      setDeliveryBoxErrors(nextBoxErrors);
+      if (Object.keys(nextHeader).length || allMessages.length) {
+        notifyFormErrors([...Object.values(nextHeader), ...allMessages]);
+        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+        return;
+      }
     }
 
-    const partyName =
-      parties.find((item) => item.id === partyId)?.name ??
-      draftFields?.partyName ??
-      (initialDraft?.partyId === partyId
-        ? initialDraft.partyName
-        : undefined) ??
-      "Party";
+    const partyName = selectedPartyName || "Party";
+    const rowsToSave =
+      challanType === "delivery"
+        ? flattenDeliveryRows(true)
+        : customRows.map((row) => ({
+            ...row,
+            orderId: null,
+            orderLineId: null,
+            lotId: null,
+            grossKg: formatKgInput(typedKg(row.grossKg) ?? 0),
+            baseTareKg:
+              row.baseTareKg.trim() === ""
+                ? ""
+                : formatKgInput(typedKg(row.baseTareKg) ?? 0),
+            lessKg:
+              row.lessKg === null
+                ? null
+                : row.lessKg.trim() === ""
+                  ? ""
+                  : formatKgInput(typedKg(row.lessKg) ?? 0),
+            colorLabel: row.colorId
+              ? (colorNameById.get(row.colorId) ?? row.colorLabel)
+              : "",
+          }));
+    const finishLineIds =
+      challanType === "delivery"
+        ? [
+            ...new Set(
+              deliveryGroups.flatMap((group) =>
+                group.orderLineId && group.finishRow ? [group.orderLineId] : [],
+              ),
+            ),
+          ]
+        : [];
+
     const parsed = challanFieldsSchema.safeParse({
       companyId,
       challanType,
@@ -1430,30 +2081,11 @@ export function ChallanForm({
       date,
       partyId,
       partyName,
-      orderId: challanType === "custom" ? null : orderId,
-      orderNo: challanType === "custom" ? "" : orderId ? orderNo : "",
       deliveryLocationId: activeLocationId,
-      deliveryLocationTitle: activeLocationId === null ? "" : locationTitle,
       deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
       tareItems,
       remarks: remarks.trim(),
-      rows: rows.map((row) => ({
-        ...row,
-        grossKg: formatKgInput(typedKg(row.grossKg) ?? 0),
-        baseTareKg:
-          row.baseTareKg.trim() === ""
-            ? ""
-            : formatKgInput(typedKg(row.baseTareKg) ?? 0),
-        lessKg:
-          row.lessKg === null
-            ? null
-            : row.lessKg.trim() === ""
-              ? ""
-              : formatKgInput(typedKg(row.lessKg) ?? 0),
-        colorLabel: row.colorId
-          ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-          : "",
-      })),
+      rows: rowsToSave,
     });
     if (!parsed.success) {
       notifyFormErrors(parsed.error.issues.map((issue) => issue.message));
@@ -1464,6 +2096,7 @@ export function ChallanForm({
         fields: parsed.data,
         revision: initialDraft?.revision ?? null,
         reason,
+        finishLineIds,
         ...(draftRecord ? { draftId: draftRecord.id } : {}),
       },
       async (body, reference) => {
@@ -1480,9 +2113,9 @@ export function ChallanForm({
         const savedId = createdIdRef.current;
         onSaved();
         void invalidateOperations(companyId).catch(() => undefined);
+        void invalidateFlowQueries(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
-          description: `${partyName} · ${fmtKg(totals.totalNetKg)} kg net`,
-          // Save & print already prints, so only plain Save offers Print.
+          description: `${partyName} · ${fmtKg(activeTotalsNetKg)} kg net`,
           ...(savedId && onPrintSaved && !print
             ? {
                 action: {
@@ -1498,6 +2131,41 @@ export function ChallanForm({
   };
 
   useEnterToNext(formRef);
+
+  const partyReadyRows = useMemo(
+    () => partyReadyRowsQuery.data ?? [],
+    [partyReadyRowsQuery.data],
+  );
+  const partyAllRows = useMemo(
+    () => partyAllRowsQuery.data ?? [],
+    [partyAllRowsQuery.data],
+  );
+  const readyIdSet = useMemo(
+    () => new Set(partyReadyRows.map((row) => row.id)),
+    [partyReadyRows],
+  );
+  const partyOtherOpenRows = useMemo(
+    () =>
+      partyAllRows.filter(
+        (row) =>
+          row.status !== "completed" &&
+          row.status !== "cancelled" &&
+          !readyIdSet.has(row.id) &&
+          !isOrderRowReady(row),
+      ),
+    [partyAllRows, readyIdSet],
+  );
+  const hasOrderRowsPicked = selectedOrderLineIds.size > 0;
+  const hideBlankStarterCard =
+    Boolean(partyId) &&
+    !initialDraft &&
+    !draftRecord &&
+    !addedStandalone &&
+    !hasOrderRowsPicked &&
+    partyReadyRows.length > 0 &&
+    deliveryGroups.length === 1 &&
+    isGroupBlankStandalone(deliveryGroups[0]);
+  const visibleDeliveryGroups = hideBlankStarterCard ? [] : deliveryGroups;
 
   return (
     <WorkPage
@@ -1601,11 +2269,9 @@ export function ChallanForm({
                   setChallanType(nextType);
                   setCustomSeries(code);
                   setCustomHeading(setting.label);
-                  if (nextType === "custom") clearCustomLinks();
                 } else if (value === "delivery" || value === "custom") {
                   setPickedSeries(null);
                   setChallanType(value);
-                  if (value === "custom") clearCustomLinks();
                 }
                 setHeaderErrors((current) => ({
                   ...current,
@@ -1643,6 +2309,16 @@ export function ChallanForm({
                   partyId: undefined,
                 }));
                 if (id !== partyId) {
+                  // Drop order rows from a previous party when switching party.
+                  setDeliveryGroups((current) => {
+                    const remaining = current.filter((g) => !g.orderLineId);
+                    return remaining.length
+                      ? remaining
+                      : [createBlankDeliveryGroup()];
+                  });
+                  setShowOtherOpenRows(false);
+                  setReadyPickerExpanded(false);
+                  setAddedStandalone(false);
                   const picked = id
                     ? (partyMastersQuery.data?.records ?? []).find(
                         (record) => record.kind === "party" && record.id === id,
@@ -1672,303 +2348,418 @@ export function ChallanForm({
               }}
             />
           </div>
-          {challanType !== "custom" && (
-            <PickerField
-              label="Order"
-              value={orderId}
-              options={orderOptions}
-              placeholder="Choose order"
-              optional
-              clearLabel="None"
-              onChange={pickOrder}
-              hasMore={Boolean(ordersQuery.hasNextPage)}
-              loadingMore={ordersQuery.isFetchingNextPage}
-              onLoadMore={() => void ordersQuery.fetchNextPage()}
-              onSearchChange={setOrderSearch}
-            />
-          )}
         </div>
 
-        {challanType === "custom" && (
-          <div className="job-field-grid">
-            <Field
-              data-invalid={Boolean(headerErrors.customHeading) || undefined}
-            >
-              <FieldLabel htmlFor={headingId} required>
-                Custom heading
-              </FieldLabel>
-              <Input
-                id={headingId}
-                value={customHeading}
-                enterKeyHint="next"
-                maxLength={80}
-                required
-                placeholder="e.g. Sample dispatch challan"
-                aria-invalid={Boolean(headerErrors.customHeading) || undefined}
-                onChange={(event) => {
-                  setCustomHeading(event.target.value);
-                  setHeaderErrors((current) => ({
-                    ...current,
-                    customHeading: undefined,
-                  }));
-                }}
-              />
-            </Field>
-            <Field
-              data-invalid={Boolean(headerErrors.customSeries) || undefined}
-            >
-              <FieldLabel htmlFor={seriesId} required>
-                Series code
-              </FieldLabel>
-              <Input
-                id={seriesId}
-                value={pickedSeries ?? customSeries}
-                readOnly={Boolean(initialDraft) || pickedSeries !== null}
-                data-readonly={
-                  initialDraft || pickedSeries !== null ? "" : undefined
-                }
-                required
-                enterKeyHint="next"
-                maxLength={16}
-                placeholder="e.g. SMP/26"
-                className="tabular-nums"
-                aria-invalid={Boolean(headerErrors.customSeries) || undefined}
-                onChange={(event) => {
-                  setCustomSeries(event.target.value.toUpperCase());
-                  setHeaderErrors((current) => ({
-                    ...current,
-                    customSeries: undefined,
-                  }));
-                }}
-              />
-            </Field>
-          </div>
-        )}
+        {challanType === "custom" ? (
+          <>
+            <div className="job-field-grid">
+              <Field
+                data-invalid={Boolean(headerErrors.customHeading) || undefined}
+              >
+                <FieldLabel htmlFor={headingId} required>
+                  Custom heading
+                </FieldLabel>
+                <Input
+                  id={headingId}
+                  value={customHeading}
+                  enterKeyHint="next"
+                  maxLength={80}
+                  required
+                  placeholder="e.g. Sample dispatch challan"
+                  aria-invalid={
+                    Boolean(headerErrors.customHeading) || undefined
+                  }
+                  onChange={(event) => {
+                    setCustomHeading(event.target.value);
+                    setHeaderErrors((current) => ({
+                      ...current,
+                      customHeading: undefined,
+                    }));
+                  }}
+                />
+              </Field>
+              <Field
+                data-invalid={Boolean(headerErrors.customSeries) || undefined}
+              >
+                <FieldLabel htmlFor={seriesId} required>
+                  Series code
+                </FieldLabel>
+                <Input
+                  id={seriesId}
+                  value={pickedSeries ?? customSeries}
+                  readOnly={Boolean(initialDraft) || pickedSeries !== null}
+                  data-readonly={
+                    initialDraft || pickedSeries !== null ? "" : undefined
+                  }
+                  required
+                  enterKeyHint="next"
+                  maxLength={16}
+                  placeholder="e.g. SMP/26"
+                  className="tabular-nums"
+                  aria-invalid={Boolean(headerErrors.customSeries) || undefined}
+                  onChange={(event) => {
+                    setCustomSeries(event.target.value.toUpperCase());
+                    setHeaderErrors((current) => ({
+                      ...current,
+                      customSeries: undefined,
+                    }));
+                  }}
+                />
+              </Field>
+            </div>
 
-        <div className="job-section">
-          <h2 className="job-detail-title">Challan items</h2>
-          <TareHeaderStrip
-            options={tareOptions}
-            selected={tareItems}
-            onChangeItems={setTareItems}
-            disabled={locked}
-          />
-          {hasRowValues && (
-            <div
-              className="draft-totals-bar"
-              data-invalid={totals.hasNegativeNet ? "" : undefined}
-              aria-live="polite"
-              aria-label="Challan totals"
-            >
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Items</span>
-                <span className="draft-total-value">
-                  {fmtInt(totals.totalRows)}
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Bags</span>
-                <span className="draft-total-value">
-                  {fmtInt(totals.totalBags)}
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Cones</span>
-                <span className="draft-total-value">
-                  {fmtInt(totals.totalCones)}
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Gross</span>
-                <span className="draft-total-value">
-                  {fmtKg(totals.totalGrossKg)}{" "}
-                  <span className="draft-total-unit">kg</span>
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Tare</span>
-                <span className="draft-total-value">
-                  {fmtKg(totals.totalLessKg)}{" "}
-                  <span className="draft-total-unit">kg</span>
-                </span>
-              </div>
-              <div className="draft-total-cell">
-                <span className="draft-total-label">Total net</span>
-                <span
-                  className="draft-total-value"
-                  data-invalid={totals.hasNegativeNet ? "" : undefined}
+            <div className="job-section">
+              <h2 className="job-detail-title">Challan items</h2>
+              <TareHeaderStrip
+                options={tareOptions}
+                selected={tareItems}
+                onChangeItems={handleChangeTareItems}
+                disabled={locked}
+              />
+              {customTotals.hasAnyValue && (
+                <div
+                  className="draft-totals-bar"
+                  data-invalid={customTotals.hasNegativeNet ? "" : undefined}
+                  aria-live="polite"
+                  aria-label="Challan totals"
                 >
-                  {fmtKg(totals.totalNetKg)}{" "}
-                  <span className="draft-total-unit">kg</span>
-                </span>
-              </div>
-              {totals.hasNegativeNet && (
-                <p className="draft-totals-warning">
-                  <TriangleAlert aria-hidden />
-                  An item has more tare weight than gross weight. Check its
-                  weights.
-                </p>
+                  <div className="draft-total-cell">
+                    <span className="draft-total-label">Items</span>
+                    <span className="draft-total-value">
+                      {fmtInt(customTotals.totalRows)}
+                    </span>
+                  </div>
+                  <div className="draft-total-cell">
+                    <span className="draft-total-label">Bags</span>
+                    <span className="draft-total-value">
+                      {fmtInt(customTotals.totalBags)}
+                    </span>
+                  </div>
+                  <div className="draft-total-cell">
+                    <span className="draft-total-label">Cones</span>
+                    <span className="draft-total-value">
+                      {fmtInt(customTotals.totalCones)}
+                    </span>
+                  </div>
+                  <div className="draft-total-cell">
+                    <span className="draft-total-label">Gross</span>
+                    <span className="draft-total-value">
+                      {fmtKg(customTotals.totalGrossKg)}{" "}
+                      <span className="draft-total-unit">kg</span>
+                    </span>
+                  </div>
+                  <div className="draft-total-cell">
+                    <span className="draft-total-label">Tare</span>
+                    <span className="draft-total-value">
+                      {fmtKg(customTotals.totalLessKg)}{" "}
+                      <span className="draft-total-unit">kg</span>
+                    </span>
+                  </div>
+                  <div className="draft-total-cell">
+                    <span className="draft-total-label">Total net</span>
+                    <span
+                      className="draft-total-value"
+                      data-invalid={
+                        customTotals.hasNegativeNet ? "" : undefined
+                      }
+                    >
+                      {fmtKg(customTotals.totalNetKg)}{" "}
+                      <span className="draft-total-unit">kg</span>
+                    </span>
+                  </div>
+                  {customTotals.hasNegativeNet && (
+                    <p className="draft-totals-warning">
+                      <TriangleAlert aria-hidden />
+                      An item has more tare weight than gross weight. Check its
+                      weights.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {phone ? (
+                customRows.map((row, index) => {
+                  const metrics = computeCustomRowMetrics(row, tareItems);
+                  const firstError = Object.values(
+                    customRowErrors[row.key] ?? {},
+                  ).find(Boolean);
+                  const colorText = row.colorId
+                    ? (colorNameById.get(row.colorId) ?? row.colorLabel)
+                    : "-";
+                  const blank =
+                    !row.boxNo.trim() &&
+                    !row.lotNo.trim() &&
+                    !row.denier &&
+                    !row.grossKg.trim();
+                  return (
+                    <RowSummaryCard
+                      key={row.key}
+                      title={`Item ${index + 1}`}
+                      label={`Item ${index + 1}`}
+                      quantity={
+                        metrics.netKg !== null
+                          ? { value: fmtKg(metrics.netKg), unit: "kg net" }
+                          : null
+                      }
+                      facts={
+                        blank
+                          ? []
+                          : [
+                              row.boxNo.trim() && `Box ${row.boxNo.trim()}`,
+                              row.lotNo.trim() && `Lot ${row.lotNo.trim()}`,
+                              row.denier || "No denier",
+                              colorText,
+                              metrics.bags > 0 && `${metrics.bags} bags`,
+                              metrics.cones > 0 && `${metrics.cones} cones`,
+                            ]
+                      }
+                      emptyText="Denier and weight not entered yet"
+                      error={firstError}
+                      editLabel={`Edit item ${index + 1}`}
+                      onEdit={() =>
+                        setRowSheet({
+                          key: row.key,
+                          draft: row,
+                          errors: customRowErrors[row.key] ?? EMPTY_ROW_ERRORS,
+                        })
+                      }
+                      removeLabel={`Remove item ${index + 1}`}
+                      onRemove={() => removeCustomRow(row.key)}
+                    />
+                  );
+                })
+              ) : (
+                <>
+                  <div className="entry-table-wrap">
+                    <table
+                      className="entry-table challan-entry-table"
+                      aria-label="Challan items"
+                      data-actions={customRows.length > 1 ? undefined : "none"}
+                    >
+                      <thead>
+                        <tr>
+                          <th scope="col">#</th>
+                          <th scope="col" className="entry-col-code">
+                            Box #
+                          </th>
+                          <th scope="col" className="entry-col-code">
+                            Lot #
+                          </th>
+                          <th scope="col" className="entry-col-picker">
+                            Denier / quality
+                          </th>
+                          <th scope="col" className="entry-col-picker">
+                            Color
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-num"
+                          >
+                            Gross (kg)
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-num entry-col-base-tare"
+                          >
+                            Base tare (kg)
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-num"
+                          >
+                            Tare (kg)
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-num"
+                          >
+                            Net (kg)
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-count"
+                          >
+                            Bags
+                          </th>
+                          <th
+                            scope="col"
+                            className="entry-th-num entry-col-count"
+                          >
+                            Cones
+                          </th>
+                          <th scope="col" className="entry-th-actions">
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {customRows.map((row, index) => (
+                          <CustomEntryRow
+                            key={row.key}
+                            row={row}
+                            index={index}
+                            canRemove={customRows.length > 1}
+                            qualityOptions={qualityOptions}
+                            colorOptions={colorOptions}
+                            errors={
+                              customRowErrors[row.key] ?? EMPTY_ROW_ERRORS
+                            }
+                            tareItems={tareItems}
+                            onPatch={patchCustomRow}
+                            onRemove={removeCustomRow}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="entry-table-toolbar">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-invalid={rowsError ? true : undefined}
+                      onClick={() => {
+                        const next = createCustomItemRow();
+                        setCustomRows((current) => [...current, next]);
+                        setRowsError(null);
+                      }}
+                    >
+                      <Plus aria-hidden />
+                      Add item
+                    </Button>
+                  </div>
+                </>
+              )}
+
+              {phone && (
+                <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-invalid={rowsError ? true : undefined}
+                    onClick={() => {
+                      const next = createCustomItemRow();
+                      setRowSheet({ key: null, draft: next, errors: {} });
+                    }}
+                  >
+                    <Plus aria-hidden />
+                    Add item
+                  </Button>
+                </div>
               )}
             </div>
-          )}
+          </>
+        ) : (
+          <div className="job-section">
+            <div className="dc-section-head">
+              <h2 className="job-detail-title">Yarn</h2>
+              <TareItemsButton
+                options={tareOptions}
+                selected={tareItems}
+                phone={phone}
+                disabled={locked}
+                onChangeItems={handleChangeTareItems}
+              />
+            </div>
+            {prefillNotice && (
+              <ScreenNotice tone="warning">{prefillNotice}</ScreenNotice>
+            )}
+            {reopenCount > 0 && (
+              <ScreenNotice tone="info">
+                {reopenWarningText(reopenCount, "edit")}
+              </ScreenNotice>
+            )}
 
-          {phone ? (
-            rows.map((row, index) => {
-              const metrics = computeRowMetrics(row, tareItems);
-              const firstError = Object.values(rowErrors[row.key] ?? {}).find(
-                Boolean,
-              );
-              const colorText = row.colorId
-                ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-                : "Undyed";
-              // Each row keeps its entered box, lot, denier and colour facts
-              // in the row itself.
-              const blank =
-                !row.boxNo.trim() &&
-                !row.lotNo.trim() &&
-                !row.denier &&
-                !row.grossKg.trim();
-              return (
-                <RowSummaryCard
-                  key={row.key}
-                  title={`Item ${index + 1}`}
-                  label={`Item ${index + 1}`}
-                  quantity={
-                    metrics.netKg !== null
-                      ? { value: fmtKg(metrics.netKg), unit: "kg net" }
-                      : null
-                  }
-                  facts={
-                    blank
-                      ? []
-                      : [
-                          row.boxNo.trim() && `Box ${row.boxNo.trim()}`,
-                          row.lotNo.trim() && `Lot ${row.lotNo.trim()}`,
-                          row.denier || "No denier",
-                          colorText,
-                          metrics.bags > 0 && `${metrics.bags} bags`,
-                          metrics.cones > 0 && `${metrics.cones} cones`,
-                        ]
-                  }
-                  emptyText="Lot, denier and weight not entered yet"
-                  error={firstError}
-                  editLabel={`Edit item ${index + 1}`}
-                  onEdit={() =>
-                    setRowSheet({
-                      key: row.key,
-                      draft: row,
-                      errors: rowErrors[row.key] ?? EMPTY_ROW_ERRORS,
-                    })
-                  }
-                  removeLabel={`Remove item ${index + 1}`}
-                  onRemove={() => removeRow(row.key)}
-                />
-              );
-            })
-          ) : (
-            <>
-              <div className="entry-table-wrap">
-                <table
-                  className="entry-table challan-entry-table"
-                  aria-label="Challan items"
-                  data-actions={rows.length > 1 ? undefined : "none"}
-                >
-                  <thead>
-                    <tr>
-                      <th scope="col">#</th>
-                      <th scope="col" className="entry-col-code">
-                        Box #
-                      </th>
-                      <th scope="col" className="entry-col-code">
-                        Lot #
-                      </th>
-                      <th scope="col" className="entry-col-picker">
-                        Denier / quality
-                      </th>
-                      <th scope="col" className="entry-col-picker">
-                        Color
-                      </th>
-                      <th scope="col" className="entry-th-num entry-col-num">
-                        Gross (kg)
-                      </th>
-                      <th
-                        scope="col"
-                        className="entry-th-num entry-col-num entry-col-base-tare"
-                      >
-                        Base tare (kg)
-                      </th>
-                      <th scope="col" className="entry-th-num entry-col-num">
-                        Tare (kg)
-                      </th>
-                      <th scope="col" className="entry-th-num entry-col-num">
-                        Net (kg)
-                      </th>
-                      <th scope="col" className="entry-th-num entry-col-count">
-                        Bags
-                      </th>
-                      <th scope="col" className="entry-th-num entry-col-count">
-                        Cones
-                      </th>
-                      <th scope="col" className="entry-th-actions">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row, index) => (
-                      <ChallanEntryRow
-                        key={row.key}
-                        row={row}
-                        index={index}
-                        canRemove={rows.length > 1}
-                        qualityOptions={qualityOptions}
-                        colorOptions={colorOptions}
-                        errors={rowErrors[row.key] ?? EMPTY_ROW_ERRORS}
-                        tareItems={tareItems}
-                        onPatch={patchRow}
-                        onRemove={removeRow}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="entry-table-toolbar">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-invalid={rowsError ? true : undefined}
-                  onClick={() => {
-                    const next = createItemRow();
-                    setRows((current) => [...current, next]);
-                    setRowsError(null);
-                  }}
-                >
-                  <Plus aria-hidden />
-                  Add item
-                </Button>
-              </div>
-            </>
-          )}
+            {partyId && !initialDraft && (
+              <ReadyOrderRowsPicker
+                partyName={selectedPartyName || "party"}
+                readyRows={partyReadyRows}
+                otherOpenRows={partyOtherOpenRows}
+                selectedLineIds={selectedOrderLineIds}
+                loading={
+                  partyReadyRowsQuery.isPending ||
+                  (showOtherOpenRows && partyAllRowsQuery.isPending)
+                }
+                collapsed={hasOrderRowsPicked}
+                expanded={readyPickerExpanded}
+                showOtherOpen={showOtherOpenRows}
+                onToggleExpanded={() => setReadyPickerExpanded((prev) => !prev)}
+                onToggleShowOtherOpen={() =>
+                  setShowOtherOpenRows((prev) => !prev)
+                }
+                onToggleRow={handleToggleOrderRow}
+              />
+            )}
 
-          {phone && (
-            <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
+            {visibleDeliveryGroups.length > 0 && (
+              <div className="dc-groups">
+                {visibleDeliveryGroups.map((group, index) => (
+                  <DeliveryGroupCard
+                    key={group.key}
+                    group={group}
+                    groupIndex={index}
+                    canRemoveGroup={visibleDeliveryGroups.length > 1}
+                    phone={phone}
+                    locked={locked}
+                    qualityOptions={qualityOptions}
+                    colorOptions={colorOptions}
+                    tareItems={tareItems}
+                    boxErrors={deliveryBoxErrors[group.key] ?? EMPTY_BOX_ERRORS}
+                    groupDenierError={deliveryGroupDenierErrors[group.key]}
+                    previewLotNo={
+                      autoPreviews.groupLotPreview.get(group.key) ?? null
+                    }
+                    previewBoxNos={
+                      autoPreviews.groupBoxPreviews.get(group.key) ?? []
+                    }
+                    onPatchGroup={patchGroup}
+                    onRemoveGroup={removeGroup}
+                    onPatchBox={patchBox}
+                    onAddBox={addBox}
+                    onRemoveBox={removeBox}
+                    onToggleFinish={toggleFinish}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="dc-groups-toolbar">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-invalid={rowsError ? true : undefined}
+                disabled={locked}
                 onClick={() => {
-                  const next = createItemRow();
-                  setRowSheet({ key: null, draft: next, errors: {} });
+                  if (hideBlankStarterCard) {
+                    setAddedStandalone(true);
+                    return;
+                  }
+                  const next = createBlankDeliveryGroup();
+                  setDeliveryGroups((current) => [...current, next]);
                 }}
               >
                 <Plus aria-hidden />
-                Add item
+                Add yarn without an order
               </Button>
+              {visibleDeliveryGroups.length > 0 &&
+                deliveryTotals.hasAnyValue && (
+                  <p
+                    className="dc-totals-line"
+                    data-invalid={
+                      deliveryTotals.hasNegativeNet ? "true" : undefined
+                    }
+                    aria-live="polite"
+                  >
+                    {quietTotalsLine(deliveryTotals)}
+                    {deliveryTotals.hasNegativeNet
+                      ? " · Tare exceeds gross on a box."
+                      : ""}
+                  </p>
+                )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="job-section">
           <Field>
@@ -2007,7 +2798,7 @@ export function ChallanForm({
           )}
         </div>
 
-        {phone && (
+        {phone && challanType === "custom" && (
           <RowSheetDialog
             open={rowSheet !== null}
             onOpenChange={(open) => {
@@ -2016,13 +2807,13 @@ export function ChallanForm({
             title={
               rowSheet?.key == null
                 ? "Add item"
-                : `Edit item ${rows.findIndex((row) => row.key === rowSheet.key) + 1}`
+                : `Edit item ${customRows.findIndex((row) => row.key === rowSheet.key) + 1}`
             }
             submitLabel={rowSheet?.key == null ? "Add item" : "Save changes"}
             onSubmit={commitRowSheet}
           >
             {rowSheet && (
-              <ChallanRowInputs
+              <CustomChallanRowInputs
                 row={rowSheet.draft}
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}

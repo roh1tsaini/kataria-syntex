@@ -553,7 +553,7 @@
 }
 
 /* A picker dropdown grows past its field to fit the longest option, so short
-   names such as Undyed stay on one line even when the field sits in a
+   short names such as Maroon stay on one line even when the field sits in a
    narrow table column. It still never passes the viewport gutter. */
 .ui-menu.picker-dropdown {
   inline-size: max-content;

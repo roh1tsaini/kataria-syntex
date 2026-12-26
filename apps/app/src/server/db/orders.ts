@@ -31,7 +31,6 @@ export const orders = mysqlTable(
       .notNull()
       .references(() => parties.id),
     deliveryLocationId: varchar("delivery_location_id", { length: 36 }),
-    deliveryLocationName: varchar("delivery_location_name", { length: 120 }),
     deliveryLocationAddress: text("delivery_location_address"),
     notes: varchar("notes", { length: 1000 }),
     status: varchar("status", { length: 16 }).notNull(),
@@ -86,6 +85,7 @@ export const orderLines = mysqlTable(
     status: varchar("status", { length: 16 }).notNull(),
     statusReason: varchar("status_reason", { length: 1000 }),
     statusChangedAt: varchar("status_changed_at", { length: 24 }),
+    finishedBy: varchar("finished_by", { length: 36 }),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },

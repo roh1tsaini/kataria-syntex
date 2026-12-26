@@ -30,17 +30,20 @@ import {
 import { roundKg3 } from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
+  type ChallanRecord,
 } from "@kataria-syntex/shared/challan";
-import type {
-  ChallanRecord,
-  JobWorkReceiveRecord,
-  JobWorkSendRecord,
-} from "@kataria-syntex/shared/challan";
+import { NO_CHALLAN_LABEL } from "@kataria-syntex/shared/flow-core";
+import {
+  jobWorkRecordSchema,
+  type JobWorkRecord,
+} from "@kataria-syntex/shared/job-work-flow";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { computeOrderRowStage } from "@kataria-syntex/shared/flow-core";
 import {
   colors,
+  deliveryLines,
+  jobWorkLotOrders,
+  jobWorkLots,
   operationRecords,
   orderLines,
   orders,
@@ -55,12 +58,7 @@ import {
   registerOrder,
   registerWords,
 } from "../lib/register-read";
-import {
-  allocateReceiveCredits,
-  jobWorkSendProgress,
-  loadJobWorkSendCreditContext,
-  type JobWorkSendCredit,
-} from "./job-work";
+import { computeProgressForLines } from "./job-work-flow";
 
 export class OrderError extends Error {
   constructor(
@@ -150,6 +148,7 @@ async function hydrateOrdersWith(
             status: line.status,
             statusReason: line.statusReason,
             statusChangedAt: line.statusChangedAt,
+            finishedBy: line.finishedBy ?? null,
           };
         },
       ),
@@ -180,29 +179,14 @@ export function hydrateOrdersConcurrent(
 
 type LinkedOperation =
   | { kind: "challan"; record: ChallanRecord }
-  | { kind: "job_work_send"; record: JobWorkSendRecord }
-  | { kind: "job_work_receive"; record: JobWorkReceiveRecord };
+  | { kind: "job_work"; record: JobWorkRecord };
 
 type OrderLink = {
   records: Map<string, LinkedOperation>;
-  /** Per-send receive credits, so a shared receive is never counted whole
-   * by every order its sends belong to. */
-  sendCredits: Map<string, JobWorkSendCredit>;
+  /** Dispatched totals summed from `delivery_lines` for this order. */
+  dispatchedKg: number;
+  dispatchedCones: number;
 };
-
-const orderIdExpression = sql<
-  string | null
->`json_unquote(json_extract(${operationRecords.data}, '$.orderId'))`;
-const orderIdField = sql<
-  string | null
->`json_unquote(json_extract(${operationRecords.data}, '$.orderId'))`.as(
-  "order_id",
-);
-const sendLinkIdsField = sql<
-  string | null
->`cast(json_extract(${operationRecords.data}, '$.sendLinks[*].sendId) as char)`.as(
-  "send_ids",
-);
 
 function decodeLinkedOperation(
   kind: string,
@@ -219,12 +203,8 @@ function decodeLinkedOperation(
     if (!record.success || record.data.challanType === "custom") return null;
     return { kind, record: record.data };
   }
-  if (kind === "job_work_send") {
-    const record = jobWorkSendRecordSchema.safeParse(parsed);
-    return record.success ? { kind, record: record.data } : null;
-  }
-  if (kind === "job_work_receive") {
-    const record = jobWorkReceiveRecordSchema.safeParse(parsed);
+  if (kind === "job_work") {
+    const record = jobWorkRecordSchema.safeParse(parsed);
     return record.success ? { kind, record: record.data } : null;
   }
   return null;
@@ -241,8 +221,9 @@ function addOwner(
 }
 
 /**
- * Every non-deleted document an order traces, directly by its stored order
- * link and then through the send links that connect receives to sends.
+ * Every non-deleted document an order traces: `job_work` records through
+ * `job_work_lot_orders` + `job_work_lots`, and delivery challans through
+ * `delivery_lines`, each record counted once per order.
  */
 async function readOrderLinks(
   db: Database,
@@ -254,7 +235,8 @@ async function readOrderLinks(
       id,
       {
         records: new Map(),
-        sendCredits: new Map(),
+        dispatchedKg: 0,
+        dispatchedCones: 0,
       },
     ]),
   );
@@ -272,163 +254,85 @@ async function readOrderLinks(
     return true;
   };
 
-  const direct = await db
-    .select({
-      id: operationRecords.id,
-      kind: operationRecords.kind,
-      orderId: orderIdField,
-      data: operationRecords.data,
-    })
-    .from(operationRecords)
-    .where(
-      and(
-        eq(operationRecords.companyId, companyId),
-        isNull(operationRecords.deletedAt),
-        inArray(orderIdExpression, [...orderIds]),
+  const [jwLinks, deliveredRows] = await Promise.all([
+    db
+      .select({
+        orderId: jobWorkLotOrders.orderId,
+        recordId: jobWorkLots.recordId,
+      })
+      .from(jobWorkLotOrders)
+      .innerJoin(jobWorkLots, eq(jobWorkLots.id, jobWorkLotOrders.lotId))
+      .where(
+        and(
+          eq(jobWorkLots.companyId, companyId),
+          isNull(jobWorkLots.deletedAt),
+          inArray(jobWorkLotOrders.orderId, [...orderIds]),
+        ),
       ),
-    );
-  for (const row of direct) {
+    db
+      .select({
+        orderId: deliveryLines.orderId,
+        recordId: deliveryLines.recordId,
+        cones: deliveryLines.cones,
+        netKg: deliveryLines.netKg,
+      })
+      .from(deliveryLines)
+      .where(
+        and(
+          eq(deliveryLines.companyId, companyId),
+          isNull(deliveryLines.deletedAt),
+          inArray(deliveryLines.orderId, [...orderIds]),
+        ),
+      ),
+  ]);
+
+  const jwOrdersByRecord = new Map<string, Set<string>>();
+  for (const row of jwLinks) {
+    addOwner(jwOrdersByRecord, row.recordId, row.orderId);
+  }
+  const deliveryOrdersByRecord = new Map<string, Set<string>>();
+  for (const row of deliveredRows) {
     if (!row.orderId) continue;
-    attach(row.orderId, row.id, decodeLinkedOperation(row.kind, row.data));
+    const link = links.get(row.orderId);
+    if (link) {
+      link.dispatchedKg += row.netKg || 0;
+      link.dispatchedCones += Math.round(row.cones ?? 0);
+    }
+    addOwner(deliveryOrdersByRecord, row.recordId, row.orderId);
   }
 
-  const sendOwners = new Map<string, Set<string>>();
-  for (const [orderId, link] of links) {
-    for (const [recordId, item] of link.records) {
-      if (item.kind === "job_work_send")
-        addOwner(sendOwners, recordId, orderId);
-    }
-  }
-  const sendIds = [...sendOwners.keys()];
-  if (sendIds.length) {
-    const receives = await db
+  const recordIds = [
+    ...new Set([...jwOrdersByRecord.keys(), ...deliveryOrdersByRecord.keys()]),
+  ];
+  if (recordIds.length) {
+    const opRows = await db
       .select({
         id: operationRecords.id,
+        kind: operationRecords.kind,
         data: operationRecords.data,
-        sendIds: sendLinkIdsField,
       })
       .from(operationRecords)
       .where(
         and(
           eq(operationRecords.companyId, companyId),
-          eq(operationRecords.kind, "job_work_receive"),
+          inArray(operationRecords.kind, ["job_work", "challan"]),
           isNull(operationRecords.deletedAt),
-          or(
-            ...sendIds.map(
-              (sendId) =>
-                sql`json_contains(json_extract(${operationRecords.data}, '$.sendLinks[*].sendId'), json_quote(${sendId}))`,
-            ),
-          ),
+          inArray(operationRecords.id, recordIds),
         ),
       );
-    for (const row of receives) {
-      let ids: unknown = [];
-      try {
-        ids = JSON.parse(row.sendIds ?? "[]");
-      } catch {
-        ids = [];
-      }
-      if (!Array.isArray(ids)) continue;
-      const owners = new Set<string>();
-      for (const sendId of ids) {
-        if (typeof sendId !== "string") continue;
-        for (const owner of sendOwners.get(sendId) ?? []) owners.add(owner);
-      }
-      if (!owners.size) continue;
-      const item = decodeLinkedOperation("job_work_receive", row.data);
+    for (const row of opRows) {
+      const item = decodeLinkedOperation(row.kind, row.data);
       if (!item) continue;
-      for (const owner of owners) attach(owner, row.id, item);
-    }
-  }
-
-  // Hydrate sends and split shared receives so no order counts a receive
-  // whole when its sends share that receive with another order.
-  const allSends = new Map<string, JobWorkSendRecord>();
-  const allReceives = new Map<string, JobWorkReceiveRecord>();
-  for (const link of links.values()) {
-    for (const [id, item] of link.records) {
-      if (item.kind === "job_work_send") allSends.set(id, item.record);
-      else if (item.kind === "job_work_receive")
-        allReceives.set(id, item.record);
-    }
-  }
-  if (allSends.size) {
-    const sendIdSet = new Set(allSends.keys());
-    const linkedReceives = [...allReceives.values()].filter((receive) =>
-      receive.sendLinks.some((link) => sendIdSet.has(link.sendId)),
-    );
-    const context = await loadJobWorkSendCreditContext(
-      db,
-      companyId,
-      [...allSends.keys()],
-      { receives: linkedReceives },
-    );
-    const creditSends = [...allSends.values(), ...context.siblings];
-    const credits = allocateReceiveCredits(creditSends, context.receives);
-    const hydratedById = new Map(
-      creditSends.map((send) => [
-        send.id,
-        {
-          ...send,
-          ...jobWorkSendProgress(send, credits.get(send.id)),
-        },
-      ]),
-    );
-    for (const link of links.values()) {
-      for (const [id, item] of link.records) {
-        if (item.kind !== "job_work_send") continue;
-        const updated = hydratedById.get(id);
-        if (updated)
-          link.records.set(id, { kind: "job_work_send", record: updated });
-        const credit = credits.get(id);
-        if (credit) link.sendCredits.set(id, credit);
+      const owners =
+        item.kind === "job_work"
+          ? jwOrdersByRecord.get(row.id)
+          : deliveryOrdersByRecord.get(row.id);
+      for (const orderId of owners ?? []) {
+        attach(orderId, row.id, item);
       }
     }
   }
   return links;
-}
-
-function progressOf(
-  record: OrderRecord,
-  link: OrderLink | undefined,
-): OrderProgress {
-  const progress = emptyOrderProgress();
-  for (const line of record.lines) {
-    progress.orderedKg += line.targetKg ?? 0;
-    progress.orderedCones += line.targetCones ?? 0;
-  }
-  for (const item of link?.records.values() ?? []) {
-    if (item.kind === "job_work_send") {
-      progress.sentKg += item.record.totalNetKg;
-      progress.sentCones += item.record.totalCones;
-      // The send's credited share of its receives, not the full receive.
-      const credit = link?.sendCredits.get(item.record.id);
-      if (credit) {
-        progress.receivedKg += credit.receivedGoodKg;
-        progress.receivedCones += credit.receivedCones;
-      }
-    } else if (item.kind === "job_work_receive") {
-      // Only a receive with no send links counts here in full; one linked to
-      // sends is already counted through each send's credit above.
-      if (item.record.sendLinks.length) continue;
-      progress.receivedKg += item.record.totalGoodKg ?? item.record.totalNetKg;
-      progress.receivedCones += item.record.totalCones;
-    } else if (item.record.challanType === "delivery") {
-      // Custom challans are standalone and never count as dispatched.
-      progress.dispatchedKg += item.record.totalNetKg;
-      progress.dispatchedCones += item.record.totalCones;
-    }
-  }
-  return {
-    orderedKg: roundKg3(progress.orderedKg),
-    orderedCones: Math.round(progress.orderedCones),
-    sentKg: roundKg3(progress.sentKg),
-    sentCones: Math.round(progress.sentCones),
-    receivedKg: roundKg3(progress.receivedKg),
-    receivedCones: Math.round(progress.receivedCones),
-    dispatchedKg: roundKg3(progress.dispatchedKg),
-    dispatchedCones: Math.round(progress.dispatchedCones),
-  };
 }
 
 export async function orderProgressFor(
@@ -436,46 +340,81 @@ export async function orderProgressFor(
   companyId: string,
   records: readonly OrderRecord[],
 ): Promise<Map<string, OrderProgress>> {
-  const links = await readOrderLinks(
-    db,
-    companyId,
-    records.map((record) => record.id),
+  if (!records.length) return new Map();
+  const allLines = records.flatMap((record) =>
+    record.lines.map((line) => ({
+      id: line.id,
+      status: line.status,
+      targetCones: line.targetCones,
+      targetKg: line.targetKg,
+    })),
   );
+  const [links, lineProgress] = await Promise.all([
+    readOrderLinks(
+      db,
+      companyId,
+      records.map((record) => record.id),
+    ),
+    computeProgressForLines(db, companyId, allLines),
+  ]);
   return new Map(
-    records.map((record) => [
-      record.id,
-      progressOf(record, links.get(record.id)),
-    ]),
+    records.map((record) => {
+      const progress = emptyOrderProgress();
+      for (const line of record.lines) {
+        progress.orderedKg += line.targetKg ?? 0;
+        progress.orderedCones += line.targetCones ?? 0;
+        const p = lineProgress.get(line.id);
+        if (p) {
+          progress.sentKg += p.sentKg;
+          progress.sentCones += p.sentCones;
+          progress.receivedKg += p.goodKg;
+          progress.receivedCones += p.goodCones;
+        }
+      }
+      const link = links.get(record.id);
+      progress.dispatchedKg = link?.dispatchedKg ?? 0;
+      progress.dispatchedCones = link?.dispatchedCones ?? 0;
+      return [
+        record.id,
+        {
+          orderedKg: roundKg3(progress.orderedKg),
+          orderedCones: Math.round(progress.orderedCones),
+          sentKg: roundKg3(progress.sentKg),
+          sentCones: Math.round(progress.sentCones),
+          receivedKg: roundKg3(progress.receivedKg),
+          receivedCones: Math.round(progress.receivedCones),
+          dispatchedKg: roundKg3(progress.dispatchedKg),
+          dispatchedCones: Math.round(progress.dispatchedCones),
+        },
+      ];
+    }),
   );
 }
 
 function linkedRecordOf(id: string, item: LinkedOperation): OrderLinkedRecord {
-  const base = {
+  if (item.kind === "job_work") {
+    const noChallan = !item.record.makeChallan || !item.record.challanNo;
+    return {
+      kind: "job_work",
+      id,
+      date: item.record.date,
+      number: noChallan
+        ? NO_CHALLAN_LABEL
+        : (item.record.challanNo ?? NO_CHALLAN_LABEL),
+      partyName: item.record.jobWorkerName,
+      netKg: roundKg3(Math.max(0, item.record.totalNetKg ?? 0)),
+      cones:
+        item.record.totalCones !== null
+          ? Math.max(0, Math.round(item.record.totalCones))
+          : null,
+      status: noChallan ? NO_CHALLAN_LABEL : "Out",
+    };
+  }
+  return {
+    kind: "challan",
     id,
     date: item.record.date,
     cones: Math.max(0, Math.round(item.record.totalCones)),
-  };
-  if (item.kind === "job_work_send")
-    return {
-      ...base,
-      kind: "job_work_send",
-      number: item.record.sendNo,
-      partyName: item.record.jobWorkerName,
-      netKg: roundKg3(Math.max(0, item.record.totalNetKg)),
-      status: item.record.pendingStatus ?? null,
-    };
-  if (item.kind === "job_work_receive")
-    return {
-      ...base,
-      kind: "job_work_receive",
-      number: item.record.receiveNo,
-      partyName: item.record.jobWorkerName,
-      netKg: roundKg3(Math.max(0, item.record.totalGoodKg)),
-      status: "Received",
-    };
-  return {
-    ...base,
-    kind: "challan",
     number: item.record.challanNo,
     partyName: item.record.partyName,
     netKg: roundKg3(Math.max(0, item.record.totalNetKg)),
@@ -502,7 +441,20 @@ export async function getOrder(
   if (!row) throw new OrderError("not_found", 404);
   const [record] = await hydrateOrdersConcurrent(db, [row]);
   if (!record) throw new OrderError("not_found", 404);
-  const link = (await readOrderLinks(db, row.companyId, [row.id])).get(row.id);
+  const [linksMap, lineProgressMap] = await Promise.all([
+    readOrderLinks(db, row.companyId, [row.id]),
+    computeProgressForLines(
+      db,
+      row.companyId,
+      record.lines.map((line) => ({
+        id: line.id,
+        status: line.status,
+        targetCones: line.targetCones,
+        targetKg: line.targetKg,
+      })),
+    ),
+  ]);
+  const link = linksMap.get(row.id);
   const linkedRecords = [...(link?.records ?? [])]
     .map(([recordId, item]) => linkedRecordOf(recordId, item))
     .sort(
@@ -512,8 +464,43 @@ export async function getOrder(
         a.id.localeCompare(b.id),
     )
     .slice(0, 500);
+  const linesWithProgress = record.lines.map((line) => {
+    const lineProgress = lineProgressMap.get(line.id);
+    if (!lineProgress) return line;
+    return {
+      ...line,
+      progress: lineProgress,
+      stage: computeOrderRowStage(line.status, lineProgress),
+    };
+  });
+  const progress = emptyOrderProgress();
+  for (const line of linesWithProgress) {
+    progress.orderedKg += line.targetKg ?? 0;
+    progress.orderedCones += line.targetCones ?? 0;
+    if (line.progress) {
+      progress.sentKg += line.progress.sentKg;
+      progress.sentCones += line.progress.sentCones;
+      progress.receivedKg += line.progress.goodKg;
+      progress.receivedCones += line.progress.goodCones;
+    }
+  }
+  progress.dispatchedKg = link?.dispatchedKg ?? 0;
+  progress.dispatchedCones = link?.dispatchedCones ?? 0;
   return {
-    order: { ...record, progress: progressOf(record, link) },
+    order: {
+      ...record,
+      lines: linesWithProgress,
+      progress: {
+        orderedKg: roundKg3(progress.orderedKg),
+        orderedCones: Math.round(progress.orderedCones),
+        sentKg: roundKg3(progress.sentKg),
+        sentCones: Math.round(progress.sentCones),
+        receivedKg: roundKg3(progress.receivedKg),
+        receivedCones: Math.round(progress.receivedCones),
+        dispatchedKg: roundKg3(progress.dispatchedKg),
+        dispatchedCones: Math.round(progress.dispatchedCones),
+      },
+    },
     linkedRecords,
   };
 }
@@ -546,7 +533,7 @@ export async function listOrders(db: Database, query: ListQuery) {
     party: sql`lower(${partyName})`,
     number: orders.number,
   }[sort];
-  const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
+  const statusLabel = sql<string>`case ${orders.status} when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
   const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
   const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
   const words = registerWords(query.q);
@@ -668,7 +655,6 @@ export async function listOrders(db: Database, query: ListQuery) {
   ]);
   const summary = {
     openCount: 0,
-    inProgressCount: 0,
     completedCount: 0,
     cancelledCount: 0,
     totalMatching: 0,
@@ -676,7 +662,6 @@ export async function listOrders(db: Database, query: ListQuery) {
   for (const row of counts) {
     const count = Number(row.count);
     if (row.status === "open") summary.openCount = count;
-    if (row.status === "in_progress") summary.inProgressCount = count;
     if (row.status === "completed") summary.completedCount = count;
     if (row.status === "cancelled") summary.cancelledCount = count;
     if (!query.status || query.status === row.status)
@@ -743,7 +728,7 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
     party: sql`lower(${partyName})`,
     number: orders.number,
   }[sort];
-  const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
+  const statusLabel = sql<string>`case ${orders.status} when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
   const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%d/%m/%Y'), ''))`;
   const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%d/%m/%Y'), ''))`;
   const base = and(
@@ -930,7 +915,7 @@ export async function checkDuplicateOrders(
         eq(orders.partyId, query.partyId),
         eq(orders.date, query.date),
         isNull(orders.deletedAt),
-        or(eq(orders.status, "open"), eq(orders.status, "in_progress")),
+        eq(orders.status, "open"),
       ),
     );
   const records = await hydrateOrdersConcurrent(
@@ -939,7 +924,7 @@ export async function checkDuplicateOrders(
   );
   return records.flatMap((order) =>
     order.lines
-      .filter((line) => line.status === "open" || line.status === "in_progress")
+      .filter((line) => line.status === "open")
       .map((line) => ({
         orderId: order.id,
         orderNumber: order.number,

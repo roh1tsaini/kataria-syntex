@@ -103,6 +103,10 @@ const operation = {
   id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
   createdAt: new Date().toISOString(),
 };
+const recalcEmptySteps: Step[] = [
+  { query: /^select .* from `order_lines` inner join `orders`/, rows: [] },
+  { query: /^delete from `order_line_progress`/ },
+];
 const operationStart: Step[] = [
   { query: /^select .* from `stock_operations`.*for update$/ },
   { query: /^insert into `stock_operations`/ },
@@ -316,7 +320,6 @@ describe("order transactions", () => {
     });
     expect(result.summary).toEqual({
       openCount: 2,
-      inProgressCount: 0,
       completedCount: 1,
       cancelledCount: 0,
       totalMatching: 2,
@@ -490,7 +493,8 @@ describe("order reads and transitions", () => {
           inspect: (query) => expect(query).toMatch(/limit 51$/),
         },
         { query: /^select .* from `order_lines`/ },
-        { query: /^select .* from `operation_records`/ },
+        { query: /^select .* from `job_work_lot_orders`/ },
+        { query: /^select .* from `delivery_lines`/ },
       ]);
       const result = await listOrders(fixture.db, { companyId: "company" });
       expect(result.orders).toHaveLength(50);
@@ -534,7 +538,10 @@ describe("order reads and transitions", () => {
           expect(q).not.toContain("`recipe`");
         },
       },
-      { query: /^select .* from `operation_records`/ },
+      { query: /^select .* from `job_work_lot_orders`/ },
+      { query: /^select .* from `delivery_lines`/ },
+      { query: /^select .* from `job_work_lot_orders`/ },
+      { query: /^select .* from `delivery_lines`/ },
     ]);
     const result = await listOrders(fixture.db, { companyId: "company" });
     expect(result.orders[0]).toMatchObject({
@@ -562,17 +569,17 @@ describe("order reads and transitions", () => {
       {
         query: /^select .* from `orders`/,
         rows: [
-          orderRow("mixed", 1, "in_progress"),
-          orderRow("undyed", 2),
+          orderRow("mixed", 1, "open"),
+          orderRow("blank-color", 2),
           orderRow("excluded", 3),
         ],
       },
       {
         query: /^select .* from `order_lines`/,
         rows: [
-          lineRow("active", "mixed", 0, "in_progress"),
+          lineRow("active", "mixed", 0, "open"),
           lineRow("done", "mixed", 1, "completed"),
-          lineRow("blank", "undyed", 0, "open"),
+          lineRow("blank", "blank-color", 0, "open"),
         ],
         inspect: (query) => expect(query).not.toContain("'excluded'"),
       },
@@ -591,10 +598,10 @@ describe("order reads and transitions", () => {
         denier: "75D",
         colorId: null,
         colorName: null,
-        status: "in_progress",
+        status: "open",
       },
       {
-        orderId: "undyed",
+        orderId: "blank-color",
         orderNumber: 2,
         date: "2026-11-01",
         denier: "75D",
@@ -615,7 +622,7 @@ describe("order reads and transitions", () => {
       ...start,
       {
         query: /^select .* from `orders`.*for update$/,
-        rows: [orderRow("order", 1, "in_progress")],
+        rows: [orderRow("order", 1, "open")],
       },
       { query: /^select .* from `order_lines`/, rows: lines },
       rollback,
@@ -650,7 +657,8 @@ describe("order reads and transitions", () => {
         },
       },
       { query: /^select .* from `order_lines`/ },
-      { query: /^select .* from `operation_records`/ },
+      { query: /^select .* from `job_work_lot_orders`/ },
+      { query: /^select .* from `delivery_lines`/ },
     ]);
     const duePage = await listOrders(dueFixture.db, {
       companyId: "company",
@@ -694,7 +702,8 @@ describe("order reads and transitions", () => {
         },
       },
       { query: /^select .* from `order_lines`/ },
-      { query: /^select .* from `operation_records`/ },
+      { query: /^select .* from `job_work_lot_orders`/ },
+      { query: /^select .* from `delivery_lines`/ },
     ]);
     const prevPage = await listOrders(prevFixture.db, {
       companyId: "company",
@@ -832,6 +841,7 @@ test("create allocates a number and replays or conflicts on the operation", asyn
         expect(q).toContain(", 5,");
       },
     },
+    ...recalcEmptySteps,
     {
       query: /^select .* from `order_lines`/,
       rows: createdLines,
@@ -911,7 +921,7 @@ test("update retains closed line status and accepts a renamed denier", async () 
     },
     {
       query: /^update `orders`/,
-      inspect: (q) => expect(q).toContain("'in_progress'"),
+      inspect: (q) => expect(q).toContain("'open'"),
     },
     {
       query: /^insert into `order_lines`/,
@@ -923,9 +933,10 @@ test("update retains closed line status and accepts a renamed denier", async () 
         expect(q).not.toContain(timestamp);
       },
     },
+    ...recalcEmptySteps,
     {
       query: /^select .* from `orders`/,
-      rows: [{ ...orderRow("order", 1, "in_progress"), revision: 2 }],
+      rows: [{ ...orderRow("order", 1, "open"), revision: 2 }],
     },
     {
       query: /^select .* from `order_lines`/,
@@ -942,7 +953,7 @@ test("update retains closed line status and accepts a renamed denier", async () 
       { ...input.lines[0], denier: "100D" },
     ],
   });
-  expect(result.order.status).toBe("in_progress");
+  expect(result.order.status).toBe("open");
   expect(result.order.lines.map((line) => line.status)).toEqual([
     "completed",
     "open",
@@ -1005,6 +1016,7 @@ test("update writes only changed, added and removed lines", async () => {
         expect(q).not.toContain(timestamp);
       },
     },
+    ...recalcEmptySteps,
     {
       query: /^select .* from `orders`/,
       rows: [{ ...orderRow("order", 1), revision: 2 }],
@@ -1076,7 +1088,7 @@ test("order status transitions handle remaining, all and reopening", async () =>
       ...start,
       {
         query: /^select .* from `orders`.*for update$/,
-        rows: [orderRow("order", 1, "in_progress")],
+        rows: [orderRow("order", 1, "open")],
       },
       { query: /^select .* from `order_lines`/, rows: lines },
       {
@@ -1093,6 +1105,7 @@ test("order status transitions handle remaining, all and reopening", async () =>
           );
         },
       },
+      ...recalcEmptySteps,
       {
         query: /^select .* from `orders`/,
         rows: [orderRow("order", 1, scenario.expected)],
@@ -1135,18 +1148,18 @@ test("a line change keeps the order status timestamp unless the order status mov
     status_changed_at: openedAt,
   });
 
-  // Another in-progress line holds the order in progress, so the order status
+  // Another open line holds the order open, so the order status
   // did not change and its timestamp must stay.
   const mixed = [
     lineRow("done", "order", 0, "completed"),
-    lineRow("moving", "order", 1, "in_progress"),
+    lineRow("moving", "order", 1, "open"),
     lineRow("open", "order", 2, "open"),
   ];
   const sameStatus = database([
     ...start,
     {
       query: /^select .* from `orders`.*for update$/,
-      rows: [lockedRow("in_progress")],
+      rows: [lockedRow("open")],
     },
     { query: /^select .* from `order_lines`/, rows: mixed },
     {
@@ -1154,7 +1167,8 @@ test("a line change keeps the order status timestamp unless the order status mov
       inspect: (query) => expect(assigned(query)).toBe(openedAt),
     },
     { query: /^update `order_lines`/ },
-    { query: /^select .* from `orders`/, rows: [lockedRow("in_progress")] },
+    ...recalcEmptySteps,
+    { query: /^select .* from `orders`/, rows: [lockedRow("open")] },
     {
       query: /^select .* from `order_lines`/,
       rows: mixed.map((line) =>
@@ -1177,7 +1191,7 @@ test("a line change keeps the order status timestamp unless the order status mov
       revision: 1,
     },
   );
-  expect(kept.order.status).toBe("in_progress");
+  expect(kept.order.status).toBe("open");
   sameStatus.done();
 
   // Completing the last open line moves the order itself, so its timestamp moves.
@@ -1186,7 +1200,7 @@ test("a line change keeps the order status timestamp unless the order status mov
     ...start,
     {
       query: /^select .* from `orders`.*for update$/,
-      rows: [lockedRow("in_progress")],
+      rows: [lockedRow("open")],
     },
     { query: /^select .* from `order_lines`/, rows: openOnly },
     {
@@ -1198,6 +1212,7 @@ test("a line change keeps the order status timestamp unless the order status mov
       },
     },
     { query: /^update `order_lines`/ },
+    ...recalcEmptySteps,
     {
       query: /^select .* from `orders`/,
       rows: [
@@ -1279,6 +1294,7 @@ test("an edit may drop an open line but never a completed or cancelled one", asy
         expect(query).not.toContain("'cancelled'");
       },
     },
+    ...recalcEmptySteps,
     {
       query: /^select .* from `orders`/,
       rows: [orderRow("order", 1, "completed")],
@@ -1404,632 +1420,265 @@ test("editing an order rejects switching to a different binned party or color", 
 });
 
 import { getOrder } from "./orders";
-import {
-  challanRecordSchema,
-  jobWorkReceiveRecordSchema,
-  jobWorkSendRecordSchema,
-} from "@kataria-syntex/shared/challan";
+import { challanRecordSchema } from "@kataria-syntex/shared/challan";
+import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 
-function linkedRow(id: string, kind: string, orderId: string, data: unknown) {
-  return {
-    id,
-    kind,
-    order_id: orderId,
-    data: JSON.stringify(data),
-  };
-}
-
-test("order detail carries live progress and every linked document", async () => {
-  const send = jobWorkSendRecordSchema.parse({
+test("order detail links job_work via job_work_lot_orders and delivery challans via delivery_lines once each", async () => {
+  const timestamp = "2026-12-20T09:00:00.000Z";
+  const jw = jobWorkRecordSchema.parse({
     companyId: "company",
-    date: "2026-11-03",
-    jobWorkerId: "worker",
-    jobWorkerName: "Shree Dyers",
-    rows: [
+    date: "2026-12-18",
+    jobWorkerId: "worker-1",
+    jobWorkerName: "Surat Dye Works",
+    deliveryLocationId: null,
+    deliveryLocationLabel: "",
+    remarks: "",
+    makeChallan: true,
+    lots: [
       {
-        key: "row-1",
-        boxNo: "B-1",
-        lotNo: "LOT-1",
-        denier: "75D",
+        key: "lot-k1",
+        id: "lot-1",
+        lotNo: "101",
+        denier: "150/48",
         colorId: null,
         colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "21",
-        lessKg: "1",
+        allocations: [
+          {
+            orderId: "order",
+            orderLineId: "line",
+            orderNo: "ORD-1",
+            partyName: "Party",
+            cones: 60,
+          },
+        ],
+        redyeOf: [],
+        isRedye: false,
+        sentCones: 60,
+        sentKg: 60,
+        boxes: [
+          { key: "b1", boxNo: "1", cones: "30", grossKg: "32", tareKg: "2" },
+          { key: "b2", boxNo: "2", cones: "30", grossKg: "32", tareKg: "2" },
+        ],
       },
     ],
-    id: "send",
+    id: "jw-1",
     revision: 1,
     updatedAt: timestamp,
-    sendNo: "JW1-1",
+    challanNo: "JW1-1",
+    financialYear: "FY 2026-27",
     reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGrossKg: 21,
-    totalLessKg: 1,
-    totalNetKg: 20,
-  });
-  const receive = jobWorkReceiveRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-04",
-    jobWorkerId: "worker",
-    jobWorkerName: "Shree Dyers",
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "B-2",
-        lotNo: "LOT-1",
-        denier: "75D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "19",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-      },
-    ],
-    id: "receive",
-    revision: 1,
-    updatedAt: timestamp,
-    receiveNo: "JWR-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGoodKg: 19,
-    totalRejectKg: 0,
-    totalGrossKg: 19,
-    totalLessKg: 0,
-    totalNetKg: 19,
+    totalLots: 1,
+    totalBoxes: 2,
+    totalCones: 60,
+    totalGrossKg: 64,
+    totalLessKg: 4,
+    totalNetKg: 60,
   });
   const challan = challanRecordSchema.parse({
     companyId: "company",
     challanType: "delivery",
     seriesCode: "DC1",
-    date: "2026-11-05",
-    partyId: "party",
-    partyName: "Customer",
     customHeading: "",
+    date: "2026-12-20",
+    partyId: "party",
+    partyName: "Party",
     deliveryLocationId: null,
     deliveryLocationLabel: "",
+    tareItems: [],
     remarks: "",
     rows: [
       {
-        key: "row-1",
-        boxNo: "B-1",
-        lotNo: "LOT-1",
-        denier: "75D",
+        key: "r1",
+        boxNo: "1",
+        lotNo: "101",
+        denier: "150/48",
         colorId: null,
         colorLabel: "",
         bags: "1",
-        cones: "5",
-        grossKg: "18",
-        lessKg: "0",
+        cones: "30",
+        grossKg: "31",
+        baseTareKg: "1",
+        lessKg: null,
+        orderId: "order",
+        orderLineId: "line",
+        lotId: "lot-1",
       },
     ],
-    id: "challan",
+    id: "ch-1",
     revision: 1,
     updatedAt: timestamp,
     challanNo: "DC1-1",
+    financialYear: "FY 2026-27",
     reason: "",
+    finishLineIds: [],
     totalRows: 1,
     totalBags: 1,
-    totalCones: 5,
-    totalGrossKg: 18,
-    totalLessKg: 0,
-    totalNetKg: 18,
+    totalCones: 30,
+    totalGrossKg: 31,
+    totalLessKg: 1,
+    totalNetKg: 30,
   });
-  const customChallan = challanRecordSchema.parse({
-    companyId: "company",
-    challanType: "custom",
-    seriesCode: "CH1",
-    date: "2026-11-06",
-    partyId: "party",
-    partyName: "Customer",
-    customHeading: "Gate pass",
-    orderId: "order",
-    orderNo: "ORD-1",
-    deliveryLocationId: null,
-    deliveryLocationLabel: "",
-    remarks: "",
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "",
-        lotNo: "LOT-1",
-        denier: "75D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "40",
-        lessKg: "0",
-      },
-    ],
-    id: "challan-custom",
-    revision: 1,
-    updatedAt: timestamp,
-    challanNo: "CH1-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGrossKg: 40,
-    totalLessKg: 0,
-    totalNetKg: 40,
-  });
-  const fixture = database([
-    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
+
+  const db = database([
+    {
+      query: /^select .* from `orders`/,
+      rows: [
+        {
+          id: "order",
+          company_id: "company",
+          number: 1,
+          date: "2026-12-15",
+          due_date: null,
+          party_id: "party",
+          delivery_location_id: null,
+          delivery_location_address: null,
+          notes: null,
+          status: "open",
+          status_reason: null,
+          status_changed_at: null,
+          revision: 1,
+          created_at: timestamp,
+          updated_at: timestamp,
+          deleted_at: null,
+        },
+      ],
+    },
     {
       query: /^select .* from `order_lines`/,
       rows: [
         {
-          ...lineRow("line", "order", 0, "open"),
+          id: "line",
+          order_id: "order",
+          position: 0,
+          denier: "150/48",
+          color_id: null,
+          color_name: null,
+          job_worker_id: null,
+          job_worker_name: null,
           target_kg: 100,
-          target_cones: 10,
+          target_cones: 100,
+          status: "open",
+          status_reason: null,
+          status_changed_at: null,
+          finished_by: null,
         },
       ],
     },
-    partyRead,
+    {
+      query: /^select .* from `parties`/,
+      rows: [{ id: "party", name: "Party" }],
+    },
+    {
+      query: /^select .* from `job_work_lot_orders` inner join `job_work_lots`/,
+      rows: [
+        { order_id: "order", record_id: "jw-1" },
+        { order_id: "order", record_id: "jw-1" },
+      ],
+    },
+    {
+      query: /^select .* from `delivery_lines`/,
+      rows: [
+        { order_id: "order", record_id: "ch-1", cones: 30, net_kg: 30 },
+        { order_id: "order", record_id: "ch-1", cones: 30, net_kg: 30 },
+      ],
+    },
+    {
+      query: /^select .* from `job_work_lot_orders` where/,
+      rows: [
+        {
+          lot_id: "lot-1",
+          order_id: "order",
+          order_line_id: "line",
+          cones: 60,
+          position: 0,
+        },
+      ],
+    },
+    {
+      query: /^select .* from `delivery_lines`/,
+      rows: [{ order_line_id: "line", cones: 30, net_kg: 30 }],
+    },
     {
       query: /^select .* from `operation_records`/,
       rows: [
-        linkedRow("send", "job_work_send", "order", send),
-        linkedRow("receive", "job_work_receive", "order", receive),
-        linkedRow("challan", "challan", "order", challan),
-        linkedRow("challan-custom", "challan", "order", customChallan),
+        { id: "jw-1", kind: "job_work", data: JSON.stringify(jw) },
+        { id: "ch-1", kind: "challan", data: JSON.stringify(challan) },
       ],
     },
-    // Send hydration reads the receives naming the linked sends once; the
-    // test receive carries no send links, so the read comes back empty and
-    // the same result feeds the credit split.
     {
-      query:
-        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
+      query: /^select .* from `job_work_lots`/,
+      rows: [
+        {
+          id: "lot-1",
+          record_id: "jw-1",
+          company_id: "company",
+          position: 0,
+          lot_no: "101",
+          denier: "150/48",
+          color_id: null,
+          job_worker_id: "worker-1",
+          date: "2026-12-18",
+          sent_cones: 60,
+          sent_kg: 60,
+          is_redye: 0,
+          closed_at: timestamp,
+          lost_cones: 0,
+          lost_kg: 0,
+          rejects_removed_cones: 0,
+          updated_at: timestamp,
+          deleted_at: null,
+        },
+      ],
+    },
+    {
+      query: /^select .* from `job_work_lot_orders`/,
+      rows: [
+        {
+          lot_id: "lot-1",
+          order_id: "order",
+          order_line_id: "line",
+          cones: 60,
+          position: 0,
+        },
+      ],
+    },
+    {
+      query: /^select .* from `job_work_returns`/,
+      rows: [
+        {
+          id: "ret-1",
+          lot_id: "lot-1",
+          company_id: "company",
+          date: "2026-12-19",
+          cones: 60,
+          kg: 59,
+          rejected_cones: 0,
+          rejected_kg: 0,
+          note: "",
+          created_by: "u1",
+          created_at: timestamp,
+        },
+      ],
+    },
+    {
+      query: /^select .* from `job_work_redyes`/,
       rows: [],
     },
   ]);
-  const result = await getOrder(fixture.db, "order", "company");
+
+  const result = await getOrder(db.db, "order", "company");
+  expect(result.linkedRecords?.map((item) => [item.kind, item.id])).toEqual([
+    ["challan", "ch-1"],
+    ["job_work", "jw-1"],
+  ]);
   expect(result.order.progress).toEqual({
     orderedKg: 100,
-    orderedCones: 10,
-    sentKg: 20,
-    sentCones: 5,
-    receivedKg: 19,
-    receivedCones: 5,
-    dispatchedKg: 18,
-    dispatchedCones: 5,
+    orderedCones: 100,
+    sentKg: 60,
+    sentCones: 60,
+    receivedKg: 59,
+    receivedCones: 60,
+    dispatchedKg: 60,
+    dispatchedCones: 60,
   });
-  const linked = result.linkedRecords ?? [];
-  expect(linked.map((item) => item.kind).sort()).toEqual([
-    "challan",
-    "job_work_receive",
-    "job_work_send",
-  ]);
-  expect(linked.find((item) => item.kind === "challan")).toMatchObject({
-    id: "challan",
-    number: "DC1-1",
-    partyName: "Customer",
-    netKg: 18,
-    cones: 5,
-    status: "delivery",
-  });
-  expect(linked.some((item) => item.id === "challan-custom")).toBe(false);
-  // The send badge reflects its derived pending status, not a stored field.
-  expect(linked.find((item) => item.kind === "job_work_send")).toMatchObject({
-    id: "send",
-    status: "open",
-  });
-  fixture.done();
-});
-
-test("order detail reuses one receive scan for hydration and the shared-receive split", async () => {
-  const sendA = jobWorkSendRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-03",
-    jobWorkerId: "worker",
-    jobWorkerName: "Shree Dyers",
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "B-1",
-        lotNo: "LOT-1",
-        denier: "75D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "20",
-        lessKg: "0",
-      },
-    ],
-    id: "send-a",
-    revision: 1,
-    updatedAt: timestamp,
-    sendNo: "JW1-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGrossKg: 20,
-    totalLessKg: 0,
-    totalNetKg: 20,
-  });
-  const sendB = jobWorkSendRecordSchema.parse({
-    ...sendA,
-    id: "send-b",
-    sendNo: "JW1-2",
-  });
-  const shared = jobWorkReceiveRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-04",
-    jobWorkerId: "worker",
-    jobWorkerName: "Shree Dyers",
-    sendLinks: [
-      { sendId: "send-b", sendNo: "JW1-2" },
-      { sendId: "send-a", sendNo: "JW1-1" },
-    ],
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "B-2",
-        lotNo: "LOT-1",
-        denier: "75D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "12",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-      },
-    ],
-    id: "recv-shared",
-    revision: 1,
-    updatedAt: timestamp,
-    receiveNo: "JWR-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGoodKg: 12,
-    totalRejectKg: 0,
-    totalGrossKg: 12,
-    totalLessKg: 0,
-    totalNetKg: 12,
-  });
-  const fixture = database([
-    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [
-        {
-          ...lineRow("line", "order", 0, "open"),
-          target_kg: 100,
-          target_cones: 10,
-        },
-      ],
-    },
-    partyRead,
-    {
-      query: /^select .* from `operation_records`/,
-      rows: [linkedRow("send-a", "job_work_send", "order", sendA)],
-    },
-    {
-      query:
-        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
-      rows: [
-        {
-          id: "recv-shared",
-          data: JSON.stringify(shared),
-          send_ids: JSON.stringify(["send-b", "send-a"]),
-        },
-      ],
-    },
-    {
-      query:
-        /^select .* from `operation_records`.*`id` in \('send-b'\).*order by/,
-      rows: [{ id: "send-b", data: JSON.stringify(sendB) }],
-    },
-    {
-      query:
-        /^select .* from `operation_records`.*job_work_receive.*json_contains.*'send-b'/,
-      rows: [{ id: "recv-shared", data: JSON.stringify(shared) }],
-    },
-  ]);
-  const result = await getOrder(fixture.db, "order", "company");
-  // The shared receive fills send-b first, so the linked send-a stays open
-  // and the order has received nothing yet.
-  expect(result.order.progress).toEqual({
-    orderedKg: 100,
-    orderedCones: 10,
-    sentKg: 20,
-    sentCones: 5,
-    receivedKg: 0,
-    receivedCones: 0,
-    dispatchedKg: 0,
-    dispatchedCones: 0,
-  });
-  expect(
-    result.linkedRecords?.find((item) => item.kind === "job_work_send"),
-  ).toMatchObject({ id: "send-a", status: "open" });
-  fixture.done();
-});
-
-test("order progress splits a shared receive across linked sends without a sibling fetch", async () => {
-  const sendA = jobWorkSendRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-03",
-    jobWorkerId: "worker",
-    jobWorkerName: "Shree Dyers",
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "B-1",
-        lotNo: "LOT-1",
-        denier: "75D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "20",
-        lessKg: "0",
-      },
-    ],
-    id: "send-a",
-    revision: 1,
-    updatedAt: timestamp,
-    sendNo: "JW1-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGrossKg: 20,
-    totalLessKg: 0,
-    totalNetKg: 20,
-  });
-  const sendB = jobWorkSendRecordSchema.parse({
-    ...sendA,
-    id: "send-b",
-    sendNo: "JW1-2",
-  });
-  const shared = jobWorkReceiveRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-04",
-    jobWorkerId: "worker",
-    jobWorkerName: "Shree Dyers",
-    sendLinks: [
-      { sendId: "send-b", sendNo: "JW1-2" },
-      { sendId: "send-a", sendNo: "JW1-1" },
-    ],
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "B-2",
-        lotNo: "LOT-1",
-        denier: "75D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "12",
-        baseTareKg: "",
-        lessKg: null,
-        isReject: false,
-        rejectNote: "",
-      },
-    ],
-    id: "recv-shared",
-    revision: 1,
-    updatedAt: timestamp,
-    receiveNo: "JWR-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGoodKg: 12,
-    totalRejectKg: 0,
-    totalGrossKg: 12,
-    totalLessKg: 0,
-    totalNetKg: 12,
-  });
-  const fixture = database([
-    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [
-        {
-          ...lineRow("line", "order", 0, "open"),
-          target_kg: 100,
-          target_cones: 10,
-        },
-      ],
-    },
-    partyRead,
-    {
-      query: /^select .* from `operation_records`/,
-      rows: [
-        linkedRow("send-a", "job_work_send", "order", sendA),
-        linkedRow("send-b", "job_work_send", "order", sendB),
-      ],
-    },
-    {
-      query:
-        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
-      rows: [
-        {
-          id: "recv-shared",
-          data: JSON.stringify(shared),
-          send_ids: JSON.stringify(["send-b", "send-a"]),
-        },
-      ],
-    },
-  ]);
-  const result = await getOrder(fixture.db, "order", "company");
-  expect(result.order.progress).toEqual({
-    orderedKg: 100,
-    orderedCones: 10,
-    sentKg: 40,
-    sentCones: 10,
-    receivedKg: 12,
-    receivedCones: 5,
-    dispatchedKg: 0,
-    dispatchedCones: 0,
-  });
-  expect(
-    result.linkedRecords
-      ?.filter((item) => item.kind === "job_work_send")
-      .map((item) => [item.id, item.status]),
-  ).toEqual([
-    ["send-b", "partial"],
-    ["send-a", "open"],
-  ]);
-  fixture.done();
-});
-
-test("order detail credits a shared receive after the sibling's earlier receive", async () => {
-  const sendA = jobWorkSendRecordSchema.parse({
-    companyId: "company",
-    date: "2026-11-03",
-    jobWorkerId: "worker",
-    jobWorkerName: "Shree Dyers",
-    rows: [
-      {
-        key: "row-1",
-        boxNo: "B-1",
-        lotNo: "LOT-1",
-        denier: "75D",
-        colorId: null,
-        colorLabel: "",
-        bags: "1",
-        cones: "5",
-        grossKg: "20",
-        lessKg: "0",
-      },
-    ],
-    id: "send-a",
-    revision: 1,
-    updatedAt: timestamp,
-    sendNo: "JW1-1",
-    reason: "",
-    totalRows: 1,
-    totalBags: 1,
-    totalCones: 5,
-    totalGrossKg: 20,
-    totalLessKg: 0,
-    totalNetKg: 20,
-  });
-  const sendB = jobWorkSendRecordSchema.parse({
-    ...sendA,
-    id: "send-b",
-    sendNo: "JW1-2",
-  });
-  const receive = (id: string, date: string, links: string[], kg: number) =>
-    jobWorkReceiveRecordSchema.parse({
-      companyId: "company",
-      date,
-      jobWorkerId: "worker",
-      jobWorkerName: "Shree Dyers",
-      sendLinks: links.map((sendId) => ({
-        sendId,
-        sendNo: sendId === "send-a" ? "JW1-1" : "JW1-2",
-      })),
-      rows: [
-        {
-          key: "row-1",
-          boxNo: "B-2",
-          lotNo: "LOT-1",
-          denier: "75D",
-          colorId: null,
-          colorLabel: "",
-          bags: "1",
-          cones: "5",
-          grossKg: String(kg),
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-        },
-      ],
-      id,
-      revision: 1,
-      updatedAt: timestamp,
-      receiveNo: "JWR-1",
-      reason: "",
-      totalRows: 1,
-      totalBags: 1,
-      totalCones: 5,
-      totalGoodKg: kg,
-      totalRejectKg: 0,
-      totalGrossKg: kg,
-      totalLessKg: 0,
-      totalNetKg: kg,
-    });
-  const recvB = receive("recv-b", "2026-11-03", ["send-b"], 15);
-  const recvShared = receive(
-    "recv-shared",
-    "2026-11-04",
-    ["send-b", "send-a"],
-    12,
-  );
-  const fixture = database([
-    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
-    {
-      query: /^select .* from `order_lines`/,
-      rows: [
-        {
-          ...lineRow("line", "order", 0, "open"),
-          target_kg: 100,
-          target_cones: 10,
-        },
-      ],
-    },
-    partyRead,
-    {
-      query: /^select .* from `operation_records`/,
-      rows: [linkedRow("send-a", "job_work_send", "order", sendA)],
-    },
-    {
-      query:
-        /^select .* from `operation_records`.*job_work_receive.*json_contains/,
-      rows: [
-        {
-          id: "recv-shared",
-          data: JSON.stringify(recvShared),
-          send_ids: JSON.stringify(["send-b", "send-a"]),
-        },
-      ],
-    },
-    {
-      query:
-        /^select .* from `operation_records`.*`id` in \('send-b'\).*order by/,
-      rows: [{ id: "send-b", data: JSON.stringify(sendB) }],
-    },
-    {
-      query:
-        /^select .* from `operation_records`.*job_work_receive.*json_contains.*'send-b'/,
-      rows: [
-        { id: "recv-shared", data: JSON.stringify(recvShared) },
-        { id: "recv-b", data: JSON.stringify(recvB) },
-      ],
-    },
-  ]);
-  const result = await getOrder(fixture.db, "order", "company");
-  // recv-b fills send-b first, so the shared receive leaves send-a 7 kg and
-  // 5 cones instead of crediting it whole.
-  expect(result.order.progress).toMatchObject({
-    receivedKg: 7,
-    receivedCones: 5,
-  });
-  expect(
-    result.linkedRecords?.find((item) => item.kind === "job_work_send"),
-  ).toMatchObject({ id: "send-a", status: "partial" });
-  fixture.done();
 });

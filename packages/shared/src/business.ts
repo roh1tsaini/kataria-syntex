@@ -54,8 +54,7 @@ export type RecycleItem = {
   entity:
     | "order"
     | "challan"
-    | "job_work_send"
-    | "job_work_receive"
+    | "job_work"
     | "color_recipe"
     | "company"
     | "party"

@@ -20,7 +20,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared/format";
+import { fmtDay, fmtInt } from "@kataria-syntex/shared/format";
 import {
   formatOrderNumber,
   type OrderStatus,
@@ -33,11 +33,11 @@ import { toastError, toastSuccess } from "@kataria-syntex/app-core/toast";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { changeOrderStatus } from "@/lib/business-api";
+import { invalidateFlowQueries } from "@/lib/job-work-flow-queries";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { invalidateOverviewQueries } from "@/lib/overview-queries";
 import { useMasters } from "@/store/masters";
 import {
-  orderLineSummary,
   orderPendingKg,
   orderPendingWarning,
   orderStatusBadgeVariant,
@@ -57,31 +57,18 @@ import {
   type OrderCompletionReasonDraft,
 } from "@/lib/order-details-helpers";
 import { LazyLoadBoundary } from "@/ui/components/ui/lazy-boundary";
-import { fmtInt } from "@kataria-syntex/shared/format";
 import {
   RegisterActions,
   RegisterCard,
-  RegisterCardActions,
-  RegisterTable,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
   RegisterFilterField,
   RegisterNoMatches,
   RegisterToolbar,
-  RegisterVirtualSpacer,
-  RegisterWindowRows,
-  SortableHeading,
-  TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
-import {
-  RegisterBoard,
-  RegisterViewControl,
-  RegisterViewPanel,
-  useRegisterView,
-} from "@/ui/components/register-board";
 import {
   RegisterSectionChips,
   type RegisterSection,
@@ -125,6 +112,10 @@ import {
 } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { todayIso } from "@/ui/components/ui/date-field";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
@@ -135,6 +126,13 @@ import {
   WORK_LAYER_PARAM,
 } from "@/ui/lib/work-layers";
 import { useWorkTabLabel } from "@/ui/lib/work-tab-label";
+import { OrderRowsView } from "@/ui/components/order-rows/order-rows-view";
+import { orderSummarySteps } from "@/ui/components/order-rows/order-row-helpers";
+import {
+  useOrdersMode,
+  type OrdersViewMode,
+} from "@/ui/components/order-rows/use-orders-mode";
+import "@/ui/styles/order-rows.css";
 
 const loadOrderForm = () =>
   import("@/ui/components/order-form").then((module) => ({
@@ -170,54 +168,83 @@ const stack = createWorkLayers<Layer>(
   (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
 );
 
-const columns = [
+const ORDER_STATUS_DEFS = [
   { id: "open", label: "Open" },
-  { id: "in_progress", label: "In progress" },
   { id: "completed", label: "Completed" },
   { id: "cancelled", label: "Cancelled" },
 ] as const;
 
-/** One immutable status filter list: the filter sheet re-maps its rows
- *  whenever the option array changes identity. */
 const STATUS_OPTIONS: readonly {
   value: OrderStatus | "";
   label: string;
 }[] = [
   { value: "", label: "All" },
-  ...columns.map((column) => ({ value: column.id, label: column.label })),
+  ...ORDER_STATUS_DEFS.map((item) => ({
+    value: item.id,
+    label: item.label,
+  })),
 ];
 
-const orderColumn = (row: OrderRecord) => row.status;
 const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
 
-/**
- * One compact line of the stages an order has actually reached, so a row says
- * `Sent 12 kg · Dispatched 10 kg` only once something moved downstream. A stage
- * with cones but no kilograms reads in cones instead of a bare zero.
- */
-function orderProgressSummary(row: OrderRecord): string | null {
-  const progress = row.progress;
-  if (!progress) return null;
-  const stages: readonly [string, number, number][] = [
-    ["Sent", progress.sentKg, progress.sentCones],
-    ["Received", progress.receivedKg, progress.receivedCones],
-    ["Dispatched", progress.dispatchedKg, progress.dispatchedCones],
-  ];
-  const parts = stages
-    .filter(([, kg, cones]) => kg > 0 || cones > 0)
-    .map(([label, kg, cones]) =>
-      kg > 0
-        ? `${label} ${fmtKg(kg)}\u00A0kg`
-        : `${label} ${fmtInt(cones)}\u00A0cones`,
-    );
-  // A non-breaking space keeps each dot with the fact before it, so a wrapped
-  // line starts with the next stage instead of a lone separator.
-  return parts.length > 0 ? parts.join("\u00A0· ") : null;
+function OrdersModeSwitch({
+  value,
+  onChange,
+}: {
+  value: OrdersViewMode;
+  onChange: (next: OrdersViewMode) => void;
+}) {
+  return (
+    <div className="orders-mode-switch">
+      <SlidingChoiceGroup
+        role="group"
+        aria-label="Rows or orders"
+        className="register-view-choices segmented-choice"
+      >
+        {(["rows", "orders"] as const).map((option) => (
+          <Button
+            key={option}
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={value === option}
+            data-choice-item=""
+            onClick={() => onChange(option)}
+          >
+            <SlidingChoiceIndicator active={value === option} />
+            {option === "rows" ? "Rows" : "Orders"}
+          </Button>
+        ))}
+      </SlidingChoiceGroup>
+    </div>
+  );
+}
+
+function useCompactDesktopList(): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(min-width: 1280px)").matches
+      : false,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia("(min-width: 1280px)");
+    const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
+    setMatches(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return matches;
+}
+
+function orderItemsMeta(order: OrderRecord): string {
+  const count = order.lines.filter(
+    (line) => line.status !== "cancelled",
+  ).length;
+  if (count === 0) return order.lines.length > 0 ? "All cancelled" : "No rows";
+  return `${fmtInt(count)} ${count === 1 ? "row" : "rows"}`;
 }
 
 type SortKey = "date" | "due" | "party" | "number";
-/* Both directions of every sort key, so toggling a column header always finds
- * the label the picker has to show. */
 const sortOptions: RegisterSortOption<SortKey>[] = [
   { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
   { label: "Date: oldest first", sort: { key: "date", direction: "asc" } },
@@ -235,14 +262,9 @@ const sortOptions: RegisterSortOption<SortKey>[] = [
   { label: "Order number: Z to A", sort: { key: "number", direction: "desc" } },
 ];
 
-/** Matches server order-level transition rules in spec.md Orders. */
 function canTransitionOrder(order: OrderRecord, target: OrderStatus): boolean {
-  if (target === "in_progress")
-    return order.lines.some((line) => line.status === "open");
   if (target === "completed")
-    return order.lines.some(
-      (line) => line.status === "open" || line.status === "in_progress",
-    );
+    return order.lines.some((line) => line.status === "open");
   if (target === "cancelled")
     return order.lines.some((line) => line.status !== "cancelled");
   return order.lines.some(
@@ -251,16 +273,12 @@ function canTransitionOrder(order: OrderRecord, target: OrderStatus): boolean {
 }
 
 function unsupportedOrderDropReason(target: OrderStatus): string {
-  if (target === "in_progress")
-    return "Only orders with open lines can move to In progress.";
-  if (target === "completed")
-    return "Only open or in-progress orders can be completed.";
+  if (target === "completed") return "Only open orders can be completed.";
   if (target === "cancelled") return "This order is already cancelled.";
   return "Only orders with completed or cancelled lines can be reopened.";
 }
 
 function transitionActionLabel(target: OrderStatus): string {
-  if (target === "in_progress") return "Mark in progress";
   if (target === "completed") return "Complete order";
   if (target === "cancelled") return "Cancel order";
   return "Reopen order";
@@ -298,11 +316,14 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
   overdue: (row: OrderRecord) => boolean;
 }) {
   const actions = actionsFor(row);
-  const progress = orderProgressSummary(row);
+  const steps = orderSummarySteps(row);
+  const isOverdue = overdue(row);
+  const isCancelled = row.status === "cancelled";
+  const itemsMeta = orderItemsMeta(row);
   if (start !== undefined) {
     return (
       <li
-        className="receipt-card"
+        className="order-rows-virtual-item"
         data-index={index}
         data-last={isLast ? "" : undefined}
         ref={measure}
@@ -310,77 +331,120 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
           transform: `translateY(${start}px)`,
         }}
       >
-        <div className="register-record">
-          <div className="register-record-identity">
-            <div className="receipt-identity">{link(row)}</div>
-            <p className="register-record-secondary">
-              <span className="record-id">{orderName(row)}</span> ·{" "}
-              {fmtDay(row.date)} ·{" "}
-              {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
-            </p>
-          </div>
-          <p className="register-record-summary">{orderLineSummary(row)}</p>
-          {progress && (
-            <p className="text-(length:--text-meta) text-muted-foreground tabular-nums">
-              {progress}
-            </p>
-          )}
-        </div>
-        <RegisterCardActions
-          status={
-            <>
-              <OrderStatusBadge status={row.status} />
-              {overdue(row) && (
-                <Badge variant="destructive" className="status-badge">
-                  Overdue
-                </Badge>
-              )}
-            </>
-          }
+        <article
+          className="order-row-card"
+          data-status={row.status}
+          data-cancelled={isCancelled ? "true" : undefined}
         >
-          <RegisterActions record={orderName(row)} actions={actions} />
-        </RegisterCardActions>
+          <div className="order-row-top">
+            <div className="order-row-identity">
+              <div className="order-row-title-row">{link(row)}</div>
+              <p className="order-row-sub">
+                <span className="record-id">{orderName(row)}</span>
+                {" · "}
+                {itemsMeta}
+                {" · "}
+                {fmtDay(row.date)}
+                {row.dueDate && (
+                  <>
+                    {" · "}
+                    <span
+                      className="order-row-due"
+                      data-overdue={isOverdue ? "true" : undefined}
+                    >
+                      Due {fmtDay(row.dueDate)}
+                      {isOverdue && <span className="sr-only"> (Overdue)</span>}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="order-row-aside">
+              <OrderStatusBadge status={row.status} />
+              <RegisterActions record={orderName(row)} actions={actions} />
+            </div>
+          </div>
+          <div className="order-row-steps" aria-label="Order progress">
+            {steps.map((step) => (
+              <div
+                key={step.key}
+                className="order-row-step"
+                data-state={step.state}
+              >
+                <div className="order-row-step-value-row">
+                  <span className="order-row-step-value">{step.value}</span>
+                  {step.sub && (
+                    <span className="order-row-step-sub">{step.sub}</span>
+                  )}
+                </div>
+                <span className="order-row-step-label">{step.label}</span>
+              </div>
+            ))}
+          </div>
+        </article>
       </li>
     );
   }
   return (
-    <tr data-index={index} ref={measure} data-opens-record="">
-      <td>
-        {link(row)}
-        <p className="table-secondary">
-          <span className="record-id">{orderName(row)}</span>
-        </p>
-      </td>
-      <td className="register-col-items">
-        <p className="text-foreground">{orderLineSummary(row)}</p>
-        {progress && <p className="table-secondary tabular-nums">{progress}</p>}
-      </td>
-      <td className="register-col-date tabular-nums whitespace-nowrap">
-        <p>{fmtDay(row.date)}</p>
-        <p className="table-secondary">
-          {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
-        </p>
-      </td>
-      <td>
-        <div className="register-badges">
-          <OrderStatusBadge status={row.status} />
-          {overdue(row) && (
-            <Badge variant="destructive" className="status-badge">
-              Overdue
-            </Badge>
+    <li
+      className="order-rows-line-virtual-item"
+      data-index={index}
+      data-last={isLast ? "" : undefined}
+      ref={measure}
+    >
+      <div
+        className="orders-full-line"
+        data-status={row.status}
+        data-cancelled={isCancelled ? "true" : undefined}
+        data-opens-record=""
+        role="row"
+      >
+        <div className="order-row-line-item" role="cell">
+          {link(row)}
+          <p className="order-row-sub">
+            <span className="record-id">{orderName(row)}</span>
+            {" · "}
+            {itemsMeta}
+          </p>
+        </div>
+        {steps.map((step) => (
+          <div
+            key={step.key}
+            className="order-row-line-step"
+            data-state={step.state}
+            role="cell"
+            aria-label={`${step.label}: ${step.value}${step.sub ? `, ${step.sub}` : ""}`}
+          >
+            <span className="order-row-line-step-value">{step.value}</span>
+            {step.sub && (
+              <span className="order-row-line-step-sub">{step.sub}</span>
+            )}
+          </div>
+        ))}
+        <div className="order-row-line-meta" role="cell">
+          <span className="tabular-nums">{fmtDay(row.date)}</span>
+          {row.dueDate && (
+            <span
+              className="order-row-due"
+              data-overdue={isOverdue ? "true" : undefined}
+              title={isOverdue ? "Overdue" : undefined}
+            >
+              {fmtDay(row.dueDate)}
+              {isOverdue && <span className="sr-only"> (Overdue)</span>}
+            </span>
           )}
         </div>
-      </td>
-      <td className="register-col-actions" data-actions="">
-        <div className="register-row-actions">
+        <div className="register-badges" role="cell">
+          <OrderStatusBadge status={row.status} />
+        </div>
+        <div className="order-row-line-actions" data-actions="" role="cell">
           <RegisterActions record={orderName(row)} actions={actions} />
         </div>
-      </td>
-    </tr>
+      </div>
+    </li>
   );
 });
 
-/** Owns the phone card virtualizer so scrolling never re-renders OrdersPage chrome. */
 const OrdersCardList = memo(function OrdersCardList({
   rows,
   windowKey,
@@ -397,7 +461,7 @@ const OrdersCardList = memo(function OrdersCardList({
   footer: ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
-  const cardsWindow = useRegisterWindow(rows, listRef, 150, {
+  const cardsWindow = useRegisterWindow(rows, listRef, 126, {
     enabled: true,
     anchorIsList: true,
     windowKey,
@@ -408,8 +472,9 @@ const OrdersCardList = memo(function OrdersCardList({
     <>
       <ul
         ref={listRef}
-        className="receipt-cards register-virtual-list"
+        className="order-rows-virtual-list"
         style={{ height: cardsHeight }}
+        aria-label="Orders"
       >
         {cardsItems.map((virtualRow) => {
           const row = rows[virtualRow.index];
@@ -433,13 +498,9 @@ const OrdersCardList = memo(function OrdersCardList({
   );
 });
 
-/** Owns the wide table virtualizer so scrolling never re-renders OrdersPage chrome. */
 const OrdersTableList = memo(function OrdersTableList({
   rows,
   windowKey,
-  tableCriteriaKey,
-  sort,
-  onSortChange,
   link,
   actionsFor,
   overdue,
@@ -455,70 +516,121 @@ const OrdersTableList = memo(function OrdersTableList({
   overdue: (row: OrderRecord) => boolean;
   footer: ReactNode;
 }) {
-  const listRef = useRef<HTMLTableSectionElement | null>(null);
-  const tableWindow = useRegisterWindow(rows, listRef, TABLE_ROW_ESTIMATE, {
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const listWindow = useRegisterWindow(rows, listRef, 68, {
     enabled: true,
     anchorIsList: true,
     windowKey,
   });
-  const tableItems = tableWindow.getVirtualItems();
-  const tableBottom =
-    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const items = listWindow.getVirtualItems();
+  const totalHeight = listWindow.getTotalSize();
   return (
-    <RegisterTable
-      label="Orders"
-      criteriaKey={tableCriteriaKey}
-      footer={footer}
-    >
-      <table className="data-table">
-        <thead>
-          <tr>
-            <SortableHeading
-              column="party"
-              sort={sort}
-              onSortChange={onSortChange}
+    <div className="order-rows-list-frame" role="table" aria-label="Orders">
+      <div className="orders-full-header-row" role="row">
+        <span role="columnheader">Party / order</span>
+        <span role="columnheader" className="order-rows-header-num">
+          Ordered
+        </span>
+        <span role="columnheader" className="order-rows-header-num">
+          Sent
+        </span>
+        <span role="columnheader" className="order-rows-header-num">
+          Returned
+        </span>
+        <span role="columnheader" className="order-rows-header-num">
+          Delivered
+        </span>
+        <span role="columnheader">Dates</span>
+        <span role="columnheader">Status</span>
+        <span role="columnheader" className="order-rows-header-actions">
+          Actions
+        </span>
+      </div>
+      <ul
+        ref={listRef}
+        className="order-rows-line-virtual-list"
+        style={{ height: totalHeight }}
+      >
+        {items.map((virtualRow) => {
+          const row = rows[virtualRow.index];
+          if (!row) return null;
+          return (
+            <li
+              key={row.id}
+              className="order-rows-line-virtual-item"
+              data-index={virtualRow.index}
+              data-last={virtualRow.index === rows.length - 1 ? "" : undefined}
+              ref={listWindow.measureElement}
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
-              Party / order
-            </SortableHeading>
-            <th scope="col">Items / targets</th>
-            <SortableHeading
-              column="date"
-              sort={sort}
-              onSortChange={onSortChange}
-              className="register-col-date"
-            >
-              Dates
-            </SortableHeading>
-            <th scope="col">Status</th>
-            <th scope="col" className="register-col-actions text-right">
-              Actions
-            </th>
-          </tr>
-        </thead>
-        <tbody ref={listRef}>
-          <RegisterWindowRows
-            items={tableItems}
-            colSpan={5}
-            renderRow={(virtualRow) => {
-              const row = rows[virtualRow.index];
-              return (
-                <OrderRegisterRow
-                  key={row.id}
-                  row={row}
-                  index={virtualRow.index}
-                  isLast={virtualRow.index === rows.length - 1}
-                  measure={tableWindow.measureElement}
-                  link={link}
-                  actionsFor={actionsFor}
-                  overdue={overdue}
-                />
-              );
-            }}
-          />
-          <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
-        </tbody>
-      </table>
-    </RegisterTable>
+              <div
+                className="orders-full-line"
+                data-status={row.status}
+                data-cancelled={row.status === "cancelled" ? "true" : undefined}
+                data-opens-record=""
+                role="row"
+              >
+                <div className="order-row-line-item" role="cell">
+                  {link(row)}
+                  <p className="order-row-sub">
+                    <span className="record-id">{orderName(row)}</span>
+                    {" · "}
+                    {orderItemsMeta(row)}
+                  </p>
+                </div>
+                {orderSummarySteps(row).map((step) => (
+                  <div
+                    key={step.key}
+                    className="order-row-line-step"
+                    data-state={step.state}
+                    role="cell"
+                    aria-label={`${step.label}: ${step.value}${step.sub ? `, ${step.sub}` : ""}`}
+                  >
+                    <span className="order-row-line-step-value">
+                      {step.value}
+                    </span>
+                    {step.sub && (
+                      <span className="order-row-line-step-sub">
+                        {step.sub}
+                      </span>
+                    )}
+                  </div>
+                ))}
+                <div className="order-row-line-meta" role="cell">
+                  <span className="tabular-nums">{fmtDay(row.date)}</span>
+                  {row.dueDate && (
+                    <span
+                      className="order-row-due"
+                      data-overdue={overdue(row) ? "true" : undefined}
+                      title={overdue(row) ? "Overdue" : undefined}
+                    >
+                      Due {fmtDay(row.dueDate)}
+                      {overdue(row) && (
+                        <span className="sr-only"> (Overdue)</span>
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="register-badges" role="cell">
+                  <OrderStatusBadge status={row.status} />
+                </div>
+                <div
+                  className="order-row-line-actions"
+                  data-actions=""
+                  role="cell"
+                >
+                  <RegisterActions
+                    record={orderName(row)}
+                    actions={actionsFor(row)}
+                  />
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {footer}
+    </div>
   );
 });
 
@@ -557,8 +669,9 @@ export function OrdersPage() {
   useWorkLayerMemory(rootRef, layers.length, () =>
     suppressLayerFocusRef.current(),
   );
-  const { view, setView } = useRegisterView("list");
+  const { mode, setMode } = useOrdersMode();
   const phone = useFormFactor();
+  const compactDesktop = useCompactDesktopList();
   const wide = useWideLayout();
   const { confirm, dialog } = useConfirm();
   const [search, setSearch] = useState("");
@@ -583,6 +696,7 @@ export function OrdersPage() {
     useState<OrderCompletionReasonDraft | null>(null);
   const consumeReasonDraft = useCallback(() => setReasonDraft(null), []);
   const statusBusyRef = useRef(false);
+
   useEffect(() => {
     void useMasters
       .getState()
@@ -590,6 +704,7 @@ export function OrdersPage() {
       .then(() => setMastersError(null))
       .catch((e: unknown) => setMastersError(friendlyError(e)));
   }, []);
+
   const hasFilterCriteria = Boolean(status || party || denier || query);
   const criteria = useMemo(
     () => ({
@@ -613,9 +728,10 @@ export function OrdersPage() {
       setCompanyTotal(undefined);
     }
   }, [companyId]);
+
   const register = useInfiniteQuery({
     ...ordersPageQuery(accountId, criteria),
-    enabled: Boolean(accountId && companyId),
+    enabled: Boolean(accountId && companyId && mode === "orders"),
     placeholderData: (previous, nextQuery) =>
       nextQuery?.queryKey[1] === accountId &&
       nextQuery?.queryKey[2] === companyId
@@ -634,6 +750,7 @@ export function OrdersPage() {
     !register.isFetchPreviousPageError
       ? friendlyError(register.error)
       : mastersError;
+
   const detailIds = useMemo(
     () => [
       ...new Set(
@@ -663,6 +780,7 @@ export function OrdersPage() {
       ? `Order ${formatOrderNumber(topRecord.number)}`
       : null,
   );
+
   const refresh = useCallback(() => {
     if (!companyId) {
       void useMasters
@@ -680,8 +798,10 @@ export function OrdersPage() {
         queryKey: ["orders", accountId, companyId],
       });
       void invalidateOverviewQueries(accountId, companyId);
+      void invalidateFlowQueries(companyId);
     })();
   }, [accountId, companyId]);
+
   const cacheOrder = useCallback(
     (order: OrderRecord) => {
       appQueryClient.setQueryData(
@@ -691,14 +811,15 @@ export function OrdersPage() {
     },
     [accountId, companyId],
   );
+
   const saved = (order: OrderRecord) => {
     cacheOrder(order);
     replaceLayers([{ kind: "detail", id: order.id }]);
     refresh();
   };
-  // Rows are known only further down; the status handler reaches the row
-  // focus helper through this ref.
+
   const recoverRowFocusRef = useRef<(id: string) => void>(() => undefined);
+
   const undoCompletedOrder = useCallback(
     async (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
       if (statusBusyRef.current) return;
@@ -716,8 +837,6 @@ export function OrdersPage() {
         );
         refresh();
       } catch (failure) {
-        // The reopen's first step landed but its second did not: the order
-        // really sits at Open now, so say exactly that and reload to match.
         toastError(
           failure instanceof OrderReopenedError
             ? failure.message
@@ -730,6 +849,7 @@ export function OrdersPage() {
     },
     [cacheOrder, refresh, status],
   );
+
   const openCompletionReason = useCallback(
     (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
       cacheOrder(completedOrder);
@@ -741,6 +861,7 @@ export function OrdersPage() {
     },
     [appendLayer, cacheOrder, layers],
   );
+
   const applyOrderStatus = useCallback(
     async (
       order: OrderRecord,
@@ -793,6 +914,7 @@ export function OrdersPage() {
     },
     [cacheOrder, openCompletionReason, refresh, status, undoCompletedOrder],
   );
+
   const requestStatusChange = useCallback(
     (order: OrderRecord, target: OrderStatus) => {
       if (!canTransitionOrder(order, target)) {
@@ -801,7 +923,7 @@ export function OrdersPage() {
       }
       const orderNo = formatOrderNumber(order.number);
       const pendingKg = orderPendingKg(order);
-      if (target === "in_progress" || target === "open") {
+      if (target === "open") {
         void applyOrderStatus(order, target).catch(() => undefined);
         return;
       }
@@ -821,9 +943,7 @@ export function OrdersPage() {
       const hasCompleted = order.lines.some(
         (line) => line.status === "completed",
       );
-      const hasActive = order.lines.some(
-        (line) => line.status === "open" || line.status === "in_progress",
-      );
+      const hasActive = order.lines.some((line) => line.status === "open");
       if (hasCompleted && hasActive) {
         setCancelScopeOrder(order);
         return;
@@ -844,6 +964,7 @@ export function OrdersPage() {
     },
     [applyOrderStatus, confirm],
   );
+
   const clear = useCallback(() => {
     setSearch("");
     setStatus("");
@@ -857,9 +978,6 @@ export function OrdersPage() {
   }, []);
   const filters = useMemo(
     () => [
-      // Phone owns status through the section chips above the list, so the
-      // applied-filter row carries only what the Filter sheet still offers
-      // there: the chips already state the chosen status.
       ...(status && !phone
         ? [
             {
@@ -890,6 +1008,7 @@ export function OrdersPage() {
     ],
     [status, phone, party, parties, denier],
   );
+
   const rows = useMemo(
     () =>
       pages
@@ -901,30 +1020,27 @@ export function OrdersPage() {
         : [],
     [pages],
   );
-  // Phone sections are the board's own status columns: the chip row replaces
-  // the List/Board switch, and each chip drives the same status query the
-  // filter sheet drives on wide, so its rows and counts are true server figures.
+
   const sections = useMemo<RegisterSection[]>(() => {
     const counts = firstPage
       ? {
           open: firstPage.summary.openCount,
-          in_progress: firstPage.summary.inProgressCount,
           completed: firstPage.summary.completedCount,
           cancelled: firstPage.summary.cancelledCount,
         }
       : null;
-    return columns.map((column) => ({
-      id: column.id,
-      label: column.label,
-      count: counts?.[column.id],
+    return ORDER_STATUS_DEFS.map((item) => ({
+      id: item.id,
+      label: item.label,
+      count: counts?.[item.id],
     }));
   }, [firstPage]);
   const sectionTotal = firstPage
     ? firstPage.summary.openCount +
-      firstPage.summary.inProgressCount +
       firstPage.summary.completedCount +
       firstPage.summary.cancelledCount
     : undefined;
+
   const registerSectionRef = useRef<HTMLElement>(null);
   const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
     rows,
@@ -938,20 +1054,13 @@ export function OrdersPage() {
     () => JSON.stringify([criteria, sort]),
     [criteria, sort],
   );
+
   const metrics = useMemo(
     () => [
       {
         label: "Open",
         value: firstPage
           ? fmtInt(firstPage.summary.openCount)
-          : error
-            ? "-"
-            : undefined,
-      },
-      {
-        label: "In progress",
-        value: firstPage
-          ? fmtInt(firstPage.summary.inProgressCount)
           : error
             ? "-"
             : undefined,
@@ -964,8 +1073,6 @@ export function OrdersPage() {
             ? "-"
             : undefined,
       },
-      // Cancelled is a status of its own, so it reads as its own figure
-      // instead of a note under Completed that looked like part of it.
       {
         label: "Cancelled",
         value: firstPage
@@ -977,18 +1084,29 @@ export function OrdersPage() {
     ],
     [firstPage, error],
   );
+
   const open = useCallback(
     (id: string) => appendLayer({ kind: "detail", id }),
     [appendLayer],
   );
+  const editOrder = useCallback(
+    (id: string) => appendLayer({ kind: "edit", id }),
+    [appendLayer],
+  );
+  const startNewOrder = useCallback(
+    () => appendLayer({ kind: "new" }),
+    [appendLayer],
+  );
+
   const today = todayIso();
   const overdue = useCallback(
     (row: OrderRecord) =>
       Boolean(row.dueDate) &&
       (row.dueDate ?? "") < today &&
-      (row.status === "open" || row.status === "in_progress"),
+      row.status === "open",
     [today],
   );
+
   const link = useCallback(
     (row: OrderRecord) => (
       <button
@@ -1004,6 +1122,7 @@ export function OrdersPage() {
     ),
     [open],
   );
+
   const actionsFor = useCallback(
     (row: OrderRecord): RegisterAction[] => {
       const num = formatOrderNumber(row.number);
@@ -1018,95 +1137,52 @@ export function OrdersPage() {
           });
         }
       } else {
-        const showCompleteDirectly =
-          (row.status === "in_progress" || !phone) &&
-          canTransitionOrder(row, "completed");
-        const completeAction: RegisterAction = {
-          label: "Complete",
-          name: `Complete ${num}`,
-          icon: Check,
-          onSelect: () => requestStatusChange(row, "completed"),
-        };
-        const changeStatusAction: RegisterAction = {
+        if (canTransitionOrder(row, "completed")) {
+          list.push({
+            label: "Complete",
+            name: `Complete ${num}`,
+            icon: Check,
+            onSelect: () => requestStatusChange(row, "completed"),
+          });
+        }
+        list.push({
           label: "Change status",
           name: `Change status for ${num}`,
           icon: ArrowRightLeft,
           onSelect: () => setStatusPickerOrder(row),
-        };
-        // Complete leads wherever it shows, so every row reads the same.
-        if (showCompleteDirectly) list.push(completeAction);
-        list.push(changeStatusAction);
+        });
       }
       return list;
     },
-    [phone, requestStatusChange],
-  );
-  const renderBoardCard = useCallback(
-    (row: OrderRecord) => ({
-      title: link(row),
-      titleText: `${formatOrderNumber(row.number)} · ${row.partyName}`,
-      meta: `${formatOrderNumber(row.number)} · ${fmtDay(row.date)} · ${
-        row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"
-      }`,
-      quantity: orderLineSummary(row),
-      quantityIsText: true,
-      status: overdue(row) ? (
-        <Badge variant="destructive" className="status-badge">
-          Overdue
-        </Badge>
-      ) : undefined,
-    }),
-    [link, overdue],
-  );
-  const dragMovesFor = useCallback(
-    (row: OrderRecord) =>
-      columns
-        .filter(
-          (column) =>
-            column.id !== row.status && canTransitionOrder(row, column.id),
-        )
-        .map((column) => ({
-          targetId: column.id,
-          label: transitionActionLabel(column.id),
-          onMove: () => requestStatusChange(row, column.id),
-        })),
     [requestStatusChange],
   );
-  const onUnsupportedDrop = useCallback(
-    (_row: OrderRecord, targetId: string) => {
-      toastError(unsupportedOrderDropReason(targetId as OrderStatus));
-    },
-    [],
-  );
+
   const pickerTransitions = useMemo(() => {
     if (!statusPickerOrder) return [];
-    return columns.filter(
-      (column) =>
-        column.id !== statusPickerOrder.status &&
-        canTransitionOrder(statusPickerOrder, column.id),
+    return ORDER_STATUS_DEFS.filter(
+      (item) =>
+        item.id !== statusPickerOrder.status &&
+        canTransitionOrder(statusPickerOrder, item.id),
     );
   }, [statusPickerOrder]);
-  // One set of status actions for both presentations: the phone island and the
-  // compact centered wide popup share labels, variants and behavior exactly.
+
   const statusPickerTitle = statusPickerOrder
     ? `Change status · ${formatOrderNumber(statusPickerOrder.number)}`
     : "Change status";
   const statusPickerOptions = statusPickerOrder ? (
     <div className="action-sheet-options">
-      {pickerTransitions.map((column) => (
+      {pickerTransitions.map((item) => (
         <Button
-          key={column.id}
+          key={item.id}
           type="button"
-          variant={
-            column.id === "cancelled" ? "destructive-outline" : "outline"
-          }
+          variant={item.id === "cancelled" ? "destructive-outline" : "outline"}
           onClick={() => {
             const target = statusPickerOrder;
             setStatusPickerOrder(null);
-            requestStatusChange(target, column.id);
+            requestStatusChange(target, item.id);
           }}
         >
-          {transitionActionLabel(column.id)}
+          {transitionActionLabel(item.id)}
         </Button>
       ))}
       <Button
@@ -1122,6 +1198,7 @@ export function OrdersPage() {
       </Button>
     </div>
   ) : null;
+
   const listHeader = (
     <RegisterServerStart
       active={
@@ -1150,6 +1227,9 @@ export function OrdersPage() {
       total={firstPage?.summary.totalMatching ?? 0}
     />
   );
+
+  const viewSwitch = <OrdersModeSwitch value={mode} onChange={setMode} />;
+
   return (
     <>
       <div
@@ -1164,7 +1244,7 @@ export function OrdersPage() {
             action={
               <PagePrimaryAction
                 disabled={!companyId}
-                onClick={() => appendLayer({ kind: "new" })}
+                onClick={startNewOrder}
                 onPointerEnter={preloadOrderForm}
                 onFocus={preloadOrderForm}
                 icon={<Plus aria-hidden />}
@@ -1194,182 +1274,203 @@ export function OrdersPage() {
                 </EmptyContent>
               </Empty>
             </RegisterCard>
+          ) : !companyId ? (
+            loaded && (
+              <ScreenNotice tone="info">
+                Choose a company to view its orders.
+              </ScreenNotice>
+            )
           ) : (
             <>
-              {error && firstPage && (
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button variant="outline" size="sm" onClick={refresh}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  {error}
-                </ScreenNotice>
+              {phone && mode === "orders" && (
+                <div className="mb-3">{viewSwitch}</div>
               )}
-              <MetricStrip
-                className="register-summary"
-                label="Order summary"
-                filtered={hasFilterCriteria}
-                pending={register.isPlaceholderData}
-                metrics={metrics}
-              />
-              <section ref={registerSectionRef} className="register-section">
-                <RegisterToolbar
-                  loading={!firstPage && !error}
-                  srOnlyTitle
-                  title="Orders"
-                  count={
-                    firstPage
-                      ? firstPage.summary.totalMatching
-                      : error
-                        ? 0
-                        : undefined
-                  }
-                  total={
-                    firstPage
-                      ? (companyTotal ??
-                        (hasFilterCriteria
-                          ? undefined
-                          : firstPage.summary.totalMatching))
-                      : error
-                        ? 0
-                        : undefined
-                  }
-                  search={search}
-                  onSearchChange={setSearch}
-                  searchLabel="Search orders"
-                  placeholder="Search orders"
-                  sort={sort}
-                  sortOptions={sortOptions}
-                  onSortChange={setSort}
-                  filters={filters}
-                  onClearFilters={clearFilters}
-                  onClearAll={clear}
-                  viewControl={
-                    <RegisterViewControl value={view} onChange={setView} />
-                  }
-                >
-                  {/* Phone's status control is the section chip row above the
-                      list, so the Filter sheet there holds only the remaining
-                      fields instead of a second status picker. */}
-                  {!phone && (
-                    <RegisterFilterField
-                      label="Status"
-                      value={status}
-                      options={STATUS_OPTIONS}
-                      onChange={setStatus}
-                    />
-                  )}
-                  <RegisterFilterField
-                    label="Party"
-                    value={party}
-                    options={partyOptions}
-                    onChange={setParty}
-                  />
-                  <RegisterFilterField
-                    label="Denier"
-                    value={denier}
-                    options={denierOptions}
-                    onChange={setDenier}
-                  />
-                </RegisterToolbar>
-                {/* Phone picks the order status from the chip strip above the
-                    card, never from inside the card itself. The strip stays
-                    mounted while the first page loads so the card below does
-                    not drop when the rows arrive. */}
-                {phone && (
-                  <RegisterSectionChips
-                    label="Order sections"
-                    sections={sections}
-                    value={status || "all"}
-                    onChange={(next) => setStatus(next === "all" ? "" : next)}
-                    allCount={sectionTotal}
-                  />
-                )}
-                <RegisterCard>
-                  {error && !firstPage ? (
-                    <div className="m-3 md:m-4">
-                      <ScreenNotice
-                        tone="error"
-                        action={
-                          <Button variant="outline" size="sm" onClick={refresh}>
-                            Try again
-                          </Button>
-                        }
-                      >
-                        {error}
-                      </ScreenNotice>
-                    </div>
-                  ) : !firstPage ? (
-                    <DelayedSkeleton
-                      reserve={
-                        <div className="register-loading-reserve" aria-hidden />
+              {mode === "rows" ? (
+                <OrderRowsView
+                  companyId={companyId}
+                  viewControl={viewSwitch}
+                  onNewOrder={startNewOrder}
+                  onOpenOrder={open}
+                  onEditOrder={editOrder}
+                  onRefreshOrders={refresh}
+                />
+              ) : (
+                <>
+                  {error && firstPage && (
+                    <ScreenNotice
+                      tone="error"
+                      action={
+                        <Button variant="outline" size="sm" onClick={refresh}>
+                          Try again
+                        </Button>
                       }
                     >
-                      <RegisterRowsSkeleton
-                        kind="orders"
-                        view={phone ? "list" : view}
-                      />
-                    </DelayedSkeleton>
-                  ) : firstPage && rows.length === 0 ? (
-                    filters.length || status || search ? (
-                      <RegisterNoMatches onClear={clear} />
-                    ) : (
-                      <Empty className="register-empty">
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <ClipboardList aria-hidden />
-                          </EmptyMedia>
-                          <EmptyTitle>No orders yet</EmptyTitle>
-                        </EmptyHeader>
-                      </Empty>
-                    )
-                  ) : (
-                    <RegisterViewPanel view={phone ? "list" : view}>
-                      {listHeader}
-                      {!phone && view === "board" ? (
-                        <>
-                          <RegisterBoard
-                            label="Orders board, loaded orders"
-                            columns={columns}
-                            records={rows}
-                            columnFor={orderColumn}
-                            recordName={orderName}
-                            renderCard={renderBoardCard}
-                            actionsFor={actionsFor}
-                            dragMovesFor={dragMovesFor}
-                            onUnsupportedDrop={onUnsupportedDrop}
-                          />
-                          {footer}
-                        </>
-                      ) : phone ? (
-                        <OrdersCardList
-                          rows={rows}
-                          windowKey={windowKey}
-                          link={link}
-                          actionsFor={actionsFor}
-                          overdue={overdue}
-                          footer={footer}
-                        />
-                      ) : (
-                        <OrdersTableList
-                          rows={rows}
-                          windowKey={windowKey}
-                          tableCriteriaKey={tableCriteriaKey}
-                          sort={sort}
-                          onSortChange={setSort}
-                          link={link}
-                          actionsFor={actionsFor}
-                          overdue={overdue}
-                          footer={footer}
+                      {error}
+                    </ScreenNotice>
+                  )}
+                  <MetricStrip
+                    className="register-summary"
+                    label="Order summary"
+                    filtered={hasFilterCriteria}
+                    pending={register.isPlaceholderData}
+                    metrics={metrics}
+                  />
+                  <section
+                    ref={registerSectionRef}
+                    className="register-section"
+                  >
+                    <RegisterToolbar
+                      loading={!firstPage && !error}
+                      srOnlyTitle
+                      title="Orders"
+                      count={
+                        firstPage
+                          ? firstPage.summary.totalMatching
+                          : error
+                            ? 0
+                            : undefined
+                      }
+                      total={
+                        firstPage
+                          ? (companyTotal ??
+                            (hasFilterCriteria
+                              ? undefined
+                              : firstPage.summary.totalMatching))
+                          : error
+                            ? 0
+                            : undefined
+                      }
+                      search={search}
+                      onSearchChange={setSearch}
+                      searchLabel="Search orders"
+                      placeholder="Search orders"
+                      sort={sort}
+                      sortOptions={sortOptions}
+                      onSortChange={setSort}
+                      filters={filters}
+                      onClearFilters={clearFilters}
+                      onClearAll={clear}
+                      viewControl={phone ? undefined : viewSwitch}
+                    >
+                      {!phone && (
+                        <RegisterFilterField
+                          label="Status"
+                          value={status}
+                          options={STATUS_OPTIONS}
+                          onChange={setStatus}
                         />
                       )}
-                    </RegisterViewPanel>
-                  )}
-                </RegisterCard>
-              </section>
+                      <RegisterFilterField
+                        label="Party"
+                        value={party}
+                        options={partyOptions}
+                        onChange={setParty}
+                      />
+                      <RegisterFilterField
+                        label="Denier"
+                        value={denier}
+                        options={denierOptions}
+                        onChange={setDenier}
+                      />
+                    </RegisterToolbar>
+                    {phone && (
+                      <RegisterSectionChips
+                        label="Order sections"
+                        sections={sections}
+                        value={status || "all"}
+                        onChange={(next) =>
+                          setStatus(next === "all" ? "" : next)
+                        }
+                        allCount={sectionTotal}
+                      />
+                    )}
+                    {error && !firstPage ? (
+                      <RegisterCard>
+                        <div className="m-3 md:m-4">
+                          <ScreenNotice
+                            tone="error"
+                            action={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={refresh}
+                              >
+                                Try again
+                              </Button>
+                            }
+                          >
+                            {error}
+                          </ScreenNotice>
+                        </div>
+                      </RegisterCard>
+                    ) : !firstPage ? (
+                      <RegisterCard>
+                        <DelayedSkeleton
+                          reserve={
+                            <div
+                              className="register-loading-reserve"
+                              aria-hidden
+                            />
+                          }
+                        >
+                          <RegisterRowsSkeleton kind="orders" view="list" />
+                        </DelayedSkeleton>
+                      </RegisterCard>
+                    ) : firstPage && rows.length === 0 ? (
+                      <RegisterCard>
+                        {filters.length || status || search ? (
+                          <RegisterNoMatches onClear={clear} />
+                        ) : (
+                          <Empty className="register-empty">
+                            <EmptyHeader>
+                              <EmptyMedia variant="icon">
+                                <ClipboardList aria-hidden />
+                              </EmptyMedia>
+                              <EmptyTitle>No orders yet</EmptyTitle>
+                              <EmptyDescription>
+                                Create an order to track dyeing, returns, and
+                                deliveries row by row.
+                              </EmptyDescription>
+                            </EmptyHeader>
+                            <EmptyContent>
+                              <Button onClick={startNewOrder}>
+                                <Plus aria-hidden />
+                                New order
+                              </Button>
+                            </EmptyContent>
+                          </Empty>
+                        )}
+                      </RegisterCard>
+                    ) : (
+                      <>
+                        {listHeader}
+                        {!compactDesktop ? (
+                          <OrdersCardList
+                            rows={rows}
+                            windowKey={windowKey}
+                            link={link}
+                            actionsFor={actionsFor}
+                            overdue={overdue}
+                            footer={footer}
+                          />
+                        ) : (
+                          <OrdersTableList
+                            rows={rows}
+                            windowKey={windowKey}
+                            tableCriteriaKey={tableCriteriaKey}
+                            sort={sort}
+                            onSortChange={setSort}
+                            link={link}
+                            actionsFor={actionsFor}
+                            overdue={overdue}
+                            footer={footer}
+                          />
+                        )}
+                      </>
+                    )}
+                  </section>
+                </>
+              )}
             </>
           )}
           {dialog}
@@ -1384,8 +1485,6 @@ export function OrdersPage() {
               {statusPickerOptions}
             </FieldActionSheet>
           ) : (
-            // Wide rows open the same actions in a compact centered popup
-            // instead of sliding a phone island up from the screen edge.
             <Dialog
               open={statusPickerOrder !== null}
               onOpenChange={(next) => {

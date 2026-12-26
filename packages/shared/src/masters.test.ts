@@ -227,42 +227,35 @@ describe("tare item weights", () => {
 });
 
 describe("party address validation", () => {
-  test("requires title and address and enforces unique titles case-insensitively", () => {
+  test("requires address text and enforces unique addresses case-insensitively", () => {
     expect(
       masterInputSchema.safeParse({
         kind: "party",
         name: "Supplier Co",
-        locations: [{ id: "loc-1", title: "  ", address: "Plot 1" }],
-      }).success,
-    ).toBe(false);
-    expect(
-      masterInputSchema.safeParse({
-        kind: "party",
-        name: "Supplier Co",
-        locations: [{ id: "loc-1", title: "Office", address: "  " }],
+        locations: [{ id: "loc-1", address: "  " }],
       }).success,
     ).toBe(false);
     const dup = masterInputSchema.safeParse({
       kind: "party",
       name: "Supplier Co",
       locations: [
-        { id: "loc-1", title: "Office", address: "Plot 1" },
-        { id: "loc-2", title: "  office  ", address: "Plot 2" },
+        { id: "loc-1", address: "Plot 1" },
+        { id: "loc-2", address: "  plot 1  " },
       ],
     });
     expect(dup.success).toBe(false);
     if (!dup.success) {
-      expect(dup.error.issues[0]?.path).toEqual(["locations", 1, "title"]);
+      expect(dup.error.issues[0]?.path).toEqual(["locations", 1, "address"]);
       expect(dup.error.issues[0]?.message).toBe(
-        "Address titles must be unique.",
+        "Each address must be different.",
       );
     }
     const distinct = masterInputSchema.safeParse({
       kind: "party",
       name: "Supplier Co",
       locations: [
-        { id: "loc-1", title: "Office", address: "Plot 1" },
-        { id: "loc-2", title: "Factory", address: "Plot 2" },
+        { id: "loc-1", address: "Plot 1" },
+        { id: "loc-2", address: "Plot 2" },
       ],
     });
     expect(distinct.success).toBe(true);
@@ -270,7 +263,10 @@ describe("party address validation", () => {
       masterInputSchema.safeParse({
         kind: "party",
         name: "Supplier Co",
-        locations: [{ id: "loc-1", title: "x".repeat(121), address: "Plot 1" }],
+        locations: [
+          { id: "loc-1", address: "Plot 1, GIDC" },
+          { id: "loc-2", address: "  plot 1, gidc  " },
+        ],
       }).success,
     ).toBe(false);
   });
@@ -297,27 +293,17 @@ describe("quick-add party shortcut", () => {
     }
   });
 
-  test("a delivery address defaults title to Main when blank and keeps a supplied title", () => {
-    const untitled = quickAddPartySchema.parse({
+  test("a delivery address stores plain address text with no title", () => {
+    const body = quickAddPartySchema.parse({
       name: "Supplier Co",
       deliveryAddress: "  Warehouse 5, Ring Road  ",
     });
-    expect(untitled.deliveryAddress).toBe("Warehouse 5, Ring Road");
-    const defaultInput = quickAddPartyInput(untitled, () => "loc-1");
-    expect(defaultInput.locations).toEqual([
-      { id: "loc-1", title: "Main", address: "Warehouse 5, Ring Road" },
+    expect(body.deliveryAddress).toBe("Warehouse 5, Ring Road");
+    const input = quickAddPartyInput(body, () => "loc-1");
+    expect(input.locations).toEqual([
+      { id: "loc-1", address: "Warehouse 5, Ring Road" },
     ]);
-    expect(masterInputSchema.safeParse(defaultInput).success).toBe(true);
-
-    const titled = quickAddPartySchema.parse({
-      name: "Supplier Co",
-      deliveryAddressTitle: "  Factory  ",
-      deliveryAddress: "Plot 12, GIDC",
-    });
-    const titledInput = quickAddPartyInput(titled, () => "loc-2");
-    expect(titledInput.locations).toEqual([
-      { id: "loc-2", title: "Factory", address: "Plot 12, GIDC" },
-    ]);
+    expect(masterInputSchema.safeParse(input).success).toBe(true);
   });
 
   test("rejects a missing name and a delivery address over 1000 chars", () => {

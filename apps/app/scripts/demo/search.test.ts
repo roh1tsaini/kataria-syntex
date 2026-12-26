@@ -73,7 +73,7 @@ test("master links use the selected kind", async () => {
   }
 });
 
-test("finds job work sends and receives by number, worker and box", async () => {
+test("finds job work records by challan number, worker and lot", async () => {
   const api = createDemoApi();
   const search = async (q: string) =>
     (
@@ -87,11 +87,8 @@ test("finds job work sends and receives by number, worker and box", async () => 
       href: expect.stringContaining("/job-work?task=view:"),
     }),
   );
-  expect((await search("JWR-1")).job_work).toContainEqual(
-    expect.objectContaining({ title: "JWR-1", badge: "Received" }),
-  );
   expect((await search("Surat Dye Works")).job_work.length).toBeGreaterThan(0);
-  expect((await search("BOX-102")).job_work.length).toBeGreaterThan(0);
+  expect((await search("101")).job_work.length).toBeGreaterThan(0);
 });
 
 test("finds a challan number with its series and row box number", async () => {
@@ -490,7 +487,7 @@ test("a deleted recipe waits for its binned denier or color to be restored first
   expect(await restored.json()).toEqual({ status: "restored" });
 });
 
-test("plain box numbers stay as entered and BOX works as a custom series", async () => {
+test("BOX works as a custom challan series", async () => {
   const api = createDemoApi();
   const json = { "Content-Type": "application/json" };
   const operationHeaders = () => ({
@@ -498,46 +495,6 @@ test("plain box numbers stay as entered and BOX works as a custom series", async
     "X-Operation-Id": crypto.randomUUID(),
     "X-Operation-Created-At": new Date().toISOString(),
   });
-  const receiveBody = (boxNo: string) => ({
-    revision: null,
-    reason: "",
-    fields: {
-      companyId: "demo-company",
-      date: "2026-11-26",
-      jobWorkerId: "demo-worker",
-      jobWorkerName: "Surat Dye Works",
-      rows: [
-        {
-          key: crypto.randomUUID(),
-          boxNo,
-          lotNo: "BOX-FIRM-LOT",
-          denier: "150D/48",
-          colorId: null,
-          colorLabel: "",
-          bags: "1",
-          cones: "10",
-          grossKg: "10",
-          baseTareKg: "",
-          lessKg: null,
-          isReject: false,
-          rejectNote: "",
-        },
-      ],
-    },
-  });
-  for (const boxNo of ["", "CUSTOM-7"]) {
-    const created = await api.request("/api/job-work/receives", {
-      method: "POST",
-      headers: operationHeaders(),
-      body: JSON.stringify(receiveBody(boxNo)),
-    });
-    expect(created.status).toBe(201);
-    const { id } = (await created.json()) as { id: string };
-    const detail = (await (
-      await api.request(`/api/job-work/receives/${id}?company=demo-company`)
-    ).json()) as { record: { rows: Array<{ boxNo: string }> } };
-    expect(detail.record.rows[0]?.boxNo).toBe(boxNo);
-  }
   const customBox = await api.request("/api/challans", {
     method: "POST",
     headers: operationHeaders(),
@@ -739,7 +696,8 @@ test("packing and stock routes are gone in the demo API", async () => {
     "/api/packing?company=demo-company",
     "/api/packing/stock?company=demo-company",
     "/api/challans/stock?company=demo-company",
-    "/api/job-work/sends/stock?company=demo-company",
+    "/api/job-work/sends?company=demo-company",
+    "/api/job-work/receives?company=demo-company",
   ]) {
     const response = await api.request(path);
     expect(response.status).toBe(404);
