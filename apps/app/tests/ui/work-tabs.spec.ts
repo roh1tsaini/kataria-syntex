@@ -451,6 +451,17 @@ for (const theme of ["light", "dark"] as const) {
       has: page.getByRole("tab", { name: "Home", exact: true }),
     });
     const lifted = strip.locator('.work-tab[data-dragging="true"]');
+    // A new tab grows into the strip, so its resting place is read afterwards.
+    await expect
+      .poll(() =>
+        strip.evaluate(
+          (element) =>
+            !element
+              .getAnimations({ subtree: true })
+              .some((animation) => animation.playState === "running"),
+        ),
+      )
+      .toBe(true);
     const initial = await realTab.boundingBox();
     const home = await homeTab.boundingBox();
     if (!initial || !home)
