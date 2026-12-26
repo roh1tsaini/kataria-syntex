@@ -54,7 +54,6 @@ test("a cut-off filter submenu scrolls inside the popup with no fade or shadow",
   await page.goto("/orders");
   await expect(page.locator(".app-shell-root")).toBeVisible();
 
-  await page.getByRole("button", { name: "Filters" }).first().click();
   await openRegisterFilterChoice(page, "Party");
   const popup = page.locator(".register-filter-submenu:visible").first();
   await expect(popup).toBeVisible();

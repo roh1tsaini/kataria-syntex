@@ -110,29 +110,33 @@ export function FieldActionSheet({
   }, [parent, id]);
 
   // Base UI only manages focus for its own popup; a choice shown inside the
-  // outer island moves focus itself once it is visible.
+  // outer island moves focus itself as soon as the parent unhides the choice
+  // slot, so a key pressed immediately after opening never hits document.body.
+  const initialFocusRef = useRef(initialFocus);
+  initialFocusRef.current = initialFocus;
+  const isActiveChoice = Boolean(
+    nested && choiceRoot && parent?.activeId === id,
+  );
   useLayoutEffect(() => {
-    if (!nested || !choiceRoot) return;
-    const frame = requestAnimationFrame(() => {
-      if (choiceRoot.contains(document.activeElement)) return;
-      const target =
-        typeof initialFocus === "function"
-          ? initialFocus("")
-          : typeof initialFocus === "object"
-            ? initialFocus.current
-            : initialFocus;
-      if (target === false) return;
-      const element =
-        target instanceof HTMLElement
-          ? target
-          : choiceRoot.querySelector<HTMLElement>(
-              'input:not([type="hidden"]):not(:disabled), [role="option"]:not([aria-disabled="true"]), button:not(:disabled), [tabindex]:not([tabindex="-1"])',
-            );
-      element?.focus({ preventScroll: true });
-      element?.scrollIntoView({ block: "nearest", behavior: "instant" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [nested, choiceRoot, initialFocus]);
+    if (!isActiveChoice || !choiceRoot) return;
+    if (choiceRoot.contains(document.activeElement)) return;
+    const initial = initialFocusRef.current;
+    const target =
+      typeof initial === "function"
+        ? initial("")
+        : typeof initial === "object"
+          ? initial.current
+          : initial;
+    if (target === false) return;
+    const element =
+      target instanceof HTMLElement
+        ? target
+        : choiceRoot.querySelector<HTMLElement>(
+            'input:not([type="hidden"]):not(:disabled), [role="option"]:not([aria-disabled="true"]), button:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          );
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [isActiveChoice, choiceRoot]);
 
   useLayoutEffect(() => {
     if (nested) return;

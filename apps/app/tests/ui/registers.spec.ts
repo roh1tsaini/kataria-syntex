@@ -244,7 +244,6 @@ test("wide submenus clear the parent on right, left and bottom", async ({
   const openJobWorker = async (width: number, height: number) => {
     await page.setViewportSize({ width, height });
     await page.goto("/job-work");
-    await filterTrigger(page).click();
     const submenu = await openRegisterFilterChoice(page, "Job worker");
     await expect(submenu).toBeVisible();
   };
@@ -294,7 +293,6 @@ test("wide submenus clear the parent on right, left and bottom", async ({
     button.style.top = "318px";
     button.style.zIndex = "45";
   });
-  await filterTrigger(page).click();
   const submenu = await openRegisterFilterChoice(page, "Job worker");
   await expect(submenu).toBeVisible();
   await checkPlacement({ width: 1280, height: 720 }, "left");
@@ -315,7 +313,6 @@ test("wide submenus clear the parent on right, left and bottom", async ({
     button.style.top = "318px";
     button.style.zIndex = "45";
   });
-  await filterTrigger(page).click();
   const bottomSubmenu = await openRegisterFilterChoice(page, "Job worker");
   await expect(bottomSubmenu).toBeVisible();
   await checkPlacement({ width: 768, height: 1024 }, "bottom");
@@ -326,11 +323,9 @@ test("wide date submenus apply and clear inclusive custom ranges", async ({
 }) => {
   test.skip(isPhoneViewport(page), "Phone keeps its existing date fields");
   await page.goto("/challans");
-  await filterTrigger(page).click();
   await choose(page, "Challan date", "Custom range…");
   await closeFilters(page);
   await expect(filterTrigger(page)).toBeVisible();
-  await filterTrigger(page).click();
   await choose(page, "Challan date", "Custom range…");
   await page.getByLabel("From date", { exact: true }).fill("01/01/2026");
   await page.getByLabel("To date", { exact: true }).fill("31/12/2026");

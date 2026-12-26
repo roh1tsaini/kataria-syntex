@@ -111,6 +111,10 @@ async function settledFloatingState(page: Page): Promise<FloatingState> {
         return (
           parseFloat(style.opacity) >= 0.99 &&
           style.transform === "none" &&
+          (style.scale === "none" || style.scale === "1") &&
+          !button
+            .getAnimations()
+            .some((animation) => animation.playState === "running") &&
           button.getBoundingClientRect().height > 0
         );
       }),
@@ -626,7 +630,7 @@ test.describe("phone floating primary action", () => {
       page.getByText("No challans yet", { exact: true }),
     ).toBeVisible();
     await expect(foldHost).not.toHaveAttribute("data-scroll-direction", "down");
-    const reset = await floatingState(page);
+    const reset = await settledFloatingState(page);
     await expectRestingAction(page, reset, "New challan");
 
     // A route change re-runs the fold effect, so the next page's own action

@@ -41,9 +41,12 @@ export async function openRegisterFilterChoice(
       if (!(await trigger.count()))
         throw new Error(`Could not find the Filters button for ${field}`);
       // The register disables its filter trigger while it loads, so the click
-      // is only sent once the control answers.
+      // is only sent once the control answers. If a caller already clicked the
+      // lazy-loaded trigger, wait for its menu instead of toggling it shut.
       await expect(trigger).toBeEnabled();
-      await trigger.click();
+      if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+        await trigger.click();
+      }
       await expect(menu).toBeVisible();
     }
     if (!(await parent.count())) continue;
@@ -51,7 +54,7 @@ export async function openRegisterFilterChoice(
     await parent.focus(steps);
     await parent.press("ArrowRight", steps);
     if (
-      (await parent.getAttribute("aria-expanded")) === "true" &&
+      (await parent.getAttribute("aria-expanded", steps)) === "true" &&
       (await submenu.isVisible())
     ) {
       return submenu;

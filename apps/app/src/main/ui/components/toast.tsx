@@ -370,7 +370,6 @@ export const Toaster = memo(function Toaster() {
   const [touched, setTouched] = useState(0);
   const regionRef = useRef<HTMLElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
-  const stackBounds = useRef<DOMRect | null>(null);
   const lastMotionKey = useRef<string | null>(null);
   const slots = useRef(new Map<ToastId, HTMLLIElement>());
   const tops = useRef(new Map<ToastId, number>());
@@ -382,8 +381,9 @@ export const Toaster = memo(function Toaster() {
   );
   // A tap's compatibility mouse events arrive right after its touchend. An
   // emulated mouseenter there would expand the deck on hover and swap the
-  // footer button under the tap, so the tap folds instead of opening.
-  const lastTouchEndRef = useRef(0);
+  // footer button under the tap, so the tap folds instead of opening. No touch
+  // yet is never "recent": the page clock itself starts near zero.
+  const lastTouchEndRef = useRef(Number.NEGATIVE_INFINITY);
   // Whether the pointer is over the stack right now. The notices take no
   // pointer events, so this is read from the window instead of from `:hover`.
   const hoverInside = useRef(false);
@@ -450,33 +450,15 @@ export const Toaster = memo(function Toaster() {
   );
   // The stack's cards pass the pointer through to the page, so a mouse never
   // enters them and `pointerenter` never arrives. The same hold is read from
-  // the window against the stack's cached box, which is the one thing a
-  // pass-through notice still knows about the pointer.
+  // the window against the stack's live box, which is the one thing a
+  // pass-through notice still knows about the pointer. Attached in layout so
+  // a pointer move right after a notice mounts is never missed.
   useLayoutEffect(() => {
-    const stack = stackRef.current;
-    if (!stack) {
-      stackBounds.current = null;
-      return;
-    }
-    const update = () => {
-      stackBounds.current = stack.getBoundingClientRect();
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(stack);
-    window.addEventListener("resize", update);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-      stackBounds.current = null;
-    };
-  }, [items, expanded, docked]);
-  useEffect(() => {
     if (items.length === 0) return;
     const over = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return false;
       if (performance.now() - lastTouchEndRef.current < 600) return false;
-      const rect = stackBounds.current;
+      const rect = stackRef.current?.getBoundingClientRect();
       if (!rect) return false;
       return (
         event.clientX >= rect.left &&

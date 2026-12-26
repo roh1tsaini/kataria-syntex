@@ -2234,6 +2234,19 @@ test("wide shell keeps balanced proportions and moves the sidebar without a jump
     .click();
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(settings).toBeVisible();
+  await expect
+    .poll(() =>
+      settings.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return (
+          style.transform === "none" &&
+          !element
+            .getAnimations()
+            .some((animation) => animation.playState === "running")
+        );
+      }),
+    )
+    .toBe(true);
   const settingsItem = settings
     .locator(".settings-dialog-navigation .settings-nav-item")
     .first();
@@ -2542,8 +2555,13 @@ test("a settled phone drawer dims the peeking page with a flat tint and no blur"
 
   // A closed drawer keeps no filter alive and dims the whole column.
   await expect(pageColumn).toHaveCSS("transform", "none");
-  await expect.poll(async () => (await scrim()).blur).toBe("none");
+  // The boot skeleton draws its own page column, so wait for the real shell.
+  await expect(
+    page.locator('.mobile-search-circle[aria-label="Search"]:not(:disabled)'),
+  ).toBeVisible();
+  await expect.poll(async () => (await scrim()).right).toBe(0);
   const closed = await scrim();
+  expect(closed.blur).toBe("none");
   expect(closed.opacity).toBe(0);
   expect(closed.right).toBe(0);
   expect(closed.width).toBe(closed.columnWidth);

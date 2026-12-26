@@ -770,6 +770,14 @@ test("a phone page action floats beside the More circle on the content's right e
               const more = host?.querySelector(".more-menu-fab");
               const capsule = host?.querySelector(".page-primary-action");
               if (!more || !capsule) return 999;
+              const settled =
+                !more
+                  .getAnimations()
+                  .some((animation) => animation.playState === "running") &&
+                !capsule
+                  .getAnimations()
+                  .some((animation) => animation.playState === "running");
+              if (!settled) return 999;
               return Math.abs(
                 capsule.getBoundingClientRect().x -
                   more.getBoundingClientRect().right -

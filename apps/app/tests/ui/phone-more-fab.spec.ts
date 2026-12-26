@@ -395,7 +395,7 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
     page.getByRole("button", { name: "New order", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".shell-tab-pane")).toHaveCount(1);
-  const scrolled = await page.evaluate(() => {
+  const scrolled = await page.evaluate(async () => {
     const root = document.querySelector<HTMLElement>(".app-shell-root");
     const column = document.querySelector<HTMLElement>(".app-shell-col");
     const main = document.querySelector<HTMLElement>(".shell-main");
@@ -406,7 +406,11 @@ test("wide to phone resize keeps the shell and page mounted and the drawer works
     root.dataset.probeRoot = "keep";
     column.dataset.probeColumn = "keep";
     main.dataset.probeMain = "keep";
+    const recorded = new Promise<void>((resolve) => {
+      pane.addEventListener("scroll", () => resolve(), { once: true });
+    });
     pane.scrollTop = 120;
+    if (pane.scrollTop > 0) await recorded;
     return pane.scrollTop;
   });
   expect(scrolled, "the wide register scrolls").toBeGreaterThan(0);
