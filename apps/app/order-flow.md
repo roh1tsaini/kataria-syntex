@@ -1,6 +1,6 @@
 # Order flow plan
 
-The new plan for Order, Job Work and Delivery, from Rohit's answers on 2026-12-26. It wins over older notes on these topics. Nothing here is built yet.
+The new plan for Order, Job Work and Delivery, from Rohit's answers on 2026-12-26. It wins over older notes on these topics. Rohit asked to start building on 2026-12-26.
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,7 @@ flowchart LR
 - Each color batch gets its own lot number, so a challan with Red and Black has two lots. The number goes up by one and is suggested or filled in by the app.
 - Each row is one box, weighed on its own. Box numbers go up by one and never restart on a new challan.
 - One lot number stays with the batch the whole way: sent to the job worker, returned and delivered.
-- Job Work and Delivery share the same numbering.
+- Only the lot number is shared. Job Work Challan numbers, Delivery Challan numbers and box numbers are each their own count.
 
 ### Seeing the whole flow
 
@@ -77,8 +77,9 @@ flowchart LR
 
 ### Parties
 
-- A party can have many delivery addresses, such as an office, a factory and other places. Two or three related companies can sit under one party this way.
-- Each delivery address has a name and the full address.
+- A party can have many delivery addresses, such as an office, a factory and other places. Each company is its own party.
+- Each address has only a title and the address. The party has no other address, city or state fields.
+- The address chosen on a document is the one printed on it.
 
 ### Whole app
 
@@ -98,8 +99,10 @@ flowchart LR
 - **Making a Job Work Challan:** tick order rows, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones and tare.
 - **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot. A reject can be removed from the list, for example when sold as scrap.
 
-## Open questions
+## Build order
 
-- Fields and screens are agreed one at a time, starting with the order form. No building before that.
-- Does sharing the numbering cover only lots and boxes, or the challan numbers too?
-- Which name and GSTIN print on a challan sent to a related company under a party?
+1. Parties with titled addresses, and the new order form.
+2. Job Work: send by lot and box, mark returned, rejects and re-dyeing. Order progress for each row.
+3. Orders row by row, with actions on a row and on ticked rows.
+4. Delivery Challan from returned lots, and finishing order rows.
+5. Tracker, then remove Match & Analysis.
