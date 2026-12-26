@@ -555,9 +555,11 @@ const ChallanTableList = memo(function ChallanTableList({
                         <span className="record-id">{row.challanNo}</span> ·{" "}
                         {row.partyName}
                       </button>
-                      {row.deliveryLocationLabel && (
+                      {(row.deliveryLocationTitle ||
+                        row.deliveryLocationLabel) && (
                         <div className="table-secondary">
-                          {row.deliveryLocationLabel}
+                          {row.deliveryLocationTitle ||
+                            row.deliveryLocationLabel}
                         </div>
                       )}
                     </div>

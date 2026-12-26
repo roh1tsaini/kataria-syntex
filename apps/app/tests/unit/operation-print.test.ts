@@ -46,12 +46,11 @@ const party: MasterRecord = {
   kind: "party",
   id: "p1",
   name: "SHRI RAM EMBROIDERY",
-  address: "Ludhiana",
   gstin: "03ABCDE1234F1Z5",
   mobile: "98140 00000",
-  locations: [{ id: "loc1", address: "Focal Point, Ludhiana" }],
-  city: "",
-  state: "",
+  locations: [
+    { id: "loc1", title: "Factory", address: "Focal Point, Ludhiana" },
+  ],
 };
 
 const color: MasterRecord = {
@@ -160,13 +159,11 @@ describe("delivery challan", () => {
     expect(view.firm.gstin).toBe("24ABCDE1234F1Z5");
     expect(view.party).toMatchObject({
       name: "SHRI RAM EMBROIDERY",
-      address: "Ludhiana",
+      address: "Focal Point, Ludhiana",
       mobile: "98140 00000",
       gstin: "03ABCDE1234F1Z5",
     });
-    expect(view.deliveryAt).toEqual({
-      address: "Focal Point, Ludhiana",
-    });
+    expect("deliveryAt" in view).toBe(false);
     expect(view.copies).toEqual(["Original", "Duplicate", "Triplicate"]);
     expect(view.rows[0]).toMatchObject({
       boxNo: "1596",
@@ -232,30 +229,31 @@ describe("delivery challan", () => {
     expect(html).toContain('class="party-name"');
   });
 
-  test("prints the delivery address directly, with the saved label as fallback", () => {
+  test("prints one chosen address under the party name without Delivery At", () => {
     const matched = deliveryChallanView(challan(), sources);
-    expect(matched.deliveryAt).toEqual({ address: "Focal Point, Ludhiana" });
+    expect(matched.party.address).toBe("Focal Point, Ludhiana");
     const html = deliveryChallanHtml(matched);
-    expect(html).toContain("Delivery At:");
-    expect(html).toContain("Focal Point, Ludhiana");
+    expect(html).not.toContain("Delivery At");
+    expect(html).not.toContain('class="delivery-at"');
+    expect(html).toContain(
+      '<p class="party-address">Focal Point, Ludhiana</p>',
+    );
+    expect(html.split("Focal Point, Ludhiana")).toHaveLength(3); // Original + Duplicate
+
     const removed = deliveryChallanView(
       challan({ deliveryLocationId: "deleted-loc" }),
       sources,
     );
-    expect(removed.deliveryAt).toEqual({ address: "Focal Point, Ludhiana" });
+    expect(removed.party.address).toBe("Focal Point, Ludhiana");
+
     const none = deliveryChallanView(
       challan({ deliveryLocationId: null, deliveryLocationLabel: "" }),
       sources,
     );
-    expect(none.deliveryAt).toBeNull();
-    const blankLabel = deliveryChallanView(
-      challan({ deliveryLocationId: null, deliveryLocationLabel: "   " }),
-      sources,
-    );
-    const blankHtml = deliveryChallanHtml(blankLabel);
-    expect(blankHtml).not.toContain("Delivery At");
-    expect(blankHtml).not.toContain('class="delivery-at"');
-    expect(blankHtml).not.toContain("> -<");
+    expect(none.party.address).toBe("");
+    const noneHtml = deliveryChallanHtml(none);
+    expect(noneHtml).not.toContain("Delivery At");
+    expect(noneHtml).not.toContain('class="party-address"');
   });
 
   test("prints the real column words and totals stack", () => {

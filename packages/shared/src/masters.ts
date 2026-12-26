@@ -88,26 +88,46 @@ export const companySchema = object({
       "Enter a 10-character PAN.",
     ),
 });
+export const partyLocationSchema = object({
+  id: string().trim().min(1).max(36),
+  title: string().trim().min(1, "Enter an address title.").max(120),
+  address: string().trim().min(1, "Enter an address.").max(1000),
+});
+export type PartyLocation = ZodInfer<typeof partyLocationSchema>;
+
 const partySchema = object({
   kind: literal("party"),
   name,
-  address: optionalText(1000),
   gstin,
   mobile,
-  locations: array(
-    object({
-      id: string().trim().min(1).max(36),
-      address: string().trim().min(1, "Enter a delivery address.").max(1000),
-    }),
-  )
+  locations: array(partyLocationSchema)
     .max(50)
     .default([])
-    .refine(
-      (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
-      "Each location must be separate.",
-    ),
-  city: optionalText(60),
-  state: optionalText(60),
+    .superRefine((rows, ctx) => {
+      const seenIds = new Set<string>();
+      const seenTitles = new Map<string, number>();
+      rows.forEach((row, index) => {
+        if (seenIds.has(row.id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "id"],
+            message: "Each address must be separate.",
+          });
+        }
+        seenIds.add(row.id);
+        const key = row.title.trim().toLowerCase();
+        if (!key) return;
+        if (seenTitles.has(key)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "title"],
+            message: "Address titles must be unique.",
+          });
+        } else {
+          seenTitles.set(key, index);
+        }
+      });
+    }),
 });
 export const colorMasterInputSchema = object({
   kind: literal("color"),
@@ -144,29 +164,31 @@ export type PartyMasterInput = ZodInfer<typeof partySchema>;
 
 /**
  * Quick-add Party creation from a shared entry picker: a name plus an
- * optional first delivery address. Empty or omitted keeps a zero-location
- * party; the general address field is never touched.
+ * optional first address with its title. When an address is provided without
+ * a title, the title defaults to "Main".
  */
 export const quickAddPartySchema = object({
   name,
+  deliveryAddressTitle: optionalText(120),
   deliveryAddress: optionalText(1000),
 });
 export type QuickAddPartyBody = ZodInfer<typeof quickAddPartySchema>;
 
 /**
- * Builds the Party input for a quick-add. A nonblank delivery address becomes
- * the party's only location, created inside the same save as the party
- * itself; `newLocationId` supplies that location's id.
+ * Builds the Party input for a quick-add. A nonblank address becomes the
+ * party's only address, created inside the same save as the party itself;
+ * `newLocationId` supplies that address's id.
  */
 export function quickAddPartyInput(
   body: QuickAddPartyBody,
   newLocationId: () => string,
 ): PartyMasterInput {
   const address = body.deliveryAddress;
+  const title = body.deliveryAddressTitle || "Main";
   return partySchema.parse({
     kind: "party",
     name: body.name,
-    locations: address ? [{ id: newLocationId(), address }] : [],
+    locations: address ? [{ id: newLocationId(), title, address }] : [],
   });
 }
 export function newMaster(kind: MasterKind): MasterInput {

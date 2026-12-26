@@ -96,12 +96,7 @@ async function queryOrdersLane(
             .where(
               and(
                 eq(orderLines.orderId, orders.id),
-                containsWord(
-                  word,
-                  orderLines.denier,
-                  orderLines.notes,
-                  colors.name,
-                ),
+                containsWord(word, orderLines.denier, colors.name),
               ),
             ),
         ),

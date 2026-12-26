@@ -1,68 +1,64 @@
 import { useMemo } from "react";
-import { Field, FieldLabel } from "@/ui/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/ui/components/ui/select";
+import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 
 export const NONE_LOCATION = "__none__";
 
+export type AddressOption = {
+  id: string;
+  title: string;
+  address: string;
+};
+
 /**
- * Delivery address for a party or job worker: the party's own address or one
- * of its saved delivery locations. It sits beside the party picker and stays
- * disabled until a party is chosen.
+ * Address picker for a party or job worker: shows saved address titles with
+ * the full address as secondary text. Sits beside the party picker and stays
+ * disabled until a party with saved addresses is chosen.
  */
 export function DeliveryAddressField({
-  labelId,
+  label = "Address",
   partyId,
   locations,
   value,
   onChange,
   disabled = false,
+  loading = false,
   placeholder = "Choose party first",
 }: {
-  labelId: string;
+  label?: string;
   partyId: string | null;
-  locations: readonly { id: string; address: string }[];
-  value: string;
-  onChange: (value: string) => void;
+  locations: readonly AddressOption[];
+  value: string | null;
+  onChange: (value: string | null) => void;
   disabled?: boolean;
+  loading?: boolean;
   placeholder?: string;
 }) {
-  const items = useMemo(
-    () => [
-      { value: NONE_LOCATION, label: "Use party address" },
-      ...locations.map((location) => ({
-        value: location.id,
-        label: location.address,
+  const options = useMemo<PickerOption[]>(
+    () =>
+      locations.map((location) => ({
+        id: location.id,
+        name: location.title,
+        description: location.address,
       })),
-    ],
     [locations],
   );
+  const resolvedPlaceholder = !partyId
+    ? placeholder
+    : loading && options.length === 0
+      ? "Loading addresses…"
+      : options.length === 0
+        ? "No saved addresses"
+        : "None";
   return (
-    <Field>
-      <FieldLabel id={labelId}>Delivery address</FieldLabel>
-      <Select
-        items={items}
-        value={partyId ? value : ""}
-        disabled={disabled || !partyId}
-        onValueChange={(next) => onChange(next ?? NONE_LOCATION)}
-        sheetTitle="Delivery address"
-      >
-        <SelectTrigger aria-labelledby={labelId} layout="field">
-          <SelectValue className="min-w-0 truncate" placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+    <PickerField
+      label={label}
+      value={partyId ? value : null}
+      options={options}
+      placeholder={resolvedPlaceholder}
+      optional={options.length > 0}
+      clearLabel="None"
+      disabled={disabled || !partyId || options.length === 0}
+      onChange={onChange}
+    />
   );
 }

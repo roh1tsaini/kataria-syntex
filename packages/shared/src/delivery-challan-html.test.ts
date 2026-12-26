@@ -25,7 +25,6 @@ const view: DeliveryChallanView = {
     mobile: "+91 90000 00000",
     gstin: "24AAAAA0000A1Z5",
   },
-  deliveryAt: null,
   remarks: "Handle with care",
   rows: [
     {
@@ -158,20 +157,19 @@ describe("delivery challan document", () => {
     expect(html.split("Terms-end")).toHaveLength(3);
   });
 
-  test("omits Delivery At without a dash when its address is blank", () => {
-    const html = deliveryChallanHtml({
-      ...view,
-      deliveryAt: { address: "   " },
-    });
+  test("prints one party address under the party name with no Delivery At block", () => {
+    const html = deliveryChallanHtml(view);
     expect(html).not.toContain("Delivery At");
     expect(html).not.toContain('class="delivery-at"');
-    expect(html).not.toContain("> -<");
-    expect(
-      challanRowSpaceMm({
-        ...view,
-        deliveryAt: { address: "   " },
-      }),
-    ).toBe(challanRowSpaceMm({ ...view, deliveryAt: null }));
+    expect(html).toContain('<p class="party-address">Plot 4, Sachin</p>');
+    expect(html.split("Plot 4, Sachin")).toHaveLength(3); // Original + Duplicate
+
+    const blankHtml = deliveryChallanHtml({
+      ...view,
+      party: { ...view.party, address: "   " },
+    });
+    expect(blankHtml).not.toContain('class="party-address"');
+    expect(blankHtml).not.toContain("Delivery At");
   });
 
   test("removes old reference fields from Delivery Challan output", () => {

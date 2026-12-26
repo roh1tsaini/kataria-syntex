@@ -18,7 +18,6 @@ const line = {
   jobWorkerId: null,
   targetKg: null,
   targetCones: null,
-  notes: null,
 };
 const order = {
   date: "2026-01-02",
@@ -162,5 +161,11 @@ describe("orders", () => {
     expect(
       findDuplicateOrderMatches([{ denier: "30d", colorId: null }], matches),
     ).toEqual([matches[0]]);
+  });
+  test("rejects per-row notes on order line input", () => {
+    expect(
+      orderLineInputSchema.safeParse({ ...line, notes: "no row notes" })
+        .success,
+    ).toBe(false);
   });
 });

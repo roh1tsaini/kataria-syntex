@@ -10,8 +10,12 @@ test("wide Order items table shows units in headings and aligns every control", 
   const table = page.locator(".order-entry-table");
   await expect(table).toBeVisible();
   const headers = table.locator("thead th:visible");
-  await expect(headers.nth(4)).toHaveText("Target weight (kg)");
-  await expect(headers.nth(5)).toHaveText("Target cones");
+  await expect(headers.nth(3)).toHaveText("Cones");
+  await expect(headers.nth(4)).toHaveText("Rough weight (kg)");
+  await expect(headers.nth(5)).toHaveText("Job worker");
+  await expect(
+    table.getByRole("columnheader", { name: "Item note" }),
+  ).toHaveCount(0);
   const unitSuffixes = await table
     .locator("tbody [data-slot='input-group-addon']")
     .evaluateAll((addons) =>
@@ -38,8 +42,8 @@ test("wide Order items table shows units in headings and aligns every control", 
   });
   expect(geometry.cellLefts).toEqual(geometry.headerLefts);
   expect(geometry.scroll).toBeLessThanOrEqual(geometry.wrap + 1);
-  await expect(page.getByLabel("Target weight")).toHaveValue("");
-  await expect(page.getByLabel("Target cones")).toHaveValue("");
+  await expect(page.getByLabel("Cones")).toHaveValue("");
+  await expect(page.getByLabel("Rough weight")).toHaveValue("");
 });
 
 test("wide Challan items table keeps units in headings and fits its frame", async ({

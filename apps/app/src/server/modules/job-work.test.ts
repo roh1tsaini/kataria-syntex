@@ -1382,7 +1382,12 @@ describe("job work saves", () => {
 
   test("a send and a receive save the job worker's delivery address from the saved location", async () => {
     const locations = [
-      { id: "loc-1", party_id: "worker-1", address: "Unit 1, GIDC" },
+      {
+        id: "loc-1",
+        party_id: "worker-1",
+        title: "Unit 1",
+        address: "Unit 1, GIDC",
+      },
     ];
     const sendInput = jobWorkSendSaveSchema.parse({
       revision: null,

@@ -171,10 +171,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page
           .getByRole("combobox", { name: "Search color", exact: true })
           .fill("Undyed");
-        await page
-          .getByRole("option", { name: "Undyed / Raw", exact: true })
-          .click();
-        await expect(color).toContainText("Undyed / Raw");
+        await page.getByRole("option", { name: "Undyed", exact: true }).click();
+        await expect(color).toContainText("Undyed");
         return;
       }
 
@@ -201,10 +199,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(color).toHaveValue("Maroon");
 
       await color.fill("Undyed");
-      await page
-        .getByRole("option", { name: "Undyed / Raw", exact: true })
-        .click();
-      await expect(color).toHaveValue("Undyed / Raw");
+      await page.getByRole("option", { name: "Undyed", exact: true }).click();
+      await expect(color).toHaveValue("Undyed");
     });
   });
 }

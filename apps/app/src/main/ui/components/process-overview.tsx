@@ -194,11 +194,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       extra: [
         formatOrderNumber(order.number),
         order.notes,
-        ...order.lines.flatMap((item) => [
-          item.denier,
-          item.colorName,
-          item.notes,
-        ]),
+        ...order.lines.flatMap((item) => [item.denier, item.colorName]),
       ],
     };
   }

@@ -147,6 +147,7 @@ export function operationSearchWord(kind: OperationKind, word: string) {
       sql`json_unquote(json_extract(${operationRecords.data}, '$.challanNo'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.partyName'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationTitle'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.customHeading'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
@@ -164,6 +165,7 @@ export function operationSearchWord(kind: OperationKind, word: string) {
       sql`json_unquote(json_extract(${operationRecords.data}, '$.financialYear'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
+      sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationTitle'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
       sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
       sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
@@ -180,6 +182,7 @@ export function operationSearchWord(kind: OperationKind, word: string) {
     sql`json_unquote(json_extract(${operationRecords.data}, '$.jobWorkerName'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.workerChallanNo'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.orderNo'))`,
+    sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationTitle'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.deliveryLocationLabel'))`,
     sql`json_unquote(json_extract(${operationRecords.data}, '$.remarks'))`,
     sql`cast(json_extract(${operationRecords.data}, '$.rows[*].lotNo') as char)`,
@@ -1201,7 +1204,11 @@ async function validateChallanReferences(
     ChallanSave["fields"],
     "partyId" | "deliveryLocationId" | "rows"
   >,
-  options: ReferenceOptions = {},
+  options: ReferenceOptions & {
+    allowMissingLocation?: boolean;
+    fallbackLocationTitle?: string;
+    fallbackLocationLabel?: string;
+  } = {},
 ) {
   const colorIds = fields.rows.flatMap((row) =>
     row.colorId ? [row.colorId] : [],
@@ -1229,15 +1236,21 @@ async function validateChallanReferences(
   const party = partyById.get(fields.partyId);
   if (!party) throw new RegisterError("invalid_request", 400);
 
-  const deliveryLocationLabel = await validateDeliveryLocation(
+  const location = await validateDeliveryLocation(
     tx,
     fields.partyId,
     fields.deliveryLocationId,
+    {
+      allowMissing: options.allowMissingLocation,
+      fallbackTitle: options.fallbackLocationTitle,
+      fallbackLabel: options.fallbackLocationLabel,
+    },
   );
 
   return {
     partyName: party.name,
-    deliveryLocationLabel,
+    deliveryLocationTitle: location.title,
+    deliveryLocationLabel: location.address,
   };
 }
 
@@ -1304,6 +1317,13 @@ export function saveOperationRecord(
           assertSeriesCodeAvailable(fields.seriesCode, old?.seriesCode);
           const resolved = await validateChallanReferences(tx, fields, {
             allowDeletedParty: old?.partyId === fields.partyId,
+            allowMissingLocation:
+              old !== null &&
+              old.partyId === fields.partyId &&
+              fields.deliveryLocationId !== null &&
+              old.deliveryLocationId === fields.deliveryLocationId,
+            fallbackLocationTitle: old?.deliveryLocationTitle,
+            fallbackLocationLabel: old?.deliveryLocationLabel,
             allowedDeletedColorIds: old
               ? new Set(
                   old.rows.flatMap((row) => (row.colorId ? [row.colorId] : [])),
@@ -1379,10 +1399,19 @@ export function saveOperationRecord(
             fields.jobWorkerId,
             { allowDeleted: old?.jobWorkerId === fields.jobWorkerId },
           );
-          const deliveryLocationLabel = await validateDeliveryLocation(
+          const location = await validateDeliveryLocation(
             tx,
             fields.jobWorkerId,
             fields.deliveryLocationId,
+            {
+              allowMissing:
+                old !== null &&
+                old.jobWorkerId === fields.jobWorkerId &&
+                fields.deliveryLocationId !== null &&
+                old.deliveryLocationId === fields.deliveryLocationId,
+              fallbackTitle: old?.deliveryLocationTitle,
+              fallbackLabel: old?.deliveryLocationLabel,
+            },
           );
           const orderNo = fields.orderId
             ? await validateOrderReference(tx, company, fields.orderId)
@@ -1430,7 +1459,8 @@ export function saveOperationRecord(
               fields: {
                 ...fields,
                 jobWorkerName,
-                deliveryLocationLabel,
+                deliveryLocationTitle: location.title,
+                deliveryLocationLabel: location.address,
                 orderNo,
               },
             },
@@ -1464,10 +1494,19 @@ export function saveOperationRecord(
             fields.jobWorkerId,
             { allowDeleted: old?.jobWorkerId === fields.jobWorkerId },
           );
-          const deliveryLocationLabel = await validateDeliveryLocation(
+          const location = await validateDeliveryLocation(
             tx,
             fields.jobWorkerId,
             fields.deliveryLocationId,
+            {
+              allowMissing:
+                old !== null &&
+                old.jobWorkerId === fields.jobWorkerId &&
+                fields.deliveryLocationId !== null &&
+                old.deliveryLocationId === fields.deliveryLocationId,
+              fallbackTitle: old?.deliveryLocationTitle,
+              fallbackLabel: old?.deliveryLocationLabel,
+            },
           );
           const orderNo = fields.orderId
             ? await validateOrderReference(tx, company, fields.orderId)
@@ -1515,7 +1554,8 @@ export function saveOperationRecord(
               fields: {
                 ...fields,
                 jobWorkerName,
-                deliveryLocationLabel,
+                deliveryLocationTitle: location.title,
+                deliveryLocationLabel: location.address,
                 orderNo,
                 sendLinks: linkedSends.map((send) => ({
                   sendId: send.id,
@@ -1627,6 +1667,9 @@ export function changeOperationDeletion(
       const resolved = await validateChallanReferences(tx, previous, {
         allowDeletedParty: true,
         allowDeletedColors: true,
+        allowMissingLocation: true,
+        fallbackLocationTitle: previous.deliveryLocationTitle,
+        fallbackLocationLabel: previous.deliveryLocationLabel,
       });
       record = {
         ...previous,
@@ -1638,11 +1681,15 @@ export function changeOperationDeletion(
       const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId, {
         allowDeleted: true,
       });
-      const deliveryLocationLabel = await validateDeliveryLocation(
+      const location = await validateDeliveryLocation(
         tx,
         previous.jobWorkerId,
         previous.deliveryLocationId,
-        { allowMissing: true, fallbackLabel: previous.deliveryLocationLabel },
+        {
+          allowMissing: true,
+          fallbackTitle: previous.deliveryLocationTitle,
+          fallbackLabel: previous.deliveryLocationLabel,
+        },
       );
       const orderNo = previous.orderId
         ? await validateOrderReference(tx, company, previous.orderId)
@@ -1650,7 +1697,8 @@ export function changeOperationDeletion(
       record = {
         ...previous,
         jobWorkerName,
-        deliveryLocationLabel,
+        deliveryLocationTitle: location.title,
+        deliveryLocationLabel: location.address,
         orderNo,
         revision: previous.revision + 1,
         updatedAt: now,
@@ -1667,11 +1715,15 @@ export function changeOperationDeletion(
       const jobWorkerName = await validateJobWorker(tx, previous.jobWorkerId, {
         allowDeleted: true,
       });
-      const deliveryLocationLabel = await validateDeliveryLocation(
+      const location = await validateDeliveryLocation(
         tx,
         previous.jobWorkerId,
         previous.deliveryLocationId,
-        { allowMissing: true, fallbackLabel: previous.deliveryLocationLabel },
+        {
+          allowMissing: true,
+          fallbackTitle: previous.deliveryLocationTitle,
+          fallbackLabel: previous.deliveryLocationLabel,
+        },
       );
       const orderNo = previous.orderId
         ? await validateOrderReference(tx, company, previous.orderId)
@@ -1679,7 +1731,8 @@ export function changeOperationDeletion(
       record = {
         ...previous,
         jobWorkerName,
-        deliveryLocationLabel,
+        deliveryLocationTitle: location.title,
+        deliveryLocationLabel: location.address,
         orderNo,
         sendLinks: sends.map((send) => ({
           sendId: send.id,

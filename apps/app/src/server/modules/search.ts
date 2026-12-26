@@ -22,6 +22,7 @@ import type { OrderStatus } from "@kataria-syntex/shared/orders-core";
 import {
   colors,
   companies,
+  locations,
   operationRecords,
   parties,
   qualities,
@@ -277,6 +278,7 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                   like(recordField("$.seriesCode")),
                   like(recordField("$.financialYear")),
                   like(recordField("$.partyName")),
+                  like(recordField("$.deliveryLocationTitle")),
                   like(recordField("$.deliveryLocationLabel")),
                   like(recordField("$.customHeading")),
                   like(recordField("$.remarks")),
@@ -327,8 +329,22 @@ export async function searchWorkspaceData(db: Database, query: Query) {
                 ...queryWords.map((word) =>
                   or(
                     wordLike(parties.name, word),
-                    wordLike(parties.city, word),
-                    wordLike(parties.state, word),
+                    wordLike(parties.mobile, word),
+                    wordLike(parties.gstin, word),
+                    exists(
+                      db
+                        .select({ id: locations.id })
+                        .from(locations)
+                        .where(
+                          and(
+                            eq(locations.partyId, parties.id),
+                            or(
+                              wordLike(locations.title, word),
+                              wordLike(locations.address, word),
+                            ),
+                          ),
+                        ),
+                    ),
                   ),
                 ),
               )

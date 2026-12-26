@@ -33,7 +33,6 @@ const view: DeliveryChallanView = {
     mobile: "",
     gstin: "",
   },
-  deliveryAt: null,
   remarks: "",
   rows: [
     {

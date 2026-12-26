@@ -22,6 +22,7 @@ const record: JobWorkSendRecord = {
   orderId: null,
   orderNo: "ORD-7",
   deliveryLocationId: null,
+  deliveryLocationTitle: "",
   deliveryLocationLabel: "",
   remarks: "Dye deep",
   closedManually: false,
@@ -80,50 +81,40 @@ describe("job work send print view", () => {
     });
   });
 
-  test("prints the job worker delivery address with the saved label as fallback", () => {
+  test("prints the saved address snapshot under the party name without duplicating it", () => {
     const worker = {
       kind: "party" as const,
       id: "worker",
       name: "Shree Dyers",
-      address: "Surat",
       gstin: "",
       mobile: "",
-      locations: [{ id: "loc1", address: "Unit 1, GIDC" }],
-      jobWorker: null,
-      city: "",
-      state: "",
+      locations: [{ id: "loc1", title: "Unit 1", address: "Unit 1, GIDC" }],
     };
-    expect(
-      jobWorkSendView(
-        {
-          ...record,
-          deliveryLocationId: "loc1",
-          deliveryLocationLabel: "Saved label",
-        },
-        { ...sources, jobWorker: worker },
-      ).deliveryAt,
-    ).toEqual({ address: "Unit 1, GIDC" });
-    expect(
-      jobWorkSendView(
-        {
-          ...record,
-          deliveryLocationId: "removed-loc",
-          deliveryLocationLabel: "Saved label",
-        },
-        { ...sources, jobWorker: worker },
-      ).deliveryAt,
-    ).toEqual({ address: "Saved label" });
-    expect(
-      jobWorkSendView(
-        {
-          ...record,
-          deliveryLocationId: "loc1",
-          deliveryLocationLabel: "Saved label",
-        },
-        sources,
-      ).deliveryAt,
-    ).toEqual({ address: "Saved label" });
-    expect(jobWorkSendView(record, sources).deliveryAt).toBeNull();
+    const saved = jobWorkSendView(
+      {
+        ...record,
+        deliveryLocationId: "loc1",
+        deliveryLocationTitle: "Unit 1",
+        deliveryLocationLabel: "Saved snapshot address",
+      },
+      { ...sources, jobWorker: worker },
+    );
+    expect(saved.party.address).toBe("Saved snapshot address");
+    expect("deliveryAt" in saved).toBe(false);
+
+    const removed = jobWorkSendView(
+      {
+        ...record,
+        deliveryLocationId: "removed-loc",
+        deliveryLocationTitle: "Unit 1",
+        deliveryLocationLabel: "Saved snapshot address",
+      },
+      { ...sources, jobWorker: worker },
+    );
+    expect(removed.party.address).toBe("Saved snapshot address");
+
+    const none = jobWorkSendView(record, { ...sources, jobWorker: worker });
+    expect(none.party.address).toBe("");
   });
 
   test("adds a triplicate when asked", () => {
@@ -174,6 +165,7 @@ const challanRecord: ChallanRecord = challanRecordSchema.parse({
   partyId: "party-1",
   partyName: "Shree Textiles",
   deliveryLocationId: null,
+  deliveryLocationTitle: "",
   deliveryLocationLabel: "",
   remarks: "",
   rows: [

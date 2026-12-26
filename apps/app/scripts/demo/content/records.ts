@@ -151,50 +151,50 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     Partial<Extract<MasterInput, { kind: "party" }>>
   > = {
     "demo-owner": {
-      address:
-        "Shah Textiles\nRing Road, Near Textile Market\nSurat, Gujarat 395002",
       gstin: "24ABCDE1234F1Z5",
       mobile: "+919876543220",
-      city: "Surat",
-      state: "Gujarat",
       locations: [
         {
           id: "demo-owner-location-1",
+          title: "Godown",
           address:
             "Shah Textiles Godown\nPlot 12, GIDC Industrial Estate\nSurat, Gujarat 395002",
         },
         {
           id: "demo-owner-location-2",
+          title: "Warehouse",
           address:
             "Shah Textiles Warehouse\nNear Diamond Market\nVarachha, Surat, Gujarat 395006",
         },
       ],
     },
     "demo-worker": {
-      address:
-        "Surat Dye Works\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
       gstin: "24FGHIJ5678K2Z6",
       mobile: "+919876543221",
-      city: "Surat",
-      state: "Gujarat",
       locations: [
         {
           id: "demo-worker-location-1",
+          title: "Unit 1",
           address:
             "Surat Dye Works Unit 1\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
         },
         {
           id: "demo-worker-location-2",
+          title: "Unit 2",
           address:
             "Surat Dye Works Unit 2\nNear Sachin GIDC\nSurat, Gujarat 394230",
         },
       ],
     },
     "demo-quiet-buyer": {
-      address:
-        "Om Lace Works\nNear Powerloom Society\nBhiwandi, Maharashtra 421302",
-      city: "Bhiwandi",
-      state: "Maharashtra",
+      locations: [
+        {
+          id: "demo-quiet-buyer-location-1",
+          title: "Main",
+          address:
+            "Om Lace Works\nNear Powerloom Society\nBhiwandi, Maharashtra 421302",
+        },
+      ],
     },
   };
   const masters: MasterRecord[] = [
@@ -293,7 +293,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       partyId: "demo-owner",
       date: isoDay(-12),
       dueDate: isoDay(7),
-      deliveryLocationId: null,
+      deliveryLocationId: "demo-owner-location-1",
       notes: null,
       lines: [
         {
@@ -302,7 +302,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
           jobWorkerId: "demo-worker",
           targetKg: 100,
           targetCones: null,
-          notes: null,
         },
         {
           denier: "75/36",
@@ -310,7 +309,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
           jobWorkerId: null,
           targetKg: 200,
           targetCones: null,
-          notes: null,
         },
       ],
     },
@@ -329,7 +327,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
           jobWorkerId: "demo-worker",
           targetKg: 100,
           targetCones: null,
-          notes: null,
         },
         {
           denier: "75/36",
@@ -337,7 +334,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
           jobWorkerId: null,
           targetKg: 200,
           targetCones: null,
-          notes: null,
         },
       ],
     },
@@ -356,7 +352,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
           jobWorkerId: null,
           targetKg: 100,
           targetCones: null,
-          notes: null,
         },
       ],
     },
@@ -375,7 +370,6 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
           jobWorkerId: null,
           targetKg: 100,
           targetCones: null,
-          notes: null,
         },
       ],
     },
@@ -421,6 +415,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderId?: string | null;
     orderNo?: string;
     deliveryLocationId?: string | null;
+    deliveryLocationTitle?: string;
     deliveryLocationLabel?: string;
     remarks?: string;
     closedManually?: boolean;
@@ -436,6 +431,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       orderId: input.orderId ?? null,
       orderNo: input.orderNo ?? "",
       deliveryLocationId: input.deliveryLocationId ?? null,
+      deliveryLocationTitle: input.deliveryLocationTitle ?? "",
       deliveryLocationLabel: input.deliveryLocationLabel ?? "",
       remarks: input.remarks ?? "",
       closedManually: input.closedManually ?? false,
@@ -491,6 +487,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderId?: string | null;
     orderNo?: string;
     deliveryLocationId?: string | null;
+    deliveryLocationTitle?: string;
     deliveryLocationLabel?: string;
     sendLinks?: Array<{ sendId: string; sendNo: string }>;
     closeLinkedSends?: boolean;
@@ -523,6 +520,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       orderId: input.orderId ?? null,
       orderNo: input.orderNo ?? "",
       deliveryLocationId: input.deliveryLocationId ?? null,
+      deliveryLocationTitle: input.deliveryLocationTitle ?? "",
       deliveryLocationLabel: input.deliveryLocationLabel ?? "",
       sendLinks: input.sendLinks ?? [],
       closeLinkedSends: input.closeLinkedSends ?? false,
@@ -577,6 +575,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
       orderId: input.orderId ?? null,
       orderNo: input.orderNo ?? "",
       deliveryLocationId: null,
+      deliveryLocationTitle: "",
       deliveryLocationLabel: "",
       tareItems,
       remarks: input.remarks ?? "",
@@ -603,6 +602,7 @@ export function createDemoRecords({ seed = true }: { seed?: boolean } = {}) {
     orderId: orderSeeds[0]?.id ?? null,
     orderNo: "ORD-1",
     deliveryLocationId: "demo-worker-location-1",
+    deliveryLocationTitle: "Unit 1",
     deliveryLocationLabel:
       "Surat Dye Works Unit 1\nPlot 44, GIDC Industrial Area\nSurat, Gujarat 395003",
     remarks: "Dark shade dyeing, urgent.",

@@ -976,7 +976,7 @@ export function OrderDetailsPage({
                         <td>{fmtDay(order.date)}</td>
                       </tr>
                       <tr>
-                        <th scope="row">Due / Delivery date</th>
+                        <th scope="row">Delivery date</th>
                         <td
                           className={
                             order.dueDate ? undefined : "text-muted-foreground"
@@ -987,10 +987,19 @@ export function OrderDetailsPage({
                             : "No due date"}
                         </td>
                       </tr>
-                      {order.deliveryLocationAddress && (
+                      {(order.deliveryLocationName ||
+                        order.deliveryLocationAddress) && (
                         <tr>
-                          <th scope="row">Delivery address</th>
+                          <th scope="row">Address</th>
                           <td className="whitespace-pre-wrap wrap-anywhere">
+                            {order.deliveryLocationName && (
+                              <strong className="font-medium">
+                                {order.deliveryLocationName}
+                              </strong>
+                            )}
+                            {order.deliveryLocationName &&
+                              order.deliveryLocationAddress &&
+                              "\n"}
                             {order.deliveryLocationAddress}
                           </td>
                         </tr>
@@ -1175,14 +1184,13 @@ export function OrderDetailsPage({
                         </th>
                         <th scope="col">Denier / quality</th>
                         <th scope="col">Color</th>
+                        <th scope="col" className="order-details-num">
+                          Cones
+                        </th>
+                        <th scope="col" className="order-details-num">
+                          Rough weight (kg)
+                        </th>
                         <th scope="col">Job worker</th>
-                        <th scope="col" className="order-details-num">
-                          Target weight (kg)
-                        </th>
-                        <th scope="col" className="order-details-num">
-                          Target cones
-                        </th>
-                        <th scope="col">Item note</th>
                         {multiLine && <th scope="col">Status</th>}
                         {multiLine && (
                           <th scope="col" className="order-details-actions-col">
@@ -1200,14 +1208,14 @@ export function OrderDetailsPage({
                           <td>{line.denier}</td>
                           <td>
                             {line.colorId === null
-                              ? "Undyed / Raw"
+                              ? "Undyed"
                               : (line.colorName ?? "")}
                           </td>
-                          <td>
-                            {line.jobWorkerId === null ? (
+                          <td className="order-details-num tabular-nums">
+                            {line.targetCones === null ? (
                               <MutedValue>Not set</MutedValue>
                             ) : (
-                              (line.jobWorkerName ?? "")
+                              fmtInt(line.targetCones)
                             )}
                           </td>
                           <td className="order-details-num tabular-nums">
@@ -1217,20 +1225,11 @@ export function OrderDetailsPage({
                               fmtKg(line.targetKg)
                             )}
                           </td>
-                          <td className="order-details-num tabular-nums">
-                            {line.targetCones === null ? (
+                          <td>
+                            {line.jobWorkerId === null ? (
                               <MutedValue>Not set</MutedValue>
                             ) : (
-                              fmtInt(line.targetCones)
-                            )}
-                          </td>
-                          <td className="order-details-note">
-                            {line.notes ? (
-                              <span className="whitespace-pre-wrap wrap-anywhere">
-                                {line.notes}
-                              </span>
-                            ) : (
-                              <MutedValue>-</MutedValue>
+                              (line.jobWorkerName ?? "")
                             )}
                           </td>
                           {multiLine && (
@@ -1339,15 +1338,25 @@ export function OrderDetailsPage({
             <dd>{fmtDay(order.date)}</dd>
           </div>
           <div>
-            <dt>Due / Delivery date</dt>
+            <dt>Delivery date</dt>
             <dd className={order.dueDate ? undefined : "text-muted-foreground"}>
               {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
             </dd>
           </div>
-          {order.deliveryLocationAddress && (
+          {(order.deliveryLocationName || order.deliveryLocationAddress) && (
             <div>
-              <dt>Delivery address</dt>
-              <dd>{order.deliveryLocationAddress}</dd>
+              <dt>Address</dt>
+              <dd className="whitespace-pre-wrap wrap-anywhere">
+                {order.deliveryLocationName && (
+                  <strong className="font-medium">
+                    {order.deliveryLocationName}
+                  </strong>
+                )}
+                {order.deliveryLocationName &&
+                  order.deliveryLocationAddress &&
+                  "\n"}
+                {order.deliveryLocationAddress}
+              </dd>
             </div>
           )}
         </dl>
@@ -1487,9 +1496,33 @@ export function OrderDetailsPage({
               <div>
                 <dt>Color</dt>
                 <dd>
-                  {line.colorId === null
-                    ? "Undyed / Raw"
-                    : (line.colorName ?? "")}
+                  {line.colorId === null ? "Undyed" : (line.colorName ?? "")}
+                </dd>
+              </div>
+              <div>
+                <dt>Cones</dt>
+                <dd
+                  className={
+                    line.targetCones === null
+                      ? "text-muted-foreground"
+                      : undefined
+                  }
+                >
+                  {line.targetCones === null
+                    ? "Not set"
+                    : `${line.targetCones} cones`}
+                </dd>
+              </div>
+              <div>
+                <dt>Rough weight</dt>
+                <dd
+                  className={
+                    line.targetKg === null ? "text-muted-foreground" : undefined
+                  }
+                >
+                  {line.targetKg === null
+                    ? "Not set"
+                    : `about ${fmtKg(line.targetKg)}\u00A0kg`}
                 </dd>
               </div>
               <div>
@@ -1504,40 +1537,6 @@ export function OrderDetailsPage({
                   {line.jobWorkerName ?? "Not set"}
                 </dd>
               </div>
-              <div>
-                <dt>Target weight</dt>
-                <dd
-                  className={
-                    line.targetKg === null ? "text-muted-foreground" : undefined
-                  }
-                >
-                  {line.targetKg === null
-                    ? "Not set"
-                    : `about ${fmtKg(line.targetKg)}\u00A0kg`}
-                </dd>
-              </div>
-              <div>
-                <dt>Target cones</dt>
-                <dd
-                  className={
-                    line.targetCones === null
-                      ? "text-muted-foreground"
-                      : undefined
-                  }
-                >
-                  {line.targetCones === null
-                    ? "Not set"
-                    : `${line.targetCones} cones`}
-                </dd>
-              </div>
-              {line.notes && (
-                <div>
-                  <dt>Item note</dt>
-                  <dd className="whitespace-pre-wrap wrap-anywhere">
-                    {line.notes}
-                  </dd>
-                </div>
-              )}
               {line.status !== order.status && (
                 <div>
                   <dt>Status</dt>

@@ -123,7 +123,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "New order", exact: true }).click();
 
     const due = page.getByRole("button", {
-      name: /^Choose due \/ delivery date,/,
+      name: /^Choose delivery date,/,
     });
     await expect(due).toBeVisible();
     await expect(due).toHaveText("Choose date");
@@ -140,7 +140,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await due.click();
     const picker = page.getByRole("dialog", {
-      name: "Choose due / delivery date",
+      name: "Choose delivery date",
       exact: true,
     });
     await expect(picker).toBeVisible();
@@ -151,7 +151,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(picker).toBeHidden();
 
     const clear = page.getByRole("button", {
-      name: "Clear due / delivery date",
+      name: "Clear delivery date",
     });
     await expect(clear).toBeVisible();
     const selected = await fieldGeometry(due);

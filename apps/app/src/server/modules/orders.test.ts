@@ -96,7 +96,6 @@ const input = {
       jobWorkerId: null,
       targetKg: null,
       targetCones: null,
-      notes: null,
     },
   ],
 };
@@ -791,7 +790,7 @@ test("create allocates a number and replays or conflicts on the operation", asyn
   ];
   const createInput = {
     ...input,
-    lines: [input.lines[0], { ...input.lines[0], notes: "second" }],
+    lines: [input.lines[0], { ...input.lines[0], targetCones: 5 }],
   };
   const fixture = database([
     ...start,
@@ -830,7 +829,7 @@ test("create allocates a number and replays or conflicts on the operation", asyn
       inspect: (q) => {
         expect(q).toMatch(/, 0, '75D'/);
         expect(q).toMatch(/, 1, '75D'/);
-        expect(q).toContain("'second'");
+        expect(q).toContain(", 5,");
       },
     },
     {

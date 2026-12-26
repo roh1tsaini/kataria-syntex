@@ -57,8 +57,6 @@ export type DeliveryChallanView = {
   financialYear: string;
   firm: PrintFirm;
   party: PrintParty;
-  /** Second party block: where the goods go when it differs from the bill-to party. */
-  deliveryAt: { address: string } | null;
   /** Linked Job Work order reference; other challans leave this unset. */
   orderNo?: string;
   remarks: string;
@@ -176,9 +174,6 @@ export function challanRowSpaceMm(view: DeliveryChallanView): number {
     (party.address.trim() ? lines(party.address, 48) * 2.5 : 0) +
     (party.mobile.trim() || party.gstin.trim() ? 2.5 : 0);
   const partyBlock = Math.max(14.2, 3 + partyLines);
-  const deliveryAt = view.deliveryAt?.address.trim()
-    ? 2 + lines(view.deliveryAt.address, 58) * 2.5
-    : 0;
   const extraLines = challanExtras(view).map(({ label, value }) =>
     lines(value, Math.max(10, 33 - label.length)),
   );
@@ -193,7 +188,7 @@ export function challanRowSpaceMm(view: DeliveryChallanView): number {
   // Page foot, signatures, table head, frame borders and a safety margin.
   const signature = Math.max(13.4, lines(firm.name, 19) * 3 + 4);
   const fixed = 3.4 + signature + 6.6 + 1.2 + 2;
-  return 140 - mast - partyBlock - deliveryAt - extras - bottom - fixed;
+  return 140 - mast - partyBlock - extras - bottom - fixed;
 }
 
 /** Splits rows into printed pages by height, never splitting a row. */
@@ -242,7 +237,7 @@ function partyBlock(view: DeliveryChallanView) {
     [mobile && `Mobile: ${mobile}`, gstin && `GSTIN: ${gstin}`],
     " · ",
   );
-  return `<div class="party"><span class="ms">M/s,</span><strong class="party-name">${escapeHtml(party.name)}</strong>${party.address ? `<p class="party-address">${multiline(party.address)}</p>` : ""}${contact ? `<p class="party-contact">${escapeHtml(contact)}</p>` : ""}</div>`;
+  return `<div class="party"><span class="ms">M/s,</span><strong class="party-name">${escapeHtml(party.name)}</strong>${party.address.trim() ? `<p class="party-address">${multiline(party.address)}</p>` : ""}${contact ? `<p class="party-contact">${escapeHtml(contact)}</p>` : ""}</div>`;
 }
 
 function copyPage(
@@ -299,15 +294,10 @@ function copyPage(
       : "";
   const firmMobile = firm.mobile.trim();
   const contact = firmMobile ? `Contact No.: ${escapeHtml(firmMobile)}` : "";
-  const deliveryAddress = view.deliveryAt?.address.trim() ?? "";
-  const deliveryHeading = deliveryAddress
-    ? escapeHtml(deliveryAddress.replace(/\s*\n\s*/g, ", "))
-    : "";
   return `<section class="copy" data-copy="${copy}">
 <header class="mast"><div class="doc-title">${escapeHtml(view.title)}</div><div class="copy-mark">${copy.toUpperCase()}</div>${firmHeading(firm.name)}${firm.address || contact ? `<p class="firm-address">${joinFilled([multiline(firm.address), contact], "<br>")}</p>` : ""}</header>
 <div class="frame">
 <div class="party-row">${partyBlock(view)}<div class="number"><span>Challan No.</span><b>${escapeHtml(view.number)}</b><span>Date</span><b>${escapeHtml(printShortDate(view.date))}</b><span class="fy">${escapeHtml(view.financialYear)}</span></div></div>
-${deliveryHeading ? `<div class="delivery-at"><span>Delivery At:</span> ${deliveryHeading}</div>` : ""}
 ${extras.length ? `<dl class="extras">${extras.map((extra) => `<div><dt>${escapeHtml(extra.label)}:</dt><dd>${escapeHtml(extra.value)}</dd></div>`).join("")}</dl>` : ""}
 <div class="table-zone"><div class="guides" aria-hidden="true">${guides}</div><table class="lines"><colgroup>${COLUMNS.map((column) => `<col style="width:${column.width}%">`).join("")}</colgroup><thead><tr>${COLUMNS.map((column) => `<th scope="col"${column.className ? ` class="${column.className}"` : ""}>${column.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
 <div class="bottom"><div class="bottom-left">${registration ? `<p class="registration">${registration}</p>` : ""}<p class="remarks"><b>Remarks:</b> ${multiline(view.remarks)}</p></div><div class="totals"><p class="totals-caption">${pageCount > 1 ? "Challan totals · all pages" : "Challan totals"} · kg</p>${totalsRows.map(([label, value, strong]) => `<span${strong ? ' class="strong"' : ""}>${label}</span><b${strong ? ' class="strong"' : ""}>${value}</b>`).join("")}</div></div>
@@ -337,7 +327,6 @@ const CSS = `@page{size:A5 landscape;margin:0}
 .number{border-left:0.25mm solid CanvasText;padding:1.2mm 1.5mm;display:grid;grid-template-columns:auto 1fr;gap:0.4mm 1.5mm;align-items:baseline;align-content:start}
 .number b{font-size:8.5pt;text-align:right;overflow-wrap:anywhere}
 .number .fy{grid-column:1/-1;text-align:right;font-weight:700;font-size:6pt}
-.delivery-at{padding:0.8mm 1.5mm;border-bottom:0.25mm solid CanvasText;font-size:6pt;overflow-wrap:anywhere;flex-shrink:0}
 .extras{display:grid;grid-template-columns:1fr 1fr;margin:0;padding:0.6mm 1.5mm;column-gap:3mm;border-bottom:0.25mm solid CanvasText;font-size:6pt;flex-shrink:0}
 .extras div{display:flex;gap:1mm;min-height:3.3mm;align-items:baseline}
 .extras dt{white-space:nowrap}
@@ -383,8 +372,6 @@ function additionalDetails(view: DeliveryChallanView) {
     notes.push(label, ...wrapText(text, 46), "");
     return continuation;
   };
-  const deliveryAt = view.deliveryAt;
-  const deliveryAddress = deliveryAt?.address.trim() ?? "";
   const compact = {
     ...view,
     firm: {
@@ -398,13 +385,6 @@ function additionalDetails(view: DeliveryChallanView) {
       ...view.party,
       address: take("Party address", view.party.address, 45, 5),
     },
-    deliveryAt:
-      deliveryAt && deliveryAddress
-        ? {
-            ...deliveryAt,
-            address: take("Delivery address", deliveryAt.address, 58, 5),
-          }
-        : null,
     remarks: take("Remarks", view.remarks, 40, 6),
   };
   const pages: string[] = [];

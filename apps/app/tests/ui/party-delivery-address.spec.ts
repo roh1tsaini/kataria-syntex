@@ -9,8 +9,9 @@ const FORMS = [
     page: "order-form",
     partyLabel: "Party",
     partyName: "Shah Textiles",
-    addressOption: "Shah Textiles Godown",
-    addressField: "input",
+    defaultAddressTitle: "Godown",
+    addressTitle: "Warehouse",
+    addressText: "Shah Textiles Warehouse",
     placeholder: "Choose party first",
   },
   {
@@ -19,8 +20,9 @@ const FORMS = [
     page: "challan-form",
     partyLabel: "Party",
     partyName: "Shah Textiles",
-    addressOption: "Shah Textiles Warehouse",
-    addressField: "select",
+    defaultAddressTitle: "Godown",
+    addressTitle: "Warehouse",
+    addressText: "Shah Textiles Warehouse",
     placeholder: "Choose party first",
   },
   {
@@ -29,8 +31,9 @@ const FORMS = [
     page: "job-work-send-form",
     partyLabel: "Job worker",
     partyName: "Surat Dye Works",
-    addressOption: "Surat Dye Works Unit 2",
-    addressField: "select",
+    defaultAddressTitle: "Unit 1",
+    addressTitle: "Unit 2",
+    addressText: "Surat Dye Works Unit 2",
     placeholder: "Choose job worker first",
   },
   {
@@ -39,8 +42,9 @@ const FORMS = [
     page: "job-work-receive-form",
     partyLabel: "Job worker",
     partyName: "Surat Dye Works",
-    addressOption: "Surat Dye Works Unit 1",
-    addressField: "select",
+    defaultAddressTitle: "Unit 1",
+    addressTitle: "Unit 2",
+    addressText: "Surat Dye Works Unit 2",
     placeholder: "Choose job worker first",
   },
 ] as const;
@@ -54,11 +58,10 @@ async function pickOption(
   mobile: boolean,
 ) {
   const combobox = scope.getByRole("combobox", { name: label, exact: true });
-  const tag = await combobox.evaluate((element) => element.tagName);
   await combobox.click();
-  if (tag === "INPUT") {
+  if (!mobile) {
     await combobox.fill(searchQuery);
-  } else if (mobile) {
+  } else {
     const search = page.getByRole("combobox", {
       name: new RegExp(`Search ${label}`, "i"),
     });
@@ -96,7 +99,7 @@ async function pickDenier(
   else await option.click();
 }
 
-test("Party and Delivery address sit together and the address follows the party", async ({
+test("Party and Address sit together and picking a party selects its first address", async ({
   page,
   isMobile,
 }) => {
@@ -122,15 +125,11 @@ test("Party and Delivery address sit together and the address follows the party"
     }
 
     const address = scope.getByRole("combobox", {
-      name: "Delivery address",
+      name: "Address",
       exact: true,
     });
     await expect(address).toBeDisabled();
-    if (form.addressField === "input") {
-      await expect(address).toHaveAttribute("placeholder", form.placeholder);
-    } else {
-      await expect(address).toContainText(form.placeholder);
-    }
+    await expect(address).toHaveAttribute("placeholder", form.placeholder);
 
     await pickOption(
       page,
@@ -141,27 +140,20 @@ test("Party and Delivery address sit together and the address follows the party"
       isMobile,
     );
     await expect(address).toBeEnabled();
-    if (form.addressField === "input") {
-      await expect(address).toHaveValue("None");
-    } else {
-      await expect(address).toContainText("Use party address");
-    }
+    await expect(address).toHaveValue(form.defaultAddressTitle);
 
     await address.click();
+    await expect(page.getByText("Use party address")).toHaveCount(0);
     const option = page
-      .getByRole("option", { name: new RegExp(form.addressOption) })
+      .getByRole("option", { name: new RegExp(form.addressTitle) })
       .first();
-    await expect(option).toBeVisible();
+    await expect(option).toContainText(form.addressText);
     await option.click();
-    if (form.addressField === "input") {
-      await expect(address).toHaveValue(new RegExp(form.addressOption));
-    } else {
-      await expect(address).toContainText(form.addressOption);
-    }
+    await expect(address).toHaveValue(form.addressTitle);
   }
 });
 
-test("Delivery address saves and persists on Order, Challan and Job Work forms", async ({
+test("Address snapshot saves, persists and prints once under party name on Order, Challan and Job Work forms", async ({
   page,
   isMobile,
 }) => {
@@ -200,14 +192,9 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
     /Shah Textiles/,
     isMobile,
   );
-  await pickOption(
-    page,
-    form,
-    "Delivery address",
-    "Shah Textiles Godown",
-    /Shah Textiles Godown/,
-    isMobile,
-  );
+  await expect(
+    form.getByRole("combobox", { name: "Address", exact: true }),
+  ).toHaveValue("Godown");
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
@@ -215,16 +202,16 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
       "Add item",
     );
     await pickDenier(page, sheet, "150/48", true);
-    await sheet.getByLabel("Target weight").fill("10");
+    await sheet.getByLabel("Rough weight").fill("10");
     await saveRowSheet(sheet, "Add item");
   } else {
     await pickDenier(page, form, "150/48", false);
-    await form.getByLabel("Target weight").first().fill("10");
+    await form.getByLabel("Rough weight").first().fill("10");
   }
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   const orderDetail = page.locator('[data-work-page="order-details"]');
   await expect(orderDetail).toBeVisible();
-  await expect(orderDetail).toContainText("Delivery address");
+  await expect(orderDetail).toContainText("Godown");
   await expect(orderDetail).toContainText("Shah Textiles Godown");
 
   // Challan
@@ -239,14 +226,7 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
     /Shah Textiles/,
     isMobile,
   );
-  await pickOption(
-    page,
-    form,
-    "Delivery address",
-    "Shah Textiles Warehouse",
-    /Shah Textiles Warehouse/,
-    isMobile,
-  );
+  await pickOption(page, form, "Address", "Warehouse", /Warehouse/, isMobile);
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
@@ -272,7 +252,7 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
     .click();
   const challanDetail = page.locator('[data-work-page="challan-detail"]');
   await expect(challanDetail).toBeVisible();
-  await expect(challanDetail).toContainText("Delivery address");
+  await expect(challanDetail).toContainText("Warehouse");
   await expect(challanDetail).toContainText("Shah Textiles Warehouse");
 
   // Job Work Challan
@@ -287,14 +267,7 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
     /Surat Dye Works/,
     isMobile,
   );
-  await pickOption(
-    page,
-    form,
-    "Delivery address",
-    "Surat Dye Works Unit 2",
-    /Surat Dye Works Unit 2/,
-    isMobile,
-  );
+  await pickOption(page, form, "Address", "Unit 2", /Unit 2/, isMobile);
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
@@ -324,7 +297,7 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
     .click();
   const sendDetail = page.locator('[data-work-page="job-work-send-detail"]');
   await expect(sendDetail).toBeVisible();
-  await expect(sendDetail).toContainText("Delivery address");
+  await expect(sendDetail).toContainText("Unit 2");
   await expect(sendDetail).toContainText("Surat Dye Works Unit 2");
   await page
     .getByRole("button", { name: "More Job Work Challan actions", exact: true })
@@ -344,13 +317,17 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
             .__capturedPrints ?? [],
       ),
     )
-    .toEqual([expect.stringContaining("Delivery At:")]);
-  const prints = await page.evaluate(
-    () =>
-      (window as unknown as { __capturedPrints?: string[] }).__capturedPrints ??
-      [],
-  );
-  expect(prints.join("\n")).toContain("Surat Dye Works Unit 2");
+    .toEqual([expect.stringContaining('class="party-address"')]);
+  const prints = (
+    await page.evaluate(
+      () =>
+        (window as unknown as { __capturedPrints?: string[] })
+          .__capturedPrints ?? [],
+    )
+  ).join("\n");
+  expect(prints).toContain("Surat Dye Works Unit 2");
+  expect(prints).not.toContain("Delivery At");
+  expect(prints.split("Surat Dye Works Unit 2")).toHaveLength(3); // Original + Duplicate
 
   // Job Work Receive
   await page.goto("/job-work?tab=received&task=new");
@@ -364,14 +341,7 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
     /Surat Dye Works/,
     isMobile,
   );
-  await pickOption(
-    page,
-    form,
-    "Delivery address",
-    "Surat Dye Works Unit 1",
-    /Surat Dye Works Unit 1/,
-    isMobile,
-  );
+  await pickOption(page, form, "Address", "Unit 1", /Unit 1/, isMobile);
   if (isMobile) {
     const sheet = await openRowSheet(
       page,
@@ -401,6 +371,6 @@ test("Delivery address saves and persists on Order, Challan and Job Work forms",
     '[data-work-page="job-work-receive-detail"]',
   );
   await expect(receiveDetail).toBeVisible();
-  await expect(receiveDetail).toContainText("Delivery address");
+  await expect(receiveDetail).toContainText("Unit 1");
   await expect(receiveDetail).toContainText("Surat Dye Works Unit 1");
 });

@@ -23,7 +23,6 @@ const input: OrderInput = {
       jobWorkerId: null,
       targetKg: null,
       targetCones: null,
-      notes: null,
     },
   ],
 };
@@ -49,7 +48,6 @@ const order: OrderRecord = {
       jobWorkerName: null,
       targetKg: null,
       targetCones: null,
-      notes: null,
       id: "line-1",
       position: 0,
       colorName: null,

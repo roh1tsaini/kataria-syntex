@@ -604,7 +604,6 @@ test("recycle bin scopes deleted orders and operations by firm while sharing col
             colorId: null,
             targetKg: 10,
             targetCones: null,
-            notes: null,
           },
         ],
       }),

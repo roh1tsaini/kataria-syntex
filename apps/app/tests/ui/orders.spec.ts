@@ -256,7 +256,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         sheet.getByRole("combobox", { name: "Denier / quality", exact: true }),
       ).toHaveText("Choose denier");
-      await expect(sheet.getByLabel("Target weight")).toHaveValue("");
+      await expect(sheet.getByLabel("Rough weight")).toHaveValue("");
       await sheet
         .getByRole("combobox", { name: "Denier / quality", exact: true })
         .click();
@@ -445,9 +445,9 @@ test("creates an order with two lines in the entered order", async ({
     .getByRole("option", { name: /Maroon/ })
     .first()
     .click();
-  await first.getByLabel("Target weight").first().fill("100");
-  await first.getByLabel("Target cones").first().fill("60");
-  await expect(first.getByLabel("Target weight").first()).toHaveValue("100");
+  await first.getByLabel("Cones").first().fill("60");
+  await first.getByLabel("Rough weight").first().fill("100");
+  await expect(first.getByLabel("Rough weight").first()).toHaveValue("100");
   if (isMobile) await saveRowSheet(first, "Add item");
   const second = isMobile
     ? await openRowSheet(
@@ -480,9 +480,7 @@ test("creates an order with two lines in the entered order", async ({
       "Status",
     );
     await expect(detail.locator(".job-batch").nth(1)).toContainText("75/36");
-    await expect(detail.locator(".job-batch").nth(1)).toContainText(
-      "Undyed / Raw",
-    );
+    await expect(detail.locator(".job-batch").nth(1)).toContainText("Undyed");
     await expect(detail.locator(".job-batch").nth(1)).not.toContainText(
       "Status",
     );
@@ -492,7 +490,7 @@ test("creates an order with two lines in the entered order", async ({
     await expect(itemRows.nth(0)).toContainText("60");
     await expect(itemRows.nth(0)).not.toContainText("Status");
     await expect(itemRows.nth(1)).toContainText("75/36");
-    await expect(itemRows.nth(1)).toContainText("Undyed / Raw");
+    await expect(itemRows.nth(1)).toContainText("Undyed");
     await expect(itemRows.nth(1)).not.toContainText("Status");
   }
 });
@@ -1002,14 +1000,9 @@ test("due date validation focuses the field and duplicate warning is shown", asy
     .first()
     .click();
   await pickDate(page, form, "Order date", order.date);
-  await pickDate(
-    page,
-    form,
-    "Due / Delivery date",
-    shiftIsoDay(order.date, -1),
-  );
+  await pickDate(page, form, "Delivery date", shiftIsoDay(order.date, -1));
   const due = form.getByRole("button", {
-    name: /^Choose due \/ delivery date,/,
+    name: /^Choose delivery date,/,
   });
   await form.getByRole("button", { name: "Save order" }).click();
   await expect(
@@ -1020,7 +1013,7 @@ test("due date validation focuses the field and duplicate warning is shown", asy
   await expect(due).toHaveAttribute("aria-invalid", "true");
   await expect(due).toBeFocused();
   await expect(form.getByText(/Possible duplicate: ORD-1/)).toBeVisible();
-  await form.getByRole("button", { name: "Clear due / delivery date" }).click();
+  await form.getByRole("button", { name: "Clear delivery date" }).click();
   await expect(due).toHaveText("Choose date");
   await expect(due).not.toHaveAttribute("aria-invalid", "true");
   await form.getByRole("button", { name: "Save order" }).click();
@@ -1060,16 +1053,14 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
     .getByRole("dialog", { name: "Choose order date" })
     .getByRole("button", { name: "Tomorrow" })
     .click();
-  await form
-    .getByRole("button", { name: /^Choose due \/ delivery date/ })
-    .click();
+  await form.getByRole("button", { name: /^Choose delivery date/ }).click();
   await page
-    .getByRole("dialog", { name: "Choose due / delivery date" })
+    .getByRole("dialog", { name: "Choose delivery date" })
     .getByRole("button", { name: "Today", exact: true })
     .click();
   await form.getByRole("button", { name: "Save order" }).click();
   const due = form.getByRole("button", {
-    name: /^Choose due \/ delivery date,/,
+    name: /^Choose delivery date,/,
   });
   await expect(due).toBeFocused();
   await expect(due).toHaveAttribute("aria-invalid", "true");
@@ -1080,7 +1071,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   ).toBeVisible();
   await due.click();
   await page
-    .getByRole("dialog", { name: "Choose due / delivery date" })
+    .getByRole("dialog", { name: "Choose delivery date" })
     .getByRole("button", { name: "Clear date" })
     .click();
   await expect(due).toHaveText("Choose date");
@@ -1096,7 +1087,7 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   );
 });
 
-test("party delivery addresses pick by address text and color choices sort by name", async ({
+test("party addresses pick by title, auto-select the first address, and color choices sort by name", async ({
   page,
   demoApi,
   isMobile,
@@ -1107,15 +1098,22 @@ test("party delivery addresses pick by address text and color choices sort by na
   const selected = parties.records.find((record) => record.id === "demo-owner");
   expect(selected).toBeDefined();
   if (!selected) return;
-  // Two delivery addresses, each holding only an address: no name, no default.
   const update = await demoApi.request("/api/masters/party/demo-owner", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       ...selected,
       locations: [
-        { id: "test-location-1", address: "Test address one" },
-        { id: "test-location-2", address: "Test address two" },
+        {
+          id: "test-location-1",
+          title: "Office",
+          address: "Test address one",
+        },
+        {
+          id: "test-location-2",
+          title: "Factory",
+          address: "Test address two",
+        },
       ],
     }),
   });
@@ -1137,23 +1135,22 @@ test("party delivery addresses pick by address text and color choices sort by na
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  // The Delivery address picker lists every address by its text; nothing
-  // auto-defaults, so the field starts on its "None" placeholder and someone
-  // picks one.
+  // Picking a party selects its first address by title.
   const deliveryAddress = form.getByRole("combobox", {
-    name: "Delivery address",
+    name: "Address",
+    exact: true,
   });
   await expect(deliveryAddress).toBeVisible();
-  await expect(deliveryAddress).toHaveValue("None");
+  await expect(deliveryAddress).toHaveValue("Office");
   await deliveryAddress.click();
-  await expect(
-    page.getByRole("option", { name: /Test address one/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("option", { name: /Test address two/ }),
-  ).toBeVisible();
-  await page.getByRole("option", { name: /Test address two/ }).click();
-  await expect(deliveryAddress).toHaveValue("Test address two");
+  await expect(page.getByRole("option", { name: /Office/ })).toContainText(
+    "Test address one",
+  );
+  await expect(page.getByRole("option", { name: /Factory/ })).toContainText(
+    "Test address two",
+  );
+  await page.getByRole("option", { name: /Factory/ }).click();
+  await expect(deliveryAddress).toHaveValue("Factory");
   // Wide types in Item 1's inline Color field; a phone new order starts
   // empty, so its Color picker lives in the Add item sheet.
   const colorScope = isMobile
@@ -1232,7 +1229,6 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
             colorId: null,
             targetKg: 100,
             targetCones: null,
-            notes: null,
           },
         ],
       }),
@@ -1341,7 +1337,6 @@ test("orders confirm completion and cancellation with pending weight, while Undo
           colorId: null,
           targetKg: 50,
           targetCones: null,
-          notes: null,
         },
       ],
     }),

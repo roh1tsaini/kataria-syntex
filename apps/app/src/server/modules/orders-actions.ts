@@ -133,6 +133,12 @@ async function validateInput(
   input: Input,
   options: {
     allowedPartyId?: string;
+    existingOrder?: {
+      partyId: string;
+      deliveryLocationId: string | null;
+      deliveryLocationName: string | null;
+      deliveryLocationAddress: string | null;
+    };
     allowedDeletedColorIds?: ReadonlySet<string>;
     allowedDeletedJobWorkerIds?: ReadonlySet<string>;
   } = {},
@@ -142,10 +148,11 @@ async function validateInput(
     input.partyId,
     options.allowedPartyId === input.partyId,
   );
+  let deliveryLocationName: string | null = null;
   let deliveryLocationAddress: string | null = null;
   if (input.deliveryLocationId !== null) {
     const [location] = await tx
-      .select({ address: locations.address })
+      .select({ title: locations.title, address: locations.address })
       .from(locations)
       .where(
         and(
@@ -153,9 +160,20 @@ async function validateInput(
           eq(locations.partyId, input.partyId),
         ),
       );
-    if (!location)
+    if (location) {
+      deliveryLocationName = location.title;
+      deliveryLocationAddress = location.address;
+    } else if (
+      options.existingOrder &&
+      options.existingOrder.partyId === input.partyId &&
+      options.existingOrder.deliveryLocationId === input.deliveryLocationId
+    ) {
+      // Editing keeps the saved snapshot when the party removed that address later.
+      deliveryLocationName = options.existingOrder.deliveryLocationName;
+      deliveryLocationAddress = options.existingOrder.deliveryLocationAddress;
+    } else {
       throw new OrderError("invalid_request", 400, "deliveryLocationId");
-    deliveryLocationAddress = location.address;
+    }
   }
   await validateColors(tx, input.lines, options.allowedDeletedColorIds);
   await validateJobWorkers(tx, input.lines, options.allowedDeletedJobWorkerIds);
@@ -164,7 +182,7 @@ async function validateInput(
     dueDate: input.dueDate,
     partyId: input.partyId,
     deliveryLocationId: input.deliveryLocationId,
-    deliveryLocationName: null,
+    deliveryLocationName,
     deliveryLocationAddress,
     notes: input.notes,
   };
@@ -339,6 +357,7 @@ export async function updateOrder(
     );
     const fields = await validateInput(tx, input, {
       allowedPartyId: row.partyId,
+      existingOrder: row,
       allowedDeletedColorIds,
       allowedDeletedJobWorkerIds,
     });
@@ -388,7 +407,6 @@ export async function updateOrder(
         old.jobWorkerId !== line.jobWorkerId ||
         old.targetKg !== line.targetKg ||
         old.targetCones !== line.targetCones ||
-        old.notes !== line.notes ||
         old.status !== line.status ||
         old.statusReason !== line.statusReason ||
         old.statusChangedAt !== line.statusChangedAt
@@ -411,7 +429,6 @@ export async function updateOrder(
           jobWorkerId: line.jobWorkerId,
           targetKg: line.targetKg,
           targetCones: line.targetCones,
-          notes: line.notes,
           status: line.status,
           statusReason: line.statusReason,
           statusChangedAt: line.statusChangedAt,

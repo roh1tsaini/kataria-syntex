@@ -32,7 +32,6 @@ const order: OrderRecord = {
       jobWorkerName: null,
       targetKg: 125,
       targetCones: 60,
-      notes: null,
       status: "in_progress",
       statusReason: null,
       statusChangedAt: null,

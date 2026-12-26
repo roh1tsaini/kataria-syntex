@@ -147,7 +147,6 @@ async function hydrateOrdersWith(
             jobWorkerName: jobWorkerName ?? null,
             targetKg: line.targetKg,
             targetCones: line.targetCones,
-            notes: line.notes,
             status: line.status,
             statusReason: line.statusReason,
             statusChangedAt: line.statusChangedAt,
@@ -587,12 +586,7 @@ export async function listOrders(db: Database, query: ListQuery) {
             .where(
               and(
                 eq(orderLines.orderId, orders.id),
-                containsWord(
-                  word,
-                  orderLines.denier,
-                  orderLines.notes,
-                  colors.name,
-                ),
+                containsWord(word, orderLines.denier, colors.name),
               ),
             ),
         ),
@@ -788,12 +782,7 @@ export async function listOrderOptions(db: Database, query: ListQuery) {
             .where(
               and(
                 eq(orderLines.orderId, orders.id),
-                containsWord(
-                  word,
-                  orderLines.denier,
-                  orderLines.notes,
-                  colors.name,
-                ),
+                containsWord(word, orderLines.denier, colors.name),
               ),
             ),
         ),

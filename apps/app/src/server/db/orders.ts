@@ -83,7 +83,6 @@ export const orderLines = mysqlTable(
     ),
     targetKg: double("target_kg"),
     targetCones: bigint("target_cones", { mode: "number" }),
-    notes: varchar("notes", { length: 500 }),
     status: varchar("status", { length: 16 }).notNull(),
     statusReason: varchar("status_reason", { length: 1000 }),
     statusChangedAt: varchar("status_changed_at", { length: 24 }),

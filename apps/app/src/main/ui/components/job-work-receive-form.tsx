@@ -62,7 +62,7 @@ import { Checkbox } from "@/ui/components/ui/checkbox";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
   DeliveryAddressField,
-  NONE_LOCATION,
+  type AddressOption,
 } from "@/ui/components/delivery-address-field";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
@@ -399,9 +399,9 @@ function ReceiveRowInputs({
           label="Color"
           value={row.colorId}
           options={colorOptions}
-          placeholder="Undyed / Raw"
+          placeholder="Undyed"
           optional
-          clearLabel="Undyed / Raw"
+          clearLabel="Undyed"
           onChange={(colorId) =>
             onChange({
               colorId,
@@ -645,7 +645,7 @@ const ReceiveEntryRow = memo(function ReceiveEntryRow({
             options={colorOptions}
             placeholder="Undyed"
             optional
-            clearLabel="Undyed / Raw"
+            clearLabel="Undyed"
             onChange={(colorId) =>
               onChange({
                 colorId,
@@ -887,8 +887,8 @@ export function JobWorkReceiveForm({
   const [jobWorkerId, setJobWorkerId] = useState<string | null>(
     initialDraft?.jobWorkerId ?? null,
   );
-  const [deliveryLocationId, setDeliveryLocationId] = useState<string>(
-    initialDraft?.deliveryLocationId ?? NONE_LOCATION,
+  const [deliveryLocationId, setDeliveryLocationId] = useState<string | null>(
+    initialDraft?.deliveryLocationId ?? null,
   );
   const [workerChallanNo, setWorkerChallanNo] = useState(
     initialDraft?.workerChallanNo ?? "",
@@ -921,6 +921,7 @@ export function JobWorkReceiveForm({
         ? []
         : [createReceiveRow()],
   );
+  const pendingDefaultWorkerRef = useRef<string | null>(null);
   const selectedWorkerRecord = useMemo(
     () =>
       (partyMastersQuery.data?.records ?? []).find(
@@ -928,34 +929,52 @@ export function JobWorkReceiveForm({
       ),
     [partyMastersQuery.data, jobWorkerId],
   );
-  const workerLocations = useMemo(() => {
-    if (selectedWorkerRecord?.kind === "party")
-      return selectedWorkerRecord.locations;
+  useEffect(() => {
+    const waitingWorkerId = pendingDefaultWorkerRef.current;
+    if (!waitingWorkerId || waitingWorkerId !== jobWorkerId) return;
+    if (selectedWorkerRecord?.kind !== "party") return;
+    pendingDefaultWorkerRef.current = null;
+    setDeliveryLocationId(selectedWorkerRecord.locations[0]?.id ?? null);
+  }, [jobWorkerId, selectedWorkerRecord]);
+  const workerLocations = useMemo<AddressOption[]>(() => {
+    const options: AddressOption[] =
+      selectedWorkerRecord?.kind === "party"
+        ? [...selectedWorkerRecord.locations]
+        : [];
     if (
       initialDraft?.deliveryLocationId &&
-      initialDraft.deliveryLocationLabel &&
       jobWorkerId === initialDraft.jobWorkerId &&
-      deliveryLocationId === initialDraft.deliveryLocationId
+      !options.some((loc) => loc.id === initialDraft.deliveryLocationId) &&
+      (initialDraft.deliveryLocationTitle || initialDraft.deliveryLocationLabel)
     ) {
-      return [
-        {
-          id: initialDraft.deliveryLocationId,
-          address: initialDraft.deliveryLocationLabel,
-        },
-      ];
+      options.unshift({
+        id: initialDraft.deliveryLocationId,
+        title: initialDraft.deliveryLocationTitle || "Saved address",
+        address: initialDraft.deliveryLocationLabel,
+      });
     }
-    return [];
-  }, [selectedWorkerRecord, initialDraft, jobWorkerId, deliveryLocationId]);
+    return options;
+  }, [selectedWorkerRecord, initialDraft, jobWorkerId]);
   const activeLocationId =
     !partyMastersQuery.isSuccess ||
-    workerLocations.some((loc) => loc.id === deliveryLocationId)
+    (deliveryLocationId !== null &&
+      workerLocations.some((loc) => loc.id === deliveryLocationId))
       ? deliveryLocationId
-      : NONE_LOCATION;
+      : null;
   const selectedLocation =
-    workerLocations.find((loc) => loc.id === activeLocationId) ?? null;
+    activeLocationId === null
+      ? null
+      : (workerLocations.find((loc) => loc.id === activeLocationId) ?? null);
+  const locationTitle =
+    selectedLocation?.title ??
+    (activeLocationId !== null &&
+    activeLocationId === initialDraft?.deliveryLocationId
+      ? (initialDraft?.deliveryLocationTitle ?? "")
+      : "");
   const locationLabel =
     selectedLocation?.address ??
-    (activeLocationId === initialDraft?.deliveryLocationId
+    (activeLocationId !== null &&
+    activeLocationId === initialDraft?.deliveryLocationId
       ? (initialDraft?.deliveryLocationLabel ?? "")
       : "");
   const [headerErrors, setHeaderErrors] = useState<{
@@ -1147,7 +1166,6 @@ export function JobWorkReceiveForm({
   const workerChallanId = useId();
   const remarksId = useId();
   const reasonId = useId();
-  const locationLabelId = useId();
 
   const totals = useMemo(() => {
     let goodKg = 0;
@@ -1394,10 +1412,9 @@ export function JobWorkReceiveForm({
       workerChallanNo: workerChallanNo.trim(),
       orderId,
       orderNo: orderId ? orderNo : "",
-      deliveryLocationId:
-        activeLocationId === NONE_LOCATION ? null : activeLocationId,
-      deliveryLocationLabel:
-        activeLocationId === NONE_LOCATION ? "" : locationLabel,
+      deliveryLocationId: activeLocationId,
+      deliveryLocationTitle: activeLocationId === null ? "" : locationTitle,
+      deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
       sendLinks: sendLinks.map((link) => ({
         sendId: link.sendId,
         sendNo: link.sendNo || recordById.get(link.sendId)?.sendNo || "",
@@ -1564,16 +1581,35 @@ export function JobWorkReceiveForm({
                   ...current,
                   jobWorkerId: undefined,
                 }));
-                if (id !== jobWorkerId) setDeliveryLocationId(NONE_LOCATION);
+                if (id !== jobWorkerId) {
+                  const picked = id
+                    ? (partyMastersQuery.data?.records ?? []).find(
+                        (record) => record.kind === "party" && record.id === id,
+                      )
+                    : undefined;
+                  if (picked?.kind === "party") {
+                    pendingDefaultWorkerRef.current = null;
+                    setDeliveryLocationId(picked.locations[0]?.id ?? null);
+                  } else if (id && partyMastersQuery.isPending) {
+                    pendingDefaultWorkerRef.current = id;
+                    setDeliveryLocationId(null);
+                  } else {
+                    pendingDefaultWorkerRef.current = null;
+                    setDeliveryLocationId(null);
+                  }
+                }
               }}
             />
             <DeliveryAddressField
-              labelId={locationLabelId}
               partyId={jobWorkerId}
               locations={workerLocations}
               value={activeLocationId}
+              loading={partyMastersQuery.isPending}
               placeholder="Choose job worker first"
-              onChange={setDeliveryLocationId}
+              onChange={(next) => {
+                pendingDefaultWorkerRef.current = null;
+                setDeliveryLocationId(next);
+              }}
             />
           </div>
           <Field>
@@ -1852,7 +1888,7 @@ export function JobWorkReceiveForm({
               const colorText = row.colorId
                 ? (colorOptions.find((option) => option.id === row.colorId)
                     ?.name ?? row.colorLabel)
-                : "Undyed / Raw";
+                : "Undyed";
               return (
                 <RowSummaryCard
                   key={row.key}

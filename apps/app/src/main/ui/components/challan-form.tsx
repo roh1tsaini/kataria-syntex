@@ -70,7 +70,7 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
   DeliveryAddressField,
-  NONE_LOCATION,
+  type AddressOption,
 } from "@/ui/components/delivery-address-field";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
@@ -343,9 +343,9 @@ function ChallanRowInputs({
           label="Color"
           value={row.colorId}
           options={colorOptions}
-          placeholder="Undyed / Raw"
+          placeholder="Undyed"
           optional
-          clearLabel="Undyed / Raw"
+          clearLabel="Undyed"
           onChange={(colorId) =>
             onChange({
               colorId,
@@ -548,7 +548,7 @@ const ChallanEntryRow = memo(function ChallanEntryRow({
           options={colorOptions}
           placeholder="Undyed"
           optional
-          clearLabel="Undyed / Raw"
+          clearLabel="Undyed"
           onChange={(colorId) =>
             patch({
               colorId,
@@ -834,10 +834,8 @@ export function ChallanForm({
   const [partyId, setPartyId] = useState<string | null>(
     draftFields?.partyId ?? initialDraft?.partyId ?? null,
   );
-  const [deliveryLocationId, setDeliveryLocationId] = useState<string>(
-    draftFields?.deliveryLocationId ??
-      initialDraft?.deliveryLocationId ??
-      NONE_LOCATION,
+  const [deliveryLocationId, setDeliveryLocationId] = useState<string | null>(
+    draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId ?? null,
   );
   // Capture a link's prefill once per form: the page clears it from the
   // address after mount so the next New challan starts clean.
@@ -965,10 +963,10 @@ export function ChallanForm({
   const typeLabelId = useId();
   const headingId = useId();
   const seriesId = useId();
-  const locationLabelId = useId();
   const remarksId = useId();
   const reasonId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const pendingDefaultPartyRef = useRef<string | null>(null);
   // The save keeps its own protocol; these two only remember what staff asked
   // for: the record the server confirmed and whether to print it afterwards.
   const createdIdRef = useRef<string | null>(null);
@@ -981,45 +979,73 @@ export function ChallanForm({
       ),
     [partyMastersQuery.data, partyId],
   );
-  const partyLocations = useMemo(() => {
-    if (selectedPartyRecord?.kind === "party")
-      return selectedPartyRecord.locations;
+  useEffect(() => {
+    const waitingPartyId = pendingDefaultPartyRef.current;
+    if (!waitingPartyId || waitingPartyId !== partyId) return;
+    if (selectedPartyRecord?.kind !== "party") return;
+    pendingDefaultPartyRef.current = null;
+    setDeliveryLocationId(selectedPartyRecord.locations[0]?.id ?? null);
+  }, [partyId, selectedPartyRecord]);
+  const partyLocations = useMemo<AddressOption[]>(() => {
+    const options: AddressOption[] =
+      selectedPartyRecord?.kind === "party"
+        ? [...selectedPartyRecord.locations]
+        : [];
     const savedLocationId =
       draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId;
+    const savedLocationTitle =
+      draftFields?.deliveryLocationTitle ?? initialDraft?.deliveryLocationTitle;
     const savedLocationLabel =
       draftFields?.deliveryLocationLabel ?? initialDraft?.deliveryLocationLabel;
     const savedPartyId = draftFields?.partyId ?? initialDraft?.partyId;
     if (
       savedLocationId &&
-      savedLocationLabel &&
       partyId === savedPartyId &&
-      deliveryLocationId === savedLocationId
+      !options.some((loc) => loc.id === savedLocationId) &&
+      (savedLocationTitle || savedLocationLabel)
     ) {
-      return [{ id: savedLocationId, address: savedLocationLabel }];
+      options.unshift({
+        id: savedLocationId,
+        title: savedLocationTitle || "Saved address",
+        address: savedLocationLabel ?? "",
+      });
     }
-    return [];
+    return options;
   }, [
     selectedPartyRecord,
     draftFields?.deliveryLocationId,
+    draftFields?.deliveryLocationTitle,
     draftFields?.deliveryLocationLabel,
     draftFields?.partyId,
     initialDraft,
     partyId,
-    deliveryLocationId,
   ]);
   // While parties load, a reopened draft keeps its saved location; a location
-  // missing from the party's list falls back to the party address.
+  // missing from the party's list falls back to none.
   const activeLocationId =
     !partyMastersQuery.isSuccess ||
-    partyLocations.some((loc) => loc.id === deliveryLocationId)
+    (deliveryLocationId !== null &&
+      partyLocations.some((loc) => loc.id === deliveryLocationId))
       ? deliveryLocationId
-      : NONE_LOCATION;
+      : null;
   const selectedLocation =
-    partyLocations.find((loc) => loc.id === activeLocationId) ?? null;
+    activeLocationId === null
+      ? null
+      : (partyLocations.find((loc) => loc.id === activeLocationId) ?? null);
+  const locationTitle =
+    selectedLocation?.title ??
+    (activeLocationId !== null &&
+    activeLocationId ===
+      (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
+      ? (draftFields?.deliveryLocationTitle ??
+        initialDraft?.deliveryLocationTitle ??
+        "")
+      : "");
   const locationLabel =
     selectedLocation?.address ??
-    (activeLocationId ===
-    (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
+    (activeLocationId !== null &&
+    activeLocationId ===
+      (draftFields?.deliveryLocationId ?? initialDraft?.deliveryLocationId)
       ? (draftFields?.deliveryLocationLabel ??
         initialDraft?.deliveryLocationLabel ??
         "")
@@ -1285,10 +1311,9 @@ export function ChallanForm({
       partyName,
       orderId: challanType === "custom" ? null : orderId,
       orderNo: challanType === "custom" ? "" : orderId ? orderNo : "",
-      deliveryLocationId:
-        activeLocationId === NONE_LOCATION ? null : activeLocationId,
-      deliveryLocationLabel:
-        activeLocationId === NONE_LOCATION ? "" : locationLabel,
+      deliveryLocationId: activeLocationId,
+      deliveryLocationTitle: activeLocationId === null ? "" : locationTitle,
+      deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
       tareItems,
       remarks: remarks.trim(),
       rows: rows.map((row) => ({
@@ -1407,10 +1432,9 @@ export function ChallanForm({
       partyName,
       orderId: challanType === "custom" ? null : orderId,
       orderNo: challanType === "custom" ? "" : orderId ? orderNo : "",
-      deliveryLocationId:
-        activeLocationId === NONE_LOCATION ? null : activeLocationId,
-      deliveryLocationLabel:
-        activeLocationId === NONE_LOCATION ? "" : locationLabel,
+      deliveryLocationId: activeLocationId,
+      deliveryLocationTitle: activeLocationId === null ? "" : locationTitle,
+      deliveryLocationLabel: activeLocationId === null ? "" : locationLabel,
       tareItems,
       remarks: remarks.trim(),
       rows: rows.map((row) => ({
@@ -1618,15 +1642,34 @@ export function ChallanForm({
                   ...current,
                   partyId: undefined,
                 }));
-                if (id !== partyId) setDeliveryLocationId(NONE_LOCATION);
+                if (id !== partyId) {
+                  const picked = id
+                    ? (partyMastersQuery.data?.records ?? []).find(
+                        (record) => record.kind === "party" && record.id === id,
+                      )
+                    : undefined;
+                  if (picked?.kind === "party") {
+                    pendingDefaultPartyRef.current = null;
+                    setDeliveryLocationId(picked.locations[0]?.id ?? null);
+                  } else if (id && partyMastersQuery.isPending) {
+                    pendingDefaultPartyRef.current = id;
+                    setDeliveryLocationId(null);
+                  } else {
+                    pendingDefaultPartyRef.current = null;
+                    setDeliveryLocationId(null);
+                  }
+                }
               }}
             />
             <DeliveryAddressField
-              labelId={locationLabelId}
               partyId={partyId}
               locations={partyLocations}
               value={activeLocationId}
-              onChange={setDeliveryLocationId}
+              loading={partyMastersQuery.isPending}
+              onChange={(next) => {
+                pendingDefaultPartyRef.current = null;
+                setDeliveryLocationId(next);
+              }}
             />
           </div>
           {challanType !== "custom" && (
@@ -1777,7 +1820,7 @@ export function ChallanForm({
               );
               const colorText = row.colorId
                 ? (colorNameById.get(row.colorId) ?? row.colorLabel)
-                : "Undyed / Raw";
+                : "Undyed";
               // Each row keeps its entered box, lot, denier and colour facts
               // in the row itself.
               const blank =

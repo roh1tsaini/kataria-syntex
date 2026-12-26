@@ -160,11 +160,8 @@ export const parties = mysqlTable(
   {
     id: varchar("id", { length: 36 }).primaryKey(),
     name: varchar("name", { length: 120 }).notNull(),
-    address: text("address"),
     gstin: varchar("gstin", { length: 15 }),
     mobile: varchar("mobile", { length: 24 }),
-    city: varchar("city", { length: 60 }),
-    state: varchar("state", { length: 60 }),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
@@ -192,7 +189,9 @@ export const locations = mysqlTable(
     partyId: varchar("party_id", { length: 36 })
       .notNull()
       .references(() => parties.id),
+    title: varchar("title", { length: 120 }).notNull(),
     address: text("address").notNull(),
+    position: int("position").notNull().default(0),
   },
   (t) => [index("idx_locations_party").on(t.partyId)],
 );

@@ -93,6 +93,7 @@ export function demoSearchApi({
               r.seriesCode,
               r.financialYear,
               r.partyName,
+              r.deliveryLocationTitle,
               r.deliveryLocationLabel,
               r.customHeading,
               r.remarks,
@@ -224,12 +225,9 @@ export function demoSearchApi({
             case "party":
               return [
                 master.name,
-                master.address,
                 master.gstin,
                 master.mobile,
-                master.city,
-                master.state,
-                ...master.locations.flatMap((row) => [row.address]),
+                ...master.locations.flatMap((row) => [row.title, row.address]),
               ];
             case "color":
               return [master.name];

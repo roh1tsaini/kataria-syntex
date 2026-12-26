@@ -8,16 +8,14 @@ test("phone date picker sheet shows its full title on two lines", async ({
   await page.goto("/orders?task=new");
   const form = page.locator('[data-work-page="order-form"]');
   await expect(form).toBeVisible();
-  await form
-    .getByRole("button", { name: /^Choose due \/ delivery date,/ })
-    .click();
+  await form.getByRole("button", { name: /^Choose delivery date,/ }).click();
   const dialog = page.getByRole("dialog", {
-    name: "Choose due / delivery date",
+    name: "Choose delivery date",
     exact: true,
   });
   await expect(dialog).toBeVisible();
   const title = dialog.locator(".sheet-top-bar-title");
-  await expect(title).toHaveText("Choose due / delivery date");
+  await expect(title).toHaveText("Choose delivery date");
   const metrics = await title.evaluate((element) => ({
     scrollWidth: element.scrollWidth,
     clientWidth: element.clientWidth,
@@ -56,11 +54,11 @@ test("phone Edit party sheet keeps the first address buttons reachable", async (
   const dialog = page.locator(".master-dialog");
   await expect(dialog).toBeVisible();
   const edit = dialog.getByRole("button", {
-    name: "Edit address 1",
+    name: "Edit Godown",
     exact: true,
   });
   const remove = dialog.getByRole("button", {
-    name: "Remove address 1",
+    name: "Remove Godown",
     exact: true,
   });
   await expect(edit).toBeVisible();
@@ -70,7 +68,7 @@ test("phone Edit party sheet keeps the first address buttons reachable", async (
       const body = element.querySelector(".master-dialog-body");
       if (!body) throw new Error("Missing sheet body");
       const bodyRect = body.getBoundingClientRect();
-      const buttons = ["Edit address 1", "Remove address 1"].map((label) => {
+      const buttons = ["Edit Godown", "Remove Godown"].map((label) => {
         const button = element.querySelector(`button[aria-label="${label}"]`);
         if (!button) throw new Error(`Missing ${label}`);
         const rect = button.getBoundingClientRect();
@@ -116,7 +114,9 @@ test("phone validation toast lets a tap reach the field beneath it", async ({
   await page.waitForTimeout(300);
   const hit = await page.evaluate(() => {
     const notice = document.querySelector(".toast-card");
-    const field = document.querySelector(".date-field-trigger");
+    const field = document.querySelector(
+      '[data-work-page="order-form"] [role="combobox"][aria-label="Party"]',
+    );
     if (!notice || !field) throw new Error("Missing notice or field");
     const noticeBox = notice.getBoundingClientRect();
     const fieldBox = field.getBoundingClientRect();

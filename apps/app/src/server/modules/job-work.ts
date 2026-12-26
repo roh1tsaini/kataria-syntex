@@ -49,18 +49,27 @@ export async function validateJobWorker(
 
 /**
  * A delivery address must belong to the record's party; returns its saved
- * address text, or blank when no address is chosen. Restores may keep the
- * stored label when the address was removed from the party since.
+ * title and address snapshot, or blank values when no address is chosen.
+ * Edits and restores may keep the stored snapshot when the address was
+ * removed from the party since.
  */
 export async function validateDeliveryLocation(
   tx: Transaction,
   partyId: string,
   deliveryLocationId: string | null,
-  options: { allowMissing?: boolean; fallbackLabel?: string } = {},
-): Promise<string> {
-  if (!deliveryLocationId) return "";
+  options: {
+    allowMissing?: boolean;
+    fallbackTitle?: string;
+    fallbackLabel?: string;
+  } = {},
+): Promise<{ title: string; address: string }> {
+  if (!deliveryLocationId) return { title: "", address: "" };
   const [location] = await tx
-    .select({ id: locations.id, address: locations.address })
+    .select({
+      id: locations.id,
+      title: locations.title,
+      address: locations.address,
+    })
     .from(locations)
     .where(
       and(eq(locations.id, deliveryLocationId), eq(locations.partyId, partyId)),
@@ -68,10 +77,14 @@ export async function validateDeliveryLocation(
     .limit(1)
     .for("update");
   if (!location) {
-    if (options.allowMissing) return options.fallbackLabel ?? "";
+    if (options.allowMissing)
+      return {
+        title: options.fallbackTitle ?? "",
+        address: options.fallbackLabel ?? "",
+      };
     throw new RegisterError("invalid_request", 400);
   }
-  return location.address;
+  return { title: location.title, address: location.address };
 }
 
 /** An optional Order link must be live in the same firm; returns its number. */

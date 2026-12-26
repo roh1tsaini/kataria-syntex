@@ -29,14 +29,20 @@
   grid-template-columns: minmax(0, 12rem) minmax(0, 12rem) minmax(0, 1fr);
 }
 
+.receipt-details-grid.order-header-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) minmax(0, 12rem);
+}
+
 @container work-page (inline-size < 36rem) {
-  .receipt-details-grid.job-work-send-header-grid {
+  .receipt-details-grid.job-work-send-header-grid,
+  .receipt-details-grid.order-header-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (width < 768px) {
-  .receipt-details-grid.job-work-send-header-grid {
+  .receipt-details-grid.job-work-send-header-grid,
+  .receipt-details-grid.order-header-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1014,7 +1020,7 @@
 @media (width >= 768px) {
   .order-entry-table {
     table-layout: fixed;
-    min-inline-size: 940px;
+    min-inline-size: 760px;
   }
   .entry-table.order-entry-table thead th,
   .entry-table.order-entry-table tbody tr > td {
@@ -1053,24 +1059,21 @@
     padding-inline: var(--space-2);
   }
   .order-entry-table th:nth-child(1) {
-    width: 4%;
+    width: 5%;
   }
   .order-entry-table th:nth-child(2) {
-    width: 19%;
+    width: 22%;
   }
   .order-entry-table th:nth-child(3) {
-    width: 18%;
+    width: 20%;
   }
   .order-entry-table th:nth-child(4) {
-    width: 17%;
-  }
-  .order-entry-table th:nth-child(5) {
     width: 12%;
   }
-  .order-entry-table th:nth-child(6) {
-    width: 10%;
+  .order-entry-table th:nth-child(5) {
+    width: 15%;
   }
-  .order-entry-table th:nth-child(7) {
+  .order-entry-table th:nth-child(6) {
     width: auto;
   }
 }

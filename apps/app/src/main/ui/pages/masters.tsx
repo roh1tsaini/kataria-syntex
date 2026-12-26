@@ -154,10 +154,10 @@ function details(record: MasterRecord): MasterDetail | undefined {
       ]);
     case "party":
       return facts([
-        record.city,
         record.mobile,
+        record.gstin,
         record.locations.length
-          ? `${record.locations.length} delivery address${record.locations.length === 1 ? "" : "es"}`
+          ? `${record.locations.length} address${record.locations.length === 1 ? "" : "es"}`
           : "",
       ]);
     case "color":

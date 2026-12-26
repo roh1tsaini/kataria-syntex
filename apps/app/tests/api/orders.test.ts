@@ -15,7 +15,6 @@ const line = {
   colorId: null,
   targetKg: null,
   targetCones: null,
-  notes: null,
 };
 const order = {
   companyId: "company",

@@ -743,14 +743,14 @@ test("open forms allow tab switching and keep each tab's draft", async ({
   await ordersTab.click();
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator(`[data-work-page="order-form"]`);
-  await form.getByLabel("Target weight", { exact: false }).first().fill("42");
+  await form.getByLabel("Rough weight", { exact: false }).first().fill("42");
   await mastersTab.click();
   await expect(page).toHaveURL(/\/masters$/);
   await expect(form).toBeHidden();
   await strip.getByRole("tab", { name: "New order", exact: true }).click();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   await expect(
-    form.getByLabel("Target weight", { exact: false }).first(),
+    form.getByLabel("Rough weight", { exact: false }).first(),
   ).toHaveValue("42");
   // A sidebar page link still replaces the open task only after closing it.
   await page
@@ -771,7 +771,7 @@ test("closing a dirty inactive tab focuses it and warns before discard", async (
   await strip.getByRole("tab", { name: "Orders", exact: true }).click();
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator(`[data-work-page="order-form"]`);
-  await form.getByLabel("Target weight", { exact: false }).first().fill("42");
+  await form.getByLabel("Rough weight", { exact: false }).first().fill("42");
   await strip.getByRole("tab", { name: "Masters", exact: true }).click();
   await expect(page).toHaveURL(/\/masters$/);
   await strip
@@ -784,13 +784,13 @@ test("closing a dirty inactive tab focuses it and warns before discard", async (
   await expect(warning).toBeVisible();
   await expect(form).toBeVisible();
   await expect(
-    form.getByLabel("Target weight", { exact: false }).first(),
+    form.getByLabel("Rough weight", { exact: false }).first(),
   ).toHaveValue("42");
   await warning.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(warning).toBeHidden();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   await expect(
-    form.getByLabel("Target weight", { exact: false }).first(),
+    form.getByLabel("Rough weight", { exact: false }).first(),
   ).toHaveValue("42");
   await strip
     .getByRole("button", { name: "Close New order tab", exact: true })
@@ -813,7 +813,7 @@ test("Settings opens over a dirty tab and returns to its exact task", async ({
   await startWork(page);
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator(`[data-work-page="order-form"]`);
-  const target = form.getByLabel("Target weight", { exact: false }).first();
+  const target = form.getByLabel("Rough weight", { exact: false }).first();
   await target.fill("42");
   await page
     .locator(".shell-sidebar-footer")
@@ -825,7 +825,7 @@ test("Settings opens over a dirty tab and returns to its exact task", async ({
   await expect(settings).toBeHidden();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   await expect(
-    form.getByLabel("Target weight", { exact: false }).first(),
+    form.getByLabel("Rough weight", { exact: false }).first(),
   ).toHaveValue("42");
 });
 
@@ -897,7 +897,7 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
   await startWork(page);
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator(`[data-work-page="order-form"]`);
-  await form.getByLabel("Target weight", { exact: false }).first().fill("42");
+  await form.getByLabel("Rough weight", { exact: false }).first().fill("42");
   await openTab(page, "Masters");
   await expect(page).toHaveURL(/\/masters$/);
   const company = page.getByRole("combobox", { name: /^Company:/ }).first();
@@ -924,7 +924,7 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
   await strip.getByRole("tab", { name: "New order", exact: true }).click();
   await expect(page).toHaveURL(/\/orders\?task=new/);
   await expect(
-    form.getByLabel("Target weight", { exact: false }).first(),
+    form.getByLabel("Rough weight", { exact: false }).first(),
   ).toHaveValue("42");
 });
 test("closing the last default tab replaces its page DOM", async ({

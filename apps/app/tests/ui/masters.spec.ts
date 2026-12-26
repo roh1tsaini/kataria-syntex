@@ -1377,8 +1377,12 @@ test("party form drops short code, roles, tags and print name; delivery addresse
   await expect(
     form.getByRole("spinbutton", { name: "Pending alert after (days)" }),
   ).toHaveCount(0);
-  // Add two delivery addresses, each with only the single address field.
-  for (const address of ["Factory road", "Ring road"]) {
+  // Add two titled addresses.
+  const entries = [
+    { title: "Factory", address: "Factory road" },
+    { title: "Office", address: "Ring road" },
+  ];
+  for (const [index, entry] of entries.entries()) {
     if (isMobile) {
       const sheet = await openRowSheet(
         page,
@@ -1391,24 +1395,27 @@ test("party form drops short code, roles, tags and print name; delivery addresse
       await expect(
         sheet.getByRole("checkbox", { name: /Default/ }),
       ).toHaveCount(0);
-      await sheet.getByLabel("Delivery address", { exact: true }).fill(address);
+      await sheet.getByLabel("Title", { exact: true }).fill(entry.title);
+      await sheet.getByLabel("Address", { exact: true }).fill(entry.address);
       await saveRowSheet(sheet, "Add address");
     } else {
       await form
         .getByRole("button", { name: "Add address", exact: true })
         .click();
       await form
-        .getByLabel("Delivery address", { exact: true })
-        .last()
-        .fill(address);
+        .getByLabel(`Title for address ${index + 1}`, { exact: true })
+        .fill(entry.title);
+      await form
+        .getByLabel(`Address text for address ${index + 1}`, { exact: true })
+        .fill(entry.address);
     }
   }
-  // No default checkbox on any delivery address row.
+  // No default checkbox on any address row.
   await expect(form.getByRole("checkbox", { name: /Default/ })).toHaveCount(0);
   await fits(page);
   await form.getByRole("button", { name: "Add party", exact: true }).click();
   await expect(form).not.toBeVisible();
-  // Reopen: both addresses persist with their text, and no job worker settings.
+  // Reopen: both addresses persist with their title and text, and no job worker settings.
   await page
     .getByRole("button", { name: "Edit Surat Dyeing Works", exact: true })
     .click();
@@ -1421,37 +1428,40 @@ test("party form drops short code, roles, tags and print name; delivery addresse
   ).toHaveCount(0);
   if (isMobile) {
     await expect(
-      edit.getByRole("region", { name: "Address 1", exact: true }),
+      edit.getByRole("region", { name: "Factory", exact: true }),
     ).toContainText("Factory road");
     await expect(
-      edit.getByRole("region", { name: "Address 2", exact: true }),
+      edit.getByRole("region", { name: "Office", exact: true }),
     ).toContainText("Ring road");
     // Edit the second address through its row sheet.
     const second = await openRowSheet(
       page,
-      edit.getByRole("button", { name: "Edit address 2", exact: true }),
-      "Edit address 2",
+      edit.getByRole("button", { name: "Edit Office", exact: true }),
+      "Edit Office",
     );
     await second
-      .getByLabel("Delivery address", { exact: true })
+      .getByLabel("Address", { exact: true })
       .fill("Ring road updated");
     await saveRowSheet(second, "Save changes");
     await expect(
-      edit.getByRole("region", { name: "Address 2", exact: true }),
+      edit.getByRole("region", { name: "Office", exact: true }),
     ).toContainText("Ring road updated");
     // Remove the second address; only the first remains.
-    await edit.getByRole("button", { name: "Remove address 2" }).click();
+    await edit.getByRole("button", { name: "Remove Office" }).click();
     await expect(
-      edit.getByRole("region", { name: "Address 2", exact: true }),
+      edit.getByRole("region", { name: "Office", exact: true }),
     ).toHaveCount(0);
     await expect(
-      edit.getByRole("region", { name: "Address 1", exact: true }),
+      edit.getByRole("region", { name: "Factory", exact: true }),
     ).toContainText("Factory road");
     return;
   }
-  // Wide: the entry table shows both addresses inline, labeled by their text.
-  const addressInputs = edit.getByLabel("Delivery address", { exact: true });
-  await expect(addressInputs).toHaveCount(2);
+  // Wide: the entry table shows both titled addresses inline.
+  const titleInputs = edit.getByLabel(/^Title for address \d+$/);
+  const addressInputs = edit.getByLabel(/^Address text for address \d+$/);
+  await expect(titleInputs).toHaveCount(2);
+  await expect(titleInputs.nth(0)).toHaveValue("Factory");
+  await expect(titleInputs.nth(1)).toHaveValue("Office");
   await expect(addressInputs.nth(0)).toHaveValue("Factory road");
   await expect(addressInputs.nth(1)).toHaveValue("Ring road");
   // Edit the second address inline.

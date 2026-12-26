@@ -169,8 +169,7 @@ function matchesSavedEntry(
         line.colorId === saved.colorId &&
         line.jobWorkerId === saved.jobWorkerId &&
         line.targetKg === saved.targetKg &&
-        line.targetCones === saved.targetCones &&
-        line.notes === saved.notes
+        line.targetCones === saved.targetCones
       );
     })
   );

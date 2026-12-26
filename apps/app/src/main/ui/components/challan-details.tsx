@@ -66,8 +66,25 @@ export function ChallanDetailsPage({
           },
         ]
       : []),
-    ...(record.deliveryLocationLabel
-      ? [{ label: "Delivery address", value: record.deliveryLocationLabel }]
+    ...(record.deliveryLocationTitle || record.deliveryLocationLabel
+      ? [
+          {
+            label: "Address",
+            value: (
+              <span className="whitespace-pre-wrap wrap-anywhere">
+                {record.deliveryLocationTitle && (
+                  <strong className="font-medium">
+                    {record.deliveryLocationTitle}
+                  </strong>
+                )}
+                {record.deliveryLocationTitle &&
+                  record.deliveryLocationLabel &&
+                  "\n"}
+                {record.deliveryLocationLabel}
+              </span>
+            ),
+          },
+        ]
       : []),
   ];
   const moreItems: MoreMenuItem[] = [
@@ -182,7 +199,7 @@ export function ChallanDetailsPage({
                     {row.colorLabel ? (
                       row.colorLabel
                     ) : (
-                      <MutedValue>Undyed / Raw</MutedValue>
+                      <MutedValue>Undyed</MutedValue>
                     )}
                   </dd>
                 </div>

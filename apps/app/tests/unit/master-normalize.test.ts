@@ -121,34 +121,34 @@ describe("simplified master schemas", () => {
     ).toBe(false);
   });
 
-  test("a party takes several delivery addresses, each just an id and an address", () => {
+  test("a party takes several addresses, each with id, title and address", () => {
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Sagar Roadlines",
       locations: [
-        { id: "loc1", address: "Focal Point, Ludhiana" },
-        { id: "loc2", address: "Ring Road, Surat" },
+        { id: "loc1", title: "Godown", address: "Focal Point, Ludhiana" },
+        { id: "loc2", title: "Office", address: "Ring Road, Surat" },
       ],
     });
     expect(party).toEqual({
       kind: "party",
       name: "Sagar Roadlines",
-      address: "",
       gstin: "",
       mobile: "",
       locations: [
-        { id: "loc1", address: "Focal Point, Ludhiana" },
-        { id: "loc2", address: "Ring Road, Surat" },
+        { id: "loc1", title: "Godown", address: "Focal Point, Ludhiana" },
+        { id: "loc2", title: "Office", address: "Ring Road, Surat" },
       ],
-      city: "",
-      state: "",
     });
   });
 
-  test("a party parse strips the removed tag, print, broker and location fields", () => {
+  test("a party parse strips removed party fields and extra location fields", () => {
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Sagar Roadlines",
+      address: "Old party address",
+      city: "Surat",
+      state: "Gujarat",
       shortCode: "sgr",
       tags: ["customer"],
       printNameOnDocument: false,
@@ -156,7 +156,8 @@ describe("simplified master schemas", () => {
       locations: [
         {
           id: "loc1",
-          name: "Godown 2",
+          title: "Godown 2",
+          name: "Legacy",
           isDefault: true,
           address: "Focal Point, Ludhiana",
         },
@@ -164,6 +165,9 @@ describe("simplified master schemas", () => {
     });
     const keys = Object.keys(party);
     for (const removed of [
+      "address",
+      "city",
+      "state",
       "shortCode",
       "tags",
       "printNameOnDocument",
@@ -172,11 +176,12 @@ describe("simplified master schemas", () => {
       expect(keys).not.toContain(removed);
     if (party.kind === "party") {
       expect(party.locations).toEqual([
-        { id: "loc1", address: "Focal Point, Ludhiana" },
+        { id: "loc1", title: "Godown 2", address: "Focal Point, Ludhiana" },
       ]);
       expect(Object.keys(party.locations[0] ?? {}).sort()).toEqual([
         "address",
         "id",
+        "title",
       ]);
     }
   });
@@ -185,32 +190,29 @@ describe("simplified master schemas", () => {
     const party = masterInputSchema.parse({
       kind: "party",
       name: "Sagar Roadlines",
-      address: "Ring Road, Surat",
       gstin: "24abcde1234f1z5",
       mobile: "98140 00000",
-      city: "Surat",
-      state: "Gujarat",
       jobWorker: { alertDays: 7 },
     });
     expect(party.kind).toBe("party");
     if (party.kind === "party") {
       expect(party.gstin).toBe("24ABCDE1234F1Z5");
-      expect(party.address).toBe("Ring Road, Surat");
       expect(party.mobile).toBe("98140 00000");
-      expect(party.city).toBe("Surat");
-      expect(party.state).toBe("Gujarat");
+      expect("address" in party).toBe(false);
+      expect("city" in party).toBe(false);
+      expect("state" in party).toBe(false);
       expect("jobWorker" in party).toBe(false);
     }
   });
 
-  test("party locations reject duplicate ids and blank addresses", () => {
+  test("party locations reject duplicate ids, duplicate titles and blank fields", () => {
     expect(
       masterInputSchema.safeParse({
         kind: "party",
         name: "Sagar Roadlines",
         locations: [
-          { id: "loc1", address: "Focal Point, Ludhiana" },
-          { id: "loc1", address: "Ring Road, Surat" },
+          { id: "loc1", title: "Office", address: "Focal Point, Ludhiana" },
+          { id: "loc1", title: "Factory", address: "Ring Road, Surat" },
         ],
       }).success,
     ).toBe(false);
@@ -218,7 +220,24 @@ describe("simplified master schemas", () => {
       masterInputSchema.safeParse({
         kind: "party",
         name: "Sagar Roadlines",
-        locations: [{ id: "loc1", address: " " }],
+        locations: [
+          { id: "loc1", title: "Office", address: "Focal Point, Ludhiana" },
+          { id: "loc2", title: " office ", address: "Ring Road, Surat" },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "party",
+        name: "Sagar Roadlines",
+        locations: [{ id: "loc1", title: "Office", address: " " }],
+      }).success,
+    ).toBe(false);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "party",
+        name: "Sagar Roadlines",
+        locations: [{ id: "loc1", title: " ", address: "Ring Road, Surat" }],
       }).success,
     ).toBe(false);
   });

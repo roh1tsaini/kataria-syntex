@@ -141,7 +141,6 @@ export function demoOverviewApi({
               order.status === "in_progress" ? "in progress" : "open",
               ...order.lines.flatMap((line) => [
                 line.denier,
-                line.notes ?? "",
                 line.colorName ?? "",
               ]),
             ].join(" "),
@@ -213,6 +212,7 @@ export function demoOverviewApi({
               record.challanNo,
               record.financialYear,
               record.partyName,
+              record.deliveryLocationTitle ?? "",
               record.deliveryLocationLabel ?? "",
               record.customHeading ?? "",
               record.remarks ?? "",

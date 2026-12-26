@@ -43,6 +43,7 @@ export async function printJobWorkSendSlip(
       parties.find((row) => row.id === record.jobWorkerId) ??
       savedPartyMaster(record.jobWorkerId, record.jobWorkerName, {
         id: record.deliveryLocationId ?? "",
+        title: record.deliveryLocationTitle,
         label: record.deliveryLocationLabel,
       }),
     colors: colorMap(colors),

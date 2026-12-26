@@ -151,7 +151,9 @@ export function demoOrdersApi(
     }
     return {
       partyName,
-      deliveryLocationName: null,
+      deliveryLocationName:
+        location?.title ??
+        (sameLocation ? (old?.deliveryLocationName ?? null) : null),
       deliveryLocationAddress:
         location?.address ??
         (sameLocation ? (old?.deliveryLocationAddress ?? null) : null),
@@ -412,7 +414,7 @@ export function demoOrdersApi(
       statusWords[o.status] ?? "",
       `${o.date} ${fmtDay(o.date)}`,
       o.dueDate ? `${o.dueDate} ${fmtDay(o.dueDate)}` : "",
-      ...o.lines.flatMap((l) => [l.denier, l.colorName ?? "", l.notes ?? ""]),
+      ...o.lines.flatMap((l) => [l.denier, l.colorName ?? ""]),
     ];
     let matching = orders
       .filter((r) => !r.deletedAt && r.order.companyId === company)

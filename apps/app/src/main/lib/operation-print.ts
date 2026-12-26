@@ -89,21 +89,24 @@ export async function seriesTerms(
 export function savedPartyMaster(
   id: string,
   name: string,
-  delivery?: { id: string; label: string } | null,
+  delivery?: { id: string; title: string; label: string } | null,
 ): MasterRecord {
   return {
     kind: "party",
     id,
     name,
-    address: "",
     gstin: "",
     mobile: "",
     locations:
       delivery?.id && delivery.label
-        ? [{ id: delivery.id, address: delivery.label }]
+        ? [
+            {
+              id: delivery.id,
+              title: delivery.title || "Saved address",
+              address: delivery.label,
+            },
+          ]
         : [],
-    city: "",
-    state: "",
   };
 }
 
@@ -122,6 +125,7 @@ export async function printChallanRecord(
     partyById.get(record.partyId) ??
     savedPartyMaster(record.partyId, record.partyName, {
       id: record.deliveryLocationId ?? "",
+      title: record.deliveryLocationTitle,
       label: record.deliveryLocationLabel,
     });
   const view = deliveryChallanView(

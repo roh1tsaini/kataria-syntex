@@ -45,6 +45,8 @@ import { foldSearch } from "@kataria-syntex/shared/format";
 export type PickerOption = {
   id: string;
   name: string;
+  /** Optional secondary text shown under the option label in the list. */
+  description?: string;
   /** Section head the row sits under; options arrive already grouped. */
   group?: string;
   /** Other spellings typing also matches ("2-40", "COFFEE-1006", Hindi names). */
@@ -86,12 +88,18 @@ function groupOptions(options: PickerOption[]): PickerComboboxGroup[] | null {
 }
 
 function indexOptions(options: PickerOption[]) {
-  const entries = options.map((option) => ({
-    option,
-    searchName: option.keywords?.length
-      ? foldSearch([option.name, ...option.keywords].join("|"))
-      : foldSearch(option.name),
-  }));
+  const entries = options.map((option) => {
+    const parts = [option.name];
+    if (option.description) parts.push(option.description);
+    if (option.keywords?.length) parts.push(...option.keywords);
+    return {
+      option,
+      searchName:
+        parts.length > 1
+          ? foldSearch(parts.join("|"))
+          : foldSearch(option.name),
+    };
+  });
   const ids = options.map((option) => option.id);
   return {
     entries,
@@ -147,6 +155,9 @@ const PickerItem = memo(function PickerItem({
       >
         {option.name}
       </span>
+      {option.description && (
+        <span className="picker-option-description">{option.description}</span>
+      )}
     </ComboboxItem>
   );
 });

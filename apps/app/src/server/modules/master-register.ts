@@ -62,15 +62,7 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
       return containsWord(word, qualities.name);
     case "party":
       return or(
-        containsWord(
-          word,
-          parties.name,
-          parties.address,
-          parties.gstin,
-          parties.mobile,
-          parties.city,
-          parties.state,
-        ),
+        containsWord(word, parties.name, parties.gstin, parties.mobile),
         exists(
           db
             .select({ id: locations.id })
@@ -78,7 +70,7 @@ function searchWord(db: Database, kind: MasterKind, word: string) {
             .where(
               and(
                 eq(locations.partyId, parties.id),
-                containsWord(word, locations.address),
+                containsWord(word, locations.title, locations.address),
               ),
             ),
         ),

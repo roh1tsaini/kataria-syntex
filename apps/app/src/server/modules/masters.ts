@@ -77,17 +77,17 @@ function partyRecords(
 ): MasterRecord[] {
   return rows.map((row) =>
     parsedRecord(row.id, {
-      ...row,
+      id: row.id,
+      name: row.name,
       kind: "party",
-      address: row.address ?? "",
       gstin: row.gstin ?? "",
       mobile: row.mobile ?? "",
-      city: row.city ?? "",
-      state: row.state ?? "",
       locations: delivery
         .filter((location) => location.partyId === row.id)
+        .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
         .map((location) => ({
           id: location.id,
+          title: location.title,
           address: location.address,
         })),
     }),
@@ -112,7 +112,8 @@ function partyQueries(db: Db, id?: string | readonly string[]) {
     delivery: db
       .select()
       .from(locations)
-      .where(idsFilter(locations.partyId, id)),
+      .where(idsFilter(locations.partyId, id))
+      .orderBy(asc(locations.position), asc(locations.id)),
   };
 }
 
@@ -294,11 +295,8 @@ export async function saveMaster(
       case "party": {
         const values = {
           ...common,
-          address: input.address,
           gstin: input.gstin,
           mobile: input.mobile,
-          city: input.city,
-          state: input.state,
         };
         if (id)
           await tx.update(parties).set(values).where(eq(parties.id, recordId));
@@ -309,7 +307,10 @@ export async function saveMaster(
         const existingLocations =
           current?.kind === "party" ? current.locations : [];
         const existingById = new Map(
-          existingLocations.map((location) => [location.id, location.address]),
+          existingLocations.map((location, position) => [
+            location.id,
+            { title: location.title, address: location.address, position },
+          ]),
         );
         const submittedIds = new Set(
           input.locations.map((location) => location.id),
@@ -326,23 +327,34 @@ export async function saveMaster(
                 inArray(locations.id, removedIds),
               ),
             );
-        const added = input.locations.filter(
-          (location) => !existingById.has(location.id),
+        const added = input.locations.flatMap((location, position) =>
+          existingById.has(location.id) ? [] : [{ location, position }],
         );
         if (added.length)
           await tx.insert(locations).values(
-            added.map((location) => ({
+            added.map(({ location, position }) => ({
               id: location.id,
+              title: location.title,
               address: location.address,
+              position,
               partyId: recordId,
             })),
           );
-        for (const location of input.locations) {
+        for (const [position, location] of input.locations.entries()) {
           const previous = existingById.get(location.id);
-          if (previous !== undefined && previous !== location.address)
+          if (
+            previous !== undefined &&
+            (previous.title !== location.title ||
+              previous.address !== location.address ||
+              previous.position !== position)
+          )
             await tx
               .update(locations)
-              .set({ address: location.address })
+              .set({
+                title: location.title,
+                address: location.address,
+                position,
+              })
               .where(
                 and(
                   eq(locations.id, location.id),

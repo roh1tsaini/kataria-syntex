@@ -496,6 +496,9 @@ export function demoOperationRegisters(
     allowDeletedParty?: boolean;
     allowDeletedColors?: boolean;
     allowedDeletedColorIds?: ReadonlySet<string>;
+    allowMissingLocation?: boolean;
+    fallbackLocationTitle?: string;
+    fallbackLocationLabel?: string;
     previousSeriesCode?: string;
   };
 
@@ -537,9 +540,13 @@ export function demoOperationRegisters(
     partyId: string,
     deliveryLocationId: string | null,
     allowDeletedParty: boolean,
-    options: { allowMissing?: boolean; fallbackLabel?: string } = {},
-  ) {
-    if (!deliveryLocationId) return "";
+    options: {
+      allowMissing?: boolean;
+      fallbackTitle?: string;
+      fallbackLabel?: string;
+    } = {},
+  ): { title: string; address: string } {
+    if (!deliveryLocationId) return { title: "", address: "" };
     const { master } = findDemoParty(partyId);
     const fallback =
       !master && allowDeletedParty
@@ -551,10 +558,14 @@ export function demoOperationRegisters(
       (loc) => loc.id === deliveryLocationId,
     );
     if (!location) {
-      if (options.allowMissing) return options.fallbackLabel ?? "";
+      if (options.allowMissing)
+        return {
+          title: options.fallbackTitle ?? "",
+          address: options.fallbackLabel ?? "",
+        };
       throw new RegisterError("invalid_request", 400);
     }
-    return location.address;
+    return { title: location.title, address: location.address };
   }
 
   function resolveOrderNo(
@@ -588,15 +599,19 @@ export function demoOperationRegisters(
     const partyMaster =
       master ?? (fallback?.kind === "party" ? fallback : null);
     const partyName = party?.name ?? partyMaster?.name;
-    const location =
-      fields.deliveryLocationId && partyMaster
-        ? partyMaster.locations.find(
-            (loc) => loc.id === fields.deliveryLocationId,
-          )
-        : null;
-    if (!partyName || (fields.deliveryLocationId && !location)) {
+    if (!partyName) {
       throw new RegisterError("invalid_request", 400);
     }
+    const location = resolveDemoDeliveryLocation(
+      fields.partyId,
+      fields.deliveryLocationId,
+      Boolean(options.allowDeletedParty),
+      {
+        allowMissing: options.allowMissingLocation,
+        fallbackTitle: options.fallbackLocationTitle,
+        fallbackLabel: options.fallbackLocationLabel,
+      },
+    );
 
     validateColors(
       fields.rows.map((r) => r.colorId),
@@ -604,7 +619,8 @@ export function demoOperationRegisters(
     );
     return {
       partyName,
-      deliveryLocationLabel: location?.address ?? "",
+      deliveryLocationTitle: location.title,
+      deliveryLocationLabel: location.address,
       orderNo:
         fields.challanType === "custom"
           ? ""
@@ -1090,6 +1106,7 @@ export function demoOperationRegisters(
         record.seriesCode,
         record.financialYear,
         record.partyName,
+        record.deliveryLocationTitle,
         record.deliveryLocationLabel,
         record.customHeading,
         record.remarks,
@@ -1111,6 +1128,7 @@ export function demoOperationRegisters(
         record.financialYear,
         record.jobWorkerName,
         record.orderNo,
+        record.deliveryLocationTitle,
         record.deliveryLocationLabel,
         record.remarks,
         record.dueDate ?? "",
@@ -1132,6 +1150,7 @@ export function demoOperationRegisters(
         record.jobWorkerName,
         record.workerChallanNo,
         record.orderNo,
+        record.deliveryLocationTitle,
         record.deliveryLocationLabel,
         record.remarks,
         ...record.rows.flatMap((r) => [
@@ -1266,13 +1285,24 @@ export function demoOperationRegisters(
     now: string,
     number: string,
   ): JobWorkSendRecord {
+    const location = resolveDemoDeliveryLocation(
+      input.fields.jobWorkerId,
+      input.fields.deliveryLocationId,
+      previous?.jobWorkerId === input.fields.jobWorkerId,
+      {
+        allowMissing:
+          previous !== null &&
+          previous.jobWorkerId === input.fields.jobWorkerId &&
+          input.fields.deliveryLocationId !== null &&
+          previous.deliveryLocationId === input.fields.deliveryLocationId,
+        fallbackTitle: previous?.deliveryLocationTitle,
+        fallbackLabel: previous?.deliveryLocationLabel,
+      },
+    );
     const fields = {
       ...input.fields,
-      deliveryLocationLabel: resolveDemoDeliveryLocation(
-        input.fields.jobWorkerId,
-        input.fields.deliveryLocationId,
-        previous?.jobWorkerId === input.fields.jobWorkerId,
-      ),
+      deliveryLocationTitle: location.title,
+      deliveryLocationLabel: location.address,
       orderNo: resolveOrderNo(
         input.fields.companyId,
         input.fields.orderId,
@@ -1309,13 +1339,24 @@ export function demoOperationRegisters(
     now: string,
     number: string,
   ): JobWorkReceiveRecord {
+    const location = resolveDemoDeliveryLocation(
+      input.fields.jobWorkerId,
+      input.fields.deliveryLocationId,
+      previous?.jobWorkerId === input.fields.jobWorkerId,
+      {
+        allowMissing:
+          previous !== null &&
+          previous.jobWorkerId === input.fields.jobWorkerId &&
+          input.fields.deliveryLocationId !== null &&
+          previous.deliveryLocationId === input.fields.deliveryLocationId,
+        fallbackTitle: previous?.deliveryLocationTitle,
+        fallbackLabel: previous?.deliveryLocationLabel,
+      },
+    );
     const fields = {
       ...input.fields,
-      deliveryLocationLabel: resolveDemoDeliveryLocation(
-        input.fields.jobWorkerId,
-        input.fields.deliveryLocationId,
-        previous?.jobWorkerId === input.fields.jobWorkerId,
-      ),
+      deliveryLocationTitle: location.title,
+      deliveryLocationLabel: location.address,
       orderNo: resolveOrderNo(
         input.fields.companyId,
         input.fields.orderId,
@@ -1637,6 +1678,13 @@ export function demoOperationRegisters(
             const previous = isChallan(old) ? old : null;
             const resolved = resolveDemoChallanRefs(fields, {
               allowDeletedParty: previous?.partyId === fields.partyId,
+              allowMissingLocation:
+                previous !== null &&
+                previous.partyId === fields.partyId &&
+                fields.deliveryLocationId !== null &&
+                previous.deliveryLocationId === fields.deliveryLocationId,
+              fallbackLocationTitle: previous?.deliveryLocationTitle,
+              fallbackLocationLabel: previous?.deliveryLocationLabel,
               allowedDeletedColorIds: previous
                 ? new Set(
                     previous.rows.flatMap((row) =>

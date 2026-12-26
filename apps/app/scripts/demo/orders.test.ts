@@ -24,14 +24,12 @@ const input = {
       colorId: null,
       targetKg: 100,
       targetCones: null,
-      notes: null,
     },
     {
       denier: "75/36",
       colorId: "demo-color",
       targetKg: 200,
       targetCones: null,
-      notes: null,
     },
   ],
 };
@@ -225,7 +223,6 @@ describe("demo orders", () => {
             colorId: l.colorId,
             targetKg: l.targetKg,
             targetCones: l.targetCones,
-            notes: l.notes,
           })),
         }),
       },
@@ -282,7 +279,7 @@ describe("demo orders", () => {
     const payload = {
       ...input,
       notes: "OrderNeedle",
-      lines: [{ ...input.lines[0], notes: "LineNeedle" }, input.lines[1]],
+      lines: [input.lines[0], input.lines[1]],
     };
     const created = orderEnvelopeSchema.parse(
       await (
@@ -296,7 +293,6 @@ describe("demo orders", () => {
     for (const q of [
       "ord-5",
       "OrderNeedle",
-      "LineNeedle",
       created.partyName,
       created.lines[1]?.colorName,
     ]) {
@@ -473,7 +469,6 @@ describe("demo orders", () => {
         colorId: line.colorId,
         targetKg: line.targetKg,
         targetCones: line.targetCones,
-        notes: line.notes,
       })),
     });
     for (const [method, path, body] of [
@@ -707,5 +702,193 @@ describe("demo orders", () => {
     expect(first.progress?.receivedKg).toBeGreaterThan(0);
     expect("packedKg" in (first.progress ?? {})).toBe(false);
     expect(first.progress?.dispatchedKg).toBe(0);
+  });
+
+  test("address removed from party keeps existing orders, challans and sends editable with snapshot", async () => {
+    const api = createDemoApi();
+    const partyRes = await api.request("/api/masters/party/demo-owner");
+    expect(partyRes.status).toBe(200);
+    const { record: party } = (await partyRes.json()) as {
+      record: {
+        kind: "party";
+        id: string;
+        name: string;
+        gstin: string;
+        mobile: string;
+        locations: Array<{ id: string; title: string; address: string }>;
+      };
+    };
+    const firstLoc = party.locations[0];
+    if (!firstLoc) throw new Error("Expected seeded party location");
+
+    // 1. Create an order using the party's first address.
+    const createOrderRes = await api.request("/api/orders", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        ...input,
+        partyId: party.id,
+        deliveryLocationId: firstLoc.id,
+      }),
+    });
+    expect(createOrderRes.status).toBe(201);
+    const createdOrder = orderEnvelopeSchema.parse(
+      await createOrderRes.json(),
+    ).order;
+    expect(createdOrder.deliveryLocationName).toBe(firstLoc.title);
+    expect(createdOrder.deliveryLocationAddress).toBe(firstLoc.address);
+
+    // 2. Create a delivery challan using the same address.
+    const createChallanRes = await api.request("/api/challans", {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        revision: null,
+        reason: "",
+        fields: {
+          companyId: "demo-company",
+          challanType: "delivery",
+          seriesCode: "DC1",
+          customHeading: "",
+          date: "2026-10-20",
+          partyId: party.id,
+          partyName: party.name,
+          orderId: null,
+          orderNo: "",
+          deliveryLocationId: firstLoc.id,
+          deliveryLocationTitle: "",
+          deliveryLocationLabel: "",
+          tareItems: [],
+          remarks: "",
+          rows: [
+            {
+              key: "row-1",
+              boxNo: "BOX-900",
+              lotNo: "L-900",
+              denier: "150/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "10",
+              grossKg: "10",
+              baseTareKg: "",
+              lessKg: "0",
+            },
+          ],
+        },
+      }),
+    });
+    expect(createChallanRes.status).toBe(201);
+    const { id: challanId } = (await createChallanRes.json()) as { id: string };
+
+    // 3. Remove that address from the party.
+    const remaining = party.locations.filter((loc) => loc.id !== firstLoc.id);
+    const savePartyRes = await api.request(`/api/masters/party/${party.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...party, locations: remaining }),
+    });
+    expect(savePartyRes.status).toBe(200);
+
+    // 4. Editing the order still succeeds and preserves its snapshot title & address.
+    const editOrderRes = await api.request(
+      `/api/orders/${createdOrder.id}?company=demo-company`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          revision: createdOrder.revision,
+          date: createdOrder.date,
+          dueDate: createdOrder.dueDate,
+          partyId: party.id,
+          deliveryLocationId: firstLoc.id,
+          notes: "Updated after address removal",
+          lines: createdOrder.lines.map((line) => ({
+            id: line.id,
+            denier: line.denier,
+            colorId: line.colorId,
+            jobWorkerId: line.jobWorkerId,
+            targetKg: line.targetKg,
+            targetCones: line.targetCones,
+          })),
+        }),
+      },
+    );
+    expect(editOrderRes.status).toBe(200);
+    const updatedOrder = orderEnvelopeSchema.parse(
+      await editOrderRes.json(),
+    ).order;
+    expect(updatedOrder.deliveryLocationName).toBe(firstLoc.title);
+    expect(updatedOrder.deliveryLocationAddress).toBe(firstLoc.address);
+
+    // 5. Editing the challan still succeeds and preserves its snapshot title & address.
+    const detailRes = await api.request(
+      `/api/challans/${challanId}?company=demo-company`,
+    );
+    expect(detailRes.status).toBe(200);
+    const { record: challan } = (await detailRes.json()) as {
+      record: {
+        revision: number;
+        deliveryLocationTitle: string;
+        deliveryLocationLabel: string;
+        [key: string]: unknown;
+      };
+    };
+    expect(challan.deliveryLocationTitle).toBe(firstLoc.title);
+    expect(challan.deliveryLocationLabel).toBe(firstLoc.address);
+
+    const editChallanRes = await api.request(`/api/challans/${challanId}`, {
+      method: "PUT",
+      headers: headers(),
+      body: JSON.stringify({
+        revision: challan.revision,
+        reason: "Edited after address removal",
+        fields: {
+          companyId: "demo-company",
+          challanType: "delivery",
+          seriesCode: "DC1",
+          customHeading: "",
+          date: "2026-10-20",
+          partyId: party.id,
+          partyName: party.name,
+          orderId: null,
+          orderNo: "",
+          deliveryLocationId: firstLoc.id,
+          deliveryLocationTitle: challan.deliveryLocationTitle,
+          deliveryLocationLabel: challan.deliveryLocationLabel,
+          tareItems: [],
+          remarks: "Updated remark",
+          rows: [
+            {
+              key: "row-1",
+              boxNo: "BOX-900",
+              lotNo: "L-900",
+              denier: "150/48",
+              colorId: null,
+              colorLabel: "",
+              bags: "1",
+              cones: "10",
+              grossKg: "10",
+              baseTareKg: "",
+              lessKg: "0",
+            },
+          ],
+        },
+      }),
+    });
+    expect(editChallanRes.status).toBe(200);
+    const afterDetailRes = await api.request(
+      `/api/challans/${challanId}?company=demo-company`,
+    );
+    const { record: afterChallan } = (await afterDetailRes.json()) as {
+      record: {
+        deliveryLocationTitle: string;
+        deliveryLocationLabel: string;
+        remarks: string;
+      };
+    };
+    expect(afterChallan.deliveryLocationTitle).toBe(firstLoc.title);
+    expect(afterChallan.deliveryLocationLabel).toBe(firstLoc.address);
+    expect(afterChallan.remarks).toBe("Updated remark");
   });
 });

@@ -209,10 +209,18 @@ export function JobWorkSendDetails({
               )}
             </dd>
           </div>
-          {record.deliveryLocationLabel && (
+          {(record.deliveryLocationTitle || record.deliveryLocationLabel) && (
             <div>
-              <dt>Delivery address</dt>
+              <dt>Address</dt>
               <dd className="whitespace-pre-wrap wrap-anywhere">
+                {record.deliveryLocationTitle && (
+                  <strong className="font-medium">
+                    {record.deliveryLocationTitle}
+                  </strong>
+                )}
+                {record.deliveryLocationTitle &&
+                  record.deliveryLocationLabel &&
+                  "\n"}
                 {record.deliveryLocationLabel}
               </dd>
             </div>
@@ -278,7 +286,7 @@ export function JobWorkSendDetails({
                     {row.colorLabel ? (
                       row.colorLabel
                     ) : (
-                      <MutedValue>Undyed / Raw</MutedValue>
+                      <MutedValue>Undyed</MutedValue>
                     )}
                   </dd>
                 </div>

@@ -158,12 +158,12 @@ describe("masterInputsEqual", () => {
     const saved = masterInputSchema.parse({
       kind: "party",
       name: "Surat Dyeing",
-      locations: [{ id: "loc-1", address: "Ring road" }],
+      locations: [{ id: "loc-1", title: "Office", address: "Ring road" }],
     });
     const submitted = masterInputSchema.parse({
       kind: "party",
       name: "  Surat Dyeing ",
-      locations: [{ id: "loc-1", address: " Ring road " }],
+      locations: [{ id: "loc-1", title: " Office ", address: " Ring road " }],
     });
     expect(masterInputsEqual(saved, submitted)).toBe(true);
     expect(
@@ -171,7 +171,9 @@ describe("masterInputsEqual", () => {
         saved,
         masterInputSchema.parse({
           ...saved,
-          locations: [{ id: "loc-1", address: "Ring road, Surat" }],
+          locations: [
+            { id: "loc-1", title: "Office", address: "Ring road, Surat" },
+          ],
         }),
       ),
     ).toBe(false);
@@ -490,14 +492,13 @@ describe("master equality, normalization and register search", () => {
     const partyA = masterInputSchema.parse({
       kind: "party",
       name: "Surat Express",
-      city: "Surat",
-      state: "Gujarat",
-      locations: [{ id: "loc-1", address: "Ring road" }],
+      mobile: "9876543210",
+      locations: [{ id: "loc-1", title: "Office", address: "Ring road" }],
     });
     expect(
       masterInputsEqual(
         partyA,
-        masterInputSchema.parse({ ...partyA, city: "Bhiwandi" }),
+        masterInputSchema.parse({ ...partyA, mobile: "9876543211" }),
       ),
     ).toBe(false);
     expect(
@@ -505,7 +506,9 @@ describe("master equality, normalization and register search", () => {
         partyA,
         masterInputSchema.parse({
           ...partyA,
-          locations: [{ id: "loc-1", address: "Ring road, Surat" }],
+          locations: [
+            { id: "loc-1", title: "Office", address: "Ring road, Surat" },
+          ],
         }),
       ),
     ).toBe(false);
@@ -651,24 +654,23 @@ describe("master equality, normalization and register search", () => {
     const partyRow = {
       id: "party-1",
       name: "Shah Textiles",
-      address: "",
       gstin: "",
       mobile: "",
-      city: "",
-      state: "",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
       deleted_at: null,
     };
     const locationRows = {
       rows: [
-        ["loc-1", "party-1", "Ring road"],
-        ["loc-2", "party-1", "Old address"],
+        ["loc-1", "party-1", "Office", "Ring road", 0],
+        ["loc-2", "party-1", "Godown", "Old address", 1],
       ],
       types: [
         { name: "id", type: "VARCHAR" },
         { name: "party_id", type: "VARCHAR" },
+        { name: "title", type: "VARCHAR" },
         { name: "address", type: "VARCHAR" },
+        { name: "position", type: "INT" },
       ],
     };
     const reply = (query: string) => {
@@ -692,8 +694,8 @@ describe("master equality, normalization and register search", () => {
         kind: "party",
         name: "Shah Textiles",
         locations: [
-          { id: "loc-1", address: "New ring road" },
-          { id: "loc-3", address: "Warehouse 5" },
+          { id: "loc-1", title: "Office", address: "New ring road" },
+          { id: "loc-3", title: "Warehouse", address: "Warehouse 5" },
         ],
       }),
       businessAuth,
@@ -703,8 +705,8 @@ describe("master equality, normalization and register search", () => {
       id: "party-1",
       kind: "party",
       locations: [
-        { id: "loc-1", address: "New ring road" },
-        { id: "loc-3", address: "Warehouse 5" },
+        { id: "loc-1", title: "Office", address: "New ring road" },
+        { id: "loc-3", title: "Warehouse", address: "Warehouse 5" },
       ],
     });
     const locationWrites = changed.queries.filter((query) =>
@@ -735,8 +737,8 @@ describe("master equality, normalization and register search", () => {
         kind: "party",
         name: "Shah Textiles 2",
         locations: [
-          { id: "loc-1", address: "Ring road" },
-          { id: "loc-2", address: "Old address" },
+          { id: "loc-1", title: "Office", address: "Ring road" },
+          { id: "loc-2", title: "Godown", address: "Old address" },
         ],
       }),
       businessAuth,
@@ -895,12 +897,16 @@ describe("master equality, normalization and register search", () => {
     await masterRegister(db, "party", { direction: "asc", q: "surat" }, scope);
     const partySql = seen.join("\n");
     expect(partySql).toContain("`parties`.`name`");
-    expect(partySql).toContain("`parties`.`address`");
-    expect(partySql).toContain("`parties`.`city`");
+    expect(partySql).toContain("`parties`.`mobile`");
+    expect(partySql).toContain("`parties`.`gstin`");
+    expect(partySql).not.toContain("`parties`.`address`");
+    expect(partySql).not.toContain("`parties`.`city`");
+    expect(partySql).not.toContain("`parties`.`state`");
     expect(partySql).not.toContain("`parties`.`short_code`");
     expect(partySql).not.toContain("`parties`.`tags`");
     expect(partySql).not.toContain("print_name_on_document");
     expect(partySql).toContain("from `locations`");
+    expect(partySql).toContain("`locations`.`title`");
     expect(partySql).toContain("`locations`.`address`");
     expect(partySql).not.toContain("from `job_workers`");
     expect(partySql).not.toContain("capacity_cones");

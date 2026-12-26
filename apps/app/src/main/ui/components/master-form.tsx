@@ -25,11 +25,13 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { notifyFormErrors } from "@/ui/lib/form-errors";
 import { isSnapshotDirty } from "@/ui/lib/form-dirty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
+import "@/ui/styles/job-work.css";
 import "@/ui/styles/masters.css";
 
 /** Company snapshot for dirty checks: blank rows, spacing and duplicates do not count. */
@@ -99,6 +101,7 @@ export function MasterFormPage({
     confirmBack();
   };
   const formRef = useRef<HTMLFormElement>(null);
+  useEnterToNext(formRef);
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";

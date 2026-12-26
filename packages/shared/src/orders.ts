@@ -49,7 +49,6 @@ export const orderLineInputSchema = strictObject({
   jobWorkerId: optionalId,
   targetKg: positiveMeasurementKg.nullable(),
   targetCones: positiveInt.nullable(),
-  notes: note(500),
 });
 export const orderCreateLineInputSchema = orderLineInputSchema.omit({
   id: true,
@@ -132,7 +131,6 @@ export const orderLineRecordSchema = strictObject({
   jobWorkerName: nullableString.default(null),
   targetKg: positiveMeasurementKg.nullable(),
   targetCones: positiveInt.nullable(),
-  notes: nullableString,
   status: orderStatusSchema,
   statusReason: nullableString,
   statusChangedAt: nullableString,

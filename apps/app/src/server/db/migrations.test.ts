@@ -732,6 +732,27 @@ describe("Database migration chain and Drizzle snapshot contract", () => {
     expect(sqlText).toContain("DROP TABLE `history_version_counters`");
   });
 
+  test("party address and order line cleanup migration clears old locations before adding NOT NULL title", () => {
+    const folder = "20261226191557_party_addresses_and_order_line_cleanup";
+    const sqlText = readFileSync(
+      join(DRIZZLE_FOLDER, folder, "migration.sql"),
+      "utf8",
+    );
+    const deleteAt = sqlText.indexOf("DELETE FROM `locations`");
+    const addTitleAt = sqlText.indexOf(
+      "ALTER TABLE `locations` ADD `title` varchar(120) NOT NULL",
+    );
+    expect(deleteAt).toBeGreaterThanOrEqual(0);
+    expect(addTitleAt).toBeGreaterThan(deleteAt);
+    expect(sqlText).toContain(
+      "ALTER TABLE `locations` ADD `position` int DEFAULT 0 NOT NULL",
+    );
+    expect(sqlText).toContain("ALTER TABLE `order_lines` DROP COLUMN `notes`");
+    expect(sqlText).toContain("ALTER TABLE `parties` DROP COLUMN `address`");
+    expect(sqlText).toContain("ALTER TABLE `parties` DROP COLUMN `city`");
+    expect(sqlText).toContain("ALTER TABLE `parties` DROP COLUMN `state`");
+  });
+
   test("tare weight migration backfills kilograms from grams and adds applies_to", () => {
     const folder = "20261222094850_tare_weight_kg_applies_to";
     const sqlText = readFileSync(

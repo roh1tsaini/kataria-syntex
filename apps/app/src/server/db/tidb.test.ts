@@ -141,8 +141,8 @@ describe("TiDB master writes", () => {
       kind: "party",
       name: "Test party",
       locations: [
-        { id: "location-a", address: "Surat" },
-        { id: "location-b", address: "Surat" },
+        { id: "location-a", title: "Office", address: "Surat" },
+        { id: "location-b", title: "Factory", address: "Surat" },
       ],
     });
     await expect(saveMaster(db, input, businessAuth)).rejects.toThrow();

@@ -226,6 +226,56 @@ describe("tare item weights", () => {
   });
 });
 
+describe("party address validation", () => {
+  test("requires title and address and enforces unique titles case-insensitively", () => {
+    expect(
+      masterInputSchema.safeParse({
+        kind: "party",
+        name: "Supplier Co",
+        locations: [{ id: "loc-1", title: "  ", address: "Plot 1" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "party",
+        name: "Supplier Co",
+        locations: [{ id: "loc-1", title: "Office", address: "  " }],
+      }).success,
+    ).toBe(false);
+    const dup = masterInputSchema.safeParse({
+      kind: "party",
+      name: "Supplier Co",
+      locations: [
+        { id: "loc-1", title: "Office", address: "Plot 1" },
+        { id: "loc-2", title: "  office  ", address: "Plot 2" },
+      ],
+    });
+    expect(dup.success).toBe(false);
+    if (!dup.success) {
+      expect(dup.error.issues[0]?.path).toEqual(["locations", 1, "title"]);
+      expect(dup.error.issues[0]?.message).toBe(
+        "Address titles must be unique.",
+      );
+    }
+    const distinct = masterInputSchema.safeParse({
+      kind: "party",
+      name: "Supplier Co",
+      locations: [
+        { id: "loc-1", title: "Office", address: "Plot 1" },
+        { id: "loc-2", title: "Factory", address: "Plot 2" },
+      ],
+    });
+    expect(distinct.success).toBe(true);
+    expect(
+      masterInputSchema.safeParse({
+        kind: "party",
+        name: "Supplier Co",
+        locations: [{ id: "loc-1", title: "x".repeat(121), address: "Plot 1" }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("quick-add party shortcut", () => {
   test("an omitted or blank delivery address keeps a zero-location party", () => {
     const omitted = quickAddPartySchema.parse({ name: "Supplier Co" });
@@ -241,24 +291,33 @@ describe("quick-add party shortcut", () => {
       expect(input.kind).toBe("party");
       expect(input.name).toBe("Supplier Co");
       expect(input.locations).toEqual([]);
-      // The general address is never touched by the shortcut.
-      expect(input.address).toBe("");
+      expect("address" in input).toBe(false);
+      expect("city" in input).toBe(false);
+      expect("state" in input).toBe(false);
     }
   });
 
-  test("a delivery address becomes the first location with a fresh id", () => {
-    const body = quickAddPartySchema.parse({
+  test("a delivery address defaults title to Main when blank and keeps a supplied title", () => {
+    const untitled = quickAddPartySchema.parse({
       name: "Supplier Co",
       deliveryAddress: "  Warehouse 5, Ring Road  ",
     });
-    expect(body.deliveryAddress).toBe("Warehouse 5, Ring Road");
-    const input = quickAddPartyInput(body, () => "loc-1");
-    expect(input.locations).toEqual([
-      { id: "loc-1", address: "Warehouse 5, Ring Road" },
+    expect(untitled.deliveryAddress).toBe("Warehouse 5, Ring Road");
+    const defaultInput = quickAddPartyInput(untitled, () => "loc-1");
+    expect(defaultInput.locations).toEqual([
+      { id: "loc-1", title: "Main", address: "Warehouse 5, Ring Road" },
     ]);
-    expect(input.address).toBe("");
-    // The result parses as a full party master input.
-    expect(masterInputSchema.safeParse(input).success).toBe(true);
+    expect(masterInputSchema.safeParse(defaultInput).success).toBe(true);
+
+    const titled = quickAddPartySchema.parse({
+      name: "Supplier Co",
+      deliveryAddressTitle: "  Factory  ",
+      deliveryAddress: "Plot 12, GIDC",
+    });
+    const titledInput = quickAddPartyInput(titled, () => "loc-2");
+    expect(titledInput.locations).toEqual([
+      { id: "loc-2", title: "Factory", address: "Plot 12, GIDC" },
+    ]);
   });
 
   test("rejects a missing name and a delivery address over 1000 chars", () => {

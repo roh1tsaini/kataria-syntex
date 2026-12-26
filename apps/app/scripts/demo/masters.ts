@@ -59,9 +59,7 @@ function masterDescription(record: MasterRecord): string {
       return record.address.trim() || "No details filled in";
     case "party":
       return (
-        [record.city, record.state].filter(Boolean).join(", ").trim() ||
-        record.mobile.trim() ||
-        "No details filled in"
+        record.mobile.trim() || record.gstin.trim() || "No details filled in"
       );
     case "quality":
     case "color":
@@ -86,12 +84,9 @@ function masterSearchText(record: MasterRecord): string[] {
     case "party":
       return [
         record.name,
-        record.address,
         record.gstin,
         record.mobile,
-        record.city,
-        record.state,
-        ...record.locations.flatMap((row) => [row.address]),
+        ...record.locations.flatMap((row) => [row.title, row.address]),
       ];
     case "color":
       return [record.name];

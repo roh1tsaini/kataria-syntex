@@ -558,8 +558,12 @@ describe("TiDB operation register transactions", () => {
         row: { id: "party-1", name: "Shree Textiles" },
       },
       {
-        query: /^select `id`, `address` from `locations`/,
-        row: { id: "loc-1", address: "Gate 2, Ring Road, Surat" },
+        query: /^select `id`, `title`, `address` from `locations`/,
+        row: {
+          id: "loc-1",
+          title: "Gate 2",
+          address: "Gate 2, Ring Road, Surat",
+        },
       },
       { query: /^select .* from `operation_series_settings`.*for update$/ },
       {

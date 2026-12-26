@@ -38,11 +38,12 @@ export function firmFromMaster(
 export function partyFromMaster(
   party: MasterRecord | null | undefined,
   savedName: string,
+  chosenAddress = "",
 ): PrintParty {
   const record: PartyMaster | null = party?.kind === "party" ? party : null;
   return {
     name: savedName || record?.name || "",
-    address: record?.address ?? "",
+    address: chosenAddress.trim(),
     mobile: record?.mobile ?? "",
     gstin: record?.gstin ?? "",
   };
@@ -128,20 +129,12 @@ export type ChallanPrintSources = {
   seriesTerms?: string | null;
 };
 
-function resolveDeliveryAt(
-  record: {
-    deliveryLocationId: string | null;
-    deliveryLocationLabel: string;
-  },
-  party: PartyMaster | null,
-): { address: string } | null {
-  const location = record.deliveryLocationId
-    ? party?.locations.find((row) => row.id === record.deliveryLocationId)
-    : undefined;
-  if (location) return { address: location.address };
-  if (record.deliveryLocationLabel)
-    return { address: record.deliveryLocationLabel };
-  return null;
+function resolveDeliveryAddress(record: {
+  deliveryLocationId: string | null;
+  deliveryLocationLabel: string;
+}): string {
+  if (!record.deliveryLocationId) return "";
+  return record.deliveryLocationLabel.trim();
 }
 
 export function deliveryChallanView(
@@ -150,7 +143,7 @@ export function deliveryChallanView(
   options: { triplicate?: boolean } = {},
 ): DeliveryChallanView {
   const party = sources.party?.kind === "party" ? sources.party : null;
-  const deliveryAt = resolveDeliveryAt(record, party);
+  const chosenAddress = resolveDeliveryAddress(record);
   const copies: ChallanCopy[] = options.triplicate
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
@@ -162,8 +155,7 @@ export function deliveryChallanView(
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),
     firm,
-    party: partyFromMaster(party, record.partyName),
-    deliveryAt,
+    party: partyFromMaster(party, record.partyName, chosenAddress),
     remarks: record.remarks,
     rows: challanViewRows(record.rows, sources.colors, record.tareItems),
     copies,
@@ -191,6 +183,7 @@ export function jobWorkSendView(
 ): DeliveryChallanView {
   const jobWorker =
     sources.jobWorker?.kind === "party" ? sources.jobWorker : null;
+  const chosenAddress = resolveDeliveryAddress(record);
   const copies: ChallanCopy[] = options.triplicate
     ? ["Original", "Duplicate", "Triplicate"]
     : ["Original", "Duplicate"];
@@ -202,8 +195,7 @@ export function jobWorkSendView(
     date: record.date,
     financialYear: record.financialYear || financialYearLabel(record.date),
     firm,
-    party: partyFromMaster(jobWorker, record.jobWorkerName),
-    deliveryAt: resolveDeliveryAt(record, jobWorker),
+    party: partyFromMaster(jobWorker, record.jobWorkerName, chosenAddress),
     orderNo: record.orderNo,
     remarks: record.remarks,
     rows: challanViewRows(record.rows, sources.colors),

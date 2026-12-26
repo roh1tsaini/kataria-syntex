@@ -332,7 +332,7 @@ export async function listRecycleBinPage(
       case "company":
         return sql<string>`coalesce(nullif(trim(${companies.address}), ''), 'No details filled in')`;
       case "party":
-        return sql<string>`coalesce(nullif(trim(concat_ws(', ', ${parties.city}, ${parties.state})), ''), nullif(trim(${parties.mobile}), ''), 'No details filled in')`;
+        return sql<string>`coalesce(nullif(trim(${parties.mobile}), ''), nullif(trim(${parties.gstin}), ''), 'No details filled in')`;
       case "quality":
         return sql<string>`'Master record'`;
       case "color":

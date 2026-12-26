@@ -477,6 +477,7 @@
 
 .picker-option {
   flex-wrap: wrap;
+  row-gap: 0.125rem;
 }
 
 .picker-option-name {
@@ -484,6 +485,17 @@
   flex: 1 1 50%;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.picker-option-description {
+  min-width: 0;
+  flex: 1 1 100%;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 :is(.ui-menu, .ui-popover) {
@@ -541,7 +553,7 @@
 }
 
 /* A picker dropdown grows past its field to fit the longest option, so short
-   names such as Undyed / Raw stay on one line even when the field sits in a
+   names such as Undyed stay on one line even when the field sits in a
    narrow table column. It still never passes the viewport gutter. */
 .ui-menu.picker-dropdown {
   inline-size: max-content;

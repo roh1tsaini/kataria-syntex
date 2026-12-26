@@ -382,16 +382,15 @@ describe("demo tare weights and color recipes", () => {
     const party = data.masters.find((row) => row.kind === "party");
     expect(party?.kind).toBe("party");
     if (!party || party.kind !== "party") return;
-    party.city = "  Surat  ";
-    party.state = "Gujarat";
-    party.mobile = "";
+    party.mobile = "  9876543210  ";
+    party.gstin = "";
     const masters = demoMastersApi(data);
     const deleted = await masters.app.request(`/masters/party/${party.id}`, {
       method: "DELETE",
     });
     expect(deleted.status).toBe(204);
     const item = masters.recycleItems().find((row) => row.id === party.id);
-    expect(item?.description).toBe("Surat  , Gujarat");
+    expect(item?.description).toBe("9876543210");
   });
 
   test("color recipes keep binned master names live and allow note edits on unchanged masters", async () => {
@@ -525,7 +524,6 @@ describe("demo tare weights and color recipes", () => {
         colorId: line.colorId,
         targetKg: line.targetKg,
         targetCones: line.targetCones,
-        notes: line.notes,
       })),
     });
     const edited = await api.request(

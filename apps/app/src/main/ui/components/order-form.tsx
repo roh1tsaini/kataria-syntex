@@ -45,6 +45,10 @@ import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import {
+  DeliveryAddressField,
+  type AddressOption,
+} from "@/ui/components/delivery-address-field";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
@@ -84,7 +88,6 @@ type Line = {
   jobWorkerName: string | null;
   kg: string;
   cones: string;
-  notes: string;
   status: OrderStatus;
 };
 const EMPTY_MASTER_RECORDS: MasterRecord[] = [];
@@ -99,7 +102,6 @@ const newLine = (
   jobWorkerName: worker?.jobWorkerName ?? null,
   kg: "",
   cones: "",
-  notes: "",
   status: "open",
 });
 const number = (value: string) => (value.trim() ? Number(value) : null);
@@ -120,7 +122,7 @@ function mapOrderIssue(issue: {
     return issue.code === "custom"
       ? issue.message
       : "Choose a valid delivery date.";
-  if (leaf === "targetKg") return "Enter a valid weight above zero.";
+  if (leaf === "targetKg") return "Enter a valid rough weight above zero.";
   if (leaf === "targetCones") return "Enter a whole number of cones.";
   if (leaf === "notes") return "Note is too long.";
   if (leaf === "lines")
@@ -128,37 +130,6 @@ function mapOrderIssue(issue: {
       ? "Add at least one item."
       : issue.message;
   return issue.message;
-}
-
-function OrderTextField({
-  label,
-  value,
-  onChange,
-  error,
-  maxLength,
-  className,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string;
-  maxLength?: number;
-  className?: string;
-}) {
-  const id = useId();
-  return (
-    <Field data-invalid={error ? true : undefined} className={className}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        value={value}
-        enterKeyHint="next"
-        maxLength={maxLength}
-        aria-invalid={error ? true : undefined}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </Field>
-  );
 }
 
 function OrderSuffixField({
@@ -196,7 +167,6 @@ type LineErrors = {
   denier?: string;
   kg?: string;
   cones?: string;
-  notes?: string;
 };
 type LineOptions = {
   qualityOptions: PickerOption[];
@@ -211,7 +181,6 @@ const lineErrors = (
   denier: errors[`${prefix}denier`] || undefined,
   kg: errors[`${prefix}targetKg`] || undefined,
   cones: errors[`${prefix}targetCones`] || undefined,
-  notes: errors[`${prefix}notes`] || undefined,
 });
 const lineTitle = (line: Line, index: number) =>
   `Item ${index + 1}${line.status !== "open" ? ` · ${line.status.replace("_", " ")}` : ""}`;
@@ -245,9 +214,9 @@ function OrderLineInputs({
         label="Color"
         value={line.colorId}
         options={colorOptions}
-        placeholder="Undyed / Raw"
+        placeholder="Undyed"
         optional
-        clearLabel="Undyed / Raw"
+        clearLabel="Undyed"
         onChange={(colorId) =>
           onChange({
             colorId,
@@ -257,6 +226,22 @@ function OrderLineInputs({
               : null,
           })
         }
+      />
+      <OrderSuffixField
+        label="Cones"
+        suffix="cones"
+        inputMode="numeric"
+        value={line.cones}
+        onChange={(cones) => onChange({ cones })}
+        error={errors.cones}
+      />
+      <OrderSuffixField
+        label="Rough weight"
+        suffix="kg"
+        inputMode="decimal"
+        value={line.kg}
+        onChange={(kg) => onChange({ kg })}
+        error={errors.kg}
       />
       <PickerField
         label="Job worker"
@@ -274,30 +259,6 @@ function OrderLineInputs({
           })
         }
       />
-      <OrderSuffixField
-        label="Target weight"
-        suffix="kg"
-        inputMode="decimal"
-        value={line.kg}
-        onChange={(kg) => onChange({ kg })}
-        error={errors.kg}
-      />
-      <OrderSuffixField
-        label="Target cones"
-        suffix="cones"
-        inputMode="numeric"
-        value={line.cones}
-        onChange={(cones) => onChange({ cones })}
-        error={errors.cones}
-      />
-      <OrderTextField
-        label="Item note"
-        value={line.notes}
-        onChange={(notes) => onChange({ notes })}
-        error={errors.notes}
-        maxLength={500}
-        className="md:col-span-2"
-      />
     </div>
   );
 }
@@ -312,7 +273,6 @@ const OrderLineRow = memo(function OrderLineRow({
   denierError,
   kgError,
   conesError,
-  notesError,
   qualityOptions,
   colorOptions,
   jobWorkerOptions,
@@ -326,7 +286,6 @@ const OrderLineRow = memo(function OrderLineRow({
   denierError?: string;
   kgError?: string;
   conesError?: string;
-  notesError?: string;
 }) {
   const removeTooltip = useTooltip("Remove");
   return (
@@ -362,9 +321,9 @@ const OrderLineRow = memo(function OrderLineRow({
           hideLabel
           value={line.colorId}
           options={colorOptions}
-          placeholder="Undyed / Raw"
+          placeholder="Undyed"
           optional
-          clearLabel="Undyed / Raw"
+          clearLabel="Undyed"
           onChange={(colorId) =>
             patch(line.key, {
               colorId,
@@ -374,6 +333,26 @@ const OrderLineRow = memo(function OrderLineRow({
                 : null,
             })
           }
+        />
+      </td>
+      <td>
+        <Input
+          inputMode="numeric"
+          value={line.cones}
+          onChange={(event) => patch(line.key, { cones: event.target.value })}
+          aria-label="Cones"
+          aria-invalid={conesError ? true : undefined}
+          className="entry-cell-num"
+        />
+      </td>
+      <td>
+        <Input
+          inputMode="decimal"
+          value={line.kg}
+          onChange={(event) => patch(line.key, { kg: event.target.value })}
+          aria-label="Rough weight"
+          aria-invalid={kgError ? true : undefined}
+          className="entry-cell-num"
         />
       </td>
       <td className="entry-col-picker">
@@ -393,36 +372,6 @@ const OrderLineRow = memo(function OrderLineRow({
                 : null,
             })
           }
-        />
-      </td>
-      <td>
-        <Input
-          inputMode="decimal"
-          value={line.kg}
-          onChange={(event) => patch(line.key, { kg: event.target.value })}
-          aria-label="Target weight"
-          aria-invalid={kgError ? true : undefined}
-          className="entry-cell-num"
-        />
-      </td>
-      <td>
-        <Input
-          inputMode="numeric"
-          value={line.cones}
-          onChange={(event) => patch(line.key, { cones: event.target.value })}
-          aria-label="Target cones"
-          aria-invalid={conesError ? true : undefined}
-          className="entry-cell-num"
-        />
-      </td>
-      <td>
-        <Input
-          value={line.notes}
-          enterKeyHint="next"
-          maxLength={500}
-          aria-label="Item note"
-          aria-invalid={notesError ? true : undefined}
-          onChange={(event) => patch(line.key, { notes: event.target.value })}
         />
       </td>
       <td className="entry-cell-actions">
@@ -484,7 +433,6 @@ export function OrderForm({
         jobWorkerName: line.jobWorkerName,
         kg: line.targetKg?.toString() ?? "",
         cones: line.targetCones?.toString() ?? "",
-        notes: line.notes ?? "",
         status: line.status,
       }));
     }
@@ -571,37 +519,38 @@ export function OrderForm({
       });
     return () => check.abort();
   }, [companyId, party, date, invalidDate, order?.id]);
+  const pendingDefaultPartyRef = useRef<string | null>(null);
   const selectedParty = records.find(
     (item) => item.kind === "party" && item.id === party,
   );
+  useEffect(() => {
+    const waitingPartyId = pendingDefaultPartyRef.current;
+    if (!waitingPartyId || waitingPartyId !== party) return;
+    if (selectedParty?.kind !== "party") return;
+    pendingDefaultPartyRef.current = null;
+    setLocation(selectedParty.locations[0]?.id ?? null);
+  }, [party, selectedParty]);
   const savedOrder =
     currentOrder?.partyId === party
       ? currentOrder
       : order?.partyId === party
         ? order
         : null;
-  const locationOptions = useMemo<PickerOption[]>(() => {
-    if (selectedParty?.kind === "party") {
-      return selectedParty.locations.map((item) => ({
-        id: item.id,
-        name: item.address,
-      }));
-    }
+  const locationOptions = useMemo<AddressOption[]>(() => {
+    const options: AddressOption[] =
+      selectedParty?.kind === "party" ? [...selectedParty.locations] : [];
     if (
       savedOrder?.deliveryLocationId &&
-      (savedOrder.deliveryLocationAddress || savedOrder.deliveryLocationName)
+      !options.some((item) => item.id === savedOrder.deliveryLocationId) &&
+      (savedOrder.deliveryLocationName || savedOrder.deliveryLocationAddress)
     ) {
-      return [
-        {
-          id: savedOrder.deliveryLocationId,
-          name:
-            savedOrder.deliveryLocationAddress ||
-            savedOrder.deliveryLocationName ||
-            "",
-        },
-      ];
+      options.unshift({
+        id: savedOrder.deliveryLocationId,
+        title: savedOrder.deliveryLocationName || "Saved address",
+        address: savedOrder.deliveryLocationAddress || "",
+      });
     }
-    return [];
+    return options;
   }, [selectedParty, savedOrder]);
   const partyOptions = useMemo<PickerOption[]>(() => {
     const options = [...parties]
@@ -684,7 +633,6 @@ export function OrderForm({
         if ("denier" in change) cleared.denier = undefined;
         if ("kg" in change) cleared.kg = undefined;
         if ("cones" in change) cleared.cones = undefined;
-        if ("notes" in change) cleared.notes = undefined;
         return {
           ...current,
           draft: { ...current.draft, ...change },
@@ -703,7 +651,6 @@ export function OrderForm({
       jobWorkerId: draft.jobWorkerId,
       targetKg: number(draft.kg),
       targetCones: number(draft.cones),
-      notes: draft.notes,
     });
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -799,7 +746,6 @@ export function OrderForm({
         jobWorkerId: line.jobWorkerId,
         targetKg: number(line.kg),
         targetCones: number(line.cones),
-        notes: line.notes,
       })),
     });
     const next: Record<string, string> = {};
@@ -948,7 +894,6 @@ export function OrderForm({
                             jobWorkerName: line.jobWorkerName,
                             kg: line.targetKg?.toString() ?? "",
                             cones: line.targetCones?.toString() ?? "",
-                            notes: line.notes ?? "",
                             status: line.status,
                           }));
                           setLines(reloadedLines);
@@ -984,7 +929,49 @@ export function OrderForm({
             {(save.status === "uncertain" || save.status === "rejected") && (
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             )}
-            <div className="receipt-details-grid">
+            <div className="receipt-details-grid order-header-grid">
+              <div className="party-address-pair">
+                <PickerField
+                  label="Party"
+                  value={party}
+                  options={partyOptions}
+                  placeholder="Choose party"
+                  error={errors.partyId}
+                  required
+                  onChange={(id) => {
+                    setParty(id);
+                    clearError("partyId");
+                    if (id !== party) {
+                      const picked = id
+                        ? records.find(
+                            (item) => item.kind === "party" && item.id === id,
+                          )
+                        : undefined;
+                      if (picked?.kind === "party") {
+                        pendingDefaultPartyRef.current = null;
+                        setLocation(picked.locations[0]?.id ?? null);
+                      } else if (id && partyQuery.isPending) {
+                        pendingDefaultPartyRef.current = id;
+                        setLocation(null);
+                      } else {
+                        pendingDefaultPartyRef.current = null;
+                        setLocation(null);
+                      }
+                    }
+                  }}
+                />
+                <DeliveryAddressField
+                  label="Address"
+                  partyId={party}
+                  locations={locationOptions}
+                  value={location}
+                  loading={partyQuery.isPending}
+                  onChange={(next) => {
+                    pendingDefaultPartyRef.current = null;
+                    setLocation(next);
+                  }}
+                />
+              </div>
               <DateField
                 key={`date:${currentOrder?.revision ?? "new"}`}
                 label="Order date"
@@ -997,44 +984,9 @@ export function OrderForm({
                 onInvalidChange={setInvalidDate}
                 required
               />
-              <div className="party-address-pair">
-                <PickerField
-                  label="Party"
-                  value={party}
-                  options={partyOptions}
-                  placeholder="Choose party"
-                  error={errors.partyId}
-                  required
-                  onChange={(id) => {
-                    setParty(id);
-                    clearError("partyId");
-                    if (id !== party) setLocation(null);
-                  }}
-                />
-                <PickerField
-                  label="Delivery address"
-                  value={location}
-                  options={locationOptions}
-                  placeholder={
-                    !party
-                      ? "Choose party first"
-                      : locationOptions.length === 0 && partyQuery.isPending
-                        ? "Loading addresses…"
-                        : locationOptions.length === 0
-                          ? "No saved addresses"
-                          : "None"
-                  }
-                  optional={locationOptions.length > 0}
-                  disabled={
-                    !party ||
-                    (locationOptions.length === 0 && partyQuery.isPending)
-                  }
-                  onChange={setLocation}
-                />
-              </div>
               <DateField
                 key={`due:${currentOrder?.revision ?? "new"}`}
-                label="Due / Delivery date"
+                label="Delivery date"
                 value={due}
                 onChange={(value) => {
                   setDue(value);
@@ -1051,7 +1003,7 @@ export function OrderForm({
                 {duplicates
                   .map(
                     (match) =>
-                      `${formatOrderNumber(match.orderNumber)} · ${match.denier} · ${match.colorName || "Undyed / Raw"}`,
+                      `${formatOrderNumber(match.orderNumber)} · ${match.denier} · ${match.colorName || "Undyed"}`,
                   )
                   .join(", ")}
                 . You can still save.
@@ -1069,8 +1021,7 @@ export function OrderForm({
                     !line.colorId &&
                     !line.jobWorkerId &&
                     !line.kg.trim() &&
-                    !line.cones.trim() &&
-                    !line.notes.trim();
+                    !line.cones.trim();
                   return (
                     <RowSummaryCard
                       key={line.key}
@@ -1090,13 +1041,10 @@ export function OrderForm({
                                 ? (colorNames.get(line.colorId) ??
                                   line.colorName ??
                                   "Color")
-                                : "Undyed / Raw",
+                                : "Undyed",
+                              line.cones.trim() && `${line.cones.trim()} cones`,
                               line.jobWorkerName
                                 ? `Job worker: ${line.jobWorkerName}`
-                                : "",
-                              line.cones.trim() && `${line.cones.trim()} cones`,
-                              line.notes.trim()
-                                ? `Note: ${line.notes.trim()}`
                                 : "",
                             ]
                       }
@@ -1133,20 +1081,17 @@ export function OrderForm({
                         <th scope="col" className="entry-col-picker">
                           Color
                         </th>
-                        <th scope="col" className="entry-col-picker">
-                          Job worker
-                        </th>
-                        <th scope="col" className="entry-th-num entry-col-num">
-                          Target weight (kg)
-                        </th>
                         <th
                           scope="col"
                           className="entry-th-num entry-col-count"
                         >
-                          Target cones
+                          Cones
                         </th>
-                        <th scope="col" className="entry-col-note">
-                          Item note
+                        <th scope="col" className="entry-th-num entry-col-num">
+                          Rough weight (kg)
+                        </th>
+                        <th scope="col" className="entry-col-picker">
+                          Job worker
                         </th>
                         <th scope="col" className="entry-th-actions">
                           <span className="sr-only">Actions</span>
@@ -1169,7 +1114,6 @@ export function OrderForm({
                           denierError={errors[`lines.${index}.denier`]}
                           kgError={errors[`lines.${index}.targetKg`]}
                           conesError={errors[`lines.${index}.targetCones`]}
-                          notesError={errors[`lines.${index}.notes`]}
                         />
                       ))}
                     </tbody>

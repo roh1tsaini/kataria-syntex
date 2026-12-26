@@ -34,7 +34,6 @@ describe("demo overview endpoint", () => {
               colorId: null,
               targetKg: 50 + index,
               targetCones: null,
-              notes: null,
             },
           ],
         }),
