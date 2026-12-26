@@ -35,6 +35,8 @@ flowchart LR
 - Returning is simple: mark it as returned, or optionally enter the returned cones or weight for each row or batch.
 - Marking as returned closes the open job work. Counting is optional: a shortage in an uncounted return shows up when the order is packed and the Delivery Challan is made.
 - When a return is counted and cones are missing, they stay pending until marked as lost.
+- There is no return challan. Returning is a tick in the app, with optional cone count and weight.
+- A Job Work Challan is made while weighing the yarn. Gross weight, tare, and the number of bags or boxes are typed in before it is sent.
 - Job Work can be made without an order, including extra yarn sent in advance for a future order. Advance yarn can be undyed, with the color told later, or dyed in a color chosen at the time.
 - An order row can use yarn already at a job worker. The user picks it.
 - What is pending at each job worker shows inside Job Work, not on an analysis page.
@@ -46,19 +48,27 @@ flowchart LR
 - Rejected cones are easy to mark, with or without weight.
 - Rejects from different batches can be combined and sent for re-dyeing together.
 - The full re-dyeing history is easy to see.
-- Rejected cones are usually with us, sometimes at the job worker.
-- Sending for re-dyeing can be done with or without a Job Work Challan.
+- Rejected cones are only marked as rejected. The app does not track where they are kept.
+- Re-dyeing follows the same normal process as any other send, with no extra steps. The Job Work Challan is optional.
 - Re-dyeing is mostly in the same color, but the color and job worker can change.
-- Re-dyed cones can go to the same order or be sold to someone else.
+- Re-dyed cones are not locked to the original order. Anyone can get them, in any color.
+- Cones left over after a delivery are not tracked. They may be rejects nobody marked, cones held for re-dyeing, or scrap.
 
 ### Delivery
 
 - A Delivery Challan can be made without an order or a job work return. It needs a party, a denier and a weight.
+- One Delivery Challan can cover several orders of the same party.
+
+### Lot and box numbers
+
+- Lot and box numbers are both important.
+- Each challan or dyeing batch gets its own lot number. It goes up by one and is suggested or filled in by the app.
+- Each row is a different box. Box numbers also go up by one.
 
 ### Seeing the whole flow
 
 - Progress is clear across Order, Sent to Job Work, Returned and Delivered.
-- A full comparison shows ordered, delivered, lost, weight differences and rejected cones. It may get its own page.
+- A full comparison shows ordered, delivered, lost, weight differences and rejected cones. It may get its own page. It is not called a comparison sheet; the name is open.
 
 ### Whole app
 
@@ -74,14 +84,14 @@ flowchart LR
 
 ## Suggested, waiting for Rohit
 
-- **Finishing a short row:** the Delivery Challan has a "Row finished" switch. It is on when nothing is left with a job worker or waiting to be delivered, and off otherwise. For an uncounted return, the app asks.
-- **Uncounted return:** shows as "Returned, not counted". After delivery, the difference between sent and delivered shows as "short".
-- **Making a Job Work Challan:** tick rows in Orders, then Send. The app groups them by job worker and fills in one challan for each.
-- **Re-dyed cones:** they keep the original order as a suggestion, but can be delivered to any party.
-- **Rejects:** marked "With us" unless changed to "At job worker".
+- **Finishing a short row:** the app marks an order row finished when nothing is left to deliver, even if the count is a little short. It can be changed by hand.
+- **Making a Job Work Challan:** tick order rows, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones and tare.
+- **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot with no order. A reject can be removed from the list, for example when sold as scrap.
 
 ## Open questions
 
-- Can one Delivery Challan cover several orders of the same party?
-- Are lot and box numbers needed on challans?
-- What happens to good cones left over after a row is finished?
+- Is a lot one color batch, or one whole challan?
+- Do box numbers restart on each challan?
+- Is every box weighed alone, or are several weighed together?
+- Does a Delivery Challan keep the dyeing lot number?
+- What is the comparison page called?
