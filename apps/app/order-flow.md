@@ -25,6 +25,7 @@ flowchart LR
 - The job worker is chosen on the order.
 - An order can be for a customer, or a batch can be run for ourselves.
 - Quantity can be cones, kg or both. Cones matter most, because dyeing batches are fixed by cone count, for example 80 or 100 depending on the job worker. Kg from customers is often rough.
+- An order row is finished when nothing is left to deliver, even if the count is a little short. It can be reopened.
 - An order is closed when the Delivery Challan is made. Automatic or manual closing is decided later.
 
 ### Job Work
@@ -62,8 +63,9 @@ flowchart LR
 ### Lot and box numbers
 
 - Lot and box numbers are both important.
-- Each challan or dyeing batch gets its own lot number. It goes up by one and is suggested or filled in by the app.
-- Each row is a different box. Box numbers also go up by one.
+- Each color batch gets its own lot number, so a challan with Red and Black has two lots. The number goes up by one and is suggested or filled in by the app.
+- Each row is one box, weighed on its own. Box numbers go up by one and never restart on a new challan.
+- A Delivery Challan takes new lot and box numbers, one up from the previous ones. It does not reuse the dyeing lot number.
 
 ### Seeing the whole flow
 
@@ -81,17 +83,15 @@ flowchart LR
 
 - A separate analysis section.
 - Improve the design and app flow step by step.
+- After the app is made: an MCP server, so an AI assistant can use the app with full access. It can make entries and challans, read and write data, and analyse it.
 
 ## Suggested, waiting for Rohit
 
-- **Finishing a short row:** the app marks an order row finished when nothing is left to deliver, even if the count is a little short. It can be changed by hand.
 - **Making a Job Work Challan:** tick order rows, then Send. The app fills in job worker, color, denier, cones, lot and box numbers. Only weights are typed. Add box copies the last box's cones and tare.
 - **Re-dyeing:** rejected cones show in one list inside Job Work. Tick them and the normal send form opens. They become a new lot with no order. A reject can be removed from the list, for example when sold as scrap.
 
 ## Open questions
 
-- Is a lot one color batch, or one whole challan?
-- Do box numbers restart on each challan?
-- Is every box weighed alone, or are several weighed together?
-- Does a Delivery Challan keep the dyeing lot number?
+- Fields and screens are agreed one at a time, starting with the order form. No building before that.
+- Do Job Work and Delivery share one lot and box count, or does each have its own?
 - What is the comparison page called?
