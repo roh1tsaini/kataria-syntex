@@ -1216,8 +1216,7 @@
    the grid's real minimum inline size. A 320px popover used to squeeze 44px
    cells down to 39px, which is under the touch minimum the token promises, so
    the popover takes the wider of the token and that measured grid and still
-   never runs past the room the positioner measured. A phone sheet is the one
-   place the width has to give: there the popover keeps `min(100%, ...)`. */
+   never runs past the room the positioner measured. */
 .date-picker-popover.ui-popover {
   width: min(
     max(
@@ -1299,9 +1298,7 @@
   margin-top: var(--space-inline);
 }
 
-/* Seven equal columns, never narrower than the room the popover reserves.
-   Phone sheets carry their own minimum-width override below, so the cell
-   stays square and every day keeps its full touch target. */
+/* Seven equal columns. Phone sheets size their rows below. */
 .calendar-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -1326,61 +1323,47 @@
   font-weight: 400;
 }
 
-/* A phone sheet reserves the full seven-column grid instead of squeezing the
-   days under their touch minimum. Its date body gives the calendar the sheet's
-   inside width; at enlarged text the week grid travels in its own horizontal
-   scroller below the steady month navigation, never in the document. Wide
-   popovers keep the geometry above. */
+/* On a phone the calendar sits in the same island, at the same inset, as every
+   other sheet: the month arrows, the days and the quick dates line up with the
+   top bar's circle. Seven columns share that width with no sideways scroll. A
+   day paints a true circle no wider than its column, and its tap area keeps
+   the full touch height when the circle is smaller. */
 @media (width < 768px) {
-  :is(.ui-field-sheet-body, .ui-form-sheet-choice .ui-field-sheet-body):has(
-    .date-picker
-  ) {
-    padding-inline: 0;
+  .ui-field-sheet-body:has(.date-picker) {
+    padding-inline: max(var(--sheet-inset), var(--safe-area-inset-left))
+      max(var(--sheet-inset), var(--safe-area-inset-right));
+    padding-bottom: var(--sheet-inset);
   }
 
-  :is(.ui-field-sheet-body, .ui-form-sheet-choice .ui-field-sheet-body):has(
-      .date-picker
-    )
-    > .ring-room {
-    margin-inline: 0;
+  /* A form island already pads its choice slot. */
+  .ui-form-sheet-choice .ui-field-sheet-body:has(.date-picker) {
     padding-inline: 0;
+    padding-bottom: 0;
   }
 
   :is(.ui-field-sheet, .ui-form-sheet-choice) .ui-calendar {
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
+    --calendar-gap: 0px;
   }
 
-  :is(.ui-field-sheet, .ui-form-sheet-choice) .ui-calendar::-webkit-scrollbar {
-    display: none;
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .ui-calendar [role="gridcell"] {
+    height: var(--calendar-day-size);
+    aspect-ratio: auto;
   }
 
-  :is(.ui-field-sheet, .ui-form-sheet-choice) .calendar-grid {
-    width: max(
-      100%,
-      calc(var(--calendar-day-size) * 7 + var(--calendar-gap) * 6)
-    );
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .ui-calendar .calendar-day {
+    position: relative;
+    min-height: 0;
   }
 
-  :is(.ui-field-sheet, .ui-form-sheet-choice) .calendar-day {
-    width: 100%;
-    min-width: var(--calendar-day-size);
-    min-height: var(--calendar-day-size);
+  :is(.ui-field-sheet, .ui-form-sheet-choice) .calendar-day::after {
+    position: absolute;
+    inset-block: calc((100% - var(--calendar-day-size)) / 2);
+    inset-inline: 0;
+    content: "";
   }
 
   :is(.ui-field-sheet, .ui-form-sheet-choice) .calendar-day:focus-visible {
     outline-offset: -2px;
-  }
-}
-
-/* At 360px and below, seven 44px days and six zero gaps leave room for the
-   two sheet borders inside a four-pixel island. Every day stays visible
-   without forcing document overflow or a horizontal swipe. */
-@media (width <= 360px) {
-  .ui-field-sheet:has(.date-picker) {
-    --calendar-gap: 0px;
-    inset-inline: 4px;
   }
 }
 
