@@ -382,9 +382,8 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
   const discard = page.getByRole("alertdialog");
-  if (await discard.isVisible()) {
-    await discard.getByRole("button", { name: /Discard/i }).click();
-  }
+  await discard.getByRole("button", { name: /Discard/i }).click();
+  await expect(editForm).toBeHidden();
 
   // Delete confirmation explains reopening 2 order rows.
   await detail
