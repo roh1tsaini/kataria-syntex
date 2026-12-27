@@ -34,7 +34,7 @@ export const PhonePrimaryActionHostContext = createContext<HTMLElement | null>(
   null,
 );
 
-export type PagePrimaryActionProps = Omit<
+type PagePrimaryActionProps = Omit<
   ComponentProps<typeof Button>,
   "shape" | "children"
 > & {

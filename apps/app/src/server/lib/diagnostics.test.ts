@@ -114,10 +114,10 @@ describe("private diagnostics", () => {
   test("diagnostic routes cover every production API area and module frames", () => {
     const error = new Error("boom");
     error.stack =
-      "Error: boom\n at save (apps/app/src/server/modules/challan-drafts.ts:12:3)\n at write (apps/app/src/server/lib/bulk-write.ts:4:5)";
+      "Error: boom\n at save (apps/app/src/server/modules/challan-drafts.ts:12:3)\n at write (apps/app/src/server/lib/rate-limit.ts:4:5)";
     expect(diagnosticFrames(error)).toEqual([
       "challan-drafts.ts:12:3",
-      "bulk-write.ts:4:5",
+      "rate-limit.ts:4:5",
     ]);
     expect(diagnosticRoute("/api/job-work/sends")).toBe("/api/job-work");
     expect(diagnosticRoute("/api/search")).toBe("/api/search");

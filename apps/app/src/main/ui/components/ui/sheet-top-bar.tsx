@@ -11,7 +11,7 @@ import { cn } from "@/ui/lib/cn";
  * The old bottom button's job, moved into the top bar. A `form` keeps the
  * Tick a real submit button, so validation and Enter still run the form.
  */
-export type SheetTopBarAction = {
+type SheetTopBarAction = {
   /** The footer button's label: the circle's accessible name and tooltip. */
   label: string;
   onClick?: () => void;

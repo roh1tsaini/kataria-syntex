@@ -309,10 +309,10 @@ for (const theme of ["light", "dark"] as const) {
 
 test("partially completed order retains both cancellation choices", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
   const result = (await (
-    await demoApi.request("/api/orders?company=demo-company&status=open")
+    await sampleApi.request("/api/orders?company=test-company&status=open")
   ).json()) as {
     orders: { id: string; lines: { status: string }[] }[];
   };
@@ -445,7 +445,7 @@ test("creates an order with two lines in the entered order", async ({
 
 test("uncertain order save resolves without another post", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
   await page.goto("/orders");
@@ -496,7 +496,7 @@ test("uncertain order save resolves without another post", async ({
     posts++;
     const headers = request.headers();
     createdAt = headers["x-operation-created-at"] ?? "";
-    const response = await demoApi.request(request.url(), {
+    const response = await sampleApi.request(request.url(), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -525,11 +525,11 @@ test("uncertain order save resolves without another post", async ({
 
 test("edit conflict reloads, then recycle bin restores the order", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
   const result = (await (
-    await demoApi.request("/api/orders?company=demo-company")
+    await sampleApi.request("/api/orders?company=test-company")
   ).json()) as { orders: { id: string; number: number }[] };
   const order = result.orders.find((item) => item.number === 1);
   expect(order).toBeDefined();
@@ -547,7 +547,7 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
         return route.fallback();
       conflictSent = true;
       expect(new URL(route.request().url()).searchParams.get("company")).toBe(
-        "demo-company",
+        "test-company",
       );
       await route.fulfill({
         status: 409,
@@ -608,11 +608,11 @@ test("edit conflict reloads, then recycle bin restores the order", async ({
 
 test("Orders cancel order dialog keeps both scopes for mixed orders", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
   const status = async () =>
     (await (
-      await demoApi.request("/api/orders?company=demo-company")
+      await sampleApi.request("/api/orders?company=test-company")
     ).json()) as {
       orders: { id: string; number: number; status: string }[];
     };
@@ -737,12 +737,12 @@ async function pickDate(page: Page, form: Locator, label: string, iso: string) {
 
 test("due date validation focuses the field and duplicate warning is shown", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
   test.skip(isMobile, "Phone adds order items through the row sheet.");
   const result = (await (
-    await demoApi.request("/api/orders?company=demo-company")
+    await sampleApi.request("/api/orders?company=test-company")
   ).json()) as { orders: { number: number; date: string }[] };
   const order = result.orders.find((item) => item.number === 1);
   expect(order).toBeDefined();
@@ -845,16 +845,16 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
 
 test("party addresses pick by text, auto-select the first address, and color choices sort by name", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
   const parties = (await (
-    await demoApi.request("/api/masters/party")
+    await sampleApi.request("/api/masters/party")
   ).json()) as { records: Array<Record<string, unknown>> };
-  const selected = parties.records.find((record) => record.id === "demo-owner");
+  const selected = parties.records.find((record) => record.id === "test-owner");
   expect(selected).toBeDefined();
   if (!selected) return;
-  const update = await demoApi.request("/api/masters/party/demo-owner", {
+  const update = await sampleApi.request("/api/masters/party/test-owner", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -877,7 +877,7 @@ test("party addresses pick by text, auto-select the first address, and color cho
     "New linked shade",
     "Other test color",
   ]) {
-    const response = await demoApi.request("/api/masters/color", {
+    const response = await sampleApi.request("/api/masters/color", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind: "color", name }),
@@ -950,7 +950,7 @@ test("party addresses pick by text, auto-select the first address, and color cho
     await expect(color).toHaveValue("New linked shade");
   }
   const colors = (await (
-    await demoApi.request("/api/masters/color")
+    await sampleApi.request("/api/masters/color")
   ).json()) as { records: Array<{ name: string }> };
   expect(
     colors.records.filter((record) => record.name === "New linked shade"),
@@ -959,11 +959,11 @@ test("party addresses pick by text, auto-select the first address, and color cho
 
 test("server sorting shows no partial warning banner and bounds loaded batches while scrolling both ways", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
   for (let i = 0; i < 260; i++) {
-    const response = await demoApi.request("/api/orders", {
+    const response = await sampleApi.request("/api/orders", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -971,8 +971,8 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
         "X-Operation-Created-At": new Date().toISOString(),
       },
       body: JSON.stringify({
-        companyId: "demo-company",
-        partyId: "demo-supplier-1",
+        companyId: "test-company",
+        partyId: "test-supplier-1",
         date: `2026-08-${String((i % 28) + 1).padStart(2, "0")}`,
         dueDate: null,
         deliveryLocationId: null,
@@ -1069,10 +1069,10 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
 
 test("orders confirm completion and cancellation with pending weight, while Undo and Add reason work", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
-  const created = await demoApi.request("/api/orders", {
+  const created = await sampleApi.request("/api/orders", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1080,8 +1080,8 @@ test("orders confirm completion and cancellation with pending weight, while Undo
       "X-Operation-Created-At": new Date().toISOString(),
     },
     body: JSON.stringify({
-      companyId: "demo-company",
-      partyId: "demo-supplier-1",
+      companyId: "test-company",
+      partyId: "test-supplier-1",
       date: "2026-08-15",
       dueDate: null,
       deliveryLocationId: null,

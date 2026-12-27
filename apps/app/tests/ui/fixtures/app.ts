@@ -4,16 +4,16 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { createDemoApi } from "../../../scripts/demo/api";
+import { createSampleApi } from "../../fixtures/sample-api";
 import { openRowSheet, saveRowSheet } from "./row-sheet";
 
 export const test = base.extend<{
-  demoApi: ReturnType<typeof createDemoApi>;
+  sampleApi: ReturnType<typeof createSampleApi>;
   appGuard: void;
 }>({
-  demoApi: async ({}, use) => use(createDemoApi()),
+  sampleApi: async ({}, use) => use(createSampleApi()),
   appGuard: [
-    async ({ page, context, demoApi, baseURL }, use) => {
+    async ({ page, context, sampleApi, baseURL }, use) => {
       const errors: string[] = [];
       if (!baseURL) throw new Error("The Dev mode fixture needs a base URL.");
       const testOrigin = new URL(baseURL).origin;
@@ -55,7 +55,7 @@ export const test = base.extend<{
             headers["X-Device-Fingerprint"] = deviceFingerprint;
           if (platform !== undefined) headers["X-Platform"] = platform;
           if (userAgent !== undefined) headers["User-Agent"] = userAgent;
-          const response = await demoApi.request(request.url(), {
+          const response = await sampleApi.request(request.url(), {
             method: request.method(),
             headers,
             body: request.postData() ?? undefined,

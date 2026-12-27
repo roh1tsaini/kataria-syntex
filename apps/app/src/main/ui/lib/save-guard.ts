@@ -259,7 +259,7 @@ export const PENDING_SAVE_BLOCK_COPY =
 export const OPEN_WORK_PAGE_BLOCK_COPY = "Finish or close the open page first.";
 
 /** Toast copy shown when leaving would drop another tab's unsaved work. */
-export const UNSAVED_TAB_BLOCK_COPY =
+const UNSAVED_TAB_BLOCK_COPY =
   "Finish or discard unsaved changes in the other work tab first.";
 
 /**

@@ -15,7 +15,7 @@ export type SaveContextFields = {
 };
 
 /** A required text field: present, within its limit, and not only spaces. */
-export function hasText(value: string, maxLength: number): boolean {
+function hasText(value: string, maxLength: number): boolean {
   return (
     typeof value === "string" &&
     value.length > 0 &&

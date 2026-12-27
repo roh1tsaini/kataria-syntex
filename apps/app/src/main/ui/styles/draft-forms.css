@@ -162,23 +162,6 @@
   color: var(--destructive);
 }
 
-.draft-row-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline);
-  min-width: 0;
-}
-
-.draft-row-title-group {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-inline);
-}
-
 /* Checklist rows shared by the Tare items picker and pending-send picker.
    The same list fills the wide popover and the phone island. */
 .draft-pick-list {
@@ -236,12 +219,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-.draft-pick-facts {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
 }
 
 /* Room for checklist facts, and it outranks the popover's own utility width. */

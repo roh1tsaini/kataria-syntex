@@ -120,19 +120,18 @@ describe("ignored and documentation-only changes", () => {
 
   test("scratch directories never need Prettier, so no lane runs", () => {
     const result = plan([
-      "demos/mobile-ios-circle-sidebar.html",
       "design-compare/astra-challan-compare.html",
       "apps/web/design-compare/bunny.html",
     ]);
     expect(lanes(result)).toEqual([]);
     expect(deploys(result)).toEqual([]);
     expect(result.changedFilesJson).toBe(
-      '["demos/mobile-ios-circle-sidebar.html","design-compare/astra-challan-compare.html","apps/web/design-compare/bunny.html"]',
+      '["design-compare/astra-challan-compare.html","apps/web/design-compare/bunny.html"]',
     );
   });
 
   test("a demo Markdown file does not start the checks lane", () => {
-    expect(plan(["demos/notes.md"]).runChecks).toBe(false);
+    expect(plan(["design-compare/notes.md"]).runChecks).toBe(false);
   });
 
   test("gitignore, gitattributes and the licence need no lane", () => {
@@ -236,7 +235,7 @@ describe("business app changes", () => {
   });
 
   test("the Dev mode bundle feeds both the unit tests and the browser suite", () => {
-    const result = plan(["apps/app/scripts/demo/serve-ui-test.ts"]);
+    const result = plan(["apps/app/scripts/dev-mode/api.ts"]);
     expect(lanes(result)).toEqual(["checks", "app-tests", "app-browser"]);
     expect(deploys(result)).toEqual([]);
   });
@@ -1877,6 +1876,6 @@ describe("path classification details", () => {
   test("a code change always runs checks", () => {
     expect(classifyPaths(["apps/web/src/app/page.tsx"]).runChecks).toBe(true);
     expect(classifyPaths(["README.md"]).runChecks).toBe(true);
-    expect(classifyPaths(["demos/a.html"]).runChecks).toBe(false);
+    expect(classifyPaths(["design-compare/a.html"]).runChecks).toBe(false);
   });
 });

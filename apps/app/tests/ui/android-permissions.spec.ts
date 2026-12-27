@@ -18,7 +18,7 @@ async function openScanner(page: Page) {
 }
 
 /**
- * Android permissions through the demo preview bridge
+ * Android permissions through the test preview bridge
  * (`?androidPermissions=1`): the guided one-by-one setup, Settings >
  * Permissions and the in-app prompt. Web and desktop never show any of it.
  */

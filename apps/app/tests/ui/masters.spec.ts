@@ -7,16 +7,16 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
-import { createDemoApi } from "../../scripts/demo/api";
-import { serveDemoApi } from "./fixtures/demo-api";
+import { createSampleApi } from "../fixtures/sample-api";
+import { serveSampleApi } from "./fixtures/serve-api";
 import { colorRecipeTiles, pickTareItems, registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
-let demoApi: ReturnType<typeof createDemoApi>;
+let sampleApi: ReturnType<typeof createSampleApi>;
 
 test.beforeEach(async ({ page }) => {
-  demoApi = createDemoApi();
-  await serveDemoApi(page, demoApi);
+  sampleApi = createSampleApi();
+  await serveSampleApi(page, sampleApi);
 });
 
 test("failed initial loading can retry into an actionable empty list and list links support Back", async ({
@@ -737,10 +737,10 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
     hexToRgbCss(adjustedHex),
   );
   const savedList = (await (
-    await demoApi.request("http://localhost/api/color-recipes")
+    await sampleApi.request("http://localhost/api/color-recipes")
   ).json()) as { items: Array<{ id: string; swatchHex: string | null }> };
   expect(
-    savedList.items.find((item) => item.id === "demo-recipe-1")?.swatchHex,
+    savedList.items.find((item) => item.id === "test-recipe-1")?.swatchHex,
   ).toBe(adjustedHex);
 
   await savedRow
@@ -757,10 +757,10 @@ test("phone color scanner auto-detects a photo, adjusts shade, saves the swatch 
   await expect(savedRow.locator(".yarn-swatch")).toHaveCount(0);
 
   const clearedList = (await (
-    await demoApi.request("http://localhost/api/color-recipes")
+    await sampleApi.request("http://localhost/api/color-recipes")
   ).json()) as { items: Array<{ id: string; swatchHex: string | null }> };
   expect(
-    clearedList.items.find((item) => item.id === "demo-recipe-1")?.swatchHex,
+    clearedList.items.find((item) => item.id === "test-recipe-1")?.swatchHex,
   ).toBeNull();
 });
 
@@ -2128,7 +2128,7 @@ test("wide masters puts the chips above one row of search, sort and Add; phone k
   await page.getByRole("option", { name: "Name: Z to A", exact: true }).click();
   await expect(sort).toContainText("Name: Z to A");
   await expect(page.locator(".data-table tbody tr").first()).toContainText(
-    "Second demo company",
+    "Second test company",
   );
 });
 
@@ -2303,7 +2303,7 @@ test("a deleted master waits in the shared Recycle bin without a firm label and 
   await expect(binRow).toContainText("Master record");
   // Masters are shared across firms, so the row carries no firm label.
   await expect(binRow).not.toContainText("Kataria Syntex");
-  await expect(binRow).not.toContainText("Second demo company");
+  await expect(binRow).not.toContainText("Second test company");
 
   await binRow
     .getByRole("button", {
@@ -2335,15 +2335,15 @@ test("deleting the last active firm is blocked with a clear message", async ({
   await page.goto("/masters?list=company");
   await page
     .getByRole("button", {
-      name: "More actions for Second demo company",
+      name: "More actions for Second test company",
       exact: true,
     })
     .click();
   await page
-    .getByRole("menuitem", { name: "Delete Second demo company", exact: true })
+    .getByRole("menuitem", { name: "Delete Second test company", exact: true })
     .or(
       page.getByRole("button", {
-        name: "Delete Second demo company",
+        name: "Delete Second test company",
         exact: true,
       }),
     )
@@ -2354,7 +2354,7 @@ test("deleting the last active firm is blocked with a clear message", async ({
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Edit Second demo company", exact: true }),
+    page.getByRole("button", { name: "Edit Second test company", exact: true }),
   ).toHaveCount(0);
 
   await page

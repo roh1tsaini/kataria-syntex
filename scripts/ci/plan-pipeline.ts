@@ -156,11 +156,7 @@ const DEPENDENCY_FILES = new Set(["package.json", "bun.lock"]);
 
 /** Paths Prettier skips, plus the docs and licence files it never rewrites. */
 const IGNORED_FILES = new Set([".gitignore", ".gitattributes", "LICENSE"]);
-const IGNORED_DIRECTORIES = [
-  "demos/",
-  "design-compare/",
-  "apps/web/design-compare/",
-];
+const IGNORED_DIRECTORIES = ["design-compare/", "apps/web/design-compare/"];
 
 /** Dispatch targets that deploy or publish, so they need main. */
 const MAIN_ONLY_TARGETS = new Set<DispatchTarget>([
@@ -503,7 +499,7 @@ function applyAppPath(draft: EffectsDraft, file: string): void {
     draft.runAppBrowser = true;
     return;
   }
-  if (file.startsWith("apps/app/scripts/demo/")) {
+  if (file.startsWith("apps/app/scripts/dev-mode/")) {
     // The Dev mode bundle feeds both the unit tests and the browser suite.
     draft.runAppTests = true;
     draft.runAppBrowser = true;

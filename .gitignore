@@ -3,7 +3,7 @@ node_modules/
 
 # Build outputs
 dist/
-dist-demo/
+dist-test/
 .next/
 .wrangler/
 out/
@@ -66,4 +66,3 @@ sales.pdf
 label.pdf
 
 # Demos & scratch prototypes
-/demos/

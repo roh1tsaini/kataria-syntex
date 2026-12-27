@@ -206,7 +206,7 @@ export function useLiveReducedMotion(): boolean {
   return matches;
 }
 
-export type TransitionLocation = {
+type TransitionLocation = {
   pathname: string;
   layerKey: string;
   depth: number;
@@ -394,7 +394,7 @@ export function parseTransitionLocation(href: string): TransitionLocation {
 }
 
 /** A planned page transition: a swap, a quick arrival or a phone slide. */
-export type PageTransitionPlan = {
+type PageTransitionPlan = {
   kind: "instant" | "enter" | "push" | "pop";
   resetScroll: boolean;
 };

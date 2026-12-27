@@ -130,9 +130,9 @@ test("filters join the count on the same line and leave the rows in place", asyn
   await expect(active).toHaveCount(0);
 });
 
-test("a single record reads in the singular", async ({ page, demoApi }) => {
+test("a single record reads in the singular", async ({ page, sampleApi }) => {
   const base = (await (
-    await demoApi.request("/api/masters/company/register")
+    await sampleApi.request("/api/masters/company/register")
   ).json()) as { records: unknown[]; count: number; total: number };
   await page.route("**/api/masters/company/register**", (route) =>
     route.fulfill({

@@ -35,14 +35,14 @@ async function edgeOf(locator: Locator): Promise<EdgeState> {
 test("a cut-off filter submenu scrolls inside the popup with no fade or shadow", async ({
   page,
   isMobile,
-  demoApi,
+  sampleApi,
 }) => {
   test.skip(Boolean(isMobile), "Phone opens the option sheet instead");
-  // The demo ships 6 parties plus All parties (7 options); seed two more so
+  // The test ships 6 parties plus All parties (7 options); seed two more so
   // the submenu passes the 9-option search threshold and its list overflows
   // the short viewport.
   for (const name of ["Extra Party One", "Extra Party Two"]) {
-    const created = await demoApi.request("http://demo.test/api/parties", {
+    const created = await sampleApi.request("http://test.test/api/parties", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),

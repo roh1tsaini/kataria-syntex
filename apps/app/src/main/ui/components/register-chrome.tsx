@@ -20,10 +20,6 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { hasOnScreenSkeleton } from "@/ui/hooks/use-loading-delay";
 import { cn } from "@/ui/lib/cn";
@@ -61,7 +57,7 @@ export function RegisterCardHeader({
  */
 const HYPHENATED_TOKEN = /([^\s·]+-[^\s·]+)/;
 
-export function factContent(fact: string): ReactNode {
+function factContent(fact: string): ReactNode {
   if (!fact.includes("-")) return fact;
   return fact.split(HYPHENATED_TOKEN).map((part, index) =>
     index % 2 === 1 ? (
@@ -147,7 +143,7 @@ export function RegisterCardActions({
 }
 
 /**
- * Shared surface for table rows, cards, boards and empty states. When a
+ * Shared surface for table rows, cards and empty states. When a
  * register skeleton that was actually on screen gives way to real content, the
  * content fades in once so the swap does not snap. A fast load, where the
  * skeleton never appeared, and later data refreshes keep still. Rows and the
@@ -166,47 +162,19 @@ export function RegisterCard({
   // reads as a change rather than a first paint.
   const contentMode = useRef<"rows" | "empty" | null>(null);
   const lastRootChildren = useRef<Element[]>([]);
-  const lastSwitchChildren = useRef<Element[]>([]);
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
-    // Compare direct children of the card (and of `.ui-view-switch-content`
-    // when `.ui-view-switch` stays mounted across loading, rows and empty
-    // states) in place. Virtualized scroll ticks only mutate rows inside the
-    // list or table, leaving these structural children unchanged so scrolling
-    // skips both array copies and DOM queries.
+    // Compare direct children of the card in place. Virtualized scroll ticks
+    // only mutate rows inside the list or table, leaving these structural
+    // children unchanged so scrolling skips both the array copy and DOM
+    // queries.
     const domChildren = root.children;
     const prevRoot = lastRootChildren.current;
     let sameStructure = prevRoot.length === domChildren.length;
-    let switchContent: Element | null = null;
     for (let index = 0; index < domChildren.length; index += 1) {
-      const child = domChildren[index];
-      if (sameStructure && prevRoot[index] !== child) sameStructure = false;
-      if (
-        switchContent === null &&
-        child?.classList.contains("ui-view-switch")
-      ) {
-        switchContent = child.firstElementChild?.classList.contains(
-          "ui-view-switch-content",
-        )
-          ? child.firstElementChild
-          : null;
-      }
-    }
-    const switchChildren = switchContent?.children ?? null;
-    const prevSwitch = lastSwitchChildren.current;
-    if (sameStructure) {
-      if (switchChildren === null) {
-        sameStructure = prevSwitch.length === 0;
-      } else {
-        sameStructure = prevSwitch.length === switchChildren.length;
-        for (
-          let index = 0;
-          sameStructure && index < switchChildren.length;
-          index += 1
-        ) {
-          sameStructure = prevSwitch[index] === switchChildren[index];
-        }
+      if (sameStructure && prevRoot[index] !== domChildren[index]) {
+        sameStructure = false;
       }
     }
     if (
@@ -218,9 +186,6 @@ export function RegisterCard({
       return;
     }
     lastRootChildren.current = Array.from(domChildren);
-    lastSwitchChildren.current = switchChildren
-      ? Array.from(switchChildren)
-      : [];
     // Every register skeleton renders `.register-loading`, and the delays keep
     // it out of the DOM until it is actually on screen.
     if (root.querySelector(".register-loading")) {
@@ -233,10 +198,7 @@ export function RegisterCard({
     const handoff = firstRender.current && hasOnScreenSkeleton();
     firstRender.current = false;
     // Nothing painted yet, such as the delay before the skeleton appears.
-    const paintedCount = switchChildren
-      ? switchChildren.length
-      : domChildren.length;
-    if (!paintedCount) {
+    if (!domChildren.length) {
       contentMode.current = null;
       return;
     }
@@ -293,13 +255,11 @@ export function CountSkeleton() {
  * view controls disabled exactly as `pending` renders them), so
  * `.register-toolbar` holds the live toolbar's box from the first paint and
  * no static control ever waits as a grey bar. Phone draws the loaded toolbar's
- * own disabled Filter / Sort circle beside the bottom-left Search circle,
- * since phone never shows the List/Board switch. Wide draws search, Filters,
- * sort and the switch.
+ * own disabled Filter / Sort circle beside the bottom-left Search circle. Wide
+ * draws search, Filters, sort and the screen's view choice.
  */
 export function PendingRegisterToolbar({
-  showViewControl = false,
-  viewControl: suppliedViewControl,
+  viewControl,
   showFilters = true,
   description,
   title,
@@ -307,11 +267,9 @@ export function PendingRegisterToolbar({
   searchLabel = "Search records",
   placeholder = "Search",
   sortLabel = "Date: newest first",
-  view = "list",
   actions,
   lead,
 }: {
-  showViewControl?: boolean;
   /** A screen-specific disabled view choice, such as List and Grid. */
   viewControl?: ReactNode;
   showFilters?: boolean;
@@ -329,8 +287,6 @@ export function PendingRegisterToolbar({
   placeholder?: string;
   /** The register's default sort, as its first option reads. */
   sortLabel?: string;
-  /** The register's initial view, for the List/Board pressed state. */
-  view?: "list" | "board";
   /** Disabled page actions that sit at the toolbar row's end on wide. */
   actions?: ReactNode;
   /** The loaded toolbar's own tabs, chips or note above the count line. */
@@ -361,42 +317,6 @@ export function PendingRegisterToolbar({
       {showFilters ? <ListFilter aria-hidden /> : <ArrowDownUp aria-hidden />}
     </Button>
   );
-  // The wide toolbar's last control. Phone never draws it here.
-  const defaultViewControl = (
-    <div className="register-view-control">
-      <SlidingChoiceGroup
-        role="group"
-        aria-label="List or board"
-        className="register-view-choices segmented-choice"
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-pressed={view === "list"}
-          data-choice-item=""
-          disabled
-        >
-          <SlidingChoiceIndicator active={view === "list"} />
-          List
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-pressed={view === "board"}
-          data-choice-item=""
-          disabled
-        >
-          <SlidingChoiceIndicator active={view === "board"} />
-          Board
-        </Button>
-      </SlidingChoiceGroup>
-    </div>
-  );
-  const viewControl = showViewControl
-    ? (suppliedViewControl ?? defaultViewControl)
-    : null;
   return (
     <div
       className="register-tools"

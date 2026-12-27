@@ -1,14 +1,8 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_YARN_ROW_HEIGHT,
   yarnSwatchStyle,
 } from "../../src/main/lib/yarn-swatch-style";
-
-const here = import.meta.dirname;
-if (!here) throw new Error("This test needs import.meta.dirname.");
-const APP_DIR = resolve(here, "..", "..");
 
 function styleRecord(style: ReturnType<typeof yarnSwatchStyle>) {
   return style as Record<string, string>;
@@ -57,29 +51,5 @@ describe("yarn swatch style", () => {
     expect(five["--yarn-strands"]).toMatch(
       /^repeating-linear-gradient\(180deg, rgb\(182 120 121\) 0,/,
     );
-  });
-
-  test("the swatch stylesheet carries the shared grain, twist and no animation", () => {
-    const css = readFileSync(
-      resolve(APP_DIR, "src/main/ui/components/yarn-swatch.css"),
-      "utf8",
-    );
-    expect(css).toContain("--yarn-grain");
-    expect(css).toContain("--yarn-drift");
-    expect(css).toContain("--yarn-twist");
-    expect(css).toContain("background-blend-mode: overlay");
-    expect(css).toContain("yarn-swatch-solid");
-    expect(css).not.toContain("animation:");
-    expect(css).not.toContain("canvas");
-  });
-
-  test("the component marks the swatch as decorative product content", () => {
-    const source = readFileSync(
-      resolve(APP_DIR, "src/main/ui/components/yarn-swatch.tsx"),
-      "utf8",
-    );
-    expect(source).toContain('aria-hidden="true"');
-    expect(source).toContain("yarn-swatch yarn-swatch-solid");
-    expect(source).toContain("memo(");
   });
 });

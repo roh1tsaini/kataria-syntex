@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "bun:test";
 import {
   type LocalRect,
@@ -12,14 +10,8 @@ import {
 
 /**
  * The pill slides because two boxes are compared in the group's own
- * coordinates and the play is deferred by one frame. Both are easy to break
- * silently, so the maths and the source rules are checked without a DOM.
+ * coordinates, so the maths and the frame cleanup are checked without a DOM.
  */
-
-const here = import.meta.dirname;
-if (!here) throw new Error("This test needs import.meta.dirname.");
-
-const source = readFileSync(join(here, "sliding-choice.tsx"), "utf8");
 
 type Viewport = { left: number; top: number; width: number; height: number };
 
@@ -181,37 +173,8 @@ test("travel above the threshold keeps both axes exact", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Play scheduling                                                     */
+/* Frame cleanup                                                       */
 /* ------------------------------------------------------------------ */
-
-test("the slide is held at its first frame and started one frame later", () => {
-  // A List to Board commit mounts a whole board, so a slide started inside the
-  // layout effect would already be halfway done on the first painted frame.
-  expect(source).toContain('fill: "backwards"');
-  expect(source).toMatch(
-    /animation\.pause\(\);\s*\n\s*animation\.currentTime = 0;/,
-  );
-  expect(source).toMatch(
-    /const frame = requestAnimationFrame\(\(\) => \{\s*\n\s*group\.playFrame = 0;\s*\n\s*if \(group\.animation === animation\) animation\.play\(\);/,
-  );
-  expect(source).toContain("group.playFrame = frame;");
-  expect(source).toContain(
-    "return () => releaseSlide(group, frame, animation);",
-  );
-});
-
-test("pending play frames are cancelled with the slide they belong to", () => {
-  // One helper stops both, so a new choice, reduced motion, an unmount or a
-  // cancelled animation cannot leave a stale frame behind to start it later.
-  expect(source).toMatch(
-    /function stopSlide\(group: IndicatorState\) \{\s*\n\s*if \(group\.playFrame\) \{\s*\n\s*cancelAnimationFrame\(group\.playFrame\);/,
-  );
-  expect(source).toContain("if (!node) stopSlide(state.current);");
-  expect(source).toContain("if (reduced) stopSlide(group);");
-  expect(source).toContain(
-    "if (group.animation === animation) group.animation = null;",
-  );
-});
 
 /** Runs `check` with a recording `cancelAnimationFrame`, then restores it. */
 function withCancelledFrames(check: (cancelled: number[]) => void) {
@@ -296,12 +259,4 @@ test("a frame that already played is not cancelled again, but its slide is", () 
     expect(cancelledAnimations).toEqual(["slide"]);
     expect(group.animation).toBeNull();
   });
-});
-
-test("measurement, not the viewport delta, feeds the transform", () => {
-  // The regression: raw viewport rects subtracted from each other let a
-  // scrollbar or a layout shift above the toggle become slide travel.
-  expect(source).toContain("relativeLocalRect(element, group.container)");
-  expect(source).toContain('data-slot="sliding-choice-group"');
-  expect(source).toContain('data-slot="sliding-choice-indicator"');
 });

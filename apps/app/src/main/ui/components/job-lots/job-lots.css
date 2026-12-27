@@ -60,21 +60,6 @@
   white-space: nowrap;
 }
 
-.jw-lot-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--muted);
-  color: var(--foreground);
-  padding: 2px var(--space-3);
-  font-size: var(--text-dense);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* ── Job worker summary cards / table at top of Job Work ─────────────────────── */
 
 .jw-workers-section {
@@ -265,10 +250,6 @@
 
 .jw-ok-ink {
   color: var(--success);
-}
-
-.jw-warn-ink {
-  color: var(--warning);
 }
 
 @media (forced-colors: active) {
@@ -611,13 +592,6 @@
   color: var(--muted-foreground);
   font-weight: 400;
   font-size: var(--text-meta);
-}
-
-.jw-cone-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
 }
 
 /* ── Return sheet ───────────────────────────────────────────────────────────── */

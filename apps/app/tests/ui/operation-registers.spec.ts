@@ -5,7 +5,7 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
-import { createDemoApi } from "../../scripts/demo/api";
+import { createSampleApi } from "../fixtures/sample-api";
 import {
   closeTareBreakdown,
   colorRecipeTiles,
@@ -16,7 +16,7 @@ import {
 } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
-let demoApi: ReturnType<typeof createDemoApi>;
+let sampleApi: ReturnType<typeof createSampleApi>;
 
 /** Challans keeps its secondary page actions in one "More" menu. */
 async function openChallanAction(page: Page, name: string) {
@@ -35,14 +35,14 @@ async function openChallanAction(page: Page, name: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  demoApi = createDemoApi();
+  sampleApi = createSampleApi();
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const headers: Record<string, string> = {};
     for (const [key, value] of Object.entries(request.headers())) {
       headers[key] = value;
     }
-    const result = await demoApi.request(request.url(), {
+    const result = await sampleApi.request(request.url(), {
       method: request.method(),
       headers,
       body: request.postData() ?? undefined,
@@ -85,13 +85,17 @@ async function pickOption(
   }
 }
 
-async function demoParties() {
-  const companiesRes = await demoApi.request("http://localhost/api/companies");
+async function testParties() {
+  const companiesRes = await sampleApi.request(
+    "http://localhost/api/companies",
+  );
   const { companies } = (await companiesRes.json()) as {
     companies: { id: string; name: string }[];
   };
   const companyId = companies[0]!.id;
-  const partyRes = await demoApi.request("http://localhost/api/masters/party");
+  const partyRes = await sampleApi.request(
+    "http://localhost/api/masters/party",
+  );
   const parties = (
     (await partyRes.json()) as {
       records: { id: string; name: string }[];
@@ -148,10 +152,10 @@ async function fillChallanRow(
  *  seeded test workspace already holds challans, so no test may pin the next
  *  number by hand. */
 async function nextChallanNumber() {
-  const { companyId } = await demoParties();
+  const { companyId } = await testParties();
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const response = await demoApi.request(
+  const response = await sampleApi.request(
     `http://localhost/api/challans/next-number?company=${encodeURIComponent(companyId)}&series=DC1&date=${date}`,
   );
   const body = (await response.json()) as { number?: string };
@@ -163,7 +167,7 @@ test("delivery challan saves, reloads, edits and persists across reload", async 
   page,
   isMobile,
 }) => {
-  const { partyName } = await demoParties();
+  const { partyName } = await testParties();
 
   await page.goto("/challans");
   await page.getByRole("button", { name: "New challan", exact: true }).click();
@@ -468,7 +472,7 @@ test("challan saves without reference fields and series FY reset toggles cleanly
   page,
   isMobile,
 }) => {
-  const { partyName } = await demoParties();
+  const { partyName } = await testParties();
 
   // Configure DC1 financial-year reset in Challan series.
   await page.goto("/challans");

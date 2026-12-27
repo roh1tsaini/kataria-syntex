@@ -2,10 +2,10 @@ import { expect, test } from "./fixtures/app";
 
 test("Make delivery challan from an order row keeps row handoff URL", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
   const result = (await (
-    await demoApi.request("/api/orders?company=demo-company&status=open")
+    await sampleApi.request("/api/orders?company=test-company&status=open")
   ).json()) as {
     orders: {
       id: string;

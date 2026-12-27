@@ -832,11 +832,11 @@ test("Settings opens over a dirty tab and returns to its exact task", async ({
 test("another tab cannot open the record already being edited", async ({
   page,
   isMobile,
-  demoApi,
+  sampleApi,
 }) => {
   test.skip(isMobile, "Wide work tabs only");
   const result = (await (
-    await demoApi.request("/api/orders?company=demo-company")
+    await sampleApi.request("/api/orders?company=test-company")
   ).json()) as { orders: { id: string; number: number }[] };
   const order = result.orders.find((item) => item.number === 1);
   expect(order).toBeDefined();
@@ -904,7 +904,7 @@ test("hidden dirty tabs block company changes and survive a narrow resize", asyn
   await company.click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await page
-    .getByRole("option", { name: "Second demo company", exact: true })
+    .getByRole("option", { name: "Second test company", exact: true })
     .click();
   await expect(page).toHaveURL(/\/masters$/);
   await expect(company).toContainText("Kataria Syntex");

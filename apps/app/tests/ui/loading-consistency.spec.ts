@@ -426,7 +426,7 @@ for (const { path, request } of [
     if (!loaded) return;
 
     // Leave the register, then let its cached rows expire while it is gone.
-    // The bin starts empty in the demo seed, so its loaded state paints the
+    // The bin starts empty in the test seed, so its loaded state paints the
     // empty notice rather than a table: wait for the navigation and for the
     // page to finish loading, past the skeleton and the reserve that stands
     // during the skeleton delay.

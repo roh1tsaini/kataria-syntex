@@ -128,7 +128,7 @@ export const UPDATE_ACTION_COPY: Record<
   },
 };
 
-export type AndroidUpdateKind = "web" | "apk";
+type AndroidUpdateKind = "web" | "apk";
 
 type UpdateState = {
   /** Latest version published to /releases, when known. */

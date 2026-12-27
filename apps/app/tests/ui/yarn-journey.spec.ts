@@ -1,20 +1,20 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
-const COMPANY = "demo-company";
+const COMPANY = "test-company";
 
 type ApiClient = {
   request: (url: string, init?: RequestInit) => Response | Promise<Response>;
 };
 
 async function apiJson<T>(
-  demoApi: ApiClient,
+  sampleApi: ApiClient,
   path: string,
   method = "GET",
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<T> {
-  const res = await demoApi.request(`http://demo.local${path}`, {
+  const res = await sampleApi.request(`http://test.local${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -34,10 +34,10 @@ function opHeaders() {
   };
 }
 
-async function seedJourney(demoApi: ApiClient) {
+async function seedJourney(sampleApi: ApiClient) {
   const tag = crypto.randomUUID().slice(0, 6);
   const partyA = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/party",
     "POST",
     {
@@ -49,7 +49,7 @@ async function seedJourney(demoApi: ApiClient) {
     },
   );
   const partyB = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/party",
     "POST",
     {
@@ -61,7 +61,7 @@ async function seedJourney(demoApi: ApiClient) {
     },
   );
   const worker = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/party",
     "POST",
     {
@@ -71,19 +71,19 @@ async function seedJourney(demoApi: ApiClient) {
     },
   );
   const quality = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/quality",
     "POST",
     { kind: "quality", name: `160/${tag}` },
   );
   const red = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/color",
     "POST",
     { kind: "color", name: `Red ${tag}` },
   );
   const black = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/color",
     "POST",
     { kind: "color", name: `Black ${tag}` },
@@ -92,7 +92,7 @@ async function seedJourney(demoApi: ApiClient) {
   const orderA = await apiJson<{
     order: { id: string; number: number; lines: { id: string }[] };
   }>(
-    demoApi,
+    sampleApi,
     "/api/orders",
     "POST",
     {
@@ -125,7 +125,7 @@ async function seedJourney(demoApi: ApiClient) {
   const orderB = await apiJson<{
     order: { id: string; number: number; lines: { id: string }[] };
   }>(
-    demoApi,
+    sampleApi,
     "/api/orders",
     "POST",
     {
@@ -194,11 +194,11 @@ async function narrowToQuality(
 
 test("full yarn journey: combine two parties into one lot, return with shortage kept pending, split ready counts, deliver, mark lost, finish, re-dye, and match Tracker", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
   test.setTimeout(90_000);
-  const fx = await seedJourney(demoApi);
+  const fx = await seedJourney(sampleApi);
   const rowSelector = isMobile ? ".order-row-card" : ".order-row-line";
 
   // 1. Open Orders (Rows view), ensure we are in Rows mode, tick both Red rows.
@@ -273,7 +273,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
       rejectedCones: number;
     }[];
   }>(
-    demoApi,
+    sampleApi,
     `/api/job-work/lots?company=${COMPANY}&q=${encodeURIComponent(fx.quality.name)}&state=all`,
   );
   expect(lotsAfterSend.lots).toHaveLength(1);
@@ -329,7 +329,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
       }[];
     }[];
   }>(
-    demoApi,
+    sampleApi,
     `/api/job-work/lots?company=${COMPANY}&q=${encodeURIComponent(fx.quality.name)}&state=all`,
   );
   const countedLot = lotsAfterCount.lots.find((l) => l.id === mainLot.id);
@@ -358,7 +358,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
       };
     }[];
   }>(
-    demoApi,
+    sampleApi,
     `/api/orders/rows?company=${COMPANY}&q=${encodeURIComponent(fx.quality.name)}`,
   );
   const aRedData = rowsAfterCount.rows.find((r) => r.id === fx.lineARed);
@@ -418,7 +418,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
   const rowsAfterDeliver = await apiJson<{
     rows: { id: string; stage: string; progress: { deliveredCones: number } }[];
   }>(
-    demoApi,
+    sampleApi,
     `/api/orders/rows?company=${COMPANY}&q=${encodeURIComponent(fx.quality.name)}`,
   );
   const aAfterDeliver = rowsAfterDeliver.rows.find((r) => r.id === fx.lineARed);
@@ -451,7 +451,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
       rejectedCones: number;
     }[];
   }>(
-    demoApi,
+    sampleApi,
     `/api/job-work/lots?company=${COMPANY}&q=${encodeURIComponent(fx.quality.name)}&state=all`,
   );
   const closedLot = lotsAfterLoss.lots.find((l) => l.id === mainLot.id);
@@ -517,7 +517,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
           };
         }[];
       }>(
-        demoApi,
+        sampleApi,
         `/api/orders/rows?company=${COMPANY}&q=${encodeURIComponent(fx.quality.name)}`,
       ),
       apiJson<{
@@ -533,7 +533,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
           };
         }[];
       }>(
-        demoApi,
+        sampleApi,
         `/api/orders/rows?company=${COMPANY}&q=${encodeURIComponent(fx.quality.name)}&needs=finished`,
       ),
       apiJson<{
@@ -546,7 +546,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
           lostCones: number;
           pendingCones: number;
         }[];
-      }>(demoApi, `/api/job-work/workers?company=${COMPANY}`),
+      }>(sampleApi, `/api/job-work/workers?company=${COMPANY}`),
       apiJson<{
         totals: {
           orderedCones: number;
@@ -568,7 +568,7 @@ test("full yarn journey: combine two parties into one lot, return with shortage 
           leftCones: number | null;
         }[];
       }>(
-        demoApi,
+        sampleApi,
         `/api/tracker?company=${COMPANY}&tab=orders&q=${encodeURIComponent(fx.quality.name)}`,
       ),
     ]);

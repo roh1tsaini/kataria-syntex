@@ -8,7 +8,6 @@ import {
   inArray,
   isNull,
   lte,
-  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -26,7 +25,6 @@ import {
   JOB_WORK_SERIES_LABELS,
   challanRowWeights,
   formatOperationNumber,
-  roundKg3,
 } from "@kataria-syntex/shared/challan-core";
 import {
   challanRecordSchema,
@@ -38,10 +36,7 @@ import {
   LOT_COUNTER,
   isReservedSeriesCode,
 } from "@kataria-syntex/shared/flow-core";
-import {
-  jobWorkRecordSchema,
-  type JobWorkRecord,
-} from "@kataria-syntex/shared/job-work-flow";
+import { jobWorkRecordSchema } from "@kataria-syntex/shared/job-work-flow";
 import type {
   ChallanSave,
   ChallanSeriesSettingsSave,
@@ -123,7 +118,7 @@ function decode(kind: OperationKind, row: Pick<Row, "data">): OperationRecord {
   }
 }
 
-export function safeDecodeOperationRecord<K extends OperationKind>(
+function safeDecodeOperationRecord<K extends OperationKind>(
   kind: K,
   row: Pick<Row, "data">,
 ): OperationRecords[K] | null {
@@ -135,7 +130,7 @@ export function safeDecodeOperationRecord<K extends OperationKind>(
   }
 }
 
-export function operationSearchWord(kind: OperationKind, word: string) {
+function operationSearchWord(kind: OperationKind, word: string) {
   if (kind === "challan") {
     return containsWord(
       word,

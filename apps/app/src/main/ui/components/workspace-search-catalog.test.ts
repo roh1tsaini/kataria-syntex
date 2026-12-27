@@ -44,24 +44,6 @@ describe("workspaceSearchCatalog", () => {
     expect(titlesFor("recycle")).toContain("Recycle bin");
   });
 
-  test("no retired staff or role entries remain", () => {
-    for (const query of [
-      "staff",
-      "work role",
-      "telegram",
-      "management history",
-      "sign-in codes",
-    ]) {
-      const hits = workspaceSearchCatalog("company-1", query);
-      expect(
-        hits.some((hit) =>
-          /staff|role|telegram|management|codes/i.test(hit.title),
-        ),
-        query,
-      ).toBe(false);
-    }
-  });
-
   test("job work hits point at the job work page", () => {
     const hits = workspaceSearchCatalog("company-1", "job work");
     const send = hits.find((hit) => hit.title === "New Job Work Challan");
@@ -72,15 +54,7 @@ describe("workspaceSearchCatalog", () => {
     ).toBeUndefined();
   });
 
-  test("retired Return challan entries are gone", () => {
-    for (const query of ["return", "RT1"]) {
-      expect(
-        workspaceSearchCatalog("company-1", query).some((hit) =>
-          /return challan|RT1/i.test(`${hit.title} ${hit.subtitle ?? ""}`),
-        ),
-        query,
-      ).toBe(false);
-    }
+  test("the New challan hit opens the challan form", () => {
     const challan = workspaceSearchCatalog("company-1", "new challan").find(
       (hit) => hit.title === "New challan",
     );

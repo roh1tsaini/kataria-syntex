@@ -17,7 +17,7 @@ import type {
 export const NOT_COUNTED_LABEL = "Not counted";
 const EMPTY_DASH = "-";
 
-export type TrackerQtyDisplay = {
+type TrackerQtyDisplay = {
   primary: string;
   secondary: string | null;
   muted: boolean;
@@ -169,7 +169,7 @@ export function trackerRowHint(entry: TrackerEntry): string | null {
   return null;
 }
 
-export type StoryLink = {
+type StoryLink = {
   label: string;
   to: string;
 };
@@ -177,7 +177,7 @@ export type StoryLink = {
 export type StoryEventKind =
   "order" | "send" | "return" | "redye" | "reject" | "delivery";
 
-export type StoryEvent = {
+type StoryEvent = {
   id: string;
   kind: StoryEventKind;
   orderRank: number;

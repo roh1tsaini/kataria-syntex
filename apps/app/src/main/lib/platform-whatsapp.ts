@@ -7,7 +7,6 @@
 import { desktopBridge } from "./platform";
 import type {
   WhatsAppAccountResult,
-  WhatsAppAccountSummary,
   WhatsAppCommand,
   WhatsAppFocusTarget,
   WhatsAppMenuAction,
@@ -15,10 +14,8 @@ import type {
   WhatsAppMenuClosed,
   WhatsAppMenuEntry,
   WhatsAppMenuIconName,
-  WhatsAppMenuModel,
   WhatsAppMenuRequest,
   WhatsAppPaneState,
-  WhatsAppShareResult,
   WhatsAppState,
   WhatsAppTabBounds,
   WhatsAppTabPresentation,
@@ -30,21 +27,15 @@ import type {
  *  import it from here so no shell detail leaks past this module. */
 export type {
   WhatsAppAccountResult,
-  WhatsAppAccountSummary,
   WhatsAppCommand,
-  WhatsAppFocusTarget,
   WhatsAppMenuAction,
   WhatsAppMenuCloseReason,
-  WhatsAppMenuClosed,
   WhatsAppMenuEntry,
   WhatsAppMenuIconName,
-  WhatsAppMenuModel,
   WhatsAppMenuRequest,
   WhatsAppPaneState,
-  WhatsAppShareResult,
   WhatsAppState,
   WhatsAppTabBounds,
-  WhatsAppTabPresentation,
 };
 
 /** True when this shell can host the dedicated WhatsApp tab in its work pane.

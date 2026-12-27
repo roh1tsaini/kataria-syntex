@@ -1,4 +1,10 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -9,8 +15,9 @@ import { build } from "vite";
  * Builds the production bundle once and checks the real chunk graph, not just
  * the config strings: overlay families must not import each other (except
  * drawer -> dialog, which Base UI Drawer genuinely depends on), the shell's
- * dialog closure must stay on the shared core, and the progress/separator
- * chunk must not pull any overlay family.
+ * dialog closure must stay on the shared core, the progress/separator chunk
+ * must not pull any overlay family, and the first paint of each page must stay
+ * small.
  */
 
 const APP_DIR = resolve(import.meta.dirname, "..", "..");
@@ -255,4 +262,73 @@ test("phone More chunks do not statically import the Menu family", () => {
   // The wide menu still loads on demand through the lazy-menu chunk.
   const lazyMenu = chunks.get(chunkName("lazy-menu"));
   expect(lazyMenu?.source).toContain("vendor-overlay-menu-");
+});
+
+/** Every chunk a built page loads before any user action. */
+function firstPaint(page: string): string[] {
+  const html = readFileSync(join(outDir, page), "utf8");
+  const loaded = new Set<string>();
+  for (const match of html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)) {
+    for (const file of closure(match[1])) loaded.add(file);
+  }
+  return [...loaded];
+}
+
+function loadedFrom(files: string[], groups: string[]): string[] {
+  return files.filter((file) =>
+    groups.some((group) => file.startsWith(`${group}-`)),
+  );
+}
+
+test("the sign-in first paint ships no overlay, form, motion, Zod or register query chunk", () => {
+  const heavy = [
+    "vendor-overlay-dialog",
+    "vendor-overlay-drawer",
+    "vendor-overlay-select",
+    "vendor-overlay-menu",
+    "vendor-ui-overlays",
+    "ui-form-fields",
+    "shell-motion",
+    "ui-forms",
+    "vendor-zod",
+    "register-queries",
+  ];
+  // Each group still exists under that name, so the check cannot pass empty.
+  for (const group of heavy)
+    expect(loadedFrom([...chunks.keys()], [group]), group).not.toEqual([]);
+
+  const loaded = firstPaint("index.html");
+  expect(loadedFrom(loaded, ["vendor-react"])).not.toEqual([]);
+  expect(loadedFrom(loaded, heavy)).toEqual([]);
+});
+
+test("the WhatsApp surfaces load without the business app shell", () => {
+  for (const page of ["whatsapp.html", "whatsapp-menu.html"]) {
+    const loaded = firstPaint(page);
+    expect(loaded.length, page).toBeGreaterThan(0);
+    expect(
+      loadedFrom(loaded, [
+        "vendor-react",
+        "vendor-router",
+        "vendor-data",
+        "shell-shared",
+      ]),
+      page,
+    ).toEqual([]);
+  }
+});
+
+test("the build ships latin fonts only and a hashed theme script", () => {
+  const assets = readdirSync(join(outDir, "assets"));
+  const fonts = assets.filter((file) => file.endsWith(".woff2"));
+  expect(fonts.length).toBeGreaterThan(0);
+  expect(fonts.filter((file) => !/-(?:latin|latin-ext)-/.test(file))).toEqual(
+    [],
+  );
+
+  // An unhashed copy would be cached across releases.
+  expect(existsSync(join(outDir, "theme-init.js"))).toBe(false);
+  expect(readFileSync(join(outDir, "index.html"), "utf8")).toMatch(
+    /src="\/assets\/theme-init-[\w-]+\.js"/,
+  );
 });

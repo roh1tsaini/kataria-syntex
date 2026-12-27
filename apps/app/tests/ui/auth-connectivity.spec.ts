@@ -1,6 +1,6 @@
 import { test, expect, registerRows } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
-import { DEMO_CODE } from "../../scripts/demo/content/records";
+import { DEV_CODE } from "../../scripts/dev-mode/records";
 
 /** Opens a new challan and fills a party plus one valid item. */
 async function newChallan(
@@ -115,7 +115,7 @@ test("code sign-in preserves a rejected code without creating another request", 
   expect(screen).not.toMatch(/telegram|authenticator/i);
   expect(screen).not.toContain("private-ticket");
   const code = page.getByLabel("Code", { exact: true });
-  await code.fill(DEMO_CODE);
+  await code.fill(DEV_CODE);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.locator(".toast-slot", {
@@ -123,10 +123,10 @@ test("code sign-in preserves a rejected code without creating another request", 
     }),
   ).toBeVisible();
   await expect(code).toHaveAttribute("aria-invalid", "true");
-  await expect(code).toHaveValue(DEMO_CODE);
+  await expect(code).toHaveValue(DEV_CODE);
   expect(starts).toBe(1);
   // The rejected claim presented the same request identity the start issued.
-  expect(claimBody.code).toBe(DEMO_CODE);
+  expect(claimBody.code).toBe(DEV_CODE);
   expect(claimBody.requestId).toBe(startBody.requestId);
   expect(claimBody.claimSecret).toBe(startBody.claimSecret);
 });

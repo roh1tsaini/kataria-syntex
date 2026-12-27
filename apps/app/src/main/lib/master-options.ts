@@ -24,7 +24,7 @@ export function qualityPickerOptions(
 }
 
 /** A color master as a picker option: the record id and its name. */
-export function colorPickerOption(color: ColorMaster): PickerOption {
+function colorPickerOption(color: ColorMaster): PickerOption {
   return { id: color.id, name: color.name };
 }
 

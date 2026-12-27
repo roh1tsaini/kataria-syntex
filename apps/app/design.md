@@ -12,7 +12,7 @@ Three layers, one owner each. Tokens carry geometry, density, type, color, layer
 - [work-tabs.css](src/main/ui/components/work-tabs.css): Wide work tabs, the tab picker and the WhatsApp tab toolbar.
 - [screens.css](src/main/ui/styles/screens.css): Metrics, register chrome, tables and operation forms.
 - [signed-out.css](src/main/ui/styles/signed-out.css) and [device-approval.css](src/main/ui/styles/device-approval.css): Sign-in, downloads, scan approval and device approval.
-- [register-board.css](src/main/ui/components/register-board.css) and [process-overview.css](src/main/ui/components/process-overview.css): Board columns, record cards and process controls.
+- [process-overview.css](src/main/ui/components/process-overview.css): Home lanes.
 - [appearance-settings.css](src/main/ui/components/appearance-settings.css), [appearance.ts](src/main/ui/lib/appearance.ts) and [use-theme.ts](src/main/ui/hooks/use-theme.ts): Skins, color mode, text scale, contrast settings and persistence.
 - [masters.css](src/main/ui/styles/masters.css): Master lists and detail forms.
 - [job-work.css](src/main/ui/styles/job-work.css) and [draft-forms.css](src/main/ui/styles/draft-forms.css): Operation forms and the draft forms.
@@ -92,7 +92,7 @@ One bundle, one route tree and one component set serve both form factors. Only C
 | Form page       | `--content-max-form`      | 720px  | Entry forms                  |
 | Compact page    | `--content-max-compact`   | 800px  | Narrow work pages            |
 | Standard page   | `--content-max`           | 1120px | Registers and detail pages   |
-| Wide page       | `--content-max-wide`      | 1480px | Board and multi-column pages |
+| Wide page       | `--content-max-wide`      | 1480px | Multi-column pages           |
 | Form dialog     | `--form-dialog-w`         | 780px  | Dialog-hosted forms          |
 | Compact dialog  | `--form-dialog-w`         | 32rem  | Short master forms           |
 | Search launcher | `--palette-w`             | 640px  | Wide command palette         |
@@ -206,12 +206,12 @@ Physical Android verification across API 24 to 36 stays an open item in [backlog
 | Family  | Token              | Wide PC            | Phone              | Used by                                                                                                                                                       |
 | ------- | ------------------ | ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Control | `--radius-control` | 8px                | 14px               | Buttons with control shape, fields, selects, calendar cells, wide work tabs, wide sidebar rows and the company switcher, wide Settings rail, scanner brackets |
-| Surface | `--radius-surface` | 12px               | 20px               | Command palette, cards, summary strips, tiles, menus, board columns, sheet panels                                                                             |
+| Surface | `--radius-surface` | 12px               | 20px               | Command palette, cards, summary strips, tiles, menus, sheet panels                                                                                            |
 | Overlay | `--radius-overlay` | 16px, 20px padding | 28px, 20px padding | Dialogs, sheet islands, floating calculator                                                                                                                   |
 | Capsule | `--radius-capsule` | 8px                | full               | Labelled buttons, chips, register search and sort, segmented switches and their thumb, quick dates                                                            |
 
 - Wide corners stay crisp beside the flat two-sided shell; phones keep the softer touch set and full capsules. Icon-only circles, calendar days, count badges, toggles and calculator keys stay fully round (`--radius-full`) on both.
-- Concentric corners are computed, never hand-picked: a surface radius minus its padding, an overlay radius minus its padding, a board card radius minus its column padding. A nested radius never goes negative, and `--radius-inner` and `--radius-overlay-inner` keep at least `--shape-sm`.
+- Concentric corners are computed, never hand-picked: a surface radius minus its padding and an overlay radius minus its padding. A nested radius never goes negative, and `--radius-inner` and `--radius-overlay-inner` keep at least `--shape-sm`.
 
 ### 2.2 Density and type
 
@@ -232,7 +232,7 @@ Type is one ladder, and the text-size setting scales every step, so the layout r
 - **Weights**: 400 body, 500 labels, navigation rows and every work tab, 600 headings and summary figures. Interactive states (hover, focus, press, highlight, check and selection) never change `font-weight`, so controls keep one steady width and weight when clicked; state shows through fill, border, icon, check mark or color instead. Nothing above 600 except the `threads.` brand wordmark, which sets 700 (the top of Comfortaa's own weight axis) everywhere it paints: the wide sidebar, the phone drawer header and the signed-out lockups.
 - **Figures**: numeric metrics, weights, quantities, counts, dates and table columns use tabular numerals, so digits keep one column and a right-aligned total stays aligned.
 - **Dates**: every user-visible date uses Indian day-month-year order with two-digit day and month, `24/11/2026`; a timestamp adds the lowercase 12-hour time after a comma, `24/11/2026, 6:58 pm`. Stored values and API payloads stay ISO `YYYY-MM-DD`; month and year labels such as a calendar heading keep their month name.
-- **The proportional exception**: a line that mixes a reference code with a date, such as `ORD-2` or `SY-267` inside `06-26`, keeps proportional figures, because tabular figures spread the hyphen in those codes apart. Five rules state the exception: `.register-record-secondary`, `.data-table .table-secondary`, `.receipt-details`, `.register-board-meta` and `.register-board-detail`.
+- **The proportional exception**: a line that mixes a reference code with a date, such as `ORD-2` or `SY-267` inside `06-26`, keeps proportional figures, because tabular figures spread the hyphen in those codes apart. Three rules state the exception: `.register-record-secondary`, `.data-table .table-secondary` and `.receipt-details`.
 - **Tracking**: -0.025em on a page title, -0.015em on a section heading, -0.02em everywhere else, with 1.2 leading on headings against 1.5 on body.
 - **Density**: control heights of 36 and 44px, small control 32 and 44px, large control 44 and 48px, data row 48 and 52px, menu row 36 and 48px, table head 40px, table cell padding 16px, table row padding 8px and surface padding 12px.
 - **Text size setting**: one compact dropdown of 12 px to 20 px in 1 px steps, defaulting to 16 px. It scales type and control height together and never scales the layout, so long labels wrap as the text grows. The chosen size maps to the app scale as pixels divided by 16, so 16 px is 100 percent, 12 px is 75 percent and 20 px is 125 percent. The dropdown sits beside its heading in the Appearance pane, opens the shared select menu on wide and the shared choice sheet on phone, and falls back to 16 px when a saved value is outside the range.
@@ -359,7 +359,7 @@ Three setting groups and one switch drive contrast and touch feedback, all owned
 - **Contrast color**: default, neutral, theme, blue, green, amber and rose. It tints the border and input inks and sets the focus ring.
 - **Haptic feedback**: one switch in Controls, on by default. It turns vibration for taps, scans, copies and notices on or off. Hosts without vibration support show a disabled **Unavailable** switch with the hint "Not available in this browser or device." When supported and reduced motion is active, the hint explains that light taps pause while alerts still vibrate.
 
-OS preferences win last. `prefers-contrast: more` keeps a foreground edge floor across all five skins in both modes and skips the animated mode switch. Reduced motion drops the travel it owns. Forced colors repaints every surface, divider, badge, board drop cue and focus outline with system colors; a focused field's border and outline both use system `Highlight`.
+OS preferences win last. `prefers-contrast: more` keeps a foreground edge floor across all five skins in both modes and skips the animated mode switch. Reduced motion drops the travel it owns. Forced colors repaints every surface, divider, badge and focus outline with system colors; a focused field's border and outline both use system `Highlight`.
 
 Saved keys, shared by [appearance.ts](src/main/ui/lib/appearance.ts), with a default removing its key rather than storing it: `kataria-theme` for the mode, `kataria-skin.v1`, `kataria-text-size.v1`, `kataria-contrast.v1`, `kataria-border-contrast.v1`, `kataria-contrast-color.v1` and `kataria-haptics.v1`. Changes apply at once and sync across tabs, and blocked storage still works for the current window.
 
@@ -452,7 +452,7 @@ Each shortcut declines while a popup, an overlay or a work page already owns the
 
 Scroll containers clip cleanly at their edges: lists, tables, chip rows and popups paint no gradient vignette or fade mask over cut content, and a pinned table column or header marks a cut edge with a crisp hairline border instead. The phone page sheet clips its scrolled content at its curved top corners and marks the top edge with a crisp `--border` hairline. Its header backdrop (`.mobile-shell-header-backdrop`) stays transparent at every scroll offset, with no fill, bottom divider, blur, mask or fade. Every container keeps its own padding and scroll padding where a focused control needs room.
 
-**Scrollbars.** Hide scrollbar rails with `scrollbar-width: none` and `::-webkit-scrollbar { display: none }` on horizontal chip strips, tab bars, board scroll strips, menus, popovers, search results and expanded toasts. Guard vertical-only popups, menus, dialogs and sheets with `overflow-x: hidden` (or `clip`) so a stray horizontal scrollbar never appears. Keep subtle thin rails only on long scrolling pages, wide sidebar navigation, wide overflowing data tables and wide entry tables.
+**Scrollbars.** Hide scrollbar rails with `scrollbar-width: none` and `::-webkit-scrollbar { display: none }` on horizontal chip strips, tab bars, menus, popovers, search results and expanded toasts. Guard vertical-only popups, menus, dialogs and sheets with `overflow-x: hidden` (or `clip`) so a stray horizontal scrollbar never appears. Keep subtle thin rails only on long scrolling pages, wide sidebar navigation, wide overflowing data tables and wide entry tables.
 
 ### 3.3 Notifications
 
@@ -470,25 +470,26 @@ Each recipe states the shape, the measurements and the one interaction contract 
 
 ### Register chrome
 
-- Totals sit in a rounded summary above the records, controls between the summary and the table or board, and every region shares the page width.
+- Totals sit in a rounded summary above the records, controls between the summary and the table, and every region shares the page width.
 - **Wide summary strip:** use a card with a crisp hairline and hairline-separated columns. Each figure has a muted metadata label above a title-size weight 600 value and a quieter unit, with at most one single-line note.
 - **Summary notes:** place a note opposite its figure on that figure's row while it fits. When one note does not fit, move all notes into one quiet row beneath the figures under the strip hairline, matching phone. Never cut a note with an ellipsis.
 - **Phone summary:** use one rounded card sharing `--register-divider` with `.ui-register` and `.register-loading`. Stack each 18px weight 600 tabular value above its 13px muted label, with 1px hairlines between cells and a crisp outer border.
 - **Phone summary notes:** put factual notes in a quiet tinted footer below a divider. Reserve their invisible height while empty: one line, or two below 24rem, so the toolbar cannot shift. Hide explanation-only notes.
 - The phone grid adapts cleanly by count in both skeleton and loaded states: one metric uses one column, three metrics promote the first into a full-width top hero row above the two side-by-side metrics underneath (separated by a top hairline and a middle vertical divider), and even counts stay in two fixed columns.
 - **Rhythm**: 12px between title, toolbar, notes and records, 16px record insets, 4px between a name and its secondary line.
-- **Toolbar on wide:** put a 28rem search beside filters, sort and the list-or-board switch; below a 34rem container, put the search on its own line. Pages with a section switch put their page actions (the More menu and primary action) at the toolbar row's end and the switch below the toolbar, above the register card; Masters is the exception, with its chip tabs above the controls row ([Masters](#masters)).
-- **Toolbar on phone:** keep search in the shell's search page. Show no list-or-board switch and no inline filter button; open sort and filters in one sheet from the floating Filter / Sort circle.
+- **Toolbar on wide:** put a 28rem search beside filters, sort and the view switch; below a 34rem container, put the search on its own line. Pages with a section switch put their page actions (the More menu and primary action) at the toolbar row's end and the switch below the toolbar, above the register card; Masters is the exception, with its chip tabs above the controls row ([Masters](#masters)).
+- **Toolbar on phone:** keep search in the shell's search page. Show no inline filter button; open sort and filters in one sheet from the floating Filter / Sort circle.
+- **Section chip rows:** every chip row, on every screen, sits above the register card at page level, never inside `.ui-register`: on phone it carries the page's full-bleed margins, and on wide it aligns with the page content edge. On wide, a page's section switch sits below the register toolbar; on phone, it sits below the summary strip.
 - **Phone Filter / Sort placement:** use a floating circle immediately right of bottom-left Search, portalled into the shell host so page transitions cannot re-anchor it and a background work layer cannot own it.
 - **Phone Filter / Sort labels and state:** with filter fields, use **Filter and sort** behind the filter icon; otherwise use **Sort** behind arrows. Active filters add a crisp `--primary` edge, tinted fill and count badge, never color alone, and use `Highlight` under forced colors.
-- **Wide Filter and view controls:** label the trigger **Filters** and open a compact cascading menu. Name the list-or-board group **List or board**.
+- **Wide Filter control:** label the trigger **Filters** and open a compact cascading menu.
 - **Wide Filters use compact cascading menus.** Each field is one `--row-h-menu` row with its label, muted current value and right chevron. Show no heading, field box or Done footer. Keep the open parent highlighted and precede **Clear filters** with a quiet divider. **Clear filters** is a compact text-sized action on both the wide menu and the phone filter sheet, never a full-width row, so only its text area is clickable, and it uses the destructive ink and soft fill like other destructive actions. Choosing an option or **Clear filters** keeps the menu open; Escape, an outside click, or the **Filters** button closes it.
 - **Filter submenus:** start 4px outside the parent's right edge and align with the opening row. Fall back left, then below the parent, with 12px viewport collision padding so the parent stays visible.
 - **Filter options:** put a search field above a scrolling list only for a long list. Keep selected options to a right-aligned primary check rather than a full-row fill. Below 768px keep the bottom sheet islands.
 - **Sort labels name their field first** with a colon, and each label has exactly one opposite: **Date: newest first** and **Date: oldest first**, **Party: A to Z** and **Party: Z to A**, **Due date: earliest first** and **Due date: latest first**, **Listed until: soonest first** and **Listed until: furthest first**, **Net kg: high to low** and **Net kg: low to high**.
 - **Count line:** one `.register-status-line` sits directly above every register's rows, below the toolbar and any tabs, chips or note, on wide and phone. It is the only place that states how many records a register holds. It counts in the page's own words from `register-nouns.ts`, such as **2 orders** or **1 company**, and never says results. Numbers use Indian digit grouping.
 - **Active filters:** when a search or filter narrows the list, the same line reads **Showing X of Y orders** followed by one removable chip per filter, the search text included, and **Clear all**. X of Y compares with every record of that list. The line never wraps: it scrolls sideways, and on wide it keeps its height so the rows below stay put.
-- **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears. Only the wide search field, the Filter control and the sort control go disabled there. On wide, the List or board switch is disabled only while the register's loading frame shows, and it is live once the register's own toolbar is mounted.
+- **The toolbar stays mounted and disabled** while a register loads or is empty with no criteria, so nothing shifts and nothing disappears. Only the wide search field, the Filter control and the sort control go disabled there. On wide, the view switch is disabled only while the register's loading frame shows, and it is live once the register's own toolbar is mounted.
 - **Wide table frame:** use one card-surface container at the surface radius, closed by a crisp `--border` hairline. Give it an opaque `--table-head-surface` header at 40px, weight 500 dense size, with one full-strength divider beneath.
 - **Table header tint:** use `color-mix(in srgb, var(--muted) 42%, var(--card))` in light mode and `color-mix(in srgb, var(--foreground) 6%, var(--card))` in dark mode. `--muted-foreground` clears 4.5:1 across all five dark skins.
 - Rows are separated by full-width hairlines, with no stripes. Cells take 16px inline and 8px block padding, a single-line row is 48px (52px on a phone), and numeric columns are right-aligned and tabular.
@@ -499,7 +500,7 @@ Each recipe states the shape, the measurements and the one interaction contract 
 - A register table paints no gradient band or fade at either cut edge: its pinned identity and action columns mark both with crisp hairlines, while a ledger with no pinned column clips cleanly.
 - **Under a 62rem table container,** tighten rather than wrap: clamp record names and secondary text to two lines, keep `.table-owner` and flex badge rows unclamped, keep dates and status badges single-line and nowrap, and keep owner names on one line in their own column.
 - Keep the single three-dot action and horizontal table scrolling on thin scrollbars with clean clipping at the cut edge.
-- **Row actions** live inside one three-dot menu button on every data register row, phone card, board card and Settings list row, at every container width and text size. No labelled inline action group paints at any width.
+- **Row actions** live inside one three-dot menu button on every data register row, phone card and Settings list row, at every container width and text size. No labelled inline action group paints at any width.
 - The three-dot trigger is a quiet outline circle: a faint hairline at rest that steps to the hover edge and foreground ink with the row, then fills on its own hover, keyboard focus and open state.
 - Toolbar Filter controls, active filter chips and dialog secondary buttons use the `outline` style.
 - **Phone card layout:** use 12px padding. Put the semibold name and any right-aligned quantity on one baseline, a muted secondary amount beneath it, then 4px to a middle-dot meta line of date, lot, denier, challan and owner. Keep a year range and its reference code on their own line so `2026-27` or `SY-267` cannot split at its hyphen.
@@ -517,7 +518,7 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 - **Never waits**: sidebar branding, the search launcher, navigation and footer, page headings, primary actions, tab and section chips, the register's own controls, the Settings headings, the public brand, Android permission titles, and a work page's static title.
 - A mounted register keeps the real toolbar with its loading state, and only the count becomes a skeleton inside its fixed-height line.
 - **A summary strip holds one height.** A strip whose notes can arrive with the data reserves its notes row in both states, at its own chosen placement, so the toolbar under it never moves as the figures land.
-- The row skeleton covers wide columns, phone cards and board columns in the loaded geometry, and virtualized rows start from a fixed estimate before measurement.
+- The row skeleton covers wide columns and phone cards in the loaded geometry, and virtualized rows start from a fixed estimate before measurement.
 - **A loading frame holds the register's real row actions.** Each register's skeleton renders the same three-dot trigger every row shows, disabled, so the action column and card foot start at the width the rows will keep.
 - **A skeleton keeps the columns its rows painted.** After a register has shown its rows once, its loading skeleton keeps those column widths at the same table container width, so the columns hold until the rows land again; the first load of a session keeps the skeleton's own layout.
 - A delayed skeleton accepts a reserved floor, so a bordered card holds 14rem (12rem on a phone) through the 180ms wait instead of collapsing to a sliver that jumps.
@@ -530,40 +531,19 @@ A skeleton stands only for a value the client cannot know yet. Everything else i
 
 [register-chrome.tsx](src/main/ui/components/register-chrome.tsx) and [public-skeletons.tsx](src/main/ui/components/public-skeletons.tsx).
 
-### Board and list views
-
-- Home provides the company-wide process board and its matching list, starting on board, and the view may live in the URL. One heading, toolbar and criteria set serve both.
-- **Phone has no List or board switch.** Below 768px a register with a board shows its sections as one chip row instead: `All` first, then each board column with its count, and the list below. Picking a chip filters the list; `All` clears it. Wide keeps the switch and the board. Every section chip row, on every screen, sits above the register card at page level, never inside `.ui-register`: on phone it carries the page's full-bleed margins, and on wide it aligns with the page content edge. On wide, a page's section switch sits below the register toolbar; on phone, it sits below the summary strip.
-- **Board columns:** use a faint surface at the surface radius with 12px inner padding and 8px gaps. Light uses a muted wash; dark uses a tray between canvas and card with a hairline, so cards sit forward.
-- **Wide board tracks:** use equal tracks (`flex: 1 1 0; min-width: 14.25rem;`), keep empty columns top-aligned at the same equal width, clip overflow with `overflow-x: clip`, and keep `.register-board-heading` at `top: 0` while scrolling.
-- The header is a title and a muted count pill. A phone hides it where the selected tab already names the column, except for a **See all** link. An empty column shows one centered muted **No records here** line with no box.
-- A drop cue is an outline, so a drag never shifts layout: a valid column takes a soft primary tint with a dashed outline, and the hovered one a solid 2px primary ring.
-- **Board cards:** use compact concentric corners, card fill, a 1px edge and no shadow. Clip each line cleanly at two lines.
-- **Board card hierarchy:** lead with the 15px weight 600 foreground name, then the quiet 13px weight 400 secondary line, the recorded weight 600 tabular quantity and a quiet detail line.
-- **Board card footer:** put status chips at left and the three-dot trigger at right on a hairline band. On a narrow column, wrap the trigger to its own line beneath the chips; no footer content crosses the card edge.
-- **Board summary line:** a non-figure such as **2 items · 150/48 · Maroon** reads weight 400 muted so name, summary and meta keep three levels. Put each fact's separator dot in a fixed-width box at its inline start and shift the row left by that width: the dot hangs invisibly at each line's start, visible only between facts on one line. A wrapped line begins with a word and neither begins nor ends with a middot.
-- Clip the two-line summary clamp at the second line with no ellipsis after a separator. Leave a line that already fits unchanged. Raise a phone card's name to section size.
-- A fine pointer lifts a card on hover with a subtle rise and a stronger hairline, and reduced motion keeps the hairline change alone.
-- **Dragging** starts outside a card's controls. A mouse starts after 5px; touch needs a 300ms hold that cancels past 8px, so a swipe still scrolls.
-- The lifted preview keeps the measured width, scales to 1.03 with no tilt, and a stronger hairline. The original stays at lower opacity with a dashed outline, and the preview paints below dialogs and notifications.
-- The grip sits at the card's top right: 0.8 opacity on a fine-pointer hover, and a faint 0.38 wherever hover is unavailable, so a touch user can still find it.
-- **Phone** column tabs show counts and switch one visible column through the shared scrolling chip row. **Wide** shows adjacent columns in one sideways scroller that keeps its place and clips cleanly at both edges.
-
-[register-board.css](src/main/ui/components/register-board.css).
-
 ### Home
 
-- Uses the Board and list views recipe and `MetricStrip` / phone section chip layout for the active company.
-- The overview heading carries one count pill of every matching item above the toolbar, so the day's workload reads before any column does.
-- Wide pairs search with the list-or-board switch; a phone keeps search in the shell's bottom circle and starts the list with its section chip row.
-- A search that matches nothing replaces the board with the shared no-match state, so Home never shows an empty grid beside a second message saying the same thing.
-- Render the four company-wide lanes, their See all links, the card actions and the matching summary figures. A load failure uses one error notice with one **Try again**.
-- Phone cards follow the register card hierarchy, and a summary line such as an order's targets reads as the card's second level so the name stays the only full-strength line.
-- Never sum quantities across different stages. Each record states its location, progress and pending reason.
+- Home shows three lanes of order rows for the active company: **Not sent**, **With job workers** and **Ready to deliver**. Each lane heading carries its count and a **See all** link, and lists its few earliest-due rows.
+- Each row shows the color and denier, the party and order number, the due date when set, one status line and one action: **Send**, **Mark returned** or **Deliver**. An overdue row wears an **Overdue** badge.
+- The lanes sit in three equal columns from 1100px and stack in one column below that.
+- A lane owns its loading rows, its error notice with **Try again** and one muted line when empty. When all three lanes are empty, one **Ready to start** state offers **Add a party**, **Add a denier** and **Make an order**.
+- Never sum quantities across different stages.
+
+[process-overview.tsx](src/main/ui/components/process-overview.tsx) and [process-overview.css](src/main/ui/components/process-overview.css).
 
 ### Orders and order form
 
-- Orders opens **row by row** by default with one single segmented switch (**Rows** / **Orders**), remembered on the device. There is no List / Board switch on Orders.
+- Orders opens **row by row** by default with one single segmented switch (**Rows** / **Orders**), remembered on the device.
 - **Rows view (1280px and wider):** one compact bordered list (`.order-rows-list-frame`) with hairline row dividers, a sticky column header (**Ordered**, **Sent**, **Returned**, **Delivered** printed once), and single-line virtualized rows (~64 to 76px): checkbox | color and denier with party and order number under it | four narrow count columns with their thin top progress rule | status line | job worker and due date | quiet outline action button and three-dot menu.
 - **Rows view (below 1280px, including phone):** compact virtualized cards (`.order-row-card`) with the four progress steps (**Ordered**, **Sent**, **Returned**, **Delivered**) always on **one horizontal line of four**, soft-visible checkboxes on PC (with Shift-click range selection), and phone **Select** / long-press selection.
 - Every row leads with color and denier (blank color stays blank, never "Undyed"), then `Party · Order No`. Missing job worker or due date is never printed; the due date shows only when set and switches to `--warning` when overdue.
@@ -770,13 +750,13 @@ Read this list against the change and report each answer.
 
 These suites encode the rules above, so a design change keeps them green.
 
-- **Tokens, type and motion**: `typography.contract.test.ts`, `design-overhaul.contract.test.ts`, `skeleton-contract.test.ts`, `skeleton-styles.contract.test.ts`, `sheet-motion.contract.test.ts` and `sheet-motion-markers.contract.test.ts` guard the type ladder, the tabular and proportional figures, the icon steps, the token-only colors, the forced-colors choices, the skeleton geometry and every curve and duration.
+- **Tokens, loading and motion**: `visual-guards.test.ts` guards the token-only colors, the pending indicators under reduced motion, page transitions that never start transparent and the bundled fonts. `skeleton-first-paint.test.ts` guards one skeleton per route, skeleton styling at first paint and the pulse duration. `chunk-graph.contract.test.ts` guards the first-paint chunks and the latin-only font files.
 - **Color**: `contrast-settings.spec.ts`, `theme-mode-motion.spec.ts` and `color-motion-consistency.spec.ts` guard the contrast steps, the mode switch and every skin in both modes, and `color-motion-consistency.spec.ts` rejects a hardcoded color outside the token layer.
 - **Overlays and structure**: `overlays.spec.ts`, `action-sheet-motion.spec.ts`, `sheet-morph.spec.ts`, `sheet-breakpoint-motion.spec.ts`, `page-heading.spec.ts` and `discard-guard.spec.ts` guard the layering, the sheet travel, the morph threshold, the 768 boundary, the centered phone header title and unsaved-changes protection. `challan-series-settings.spec.ts` guards the wide Challan series window geometry and pinned actions plus the phone picker, full-width fields, long custom-series names and scrolling. `orders.spec.ts`, `order-job-worker.spec.ts` and `work-pages.spec.ts` guard the wide Order details window tables and footer plus the phone fact cards.
 - **Loading**: `no-flicker.spec.ts` and `loading-consistency.spec.ts` guard the first paint and the skeleton parity, and `cold-boot.spec.ts` guards the boot frame against drift.
-- **Screens**: `registers.spec.ts`, `orders.spec.ts`, `operation-registers.spec.ts`, `process-overview.spec.ts` and `masters.spec.ts` guard the register chrome, the sort labels and sticky columns, the summary strips, the numeric alignment, the equal-track board behavior and the version cards.
+- **Screens**: `registers.spec.ts`, `orders.spec.ts`, `operation-registers.spec.ts`, `process-overview.spec.ts` and `masters.spec.ts` guard the register chrome, the sort labels and sticky columns, the summary strips, the numeric alignment and the version cards.
 - **Navigation, controls and reach**: `work-tabs.spec.ts`, `work-pages.spec.ts`, `navigation.spec.ts`, `search.spec.ts`, `button-families.spec.ts`, `controls.spec.ts`, `picker-no-create.spec.ts`, `primary-action.spec.ts`, `calculator.spec.ts`, `forced-colors-menu-rows.spec.ts`, `android-permissions.spec.ts`, `toasts.spec.ts` and `text-size.spec.ts` guard the tab geometry, work-page focus order, the drawer and sidebar tooltips, the shortcuts, the control families, the picker's existing-only suggestions, the single `--field-focus-w` plain focus edge with no shadow or halo on `[data-slot="input-group"]` and no inner control ring or shadow (plus destructive edge sync and High-contrast, Maximum, Bold and forced-colors coverage), the one primary action, the calculator, forced-colors coverage, the permission steps, the notification stack, the QR scan flow and the text-size ladder.
 
 The Android launch skin sits outside these browser suites: no automated check covers it, and the check on a physical Android phone is listed with the owner-verified device checks in [backlog.md](backlog.md#tidb-launch-work).
 
-A new shared visual rule needs a token and a contract test first.
+A new shared visual rule needs a token first.

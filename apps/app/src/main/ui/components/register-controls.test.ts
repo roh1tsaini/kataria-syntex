@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { keepRegisterRead, sameRegisterRows } from "./register-controls";
+import {
+  completeSortOptions,
+  keepRegisterRead,
+  oppositeSortLabel,
+  sameRegisterRows,
+  SORT_LABEL_PAIRS,
+} from "./register-controls";
 
 /**
  * The keepers behind every register read: a refresh that repeats what is
@@ -101,5 +107,48 @@ describe("keepRegisterRead", () => {
     expect(keepRegisterRead<Row[] | null>(null, first, sameRegisterRows)).toBe(
       first,
     );
+  });
+});
+
+describe("register sort options", () => {
+  test("a declared direction always brings its opposite along", () => {
+    expect(oppositeSortLabel("No direction here")).toBeNull();
+
+    const completed = completeSortOptions([
+      { label: "Date: newest first", sort: { key: "date", direction: "desc" } },
+      { label: "Party: A to Z", sort: { key: "party", direction: "asc" } },
+    ]);
+    // One entry per direction, each opposite directly after its sibling, so the
+    // picker reads as pairs and the default stays first.
+    expect(completed.map((option) => option.label)).toEqual([
+      "Date: newest first",
+      "Date: oldest first",
+      "Party: A to Z",
+      "Party: Z to A",
+    ]);
+    // A declaration that already states both directions is never repeated.
+    expect(
+      completeSortOptions([
+        {
+          label: "Date: newest first",
+          sort: { key: "date", direction: "desc" },
+        },
+        {
+          label: "Date: oldest first",
+          sort: { key: "date", direction: "asc" },
+        },
+      ]).length,
+    ).toBe(2);
+  });
+
+  test("one label closes one direction pair", () => {
+    // A label's opposite is read from its ending, so a word that closes two
+    // pairs would silently steal the other pair's opposite.
+    const labels = SORT_LABEL_PAIRS.flat();
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const [first, second] of SORT_LABEL_PAIRS) {
+      expect(oppositeSortLabel(`Field: ${first}`)).toBe(`Field: ${second}`);
+      expect(oppositeSortLabel(`Field: ${second}`)).toBe(`Field: ${first}`);
+    }
   });
 });

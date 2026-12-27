@@ -9,7 +9,6 @@ import {
   challanSeriesSchema,
   challanTareBreakdown,
   challanSeriesSettingsSaveSchema,
-  type ChallanRecord,
 } from "@kataria-syntex/shared";
 import {
   assertSeriesCodeAvailable,

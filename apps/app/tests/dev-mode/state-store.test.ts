@@ -1,0 +1,654 @@
+import { createSampleInstance } from "../fixtures/sample-api";
+import { describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createDevInstance } from "../../scripts/dev-mode/api";
+import {
+  createStateWriter,
+  loadDevState,
+  resolveDevStatePath,
+  validateStateSnapshot,
+} from "../../scripts/dev-mode/state-store";
+
+function withTempDir(fn: (dir: string) => Promise<void> | void) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "kc-dev-state-test-"));
+  const finish = () => rmSync(dir, { recursive: true, force: true });
+  try {
+    const out = fn(dir);
+    if (out && typeof out.then === "function") {
+      return out.finally(finish);
+    }
+    finish();
+  } catch (err) {
+    finish();
+    throw err;
+  }
+}
+
+const json = (body: unknown) => ({
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+describe("test dev state persistence", () => {
+  test("resolveDevStatePath refuses unset paths and paths inside the repository", () => {
+    const logs: string[] = [];
+    expect(
+      resolveDevStatePath(undefined, "/repo", (m) => logs.push(m)),
+    ).toBeNull();
+    expect(resolveDevStatePath("   ", "/repo", (m) => logs.push(m))).toBeNull();
+    expect(
+      resolveDevStatePath("/repo/apps/app/state.json", "/repo", (m) =>
+        logs.push(m),
+      ),
+    ).toBeNull();
+    expect(logs.length).toBeGreaterThan(0);
+    expect(
+      resolveDevStatePath("/tmp/kataria-state.json", "/repo", (m) =>
+        logs.push(m),
+      ),
+    ).toBe("/tmp/kataria-state.json");
+  });
+
+  test("round trip persists every store and counters never go backwards", async () => {
+    await withTempDir(async (dir) => {
+      const file = path.join(dir, "state.json");
+      const first = createDevInstance();
+      const api = first.app;
+
+      const comp = (
+        (await (
+          await api.request("/api/masters/company", {
+            method: "POST",
+            ...json({ kind: "company", name: "Persist Firm" }),
+          })
+        ).json()) as { record: { id: string } }
+      ).record;
+      const party = (
+        (await (
+          await api.request("/api/masters/party", {
+            method: "POST",
+            ...json({
+              kind: "party",
+              name: "Persist Party",
+              locations: [{ id: "loc-1", address: "Shop 1\nRing Road" }],
+            }),
+          })
+        ).json()) as { record: { id: string } }
+      ).record;
+      const worker = (
+        (await (
+          await api.request("/api/masters/party", {
+            method: "POST",
+            ...json({ kind: "party", name: "Persist Worker" }),
+          })
+        ).json()) as { record: { id: string } }
+      ).record;
+      await api.request("/api/masters/quality", {
+        method: "POST",
+        ...json({ kind: "quality", name: "150/48" }),
+      });
+      const color = (
+        (await (
+          await api.request("/api/masters/color", {
+            method: "POST",
+            ...json({ kind: "color", name: "Navy" }),
+          })
+        ).json()) as { record: { id: string } }
+      ).record;
+
+      const order = (
+        (await (
+          await api.request("/api/orders", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Operation-Id": "aaaa0000-0000-4000-8000-000000000001",
+              "X-Operation-Created-At": new Date().toISOString(),
+            },
+            body: JSON.stringify({
+              companyId: comp.id,
+              date: "2026-12-20",
+              partyId: party.id,
+              deliveryLocationId: "loc-1",
+              lines: [
+                {
+                  denier: "150/48",
+                  colorId: color.id,
+                  jobWorkerId: worker.id,
+                  targetCones: 100,
+                  targetKg: 100,
+                },
+              ],
+            }),
+          })
+        ).json()) as { order: { id: string; lines: { id: string }[] } }
+      ).order;
+      const lineId = order.lines[0]?.id ?? "";
+
+      const jwRes = await api.request("/api/job-work/records", {
+        method: "POST",
+        ...json({
+          revision: null,
+          reason: "",
+          fields: {
+            companyId: comp.id,
+            date: "2026-12-21",
+            jobWorkerId: worker.id,
+            jobWorkerName: "Persist Worker",
+            makeChallan: true,
+            lots: [
+              {
+                key: "k1",
+                lotNo: "50",
+                denier: "150/48",
+                colorId: color.id,
+                colorLabel: "Navy",
+                allocations: [
+                  {
+                    orderId: order.id,
+                    orderLineId: lineId,
+                    orderNo: "ORD-1",
+                    partyName: "Persist Party",
+                    cones: 100,
+                  },
+                ],
+                redyeOf: [],
+                boxes: [
+                  {
+                    key: "b1",
+                    boxNo: "120",
+                    cones: "100",
+                    grossKg: "102",
+                    tareKg: "2",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      });
+      const jwId = ((await jwRes.json()) as { id: string }).id;
+      const detail = (await (
+        await api.request(`/api/job-work/records/${jwId}?company=${comp.id}`)
+      ).json()) as { lotStates: { id: string }[] };
+      const lotId = detail.lotStates[0]?.id ?? "";
+
+      await api.request(
+        `/api/job-work/lots/${lotId}/returns?company=${comp.id}`,
+        {
+          method: "POST",
+          ...json({
+            date: "2026-12-22",
+            cones: 60,
+            kg: 60,
+            rejectedCones: 5,
+            rejectedKg: 5,
+            rest: "pending",
+          }),
+        },
+      );
+
+      // Save a second job work record and delete it into the recycle bin.
+      const binJw = (
+        (await (
+          await api.request("/api/job-work/records", {
+            method: "POST",
+            ...json({
+              revision: null,
+              reason: "",
+              fields: {
+                companyId: comp.id,
+                date: "2026-12-22",
+                jobWorkerId: worker.id,
+                jobWorkerName: "Persist Worker",
+                makeChallan: false,
+                lots: [
+                  {
+                    key: "k-bin",
+                    lotNo: "51",
+                    denier: "150/48",
+                    colorId: null,
+                    colorLabel: "",
+                    allocations: [],
+                    redyeOf: [],
+                    boxes: [
+                      {
+                        key: "b-bin",
+                        boxNo: "",
+                        cones: "10",
+                        grossKg: "",
+                        tareKg: "",
+                      },
+                    ],
+                  },
+                ],
+              },
+            }),
+          })
+        ).json()) as { id: string }
+      ).id;
+      await api.request(`/api/job-work/records/${binJw}?company=${comp.id}`, {
+        method: "DELETE",
+        ...json({ revision: 1 }),
+      });
+
+      // Draft + series setting.
+      await api.request("/api/challan-drafts", {
+        method: "POST",
+        ...json({
+          kind: "challan",
+          fields: {
+            companyId: comp.id,
+            challanType: "delivery",
+            seriesCode: "DC1",
+            date: "2026-12-23",
+            partyId: party.id,
+            partyName: "Persist Party",
+            rows: [],
+          },
+        }),
+      });
+      await api.request("/api/challan-series-settings", {
+        method: "PUT",
+        ...json({
+          companyId: comp.id,
+          series: [
+            {
+              series: "JW1",
+              resetOnFinancialYear: false,
+              label: "Job Work Challan",
+              challanType: "job_work",
+              terms: "Handle with care",
+              prefix: "JWX",
+              suffix: "A",
+            },
+          ],
+        }),
+      });
+
+      const writer = createStateWriter(file, first.exportState, {
+        debounceMs: 5,
+      });
+      writer.scheduleSave();
+      await writer.flush();
+
+      // Sabotage counters in JSON to verify counters NEVER go backwards on load.
+      const disk = JSON.parse(readFileSync(file, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      disk.flowCounters = { [`${comp.id}|LOT`]: 1, [`${comp.id}|JWBOX`]: 1 };
+      disk.orderCounters = { [comp.id]: 1 };
+      writeFileSync(file, JSON.stringify(disk), "utf8");
+
+      const logs: string[] = [];
+      const loaded = loadDevState(file, (m) => logs.push(m));
+      expect(loaded).not.toBeNull();
+      expect(loaded?.totalSkipped).toBe(0);
+
+      const second = createDevInstance();
+      if (loaded) second.importState(loaded.snapshot);
+
+      const nextNums = (await (
+        await second.app.request(
+          `/api/job-work/next-numbers?company=${comp.id}`,
+        )
+      ).json()) as { lot: number; jobBox: number };
+      expect(nextNums.lot).toBe(52); // Past lot 51 (even though disk said 1!)
+      expect(nextNums.jobBox).toBe(122); // Past box 120 + auto 121!
+
+      const rows = (await (
+        await second.app.request(`/api/orders/rows?company=${comp.id}`)
+      ).json()) as {
+        rows: {
+          id: string;
+          progress: { goodCones: number; pendingCones: number };
+        }[];
+      };
+      expect(rows.rows).toHaveLength(1);
+      expect(rows.rows[0]?.progress.goodCones).toBe(55);
+      expect(rows.rows[0]?.progress.pendingCones).toBe(40);
+
+      const bin = (await (
+        await second.app.request(`/api/recycle-bin?company=${comp.id}`)
+      ).json()) as { items: { entity: string; id: string }[] };
+      expect(
+        bin.items.some((i) => i.entity === "job_work" && i.id === binJw),
+      ).toBe(true);
+    });
+  });
+
+  test("unreadable or corrupt state file never crashes and logs a warning", async () => {
+    await withTempDir(async (dir) => {
+      const missing = path.join(dir, "missing.json");
+      expect(loadDevState(missing)).toBeNull();
+
+      const badJson = path.join(dir, "bad.json");
+      writeFileSync(badJson, "{ not valid json", "utf8");
+      const logs: string[] = [];
+      expect(loadDevState(badJson, (m) => logs.push(m))).toBeNull();
+      expect(logs.some((m) => m.includes("could not parse JSON"))).toBe(true);
+
+      const dirAsFile = path.join(dir, "folder-as-file");
+      writeFileSync(dirAsFile, "[]", "utf8");
+      const logs2: string[] = [];
+      expect(loadDevState(dirAsFile, (m) => logs2.push(m))).toBeNull();
+      expect(logs2.some((m) => m.includes("not an object"))).toBe(true);
+      void chmodSync;
+    });
+  });
+
+  test("outdated record and its dependent lots/returns are skipped while valid records remain", async () => {
+    const inst = createSampleInstance();
+    const snap = inst.exportState();
+    const firstFlow = snap.flowRecords[0];
+    expect(firstFlow).toBeDefined();
+    if (!firstFlow) return;
+    const droppedRecordId = firstFlow.record.id;
+    const expectedDroppedLots = snap.flowLots.filter(
+      (l) => l.recordId === droppedRecordId,
+    ).length;
+    const expectedDroppedReturns = snap.flowReturns.filter((r) =>
+      snap.flowLots.some(
+        (l) => l.recordId === droppedRecordId && l.id === r.lotId,
+      ),
+    ).length;
+
+    const mutated = {
+      ...snap,
+      flowRecords: [
+        ...snap.flowRecords.slice(1),
+        { ...firstFlow, record: { id: droppedRecordId, broken: true } },
+      ],
+    };
+    const logs: string[] = [];
+    const validated = validateStateSnapshot(mutated, (m) => logs.push(m));
+    expect(validated).not.toBeNull();
+    expect(validated?.skipped.flowRecords).toBe(1);
+    expect(validated?.skipped.flowLots).toBe(expectedDroppedLots);
+    if (expectedDroppedReturns > 0) {
+      expect(validated?.skipped.flowReturns).toBe(expectedDroppedReturns);
+    }
+    expect(validated?.snapshot.flowRecords.length).toBe(
+      snap.flowRecords.length - 1,
+    );
+    expect(logs.some((m) => m.includes("skipped"))).toBe(true);
+  });
+
+  test("concurrent writes coalesce cleanly, keep one session backup, and leave no temp files", async () => {
+    await withTempDir(async (dir) => {
+      const file = path.join(dir, "state.json");
+      writeFileSync(
+        file,
+        JSON.stringify({ version: 1, original: true }),
+        "utf8",
+      );
+
+      let counter = 0;
+      const writer = createStateWriter(
+        file,
+        () => {
+          const inst = createDevInstance();
+          const snap = inst.exportState();
+          snap.orderCounters = { c1: ++counter };
+          return snap;
+        },
+        { debounceMs: 10 },
+      );
+
+      for (let i = 0; i < 10; i++) {
+        writer.scheduleSave();
+      }
+      await writer.flush();
+
+      expect(existsSync(`${file}.bak`)).toBe(true);
+      expect(JSON.parse(readFileSync(`${file}.bak`, "utf8"))).toEqual({
+        version: 1,
+        original: true,
+      });
+      const finalData = JSON.parse(readFileSync(file, "utf8")) as {
+        orderCounters: { c1: number };
+      };
+      expect(finalData.orderCounters.c1).toBeGreaterThanOrEqual(1);
+      // Coalescing means 10 rapid saves wrote far fewer than 10 times!
+      expect(finalData.orderCounters.c1).toBeLessThan(10);
+      // No leftover .tmp files in directory.
+      const files = readdirSync(dir);
+      expect(files.some((f) => f.endsWith(".tmp"))).toBe(false);
+    });
+  });
+
+  test("test API pages >2 pages (50, 50, 20) in both asc and desc directions for /orders/rows, /job-work/lots and /tracker", async () => {
+    const api = createDevInstance().app;
+    const comp = (
+      (await (
+        await api.request("/api/masters/company", {
+          method: "POST",
+          ...json({ kind: "company", name: "Page Firm" }),
+        })
+      ).json()) as { record: { id: string } }
+    ).record;
+    const partyA = (
+      (await (
+        await api.request("/api/masters/party", {
+          method: "POST",
+          ...json({ kind: "party", name: "Alpha Textiles" }),
+        })
+      ).json()) as { record: { id: string } }
+    ).record;
+    const partyB = (
+      (await (
+        await api.request("/api/masters/party", {
+          method: "POST",
+          ...json({ kind: "party", name: "Beta Textiles" }),
+        })
+      ).json()) as { record: { id: string } }
+    ).record;
+    const worker = (
+      (await (
+        await api.request("/api/masters/party", {
+          method: "POST",
+          ...json({ kind: "party", name: "Page Worker" }),
+        })
+      ).json()) as { record: { id: string } }
+    ).record;
+    await api.request("/api/masters/quality", {
+      method: "POST",
+      ...json({ kind: "quality", name: "150/48" }),
+    });
+
+    // Seed 120 order rows (across 60 orders of 2 lines) and 120 no-order lots.
+    const createdLineIds = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const date = `2026-10-${String((i % 28) + 1).padStart(2, "0")}`;
+      const dueDate =
+        i % 5 === 0 ? null : `2026-11-${String((i % 28) + 1).padStart(2, "0")}`;
+      const res = await api.request("/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Id": `bbbb0000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+          "X-Operation-Created-At": new Date().toISOString(),
+        },
+        body: JSON.stringify({
+          companyId: comp.id,
+          date,
+          dueDate,
+          partyId: i % 2 === 0 ? partyA.id : partyB.id,
+          lines: [
+            {
+              denier: "150/48",
+              colorId: null,
+              jobWorkerId: worker.id,
+              targetCones: 10,
+              targetKg: 10,
+            },
+            {
+              denier: "150/48",
+              colorId: null,
+              jobWorkerId: worker.id,
+              targetCones: 10,
+              targetKg: 10,
+            },
+          ],
+        }),
+      });
+      const ord = ((await res.json()) as { order: { lines: { id: string }[] } })
+        .order;
+      for (const l of ord.lines) createdLineIds.add(l.id);
+    }
+    expect(createdLineIds.size).toBe(120);
+
+    // Create 120 no-order lots in 4 batches of 30 lots.
+    const createdLotNos = new Set<string>();
+    for (let b = 0; b < 4; b++) {
+      const lotsBatch = Array.from({ length: 30 }, (_, j) => {
+        const idx = b * 30 + j + 1;
+        createdLotNos.add(String(idx));
+        return {
+          key: `l-${idx}`,
+          lotNo: String(idx),
+          denier: "150/48",
+          colorId: null,
+          colorLabel: "",
+          allocations: [],
+          redyeOf: [],
+          boxes: [
+            {
+              key: `b-${idx}`,
+              boxNo: "",
+              cones: "5",
+              grossKg: "5",
+              tareKg: "0",
+            },
+          ],
+        };
+      });
+      const res = await api.request("/api/job-work/records", {
+        method: "POST",
+        ...json({
+          revision: null,
+          reason: "",
+          fields: {
+            companyId: comp.id,
+            date: `2026-10-${String(b * 5 + 1).padStart(2, "0")}`,
+            jobWorkerId: worker.id,
+            jobWorkerName: "Page Worker",
+            makeChallan: false,
+            lots: lotsBatch,
+          },
+        }),
+      });
+      expect(res.status).toBe(201);
+    }
+
+    // 1. /api/orders/rows across sort=date, sort=party, sort=due in both asc and desc (3 pages: 50, 50, 20).
+    for (const sort of ["date", "party", "due"] as const) {
+      for (const direction of ["desc", "asc"] as const) {
+        const seen: string[] = [];
+        let cursor: unknown = undefined;
+        let pages = 0;
+        const sizes: number[] = [];
+        do {
+          const qs = new URLSearchParams({
+            company: comp.id,
+            sort,
+            direction,
+            ...(cursor ? { cursor: JSON.stringify(cursor) } : {}),
+          });
+          const data = (await (
+            await api.request(`/api/orders/rows?${qs.toString()}`)
+          ).json()) as {
+            rows: { id: string }[];
+            next: unknown;
+            summary: { total: number; count: number };
+          };
+          expect(data.summary.total).toBe(120);
+          expect(data.summary.count).toBe(120);
+          sizes.push(data.rows.length);
+          seen.push(...data.rows.map((r) => r.id));
+          cursor = data.next;
+          pages++;
+        } while (cursor && pages < 10);
+        expect(pages).toBe(3);
+        expect(sizes).toEqual([50, 50, 20]);
+        expect(new Set(seen).size).toBe(120);
+      }
+    }
+
+    // 2. /api/job-work/lots (3 pages: 50, 50, 20).
+    {
+      const seen: string[] = [];
+      let cursor: unknown = undefined;
+      let pages = 0;
+      const sizes: number[] = [];
+      do {
+        const qs = new URLSearchParams({
+          company: comp.id,
+          ...(cursor ? { cursor: JSON.stringify(cursor) } : {}),
+        });
+        const data = (await (
+          await api.request(`/api/job-work/lots?${qs.toString()}`)
+        ).json()) as {
+          lots: { id: string }[];
+          next: unknown;
+          summary: { total: number; count: number; outCount: number };
+        };
+        expect(data.summary.total).toBe(120);
+        expect(data.summary.count).toBe(120);
+        expect(data.summary.outCount).toBe(120);
+        sizes.push(data.lots.length);
+        seen.push(...data.lots.map((l) => l.id));
+        cursor = data.next;
+        pages++;
+      } while (cursor && pages < 10);
+      expect(pages).toBe(3);
+      expect(sizes).toEqual([50, 50, 20]);
+      expect(new Set(seen).size).toBe(120);
+    }
+
+    // 3. /api/tracker both tabs (3 pages: 50, 50, 20, totals identical across pages).
+    for (const tab of ["orders", "noOrder"] as const) {
+      const seen: string[] = [];
+      let cursor: unknown = undefined;
+      let pages = 0;
+      const sizes: number[] = [];
+      let firstTotals: Record<string, unknown> | null = null;
+      do {
+        const qs = new URLSearchParams({
+          company: comp.id,
+          tab,
+          ...(cursor ? { cursor: JSON.stringify(cursor) } : {}),
+        });
+        const data = (await (
+          await api.request(`/api/tracker?${qs.toString()}`)
+        ).json()) as {
+          entries: { id: string }[];
+          next: unknown;
+          count: number;
+          totals: Record<string, unknown>;
+        };
+        expect(data.count).toBe(120);
+        if (firstTotals === null) firstTotals = data.totals;
+        else expect(data.totals).toEqual(firstTotals);
+        sizes.push(data.entries.length);
+        seen.push(...data.entries.map((e) => e.id));
+        cursor = data.next;
+        pages++;
+      } while (cursor && pages < 10);
+      expect(pages).toBe(3);
+      expect(sizes).toEqual([50, 50, 20]);
+      expect(new Set(seen).size).toBe(120);
+    }
+  });
+});

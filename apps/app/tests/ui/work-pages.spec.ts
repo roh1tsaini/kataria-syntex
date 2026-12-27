@@ -145,7 +145,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   page,
 }) => {
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
-  // A shorter window lets the compact demo rows scroll the page.
+  // A shorter window lets the compact test rows scroll the page.
   if (wide) await page.setViewportSize({ width: 1440, height: 480 });
   await page.goto("/orders");
   await page
@@ -272,7 +272,7 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
     const company = page.getByRole("combobox", { name: /^Company:/ }).first();
     await company.click();
     await page
-      .getByRole("option", { name: "Second demo company", exact: true })
+      .getByRole("option", { name: "Second test company", exact: true })
       .click();
     await expect(company).toContainText("Kataria Syntex");
     await expect(page).toHaveURL(/\/orders\?task=new/);

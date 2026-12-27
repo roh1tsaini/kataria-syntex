@@ -31,7 +31,7 @@ export function useSkeletonPresence(visible = true) {
   }, [visible]);
 }
 
-export function useLoadingDelay(pending: boolean, immediate = false) {
+function useLoadingDelay(pending: boolean, immediate = false) {
   const [elapsed, setElapsed] = useState(
     () => pending && (immediate || hasOnScreenSkeleton()),
   );

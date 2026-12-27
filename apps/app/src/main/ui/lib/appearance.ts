@@ -26,7 +26,7 @@ export const SKINS: readonly {
 ];
 
 /** Base body text in pixels; 16 px is 100 percent scale. */
-export const BASE_TEXT_SIZE = 16;
+const BASE_TEXT_SIZE = 16;
 export const MIN_TEXT_SIZE = 12;
 export const MAX_TEXT_SIZE = 20;
 export const TEXT_SIZE_STEP = 1;

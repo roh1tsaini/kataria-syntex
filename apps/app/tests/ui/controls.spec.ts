@@ -4,11 +4,11 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { createDemoApi } from "../../scripts/demo/api";
-import { serveDemoApi } from "./fixtures/demo-api";
+import { createSampleApi } from "../fixtures/sample-api";
+import { serveSampleApi } from "./fixtures/serve-api";
 
-const test = base.extend<{ demoApi: ReturnType<typeof createDemoApi> }>({
-  demoApi: async ({}, use) => use(createDemoApi()),
+const test = base.extend<{ sampleApi: ReturnType<typeof createSampleApi> }>({
+  sampleApi: async ({}, use) => use(createSampleApi()),
 });
 
 const companyTrigger =
@@ -108,8 +108,8 @@ async function expectTextFits(locator: Locator) {
   expect(issues).toEqual([]);
 }
 
-test.beforeEach(async ({ page, demoApi }) => {
-  await serveDemoApi(page, demoApi);
+test.beforeEach(async ({ page, sampleApi }) => {
+  await serveSampleApi(page, sampleApi);
 });
 
 test("register controls, page actions and phone sheet headers stay aligned", async ({
@@ -479,7 +479,7 @@ test("company dropdown keeps every option after switching and keyboard selection
     await trigger.click();
     await expect(page.getByRole("option")).toHaveCount(2);
     await expect(page.getByRole("option").first()).toBeVisible();
-    const chosen = index % 2 === 0 ? "Second demo company" : "Kataria Syntex";
+    const chosen = index % 2 === 0 ? "Second test company" : "Kataria Syntex";
     if (index % 3 === 0) {
       await expect(
         page
@@ -489,7 +489,7 @@ test("company dropdown keeps every option after switching and keyboard selection
           .first(),
       ).toBeVisible();
       await page.keyboard.press("Home");
-      if (chosen === "Second demo company")
+      if (chosen === "Second test company")
         await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
     } else
@@ -535,7 +535,7 @@ test("company dropdown keeps every option after switching and keyboard selection
 
 test("long company lists stay complete across scrolling, navigation and phone/wide changes", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
   const names = Array.from(
     { length: 24 },
@@ -543,8 +543,8 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
       `ZZ Company ${String(index + 1).padStart(2, "0")} for yarn packaging and dyeing ${"x".repeat(64)}`,
   );
   for (const name of names) {
-    const result = await demoApi.request(
-      "http://demo.test/api/masters/company",
+    const result = await sampleApi.request(
+      "http://test.test/api/masters/company",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -641,9 +641,9 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await (await companyControl(page)).click();
   await expect(page.getByRole("option")).toHaveCount(26);
   await page
-    .getByRole("option", { name: "Second demo company", exact: true })
+    .getByRole("option", { name: "Second test company", exact: true })
     .click();
-  await expectCompanyName(page, "Second demo company");
+  await expectCompanyName(page, "Second test company");
   if (await page.locator(".shell-nav-drawer").isVisible())
     await page
       .getByRole("button", { name: "Close navigation", exact: true })
@@ -652,11 +652,11 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     page.locator(".mobile-shell-header .shell-page-topic"),
   ).toHaveText("Orders");
   const trigger = await companyControl(page);
-  await expect(trigger).toHaveAccessibleName("Company: Second demo company");
+  await expect(trigger).toHaveAccessibleName("Company: Second test company");
   await trigger.click();
   await expect(page.getByRole("option")).toHaveCount(26);
   await expect(
-    page.getByRole("option", { name: "Second demo company", exact: true }),
+    page.getByRole("option", { name: "Second test company", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   const sheet = page.getByRole("dialog", {
     name: "Choose company",
@@ -671,11 +671,11 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
 
 test("master fields reset visible searches, retain all options and wrap long names", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
   const longName = `Packaging and dyeing yarn supplier ${"LongSupplierName".repeat(5)}`;
-  const created = await demoApi.request("http://demo.test/api/parties", {
+  const created = await sampleApi.request("http://test.test/api/parties", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

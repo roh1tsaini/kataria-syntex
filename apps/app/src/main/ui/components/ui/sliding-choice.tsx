@@ -265,7 +265,7 @@ export function SlidingChoiceIndicator({
       ],
       { duration: timing.duration, easing: timing.easing, fill: "backwards" },
     );
-    // Switching List to Board commits a whole board in the same frame, which
+    // Switching views commits a whole view in the same frame, which
     // can outlast part of the slide. Holding the first keyframe keeps the pill
     // at the old choice's box until the play frame after layout.
     animation.pause();

@@ -168,7 +168,7 @@ export function hydrateOrders(
 }
 
 /** Hydration outside a transaction: both reads share one round trip. */
-export function hydrateOrdersConcurrent(
+function hydrateOrdersConcurrent(
   db: Database,
   rows: OrderHydrationRow[],
 ): Promise<OrderRecord[]> {
@@ -335,7 +335,7 @@ async function readOrderLinks(
   return links;
 }
 
-export async function orderProgressFor(
+async function orderProgressFor(
   db: Database,
   companyId: string,
   records: readonly OrderRecord[],

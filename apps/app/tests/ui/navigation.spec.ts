@@ -5,8 +5,8 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { createDemoApi } from "../../scripts/demo/api";
-import { serveDemoApi } from "./fixtures/demo-api";
+import { createSampleApi } from "../fixtures/sample-api";
+import { serveSampleApi } from "./fixtures/serve-api";
 import { openTab } from "./fixtures/work-tab";
 
 test.use({ reducedMotion: "no-preference" });
@@ -294,8 +294,8 @@ function expectSettledClose(frames: NavFrame[]) {
 }
 
 test.beforeEach(async ({ page }) => {
-  const api = createDemoApi();
-  await serveDemoApi(page, api);
+  const api = createSampleApi();
+  await serveSampleApi(page, api);
   await page.goto("/orders");
   await expect(page.locator("h1.page-title").first()).toBeVisible();
 });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createDemoApi } from "../../scripts/demo/api";
-import { createDemoRecords } from "../../scripts/demo/content/records";
-import { serveDemoApi } from "./fixtures/demo-api";
+import { createSampleApi } from "../fixtures/sample-api";
+import { createSampleRecords } from "../fixtures/sample-records";
+import { serveSampleApi } from "./fixtures/serve-api";
 
 function isPhone(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;
@@ -194,7 +194,7 @@ async function expectFooterOrder(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await serveDemoApi(page, createDemoApi());
+  await serveSampleApi(page, createSampleApi());
 });
 
 test("the old /devices address forwards into Settings", async ({ page }) => {
@@ -256,7 +256,7 @@ test("sessions stay simple and open device details from the row menu", async ({
   await expect(dialog).toContainText("Signed in");
   await expect(dialog).toContainText("Last active");
   // The page behind the modal is inert, so find the row by its data hook.
-  await expect(page.locator('[data-device-open="demo-desktop"]')).toBeVisible();
+  await expect(page.locator('[data-device-open="test-desktop"]')).toBeVisible();
   await expect(dialog.locator("time.device-popup-primary")).toHaveText(
     /hr ago$/,
   );
@@ -306,7 +306,7 @@ test("sessions stay simple and open device details from the row menu", async ({
   await expect(currentDialog).toContainText("This device");
   await expect(currentDialog).toContainText("Web browser");
   await expect(currentDialog).toContainText("Active now");
-  await expect(currentDialog).toContainText("Local UI demo browser");
+  await expect(currentDialog).toContainText("Local UI test browser");
   await expect(currentDialog).toContainText("You are using this device now");
   await expect(
     currentDialog.getByRole("button", { name: /^Revoke / }),
@@ -463,7 +463,7 @@ test("a slow revoke keeps the popup open and a failed one re-enables it", async 
 test("long device details stay reachable on a short screen with enlarged text", async ({
   page,
 }) => {
-  const devices = createDemoRecords().devices.map((device) => ({
+  const devices = createSampleRecords().devices.map((device) => ({
     ...device,
     userAgent: `Mozilla/5.0 ${"LongDeviceInformation ".repeat(40)}LAST-LINE`,
   }));
@@ -521,8 +521,8 @@ test("a row Revoke from the 3-dot menu asks once and removes the session", async
 test("opening and closing the popup leaves a long list where it was", async ({
   page,
 }) => {
-  const sample = createDemoRecords().devices[0];
-  if (!sample) throw new Error("Missing demo device");
+  const sample = createSampleRecords().devices[0];
+  if (!sample) throw new Error("Missing test device");
   const devices = Array.from({ length: 24 }, (_, index) => ({
     ...sample,
     id: `scroll-device-${index}`,
@@ -561,7 +561,7 @@ test("opening and closing the popup leaves a long list where it was", async ({
 test("long device names, details and actions fit every skin and enlarged text", async ({
   page,
 }) => {
-  const devices = createDemoRecords().devices.map((device) => ({
+  const devices = createSampleRecords().devices.map((device) => ({
     ...device,
     label: device.isCurrent
       ? device.label

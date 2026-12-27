@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { createDemoApi } from "../../scripts/demo/api";
+import type { createSampleApi } from "../fixtures/sample-api";
 import { expect, test } from "./fixtures/app";
 import { openRowSheet } from "./fixtures/row-sheet";
 
@@ -10,12 +10,12 @@ import { openRowSheet } from "./fixtures/row-sheet";
  * picker keeps its clear row.
  */
 
-type DemoApi = ReturnType<typeof createDemoApi>;
+type SampleApi = ReturnType<typeof createSampleApi>;
 
-async function seedExtraMasters(demoApi: DemoApi) {
+async function seedExtraMasters(sampleApi: SampleApi) {
   for (const name of ["Amber", "Bottle Green", "Charcoal", "Denim"]) {
-    const response = await demoApi.request(
-      "http://demo.test/api/masters/color",
+    const response = await sampleApi.request(
+      "http://test.test/api/masters/color",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -25,8 +25,8 @@ async function seedExtraMasters(demoApi: DemoApi) {
     expect(response.status).toBe(201);
   }
   for (const name of ["100/48", "120/72", "180/48", "200/72"]) {
-    const response = await demoApi.request(
-      "http://demo.test/api/masters/quality",
+    const response = await sampleApi.request(
+      "http://test.test/api/masters/quality",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -100,10 +100,10 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     test(`typing a name nobody carries offers no create row in the denier and color pickers (${colorScheme})`, async ({
       page,
-      demoApi,
+      sampleApi,
       isMobile,
     }) => {
-      await seedExtraMasters(demoApi);
+      await seedExtraMasters(sampleApi);
       await page.goto("/orders");
       await page
         .getByRole("button", { name: "New order", exact: true })

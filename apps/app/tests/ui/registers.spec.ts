@@ -5,8 +5,8 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
-import { createDemoApi } from "../../scripts/demo/api";
-import { serveDemoApi } from "./fixtures/demo-api";
+import { createSampleApi } from "../fixtures/sample-api";
+import { serveSampleApi } from "./fixtures/serve-api";
 import { choose, openRegisterFilterChoice } from "./fixtures/choose";
 import { hold } from "./fixtures/hold";
 
@@ -127,11 +127,11 @@ async function expectNoOverflow(page: Page) {
   expect(issues).toEqual([]);
 }
 
-let demoApi: ReturnType<typeof createDemoApi>;
+let sampleApi: ReturnType<typeof createSampleApi>;
 
 test.beforeEach(async ({ page }) => {
-  demoApi = createDemoApi();
-  await serveDemoApi(page, demoApi);
+  sampleApi = createSampleApi();
+  await serveSampleApi(page, sampleApi);
 });
 
 test("wide filters use compact keyboard-accessible cascading rows", async ({
@@ -229,10 +229,10 @@ test("wide submenus clear the parent on right, left and bottom", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Wide menu presentation");
-  // The demo ships 6 parties plus All job workers (7 options); seed two more
+  // The test ships 6 parties plus All job workers (7 options); seed two more
   // so the submenu passes the 9-option search threshold.
   for (const name of ["Extra Party One", "Extra Party Two"]) {
-    const created = await demoApi.request("http://localhost/api/parties", {
+    const created = await sampleApi.request("http://localhost/api/parties", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
@@ -361,16 +361,16 @@ test("every filter-bearing register opens the shared cascading menu", async ({
   page,
 }) => {
   test.skip(isPhoneViewport(page), "Wide menu presentation");
-  const ordersResponse = await demoApi.request(
-    "http://localhost/api/orders?company=demo-company",
+  const ordersResponse = await sampleApi.request(
+    "http://localhost/api/orders?company=test-company",
   );
   const { orders } = (await ordersResponse.json()) as {
     orders: { id: string; revision: number }[];
   };
   const order = orders[0];
-  if (!order) throw new Error("Missing demo order");
-  const deleted = await demoApi.request(
-    `http://localhost/api/orders/${order.id}?company=demo-company`,
+  if (!order) throw new Error("Missing test order");
+  const deleted = await sampleApi.request(
+    `http://localhost/api/orders/${order.id}?company=test-company`,
     {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -569,7 +569,7 @@ test("company switching clears criteria and restores the default order", async (
     )
     .click();
   await page
-    .getByRole("option", { name: "Second demo company", exact: true })
+    .getByRole("option", { name: "Second test company", exact: true })
     .click();
   if (phone && (await page.locator(".shell-nav-drawer").isVisible())) {
     await page
@@ -596,16 +596,16 @@ test("recycle bin combines date filters and retains a working restore action", a
     )
       restoreUrl = request.url();
   });
-  const ordersResponse = await demoApi.request(
-    "http://localhost/api/orders?company=demo-company",
+  const ordersResponse = await sampleApi.request(
+    "http://localhost/api/orders?company=test-company",
   );
   const { orders } = (await ordersResponse.json()) as {
     orders: { id: string; number: number; revision: number }[];
   };
   const order = orders[0];
-  if (!order) throw new Error("Missing demo order");
-  const deleted = await demoApi.request(
-    `http://localhost/api/orders/${order.id}?company=demo-company`,
+  if (!order) throw new Error("Missing test order");
+  const deleted = await sampleApi.request(
+    `http://localhost/api/orders/${order.id}?company=test-company`,
     {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -686,7 +686,7 @@ test("recycle bin combines date filters and retains a working restore action", a
   await expect(
     page.getByText("Nothing in the bin", { exact: true }),
   ).toBeVisible();
-  expect(new URL(restoreUrl).searchParams.get("company")).toBe("demo-company");
+  expect(new URL(restoreUrl).searchParams.get("company")).toBe("test-company");
 });
 
 test("registers and filter panels fit all skins, modes and enlarged text", async ({
@@ -824,7 +824,7 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
       id: `bin-${String(index + 1).padStart(3, "0")}`,
       title: `Order ORD-${1000 + index} · Shah Textiles`,
       description: `100 kg · deleted 26/11/2026`,
-      companyName: index % 2 === 0 ? "Kataria Syntex" : "Second demo company",
+      companyName: index % 2 === 0 ? "Kataria Syntex" : "Second test company",
       deletedAt,
       purgeAt: new Date(Date.parse(deletedAt) + 30 * 86_400_000).toISOString(),
     };
@@ -832,7 +832,7 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
 
   await page.route("**/api/recycle-bin?*", async (route) => {
     const url = new URL(route.request().url());
-    expect(url.searchParams.get("company")).toBe("demo-company");
+    expect(url.searchParams.get("company")).toBe("test-company");
     const cursorRaw = url.searchParams.get("cursor");
     const cursor = cursorRaw
       ? (JSON.parse(cursorRaw) as { id: string; edge?: "prev" })
@@ -1380,8 +1380,8 @@ test("an empty register state sits centred inside its card", async ({
     isPhoneViewport(page),
     "Phone draws the same card with other insets",
   );
-  // The demo seeds challans, so the empty state is staged by answering the
-  // register read with no records; sub-resources still reach the demo API.
+  // The test seeds challans, so the empty state is staged by answering the
+  // register read with no records; sub-resources still reach the test API.
   await page.route("**/api/challans**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname !== "/api/challans") return route.fallback();

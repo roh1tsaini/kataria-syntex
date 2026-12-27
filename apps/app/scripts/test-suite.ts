@@ -16,7 +16,7 @@ const APP_DIRECTORY = join(import.meta.dir, "..");
 const UNIT_PATHS = [
   "./src",
   "./electron",
-  "./scripts/demo",
+  "./tests/dev-mode",
   "./tests/unit",
   "../../packages/app-core/src",
   "../../packages/shared/src",

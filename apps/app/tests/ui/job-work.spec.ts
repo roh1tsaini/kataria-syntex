@@ -1,10 +1,10 @@
 import { expect, test } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
-const COMPANY = "demo-company";
+const COMPANY = "test-company";
 
 async function apiJson<T>(
-  demoApi: {
+  sampleApi: {
     request: (url: string, init?: RequestInit) => Response | Promise<Response>;
   },
   path: string,
@@ -12,7 +12,7 @@ async function apiJson<T>(
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<T> {
-  const res = await demoApi.request(`http://demo.local${path}`, {
+  const res = await sampleApi.request(`http://test.local${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -32,17 +32,17 @@ function opHeaders() {
   };
 }
 
-async function seedMasters(demoApi: {
+async function seedMasters(sampleApi: {
   request: (url: string, init?: RequestInit) => Response | Promise<Response>;
 }) {
   const companies = await apiJson<{ records: { id: string; name: string }[] }>(
-    demoApi,
+    sampleApi,
     "/api/masters/company",
   );
   const companyId = companies.records[0]?.id ?? COMPANY;
   const tag = crypto.randomUUID().slice(0, 6);
   const workerA = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/party",
     "POST",
     {
@@ -54,7 +54,7 @@ async function seedMasters(demoApi: {
     },
   );
   const workerB = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/party",
     "POST",
     {
@@ -64,7 +64,7 @@ async function seedMasters(demoApi: {
     },
   );
   const party = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/party",
     "POST",
     {
@@ -76,13 +76,13 @@ async function seedMasters(demoApi: {
     },
   );
   const quality = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/quality",
     "POST",
     { kind: "quality", name: `200/${tag}` },
   );
   const red = await apiJson<{ record: { id: string; name: string } }>(
-    demoApi,
+    sampleApi,
     "/api/masters/color",
     "POST",
     { kind: "color", name: `Crimson ${tag}` },
@@ -168,9 +168,9 @@ test("empty state shows helpful message when no job work exists", async ({
 
 test("send form: keyboard entry copies cones and tare, focuses gross, saves with automatic numbers", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
-  const { workerA, quality } = await seedMasters(demoApi);
+  const { workerA, quality } = await seedMasters(sampleApi);
   await openJobWork(page);
 
   await page
@@ -233,11 +233,11 @@ test("send form: keyboard entry copies cones and tare, focuses gross, saves with
 
 test("returns: one-tap mark returned with undo and add count editing same return, worker not counted, and shortage choice", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
-  const { companyId, workerA, quality, red } = await seedMasters(demoApi);
+  const { companyId, workerA, quality, red } = await seedMasters(sampleApi);
   const created = await apiJson<{ id: string }>(
-    demoApi,
+    sampleApi,
     "/api/job-work/records",
     "POST",
     {
@@ -341,18 +341,18 @@ test("returns: one-tap mark returned with undo and add count editing same return
       id: string;
       returns?: { id: string; cones: number | null }[];
     }[];
-  }>(demoApi, `/api/job-work/records/${created.id}?company=${companyId}`);
+  }>(sampleApi, `/api/job-work/records/${created.id}?company=${companyId}`);
   expect(detail.lotStates[0].returns).toHaveLength(1);
   expect(detail.lotStates[0].returns?.[0].cones).toBe(97);
 });
 
 test("return with count menu opens sheet directly with shortage choice", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
-  const { companyId, workerA, quality, red } = await seedMasters(demoApi);
+  const { companyId, workerA, quality, red } = await seedMasters(sampleApi);
   await apiJson(
-    demoApi,
+    sampleApi,
     "/api/job-work/records",
     "POST",
     {
@@ -420,12 +420,12 @@ test("return with count menu opens sheet directly with shortage choice", async (
 
 test("rejects list, remove with undo, and re-dye chain in both directions", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
   const { companyId, workerA, workerB, quality, red } =
-    await seedMasters(demoApi);
+    await seedMasters(sampleApi);
   const created = await apiJson<{ id: string }>(
-    demoApi,
+    sampleApi,
     "/api/job-work/records",
     "POST",
     {
@@ -465,12 +465,12 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
     opHeaders(),
   );
   const detail = await apiJson<{ lotStates: { id: string }[] }>(
-    demoApi,
+    sampleApi,
     `/api/job-work/records/${created.id}?company=${companyId}`,
   );
   const sourceLotId = detail.lotStates[0].id;
   await apiJson(
-    demoApi,
+    sampleApi,
     `/api/job-work/lots/${sourceLotId}/returns?company=${companyId}`,
     "POST",
     {
@@ -545,14 +545,14 @@ test("rejects list, remove with undo, and re-dye chain in both directions", asyn
 
 test("rows= handoff groups same denier/color/worker into one lot, uses remaining cones, and queues multiple workers", async ({
   page,
-  demoApi,
+  sampleApi,
 }) => {
   const { companyId, workerA, workerB, party, quality, red } =
-    await seedMasters(demoApi);
+    await seedMasters(sampleApi);
   const created = await apiJson<{
     order: { id: string; lines: { id: string }[] };
   }>(
-    demoApi,
+    sampleApi,
     "/api/orders",
     "POST",
     {

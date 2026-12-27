@@ -4,7 +4,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Select, SelectContent, SelectItem } from "@/ui/components/ui/select";
 import { blockWorkNavigation } from "@/ui/lib/save-guard";
 
-export type CompanyOption = { id: string; name: string };
+type CompanyOption = { id: string; name: string };
 
 /**
  * The company list menu. Loaded on first open so the select overlay family

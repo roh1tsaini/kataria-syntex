@@ -13,7 +13,7 @@ import {
   printLongDate,
 } from "@kataria-syntex/shared/print-format";
 
-export type DispatchReportRow = {
+type DispatchReportRow = {
   boxNo: string;
   /** Packages on a row sent out by weight, without a box number. */
   bags: number | null;
@@ -45,7 +45,7 @@ export type DispatchReportView = {
   groups: DispatchReportGroup[];
 };
 
-export type DispatchTotals = {
+type DispatchTotals = {
   boxes: number;
   grossKg: number;
   lessKg: number;
@@ -54,9 +54,7 @@ export type DispatchTotals = {
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000 + 0;
 
-export function dispatchTotals(
-  rows: readonly DispatchReportRow[],
-): DispatchTotals {
+function dispatchTotals(rows: readonly DispatchReportRow[]): DispatchTotals {
   const weights = rows.reduce(
     (sum, row) => ({
       grossKg: round3(sum.grossKg + row.grossKg),

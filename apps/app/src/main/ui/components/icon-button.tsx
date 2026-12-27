@@ -12,7 +12,7 @@ import { cn } from "@/ui/lib/cn";
  * - `overlay`: soft muted circle on sheets, dialogs and windows. 22px chevron.
  * Phone header circles reuse `page` with the solid `.mobile-shell-circle`.
  */
-export type CircleSurface = "page" | "overlay";
+type CircleSurface = "page" | "overlay";
 
 const CIRCLE_SURFACE = {
   page: { variant: "outline", size: "icon", glyph: "size-6" },

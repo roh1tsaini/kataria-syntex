@@ -60,7 +60,6 @@ import {
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
 import { RegisterCard } from "@/ui/components/register-card";
-import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { todayIso } from "@/ui/components/ui/date-field";

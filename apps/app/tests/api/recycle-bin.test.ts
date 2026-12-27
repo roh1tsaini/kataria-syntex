@@ -60,7 +60,6 @@ function authorityReply(query: string, userId: string): Response | null {
 }
 
 const SEND_ID = "d1000000-0000-4000-8000-000000000001";
-const RECEIVE_ID = "e1000000-0000-4000-8000-000000000001";
 
 describe("recycle-bin restore validation", () => {
   test.each(["unknown_entity", "orders"])(

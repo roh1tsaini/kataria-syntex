@@ -60,7 +60,7 @@ import {
 import { ShellBootSkeleton } from "@/ui/components/shell-boot-skeleton";
 import { type ShellRoute } from "@/ui/components/page-skeletons";
 // Register styles stay eager: the boot frame's route skeletons wear them
-// before the shell chunk exists (see skeleton-styles.contract.test.ts).
+// before the shell chunk exists (see skeleton-first-paint.test.ts).
 import "@/ui/styles/screens.css";
 
 const HomePage = lazyRoute(() =>

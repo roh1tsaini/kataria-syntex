@@ -434,16 +434,6 @@
   line-height: 1.25;
 }
 
-.order-row-meta-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-1-5);
-  font-size: var(--text-meta);
-  color: var(--muted-foreground);
-  line-height: 1.25;
-}
-
 .order-row-worker {
   color: var(--foreground);
   font-weight: 500;

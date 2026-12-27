@@ -58,7 +58,7 @@ export type BoxRowsHandle = {
   focusField: (boxKey: string, field: BoxRowField) => void;
 };
 
-export type BoxRowsProps = {
+type BoxRowsProps = {
   groupId: string;
   groupLabel: string;
   rows: readonly BoxRowItem[];

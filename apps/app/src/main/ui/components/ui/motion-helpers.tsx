@@ -21,7 +21,7 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Pages and views above this many elements are not copied for a transition.
+ * Pages above this many elements are not copied for a transition.
  * The snapshot is a synchronous deep clone of the outgoing subtree, so a big
  * page skips it and the incoming page carries the change at full opacity.
  * Phones get the tighter cap because the clone lands in the frame where the
@@ -29,14 +29,6 @@ function prefersReducedMotion(): boolean {
  */
 const SMALL_VIEW_NODES_PHONE = 400;
 const SMALL_VIEW_NODES_WIDE = 1500;
-
-/**
- * The largest height difference a List/Board switch still morphs on the main
- * thread. Past it the outgoing ghost and the incoming content cross-fade and
- * the host takes its new height at once: animating a large height re-lays out
- * the whole list on every frame, for a movement nobody can follow anyway.
- */
-const VIEW_SWITCH_HEIGHT_MORPH_MAX = 72;
 
 /**
  * The outgoing subtree copied for a transition, or null when it is at or
@@ -349,20 +341,6 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
   }
 }
 
-type ViewSwitchProps = {
-  /** Key identifying the active presentation (for example `"list"` or `"board"`). */
-  viewKey: string;
-  children: ReactNode;
-  className?: string;
-};
-
-type ViewSwitchSnapshot = {
-  clone: HTMLElement | null;
-  height: number;
-  scrollTop: number | null;
-  animateHeight: boolean;
-};
-
 /**
  * The phone presentation applies below 768px, as CSS and `useFormFactor`
  * do. The query list is cached on the `matchMedia` reference, as
@@ -382,220 +360,6 @@ function isPhonePresentation(): boolean {
     cachedPhoneList = matchMedia ? matchMedia("(min-width: 768px)") : null;
   }
   return cachedPhoneList ? !cachedPhoneList.matches : false;
-}
-
-/**
- * Crossfades with a subtle scale when switching between sibling views such as
- * List and Board or phone board columns, animating host height from the
- * outgoing view to the incoming view on wide layouts while preserving scroll
- * position. Phone sets the incoming height at once. The incoming view never
- * goes transparent: it stays visible under the fading outgoing ghost, and a
- * large outgoing view that has no ghost eases in from near-full opacity.
- * Reduced motion swaps immediately.
- */
-export class ViewSwitchTransition extends Component<ViewSwitchProps> {
-  private readonly hostRef = createRef<HTMLDivElement>();
-  private readonly contentRef = createRef<HTMLDivElement>();
-  private animations: Animation[] = [];
-  private activeGhost: HTMLElement | null = null;
-  private transitionId = 0;
-  private reducedQuery: MediaQueryList | null = null;
-
-  private readonly handleReducedChange = () => {
-    if (this.reducedQuery?.matches) this.clearTransition();
-  };
-
-  override componentDidMount() {
-    this.reducedQuery = reducedMotionList();
-    this.reducedQuery?.addEventListener("change", this.handleReducedChange);
-  }
-
-  private clearTransition() {
-    this.transitionId += 1;
-    for (const animation of this.animations) animation.cancel();
-    this.animations = [];
-    this.activeGhost?.remove();
-    this.activeGhost = null;
-    const host = this.hostRef.current;
-    if (host) {
-      host.style.removeProperty("height");
-      delete host.dataset.switchingHeight;
-    }
-  }
-
-  override componentWillUnmount() {
-    this.reducedQuery?.removeEventListener("change", this.handleReducedChange);
-    this.clearTransition();
-  }
-
-  override getSnapshotBeforeUpdate(
-    prevProps: ViewSwitchProps,
-  ): ViewSwitchSnapshot | null {
-    if (prevProps.viewKey === this.props.viewKey) return null;
-    if (prefersReducedMotion()) return null;
-    const host = this.hostRef.current;
-    const content = this.contentRef.current;
-    if (!host || !content || !content.getClientRects().length) return null;
-    const scroll = host.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
-    // Phone sets the incoming height at once, so only a small view keeps the
-    // crossfade clone, and only a small wide view also holds its outgoing
-    // height for the morph.
-    const phone = isPhonePresentation();
-    const clone = prepareGhostClone(content);
-    return {
-      clone,
-      height: host.getBoundingClientRect().height,
-      scrollTop: scroll ? scroll.scrollTop : null,
-      animateHeight: !phone && clone !== null,
-    };
-  }
-
-  override componentDidUpdate(
-    _prevProps: ViewSwitchProps,
-    _prevState: Record<string, never>,
-    snapshot: ViewSwitchSnapshot | null,
-  ) {
-    if (!snapshot) return;
-    this.clearTransition();
-    const id = this.transitionId;
-    const host = this.hostRef.current;
-    const content = this.contentRef.current;
-    if (!host || !content || typeof content.animate !== "function") return;
-
-    const exitTiming = getMotionTiming("exit");
-    const enterTiming = getMotionTiming("enter");
-    if (exitTiming.duration <= 0 && enterTiming.duration <= 0) return;
-
-    // A large outgoing view has no ghost: the new content eases in by
-    // itself from near-full opacity and the host takes the incoming height
-    // at once. Starting from transparent would flash a blank frame.
-    const clone = snapshot.clone;
-    if (!clone) {
-      const enterAnim = content.animate(
-        [
-          { opacity: 0.92, transform: "scale(0.985)" },
-          { opacity: 1, transform: "scale(1)" },
-        ],
-        enterTiming,
-      );
-      this.animations.push(enterAnim);
-      return;
-    }
-
-    if (snapshot.animateHeight) {
-      // Hold the outgoing height and scroll offset until sibling layout
-      // effects (such as virtualized lists) settle before the first paint.
-      host.style.height = `${snapshot.height}px`;
-      host.dataset.switchingHeight = "true";
-    }
-
-    const ghost = document.createElement("div");
-    ghost.className = "ui-view-switch-ghost";
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.inert = true;
-    ghost.style.maxHeight = `${snapshot.height}px`;
-    ghost.appendChild(clone);
-    this.activeGhost = ghost;
-    host.appendChild(ghost);
-
-    const scroll = host.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
-    if (scroll && snapshot.scrollTop !== null) {
-      scroll.scrollTop = snapshot.scrollTop;
-    }
-
-    queueMicrotask(() => {
-      if (this.transitionId !== id) return;
-      if (prefersReducedMotion()) {
-        this.clearTransition();
-        return;
-      }
-      const currentHost = this.hostRef.current;
-      const currentContent = this.contentRef.current;
-      if (!currentHost || !currentContent) return;
-
-      // Measure before starting scale so the natural height is untransformed.
-      const nextHeight = currentContent.getBoundingClientRect().height;
-      const heightDelta = Math.abs(nextHeight - snapshot.height);
-      // A small height change morphs on the main thread, which is cheap and
-      // keeps the card around the view in place. A large one would re-lay out
-      // the whole host on every frame, so past the cap the incoming height
-      // lands at once and the content's own scale carries the switch.
-      const heightChanged =
-        snapshot.animateHeight &&
-        heightDelta > 0.5 &&
-        heightDelta <= VIEW_SWITCH_HEIGHT_MORPH_MAX &&
-        enterTiming.duration > 0 &&
-        typeof currentHost.animate === "function";
-      // The incoming height is already in place, so clip the outgoing view to
-      // it rather than letting it spill over what follows the host.
-      if (!snapshot.animateHeight && nextHeight < snapshot.height) {
-        ghost.style.maxHeight = `${nextHeight}px`;
-      }
-
-      const ghostAnim = ghost.animate(
-        [
-          { opacity: 1, transform: "scale(1)" },
-          { opacity: 0, transform: "scale(0.985)" },
-        ],
-        { ...exitTiming, fill: "forwards" },
-      );
-      // The incoming view stays fully visible under the fading ghost, so
-      // only its scale eases in; its opacity never drops, and there is no
-      // gap where both views are transparent.
-      const enterAnim = currentContent.animate(
-        [{ transform: "scale(0.985)" }, { transform: "scale(1)" }],
-        enterTiming,
-      );
-      this.animations.push(ghostAnim, enterAnim);
-
-      if (heightChanged) {
-        const heightAnim = currentHost.animate(
-          [{ height: `${snapshot.height}px` }, { height: `${nextHeight}px` }],
-          enterTiming,
-        );
-        this.animations.push(heightAnim);
-        currentHost.style.removeProperty("height");
-        heightAnim.onfinish = () => {
-          if (this.transitionId === id) {
-            delete currentHost.dataset.switchingHeight;
-          }
-        };
-      } else {
-        currentHost.style.removeProperty("height");
-        delete currentHost.dataset.switchingHeight;
-      }
-
-      if (scroll && snapshot.scrollTop !== null) {
-        scroll.scrollTop = snapshot.scrollTop;
-      }
-
-      ghostAnim.onfinish = () => {
-        if (this.activeGhost === ghost) {
-          ghost.remove();
-          this.activeGhost = null;
-        }
-      };
-      enterAnim.onfinish = () => {
-        if (this.transitionId === id) {
-          this.clearTransition();
-        }
-      };
-    });
-  }
-
-  override render() {
-    return (
-      <div
-        ref={this.hostRef}
-        data-slot="view-switch"
-        className={cn("ui-view-switch", this.props.className)}
-      >
-        <div ref={this.contentRef} className="ui-view-switch-content">
-          {this.props.children}
-        </div>
-      </div>
-    );
-  }
 }
 
 /**

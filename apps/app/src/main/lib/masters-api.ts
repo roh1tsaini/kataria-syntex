@@ -4,7 +4,7 @@ import type { Company, Party, Quality } from "@kataria-syntex/shared/business";
 import type { MasterKind } from "@kataria-syntex/shared/master-kinds";
 import type { MasterInput, MasterRecord } from "@kataria-syntex/shared/masters";
 
-export function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
+function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
   return api<{ records: MasterRecord[] }>(`/masters/${kind}`, { signal });
 }
 

@@ -317,7 +317,7 @@
   min-width: 0;
 }
 
-/* Record facts inside board cards and phone list cards: identity first, then
+/* Record facts inside phone list cards: identity first, then
  * the recorded quantity, then quieter facts, each group separated by space. */
 .register-record {
   display: flex;
@@ -329,33 +329,12 @@
   overflow-wrap: anywhere;
 }
 
-.register-record-identity {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-unit);
-}
-
-.register-record-quantity {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Reference lines use proportional figures: Inter's tabular hyphen spreads
  * "06-26" and "ORD-2" apart. */
 .register-record-secondary {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-variant-numeric: normal;
-  line-height: var(--leading-body);
-}
-
-/* A line summary under the identity is the card's second level, not a second
- * title: dense size in the muted colour keeps the name the one full-strength
- * line. */
-.register-record-summary {
-  color: var(--muted-foreground);
-  font-size: var(--text-dense);
   line-height: var(--leading-body);
 }
 
@@ -401,7 +380,7 @@
   white-space: nowrap;
 }
 
-/* The one three-dot trigger every row, card and board card shows, wearing the
+/* The one three-dot trigger every row and card shows, wearing the
  * same outline icon circle as the app's MoreMenu trigger. The class is the
  * hook the loading skeleton and the frame contexts below style. */
 .register-more-button {
@@ -409,16 +388,6 @@
 }
 
 .register-more-button[aria-expanded="true"] {
-  border-color: var(--control-border-hover);
-  background: var(--surface-active);
-  color: var(--foreground);
-}
-
-/* The board card's own quiet pill rule outranks the base expanded step, so
- * the open trigger restates its lit state with one more class of weight. */
-.register-board-card
-  .register-board-actions
-  > .register-more-button[aria-expanded="true"] {
   border-color: var(--control-border-hover);
   background: var(--surface-active);
   color: var(--foreground);
@@ -636,13 +605,6 @@
 
 .register-loading-card:last-child {
   border-bottom: 0;
-}
-
-.register-loading-board {
-  display: flex;
-  gap: var(--space-inline);
-  overflow: hidden;
-  padding: 0;
 }
 
 .register-heading {
@@ -885,8 +847,8 @@
   }
 }
 
-/* Section switchers: chip row for sibling lists on a page (Job work tabs,
- * Masters lists and phone board column tabs).
+/* Section switchers: chip row for sibling lists on a page (Job work tabs and
+ * Masters lists).
  * Wide layouts wrap chips onto additional rows; phone keeps one scrolling row. */
 .section-chips {
   display: flex;
@@ -974,7 +936,7 @@
 }
 
 /* A chip's count wears the same muted pill as `CountPill` (register-chrome),
- * so one count reads the same in a heading, a chip and a board column. */
+ * so one count reads the same in a heading and a chip. */
 .section-chip-count {
   display: inline-flex;
   min-width: calc(1.25rem * var(--text-scale));
@@ -1056,7 +1018,7 @@
 }
 
 /* Narrower than four controls' worth of room, the search takes a line of its
- * own, so Filters, sort and List/Board stay together on the next line instead
+ * own, so Filters, sort and the view switch stay together on the next line instead
  * of leaving one of them alone under a crowded row. The threshold is in `em`
  * against the tools' body-size font (36.25em equals 34rem at the default
  * text size), so it grows with the text-size setting like the controls do
@@ -1148,7 +1110,13 @@
   min-inline-size: calc(var(--anchor-width, 0px) + 1px);
 }
 
-/* The List/Board choice belongs to the toolbar, not a second presentation bar. */
+.register-view-control {
+  display: flex;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+
+/* The view choice belongs to the toolbar, not a second presentation bar. */
 .register-toolbar .register-view-control {
   flex: 0 0 auto;
 }
@@ -1378,8 +1346,7 @@
    register at rest draws no footer row at all. The last row or card divider
    already closes the list above a loading or error band. */
 .register-table-scroll .register-reveal-end,
-.receipt-cards ~ .register-server-end .register-reveal-end,
-.process-list ~ .register-server-end .register-reveal-end {
+.receipt-cards ~ .register-server-end .register-reveal-end {
   border-top: 0;
 }
 
@@ -2786,22 +2753,6 @@ button.receipt-title {
     margin-inline: calc(-1 * var(--gutter));
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
-  }
-  /* Home's overview section already sits inside the page gutter, so the
-     strip's full-bleed negative margins pushed the section one gutter past
-     the phone edge (scrollWidth 372 against clientWidth 354 at 390px). The
-     strip now scrolls inside the section's own width instead: `min-width: 0`
-     and `max-width: 100%` keep its box on the section, the start padding
-     keeps the first chip's focus ring inside the scrolling row, and the end
-     padding gives the last chip clean air once scrolled to it. */
-  .process-overview .section-chips.register-section-chips {
-    min-width: 0;
-    max-width: 100%;
-    margin-inline: 0;
-    padding-inline: var(--focus-room) var(--space-grid);
-    scroll-padding-inline: var(--focus-room) var(--space-grid);
-    overflow-x: auto;
-    scrollbar-width: none;
   }
   .section-chips::-webkit-scrollbar {
     display: none;

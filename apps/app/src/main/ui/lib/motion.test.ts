@@ -358,13 +358,13 @@ describe("planPageTransition", () => {
     expect(
       planPageTransition(
         "/masters?list=company",
-        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company&task=form:test-company",
         phone,
       ),
     ).toBeNull();
     expect(
       planPageTransition(
-        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company&task=form:test-company",
         "/masters?list=company",
         phone,
       ),
@@ -378,21 +378,21 @@ describe("planPageTransition", () => {
     ).toBeNull();
     expect(
       planPageTransition(
-        "/masters?list=company&task=form:demo-company",
-        "/masters?list=company&task=form:demo-party",
+        "/masters?list=company&task=form:test-company",
+        "/masters?list=company&task=form:test-party",
         phone,
       ),
     ).toBeNull();
     expect(
       planPageTransition(
         "/masters?list=company",
-        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company&task=form:test-company",
         wide,
       ),
     ).toBeNull();
     expect(
       planPageTransition(
-        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company&task=form:test-company",
         "/masters?list=company",
         wide,
       ),
@@ -400,7 +400,7 @@ describe("planPageTransition", () => {
     // Leaving the register for another route is still a page change.
     expect(
       planPageTransition(
-        "/masters?list=company&task=form:demo-company",
+        "/masters?list=company&task=form:test-company",
         "/orders",
         phone,
       ),
@@ -461,10 +461,10 @@ describe("parseTransitionLocation", () => {
 
   test("a masters form task stays outside the page layers in both parsers", () => {
     for (const href of [
-      "/masters?list=company&task=form:demo-company",
+      "/masters?list=company&task=form:test-company",
       "/masters?list=company&task=form",
-      "/masters?list=company&task=form%3Ademo-company",
-      "/masters?list=company&ta%73k=form:demo-company",
+      "/masters?list=company&task=form%3Atest-company",
+      "/masters?list=company&ta%73k=form:test-company",
     ]) {
       expect(parseTransitionLocation(href)).toEqual({
         pathname: "/masters",
@@ -475,7 +475,7 @@ describe("parseTransitionLocation", () => {
     expect(
       planPageTransition(
         "/masters?list=company",
-        "/masters?list=company&ta%73k=form:demo-company",
+        "/masters?list=company&ta%73k=form:test-company",
         { phone: true, reduced: false },
       ),
     ).toBeNull();

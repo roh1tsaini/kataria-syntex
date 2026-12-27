@@ -118,7 +118,7 @@ function WideFilterMenuField<Value extends string>({
   );
 }
 
-export const REGISTER_PERIOD_OPTIONS = [
+const REGISTER_PERIOD_OPTIONS = [
   { value: "all", label: "Any date" },
   { value: "today", label: "Today" },
   { value: "week", label: "Last 7 days" },
@@ -140,7 +140,7 @@ export type RegisterSortOption<Key extends string> = {
  * one pair: two pairs that both ended in "latest first" resolved to whichever
  * was written first, which turned "Due date: latest first" back into
  * "soonest first". A due date owns "latest first"; a queue of work ends at
- * "furthest first". `design-overhaul.contract.test.ts` holds that apart.
+ * "furthest first". `register-controls.test.ts` holds that apart.
  */
 export const SORT_LABEL_PAIRS: readonly (readonly [string, string])[] = [
   ["A to Z", "Z to A"],
@@ -594,9 +594,9 @@ export function RegisterToolbar<Key extends string>({
   onClearFilters: () => void;
   onClearAll: () => void;
   /**
-   * The List/Board switch, shown on wide only. Phone has no board: the
-   * register's section chips above the list are its one view control, and
-   * its Filter / Sort control floats as the circle beside the Search circle.
+   * The screen's view switch, shown on wide only. Phone draws its own choice
+   * above the list, and its Filter / Sort control floats as the circle beside
+   * the Search circle.
    */
   viewControl?: ReactNode;
   /** Page actions that sit at the toolbar row's end on wide layouts. */
@@ -1225,7 +1225,7 @@ const REVEAL_STEP = 25;
 export function useRegisterReveal<T>(
   records: readonly T[],
   viewKey: string,
-  presentation: "table" | "cards" | "board",
+  presentation: "table" | "cards",
 ) {
   const step = REVEAL_STEP;
   const [state, setState] = useState({ key: viewKey, shown: step });
@@ -1902,7 +1902,7 @@ export function useRegisterRevealEnd(reveal: {
  * keeps the virtual window's scroll anchor and this list's reveal trigger, and
  * draws nothing.
  */
-export function RegisterRevealEnd({
+function RegisterRevealEnd({
   shown,
   total,
   sentinelRef,

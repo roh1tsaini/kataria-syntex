@@ -56,7 +56,7 @@ export type RegisterAction = {
 
 /**
  * A record's actions render as ONE three-dot menu on every viewport, wide
- * table rows, narrow rows, phone cards and board cards alike, with every
+ * table rows, narrow rows and phone cards alike, with every
  * action listed inside it, whatever the count, even a single one. Rohit's
  * rule: no labelled action buttons on the row.
  */
@@ -237,7 +237,7 @@ export function RegisterTable({
   // The register answers the frame's questions with attributes instead of a
   // `:has()` walk, which would re-check the register's whole ancestor chain
   // on every virtual window change.
-  useRegisterLayout(viewport, "table");
+  useRegisterLayout(viewport);
 
   useLayoutEffect(() => {
     const element = viewport.current;

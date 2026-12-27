@@ -32,7 +32,6 @@ import {
   DC_BOX_COUNTER,
   JW_BOX_COUNTER,
   LOT_COUNTER,
-  computeLotBoxNet,
   computeLotState,
   computeLotTotals,
   computeOrderRowProgress,
@@ -128,7 +127,6 @@ import { RegisterError } from "./operation-register-rules";
 type LotRow = typeof jobWorkLots.$inferSelect;
 type LotOrderRow = typeof jobWorkLotOrders.$inferSelect;
 type ReturnRow = typeof jobWorkReturns.$inferSelect;
-type RedyeRow = typeof jobWorkRedyes.$inferSelect;
 
 function todayIst(): string {
   return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);

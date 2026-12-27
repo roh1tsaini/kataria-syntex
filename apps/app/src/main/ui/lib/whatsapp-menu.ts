@@ -18,7 +18,7 @@ import {
 
 let menuCounter = 0;
 
-export type WhatsAppOverlayMenuOptions = {
+type WhatsAppOverlayMenuOptions = {
   /** False when the overlay menu cannot host this trigger (web, Android, or
    *  the WhatsApp tab is not active). */
   enabled: boolean;

@@ -17,7 +17,7 @@ type NextParams =
  * React Router hands a function updater the parameters from the render that
  * created it, and a work tab renders its page from its own remembered
  * address, which catches up with the browser a moment later. Either way a
- * quick follow-up (opening Send right after switching to Board, or a save
+ * quick follow-up (opening Send right after switching views, or a save
  * closing its page after an await) could undo the newer change. This starts
  * from the browser's address when it shows this page, and otherwise from the
  * newest address this page rendered.

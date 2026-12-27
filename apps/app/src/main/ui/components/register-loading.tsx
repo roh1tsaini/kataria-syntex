@@ -8,12 +8,10 @@ import {
   RegisterCardActions,
   RegisterCardHeader,
 } from "@/ui/components/register-chrome";
-import { RegisterBoardSkeleton } from "@/ui/components/register-board-skeleton";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 export type RegisterKind =
   | "orders"
-  | "overview"
   | "masters"
   | "mastersSimple"
   | "recycle"
@@ -45,7 +43,6 @@ const JOB_WORK_RECEIVE_COLUMNS = [
 
 const COLUMNS: Record<RegisterKind, readonly string[]> = {
   orders: ["Party / order", "Items / targets", "Dates", "Status", "Actions"],
-  overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
   masters: ["Name", "Details", "Actions"],
   mastersSimple: ["Name", "Actions"],
   recycle: ["Record", "Deleted", "Listed until", "Actions"],
@@ -77,7 +74,6 @@ const COLUMN_CLASSES: Partial<Record<RegisterKind, Record<string, string>>> = {
 
 /** Numeric columns right-align; `weight` ones also take the shared kg width. */
 const NUMERIC_COLUMNS = new Map<string, "weight" | "value">([
-  ["Quantity", "weight"],
   ["Net kg", "weight"],
   ["Good kg", "weight"],
 ]);
@@ -274,26 +270,17 @@ export function ColorRecipeGridSkeleton({
   );
 }
 
-/** Route and data loading share the same table, card and board geometry. */
+/** Route and data loading share the same table and card geometry. */
 export function RegisterRowsSkeleton({
   kind,
-  view = "list",
   rows = 4,
   label = "Loading records…",
-  boardColumns,
   cardMenu = "footer",
   cardDetails = true,
 }: {
   kind: RegisterKind;
-  view?: "list" | "board";
   rows?: number;
   label?: string;
-  /**
-   * Exact loaded board column count when the caller knows it, such as a
-   * permission-filtered overview; the board skeleton otherwise uses its
-   * per-kind default.
-   */
-  boardColumns?: number;
   /**
    * Where the phone card skeleton puts its three-dot trigger: the shared
    * footer row under the details line (default), or the title row beside the
@@ -326,7 +313,7 @@ export function RegisterRowsSkeleton({
     setColumnWidths(
       registerColumnWidths(kind, scroller.getBoundingClientRect().width),
     );
-  }, [kind, phone, view]);
+  }, [kind, phone]);
   const hasWeight =
     kind === "challan" || kind === "jobWorkSend" || kind === "jobWorkReceive";
   const hasStatus =
@@ -337,13 +324,7 @@ export function RegisterRowsSkeleton({
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
-      {view === "board" ? (
-        <RegisterBoardSkeleton
-          kind={kind}
-          phone={phone}
-          columns={boardColumns}
-        />
-      ) : phone ? (
+      {phone ? (
         <div aria-hidden>
           {Array.from({ length: rows }, (_, row) =>
             cardMenu === "title" ? (

@@ -378,7 +378,7 @@ export function useDevicePermissionsSupported(): boolean {
   return useStore(permissionsStore(), (state) => state.supported);
 }
 
-export type DevicePermissionsSetupState = {
+type DevicePermissionsSetupState = {
   supported: boolean;
   isLoading: boolean;
   needsGuidedSetup: boolean;

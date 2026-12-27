@@ -378,9 +378,9 @@ const emptyChallanPage = {
 };
 
 /**
- * Stages the challan register as empty. The demo seeds challan records, so
+ * Stages the challan register as empty. The test seeds challan records, so
  * the list read is answered with no records; sub-resources such as stock and
- * series settings still reach the demo API.
+ * series settings still reach the test API.
  */
 async function mockEmptyRegister(page: Page, pathname: "/api/challans") {
   await page.route(
@@ -448,7 +448,7 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    // Orders keeps its demo rows; Challans is staged empty because the demo
+    // Orders keeps its test rows; Challans is staged empty because the test
     // seeds challan records.
     await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
@@ -623,7 +623,7 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    // Orders keeps its demo rows; Challans is staged empty because the demo
+    // Orders keeps its test rows; Challans is staged empty because the test
     // seeds challan records and this test needs a register with no rows.
     await mockEmptyRegister(page, "/api/challans");
     await page.goto("/orders");
@@ -784,7 +784,7 @@ test.describe("phone floating primary action", () => {
     page,
   }) => {
     test.skip(!phoneLayout(page), "Phone layout only");
-    // Challans is staged empty because the demo seeds challan records.
+    // Challans is staged empty because the test seeds challan records.
     await mockEmptyRegister(page, "/api/challans");
     await page.goto("/challans");
     await expect(

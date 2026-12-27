@@ -87,4 +87,14 @@ describe("preload bridge", () => {
       .filter((channel) => !channel.startsWith("kc:"));
     expect(channels).toEqual([]);
   });
+
+  // Main adds the bearer to every proxied request, so the proxy must refuse any
+  // address outside the API origin's own /api/ paths.
+  test("kc:api reaches only the API origin's /api/ paths", () => {
+    const main = readFileSync(join(import.meta.dirname, "main.ts"), "utf8");
+    const start = main.indexOf("async function handleApi(");
+    const handler = main.slice(start, main.indexOf("\n}\n", start));
+    expect(handler).toContain("target.origin !== origin.origin");
+    expect(handler).toContain('target.pathname.startsWith("/api/")');
+  });
 });

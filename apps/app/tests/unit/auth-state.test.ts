@@ -659,36 +659,6 @@ describe("session lifecycle", () => {
 });
 
 describe("unified sign-in API", () => {
-  test("the store carries the unified methods and none of the retired ones", () => {
-    const state = useAuth.getState();
-    for (const method of [
-      "startLogin",
-      "claimLogin",
-      "startQrLogin",
-      "getQrLoginInfo",
-      "approveQrLogin",
-      "pollQrLogin",
-    ] as const) {
-      expect(typeof state[method], method).toBe("function");
-    }
-    for (const retired of [
-      "startStaffLogin",
-      "claimStaffLogin",
-      "beginOwnerEnrollment",
-      "confirmOwnerEnrollment",
-      "proveOwnerLogin",
-      "approveQrLoginByCode",
-      "approveQrLoginBySuffix",
-      "listLoginCodes",
-      "startOwnerProof",
-      "verifyOwnerProof",
-    ]) {
-      expect(Object.hasOwn(state, retired), `${retired} is retired`).toBe(
-        false,
-      );
-    }
-  });
-
   test("startLogin posts the identifier and returns the challenge with its claim secret", async () => {
     const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({

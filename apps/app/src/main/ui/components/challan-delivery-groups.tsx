@@ -97,7 +97,7 @@ export type DeliveryGroup = {
   boxes: DeliveryBoxDraft[];
 };
 
-export type GroupProgressSummary = {
+type GroupProgressSummary = {
   primaryText: string;
   secondaryText: string | null;
   tone: "ok" | "neutral";
@@ -107,7 +107,7 @@ export type GroupProgressSummary = {
   askText: string | null;
 };
 
-export type SavedChallanGroup = {
+type SavedChallanGroup = {
   key: string;
   orderId: string | null;
   orderLineId: string | null;
@@ -653,7 +653,7 @@ export function TareItemsButton({
 }
 
 /** Accessible "Row finished" switch; plain inline unless in the ask state. */
-export function FinishRowSwitch({
+function FinishRowSwitch({
   checked,
   askText,
   disabled,

@@ -25,7 +25,7 @@ export type CalculatorState = {
   nextId: number;
 };
 
-export type CalculatorAction =
+type CalculatorAction =
   | { type: "key"; key: CalculatorKey }
   | { type: "paste"; text: string }
   | { type: "recall"; id: number }

@@ -14,7 +14,7 @@ import { hasAtMostThreeDecimals, weightPrecisionError } from "./weight";
 
 /**
  * The list metadata lives in the Zod-free `master-kinds` module. It stays
- * re-exported here for the demo API scripts that read every master symbol from
+ * re-exported here for the Dev mode API scripts that read every master symbol from
  * this module.
  */
 export { MASTER_LISTS, type MasterKind } from "./master-kinds";

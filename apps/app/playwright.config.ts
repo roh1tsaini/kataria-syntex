@@ -58,9 +58,9 @@ export default defineConfig({
   },
   webServer: {
     env: { KC_UI_TEST: "1" },
-    // Builds the Dev mode bundle into dist-demo/ and serves it; see
-    // scripts/demo/serve-ui-test.ts.
-    command: "bun --no-env-file scripts/demo/serve-ui-test.ts",
+    // Builds the Dev mode bundle into dist-test/ and serves it; see
+    // tests/ui/serve.ts.
+    command: "bun --no-env-file tests/ui/serve.ts",
     url: baseURL,
     reuseExistingServer: false,
     // A cold run includes the Dev mode build (about 20-30s) before the port opens.
@@ -88,7 +88,10 @@ export default defineConfig({
         viewport: { width: 320, height: 740 },
         isMobile: true,
         hasTouch: true,
-      },
+      }, // Everything else behaves the same at 390px; these suites are the ones
+      // whose layout can run out of room at 320px.
+      testMatch:
+        /(calculator|controls|job-work|masters|orders-rows|overlays|page-heading|party-delivery-address|register-count|registers|text-size|work-pages|yarn-journey)\.spec\.ts/,
     },
     // Rohit's Android phone is 360 CSS px wide. The cold-boot and
     // loading-geometry suites also run at that exact width, so a boot or

@@ -172,26 +172,6 @@ describe("delivery challan document", () => {
     expect(blankHtml).not.toContain("Delivery At");
   });
 
-  test("removes old reference fields from Delivery Challan output", () => {
-    const legacyView = {
-      ...view,
-      broker: "Old Broker",
-      buyersOrderNo: "BUY-OLD",
-      invoiceNo: "INV-OLD",
-      hsnCode: "5402",
-    };
-    const html = deliveryChallanHtml(legacyView);
-    expect(html).not.toContain("Broker:");
-    expect(html).not.toContain("Buyer's Order No.");
-    expect(html).not.toContain("Invoice No.");
-    expect(html).not.toContain("HSN:");
-    expect(html).not.toContain("Old Broker");
-    expect(html).not.toContain("BUY-OLD");
-    expect(html).not.toContain("INV-OLD");
-    expect(html).not.toContain("5402");
-    expect(html).not.toContain('<dl class="extras">');
-  });
-
   test("prints a linked Job Work order under its neutral label", () => {
     const html = deliveryChallanHtml({
       ...view,

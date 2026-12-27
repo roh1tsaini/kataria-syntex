@@ -19,22 +19,22 @@ export type RgbaImage = {
   readonly height: number;
 };
 
-export type RgbChannels = {
+type RgbChannels = {
   r: number;
   g: number;
   b: number;
 };
 
 /** Per-channel linear RGB multipliers that neutralise a lighting cast. */
-export type WhiteBalanceGain = RgbChannels;
+type WhiteBalanceGain = RgbChannels;
 
-export type Oklab = {
+type Oklab = {
   L: number;
   a: number;
   b: number;
 };
 
-export type YarnColorQuality = "good" | "glare" | "mixed" | "dark";
+type YarnColorQuality = "good" | "glare" | "mixed" | "dark";
 
 export type YarnColorReading = {
   /** Lowercase `#rrggbb` color of the dominant yarn body. */
@@ -80,7 +80,7 @@ export type YarnColorAutoReading = YarnColorReading & {
   coverage: number;
 };
 
-export type YarnAutoDetectOptions = {
+type YarnAutoDetectOptions = {
   /** Optional explicit linear RGB gain. When omitted, neutral surfaces in the image set the gain automatically. */
   whiteBalanceGain?: WhiteBalanceGain | null;
   /** Longest side of the analysis grid, clamped to 24..160. */

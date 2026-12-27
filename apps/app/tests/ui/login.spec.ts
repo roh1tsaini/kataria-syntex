@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures/app";
 import type { Page } from "@playwright/test";
-import { DEMO_CODE, DEMO_LOGIN } from "../../scripts/demo/content/records";
+import { DEV_CODE, DEV_LOGIN } from "../../scripts/dev-mode/records";
 
 /**
  * Signs the page out: the session read fails, the sign-in settings answer
@@ -118,13 +118,13 @@ for (const mode of ["light", "dark"] as const) {
     await expectNeutralCopy(page);
     expect(starts).toBe(1);
     expect(startBody.identifier).toBe("operator");
-    await code.fill(DEMO_CODE);
+    await code.fill(DEV_CODE);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).not.toHaveURL(/\/auth/);
     expect(claims).toBe(1);
     // The claim presents the same request identity the start issued, with the
     // 8-digit code, and nothing about a delivery channel.
-    expect(claimBody.code).toBe(DEMO_CODE);
+    expect(claimBody.code).toBe(DEV_CODE);
     expect(claimBody.requestId).toBe(startBody.requestId);
     expect(claimBody.claimSecret).toBe(startBody.claimSecret);
     expect(typeof claimBody.ticket).toBe("string");
@@ -187,7 +187,7 @@ test("wide paints the split screen with the QR already running beside the form",
     page.getByRole("heading", { name: "Log in via QR", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".auth-split-qr .qr-code-frame")).toBeVisible();
-  await expect(page.getByText(DEMO_LOGIN.code, { exact: true })).toBeVisible();
+  await expect(page.getByText(DEV_LOGIN.code, { exact: true })).toBeVisible();
   if ((await page.locator(".auth-split-qr .auth-challenge").count()) > 0)
     expect(startBodies).toEqual([{ turnstileToken: "test-token" }]);
   else expect(startBodies).toEqual([{}]);
@@ -256,7 +256,7 @@ test("a rejected code keeps the entry and starts no new request", async ({
   await page.goto("/auth");
   await startCodeStep(page);
   const code = page.getByLabel("Code", { exact: true });
-  await code.fill(DEMO_CODE);
+  await code.fill(DEV_CODE);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.locator(".toast-slot", {
@@ -264,7 +264,7 @@ test("a rejected code keeps the entry and starts no new request", async ({
     }),
   ).toBeVisible();
   await expect(code).toHaveAttribute("aria-invalid", "true");
-  await expect(code).toHaveValue(DEMO_CODE);
+  await expect(code).toHaveValue(DEV_CODE);
   expect(starts).toBe(1);
   await expectNeutralCopy(page);
 });

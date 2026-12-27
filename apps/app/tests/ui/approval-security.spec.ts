@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures/app";
-import { DEMO_LOGIN } from "../../scripts/demo/content/records";
+import { DEV_LOGIN } from "../../scripts/dev-mode/records";
 
 test("manual code approval grants the waiting device", async ({
   page,
@@ -66,15 +66,15 @@ test("manual code approval grants the waiting device", async ({
   }
   const code = page.getByLabel("Login code");
   if (!wide) await expect(code).toBeFocused();
-  await code.fill(DEMO_LOGIN.code.replace(/-/g, ""));
+  await code.fill(DEV_LOGIN.code.replace(/-/g, ""));
   // The waiting request resolves by code alone: the approver is the signed-in
   // session, so no target account is chosen here.
   await expect(page.getByText("Device", { exact: true })).toBeVisible();
   await expect(
-    page.getByText("Demo computer · Desktop app", { exact: true }),
+    page.getByText("Test computer · Desktop app", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Signs in as", { exact: true })).toBeVisible();
-  await expect(page.getByText("Demo user", { exact: true })).toBeVisible();
+  await expect(page.getByText("Test user", { exact: true })).toBeVisible();
   await expect(page.getByText("Expires", { exact: true })).toBeVisible();
   const submit = page.getByRole("button", {
     name: "Approve device",
@@ -87,7 +87,7 @@ test("manual code approval grants the waiting device", async ({
     page.getByRole("heading", { name: "Device approved", exact: true }),
   ).toBeVisible();
   // One code, nothing else: no target account, no method, no otp or delivery.
-  expect(body).toEqual({ code: DEMO_LOGIN.code });
+  expect(body).toEqual({ code: DEV_LOGIN.code });
 });
 
 test("scan approval rejects a wrong suffix and preserves the typed value", async ({
@@ -98,7 +98,7 @@ test("scan approval rejects a wrong suffix and preserves the typed value", async
     if (request.url().endsWith("/api/auth/qr/approve"))
       bodies.push(request.postDataJSON());
   });
-  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+  await page.goto(`/login/scan/${DEV_LOGIN.id}`);
   const suffix = page.getByLabel("Code ends in");
   await suffix.fill("ZZZZ");
   await page.getByRole("button", { name: "Approve login" }).click();
@@ -109,7 +109,7 @@ test("scan approval rejects a wrong suffix and preserves the typed value", async
   ).toBeVisible();
   await expect(suffix).toHaveAttribute("aria-invalid", "true");
   await expect(suffix).toHaveValue("ZZZZ");
-  await suffix.fill(DEMO_LOGIN.code.slice(-4));
+  await suffix.fill(DEV_LOGIN.code.slice(-4));
   await page.getByRole("button", { name: "Approve login" }).click();
   await expect(
     page.getByRole("heading", { name: "Approved", exact: true }),
@@ -117,8 +117,8 @@ test("scan approval rejects a wrong suffix and preserves the typed value", async
   // The approve call carries the request id and suffix only: no otp, no
   // delivery channel, no chosen target account.
   expect(bodies).toEqual([
-    { id: DEMO_LOGIN.id, suffix: "ZZZZ" },
-    { id: DEMO_LOGIN.id, suffix: DEMO_LOGIN.code.slice(-4) },
+    { id: DEV_LOGIN.id, suffix: "ZZZZ" },
+    { id: DEV_LOGIN.id, suffix: DEV_LOGIN.code.slice(-4) },
   ]);
 });
 
@@ -130,23 +130,23 @@ test("a pending request waits for the code suffix before it can be approved", as
     infoQueries.push(new URL(route.request().url()).search);
     return route.fulfill({
       json: {
-        id: DEMO_LOGIN.id,
+        id: DEV_LOGIN.id,
         status: "pending",
         deviceLabel: "Waiting computer",
         platform: "desktop",
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
-        accountName: "Demo user",
+        accountName: "Test user",
       },
     });
   });
-  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+  await page.goto(`/login/scan/${DEV_LOGIN.id}`);
   // The lookup rides the new unified qr info endpoint by request id.
   await expect.poll(() => infoQueries.length).toBeGreaterThan(0);
-  expect(infoQueries[0]).toBe(`?id=${DEMO_LOGIN.id}`);
+  expect(infoQueries[0]).toBe(`?id=${DEV_LOGIN.id}`);
   await expect(
     page.getByText("Waiting computer · Desktop app", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Demo user", { exact: true })).toBeVisible();
+  await expect(page.getByText("Test user", { exact: true })).toBeVisible();
   const approve = page.getByRole("button", { name: "Approve login" });
   await expect(approve).toBeDisabled();
   // No separate verification state exists any more: the typed suffix is the
@@ -154,7 +154,7 @@ test("a pending request waits for the code suffix before it can be approved", as
   await expect(
     page.getByRole("button", { name: "Check verification again" }),
   ).toHaveCount(0);
-  await page.getByLabel("Code ends in").fill(DEMO_LOGIN.code.slice(-4));
+  await page.getByLabel("Code ends in").fill(DEV_LOGIN.code.slice(-4));
   await expect(approve).toBeEnabled();
 });
 
@@ -162,16 +162,16 @@ test("expired request cannot be approved", async ({ page }) => {
   await page.route("**/api/auth/qr/info?**", (route) =>
     route.fulfill({
       json: {
-        id: DEMO_LOGIN.id,
+        id: DEV_LOGIN.id,
         status: "expired",
-        deviceLabel: "Demo computer",
+        deviceLabel: "Test computer",
         platform: "web",
         expiresAt: new Date(Date.now() - 60_000).toISOString(),
-        accountName: "Demo user",
+        accountName: "Test user",
       },
     }),
   );
-  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+  await page.goto(`/login/scan/${DEV_LOGIN.id}`);
   await expect(
     page.getByRole("heading", { name: "Code no longer valid" }),
   ).toBeVisible();
@@ -197,12 +197,12 @@ test("approve screen shows the waiting device details and approves the signed-in
   await page.route("**/api/auth/qr/info?**", (route) =>
     route.fulfill({
       json: {
-        id: DEMO_LOGIN.id,
+        id: DEV_LOGIN.id,
         status: "pending",
         deviceLabel: "Factory tablet",
         platform: "android",
         expiresAt,
-        accountName: "Demo user",
+        accountName: "Test user",
       },
     }),
   );
@@ -210,20 +210,20 @@ test("approve screen shows the waiting device details and approves the signed-in
     route.fulfill({
       json: {
         grantedTo: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        grantedName: "Demo user",
+        grantedName: "Test user",
         grantedSelf: true,
       },
     }),
   );
-  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+  await page.goto(`/login/scan/${DEV_LOGIN.id}`);
   await expect(page.getByText("Device", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Factory tablet · Android app", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Signs in as", { exact: true })).toBeVisible();
-  await expect(page.getByText("Demo user", { exact: true })).toBeVisible();
+  await expect(page.getByText("Test user", { exact: true })).toBeVisible();
   await expect(page.getByText("Expires", { exact: true })).toBeVisible();
-  await page.getByLabel("Code ends in").fill(DEMO_LOGIN.code.slice(-4));
+  await page.getByLabel("Code ends in").fill(DEV_LOGIN.code.slice(-4));
   await page.getByRole("button", { name: "Approve login" }).click();
   await expect(
     page.getByRole("heading", { name: "Approved", exact: true }),
@@ -232,8 +232,8 @@ test("approve screen shows the waiting device details and approves the signed-in
     page.getByText("Factory tablet can now sign in as you.", { exact: true }),
   ).toBeVisible();
   expect(body).toEqual({
-    id: DEMO_LOGIN.id,
-    suffix: DEMO_LOGIN.code.slice(-4),
+    id: DEV_LOGIN.id,
+    suffix: DEV_LOGIN.code.slice(-4),
   });
 });
 
@@ -245,7 +245,7 @@ test("unavailable request details cannot be approved", async ({ page }) => {
   page.on("request", (request) => {
     if (request.url().endsWith("/api/auth/qr/approve")) approvals++;
   });
-  await page.goto(`/login/scan/${DEMO_LOGIN.id}`);
+  await page.goto(`/login/scan/${DEV_LOGIN.id}`);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve login" })).toHaveCount(
     0,

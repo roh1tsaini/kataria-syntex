@@ -11,7 +11,7 @@ import {
 import type { OrderRowItem } from "@kataria-syntex/shared/job-work-flow";
 import type { RegisterAction } from "@/ui/components/register-card";
 
-export type OrderRowActionHandlers = {
+type OrderRowActionHandlers = {
   onSend: (row: OrderRowItem) => void;
   onMarkReturned: (row: OrderRowItem) => void;
   onReturnWithCount: (row: OrderRowItem) => void;

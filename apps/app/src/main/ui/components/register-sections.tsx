@@ -4,7 +4,7 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 
 /** The chip that stands for the whole register, always first. */
-export const REGISTER_ALL_SECTION = "all";
+const REGISTER_ALL_SECTION = "all";
 
 export type RegisterSection = {
   id: string;
@@ -18,8 +18,8 @@ export type RegisterSection = {
 };
 
 /**
- * The phone register's one view control: `All` first, then each section of the
- * rows with its count. Wide layouts keep the List/Board switch instead, so this
+ * The phone register's section chips: `All` first, then each section of the
+ * rows with its count. Wide layouts filter through the toolbar instead, so this
  * renders only on phone. Picking a chip filters the register; `All` clears it.
  */
 export function RegisterSectionChips({

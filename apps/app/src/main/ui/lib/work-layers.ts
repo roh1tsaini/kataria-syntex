@@ -364,7 +364,7 @@ export function useWorkLayerScrollHandoff(
  * page that becomes visible reclaims focus. Layers render in a fixed order,
  * so depth is the only coordinate needed.
  */
-export function useLayerScrollMemory(
+function useLayerScrollMemory(
   rootRef: RefObject<HTMLDivElement | null>,
   depth: number,
 ) {
@@ -545,35 +545,4 @@ export function useWorkLayers<Layer>(
     [setParams, stack],
   );
   return { appendLayer, closeLayers, replaceLayers };
-}
-
-/**
- * Opens a floating sheet as a history entry, so Back closes it, and closes it
- * by replacing that entry, so Back never reopens it. Only the sheet parameter
- * changes: the page the sheet floats over keeps its layers and its scroll,
- * and no page transition runs behind the sheet.
- */
-export function useOverlaySheet<Sheet>(
-  sheetStack: ReturnType<typeof createOverlaySheet<Sheet>>,
-  setParams: (
-    next: URLSearchParams | ((current: URLSearchParams) => URLSearchParams),
-    options?: { replace?: boolean },
-  ) => void,
-) {
-  const openSheet = useCallback(
-    (sheet: Sheet) => {
-      setParams((current) => sheetStack.withSheet(current, sheet), {
-        replace: false,
-      });
-      reestablishSaveTrap();
-    },
-    [setParams, sheetStack],
-  );
-  const closeSheet = useCallback(() => {
-    setParams((current) => sheetStack.withSheet(current, null), {
-      replace: true,
-    });
-    reestablishSaveTrap();
-  }, [setParams, sheetStack]);
-  return { openSheet, closeSheet };
 }

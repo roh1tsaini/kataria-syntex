@@ -80,7 +80,7 @@ type KeyRole = "digit" | "operator" | "utility" | "equals";
 /** The two places the one instrument is painted: the full-screen page of the
  *  phone and the Android shell, and the movable panel of the wide web and
  *  desktop layouts. Anatomy and keys never differ; only the sizing does. */
-export type CalculatorSurfaceVariant = "page" | "panel";
+type CalculatorSurfaceVariant = "page" | "panel";
 
 function keyRole(key: CalculatorKey): KeyRole {
   if (key === "=") return "equals";

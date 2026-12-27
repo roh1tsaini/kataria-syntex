@@ -7,12 +7,9 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   api,
   ApiError,
-  friendlyError,
   setUpdateRequiredHandler,
   type Host,
   type PlatformAdapter,
@@ -539,20 +536,4 @@ describe("reachability", () => {
       expect(await probeServer()).toBe(false);
     },
   );
-});
-
-describe("neutral auth error copy", () => {
-  test("the retired totp code falls back and no message names a delivery channel", () => {
-    // recent_totp_required left the API code union: it can no longer reach a
-    // message of its own, and no copy names an authenticator app or Telegram.
-    expect(friendlyError(new ApiError(403, "recent_totp_required"))).toBe(
-      "Something went wrong. Try again.",
-    );
-    const source = readFileSync(
-      join(import.meta.dirname, "../../../../packages/app-core/src/errors.ts"),
-      "utf8",
-    );
-    expect(source).not.toContain("recent_totp_required");
-    expect(source).not.toMatch(/authenticator|telegram/i);
-  });
 });

@@ -35,29 +35,3 @@ export function orderPendingWarning(
 ): string {
   return `${fmtKg(pendingKg)} kg is still pending on this order. You can still ${action} it.`;
 }
-
-/**
- * Reads an order's items in one line: the item count when there is more than
- * one line, then the first line's denier, color and targets. Orders and the
- * Home process list show the same words.
- */
-export function orderLineSummary(order: OrderRecord): string {
-  const line = order.lines[0];
-  if (!line) return "No items";
-  const facts = [
-    line.denier,
-    line.colorId ? line.colorName?.trim() || null : null,
-    line.targetKg === null
-      ? null
-      : `Target about ${fmtKg(line.targetKg)}\u00A0kg`,
-    line.targetCones === null ? null : `Target ${line.targetCones}\u00A0cones`,
-  ]
-    .filter(Boolean)
-    // The space before each dot cannot break, so a wrapped line starts with
-    // the next fact instead of a bare dot, and the clamped two lines of a
-    // narrow cell never end on a separator with nothing after it.
-    .join("\u00A0· ");
-  return order.lines.length > 1
-    ? `${order.lines.length}\u00A0items\u00A0· ${facts}`
-    : facts;
-}

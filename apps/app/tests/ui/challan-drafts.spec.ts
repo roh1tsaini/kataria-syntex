@@ -92,7 +92,7 @@ async function fillDraft(
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: draft saves on the server, reopens, converts once and deletes`, async ({
     page,
-    demoApi,
+    sampleApi,
     isMobile,
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme });
@@ -173,8 +173,8 @@ for (const theme of ["light", "dark"] as const) {
     ).toHaveCount(0);
     await expect(registerRows(page)).toHaveCount(beforeRows + 1);
     const savedList = (await (
-      await demoApi.request(
-        "http://localhost/api/challans?company=demo-company&q=DRAFT-UI-2",
+      await sampleApi.request(
+        "http://localhost/api/challans?company=test-company&q=DRAFT-UI-2",
       )
     ).json()) as {
       records: Array<{

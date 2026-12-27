@@ -234,16 +234,16 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
   const devMode = mode === "dev-mode";
   const uiTest = devMode && process.env.KC_UI_TEST === "1";
   // Dev mode runs from the dev server only. A UI-test run is the one
-  // exception: its static server builds the same bundle into `dist-demo/`,
+  // exception: its static server builds the same bundle into `dist-test/`,
   // which keeps a plain `vite build --mode dev-mode` local-only.
   if (devMode && !uiTest && (command !== "serve" || isPreview)) {
     throw new Error("Dev mode is local-only. Use bun run dev:mode.");
   }
-  // demoPlugin() is dev-server middleware (it answers /api/* from the local
+  // devPlugin() is dev-server middleware (it answers /api/* from the local
   // Dev mode API), so a dev-mode build leaves it out.
   const devModePlugins =
     devMode && command === "serve"
-      ? [(await import("./scripts/demo/plugin.ts")).demoPlugin()]
+      ? [(await import("./scripts/dev-mode/plugin.ts")).devPlugin()]
       : [];
 
   return {
@@ -437,7 +437,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 // dependency of whatsapp.html. Claim it before the shell so the
                 // plain-DOM overlay never imports the shell's React dependency
                 // closure just to read saved colors and text size.
-                // Production captures only this pure module; UI tests keep Rolldown's recursive default, with purity guarded by performance-contracts.test.ts.
+                // Production captures only this pure module; UI tests keep Rolldown's recursive default, with purity guarded by chunk-graph.contract.test.ts.
                 name: "appearance",
                 test: /src[\\/]main[\\/]ui[\\/]lib[\\/]appearance\./,
                 priority: 40,
@@ -538,7 +538,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       // A UI-test build is a Dev mode bundle for the Playwright static server.
       // It writes its own folder so it can never clobber the production
       // `dist/` the Worker deploys from.
-      outDir: uiTest ? "dist-demo" : "dist",
+      outDir: uiTest ? "dist-test" : "dist",
       emptyOutDir: true,
     },
   } satisfies UserConfig;

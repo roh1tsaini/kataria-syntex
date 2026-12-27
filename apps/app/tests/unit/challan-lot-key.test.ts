@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { createDemoApi } from "../../scripts/demo/api";
+import { createSampleApi } from "../fixtures/sample-api";
 
-const COMPANY = "demo-company";
+const COMPANY = "test-company";
 
 async function saveDelivery(
-  api: ReturnType<typeof createDemoApi>,
+  api: ReturnType<typeof createSampleApi>,
   rows: {
     key: string;
     boxNo: string;
@@ -15,7 +15,7 @@ async function saveDelivery(
     cones: string;
   }[],
 ) {
-  const res = await api.request("http://demo.local/api/challans", {
+  const res = await api.request("http://test.local/api/challans", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -32,7 +32,7 @@ async function saveDelivery(
         seriesCode: "DC1",
         customHeading: "",
         date: "2026-12-26",
-        partyId: "demo-owner",
+        partyId: "test-owner",
         partyName: "Shah Textiles",
         deliveryLocationId: null,
         deliveryLocationLabel: "",
@@ -55,7 +55,7 @@ async function saveDelivery(
   expect(res.status).toBe(201);
   const { id } = (await res.json()) as { id: string };
   const detailRes = await api.request(
-    `http://demo.local/api/challans/${id}?company=${COMPANY}`,
+    `http://test.local/api/challans/${id}?company=${COMPANY}`,
   );
   expect(detailRes.status).toBe(200);
   return (
@@ -69,7 +69,7 @@ async function saveDelivery(
 
 describe("delivery challan automatic lotKey", () => {
   test("assigns one shared lot number to blank-lot boxes sharing a lotKey", async () => {
-    const api = createDemoApi({ seed: true });
+    const api = createSampleApi();
     const saved = await saveDelivery(api, [
       {
         key: "b1",
@@ -110,7 +110,7 @@ describe("delivery challan automatic lotKey", () => {
   });
 
   test("two concurrent saves get distinct lot and box numbers without collision", async () => {
-    const api = createDemoApi({ seed: true });
+    const api = createSampleApi();
     const [first, second] = await Promise.all([
       saveDelivery(api, [
         {

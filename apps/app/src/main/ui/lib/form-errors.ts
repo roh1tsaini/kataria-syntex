@@ -2,7 +2,7 @@ import { toast } from "@/ui/components/toast";
 
 /** One notification slot for form validation, so repeated attempts update the
  *  same notice instead of stacking copies. */
-export const FORM_ERROR_TOAST_ID = "form-validation";
+const FORM_ERROR_TOAST_ID = "form-validation";
 
 type FormErrorSource =
   | Record<string, string | null | undefined>

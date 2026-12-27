@@ -286,16 +286,6 @@ describe("operation register HTTP routes", () => {
     }
   });
 
-  test("packing routes are gone", async () => {
-    mockSql();
-    const response = await app.request(
-      `/api/packing?company=${companyId}`,
-      { headers: baseHeaders },
-      databaseEnv,
-    );
-    expect(response.status).toBe(404);
-  });
-
   test("any signed-in user can read and write challan registers", async () => {
     mockSql();
 

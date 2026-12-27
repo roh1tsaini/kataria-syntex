@@ -26,7 +26,7 @@ test("picking a company from the phone drawer closes the drawer over the switche
     sheet.getByRole("button", { name: "Add company", exact: true }),
   ).toHaveCount(0);
   await sheet
-    .getByRole("option", { name: "Second demo company", exact: true })
+    .getByRole("option", { name: "Second test company", exact: true })
     .click();
 
   await expect(drawer).toBeHidden();

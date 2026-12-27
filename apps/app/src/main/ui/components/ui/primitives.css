@@ -209,7 +209,7 @@
   outline-offset: var(--focus-outline-offset);
 }
 
-/* A segmented List/Board choice is one capsule inside a shared pill, so its
+/* A segmented view choice is one capsule inside a shared pill, so its
    focus ring tucks two pixels inside its own box: the three-pixel outside ring
    would cross the divider and paint over the neighbouring segment. */
 [data-slot="sliding-choice-group"] [data-choice-item]:focus-visible {
@@ -2071,30 +2071,7 @@
   }
 }
 
-/* Shared List/Board crossfade-with-scale and expand/collapse helpers. */
-.ui-view-switch {
-  position: relative;
-  min-width: 0;
-  contain: layout style;
-}
-
-.ui-view-switch[data-switching-height="true"] {
-  overflow: hidden;
-}
-
-.ui-view-switch-content {
-  min-width: 0;
-  transform-origin: center top;
-}
-
-.ui-view-switch-ghost {
-  position: absolute;
-  inset: 0 0 auto;
-  overflow: hidden;
-  pointer-events: none;
-  transform-origin: center top;
-}
-
+/* Expand/collapse helpers. */
 .ui-expand {
   display: grid;
   grid-template-rows: 0fr;

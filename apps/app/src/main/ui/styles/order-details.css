@@ -90,43 +90,10 @@
   white-space: nowrap;
 }
 
-.order-details-facts-table th {
-  width: 1%;
-  min-width: 160px;
-}
-
-.order-details-facts-table td {
-  color: var(--foreground);
-}
-
 .order-details-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.order-details-index {
-  width: 1%;
-  color: var(--muted-foreground);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.order-details-note {
-  min-width: 160px;
-  max-width: 320px;
-}
-
-.order-details-actions-col {
-  width: 1%;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.order-details-handoffs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 .order-details-empty {

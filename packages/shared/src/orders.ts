@@ -191,7 +191,7 @@ export type OrderSortKey = ZodOutput<typeof orderSortKeySchema>;
 
 /**
  * The cursor value follows the sort key, so one rule reads it for the API and
- * the demo. `null` means the value cannot carry this cursor; `{ value: null }`
+ * Dev mode. `null` means the value cannot carry this cursor; `{ value: null }`
  * means the row sorts after every real value.
  */
 export function orderRegisterCursorValue(

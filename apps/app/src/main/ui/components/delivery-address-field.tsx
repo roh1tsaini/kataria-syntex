@@ -1,8 +1,6 @@
 import { useMemo } from "react";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 
-export const NONE_LOCATION = "__none__";
-
 export type AddressOption = {
   id: string;
   address: string;

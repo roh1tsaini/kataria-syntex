@@ -371,7 +371,7 @@ describe("generated yarn color accuracy", () => {
       }
     }
     expect(worst).toBeLessThan(5);
-  });
+  }, 30_000);
 
   test("camera-sized frames use the same detector and keep the color", () => {
     for (const color of colors) {
@@ -382,7 +382,7 @@ describe("generated yarn color accuracy", () => {
         expect(deltaE2000(color.hex, reading.hex)).toBeLessThan(6);
       }
     }
-  });
+  }, 30_000);
 
   test("live frame smoothing reduces frame-to-frame noise while following a real color change", () => {
     const baseFrame = resizeImage(

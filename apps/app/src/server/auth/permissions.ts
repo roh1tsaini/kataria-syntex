@@ -7,7 +7,7 @@ import { AuthorizationError } from "./errors";
 export { AuthorizationError } from "./errors";
 
 /** Lock order for business writes: user, device, session, then business rows. */
-export async function assertBusinessWriteAccess(
+async function assertBusinessWriteAccess(
   tx: Transaction,
   auth: AuthContext,
 ): Promise<void> {

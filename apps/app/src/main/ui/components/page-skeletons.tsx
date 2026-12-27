@@ -9,7 +9,6 @@ import {
   MonitorSmartphone,
   Plus,
   RefreshCw,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
   SunMoon,
@@ -17,10 +16,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { MASTER_LISTS } from "@kataria-syntex/shared/master-kinds";
 import { useDevicePermissionsSupported } from "@/lib/device-permissions";
-import { useMasters } from "@/store/masters";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
   OrderRowsSkeleton,
@@ -37,15 +34,6 @@ import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { Skeleton } from "@/ui/components/motion";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/ui/components/ui/input-group";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
-import {
   PendingStatusLine,
   RegisterCard,
   PendingRegisterToolbar,
@@ -57,12 +45,7 @@ import {
 } from "@/ui/components/register-loading";
 import { ColorRecipeViewControl } from "@/ui/components/color-recipe-view-control";
 import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
-import {
-  RegisterSectionChips,
-  REGISTER_ALL_SECTION,
-} from "@/ui/components/register-sections";
 import { Button } from "@/ui/components/ui/button";
-import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useMoreFabOffset } from "@/ui/lib/more-fab-offset";
 // The skeleton's classes live in the shell's own stylesheets, which load
@@ -594,9 +577,6 @@ export const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
 function OrdersSkeleton() {
   const phone = useFormFactor();
   const { mode } = useOrdersMode();
-  const { view: savedView } = useRegisterView("list");
-  // Phone has no List/Board switch: it loads the section chip row over the list.
-  const view = phone ? "list" : savedView;
   const modeSwitch = <OrdersModeSwitch value={mode} disabled />;
   if (mode === "rows") {
     return (
@@ -608,7 +588,6 @@ function OrdersSkeleton() {
         <section className="register-section" aria-hidden>
           {phone && <div className="orders-phone-top-row">{modeSwitch}</div>}
           <PendingRegisterToolbar
-            showViewControl
             viewControl={modeSwitch}
             title="Orders"
             srOnlyTitle
@@ -642,7 +621,6 @@ function OrdersSkeleton() {
       />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
-          showViewControl
           viewControl={modeSwitch}
           title="Orders"
           srOnlyTitle
@@ -661,11 +639,7 @@ function OrdersSkeleton() {
           }
         />
         <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="orders"
-            view={view}
-            label="Loading orders…"
-          />
+          <RegisterRowsSkeleton kind="orders" label="Loading orders…" />
         </RegisterCard>
       </section>
     </PageLayout>
@@ -766,7 +740,6 @@ function ColorRecipesSkeleton() {
       />
       <section className="register-section" aria-hidden>
         <PendingRegisterToolbar
-          showViewControl
           showFilters={false}
           title="Color recipes"
           srOnlyTitle

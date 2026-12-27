@@ -4,10 +4,9 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type RefObject,
 } from "react";
 
-export type PointerPosition = { x: number; y: number };
+type PointerPosition = { x: number; y: number };
 
 type PointerDrag = {
   id: string;
@@ -17,9 +16,8 @@ type PointerDrag = {
 };
 
 type PointerDragOptions = {
-  dropRoot?: RefObject<HTMLElement | null>;
   ignoreSelector?: string;
-  getDropTarget?: (drag: PointerDrag) => string | null;
+  getDropTarget: (drag: PointerDrag) => string | null;
   onStart?: (drag: PointerDrag) => void;
   onFrame?: (drag: PointerDrag) => void;
   onFinish: (drag: PointerDrag, targetId: string | null) => void;
@@ -110,7 +108,8 @@ export function usePointerDrag(options: PointerDragOptions) {
   const [hoveredDropTarget, setHoveredDropTarget] = useState<string | null>(
     null,
   );
-  // Position changes every frame. Consumers can paint it without rerendering lists.
+  // The position the last frame handled. It changes every frame, so it stays
+  // out of state.
   const position = useRef<PointerPosition | null>(null);
   const latest = useRef(options);
   const cleanup = useRef<(() => void) | null>(null);
@@ -157,19 +156,6 @@ export function usePointerDrag(options: PointerDragOptions) {
           scrollDirty = true;
         }
 
-        function targetAt() {
-          if (latest.current.getDropTarget)
-            return latest.current.getDropTarget(drag);
-          const { x, y } = drag.position;
-          const target = document
-            .elementFromPoint(x, y)
-            ?.closest<HTMLElement>("[data-drop-target]");
-          const root = latest.current.dropRoot;
-          return target && (!root || root.current?.contains(target))
-            ? (target.dataset.dropTarget ?? null)
-            : null;
-        }
-
         function stop() {
           cleanup.current = null;
           listeners.abort();
@@ -214,17 +200,13 @@ export function usePointerDrag(options: PointerDragOptions) {
               geometryDirty = false;
             }
             position.current = drag.position;
-            const customTarget = latest.current.getDropTarget;
-            // Board hit testing can read layout. Do it before the scroll write,
-            // then pick up any scrolled content on the next animation frame.
-            let targetId = customTarget ? null : targetAt();
             scrollDirty = autoScroll(parents, drag.position, elapsed);
-            if (customTarget) targetId = customTarget(drag);
+            const targetId = latest.current.getDropTarget(drag);
             if (hovered !== targetId) {
               hovered = targetId;
               setHoveredDropTarget(targetId);
             }
-            if (moved || customTarget) latest.current.onFrame?.(drag);
+            latest.current.onFrame?.(drag);
           }
           frame = window.requestAnimationFrame(update);
         }
@@ -244,8 +226,6 @@ export function usePointerDrag(options: PointerDragOptions) {
           parents = scrollParents(source);
           observer = new ResizeObserver(invalidateGeometry);
           for (const { element } of parents) observer.observe(element);
-          const dropRoot = latest.current.dropRoot?.current;
-          if (dropRoot) observer.observe(dropRoot);
           window.addEventListener("resize", invalidateGeometry, { signal });
           window.addEventListener(
             "scroll",
@@ -326,7 +306,7 @@ export function usePointerDrag(options: PointerDragOptions) {
                 0,
               );
             }
-            finish(active ? targetAt() : null);
+            finish(active ? latest.current.getDropTarget(drag) : null);
           },
           { signal },
         );
@@ -370,5 +350,5 @@ export function usePointerDrag(options: PointerDragOptions) {
     };
   }, []);
 
-  return { getPointerHandlers, draggingId, position, hoveredDropTarget };
+  return { getPointerHandlers, draggingId, hoveredDropTarget };
 }

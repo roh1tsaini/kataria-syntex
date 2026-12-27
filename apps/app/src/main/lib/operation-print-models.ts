@@ -15,9 +15,6 @@ export {
   colorMap,
   deliveryChallanView,
   firmFromMaster,
-  partyFromMaster,
-  shadeText,
-  type ChallanPrintSources,
 } from "@kataria-syntex/shared/challan-view";
 
 type ColorMaster = Extract<MasterRecord, { kind: "color" }>;

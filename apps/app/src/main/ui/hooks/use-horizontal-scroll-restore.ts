@@ -5,7 +5,7 @@ import { createLayoutFrame } from "@/ui/lib/layout-frame";
  * Extra state a scroller keeps beside its remembered sideways offset, such as
  * the sticky-column shade a wide table draws at its first column's edge.
  */
-export type HorizontalScrollRestoreOptions = {
+type HorizontalScrollRestoreOptions = {
   /**
    * Elements whose own size change needs another pass, such as the table
    * inside a viewport that keeps its width while its columns change.
@@ -19,8 +19,8 @@ export type HorizontalScrollRestoreOptions = {
 
 /**
  * Keeps a wide scroller's sideways offset while it is visible and puts it back
- * the first time a hidden work pane regains width, so wide tables and Kanban
- * boards keep their place across work-tab switches. A pane hidden behind
+ * the first time a hidden work pane regains width, so wide tables keep their
+ * place across work-tab switches. A pane hidden behind
  * `.shell-tab-pane[hidden]` reports `clientWidth` 0 and can drop its native
  * `scrollLeft` before it reopens.
  */

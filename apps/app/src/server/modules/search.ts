@@ -4,7 +4,6 @@ import {
   desc,
   eq,
   exists,
-  inArray,
   isNull,
   or,
   sql,

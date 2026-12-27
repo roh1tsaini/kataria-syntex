@@ -1137,14 +1137,10 @@ function visibleWorkPageHeading(
 /** How close to the bottom edge a docked action bar has to sit. */
 const WORK_ACTIONS_PINNED_SLACK = 8;
 
-/** True when the page column holds a register, receipt cards or their loading
- *  frame: the three shapes that need the floating action's clearance. */
+/** True when the page column holds receipt cards or a register loading frame:
+ *  the shapes that need the floating action's clearance. */
 function hasRegisterContent(container: HTMLElement | null): boolean {
-  return (
-    container?.querySelector(
-      ".register-board, .receipt-cards, .register-loading",
-    ) !== null
-  );
+  return container?.querySelector(".receipt-cards, .register-loading") !== null;
 }
 
 /**

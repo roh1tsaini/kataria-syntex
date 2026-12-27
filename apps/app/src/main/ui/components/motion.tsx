@@ -17,7 +17,7 @@ const SKELETON_SHAPES = {
   circle: "rounded-full",
 } as const;
 
-export type SkeletonShape = keyof typeof SKELETON_SHAPES;
+type SkeletonShape = keyof typeof SKELETON_SHAPES;
 
 /** One pulse-and-sheen cycle, kept in step with `--duration-skeleton`. */
 const SKELETON_CYCLE_MS = 2000;

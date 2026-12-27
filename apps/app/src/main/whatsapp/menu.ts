@@ -293,7 +293,6 @@ function showTooltip(tag: HTMLElement, label: string) {
   const tagRect = tag.getBoundingClientRect();
   const tipRect = tip.getBoundingClientRect();
   const viewW = window.innerWidth;
-  const viewH = window.innerHeight;
   const above = tagRect.top - tipRect.height - 6 >= 4;
   const centerX = Math.max(
     tipRect.width / 2 + 4,

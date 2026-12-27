@@ -322,7 +322,7 @@ describe("order row helpers (Section 9 needs)", () => {
   test("orderSummarySteps sums non-cancelled order rows", () => {
     const order: OrderRecord = {
       id: "ord-1",
-      companyId: "demo-company",
+      companyId: "test-company",
       number: 1,
       partyId: "party-1",
       partyName: "Shah Textiles",

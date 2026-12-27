@@ -101,8 +101,6 @@ const FRAME_MODULE_NAMES = [
   "authority",
   "bin-maintenance",
   "bounded-json",
-  "bulk-write",
-  "case-row-values",
   "challan-drafts",
   "color-recipes",
   "companies",

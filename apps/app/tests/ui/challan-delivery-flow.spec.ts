@@ -1,16 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures/app";
 
-const COMPANY = "demo-company";
+const COMPANY = "test-company";
 
 async function apiJson<T>(
-  demoApi: {
+  sampleApi: {
     request: (url: string, init?: RequestInit) => Response | Promise<Response>;
   },
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await demoApi.request(`http://demo.local${path}`, {
+  const response = await sampleApi.request(`http://test.local${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -26,7 +26,7 @@ async function apiJson<T>(
 }
 
 async function createOrder(
-  demoApi: Parameters<typeof apiJson>[0],
+  sampleApi: Parameters<typeof apiJson>[0],
   input: {
     partyId: string;
     deliveryLocationId: string | null;
@@ -41,7 +41,7 @@ async function createOrder(
 ) {
   const res = await apiJson<{
     order: { id: string; number: number; lines: { id: string }[] };
-  }>(demoApi, "/api/orders", {
+  }>(sampleApi, "/api/orders", {
     method: "POST",
     headers: {
       "X-Operation-Id": crypto.randomUUID(),
@@ -61,7 +61,7 @@ async function createOrder(
 }
 
 async function createJobWorkAndReturn(
-  demoApi: Parameters<typeof apiJson>[0],
+  sampleApi: Parameters<typeof apiJson>[0],
   input: {
     orderId: string;
     orderLineId: string;
@@ -77,7 +77,7 @@ async function createJobWorkAndReturn(
   },
 ) {
   const saved = await apiJson<{ id: string }>(
-    demoApi,
+    sampleApi,
     "/api/job-work/records",
     {
       method: "POST",
@@ -91,7 +91,7 @@ async function createJobWorkAndReturn(
         fields: {
           companyId: COMPANY,
           date: "2026-12-21",
-          jobWorkerId: "demo-worker",
+          jobWorkerId: "test-worker",
           jobWorkerName: "Surat Dye Works",
           deliveryLocationId: null,
           deliveryLocationLabel: "",
@@ -130,13 +130,13 @@ async function createJobWorkAndReturn(
     },
   );
   const detail = await apiJson<{ lotStates: { id: string }[] }>(
-    demoApi,
+    sampleApi,
     `/api/job-work/records/${saved.id}?company=${COMPANY}`,
   );
   const lotId = detail.lotStates[0]?.id;
   if (!lotId) throw new Error("Missing created lot");
   await apiJson(
-    demoApi,
+    sampleApi,
     `/api/job-work/lots/${lotId}/returns?company=${COMPANY}`,
     {
       method: "POST",
@@ -180,30 +180,30 @@ async function pickOption(
 
 test("opens from two orders of one party, fills lot & cursor on gross, Enter adds box, saves & reopens on edit/delete", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
-  const order1 = await createOrder(demoApi, {
-    partyId: "demo-owner",
-    deliveryLocationId: "demo-owner-location-2",
+  const order1 = await createOrder(sampleApi, {
+    partyId: "test-owner",
+    deliveryLocationId: "test-owner-location-2",
     lines: [
       {
         denier: "150/48",
-        colorId: "demo-color-red",
-        jobWorkerId: "demo-worker",
+        colorId: "test-color-red",
+        jobWorkerId: "test-worker",
         targetCones: 100,
         targetKg: null,
       },
     ],
   });
-  const order2 = await createOrder(demoApi, {
-    partyId: "demo-owner",
-    deliveryLocationId: "demo-owner-location-2",
+  const order2 = await createOrder(sampleApi, {
+    partyId: "test-owner",
+    deliveryLocationId: "test-owner-location-2",
     lines: [
       {
         denier: "75/36",
-        colorId: "demo-color-sky",
-        jobWorkerId: "demo-worker",
+        colorId: "test-color-sky",
+        jobWorkerId: "test-worker",
         targetCones: 100,
         targetKg: null,
       },
@@ -214,26 +214,26 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   const line2 = order2.lines[0].id;
 
   // Order 1 row has TWO returned lots: pick the one with more yarn left (70 > 25).
-  await createJobWorkAndReturn(demoApi, {
+  await createJobWorkAndReturn(sampleApi, {
     orderId: order1.id,
     orderLineId: line1,
     orderNo: `ORD-${order1.number}`,
     partyName: "Shah Textiles",
     denier: "150/48",
-    colorId: "demo-color-red",
+    colorId: "test-color-red",
     colorLabel: "RED",
     lotNo: "501",
     sentCones: 30,
     returnCones: 30,
     rejectedCones: 5,
   });
-  await createJobWorkAndReturn(demoApi, {
+  await createJobWorkAndReturn(sampleApi, {
     orderId: order1.id,
     orderLineId: line1,
     orderNo: `ORD-${order1.number}`,
     partyName: "Shah Textiles",
     denier: "150/48",
-    colorId: "demo-color-red",
+    colorId: "test-color-red",
     colorLabel: "RED",
     lotNo: "502",
     sentCones: 70,
@@ -242,13 +242,13 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   });
 
   // Order 2 row has an uncounted return -> should show "sent" and ask to finish!
-  await createJobWorkAndReturn(demoApi, {
+  await createJobWorkAndReturn(sampleApi, {
     orderId: order2.id,
     orderLineId: line2,
     orderNo: `ORD-${order2.number}`,
     partyName: "Shah Textiles",
     denier: "75/36",
-    colorId: "demo-color-sky",
+    colorId: "test-color-sky",
     colorLabel: "SKY",
     lotNo: "503",
     sentCones: 100,
@@ -351,7 +351,7 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
   // Open details for the saved challan and verify grouped view.
   const list = await apiJson<{
     records: { id: string; challanNo: string; finishLineIds: string[] }[];
-  }>(demoApi, `/api/challans?company=${COMPANY}&q=502`);
+  }>(sampleApi, `/api/challans?company=${COMPANY}&q=502`);
   const saved = list.records[0];
   expect(saved).toBeDefined();
   expect(saved.finishLineIds).toHaveLength(2);
@@ -398,29 +398,29 @@ test("opens from two orders of one party, fills lot & cursor on gross, Enter add
 
 test("without an order: pick party to see ready rows, or add standalone yarn with auto lot & box", async ({
   page,
-  demoApi,
+  sampleApi,
   isMobile,
 }) => {
-  const order = await createOrder(demoApi, {
-    partyId: "demo-owner",
-    deliveryLocationId: "demo-owner-location-1",
+  const order = await createOrder(sampleApi, {
+    partyId: "test-owner",
+    deliveryLocationId: "test-owner-location-1",
     lines: [
       {
         denier: "300/96",
-        colorId: "demo-color-sky",
-        jobWorkerId: "demo-worker",
+        colorId: "test-color-sky",
+        jobWorkerId: "test-worker",
         targetCones: 40,
         targetKg: null,
       },
     ],
   });
-  await createJobWorkAndReturn(demoApi, {
+  await createJobWorkAndReturn(sampleApi, {
     orderId: order.id,
     orderLineId: order.lines[0].id,
     orderNo: `ORD-${order.number}`,
     partyName: "Shah Textiles",
     denier: "300/96",
-    colorId: "demo-color-sky",
+    colorId: "test-color-sky",
     colorLabel: "SKY",
     lotNo: "601",
     sentCones: 40,

@@ -84,7 +84,7 @@ export function hasVisibleWorkPage(): boolean {
  * elements themselves (the tab guard asks whether one holds an entry form)
  * read the same answer as `hasVisibleWorkPage()`.
  */
-export function visibleWorkPages(): HTMLElement[] {
+function visibleWorkPages(): HTMLElement[] {
   const found: HTMLElement[] = [];
   for (const [owner, element] of workPages) {
     // A detached entry never answers, and the walk drops it on the way past.

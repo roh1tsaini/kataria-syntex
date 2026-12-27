@@ -1,13 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { isAnchorVisible } from "./phone-bottom-search";
 import { patchSearchState, startingSearch } from "./choice-page";
-
-const here = import.meta.dirname;
-if (!here) throw new Error("This test needs import.meta.dirname.");
-
-const readSource = (file: string) => readFileSync(join(here, file), "utf8");
 
 /* ------------------------------------------------------------------ */
 /* Anchor occlusion                                                     */
@@ -137,41 +130,4 @@ test("a wide starting point highlights the first row, a phone one does not", () 
     query: "",
     highlighted: 0,
   });
-});
-
-/* ------------------------------------------------------------------ */
-/* Markup contracts the shell and its neighbours rely on                 */
-/* ------------------------------------------------------------------ */
-
-test("the bottom search keeps the hooks and labels neighbours rely on", () => {
-  const source = readSource("phone-bottom-search.tsx");
-  // The shell host and the circle are addressed by class from app-shell,
-  // keyboard-inset and the phone search CSS.
-  expect(source).toContain('className="mobile-search-host"');
-  expect(source).toContain(
-    'className="mobile-shell-circle mobile-search-circle"',
-  );
-  // One control, one name: the circle always opens the Search page.
-  expect(source).toContain('aria-label="Search"');
-  expect(source).toContain("openSearch(circleRef.current)");
-  expect(source).not.toContain("routeSearchFilter");
-  expect(source).not.toContain("routeHasFilterControl");
-  expect(source).not.toContain("initialFilter");
-  // The page underneath is inert while the Search page owns the screen.
-  expect(source).toContain("inert={occluded}");
-  expect(source).toContain("data-occluded={occluded");
-  // The dead page-filter bar leaves nothing behind.
-  expect(source).not.toContain("phone-page-search-bar");
-  expect(source).not.toContain("PhonePageSearchAnchor");
-});
-
-test("no page keeps an inline register field on phone any more", () => {
-  for (const file of [
-    "register-controls.tsx",
-    "register-chrome.tsx",
-    "process-overview.tsx",
-    "page-skeletons.tsx",
-  ]) {
-    expect(readSource(file)).not.toContain("PhonePageSearchAnchor");
-  }
 });

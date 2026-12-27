@@ -87,8 +87,8 @@ for (const { path, viewSwitch, hasSummary } of [
     // Holding the shell chunk keeps the Suspense fallback
     // (`ShellBootSkeleton`) on screen, so the boot frame can be measured
     // before the shell ever mounts. The dev server serves the source module,
-    // and the static demo server serves the built `assets/app-shell-<hash>.js`,
-    // so the route matches both. The demo API still answers auth, which is
+    // and the static test server serves the built `assets/app-shell-<hash>.js`,
+    // so the route matches both. The test API still answers auth, which is
     // all the boot skeleton needs to show the signed-in shape.
     await page.route(
       /\/(?:src\/main\/ui\/components\/app-shell|assets\/app-shell-[^/]+\.js)/,

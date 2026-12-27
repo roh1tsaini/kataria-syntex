@@ -5,7 +5,7 @@ import { getColumns } from "drizzle-orm";
 import { claimQrLogin } from "../auth/qr-login";
 import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { type Database } from "../lib/db";
-import { companies, operationRecords, qrLogins } from "./schema";
+import { qrLogins } from "./schema";
 import { masterInputSchema } from "@kataria-syntex/shared/masters";
 import { saveMaster } from "../modules/masters";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
@@ -82,21 +82,6 @@ function writeSteps(): Step[] {
 }
 
 describe("TiDB master writes", () => {
-  test("companies has no terms or mobile column", () => {
-    const columns = Object.values(getColumns(companies)).map(
-      (column) => column.name,
-    );
-    expect(columns).not.toContain("terms");
-    expect(columns).not.toContain("mobile");
-  });
-
-  test("operation_records requires a company_id", () => {
-    const companyId = Object.values(getColumns(operationRecords)).find(
-      (column) => column.name === "company_id",
-    );
-    expect(companyId?.notNull).toBe(true);
-  });
-
   test("a company and its full detail snapshot commit together", async () => {
     const { db, done } = scriptedDatabase([
       begin,

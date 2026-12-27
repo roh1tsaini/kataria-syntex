@@ -164,7 +164,7 @@ export function RegisterFilterMenu({
   );
 }
 
-export function RegisterFilterMenuField({
+function RegisterFilterMenuField({
   label,
   value,
   options,

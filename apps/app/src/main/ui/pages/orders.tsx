@@ -115,10 +115,6 @@ import {
 } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { todayIso } from "@/ui/components/ui/date-field";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
 import { useFormFactor, useWideLayout } from "@/ui/hooks/use-form-factor";
 import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
@@ -131,10 +127,7 @@ import {
 import { useWorkTabLabel } from "@/ui/lib/work-tab-label";
 import { OrderRowsView } from "@/ui/components/order-rows/order-rows-view";
 import { orderSummarySteps } from "@/ui/components/order-rows/order-row-helpers";
-import {
-  useOrdersMode,
-  type OrdersViewMode,
-} from "@/ui/components/order-rows/use-orders-mode";
+import { useOrdersMode } from "@/ui/components/order-rows/use-orders-mode";
 import "@/ui/styles/order-rows.css";
 
 const loadOrderForm = () =>
@@ -1371,7 +1364,7 @@ export function OrdersPage() {
                             />
                           }
                         >
-                          <RegisterRowsSkeleton kind="orders" view="list" />
+                          <RegisterRowsSkeleton kind="orders" />
                         </DelayedSkeleton>
                       </RegisterCard>
                     ) : firstPage && rows.length === 0 ? (

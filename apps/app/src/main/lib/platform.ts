@@ -565,11 +565,11 @@ const keyboardInsets = loadOnce(() =>
 /** A soft keyboard never shrinks the layout viewport by less than this: it
  *  clears combined browser chrome (Brave's URL bar plus bottom toolbar reach
  *  about 104px) and stays well below every phone keyboard. */
-export const KEYBOARD_RESIZE_MIN_PX = 120;
+const KEYBOARD_RESIZE_MIN_PX = 120;
 
 /** One web keyboard observation, resolved without touching the DOM so the
  *  layout-resize rule stays unit-testable. */
-export type WebKeyboardInput = {
+type WebKeyboardInput = {
   /** The visual viewport, or null where the engine has none. */
   viewport: { height: number; offsetTop: number; scale: number } | null;
   /** Bottom of the real fixed containing block, read from the probe. */
@@ -588,7 +588,7 @@ export type WebKeyboardInput = {
   layoutKeyboardLatch?: boolean;
 };
 
-export type WebKeyboardReading = {
+type WebKeyboardReading = {
   inset: number;
   visibleBottom: number;
   keyboardOpen: boolean;
@@ -653,7 +653,7 @@ export function resolveWebKeyboard(
 
 /** One web baseline observation: the listener's carried state plus the
  *  current geometry. */
-export type WebKeyboardBaselineInput = {
+type WebKeyboardBaselineInput = {
   fixedBottom: number;
   innerWidth: number;
   editableFocused: boolean;
@@ -665,7 +665,7 @@ export type WebKeyboardBaselineInput = {
   latchedFixedBottom: number | null;
 };
 
-export type WebKeyboardBaseline = {
+type WebKeyboardBaseline = {
   baselineFixedBottom: number;
   baselineWidth: number;
   latchedFixedBottom: number | null;
@@ -722,7 +722,7 @@ export function trackWebKeyboardBaseline(
 }
 
 /** One Android keyboard observation, resolved without touching the DOM. */
-export type AndroidKeyboardInput = {
+type AndroidKeyboardInput = {
   /** The occlusion KeyboardInsetsPlugin reports. */
   reportedInset: number;
   fixedBottom: number;
@@ -734,7 +734,7 @@ export type AndroidKeyboardInput = {
   animated?: boolean;
 };
 
-export type AndroidKeyboardReading = {
+type AndroidKeyboardReading = {
   inset: number;
   visibleBottom: number;
   keyboardOpen: boolean;
@@ -770,7 +770,7 @@ export function resolveAndroidKeyboard(
 
 /** One Android baseline observation: the carried baseline plus the plugin's
  *  current state. */
-export type AndroidKeyboardBaselineInput = {
+type AndroidKeyboardBaselineInput = {
   fixedBottom: number;
   baselineFixedBottom: number;
   baselineWidth: number;

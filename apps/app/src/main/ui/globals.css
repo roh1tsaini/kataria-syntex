@@ -302,11 +302,10 @@
   --calendar-gap: 4px;
   --calendar-padding: 12px;
   --border-w: 1px;
-  /* Contrast settings raise these: line strength inside one record, status
-     tone in notice edges, and resting outlines on board columns. */
+  /* Contrast settings raise these: line strength inside one record and status
+     tone in notice edges. */
   --divider-mix: 65%;
   --status-edge-mix: 30%;
-  --resting-outline-w: 0px;
   --focus-outline-w: 2px;
   --field-focus-w: 2px;
   --focus-outline-offset: 3px;
@@ -453,18 +452,13 @@
       .data-table tbody td,
       .master-list-nav a,
       .section-chip,
-      .register-board-column,
-      .register-board-card,
-      .register-board-see-all,
       .receipt-card,
       .master-subsection,
       .job-batch,
-      .job-weight-summary,
       .work-tab,
       .work-tab-add,
       .work-tab-close,
       .wc,
-      .register-board-tab,
       .command-palette-header,
       .command-palette-search-icon,
       .choice-row-icon,
@@ -515,10 +509,6 @@
   --popover-foreground: var(--foreground);
   --secondary: var(--muted);
   --ring: var(--primary);
-  /* Link ink starts as the primary ink. High and Maximum contrast deepen the
-     canvas and the muted fills a link sits on, so the light mode step below
-     moves it onto the ring's own stepped shade instead. */
-  --link: var(--primary);
   --primary-hover: color-mix(in srgb, var(--primary), var(--foreground) 12%);
   --primary-active: color-mix(in srgb, var(--primary), var(--foreground) 20%);
   --secondary-hover: color-mix(in srgb, var(--muted), var(--foreground) 7%);
@@ -1584,7 +1574,6 @@
   --contrast-muted-mix: 11%;
   --divider-mix: 100%;
   --status-edge-mix: 70%;
-  --resting-outline-w: var(--border-w);
 }
 :root.dark[data-contrast="high"] {
   --contrast-border-mix: 30%;
@@ -1597,7 +1586,6 @@
   --contrast-muted-mix: 14%;
   --divider-mix: 100%;
   --status-edge-mix: 85%;
-  --resting-outline-w: var(--border-w);
   --focus-outline-w: 2.5px;
 }
 /* Maximum contrast sits a dark card on the lighter popover surface, and the
@@ -1637,7 +1625,6 @@
   --contrast-border-mix: 38%;
   --contrast-input-mix: 70%;
   --divider-mix: 100%;
-  --resting-outline-w: var(--border-w);
 }
 :root.dark[data-border-contrast="strong"] {
   --contrast-border-mix: 34%;
@@ -1647,7 +1634,6 @@
   --contrast-border-mix: 54%;
   --contrast-input-mix: 80%;
   --divider-mix: 100%;
-  --resting-outline-w: var(--border-w);
   --border-w: 1.5px;
 }
 :root.dark[data-border-contrast="bold"] {
@@ -1754,14 +1740,6 @@
   --ring: var(--foreground);
   --chip-active-border: var(--primary);
 }
-/* High and Maximum deepen the muted fills a link sits on, so a light link ink
-   follows the ring's own stepped shade at those steps: on the tightest skin a
-   board column lifts the link from 4.34:1 to 6.41:1 at High and from 4.16:1 to
-   6.13:1 at Maximum. Dark mode clears its floor on the primary ink already, so
-   its links keep the standard value. */
-:root:not(.dark):is([data-contrast="high"], [data-contrast="max"]) {
-  --link: color-mix(in srgb, var(--primary), var(--foreground) 30%);
-}
 /* A chosen contrast color also draws the keyboard focus ring. */
 :root[data-contrast-color],
 :root[data-contrast-color] [data-skin]:not([data-mode-preview]) {
@@ -1801,7 +1779,6 @@
   :root,
   :root:is([data-contrast], [data-border-contrast], [data-contrast-color]) {
     --divider-mix: 100%;
-    --resting-outline-w: var(--border-w);
   }
   :root:not([data-contrast="max"]) {
     --status-edge-mix: 70%;

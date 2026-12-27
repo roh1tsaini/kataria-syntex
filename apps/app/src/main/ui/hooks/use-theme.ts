@@ -29,14 +29,7 @@ import {
 } from "@/ui/lib/appearance";
 
 export { SKINS } from "@/ui/lib/appearance";
-export type {
-  BorderContrast,
-  Contrast,
-  ContrastColor,
-  Skin,
-  Theme,
-  ThemePreference,
-};
+export type { Skin, ThemePreference };
 
 const THEME_KEY = APPEARANCE_KEYS.theme;
 const SKIN_KEY = APPEARANCE_KEYS.skin;

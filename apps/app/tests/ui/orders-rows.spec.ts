@@ -161,7 +161,7 @@ test.describe("Orders row-by-row view", () => {
     const total = await checkboxes.count();
     expect(total).toBeGreaterThanOrEqual(2);
 
-    // Tick first two rows (mixed stages/parties in seeded demo data).
+    // Tick first two rows (mixed stages/parties in seeded test data).
     await rows
       .nth(0)
       .hover()

@@ -29,8 +29,6 @@ type PendingRecovery = {
   id: string;
   index: number;
   rowEl: HTMLElement | null;
-  boardListEl: HTMLElement | null;
-  boardIndex: number;
   armedAt: number;
 };
 
@@ -60,22 +58,13 @@ function findRowPrimaryControl(rowEl: HTMLElement): HTMLElement | null {
 
 function findRowElement(
   container: HTMLElement | null,
-  rowId: string,
   index: number,
 ): HTMLElement | null {
   if (!container) return null;
-  const boardCard = container.querySelector<HTMLElement>(
-    `[data-record-id="${CSS.escape(rowId)}"]`,
-  );
-  if (boardCard) return boardCard;
-
-  for (const candidate of container.querySelectorAll<HTMLElement>(
+  const indexed = container.querySelector<HTMLElement>(
     `[data-index="${index}"]`,
-  )) {
-    if (!candidate.classList.contains("register-board-item")) {
-      return candidate;
-    }
-  }
+  );
+  if (indexed) return indexed;
 
   const listItems = container.querySelectorAll<HTMLElement>(
     "tbody > tr, ul.receipt-cards > li, ul.settings-list > li",
@@ -109,7 +98,7 @@ function focusRegion(container: HTMLElement | null) {
   if (!container) return;
   const region =
     container.querySelector<HTMLElement>(
-      ".register-table-scroll, ul.receipt-cards, ul.settings-list, .register-board-scroll, .ui-register",
+      ".register-table-scroll, ul.receipt-cards, ul.settings-list, .ui-register",
     ) ?? container;
   if (!region.hasAttribute("tabindex")) {
     region.setAttribute("tabindex", "-1");
@@ -154,19 +143,11 @@ export function useRowFocusRecovery<T extends { id: string }>(
         indexMapRef.current.get(rowId) ??
         prevIndexMapRef.current.get(rowId) ??
         0;
-      const rowEl = findRowElement(containerRef.current, rowId, index);
-      const boardListEl =
-        rowEl?.closest<HTMLElement>(".register-board-list") ?? null;
-      const boardIndex =
-        boardListEl && rowEl?.dataset.index !== undefined
-          ? Number(rowEl.dataset.index)
-          : 0;
+      const rowEl = findRowElement(containerRef.current, index);
       pendingRef.current = {
         id: rowId,
         index,
         rowEl,
-        boardListEl,
-        boardIndex: Number.isFinite(boardIndex) ? boardIndex : 0,
         armedAt: Date.now(),
       };
       setRecoveryTick((tick) => tick + 1);
@@ -220,23 +201,10 @@ export function useRowFocusRecovery<T extends { id: string }>(
       const container = containerRef.current;
       let target: HTMLElement | null = null;
 
-      if (pending.boardListEl?.isConnected) {
-        const boardItems = Array.from(
-          pending.boardListEl.querySelectorAll<HTMLElement>(
-            ".register-board-item",
-          ),
-        );
-        const boardTarget =
-          boardItems[Math.min(pending.boardIndex, boardItems.length - 1)] ??
-          null;
-        if (boardTarget) {
-          target = findRowPrimaryControl(boardTarget);
-        }
-      } else if (rows.length > 0 && container) {
+      if (rows.length > 0 && container) {
         const targetIndex = Math.min(pending.index, rows.length - 1);
-        const nextRow = rows[targetIndex];
-        const rowEl = nextRow
-          ? findRowElement(container, nextRow.id, targetIndex)
+        const rowEl = rows[targetIndex]
+          ? findRowElement(container, targetIndex)
           : null;
         if (rowEl) {
           target = findRowPrimaryControl(rowEl);

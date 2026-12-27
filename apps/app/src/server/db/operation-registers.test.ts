@@ -13,7 +13,6 @@ import {
 } from "../modules/color-recipes";
 import {
   changeOperationDeletion,
-  getOperationRecordDetail,
   saveOperationRecord,
 } from "../modules/operation-records";
 import { fixtureAuth, writeAuthority } from "./auth-fixture";
@@ -1154,7 +1153,6 @@ describe("TiDB operation register transactions", () => {
 });
 
 describe("operation reference validation after master deletion", () => {
-  const recent = new Date(Date.now() - 86_400_000).toISOString();
   test("restoring a binned legacy custom challan validates its party and restores it", async () => {
     const recent = new Date(Date.now() - 86_400_000).toISOString();
     const legacyCustom = {

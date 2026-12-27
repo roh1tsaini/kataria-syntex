@@ -3,7 +3,7 @@ import { MutedValue } from "./detail-values";
 import "@/ui/styles/job-work.css";
 import "./box-rows.css";
 
-export type SavedBoxGroup = {
+type SavedBoxGroup = {
   key: string;
   lotNo: string;
   denier: string;

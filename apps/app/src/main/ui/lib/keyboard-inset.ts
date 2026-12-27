@@ -11,7 +11,7 @@ import {
   type KeyboardInsetSample,
 } from "@/lib/platform";
 
-export type KeyboardInsetState = {
+type KeyboardInsetState = {
   /** Soft keyboard occlusion from layout viewport bottom in CSS px (0 when closed). */
   inset: number;
   /** True when the platform already drives per-frame keyboard animation (Android API 30+). */
@@ -68,7 +68,7 @@ export type SheetKeyboardAdjustmentInput = {
   currentLift: number;
 };
 
-export type SheetKeyboardAdjustment = {
+type SheetKeyboardAdjustment = {
   /** Positive pixels to scroll the sheet's inner scroller downward to reveal the field. */
   scrollDelta: number;
   /** Target sheet lift in CSS px (>= 0, clamped so sheetTop never crosses minSheetTop). */
@@ -277,7 +277,7 @@ function scheduleReveal(): void {
   });
 }
 
-export type KeyboardRootEffect = {
+type KeyboardRootEffect = {
   keyboardOpen: boolean;
   /** `data-keyboard-open` value: "true" while open, null to remove it. */
   keyboardAttribute: "true" | null;

@@ -1,6 +1,6 @@
 import { compareSemver } from "@kataria-syntex/shared/semver";
 
-export type AndroidUpdateChoice = "web" | "apk" | "publish_pending" | "none";
+type AndroidUpdateChoice = "web" | "apk" | "publish_pending" | "none";
 
 /** Pure web-first choice, separated from bridge I/O so every native-floor and
  * publication boundary is tested without a device. */

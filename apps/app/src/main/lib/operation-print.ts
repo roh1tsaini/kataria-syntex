@@ -59,7 +59,7 @@ async function firm(companyId: string) {
  * Returns blank when series settings have not loaded, so printing never
  * blocks on a settings request.
  */
-export async function seriesTerms(
+async function seriesTerms(
   companyId: string,
   seriesCode: string,
   date: string,
@@ -89,7 +89,7 @@ export async function seriesTerms(
 }
 
 /** A saved party snapshot for reprinting records after the master is deleted. */
-export function savedPartyMaster(
+function savedPartyMaster(
   id: string,
   name: string,
   delivery?: { id: string; label: string } | null,

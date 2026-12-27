@@ -14,7 +14,7 @@ import { Button } from "@/ui/components/ui/button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Skeleton } from "@/ui/components/motion";
 
-export type ReturnSheetProps = {
+type ReturnSheetProps = {
   companyId: string;
   lotIds: readonly string[];
   onClose: () => void;

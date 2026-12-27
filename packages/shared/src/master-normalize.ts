@@ -1,5 +1,5 @@
 /**
- * Zod-free master helpers shared by the server, the demo API and the client:
+ * Zod-free master helpers shared by the server, the Dev mode API and the client:
  * the name length limit, the duplicate-name key and the tare formula.
  */
 import { roundKg } from "./weight";

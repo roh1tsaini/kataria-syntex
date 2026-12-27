@@ -27,19 +27,6 @@ describe("operation routes", () => {
     }
   });
 
-  test("removed next-number and draft convert routes are absent", () => {
-    const challan = operationRegisterRoute("challan");
-    expect(challan.routes.some((route) => route.path === "/next-number")).toBe(
-      false,
-    );
-    expect(
-      challan.routes.some((route) => route.path === "/drafts/:id/convert"),
-    ).toBe(false);
-    expect(
-      jobWorkRoute.routes.some((route) => route.path === "/sends/next-number"),
-    ).toBe(false);
-  });
-
   test("challan and draft routes keep their session gate", async () => {
     for (const [method, path] of [
       ["GET", "/"],

@@ -38,7 +38,6 @@ on:
     # protection waits on `gate`, which must resolve for them too.
     paths-ignore:
       - "**/*.md"
-      - "demos/**"
       - "design-compare/**"
       - "apps/web/design-compare/**"
       - ".gitignore"

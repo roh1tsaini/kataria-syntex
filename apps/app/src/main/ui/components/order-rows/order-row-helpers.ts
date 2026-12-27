@@ -17,7 +17,7 @@ import type { OrderRecord } from "@kataria-syntex/shared/orders";
  */
 export type OrderRowNeedFilter = "all_open" | OrderRowNeed;
 
-export type OrderRowNeedDef = {
+type OrderRowNeedDef = {
   id: OrderRowNeedFilter;
   label: string;
 };
@@ -39,13 +39,13 @@ export function orderRowNeedLabel(need: OrderRowNeedFilter): string {
   return NEED_DEF_BY_ID.get(need)?.label ?? need;
 }
 
-export type OrderRowStageDef = {
+type OrderRowStageDef = {
   id: OrderRowStage;
   label: string;
   tone: "default" | "secondary" | "warning" | "success" | "destructive";
 };
 
-export const ORDER_ROW_STAGE_DEFS: readonly OrderRowStageDef[] = [
+const ORDER_ROW_STAGE_DEFS: readonly OrderRowStageDef[] = [
   { id: "not_sent", label: "Not sent", tone: "secondary" },
   { id: "at_worker", label: "With job worker", tone: "warning" },
   { id: "ready", label: "Ready to deliver", tone: "default" },
@@ -117,7 +117,7 @@ export function orderRowIsOverdue(
   return row.dueDate < today;
 }
 
-export type OrderRowStep = {
+type OrderRowStep = {
   key: "ordered" | "sent" | "returned" | "delivered";
   label: string;
   value: string;
@@ -158,7 +158,7 @@ function formatDualQty(
 }
 
 /** Uses cones as the primary count when any cone figure exists on the row. */
-export function rowUsesCones(progress: OrderRowProgress): boolean {
+function rowUsesCones(progress: OrderRowProgress): boolean {
   return (
     (progress.orderedCones !== null && progress.orderedCones > 0) ||
     progress.sentCones > 0 ||
@@ -316,7 +316,7 @@ export function orderSummarySteps(order: OrderRecord): OrderRowStep[] {
   return orderRowSteps(progress);
 }
 
-export type OrderRowStatusLine = {
+type OrderRowStatusLine = {
   main: string;
   rejected?: string;
   tone: "neutral" | "active" | "ready" | "warning" | "done" | "cancelled";
@@ -442,7 +442,7 @@ export function orderRowStatusLine(row: {
   };
 }
 
-export type OrderRowPrimaryAction = {
+type OrderRowPrimaryAction = {
   kind: "send" | "return" | "deliver" | "reopen";
   label: string;
   shortLabel: string;
@@ -481,7 +481,7 @@ export function orderRowPrimaryAction(
   }
 }
 
-export type OrderRowMetaFacts = {
+type OrderRowMetaFacts = {
   orderAndParty: string;
   dueLabel: string | null;
   workerLabel: string | null;
@@ -509,12 +509,12 @@ export function orderRowsHandoffHref(
   return `${target}?task=new&rows=${encoded}`;
 }
 
-export type SelectionActionState = {
+type SelectionActionState = {
   enabled: boolean;
   reason?: string;
 };
 
-export type OrderRowSelectionSummary = {
+type OrderRowSelectionSummary = {
   count: number;
   totalCones: number;
   totalKg: number;

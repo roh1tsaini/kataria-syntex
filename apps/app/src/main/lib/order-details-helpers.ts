@@ -110,7 +110,7 @@ export function orderStatusLabel(status: OrderStatus): string {
 }
 
 /** A load failure that can never succeed on retry is not an error state. */
-export type OrderLoadFailure =
+type OrderLoadFailure =
   { kind: "missing" } | { kind: "error"; message: string };
 
 /**

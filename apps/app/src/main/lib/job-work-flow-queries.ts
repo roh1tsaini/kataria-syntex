@@ -24,7 +24,7 @@ import type {
 } from "@kataria-syntex/shared/job-work-flow";
 import { appQueryClient, registerAccountKey } from "./query";
 
-export const flowQueryKeys = {
+const flowQueryKeys = {
   all: ["job-work-flow"] as const,
   nextNumbers: (account: string | null, company: string, date?: string) =>
     ["job-work-flow", account, company, "next-numbers", date ?? ""] as const,

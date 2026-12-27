@@ -78,51 +78,6 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-/* Top-align checkboxes with the first line of multi-line labels. */
-.job-check {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-inline);
-  min-height: var(--touch-min);
-  padding-block: max(0px, calc((var(--touch-min) - 1lh) / 2));
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.job-check > [data-slot="checkbox"] {
-  margin-top: max(0px, calc((1lh - var(--check-size)) / 2));
-}
-/* Group Less and Net sent together on the left. */
-.job-weight-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: var(--space-grid) var(--space-section);
-  min-width: 0;
-  background: var(--muted);
-  padding: var(--space-grid);
-  border-radius: var(--radius-surface);
-}
-.job-weight-summary span {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-unit);
-  font-size: var(--text-meta);
-  color: var(--muted-foreground);
-}
-.job-weight-summary strong {
-  font-family: var(--font-heading);
-  font-size: var(--text-section);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-}
-/* A weight nothing has been typed for yet reads as a quiet dash. */
-.job-weight-summary strong[data-empty] {
-  color: var(--muted-foreground);
-}
 .job-batch {
   display: grid;
   gap: var(--surface-padding);
@@ -275,10 +230,6 @@
 .job-list > li:last-child {
   padding-bottom: 0;
 }
-.job-list-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .job-list-value {
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
@@ -305,15 +256,6 @@
 }
 .job-detail-danger [data-variant="destructive-outline"]:active {
   background-color: var(--destructive-hover);
-}
-
-/* A field slot that waits on an earlier choice names the next step instead of
-   showing a disabled control. */
-.job-field-hint {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
 }
 
 /* App-drawn disclosure row (replaces native <details>) */
@@ -706,9 +648,6 @@
   .entry-col-count {
     min-width: calc(70px * var(--text-scale));
   }
-  .entry-col-note {
-    min-width: calc(150px * var(--text-scale));
-  }
   /* The challan table carries eleven columns, so its tracks step down a
      little to keep the whole table inside the frame at 1440px while the
      order table keeps the wider picker track. */
@@ -828,14 +767,6 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border-width: 0;
-  }
-
-  /* A centered checkbox cell. */
-  .entry-cell-check {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: var(--control-h);
   }
 
   /* The trailing actions column shrinks to its button and stays top-aligned
