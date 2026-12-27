@@ -409,7 +409,7 @@ test("color recipes add, search, sort and edit denier, color and note records on
   await expect(updatedRow).toContainText("150/48");
   await expect(updatedRow).toContainText("RED");
 
-  // The saved recipe survives a reload and never reaches the color book.
+  // The saved recipe survives a reload and never reaches the Colors list.
   await page.reload();
   await expect(updatedRow).toHaveCount(1);
   await expect(

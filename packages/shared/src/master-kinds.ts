@@ -18,7 +18,7 @@ export const MASTER_LISTS = [
   },
   {
     kind: "color",
-    label: "Color book",
+    label: "Colors",
     singular: "color",
     emptyTitle: "No colors yet",
   },

@@ -37,7 +37,7 @@ test("failed initial loading can retry into an actionable empty list and list li
   await page.route("**/api/masters/color/register?*", failLoad);
   await page.goto("/masters?list=color");
   await expect(
-    page.getByRole("status", { name: "Loading color book" }),
+    page.getByRole("status", { name: "Loading colors" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Add color", exact: true }),
@@ -83,7 +83,7 @@ test("failed initial loading can retry into an actionable empty list and list li
   await expect(
     page
       .getByRole("navigation", { name: "Master lists" })
-      .getByRole("link", { name: "Color book", exact: true }),
+      .getByRole("link", { name: "Colors", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 });
 
@@ -207,7 +207,7 @@ test("the detached color recipes page adds, searches, sorts and edits denier, co
   await expect(updatedRow).toContainText("150/48");
   await expect(updatedRow).toContainText("RED");
 
-  // The recipe note stays out of the color book, and adding a color there
+  // The recipe note stays out of the Colors list, and adding a color there
   // does not add a recipe.
   await page.goto("/masters?list=color");
   await expect(
@@ -1473,7 +1473,7 @@ test("party form drops short code, roles, tags and print name; delivery addresse
   await expect(addressInputs.nth(0)).toHaveValue("Factory road");
 });
 
-test("the color book form keeps only a name and saves and renames a color", async ({
+test("the Colors form keeps only a name and saves and renames a color", async ({
   page,
 }) => {
   await page.goto("/masters?list=color");
@@ -1486,7 +1486,7 @@ test("the color book form keeps only a name and saves and renames a color", asyn
   await expect(nameField).toBeVisible();
   await expect(nameField).toHaveAttribute("maxlength", "120");
   // No color code, shade system, depth, dark flag, party, default quality,
-  // recipes, aliases or notes: the color book holds a name alone.
+  // recipes, aliases or notes: the Colors list holds a name alone.
   for (const label of [
     "Color code",
     "Shade system",
@@ -1831,14 +1831,14 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
     localStorage.setItem("kataria-text-size.v1", "20");
   });
 
-  // Direct load Color book: active tab is visible and Maroon's card keeps its
+  // Direct load Colors: active tab is visible and Maroon's card keeps its
   // three-dot menu on the title row beside the name. A color holds only its
   // name, so the card carries no details line.
   await page.goto("/masters?list=color");
   await expect(
     page.getByRole("button", { name: "Edit Maroon", exact: true }),
   ).toBeVisible();
-  await expectActiveMasterTabVisible(page, "Color book");
+  await expectActiveMasterTabVisible(page, "Colors");
 
   const colorLayout = await page.evaluate(() => {
     const cards = [...document.querySelectorAll(".receipt-card")];
@@ -1882,7 +1882,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
   expect(colorLayout.menuHeight).toBeGreaterThanOrEqual(44);
   expect(colorLayout.overlaps).toBe(false);
 
-  // Scroll the main view down, open Edit Maroon, then close it: main scroll stays restored and Color book stays visible.
+  // Scroll the main view down, open Edit Maroon, then close it: main scroll stays restored and Colors stays visible.
   const scrolledBefore = await page.evaluate(() => {
     const scroller =
       document.querySelector<HTMLElement>(".app-main") ??
@@ -1898,7 +1898,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
     .getByRole("button", { name: "Close", exact: true })
     .click();
   await expect(page.locator('[data-work-page="master-form"]')).toBeHidden();
-  await expectActiveMasterTabVisible(page, "Color book");
+  await expectActiveMasterTabVisible(page, "Colors");
   const scrolledAfter = await page.evaluate(() => {
     const scroller =
       document.querySelector<HTMLElement>(".app-main") ??
@@ -1909,7 +1909,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
     expect(Math.abs(scrolledAfter - scrolledBefore)).toBeLessThanOrEqual(4);
   }
 
-  // Direct load Tare items and navigate Back to Color book: active tab stays visible on both.
+  // Direct load Tare items and navigate Back to Colors: active tab stays visible on both.
   await page.goto("/masters?list=tare_item");
   await expect(
     page.getByRole("heading", { name: "Tare items", exact: true }),
@@ -1955,7 +1955,7 @@ test("narrow 320px dark 20 px text keeps active master tab visible on direct loa
   expect(tareLayout.overlaps).toBe(false);
 
   await page.goBack();
-  await expectActiveMasterTabVisible(page, "Color book");
+  await expectActiveMasterTabVisible(page, "Colors");
 });
 
 test("master tabs stay visible across viewports and keyboard navigation and keep the phone three-dot trigger right-aligned on the card title row", async ({
@@ -1965,7 +1965,7 @@ test("master tabs stay visible across viewports and keyboard navigation and keep
   await expect(
     page.getByRole("button", { name: "Edit Maroon", exact: true }),
   ).toBeVisible();
-  await expectActiveMasterTabVisible(page, "Color book");
+  await expectActiveMasterTabVisible(page, "Colors");
 
   if (testInfo.project.name === "phone") {
     const phoneCard = await page.evaluate(() => {
@@ -2004,9 +2004,9 @@ test("master tabs stay visible across viewports and keyboard navigation and keep
     expect(phoneCard.menuHeight).toBeGreaterThanOrEqual(44);
   }
 
-  // Keyboard navigation between Color book and Tare items keeps the active tab visible.
+  // Keyboard navigation between Colors and Tare items keeps the active tab visible.
   const nav = page.getByRole("navigation", { name: "Master lists" });
-  const colorLink = nav.getByRole("link", { name: "Color book", exact: true });
+  const colorLink = nav.getByRole("link", { name: "Colors", exact: true });
   const qualityLink = nav.getByRole("link", {
     name: "Denier / quality",
     exact: true,
@@ -2030,9 +2030,9 @@ test("master tabs stay visible across viewports and keyboard navigation and keep
   await expect(colorLink).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("heading", { name: "Color book", exact: true }),
+    page.getByRole("heading", { name: "Colors", exact: true }),
   ).toBeVisible();
-  await expectActiveMasterTabVisible(page, "Color book");
+  await expectActiveMasterTabVisible(page, "Colors");
 });
 
 test("wide masters puts the chips above one row of search, sort and Add; phone keeps its floating controls", async ({
@@ -2393,7 +2393,7 @@ test("deleting the last active firm is blocked with a clear message", async ({
   ).toBeVisible();
 });
 
-test("the color book searches by name alone, and the party form drops role chips", async ({
+test("the Colors list searches by name alone, and the party form drops role chips", async ({
   page,
   isMobile,
 }) => {
@@ -2514,7 +2514,7 @@ test("entry pickers list quality and color names, and the tare strip lists every
     ).toBeVisible();
     await page.keyboard.press("Escape");
   }
-  // The color picker lists the color book names.
+  // The color picker lists the Colors list names.
   const color = rowScope.getByRole("combobox", { name: /^Color/ });
   if (isMobile) {
     await color.click();

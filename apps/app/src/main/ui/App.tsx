@@ -235,7 +235,7 @@ function seedRouteQuery(key: string, account: string) {
         .catch(() => {});
       return;
     case "/color-recipes":
-      // Each recipe pairs a denier with a Color book color, so the register
+      // Each recipe pairs a denier with a color from the Colors list, so the register
       // seeds its own list query.
       void import("@/ui/pages/color-recipes")
         .then(({ colorRecipesQueryOptions }) => {

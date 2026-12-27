@@ -139,9 +139,9 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
   await expect(
     page.getByRole("heading", { name: "Parties", exact: true }),
   ).toBeVisible();
-  await masterLists.getByRole("link", { name: "Color book" }).click();
+  await masterLists.getByRole("link", { name: "Colors" }).click();
   await expect(
-    page.getByRole("heading", { name: "Color book", exact: true }),
+    page.getByRole("heading", { name: "Colors", exact: true }),
   ).toBeVisible();
   await masterLists.getByRole("link", { name: "Companies" }).click();
   await expect(
